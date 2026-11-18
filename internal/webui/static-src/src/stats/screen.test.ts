@@ -1,12 +1,20 @@
-import { delay, http, HttpResponse } from "msw";
+import { delay } from "msw";
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import {
+  refuse,
+  serveGetSettings,
+  serveGetStats,
+  type Refusal,
+} from "../__test-helpers__/fakes.js";
 import { until } from "../__test-helpers__/until.js";
 import {
   button,
   h,
   hour,
+  iso,
+  restart,
   settingsOf,
   start,
   useMessagesHarness,
@@ -25,7 +33,7 @@ const startMs = end - 24 * hour;
 
 function sample(over: Partial<Sample> = {}): Sample {
   return {
-    at_ms: end - 2 * minute,
+    at: iso(end - 2 * minute),
     requests: 40,
     errors: 0,
     p95_ms: 12,
@@ -50,12 +58,12 @@ const ladder = [0, 1_000, 2_000, 5_000, 10_000, 30_000, minute, 2 * minute, 5 * 
 
 function stats(over: Partial<Stats> = {}): Stats {
   return {
-    start_ms: startMs,
-    end_ms: end,
+    start: iso(startMs),
+    end: iso(end),
     bucket_ms: hour,
-    started_ms: startMs + hour,
+    started: iso(startMs + hour),
     posts: Array.from({ length: 24 }, (_, i) => ({
-      start_ms: startMs + i * hour,
+      start: iso(startMs + i * hour),
       announce: 0,
       path: i === 22 ? 3 : 0,
       direct: i === 23 ? 1 : 0,
@@ -64,12 +72,18 @@ function stats(over: Partial<Stats> = {}): Stats {
     agents: [
       {
         name: "alpha",
-        post_times_ms: [end - 90 * minute, end - 80 * minute, end - 70 * minute],
+        post_times: [end - 90 * minute, end - 80 * minute, end - 70 * minute].map(iso),
         posts: 3,
         read: 2,
         longest_wait_ms: 87_000,
       },
-      { name: "bravo", post_times_ms: [end - 30 * minute], posts: 1, read: 0, longest_wait_ms: 0 },
+      {
+        name: "bravo",
+        post_times: [iso(end - 30 * minute)],
+        posts: 1,
+        read: 0,
+        longest_wait_ms: 0,
+      },
     ],
     threads: [
       {
@@ -85,10 +99,15 @@ function stats(over: Partial<Stats> = {}): Stats {
         deliveries: 1,
       },
     ],
-    samples: [sample({ at_ms: end - 3 * minute, live: 3 }), sample()],
+    samples: [sample({ at: iso(end - 3 * minute), live: 3 }), sample()],
     events: [
-      { kind: "push_gave_up", agent: "bravo", detail: "marotte/notify", at_ms: end - 20 * minute },
-      { kind: "push_retry", agent: "bravo", detail: "marotte/notify", at_ms: end - 21 * minute },
+      {
+        kind: "push_gave_up",
+        agent: "bravo",
+        detail: "marotte/notify",
+        at: iso(end - 20 * minute),
+      },
+      { kind: "push_retry", agent: "bravo", detail: "marotte/notify", at: iso(end - 21 * minute) },
     ],
     held_turns: [{ name: "alpha", turns: 4 }],
     delays: {
@@ -104,20 +123,22 @@ function stats(over: Partial<Stats> = {}): Stats {
   };
 }
 
-/** /api/stats answers each in turn, the last one repeating; returns the ranges asked. */
-function answerStats(...answers: (() => Response | Promise<Response>)[]): string[] {
+type Reply = Stats | Refusal;
+
+/** GET /v1/stats answers each in turn, the last one repeating; returns the ranges asked. */
+function answerStats(...answers: (() => Reply | Promise<Reply>)[]): string[] {
   const asked: string[] = [];
   worker.use(
-    http.get("/api/stats", ({ request }) => {
-      asked.push(new URL(request.url).searchParams.get("range") ?? "");
+    serveGetStats(({ query }) => {
+      asked.push(query.get("range") ?? "");
       const next = answers.length > 1 ? answers.shift() : answers[0];
-      return next === undefined ? HttpResponse.json(stats()) : next();
+      return next === undefined ? stats() : next();
     }),
   );
   return asked;
 }
 
-const json = (s: Stats) => () => HttpResponse.json(s);
+const json = (s: Stats) => (): Stats => s;
 
 function open(href = "/statistics"): void {
   start(href, { statistics: statisticsScreen() });
@@ -215,27 +236,49 @@ describe("the Statistics tab", () => {
     expect(h.root.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
   });
 
+  it("reads the server's start as one instant, whatever offset and fraction it is written with", async () => {
+    const startedLine = async (started: string): Promise<string> => {
+      answerStats(json(stats({ started })));
+      open();
+      const words = await until(() => {
+        const p = [...h.root.querySelectorAll<HTMLElement>("p.cp-meta")].find((x) =>
+          x.textContent.startsWith("Counts over time"),
+        );
+        expect(p?.hidden).toBe(false);
+        return p?.textContent ?? "";
+      });
+      restart();
+      return words;
+    };
+
+    const utc = await startedLine("2026-11-13T09:00:00Z");
+    expect(utc).not.toContain("Invalid Date");
+    expect(await startedLine("2026-11-13T10:00:00+01:00")).toBe(utc);
+    expect(await startedLine("2026-11-13T09:00:00.123456789Z")).toBe(utc);
+    expect(await startedLine("2026-11-13T09:30:00Z")).not.toBe(utc);
+  });
+
   it("ranks a name two identities held by their posts together on the activity chart", () => {
     const spec = activitySpec(
       stats({
         agents: [
           {
             name: "bravo",
-            post_times_ms: [end - 50 * minute],
+            post_times: [iso(end - 50 * minute)],
             posts: 5,
             read: 0,
             longest_wait_ms: 0,
           },
           {
             name: "alpha",
-            post_times_ms: [end - 40 * minute],
+            post_times: [iso(end - 40 * minute)],
             posts: 4,
             read: 0,
             longest_wait_ms: 0,
           },
           {
             name: "alpha",
-            post_times_ms: [end - 60 * minute],
+            post_times: [iso(end - 60 * minute)],
             posts: 4,
             read: 0,
             longest_wait_ms: 0,
@@ -314,9 +357,7 @@ describe("the Statistics tab", () => {
       json(stats()),
       json(
         stats({
-          agents: [
-            { name: "charlie", post_times_ms: [], posts: 0, read: 1, longest_wait_ms: 1_000 },
-          ],
+          agents: [{ name: "charlie", post_times: [], posts: 0, read: 1, longest_wait_ms: 1_000 }],
         }),
       ),
     );
@@ -334,9 +375,7 @@ describe("the Statistics tab", () => {
   });
 
   it("offers only the ranges history keeps, moving an address past them to the longest", async () => {
-    worker.use(
-      http.get("/api/settings", () => HttpResponse.json(settingsOf({ retention_ms: 12 * hour }))),
-    );
+    worker.use(serveGetSettings(settingsOf({ retention_ms: 12 * hour })));
     const asked = answerStats(json(stats()));
     open("/statistics?range=72h");
     await until(() => {
@@ -410,7 +449,7 @@ describe("the Statistics tab", () => {
 
   it("says when a load failed and loads again on Retry", async () => {
     answerStats(
-      () => HttpResponse.json({ error: "grelot is starting.", code: "timeout" }, { status: 503 }),
+      () => refuse("timeout", 503, { error: "grelot is starting.", retry_after_ms: 1000 }),
       json(stats()),
     );
     open();
@@ -429,7 +468,7 @@ describe("the Statistics tab", () => {
   it("reads again each minute, rolling the figures to the new numbers", async () => {
     answerStats(json(stats()), async () => {
       await delay(10);
-      return HttpResponse.json(stats({ samples: [sample({ live: 6 })] }));
+      return stats({ samples: [sample({ live: 6 })] });
     });
     start("/statistics", { statistics: statisticsScreen({ refreshMs: 50 }) });
     await until(() => {

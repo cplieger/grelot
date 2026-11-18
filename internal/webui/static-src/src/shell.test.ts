@@ -92,7 +92,7 @@ beforeEach(() => {
   // Reset here rather than after each test: the account request a test
   // started can still reach the worker after its page has gone.
   worker.resetHandlers();
-  worker.use(http.get("/api/auth/me", () => HttpResponse.json(meAnswer("mika", "Ana Mika"))));
+  worker.use(http.get("/v1/auth/me", () => HttpResponse.json(meAnswer("mika", "Ana Mika"))));
 });
 
 afterEach(() => {
@@ -222,7 +222,7 @@ describe("startShell", () => {
   it("signs out and leaves for the sign-in page", async () => {
     let posted = 0;
     worker.use(
-      http.post("/api/auth/logout", () => {
+      http.post("/v1/auth/logout", () => {
         posted++;
         return new HttpResponse(null, { status: 204 });
       }),
@@ -250,7 +250,7 @@ describe("startShell", () => {
     ];
     let posted = 0;
     worker.use(
-      http.post("/api/auth/logout", () => {
+      http.post("/v1/auth/logout", () => {
         posted++;
         const next = answers.length > 1 ? answers.shift() : answers[0];
         return next?.() ?? HttpResponse.error();
@@ -278,7 +278,7 @@ describe("startShell", () => {
   it("offers Retry when a proxy answers signing out 502 with no body", async () => {
     let posted = 0;
     worker.use(
-      http.post("/api/auth/logout", () => {
+      http.post("/v1/auth/logout", () => {
         posted++;
         return posted === 1
           ? new HttpResponse(null, { status: 502 })
@@ -304,7 +304,7 @@ describe("startShell", () => {
 
   it("offers no Retry when signing out fails in a way sending it again cannot fix", async () => {
     worker.use(
-      http.post("/api/auth/logout", () =>
+      http.post("/v1/auth/logout", () =>
         HttpResponse.json({ error: "the session store failed", code: "internal" }, { status: 500 }),
       ),
     );
@@ -319,7 +319,7 @@ describe("startShell", () => {
   });
 
   it("says grelot did not answer when signing out gets no answer", async () => {
-    worker.use(http.post("/api/auth/logout", () => HttpResponse.error()));
+    worker.use(http.post("/v1/auth/logout", () => HttpResponse.error()));
     start("/messages");
     (root.querySelector(".cp-account") as HTMLElement).click();
     (root.querySelector('#account-menu [role="menuitem"]') as HTMLElement).click();
@@ -332,7 +332,7 @@ describe("startShell", () => {
 
   it("sends a browser whose session ended to sign-in, to come back here", async () => {
     worker.use(
-      http.get("/api/auth/me", () =>
+      http.get("/v1/auth/me", () =>
         HttpResponse.json(
           { error: "the session has expired", code: "auth_session_expired" },
           { status: 401 },

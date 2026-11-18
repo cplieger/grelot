@@ -1,6 +1,6 @@
 import type { MeResponse } from "@cplieger/access";
 
-/** GET /api/auth/me's answer for a password account named username. */
+/** GET /v1/auth/me's answer for a password account named username. */
 export function meAnswer(username: string, displayName?: string): MeResponse {
   return {
     user: {

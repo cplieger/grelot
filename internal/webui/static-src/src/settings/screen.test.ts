@@ -1,7 +1,13 @@
-import { http, HttpResponse } from "msw";
+import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import {
+  refuse,
+  serveGetSettings,
+  servePutSettings,
+  type Refusal,
+} from "../__test-helpers__/fakes.js";
 import { until } from "../__test-helpers__/until.js";
 import {
   button,
@@ -13,6 +19,7 @@ import {
   useMessagesHarness,
   worker,
 } from "../messages/__test-helpers__/harness.js";
+import type { PutSettingsError } from "../wire/client.gen.js";
 import type { Settings, SettingsRequest } from "../wire/types.gen.js";
 import { mountSettings } from "./screen.js";
 
@@ -22,23 +29,26 @@ function settings(over: Partial<Settings> = {}): Settings {
   return settingsOf({ revision: 3, ...over });
 }
 
-/** GET /api/settings answers s; each PUT is recorded and answers the next of puts, the last
+/** A server's answer, or a Response no server sends, such as a proxy's. */
+type Reply = Settings | Refusal | Response;
+
+/** GET /v1/settings answers s; each PUT is recorded and answers the next of puts, the last
  * repeating, or with none the body saved at the next revision. */
-function serve(s: Settings, ...puts: (() => Response)[]): SettingsRequest[] {
+function serve(s: Settings, ...puts: (() => Reply)[]): SettingsRequest[] {
   const sent: SettingsRequest[] = [];
   worker.use(
-    http.get("/api/settings", () => HttpResponse.json(s)),
-    http.put("/api/settings", async ({ request }) => {
-      const body = (await request.json()) as SettingsRequest;
+    serveGetSettings(s),
+    servePutSettings(async ({ request }) => {
+      const body = (await request.clone().json()) as SettingsRequest;
       sent.push(body);
       const next = puts.length > 1 ? puts.shift() : puts[0];
       return next === undefined
-        ? HttpResponse.json({
+        ? {
             ...s,
             revision: body.revision + 1,
             retention_ms: body.retention_ms,
             methods: body.methods,
-          })
+          }
         : next();
     }),
   );
@@ -46,9 +56,16 @@ function serve(s: Settings, ...puts: (() => Response)[]): SettingsRequest[] {
 }
 
 const refusal =
-  (status: number, code: string, error = "refused") =>
-  () =>
-    HttpResponse.json({ code, error }, { status });
+  (status: number, code: PutSettingsError, error = "refused") =>
+  (): Refusal =>
+    refuse(code, status, { error });
+
+/** The server refuses the retention as outside the bounds it names, in ms. */
+const retentionRefused = (min: number, max: number) => (): Refusal =>
+  refuse("invalid", 400, {
+    error: "the retention must be 1 to 2160 hours",
+    fields: [{ field: "retention_ms", code: "out_of_range", min, max }],
+  });
 
 const field = (id: string): HTMLInputElement => {
   const f = h.root.querySelector<HTMLInputElement>(`#${id}`);
@@ -288,8 +305,8 @@ describe("the Settings screen", () => {
     expect(errorOf(retention())).toBe("Enter a whole number of hours from 1 to 2160.");
   });
 
-  it("opens History to show a retention the server refused", async () => {
-    serve(settings(), refusal(400, "invalid"));
+  it("opens History to show a retention the server refused, with the bounds it names", async () => {
+    serve(settings(), retentionRefused(2 * hour, 96 * hour));
     await open("/settings/sign-in");
     navLink("History").click();
     await type(retention(), "100");
@@ -298,10 +315,54 @@ describe("the Settings screen", () => {
     await userEvent.click(button("Save changes"));
 
     await until(() => {
-      expect(errorOf(retention())).toBe("Enter a whole number of hours from 1 to 2160.");
+      expect(errorOf(retention())).toBe("Enter a whole number of hours from 2 to 96.");
     });
     expect(location.pathname).toBe("/settings/history");
     expect(document.activeElement).toBe(retention());
+    expect(h.root.querySelector("form .cp-notice")).toBeNull();
+    expect(retries()).toEqual([]);
+  });
+
+  it("says an invalid save that names no field as any refused save, marking no field", async () => {
+    serve(settings(), refusal(400, "invalid", "the request is not valid"));
+    await open();
+
+    await type(retention(), "100");
+    await userEvent.click(button("Save changes"));
+
+    await until(() => {
+      expect(h.root.querySelector("form .cp-notice")?.textContent).toBe(
+        "Settings were not saved. the request is not valid",
+      );
+    });
+    expect(errorOf(retention())).toBeNull();
+    expect(retries()).toEqual([]);
+    expect(savebar()?.textContent).toMatch(/^1 unsaved change/);
+  });
+
+  it("puts a change reserved to a person on the method the save changed, in its own words", async () => {
+    const sentence = "Only a person signed in can change the sign-in methods.";
+    serve(settings(), () =>
+      refuse("person_reserved", 403, {
+        error: sentence,
+        fields: [{ field: "methods", code: "person_reserved" }],
+      }),
+    );
+    await open("/settings/sign-in");
+    box("passkeys").click();
+    navLink("History").click();
+
+    await userEvent.click(button("Save changes"));
+
+    await until(() => {
+      expect(box("passkeys").getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(errorOf(box("passkeys"))).not.toBe("");
+    expect(errorOf(box("passkeys"))).not.toBe(sentence);
+    expect(errorOf(box("password"))).toBeNull();
+    expect(location.pathname).toBe("/settings/sign-in");
+    expect(document.activeElement).toBe(box("passkeys"));
+    expect(h.root.querySelector("form .cp-notice")).toBeNull();
     expect(retries()).toEqual([]);
   });
 
@@ -345,12 +406,8 @@ describe("the Settings screen", () => {
   it("says a save that ran out of time in the server's words and saves on Retry", async () => {
     const sent = serve(
       settings(),
-      () =>
-        HttpResponse.json(
-          { code: "timeout", error: "The request ran out of time.", retry_after_ms: 1000 },
-          { status: 503 },
-        ),
-      () => HttpResponse.json(settings({ revision: 4, retention_ms: 12 * hour })),
+      () => refuse("timeout", 503, { error: "The request ran out of time.", retry_after_ms: 1000 }),
+      () => settings({ revision: 4, retention_ms: 12 * hour }),
     );
     await open();
 
@@ -392,7 +449,7 @@ describe("the Settings screen", () => {
       const sent = serve(
         settings(),
         () => new HttpResponse(null, { status }),
-        () => HttpResponse.json(settings({ revision: 4, retention_ms: 12 * hour })),
+        () => settings({ revision: 4, retention_ms: 12 * hour }),
       );
       await open();
 
@@ -416,15 +473,11 @@ describe("the Settings screen", () => {
     },
   );
 
-  it("offers Retry on a rate-limited save once the server's wait has passed", async () => {
+  it("offers Retry on a rate-limited save once the wait the server names has passed", async () => {
     const sent = serve(
       settings(),
-      () =>
-        HttpResponse.json(
-          { code: "rate_limited", error: "Too many requests.", retry_after_ms: 1000 },
-          { status: 429, headers: { "Retry-After": "1" } },
-        ),
-      () => HttpResponse.json(settings({ revision: 4, retention_ms: 12 * hour })),
+      () => refuse("rate_limited", 429, { error: "Too many requests.", retry_after_ms: 1000 }),
+      () => settings({ revision: 4, retention_ms: 12 * hour }),
     );
     await open();
 
@@ -448,11 +501,9 @@ describe("the Settings screen", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it.each([
-    [500, "internal_error", "The accounts file could not be written."],
-    [403, "person_reserved", "Only a person signed in can change the sign-in methods."],
-  ])("says a %i %s save in the server's words with no Retry", async (status, code, words) => {
-    const sent = serve(settings(), refusal(status, code, words));
+  it("says a 500 internal_error save in the server's words with no Retry", async () => {
+    const words = "The accounts file could not be written.";
+    const sent = serve(settings(), refusal(500, "internal_error", words));
     await open();
 
     await type(retention(), "12");
@@ -553,14 +604,11 @@ describe("the Settings screen", () => {
   it("says a failed load and loads on Retry", async () => {
     let calls = 0;
     worker.use(
-      http.get("/api/settings", () => {
+      serveGetSettings(() => {
         calls++;
         return calls === 1
-          ? HttpResponse.json(
-              { code: "timeout", error: "The accounts file is busy." },
-              { status: 503 },
-            )
-          : HttpResponse.json(settings());
+          ? refuse("timeout", 503, { error: "The accounts file is busy.", retry_after_ms: 1000 })
+          : settings();
       }),
     );
     start("/settings", { settings: mountSettings });
