@@ -29,15 +29,18 @@ const (
 
 // longestPosition is each Paged row's longest position:
 // a name or delegate handle of 97 bytes, a thread path of 1024, a
-// reservation id or a delivery seq of 8, and a history entry's key of 28
+// reservation id, a delivery seq or a post id of 8, a conversation
+// page's post and thread of 16, and a history entry's key of 28
 // (its written instant of 12, message and seq; an own post carries no
 // seq) with the walk's 12-byte lower bound.
 var longestPosition = map[string][]byte{
-	"listIdentities":   bytes.Repeat([]byte("n"), 97),
-	"listThreads":      bytes.Repeat([]byte("p"), wantMaxPosition),
-	"listReservations": bytes.Repeat([]byte{0xff}, 8),
-	"readInbox":        bytes.Repeat([]byte{0xff}, 8),
-	"getHistory":       bytes.Repeat([]byte{0xff}, 40),
+	"listAgents":            bytes.Repeat([]byte("n"), 97),
+	"listThreads":           bytes.Repeat([]byte("p"), wantMaxPosition),
+	"listReservations":      bytes.Repeat([]byte{0xff}, 8),
+	"readInbox":             bytes.Repeat([]byte{0xff}, 8),
+	"getHistory":            bytes.Repeat([]byte{0xff}, 40),
+	"listConversations":     bytes.Repeat([]byte{0xff}, 16),
+	"listConversationPosts": bytes.Repeat([]byte{0xff}, 8),
 }
 
 func cursorCode(err error) string {

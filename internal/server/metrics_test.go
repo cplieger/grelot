@@ -159,7 +159,7 @@ func TestMetrics_postsAreCountedByThreadKindAndRefusalsByReason(t *testing.T) {
 	h := newHarness(t)
 	h.mustRegister(sessA, "sender")
 	h.mustRegister(sessB, "reader")
-	h.mustPost(sessA, announce, "news")
+	h.mustPost(sessA, map[string]any{"announce": true}, "news")
 	h.mustPost(sessA, map[string]any{"path": repoGrelot}, "on grelot")
 	if r := h.as(sessA, http.MethodPost, "/v1/posts", postBody(map[string]any{"agent": "reader"}, "", "a body")); r.status != http.StatusBadRequest {
 		t.Fatalf("post with no subject: %d %s, want 400", r.status, r.raw)
@@ -310,7 +310,7 @@ func TestMetrics_noLabelValueNamesAnAgentPathSubjectOrSession(t *testing.T) {
 	}
 	h.mustPost(sessQ, map[string]any{"agent": "marrowbone"}, subject)
 	h.mustPost(sessQ, map[string]any{"path": repo}, subject)
-	h.mustPost(sessQ, announce, subject)
+	h.mustPost(sessQ, map[string]any{"announce": true}, subject)
 	if r := h.as(sessQ, http.MethodPost, "/v1/reservations", map[string]any{"path": repo + "/internal", "reason": "editing", "ttl_ms": durMS("1h")}); r.status != http.StatusCreated {
 		t.Fatalf("reserve: %d %s", r.status, r.raw)
 	}
@@ -319,7 +319,7 @@ func TestMetrics_noLabelValueNamesAnAgentPathSubjectOrSession(t *testing.T) {
 		map[string]string{wire.HeaderSession: sessQ, wire.HeaderAs: handle})
 	h.as(sessM, http.MethodGet, "/v1/inbox", nil)
 	h.as(sessM, http.MethodGet, "/v1/history?path="+repo, nil)
-	h.as(sessM, http.MethodGet, "/v1/identities/quillfeather", nil)
+	h.as(sessM, http.MethodGet, "/v1/agents/quillfeather", nil)
 
 	page := h.page()
 	for _, s := range []string{"quillfeather", "marrowbone", "zephyrine", "elsewhere", "ochre", "tanglewood", handle, "session-"} {
@@ -354,7 +354,7 @@ func TestMetrics_seriesStayBoundedAtTheWorstCase(t *testing.T) {
 		{"GET", "/v1/me"},
 		{"PATCH", "/v1/me"},
 		{"DELETE", "/v1/me"},
-		{"GET", "/v1/identities"},
+		{"GET", "/v1/agents"},
 		{"POST", "/v1/posts"},
 		{"GET", "/v1/threads"},
 		{"GET", "/v1/messages/1/receipts"},
@@ -420,7 +420,7 @@ func TestMetrics_seriesStayBoundedAtTheWorstCase(t *testing.T) {
 		for i := range 40 {
 			sess := "kiro-cli:session-" + strconv.Itoa(i)
 			h.mustRegister(sess, "agent-"+strconv.Itoa(i))
-			h.mustPost(sess, announce, "subject "+strconv.Itoa(i))
+			h.mustPost(sess, map[string]any{"announce": true}, "subject "+strconv.Itoa(i))
 			h.as(sess, http.MethodGet, "/v1/history?path=/workspace/repo-"+strconv.Itoa(i), nil)
 		}
 		if n := len(h.scrape()); n != len(worst) {

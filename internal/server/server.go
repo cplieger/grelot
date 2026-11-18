@@ -208,10 +208,9 @@ func (s *Server) HTTPServer() *http.Server {
 	return srv
 }
 
-// Handler is the API: every /v1 route behind a machine key and the
-// version check, access's sign-in routes under /api/auth, which check
-// their own credentials, and every other /api route behind a signed-in
-// session, all behind one access gate; any other path is the web UI's.
+// Handler is the API: every wire.Routes row behind its class's credential
+// and access's sign-in routes, which check their own, all behind one
+// access gate; any other path is the web UI's.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	t := newTable()

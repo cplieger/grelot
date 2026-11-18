@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/access/gate"
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/grelot/internal/auth"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 	"github.com/cplieger/grelot/internal/wiregate"
@@ -38,49 +39,57 @@ type binding struct {
 	held bool
 }
 
-// bindings is every row's binding, by its wire.Routes Name.
+// bindings is every row's binding, by its wire.Routes Name. A row both
+// classes share holds both functions, which the chain picks by role.
 func (s *Server) bindings() map[string]binding {
 	id := func(fn identityFunc) binding { return binding{identity: fn} }
 	owner := func(fn ownerFunc) binding { return binding{owner: fn} }
+	shared := func(fn identityFunc, o ownerFunc) binding { return binding{identity: fn, owner: o} }
 	return map[string]binding{
-		"register":             id(s.register),
-		"revive":               id(s.revive),
-		"getMe":                id(s.me),
-		"patchMe":              id(s.patchMe),
-		"deleteMe":             id(s.deleteMe),
-		"listIdentities":       {identity: s.who, anySession: true},
-		"getVersion":           {identity: s.serverVersion, anySession: true},
-		"createPost":           id(s.post),
-		"listThreads":          id(s.threads),
-		"getReceipts":          id(s.receipts),
-		"getHistory":           id(s.history),
-		"follow":               id(s.follow),
-		"unfollow":             id(s.unfollow),
-		"ackInbox":             id(s.ack),
-		"reserve":              id(s.reserve),
-		"listReservations":     id(s.reservations),
-		"listHolders":          id(s.holders),
-		"renewReservation":     id(s.renewReservation),
-		"releaseReservation":   id(s.release),
-		"grantDelegate":        id(s.grant),
-		"revokeDelegate":       id(s.revoke),
-		"lifecycle":            id(s.lifecycle),
-		"holdEvent":            id(s.eventHold),
-		"waitEvent":            {identity: s.standingWait, held: true},
-		"readInbox":            {identity: s.inbox, held: true},
-		"listConversations":    owner(s.listConversations),
-		"getConversation":      owner(s.getConversation),
-		"markConversationRead": owner(s.markConversationRead),
-		"getUserReceipts":      owner(s.getUserReceipts),
-		"createUserPost":       owner(s.createUserPost),
-		"listAgents":           owner(s.listAgents),
-		"getAgent":             owner(s.getAgent),
-		"getAgentHistory":      owner(s.getAgentHistory),
-		"getStats":             owner(s.getStats),
-		"getSettings":          owner(s.getSettings),
-		"putSettings":          owner(s.putSettings),
-		"getSignIn":            owner(s.getSignIn),
-		"events":               {stream: untilSessionEnds(http.HandlerFunc(s.events.serve))},
+		"register":              id(s.register),
+		"revive":                id(s.revive),
+		"getMe":                 id(s.me),
+		"patchMe":               id(s.patchMe),
+		"deleteMe":              id(s.deleteMe),
+		"listAgents":            {identity: s.who, owner: asUser(s.who), anySession: true},
+		"getAgent":              shared(s.agent, asUser(s.agent)),
+		"getVersion":            {identity: s.serverVersion, anySession: true},
+		"createPost":            shared(s.post, s.userPost),
+		"listThreads":           id(s.threads),
+		"getReceipts":           shared(s.receipts, s.allReceipts),
+		"getHistory":            shared(s.history, asUser(s.history)),
+		"follow":                id(s.follow),
+		"unfollow":              id(s.unfollow),
+		"ackInbox":              id(s.ack),
+		"reserve":               id(s.reserve),
+		"listReservations":      shared(s.reservations, asUser(s.reservations)),
+		"listHolders":           id(s.holders),
+		"renewReservation":      id(s.renewReservation),
+		"releaseReservation":    id(s.release),
+		"grantDelegate":         id(s.grant),
+		"revokeDelegate":        id(s.revoke),
+		"lifecycle":             id(s.lifecycle),
+		"holdEvent":             id(s.eventHold),
+		"waitEvent":             {identity: s.standingWait, held: true},
+		"readInbox":             {identity: s.inbox, held: true},
+		"listConversations":     owner(s.listConversations),
+		"getConversation":       owner(s.getConversation),
+		"listConversationPosts": owner(s.listConversationPosts),
+		"markConversationRead":  owner(s.markConversationRead),
+		"getStats":              owner(s.getStats),
+		"getSettings":           owner(s.getSettings),
+		"putSettings":           owner(s.putSettings),
+		"getSignIn":             owner(s.getSignIn),
+		"events":                {stream: untilSessionEnds(http.HandlerFunc(s.events.serve))},
+	}
+}
+
+// asUser serves an identity function as @user, for a row whose store read
+// takes @user as a caller with no identity.
+func asUser(fn identityFunc) ownerFunc {
+	return func(r *http.Request, k store.Keyed) (any, error) {
+		_, body, err := fn(r, ownerUser, k)
+		return body, err
 	}
 }
 
@@ -118,6 +127,8 @@ func fits(r *wire.Route, b *binding) bool {
 		return stream && !identity && !owner && r.Access == wire.AccessOwner
 	case r.Access == wire.AccessAgent:
 		return identity && !owner && !stream
+	case r.Access == wire.AccessAgentOrOwner:
+		return identity && owner && !stream
 	case r.Access == wire.AccessOwner, r.Access == wire.AccessPublic:
 		return owner && !identity && !stream
 	}
@@ -140,17 +151,31 @@ func (s *Server) chains(t *table) {
 		if got.held {
 			deadline = waitRouteDeadline
 		}
-		var h http.Handler
-		switch {
-		case got.stream != nil:
-			h = got.stream
-		case got.identity != nil:
-			h = s.clientVersion(httpserver.RouteDeadline(s.identityFor(got.identity, r, got.anySession), deadline))
-		default:
-			h = httpserver.RouteDeadline(s.ownerFor(got.owner, r), deadline)
+		var agent, person http.Handler
+		if got.identity != nil {
+			agent = s.clientVersion(httpserver.RouteDeadline(s.identityFor(got.identity, r, got.anySession), deadline))
+		}
+		if got.owner != nil {
+			person = httpserver.RouteDeadline(s.ownerFor(got.owner, r), deadline)
+		}
+		h := cmp.Or[http.Handler](got.stream, agent, person)
+		if agent != nil && person != nil {
+			h = byRole(agent, person)
 		}
 		t.add(wiregate.Route(r), s.versionAnswer(s.keyBucket(h)))
 	}
+}
+
+// byRole serves an agent key's request with agent and the person's, a
+// session or an owner key, with person.
+func byRole(agent, person http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := gate.Principal(r.Context()); auth.RoleOf(p) == auth.RoleAgent {
+			agent.ServeHTTP(w, r)
+			return
+		}
+		person.ServeHTTP(w, r)
+	})
 }
 
 // versionAnswer names the server's version on every answer the gate
@@ -233,11 +258,8 @@ func (s *Server) identityFor(fn identityFunc, route *wire.Route, anySession bool
 		httpserver.LimitBody(w, r, maxBody)
 		status, body := 0, any(nil)
 		k, err := keyRule(r, route, c)
-		if err == nil && route.Paged {
-			var p *paging
-			if p, err = s.readPaging(r, route); err == nil {
-				r = r.WithContext(context.WithValue(r.Context(), pagingKey{}, p))
-			}
+		if err == nil {
+			r, err = s.withPaging(r, route)
 		}
 		if err == nil {
 			status, body, err = fn(r, c, k)
@@ -256,6 +278,18 @@ func (s *Server) identityFor(fn identityFunc, route *wire.Route, anySession bool
 	})
 }
 
+// withPaging puts a Paged row's paging on r for its handler.
+func (s *Server) withPaging(r *http.Request, route *wire.Route) (*http.Request, error) {
+	if !route.Paged {
+		return r, nil
+	}
+	p, err := s.readPaging(r, route)
+	if err != nil {
+		return r, err
+	}
+	return r.WithContext(context.WithValue(r.Context(), pagingKey{}, p)), nil
+}
+
 // ownerUser is who every owner row acts as.
 var ownerUser = store.Caller{User: true}
 
@@ -265,6 +299,9 @@ func (s *Server) ownerFor(fn ownerFunc, route *wire.Route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		httpserver.LimitBody(w, r, maxBody)
 		k, err := keyRule(r, route, ownerUser)
+		if err == nil {
+			r, err = s.withPaging(r, route)
+		}
 		var body any
 		if err == nil {
 			body, err = fn(r, k)

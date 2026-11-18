@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -447,7 +448,8 @@ func (h *harness) send(ctx context.Context, method, path string, body any, heade
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(path, "/v1/") {
+	person := headers[personHeader] != "" || personRow(path)
+	if strings.HasPrefix(path, "/v1/") && !person {
 		key, kerr := h.machineKey()
 		if kerr != nil {
 			return nil, kerr
@@ -461,14 +463,16 @@ func (h *harness) send(ctx context.Context, method, path string, body any, heade
 	if route, _, _ := strings.Cut(path, "?"); method != http.MethodGet && !sentOnce[route] {
 		req.Header.Set(wire.HeaderIdempotencyKey, newTestKey())
 	}
-	if strings.HasPrefix(path, "/api/") {
+	if person {
 		h.browser.add(req)
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 	}
 	for k, v := range headers {
-		if v == "" {
+		switch {
+		case k == personHeader:
+		case v == "":
 			req.Header.Del(k)
-		} else {
+		default:
 			req.Header.Set(k, v)
 		}
 	}
@@ -531,6 +535,52 @@ func (p *pending) got(res sendResult) *response {
 		p.h.t.Fatal(res.err)
 	}
 	return res.r
+}
+
+// personHeader marks a request send makes as the signed-in browser, on a
+// row an agent key reaches too; send never sends it.
+const personHeader = "X-Test-Person"
+
+// person is request as the signed-in browser.
+func (h *harness) person(method, path string, body any, headers map[string]string) *response {
+	h.t.Helper()
+	hs := map[string]string{personHeader: "1"}
+	maps.Copy(hs, headers)
+	return h.request(method, path, body, hs)
+}
+
+// personRow reports whether path is a row only the person or anyone
+// reaches, or under /api/ or access's prefix, which send sends as the
+// browser.
+func personRow(path string) bool {
+	path, _, _ = strings.Cut(path, "?")
+	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, wire.AuthPrefix+"/") {
+		return true
+	}
+	segs := strings.Split(path, "/")
+	for i := range wire.Routes {
+		r := &wire.Routes[i]
+		if r.Access != wire.AccessOwner && r.Access != wire.AccessPublic {
+			continue
+		}
+		if matches(strings.Split(r.Path, "/"), segs) {
+			return true
+		}
+	}
+	return false
+}
+
+// matches reports whether a path's segs fill a pattern's want.
+func matches(want, segs []string) bool {
+	if len(want) != len(segs) {
+		return false
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(w, "{") && w != segs[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // sentOnce are the write routes that take no Idempotency-Key; request

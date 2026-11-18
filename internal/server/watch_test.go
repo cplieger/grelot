@@ -503,7 +503,7 @@ func TestWait_refreshesLastSeenAndPresence(t *testing.T) {
 	if line := r.line(); line == "" || !strings.Contains(line, "wake: "+wakeWatcher) {
 		t.Errorf("status line %q, want wake: %s", line, wakeWatcher)
 	}
-	who := h.request(http.MethodGet, "/v1/identities?q=reader", nil, nil)
+	who := h.request(http.MethodGet, "/v1/agents?q=reader", nil, nil)
 	entries, _ := who.body["items"].([]any)
 	if len(entries) != 1 {
 		t.Fatalf("who: %s", who.raw)

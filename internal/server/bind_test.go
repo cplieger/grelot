@@ -205,14 +205,15 @@ func TestPathIDs_refuse0WithItsFieldError(t *testing.T) {
 		{http.MethodGet, "/v1/messages/0/receipts", false},
 		{http.MethodPatch, "/v1/reservations/0", false},
 		{http.MethodDelete, "/v1/reservations/0", false},
-		{http.MethodGet, "/api/conversations/0", true},
-		{http.MethodPost, "/api/conversations/0/read", true},
-		{http.MethodGet, "/api/messages/0/receipts", true},
+		{http.MethodGet, "/v1/conversations/0", true},
+		{http.MethodGet, "/v1/conversations/0/posts", true},
+		{http.MethodPost, "/v1/conversations/0/read", true},
+		{http.MethodGet, "/v1/messages/0/receipts", true},
 	} {
 		t.Run(c.method+strings.ReplaceAll(c.path, "/", "_"), func(t *testing.T) {
 			var r *response
 			if c.web {
-				r = h.request(c.method, c.path, map[string]any{}, noKey)
+				r = h.person(c.method, c.path, map[string]any{}, noKey)
 			} else {
 				r = h.as(sessA, c.method, c.path, map[string]any{})
 			}

@@ -195,13 +195,13 @@ func TestKeys_eachAgentRequestsAccessLineNamesItsKeysLabel(t *testing.T) {
 
 	// The newer key first, and the older one twice, so a label is read
 	// both before and after the server has seen each key.
-	h.request(http.MethodGet, "/v1/identities", nil, map[string]string{"Authorization": "Bearer " + desk})
+	h.request(http.MethodGet, "/v1/agents", nil, map[string]string{"Authorization": "Bearer " + desk})
 	h.request(http.MethodGet, "/v1/version", nil, map[string]string{"Authorization": "Bearer " + laptop})
 	h.request(http.MethodGet, "/v1/version", nil, map[string]string{"Authorization": "Bearer " + laptop})
 	h.request(http.MethodGet, "/v1/threads", nil, map[string]string{"Authorization": "Bearer grelot_unknown"})
-	h.request(http.MethodGet, "/api/conversations", nil, nil)
+	h.request(http.MethodGet, "/v1/conversations", nil, nil)
 
-	for path, want := range map[string][]string{"/v1/identities": {"desk.2"}, "/v1/version": {"laptop", "laptop"}} {
+	for path, want := range map[string][]string{"/v1/agents": {"desk.2"}, "/v1/version": {"laptop", "laptop"}} {
 		var got []string
 		for _, line := range h.accessLines(path) {
 			got = append(got, line["key"])
@@ -210,7 +210,7 @@ func TestKeys_eachAgentRequestsAccessLineNamesItsKeysLabel(t *testing.T) {
 			t.Errorf("the key of each access line of %s: %q, want %q", path, got, want)
 		}
 	}
-	for _, path := range []string{"/v1/threads", "/api/conversations"} {
+	for _, path := range []string{"/v1/threads", "/v1/conversations"} {
 		lines := h.accessLines(path)
 		if len(lines) != 1 {
 			t.Fatalf("access lines of %s: %v, want one", path, lines)

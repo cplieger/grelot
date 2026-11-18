@@ -248,11 +248,11 @@ func TestAuthFailures_countACredentialPresentedAndRefused(t *testing.T) {
 		if r := h.request(http.MethodPost, "/api/auth/logout", nil, noKey); r.status != http.StatusNoContent {
 			t.Fatalf("sign out: %d %s", r.status, r.raw)
 		}
-		h.request(http.MethodGet, "/api/conversations", nil, nil)
+		h.request(http.MethodGet, "/v1/conversations", nil, nil)
 		if got := failures("session_unknown"); got != 0 {
 			t.Fatalf("session_unknown %v after a request with no cookie, want 0", got)
 		}
-		r := h.request(http.MethodGet, "/api/conversations", nil, map[string]string{"Cookie": dead})
+		r := h.request(http.MethodGet, "/v1/conversations", nil, map[string]string{"Cookie": dead})
 		if r.status != http.StatusUnauthorized || failures("session_unknown") != 1 {
 			t.Errorf("the signed-out session's cookie: %d, session_unknown %v, want 401 and 1", r.status, failures("session_unknown"))
 		}

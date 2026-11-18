@@ -92,9 +92,9 @@ func (h *harness) setUp() {
 // signedInNow reports whether the browser's session opens the web API.
 func (h *harness) signedInNow() bool {
 	h.t.Helper()
-	r := h.request(http.MethodGet, "/api/agents", nil, nil)
+	r := h.request(http.MethodGet, "/v1/conversations", nil, nil)
 	if r.status != http.StatusOK && r.status != http.StatusUnauthorized {
-		h.t.Fatalf("GET /api/agents: %d %s, want 200 or 401", r.status, r.raw)
+		h.t.Fatalf("GET /v1/conversations: %d %s, want 200 or 401", r.status, r.raw)
 	}
 	return r.status == http.StatusOK
 }
@@ -155,8 +155,8 @@ func newDevice(t *testing.T) *accesstest.PasskeyDevice {
 // the retention.
 func (h *harness) putMethods(m wire.Methods) *response {
 	h.t.Helper()
-	rev := webGet[wire.Settings](h, "/api/settings").Revision
-	return h.request(http.MethodPut, "/api/settings",
+	rev := webGet[wire.Settings](h, "/v1/settings").Revision
+	return h.request(http.MethodPut, "/v1/settings",
 		wire.SettingsRequest{Revision: rev, Methods: m, RetentionMS: (72 * time.Hour).Milliseconds()}, noKey)
 }
 
@@ -282,8 +282,8 @@ func idpAuth(t *testing.T, idp *accesstest.IdP, label string) *auth.Auth {
 func TestSignIn_singleSignOnLinksThenSignsIn(t *testing.T) {
 	idp := accesstest.NewIdP(t, accesstest.IdPOptions{})
 	h := newHarnessWith(t, store.Options{}, withAuth(idpAuth(t, idp, "Test ID")))
-	if r := h.request(http.MethodGet, "/api/sign-in", nil, nil); r.status != http.StatusOK || r.str("oidc_label") != "Test ID" {
-		t.Errorf("GET /api/sign-in with no session: %d %s, want 200 naming Test ID", r.status, r.raw)
+	if r := h.request(http.MethodGet, "/v1/sign-in", nil, nil); r.status != http.StatusOK || r.str("oidc_label") != "Test ID" {
+		t.Errorf("GET /v1/sign-in with no session: %d %s, want 200 naming Test ID", r.status, r.raw)
 	}
 	h.setUp()
 	start := h.request(http.MethodPost, "/api/auth/oidc/start/link", map[string]string{"redirect": "/settings"}, noKey)
@@ -357,7 +357,7 @@ func TestSettings_aChangeLeavingNoWayToSignInIsRefused(t *testing.T) {
 		if r.status != http.StatusConflict || r.str("code") != "would_lock_out" {
 			t.Errorf("switching off the only method used: %d %s, want 409 would_lock_out", r.status, r.raw)
 		}
-		if got := webGet[wire.Settings](h, "/api/settings"); !got.Methods.Password {
+		if got := webGet[wire.Settings](h, "/v1/settings"); !got.Methods.Password {
 			t.Errorf("settings after the refusal %+v, want passwords still on", got)
 		}
 	})
@@ -373,7 +373,7 @@ func TestSettings_aChangeLeavingNoWayToSignInIsRefused(t *testing.T) {
 	})
 }
 
-func TestWeb_aFailingAccountsFileAnswers503(t *testing.T) {
+func TestOwner_aFailingAccountsFileAnswers503(t *testing.T) {
 	a, db := testAuthDB(t)
 	h := newHarnessWith(t, store.Options{}, withAuth(a))
 	h.setUp()
@@ -381,10 +381,10 @@ func TestWeb_aFailingAccountsFileAnswers503(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := h.request(http.MethodGet, "/api/agents", nil, nil)
+	r := h.request(http.MethodGet, "/v1/conversations", nil, nil)
 
 	if r.status != http.StatusServiceUnavailable || r.str("code") != "auth_unavailable" || r.header.Get("Retry-After") != "5" {
-		t.Errorf("GET /api/agents with the accounts file closed: %d %s Retry-After %q, want 503 auth_unavailable, Retry-After 5",
+		t.Errorf("GET /v1/conversations with the accounts file closed: %d %s Retry-After %q, want 503 auth_unavailable, Retry-After 5",
 			r.status, r.raw, r.header.Get("Retry-After"))
 	}
 }
@@ -402,10 +402,10 @@ func TestSettings_aMethodChangeNeedsARecentSignIn(t *testing.T) {
 		t.Errorf("a method change 11 minutes after sign-in: %d %s, want 403 recent_auth_required", r.status, r.raw)
 	}
 	retention := wire.SettingsRequest{
-		Revision: webGet[wire.Settings](h, "/api/settings").Revision,
+		Revision: webGet[wire.Settings](h, "/v1/settings").Revision,
 		Methods:  wire.Methods{Password: true, Passkeys: true, OIDC: true}, RetentionMS: (5 * time.Hour).Milliseconds(),
 	}
-	if r := h.request(http.MethodPut, "/api/settings", retention, noKey); r.status != http.StatusOK {
+	if r := h.request(http.MethodPut, "/v1/settings", retention, noKey); r.status != http.StatusOK {
 		t.Errorf("a retention change 11 minutes after sign-in: %d %s, want 200", r.status, r.raw)
 	}
 	if r := h.request(http.MethodPost, "/api/auth/stepup/password", map[string]string{"password": ownerPassword}, noKey); r.status != http.StatusNoContent {
@@ -423,12 +423,12 @@ func TestSettings_storeTheRetentionWithinItsBounds(t *testing.T) {
 	// a 64-bit product to exactly 72 h.
 	wraps := int64(1<<58) + (72 * time.Hour).Milliseconds()
 	for _, ms := range []int64{(30 * time.Minute).Milliseconds(), (91 * 24 * time.Hour).Milliseconds(), (time.Hour + time.Second).Milliseconds(), -1, wraps} {
-		r := h.request(http.MethodPut, "/api/settings", wire.SettingsRequest{Methods: all, RetentionMS: ms}, noKey)
+		r := h.request(http.MethodPut, "/v1/settings", wire.SettingsRequest{Methods: all, RetentionMS: ms}, noKey)
 		if r.status != http.StatusBadRequest || r.str("code") != "invalid" {
 			t.Errorf("retention_ms %d: %d %s, want 400 invalid", ms, r.status, r.raw)
 		}
 	}
-	r := h.request(http.MethodPut, "/api/settings", wire.SettingsRequest{Methods: all, RetentionMS: (36 * time.Hour).Milliseconds()}, noKey)
+	r := h.request(http.MethodPut, "/v1/settings", wire.SettingsRequest{Methods: all, RetentionMS: (36 * time.Hour).Milliseconds()}, noKey)
 	if r.status != http.StatusOK {
 		t.Fatalf("retention 36h: %d %s", r.status, r.raw)
 	}
@@ -436,32 +436,32 @@ func TestSettings_storeTheRetentionWithinItsBounds(t *testing.T) {
 		Revision: 1, Methods: all, RetentionMS: (36 * time.Hour).Milliseconds(),
 		RetentionMinMS: time.Hour.Milliseconds(), RetentionMaxMS: (90 * 24 * time.Hour).Milliseconds(),
 	}
-	if got := webGet[wire.Settings](h, "/api/settings"); got != want {
+	if got := webGet[wire.Settings](h, "/v1/settings"); got != want {
 		t.Errorf("settings %+v, want %+v", got, want)
 	}
 }
 
-func TestWeb_anAgentKeyOrAForeignOriginIsRefused(t *testing.T) {
+func TestOwner_anAgentKeyOrAForeignOriginIsRefused(t *testing.T) {
 	h := newSignedIn(t)
 	key, err := h.srv.auth.CreateKey(t.Context(), "laptop", wire.ScopeAgent)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Run("an agent key", func(t *testing.T) {
-		r := h.request(http.MethodGet, "/api/agents", nil, map[string]string{"Authorization": "Bearer " + key, "Cookie": ""})
+		r := h.request(http.MethodGet, "/v1/conversations", nil, map[string]string{"Authorization": "Bearer " + key, "Cookie": ""})
 		if r.status != http.StatusForbidden || r.str("code") != "auth_scope_required" {
-			t.Errorf("GET /api/agents with an agent key: %d %s, want 403 auth_scope_required", r.status, r.raw)
+			t.Errorf("GET /v1/conversations with an agent key: %d %s, want 403 auth_scope_required", r.status, r.raw)
 		}
 	})
 	t.Run("a cross-site write", func(t *testing.T) {
-		r := h.request(http.MethodPost, "/api/posts", wire.UserPostRequest{Subject: "hi", Body: "from elsewhere", To: wire.PostTarget{Announce: true}},
+		r := h.request(http.MethodPost, "/v1/posts", wire.PostRequest{Subject: "hi", Body: "from elsewhere", To: wire.PostTarget{Announce: true}},
 			map[string]string{"Sec-Fetch-Site": "cross-site"})
 		if r.status != http.StatusForbidden || r.str("code") != "auth_cross_origin" {
 			t.Errorf("a cross-site post: %d %s, want 403 auth_cross_origin", r.status, r.raw)
 		}
-		page := webGet[wire.ConversationsPage](h, "/api/conversations")
-		for i := range page.Rows {
-			if page.Rows[i].Last.Subject == "hi" {
+		page := webGet[wire.Conversations](h, "/v1/conversations")
+		for i := range page.Items {
+			if page.Items[i].Last.Subject == "hi" {
 				t.Error("the cross-site post was stored")
 			}
 		}

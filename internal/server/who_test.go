@@ -78,7 +78,7 @@ func whoHarness(t *testing.T) *harness {
 func entries(t *testing.T, r *response) map[string]map[string]any {
 	t.Helper()
 	if r.status != http.StatusOK {
-		t.Fatalf("GET /v1/identities: %d %s", r.status, r.raw)
+		t.Fatalf("GET /v1/agents: %d %s", r.status, r.raw)
 	}
 	list, _ := r.body["items"].([]any)
 	out := map[string]map[string]any{}
@@ -97,7 +97,7 @@ func TestWho_listsEveryAgentWithItsDeclaredWork(t *testing.T) {
 	// Every field an entry carries; state marks a dormant one under all=1.
 	wantKeys := []string{
 		"arch", "delegates", "description", "expires_at", "follows", "host", "last_seen",
-		"name", "online", "os", "paths", "queued", "relation", "reservations", "state",
+		"name", "online", "os", "paths", "provider", "queued", "registered_at", "relation", "reservations", "state",
 	}
 	for _, tc := range []struct {
 		name     string
@@ -109,7 +109,7 @@ func TestWho_listsEveryAgentWithItsDeclaredWork(t *testing.T) {
 		{"with no session at all", nil, "unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := h.request(http.MethodGet, "/v1/identities", nil, tc.headers)
+			r := h.request(http.MethodGet, "/v1/agents", nil, tc.headers)
 			got := entries(t, r)
 			if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{"docs-writer", "toolbelt-dev", "wtk-server", "wtk-ui"}) {
 				t.Fatalf("identities %v, want the four agents", names)
@@ -176,7 +176,7 @@ func TestWho_filtersCombineWithAnd(t *testing.T) {
 		{"here keeps the caller's environment", "here=1", []string{"docs-writer", "toolbelt-dev", "wtk-ui"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/identities?"+tc.query, nil))
+			got := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/agents?"+tc.query, nil))
 			if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, tc.want) {
 				t.Errorf("%s: %v, want %v", tc.query, names, tc.want)
 			}
@@ -196,7 +196,7 @@ func TestWho_refusals(t *testing.T) {
 		{"a flag other than 0 or 1", "online=yes", []string{"online must be 1 or 0"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := h.as(sessOf("docs-writer"), http.MethodGet, "/v1/identities?"+tc.query, nil)
+			r := h.as(sessOf("docs-writer"), http.MethodGet, "/v1/agents?"+tc.query, nil)
 			if r.status != http.StatusBadRequest {
 				t.Fatalf("%s: %d %s, want 400", tc.query, r.status, r.raw)
 			}
@@ -215,7 +215,7 @@ func TestWho_refusals(t *testing.T) {
 func TestFlags_refuseAValueOtherThan0Or1WithItsFieldError(t *testing.T) {
 	h := whoHarness(t)
 	for _, q := range []string{
-		"/v1/identities?online=yes", "/v1/identities?here=2", "/v1/identities?all=true",
+		"/v1/agents?online=yes", "/v1/agents?here=2", "/v1/agents?all=true",
 		"/v1/history?announce=yes", "/v1/history?full=2", "/v1/history?last_read=true",
 	} {
 		r := h.as(sessOf("docs-writer"), http.MethodGet, q, nil)
@@ -276,7 +276,7 @@ func anyStrings(v any) []string {
 
 func TestWho_aPostToTheAgentWhoseDescriptionFitsReachesItAlone(t *testing.T) {
 	h := whoHarness(t)
-	got := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/identities?repo=web-terminal-kiro", nil))
+	got := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/agents?repo=web-terminal-kiro", nil))
 	var pick string
 	for name, e := range got {
 		if d, _ := e["description"].(string); strings.Contains(d, "pty") {
@@ -304,7 +304,7 @@ func TestWho_aPostToTheAgentWhoseDescriptionFitsReachesItAlone(t *testing.T) {
 func TestWho_aDelegateIsOnlineWhileItWasSeenUnder90s(t *testing.T) {
 	h := whoHarness(t)
 	delegateOn := func() any {
-		ds, _ := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/identities?q=chooser", nil))["toolbelt-dev"]["delegates"].([]any)
+		ds, _ := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/agents?q=chooser", nil))["toolbelt-dev"]["delegates"].([]any)
 		if len(ds) != 1 {
 			t.Fatalf("toolbelt-dev delegates %v, want one", ds)
 		}
@@ -335,7 +335,7 @@ func TestWho_aDelegateWhoseSessionEndedIsOfflineAtOnce(t *testing.T) {
 		t.Fatalf("register --delegate from its own session: %d %s", r.status, r.raw)
 	}
 	subOn := func() any {
-		ds, _ := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/identities?q=chooser", nil))["toolbelt-dev"]["delegates"].([]any)
+		ds, _ := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/agents?q=chooser", nil))["toolbelt-dev"]["delegates"].([]any)
 		for _, d := range ds {
 			if d, _ := d.(map[string]any); d["name"] == "toolbelt-dev/sub" {
 				return d["online"]
@@ -357,7 +357,7 @@ func TestWho_aDelegateWhoseSessionEndedIsOfflineAtOnce(t *testing.T) {
 
 func TestWho_textFindsAParentByItsDelegate(t *testing.T) {
 	h := whoHarness(t)
-	got := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/identities?q=reviewing", nil))
+	got := entries(t, h.as(sessOf("docs-writer"), http.MethodGet, "/v1/agents?q=reviewing", nil))
 	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{"toolbelt-dev"}) {
 		t.Errorf("q=reviewing: %v, want toolbelt-dev, whose delegate is reviewing the chooser", names)
 	}

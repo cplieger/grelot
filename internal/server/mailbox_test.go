@@ -98,7 +98,7 @@ func TestHistory_routeMapsEveryFilterAndMovesNothing(t *testing.T) {
 	h.clk.advance(time.Hour)
 	h.mustPost(sessB, map[string]any{"agent": "asker"}, "answer")
 	h.clk.advance(time.Minute)
-	h.mustPost(sessC, "announce", "notice")
+	h.mustPost(sessC, map[string]any{"announce": true}, "notice")
 	subjects := func(query string) []string {
 		var out []string
 		for _, e := range entriesOf(t, h.as(sessA, http.MethodGet, "/v1/history"+query, nil)) {

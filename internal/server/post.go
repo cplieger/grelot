@@ -41,7 +41,9 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 	if err != nil {
 		return 0, nil, err
 	}
-	notify.By = durationMS(req.ByMS)
+	if req.ByMS != nil {
+		notify.By = durationMS(*req.ByMS)
+	}
 	ctx := r.Context()
 	// A re-send answers its first result before the rate limit counts it,
 	// so an empty bucket never turns a committed post into a 429.
@@ -72,10 +74,11 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 			}
 		}()
 	}
-	got, replayed, err := s.store.Post(ctx, k, &store.Posting{
-		Where: whereOf(req.Where), Caller: c, Subject: req.Subject, Body: req.Body, To: to, NotifyRead: notify,
-		Fields: store.Fields{Name: req.Identity.Name, Description: req.Identity.Description, Paths: req.Identity.Paths},
-	})
+	posting := &store.Posting{Where: whereOf(req.Where), Caller: c, Subject: req.Subject, Body: req.Body, To: to, NotifyRead: notify}
+	if f := req.Identity; f != nil {
+		posting.Fields = store.Fields{Name: f.Name, Description: f.Description, Paths: f.Paths}
+	}
+	got, replayed, err := s.store.Post(ctx, k, posting)
 	switch {
 	case err != nil:
 		s.postRefused(err, sender)
@@ -89,9 +92,61 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 	return http.StatusCreated, postOut(&got), nil
 }
 
+// userPost is POST /v1/posts for the person, posting as @user: the
+// members only an agent identity has are refused, one field error each.
+func (s *Server) userPost(r *http.Request, k store.Keyed) (body any, err error) {
+	var req wire.PostRequest
+	if derr := decode(r, &req); derr != nil {
+		return nil, derr
+	}
+	var only []wire.FieldError
+	for _, m := range []struct {
+		name string
+		sent bool
+	}{
+		{"identity", req.Identity != nil}, {"where", req.Where != nil},
+		{"notify_read", len(req.NotifyRead) > 0 && string(req.NotifyRead) != "null"}, {"by_ms", req.ByMS != nil},
+	} {
+		if m.sent {
+			only = append(only, wire.FieldError{Field: m.name, Code: wire.FieldAgentOnly})
+		}
+	}
+	if len(only) > 0 {
+		return nil, fieldRefusal("identity, where, notify_read and by_ms are an agent's alone: drop them to post as @user", only...)
+	}
+	to, kind, err := postTarget(req.To)
+	if err != nil {
+		return nil, err
+	}
+	switch first, found, rerr := s.store.ReplayPost(r.Context(), k); {
+	case rerr != nil:
+		return nil, rerr
+	case found:
+		return userPostOut(&first), nil
+	}
+	got, replayed, err := s.store.Post(r.Context(), k, &store.Posting{Caller: ownerUser, Subject: req.Subject, Body: req.Body, To: to})
+	switch {
+	case err != nil:
+		return nil, err
+	case !replayed:
+		key := bearer(r)
+		s.log.Info("message posted", "thread_kind", kind, "path", s.redact(to.Path, key), "to", to.Agent, "sender", "user",
+			"message", got.Message, "recipients", got.Delivered, "subject", s.redact(req.Subject, key), "body", s.redact(req.Body, key))
+	}
+	return userPostOut(&got), nil
+}
+
+// userPostOut is @user's Posted, which carries no identity.
+func userPostOut(got *store.Posted) wire.Posted {
+	out := postOut(got)
+	out.Identity = nil
+	return out
+}
+
 func postOut(got *store.Posted) wire.Posted {
+	id := identityOut(&got.Identity)
 	return wire.Posted{
-		Notices: nonNil(got.Notices), Identity: identityOut(&got.Identity), Message: got.Message, Thread: got.Thread,
+		Notices: nonNil(got.Notices), Identity: &id, Message: got.Message, Thread: got.Thread,
 		Recipients: wire.Recipients{
 			Woken: got.Woken, Total: got.Delivered, SameEnvironment: got.SameEnvironment, Other: got.Other, Quiet: got.Quiet,
 		},
@@ -118,27 +173,26 @@ func (s *Server) refusedPost(reason, sender string) {
 	s.metrics.Events.Add(obs.Event{At: s.now(), Kind: obs.EventPostRefused, Detail: reason, Agent: sender})
 }
 
-// postTarget reads to: "announce", {"path": p} or {"agent": name}.
-func postTarget(raw json.RawMessage) (store.Target, string, error) {
-	const want = `to must be "announce", {"path": <path>} or {"agent": <name>}`
-	var word string
-	if json.Unmarshal(raw, &word) == nil {
-		if word != announce {
-			return store.Target{}, "", badRequest(want)
+// postTarget reads to, which names exactly one of announce, a path and an
+// agent.
+func postTarget(t wire.PostTarget) (store.Target, string, error) {
+	n := 0
+	for _, set := range []bool{t.Announce, t.Path != "", t.Agent != ""} {
+		if set {
+			n++
 		}
+	}
+	if n != 1 {
+		return store.Target{}, "", fieldRefusal(`to must be one of {"announce": true}, {"path": <path>} and {"agent": <name>}`,
+			wire.FieldError{Field: "to", Code: wire.FieldOneOf, Allowed: []string{"announce", "path", "agent"}})
+	}
+	switch {
+	case t.Announce:
 		return store.Target{Announce: true}, announce, nil
+	case t.Path != "":
+		return store.Target{Path: t.Path}, "path", nil
 	}
-	var obj struct {
-		Path  string `json:"path"`
-		Agent string `json:"agent"`
-	}
-	if err := json.Unmarshal(raw, &obj); err != nil || (obj.Path == "") == (obj.Agent == "") {
-		return store.Target{}, "", badRequest(want)
-	}
-	if obj.Path != "" {
-		return store.Target{Path: obj.Path}, "path", nil
-	}
-	return store.Target{Agent: obj.Agent}, "direct", nil
+	return store.Target{Agent: t.Agent}, "direct", nil
 }
 
 // notifyRead reads notify_read: absent, "all", or a list of names.

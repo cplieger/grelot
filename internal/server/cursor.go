@@ -149,6 +149,19 @@ func afterSeq(p []byte) (uint64, error) {
 	return binary.BigEndian.Uint64(p), nil
 }
 
+// conversationPosition is a conversation page's resume point: the newest
+// post and the thread of the first conversation the next page holds.
+func conversationPosition(post, thread uint64) []byte {
+	return binary.BigEndian.AppendUint64(seqPosition(post), thread)
+}
+
+func afterConversation(p []byte) (post, thread uint64, err error) {
+	if len(p) != 16 {
+		return 0, 0, errCursorInvalid
+	}
+	return binary.BigEndian.Uint64(p), binary.BigEndian.Uint64(p[8:]), nil
+}
+
 // instantBytes is a sealed instant: its Unix seconds and nanoseconds,
 // which span every instant RFC 3339 writes, where UnixNano spans only
 // 1678 to 2262.

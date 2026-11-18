@@ -115,10 +115,10 @@ func TestWhere_storedValuesInNoResponseOrLogLine(t *testing.T) {
 		h.as(sessA, http.MethodGet, "/v1/me", nil),
 		h.as(sessA, http.MethodPatch, "/v1/me", map[string]any{"ttl_ms": durMS("2h"), "where": seeded}),
 		h.request(http.MethodGet, "/v1/me?proc=4242:1700000000", nil, hint),
-		h.as(sessC, http.MethodGet, "/v1/identities", nil),
+		h.as(sessC, http.MethodGet, "/v1/agents", nil),
 	)
 	h.clk.advance(3 * time.Hour)
-	answers = append(answers, h.as(sessC, http.MethodGet, "/v1/identities?all=1", nil))
+	answers = append(answers, h.as(sessC, http.MethodGet, "/v1/agents?all=1", nil))
 	answers = append(answers,
 		h.as(sessA, http.MethodGet, "/v1/me", nil),
 		h.request(http.MethodGet, "/v1/me?proc=4242:1700000000", nil, hint),

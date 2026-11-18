@@ -55,7 +55,7 @@ func TestHandler_theOperationsRoutesAreOnTheirOwnListener(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{"/v1/me", "/v1/version", "/api/conversations", "/"} {
+	for _, path := range []string{"/v1/me", "/v1/version", "/v1/conversations", "/"} {
 		t.Run("the operations listener answers 404 to "+path, func(t *testing.T) {
 			resp := h.opsCall(http.MethodGet, path)
 			resp.Body.Close()

@@ -148,7 +148,7 @@ func TestPost_onlyDeliveredDirectPostsCountTowardTheHint(t *testing.T) {
 	h := newHarness(t)
 	h.mustRegister(sessA, "sender")
 	h.mustRegister(sessB, "reader")
-	h.postNotices(sessA, "announce", "the freeze")
+	h.postNotices(sessA, map[string]any{"announce": true}, "the freeze")
 	h.postNotices(sessA, map[string]any{"path": repoGrelot}, "the freeze")
 	if r := h.as(sessA, http.MethodPost, "/v1/posts", postBody(agent("nobody"), "the freeze", "a body")); r.status != http.StatusNotFound {
 		t.Fatalf("post to an unknown name: %d %s, want 404", r.status, r.raw)

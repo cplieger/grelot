@@ -21,6 +21,18 @@ func entriesOut(es []store.Entry) []wire.Entry {
 			Relation: e.Relation, Via: e.Via, Seq: e.Seq, Message: e.Message, Thread: e.Thread,
 			Wake: e.Wake, Truncated: e.Truncated,
 		})
+		if e.Conversation.ID == 0 {
+			continue
+		}
+		w := &out[len(out)-1]
+		th := wireThread(&e.Conversation)
+		w.Conversation, w.FromKind = &th, wire.SenderAgent
+		if e.FromUser {
+			w.FromKind = wire.SenderUser
+		}
+		if e.Read != nil {
+			w.Read = &wire.ReadCount{Read: e.Read.Read, Total: e.Read.Recipients}
+		}
 	}
 	return out
 }
@@ -152,6 +164,24 @@ func (s *Server) receipts(r *http.Request, c store.Caller, _ store.Keyed) (statu
 	if err != nil {
 		return 0, nil, err
 	}
+	return http.StatusOK, receiptsOut(&got), nil
+}
+
+// allReceipts is GET /v1/messages/{id}/receipts for the person: every
+// recipient, with no relation.
+func (s *Server) allReceipts(r *http.Request, _ store.Keyed) (body any, err error) {
+	p, err := pathParams[wire.MessageParams](r)
+	if err != nil {
+		return nil, err
+	}
+	got, err := s.store.MessageReceipts(r.Context(), uint64(p.ID))
+	if err != nil {
+		return nil, err
+	}
+	return receiptsOut(&got), nil
+}
+
+func receiptsOut(got *store.Receipts) wire.Receipts {
 	out := wire.Receipts{
 		PostedAt: got.PostedAt.UTC(), Subject: got.Subject, Kind: got.Kind, Message: got.Message,
 		RegisteredSince: got.RegisteredSince, Recipients: make([]wire.Receipt, 0, len(got.Recipients)),
@@ -161,7 +191,7 @@ func (s *Server) receipts(r *http.Request, c store.Caller, _ store.Keyed) (statu
 			ReadAt: v.ReadAt.UTC(), Name: v.Name, Host: v.Host, Relation: v.Relation, State: v.State,
 		})
 	}
-	return http.StatusOK, out, nil
+	return out
 }
 
 // follow is PUT /v1/follows?path=.

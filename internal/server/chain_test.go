@@ -84,9 +84,9 @@ func TestChain_anAgentRowRunsTheIdentityChain(t *testing.T) {
 func TestChain_anOwnerRowReadsNoAgentHeaders(t *testing.T) {
 	h := newSignedIn(t, func(o *Options) { o.Limits = drained })
 	for range 5 {
-		r := h.request(http.MethodGet, "/api/settings", nil, map[string]string{wire.HeaderVersion: "", wire.HeaderSession: sessA})
+		r := h.request(http.MethodGet, "/v1/settings", nil, map[string]string{wire.HeaderVersion: "", wire.HeaderSession: sessA})
 		if r.status != http.StatusOK {
-			t.Fatalf("GET /api/settings: %d %s, want 200", r.status, r.raw)
+			t.Fatalf("GET /v1/settings: %d %s, want 200", r.status, r.raw)
 		}
 		if got := r.header.Get(wire.HeaderVersion); got != testVersion {
 			t.Errorf("Grelot-Version %q, want the server's %s", got, testVersion)
@@ -99,9 +99,9 @@ func TestChain_anOwnerRowReadsNoAgentHeaders(t *testing.T) {
 
 func TestChain_aPublicRowAnswersWithTheServersVersion(t *testing.T) {
 	h := newHarnessWith(t, store.Options{}, withAuth(testAuth(t)))
-	r := h.request(http.MethodGet, "/api/sign-in", nil, map[string]string{wire.HeaderVersion: ""})
+	r := h.request(http.MethodGet, "/v1/sign-in", nil, map[string]string{wire.HeaderVersion: ""})
 	if r.status != http.StatusOK || r.header.Get(wire.HeaderVersion) != testVersion {
-		t.Errorf("GET /api/sign-in: %d %s with Grelot-Version %q, want 200 with %s",
+		t.Errorf("GET /v1/sign-in: %d %s with Grelot-Version %q, want 200 with %s",
 			r.status, r.raw, r.header.Get(wire.HeaderVersion), testVersion)
 	}
 }

@@ -56,30 +56,49 @@ func (s *Server) listConversations(r *http.Request, _ store.Keyed) (body any, er
 	}
 	show, ok := showFilters[q.Kind]
 	if !ok {
-		return nil, badRequest("kind must be all, threads or direct")
+		return nil, fieldRefusal("kind must be all, threads or direct", wire.FieldError{
+			Field: "kind", Code: wire.FieldOneOf, Allowed: []string{string(wire.ShowAll), string(wire.ShowThreads), string(wire.ShowDirect)},
+		})
 	}
-	page, err := s.store.Conversations(r.Context(), store.ConversationsQuery{
-		Show: show, Before: q.Before, BeforeThread: q.BeforeThread,
-	})
+	p := pagingOf(r)
+	sq := store.ConversationsQuery{Show: show, Limit: p.limit}
+	if p.after != nil {
+		if sq.Before, sq.BeforeThread, err = afterConversation(p.after); err != nil {
+			return nil, err
+		}
+	}
+	page, err := s.store.Conversations(r.Context(), sq)
 	if err != nil {
 		return nil, err
 	}
-	out := wire.ConversationsPage{
-		Rows: make([]wire.ConversationRow, 0, len(page.Rows)), Next: page.Next, NextThread: page.NextThread,
-		Counts: wire.ConversationCounts{Threads: page.Counts.Threads, Direct: page.Counts.Direct},
+	counts := wire.ConversationCounts{Threads: page.Counts.Threads, Direct: page.Counts.Direct}
+	out := wire.Conversations{
+		List:   wire.List[wire.ConversationSummary]{Items: make([]wire.ConversationSummary, 0, len(page.Rows)), Total: showTotal(show, counts)},
+		Counts: counts,
 	}
 	for i := range page.Rows {
 		row := &page.Rows[i]
-		out.Rows = append(out.Rows, wire.ConversationRow{
+		out.Items = append(out.Items, wire.ConversationSummary{
 			ConversationThread: wireThread(&row.ConversationThread),
 			Last: wire.LastPost{
-				From: row.Last.From, Subject: row.Last.Subject, Preview: row.Last.Preview,
-				ID: row.Last.ID, AtMS: ms(row.Last.At),
+				From: row.Last.From, Subject: row.Last.Subject, Preview: row.Last.Preview, ID: row.Last.ID, At: row.Last.At.UTC(),
 			},
 			Participants: row.Participants, Unread: row.Unread,
 		})
 	}
-	return out, nil
+	out.NextCursor, err = s.next(r, page.Next != 0, 0, conversationPosition(page.Next, page.NextThread))
+	return out, err
+}
+
+// showTotal is the conversations filter show lists over every page.
+func showTotal(show store.Show, c wire.ConversationCounts) int {
+	switch show {
+	case store.ShowThreads:
+		return c.Threads
+	case store.ShowDirect:
+		return c.Direct
+	}
+	return c.Threads + c.Direct
 }
 
 func (s *Server) getConversation(r *http.Request, _ store.Keyed) (body any, err error) {
@@ -87,29 +106,39 @@ func (s *Server) getConversation(r *http.Request, _ store.Keyed) (body any, err 
 	if err != nil {
 		return nil, err
 	}
-	q, err := queryParams[wire.PageQuery](r)
+	c, err := s.store.ConversationView(r.Context(), uint64(p.ID))
 	if err != nil {
 		return nil, err
 	}
-	c, err := s.store.Conversation(r.Context(), uint64(p.ID), q.Before, 0)
+	return wire.Conversation{
+		ConversationThread: wireThread(&c.Thread), Followers: orEmpty(c.Followers), Remaining: orEmpty(c.Remaining),
+	}, nil
+}
+
+func (s *Server) listConversationPosts(r *http.Request, _ store.Keyed) (body any, err error) {
+	p, err := pathParams[wire.ConversationParams](r)
 	if err != nil {
 		return nil, err
 	}
-	out := wire.Conversation{
-		Thread: wireThread(&c.Thread), Next: c.Next,
-		Posts:        make([]wire.Post, 0, len(c.Posts)),
-		Reservations: wireReservations(c.Reservations),
-		Followers:    orEmpty(c.Followers),
-		Cards:        make([]wire.Agent, 0, len(c.Cards)),
+	pg := pagingOf(r)
+	var before uint64
+	if pg.after != nil {
+		if before, err = afterSeq(pg.after); err != nil {
+			return nil, err
+		}
 	}
-	for i := range c.Posts {
-		out.Posts = append(out.Posts, wirePost(&c.Posts[i]))
+	got, err := s.store.ConversationPosts(r.Context(), uint64(p.ID), before, pg.limit)
+	if err != nil {
+		return nil, err
 	}
-	online := s.onlineAt(s.now())
-	for i := range c.Cards {
-		out.Cards = append(out.Cards, wireAgent(&c.Cards[i], online))
+	out := wire.Posts{List: wire.List[wire.Post]{Items: make([]wire.Post, 0, len(got.Items)), Total: got.Total}}
+	for i := range got.Items {
+		out.Items = append(out.Items, wirePost(&got.Items[i]))
 	}
-	return out, nil
+	if len(got.Items) > 0 {
+		out.NextCursor, err = s.next(r, got.More, 0, seqPosition(got.Items[0].ID))
+	}
+	return out, err
 }
 
 func (s *Server) markConversationRead(r *http.Request, _ store.Keyed) (body any, err error) {
@@ -123,97 +152,13 @@ func (s *Server) markConversationRead(r *http.Request, _ store.Keyed) (body any,
 		return nil, err
 	}
 	if req.UpTo == 0 {
-		return nil, badRequest("up_to must name the newest post shown")
+		return nil, fieldRefusal("up_to must name the newest post shown", wire.FieldError{Field: "up_to", Code: wire.FieldRequired})
 	}
 	n, err := s.store.ReadThread(r.Context(), ownerUser, uint64(p.ID), req.UpTo)
 	if err != nil {
 		return nil, err
 	}
 	return wire.MarkedRead{Read: n}, nil
-}
-
-func (s *Server) getUserReceipts(r *http.Request, _ store.Keyed) (body any, err error) {
-	p, err := pathParams[wire.MessageParams](r)
-	if err != nil {
-		return nil, err
-	}
-	rc, err := s.store.MessageReceipts(r.Context(), uint64(p.ID))
-	if err != nil {
-		return nil, err
-	}
-	out := wire.UserReceipts{
-		Subject: rc.Subject, Kind: rc.Kind, Message: rc.Message, PostedAtMS: ms(rc.PostedAt),
-		RegisteredSince: rc.RegisteredSince, Recipients: make([]wire.UserReceipt, 0, len(rc.Recipients)),
-	}
-	for i := range rc.Recipients {
-		p := &rc.Recipients[i]
-		out.Recipients = append(out.Recipients, wire.UserReceipt{Name: p.Name, Host: p.Host, State: p.State, ReadAtMS: ms(p.ReadAt)})
-	}
-	return out, nil
-}
-
-func (s *Server) createUserPost(r *http.Request, k store.Keyed) (body any, err error) {
-	var req wire.UserPostRequest
-	err = decode(r, &req)
-	if err != nil {
-		return nil, err
-	}
-	p, _, err := s.store.Post(r.Context(), k, &store.Posting{
-		Caller: ownerUser, Subject: req.Subject, Body: req.Body,
-		To: store.Target{Announce: req.To.Announce, Path: req.To.Path, Agent: req.To.Agent},
-	})
-	if err != nil {
-		return nil, err
-	}
-	return wire.UserPosted{Message: p.Message, Thread: p.Thread, Delivered: p.Delivered}, nil
-}
-
-func (s *Server) listAgents(r *http.Request, _ store.Keyed) (body any, err error) {
-	ids, err := s.store.Agents(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	out := wire.AgentList{Agents: make([]wire.Agent, 0, len(ids))}
-	online := s.onlineAt(s.now())
-	for i := range ids {
-		out.Agents = append(out.Agents, wireAgent(&ids[i], online))
-	}
-	return out, nil
-}
-
-func (s *Server) getAgent(r *http.Request, _ store.Keyed) (body any, err error) {
-	p, err := pathParams[wire.AgentParams](r)
-	if err != nil {
-		return nil, err
-	}
-	card, err := s.store.AgentCard(r.Context(), p.Name)
-	if err != nil {
-		return nil, err
-	}
-	return wire.AgentPage{
-		Agent: wireAgent(&card.Identity, s.onlineAt(s.now())), Reservations: wireReservations(card.Reservations), Delegates: orEmpty(card.Delegates),
-	}, nil
-}
-
-func (s *Server) getAgentHistory(r *http.Request, _ store.Keyed) (body any, err error) {
-	p, err := pathParams[wire.AgentParams](r)
-	if err != nil {
-		return nil, err
-	}
-	q, err := queryParams[wire.PageQuery](r)
-	if err != nil {
-		return nil, err
-	}
-	h, err := s.store.AgentHistory(r.Context(), p.Name, q.Before, 0)
-	if err != nil {
-		return nil, err
-	}
-	out := wire.HistoryPage{Next: h.Next, Posts: make([]wire.HistoryPost, 0, len(h.Posts))}
-	for i := range h.Posts {
-		p := &h.Posts[i]
-		out.Posts = append(out.Posts, wire.HistoryPost{Conversation: wireThread(&p.Conversation), Post: wirePost(&p.ConversationPost)})
-	}
-	return out, nil
 }
 
 var statsRanges = map[wire.StatsRange]store.StatsRange{
@@ -251,6 +196,15 @@ func (s *Server) putSettings(r *http.Request, _ store.Keyed) (body any, err erro
 		Retention: durationMS(req.RetentionMS),
 		Methods:   accounts.Methods{Password: m.Password, Passkeys: m.Passkeys, OIDC: m.OIDC},
 	})
+	if err != nil {
+		return nil, settingsRefusal(err)
+	}
+	return wireSettings(s.auth.Settings()), nil
+}
+
+// settingsRefusal is the refusal of a settings save PutSettings refused
+// with err.
+func settingsRefusal(err error) error {
 	var re *accounts.RangeError
 	switch {
 	case errors.As(err, &re):
@@ -258,21 +212,19 @@ func (s *Server) putSettings(r *http.Request, _ store.Keyed) (body any, err erro
 		if re.Whole {
 			f.Code = wire.FieldNotWholeMinutes
 		}
-		return nil, fieldRefusal(re.Error(), f)
+		return fieldRefusal(re.Error(), f)
 	case errors.Is(err, auth.ErrPersonReserved):
 		e := refusal(wire.ErrPersonReserved, "only a signed-in person changes the sign-in methods, never a key")
 		e.fields = []wire.FieldError{{Field: "methods", Code: wire.FieldPersonReserved}}
-		return nil, e
+		return e
 	case errors.Is(err, accounts.ErrStaleRevision):
-		return nil, refusal(wire.ErrStaleRevision, err.Error())
+		return refusal(wire.ErrStaleRevision, err.Error())
 	case errors.Is(err, auth.ErrRecentAuth):
-		return nil, refusal(wire.ErrRecentAuthRequired, "confirm it is you (sign in again) to change the sign-in methods")
+		return refusal(wire.ErrRecentAuthRequired, "confirm it is you (sign in again) to change the sign-in methods")
 	case errors.Is(err, auth.ErrWouldLockOut):
-		return nil, refusal(wire.ErrWouldLockOut, "you would have no way to sign in: turn on another method you use first")
-	case err != nil:
-		return nil, err
+		return refusal(wire.ErrWouldLockOut, "you would have no way to sign in: turn on another method you use first")
 	}
-	return wireSettings(s.auth.Settings()), nil
+	return err
 }
 
 func wireSettings(st auth.Settings) wire.Settings {
@@ -286,14 +238,6 @@ func wireSettings(st auth.Settings) wire.Settings {
 
 func (s *Server) getSignIn(*http.Request, store.Keyed) (body any, err error) {
 	return wire.SignIn{OIDCLabel: s.auth.OIDCLabel()}, nil
-}
-
-// ms is t in milliseconds since the Unix epoch, 0 for the zero time.
-func ms(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixMilli()
 }
 
 // orEmpty answers a nil slice as an empty one, which JSON sends as [].
@@ -315,38 +259,15 @@ func wirePost(p *store.ConversationPost) wire.Post {
 	}
 	return wire.Post{
 		From: p.From, FromKind: from, Subject: p.Subject, Body: p.Body, Origin: p.Origin,
-		Read: wire.ReadCount{Read: p.Read, Total: p.Recipients}, ID: p.ID, Thread: p.Thread, AtMS: ms(p.At),
+		Read: wire.ReadCount{Read: p.Read, Total: p.Recipients}, ID: p.ID, Thread: p.Thread, At: p.At.UTC(),
 		Unread: p.Unread,
-	}
-}
-
-func wireReservations(rs []store.ReservationEntry) []wire.ConversationReservation {
-	out := make([]wire.ConversationReservation, 0, len(rs))
-	for i := range rs {
-		e := &rs[i]
-		out = append(out, wire.ConversationReservation{
-			Path: e.Path, Holder: e.Holder, Host: e.Host, Reason: e.Reason, State: wire.ReservationState(e.State),
-			ID: e.ID, Place: e.Place, SinceMS: ms(e.Since), ExpiresMS: ms(e.Expires),
-		})
-	}
-	return out
-}
-
-func wireAgent(v *store.Identity, online func(*store.Identity) bool) wire.Agent {
-	return wire.Agent{
-		Name: v.Name, Description: v.Description, State: wire.AgentState(v.State),
-		Host: v.Host, OS: v.OS, Arch: v.Arch, Provider: v.Provider,
-		Paths: orEmpty(v.Paths), Follows: orEmpty(v.Follows),
-		RegisteredMS: ms(v.RegisteredAt), LastSeenMS: ms(v.LastSeen),
-		ExpiresMS: ms(v.Expires), DormantSinceMS: ms(v.DormantSince),
-		Online: wire.AgentState(v.State) == wire.AgentLive && online(v),
 	}
 }
 
 func wireStats(rep *statsReport, started time.Time) wire.Stats {
 	w := rep.Window
 	out := wire.Stats{
-		StartMS: ms(w.Start), EndMS: ms(w.End), BucketMS: w.Bucket.Milliseconds(), StartedMS: ms(started),
+		Start: w.Start.UTC(), End: w.End.UTC(), BucketMS: w.Bucket.Milliseconds(), Started: started.UTC(),
 		Posts:   make([]wire.PostBucket, 0, len(rep.Posts)),
 		Agents:  make([]wire.AgentStats, 0, len(rep.Agents)),
 		Threads: make([]wire.ThreadStats, 0, len(rep.Threads)),
@@ -365,18 +286,18 @@ func wireStats(rep *statsReport, started time.Time) wire.Stats {
 	}
 	for i, c := range rep.Posts {
 		out.Posts = append(out.Posts, wire.PostBucket{
-			StartMS: ms(w.Start.Add(time.Duration(i) * w.Bucket)), Announce: c.Announce, Path: c.Path, Direct: c.Direct,
+			Start: w.Start.Add(time.Duration(i) * w.Bucket).UTC(), Announce: c.Announce, Path: c.Path, Direct: c.Direct,
 			Open: i == len(rep.Posts)-1,
 		})
 	}
 	for i := range rep.Agents {
 		a := &rep.Agents[i]
-		times := make([]int64, 0, len(a.PostTimes))
+		times := make([]time.Time, 0, len(a.PostTimes))
 		for _, t := range a.PostTimes {
-			times = append(times, ms(t))
+			times = append(times, t.UTC())
 		}
 		out.Agents = append(out.Agents, wire.AgentStats{
-			Name: a.Name, PostTimesMS: times, Posts: a.Posts, Read: a.Read, LongestWaitMS: a.LongestWait.Milliseconds(),
+			Name: a.Name, PostTimes: times, Posts: a.Posts, Read: a.Read, LongestWaitMS: a.LongestWait.Milliseconds(),
 		})
 	}
 	for i := range rep.Threads {
@@ -393,14 +314,14 @@ func wireStats(rep *statsReport, started time.Time) wire.Stats {
 	}
 	for i := range rep.Events {
 		e := &rep.Events[i]
-		out.Events = append(out.Events, wire.Event{Kind: wire.EventKind(e.Kind.String()), Agent: e.Agent, Detail: e.Detail, AtMS: ms(e.At)})
+		out.Events = append(out.Events, wire.Event{Kind: wire.EventKind(e.Kind.String()), Agent: e.Agent, Detail: e.Detail, At: e.At.UTC()})
 	}
 	return out
 }
 
 func wireSample(sm *sample) wire.Sample {
 	return wire.Sample{
-		AtMS: ms(sm.At), Requests: sm.Requests, Errors: sm.Errors, P95MS: sm.P95.Milliseconds(),
+		At: sm.At.UTC(), Requests: sm.Requests, Errors: sm.Errors, P95MS: sm.P95.Milliseconds(),
 		Live: sm.Live, Dormant: sm.Dormant, Online: sm.Online, Unread: sm.Unread,
 		OldestUnreadMS: sm.OldestUnread.Milliseconds(), Held: sm.Held, Queued: sm.Queued,
 		InUseBytes: sm.InUse, MaxBytes: sm.MaxBytes, HeapBytes: sm.Heap, ResidentBytes: sm.Resident,

@@ -12,7 +12,7 @@ import (
 func reservationOut(v *store.Reservation) wire.Reservation {
 	return wire.Reservation{
 		Expires: v.Expires.UTC(), Since: v.Since.UTC(), Path: v.Path, Reason: v.Reason, State: v.State,
-		Holder: v.Holder, Host: v.Host, Relation: v.Relation, TTLMS: v.TTL.Milliseconds(), ID: v.ID,
+		Holder: v.Holder, Host: v.Host, Relation: v.Relation, TTLMS: v.TTL.Milliseconds(), ID: v.ID, Place: v.Place,
 	}
 }
 
@@ -78,7 +78,7 @@ func (s *Server) reservations(r *http.Request, c store.Caller, _ store.Keyed) (s
 		return 0, nil, err
 	}
 	p := pagingOf(r)
-	q := store.ReservationQuery{ReadAs: p.readAs, Path: rq.Path, Limit: p.limit}
+	q := store.ReservationQuery{ReadAs: p.readAs, Path: rq.Path, Holder: rq.Holder, Limit: p.limit}
 	if p.after != nil {
 		if q.After, err = afterSeq(p.after); err != nil {
 			return 0, nil, err
