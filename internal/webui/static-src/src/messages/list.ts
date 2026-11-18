@@ -1,3 +1,4 @@
+import { parseInstant } from "@cplieger/httpwire";
 import { el } from "@cplieger/reactive/dom";
 import { announce } from "@cplieger/ui/announce";
 import { enhanceHeldList } from "@cplieger/ui/held-list";
@@ -12,8 +13,8 @@ import { failureWords, type ApiResult } from "../transport.js";
 import { listAgents, listConversations } from "../wire/client.gen.js";
 import type {
   ConversationCounts,
-  ConversationRow,
-  ConversationsPage,
+  ConversationSummary,
+  Conversations,
   Show,
 } from "../wire/types.gen.js";
 import { countOf } from "./filters.js";
@@ -29,19 +30,14 @@ const skeletonRows = 6;
 
 type Failure = Extract<ApiResult<unknown, string>, { readonly ok: false }>;
 
-interface Cursor {
-  readonly before: number;
-  readonly before_thread: number;
-}
-
 /** What the list holds: the rows of every page it loaded, and the next page's cursor. */
 interface Rows {
-  readonly rows: readonly ConversationRow[];
-  readonly next: Cursor | null;
+  readonly rows: readonly ConversationSummary[];
+  readonly next: string | null;
 }
 
 type FirstPage =
-  | { readonly kind: "page"; readonly page: ConversationsPage; readonly firstRun: boolean }
+  | { readonly kind: "page"; readonly page: Conversations; readonly firstRun: boolean }
   | { readonly kind: "failed"; readonly failure: Failure };
 
 interface ListOptions {
@@ -67,25 +63,19 @@ interface ConversationList {
   load(show: Show, opts: { readonly announce: boolean }): void;
   /** Marks conversation id's row as open, or none. */
   select(id: number | null): void;
-  row(id: number): ConversationRow | undefined;
+  row(id: number): ConversationSummary | undefined;
 }
 
 /** The server's order: newest last post first, then the newer thread. */
-function newerFirst(a: ConversationRow, b: ConversationRow): number {
+function newerFirst(a: ConversationSummary, b: ConversationSummary): number {
   return b.last.id - a.last.id || b.id - a.id;
-}
-
-function cursorOf(page: ConversationsPage): Cursor | null {
-  return page.next === undefined || page.next_thread === undefined
-    ? null
-    : { before: page.next, before_thread: page.next_thread };
 }
 
 /** The rows of next whose last post the reader has not been shown. */
 function arrivals(
-  shown: readonly ConversationRow[],
-  next: readonly ConversationRow[],
-): ConversationRow[] {
+  shown: readonly ConversationSummary[],
+  next: readonly ConversationSummary[],
+): ConversationSummary[] {
   const lastOf = new Map(shown.map((r) => [r.id, r.last.id]));
   return next.filter((r) => lastOf.get(r.id) !== r.last.id);
 }
@@ -125,7 +115,7 @@ function setAttr(element: Element, name: string, value: string): void {
   }
 }
 
-function sameOrder(a: readonly ConversationRow[], b: readonly ConversationRow[]): boolean {
+function sameOrder(a: readonly ConversationSummary[], b: readonly ConversationSummary[]): boolean {
   return a.length === b.length && a.every((r, i) => r.id === b[i]?.id);
 }
 
@@ -214,7 +204,7 @@ export function conversationList(opts: ListOptions): ConversationList {
   /** Each drawn row's parts, by conversation id, which a refresh rewrites in place. */
   const drawn = new Map<number, RowParts>();
 
-  const fill = (p: RowParts, row: ConversationRow): void => {
+  const fill = (p: RowParts, row: ConversationSummary): void => {
     setAttr(p.link, "href", opts.href(row.id));
     if (row.id === selected) {
       setAttr(p.link, "aria-current", "true");
@@ -230,11 +220,12 @@ export function conversationList(opts: ListOptions): ConversationList {
     const text = row.last.preview === "" ? row.last.subject : row.last.preview;
     setText(p.preview, `${senderWords(row.last.from)}: ${text}`);
     // Each enhanceRelativeTime call holds a listener on its signal until it aborts.
-    if (p.at !== row.last.at_ms) {
+    const at = parseInstant(row.last.at);
+    if (p.at !== at) {
       p.clock?.abort();
       p.clock = new AbortController();
-      p.at = row.last.at_ms;
-      p.time.dateTime = new Date(row.last.at_ms).toISOString();
+      p.at = at;
+      p.time.dateTime = new Date(at).toISOString();
       enhanceRelativeTime(p.time, {
         style: "narrow",
         signal: AbortSignal.any([signal, p.clock.signal]),
@@ -252,7 +243,7 @@ export function conversationList(opts: ListOptions): ConversationList {
     }
   };
 
-  const mountRow = (row: ConversationRow): HTMLElement => {
+  const mountRow = (row: ConversationSummary): HTMLElement => {
     const participants = document.createTextNode("");
     const unread = document.createTextNode("");
     const p: RowParts = {
@@ -296,7 +287,7 @@ export function conversationList(opts: ListOptions): ConversationList {
   const older = busyButton("Show older");
   const foot = el("li", { className: "cp-list-foot" }, older);
   /** The rows the keyed list draws, by key. */
-  let byKey = new Map<string, ConversationRow>();
+  let byKey = new Map<string, ConversationSummary>();
   const keyed = enhanceKeyedList(list, {
     keys: [],
     window: false,
@@ -453,8 +444,8 @@ export function conversationList(opts: ListOptions): ConversationList {
     let none = false;
     // First run is a server no agent has reached and nobody has posted to.
     if (countOf("all", result.data.counts) === 0) {
-      const agents = await listAgents({ signal: stop });
-      none = agents.ok && agents.data.agents.length === 0;
+      const agents = await listAgents({ all: "1" }, { signal: stop });
+      none = agents.ok && agents.data.items.length === 0;
     }
     await settings;
     return stop.aborted ? null : { kind: "page", page: result.data, firstRun: none };
@@ -476,7 +467,10 @@ export function conversationList(opts: ListOptions): ConversationList {
     return {
       draw: () => {
         firstRun = result.firstRun;
-        present({ rows: result.page.rows, next: cursorOf(result.page) }, result.page.counts);
+        present(
+          { rows: result.page.items, next: result.page.next_cursor ?? null },
+          result.page.counts,
+        );
         if (announcing) {
           announcing = false;
           announce(`${countWords(countOf(show, result.page.counts))}.`);
@@ -519,18 +513,17 @@ export function conversationList(opts: ListOptions): ConversationList {
       return { failure: result.failure };
     }
     const kind = show;
-    const walked = await rewalk<ConversationRow, Cursor>({
+    const walked = await rewalk<ConversationSummary, string>({
       held: { items: before.rows, next: before.next ?? undefined },
-      fresh: { items: result.page.rows, next: cursorOf(result.page) ?? undefined },
+      fresh: { items: result.page.items, next: result.page.next_cursor },
       more: async (cursor) => {
-        const page = await listConversations({ kind, ...cursor }, { signal: asking });
+        const page = await listConversations({ kind, cursor }, { signal: asking });
         return page.ok
-          ? { ok: true, data: { items: page.data.rows, next: cursorOf(page.data) ?? undefined } }
+          ? { ok: true, data: { items: page.data.items, next: page.data.next_cursor } }
           : page;
       },
       order: newerFirst,
       id: (r) => r.id,
-      cursorOf: (r) => ({ before: r.last.id, before_thread: r.id }),
     });
     if (walked === null) {
       return null;
@@ -582,7 +575,7 @@ export function conversationList(opts: ListOptions): ConversationList {
         return { items: [], more: false };
       }
       const gen = generation;
-      const result = await listConversations({ kind: show, ...cursor }, { signal: asking });
+      const result = await listConversations({ kind: show, cursor }, { signal: asking });
       if (gen !== generation || held.next !== cursor) {
         return { items: [], more: held.next !== null };
       }
@@ -590,8 +583,8 @@ export function conversationList(opts: ListOptions): ConversationList {
         throw new Error(failureWords(result));
       }
       const ids = new Set(held.rows.map((r) => r.id));
-      const added = result.data.rows.filter((r) => !ids.has(r.id));
-      const next = cursorOf(result.data);
+      const added = result.data.items.filter((r) => !ids.has(r.id));
+      const next = result.data.next_cursor ?? null;
       present({ rows: [...held.rows, ...added], next }, result.data.counts);
       // What waits was read before this page, so the page joins it now for a
       // Show pressed before the read below lands, which then replaces it.

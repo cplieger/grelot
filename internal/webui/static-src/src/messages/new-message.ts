@@ -6,15 +6,15 @@ import { toast } from "@cplieger/ui/toast";
 
 import { agentHref } from "../router.js";
 import { newIdempotencyKey } from "../transport.js";
-import { createUserPost, listAgents } from "../wire/client.gen.js";
-import type { Agent, UserPosted, PostTarget } from "../wire/types.gen.js";
-import { checkPost, checkOnLeave, composeFields, failureError, type Draft } from "./compose.js";
+import { createPost, listAgents } from "../wire/client.gen.js";
+import type { Agent, Posted, PostTarget } from "../wire/types.gen.js";
+import { checkPost, checkOnLeave, composeFields, failureErrors, type Draft } from "./compose.js";
 import { isUser } from "./names.js";
 
 interface NewMessageOptions {
   readonly signal: AbortSignal;
   /** The post was stored and the dialog has closed: open its conversation. */
-  readonly onSent: (posted: UserPosted) => void;
+  readonly onSent: (posted: Posted) => void;
 }
 
 interface NewMessage {
@@ -51,6 +51,24 @@ function recipient(text: string, agents: ReadonlyMap<string, Agent>): Recipient 
     return "Choose an agent from the list, or Announcements.";
   }
   return { to: { agent: name }, words: `@${name}`, dormant: agents.get(name)?.state === "dormant" };
+}
+
+/** Every live and dormant agent, page by page; null when a page fails. */
+async function everyAgent(signal: AbortSignal): Promise<Agent[] | null> {
+  const found: Agent[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listAgents(
+      { all: "1", ...(cursor === undefined ? {} : { cursor }) },
+      { signal },
+    );
+    if (!page.ok) {
+      return null;
+    }
+    found.push(...page.data.items);
+    cursor = page.data.next_cursor;
+  } while (cursor !== undefined);
+  return found;
 }
 
 function option(label: string, end?: string): HTMLElement {
@@ -179,12 +197,12 @@ export function newMessageDialog(opts: NewMessageOptions): NewMessage {
     loading = stop;
     loaded = "loading";
     fill([]);
-    void listAgents({ signal: AbortSignal.any([signal, stop.signal]) }).then((r) => {
+    void everyAgent(AbortSignal.any([signal, stop.signal])).then((found) => {
       if (stop.signal.aborted) {
         return;
       }
-      loaded = r.ok ? "loaded" : "failed";
-      fill(r.ok ? r.data.agents : []);
+      loaded = found === null ? "failed" : "loaded";
+      fill(found ?? []);
     });
   };
 
@@ -265,7 +283,7 @@ export function newMessageDialog(opts: NewMessageOptions): NewMessage {
         unfinished = { what, key };
         const mine = new AbortController();
         sending = mine;
-        const result = await createUserPost(
+        const result = await createPost(
           { body: { to: who.to, subject: d.subject, body: d.body }, idempotencyKey: key },
           { signal: AbortSignal.any([signal, mine.signal]) },
         );
@@ -273,7 +291,7 @@ export function newMessageDialog(opts: NewMessageOptions): NewMessage {
           return;
         }
         if (!result.ok) {
-          fields.report(form, [failureError(result, fields, to)]);
+          fields.report(form, failureErrors(result, fields, to));
           return;
         }
         sent = () => {

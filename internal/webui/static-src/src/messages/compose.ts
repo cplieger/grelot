@@ -6,6 +6,7 @@ import { enhanceTextarea, utf8Length } from "@cplieger/ui/textarea";
 import { icon } from "../icons.js";
 import { draftKey } from "../storage-keys.js";
 import { failureWords, type ApiResult } from "../transport.js";
+import { fieldWords, type Quantity } from "../words.js";
 
 /** The server's subject limit, in characters (internal/store post.go maxSubject). */
 const maxSubject = 120;
@@ -196,20 +197,51 @@ export function checkOnLeave(f: ComposeFields, signal: AbortSignal): void {
   }
 }
 
+const characters: Quantity = {
+  noun: "a subject",
+  amount: (n) => (n === 1 ? "1 character" : `${String(n)} characters`),
+};
+const bytes: Quantity = { noun: "a message", amount: kib };
+
 /**
- * The field a refused post names. The error envelope carries no field, so
- * a refusal of the subject is told by its words; to takes a missing or
- * refused recipient, and the message every other refusal.
+ * A refused post's errors in the client's words: each field the envelope
+ * names on its control (to, when given, takes to and its members), one per
+ * control; a refusal naming no field goes on to when it refuses the
+ * recipient, else on the message.
  */
-export function failureError(f: Failure, fields: ComposeFields, to?: HTMLInputElement): FieldError {
-  const words = failureWords(f);
-  if (f.code === "invalid" && /\bsubject\b/i.test(words)) {
-    return { field: fields.subject, message: words };
+export function failureErrors(
+  f: Failure,
+  fields: ComposeFields,
+  to?: HTMLInputElement,
+): FieldError[] {
+  if (f.fields.length === 0) {
+    const recipient = to !== undefined && (f.code === "not_found" || f.code === "forbidden");
+    return [{ field: recipient ? to : fields.body, message: failureWords(f) }];
   }
-  if (to !== undefined && (f.code === "not_found" || f.code === "forbidden")) {
-    return { field: to, message: words };
+  const errors: FieldError[] = [];
+  for (const failure of f.fields) {
+    const [field, quantity] = controlOf(failure.field, fields, to);
+    if (!errors.some((e) => e.field === field)) {
+      errors.push({ field, message: fieldWords(failure, quantity) });
+    }
   }
-  return { field: fields.body, message: words };
+  return errors;
+}
+
+/** The control holding the request field named, and how it counts. */
+function controlOf(
+  named: string,
+  fields: ComposeFields,
+  to: HTMLInputElement | undefined,
+): readonly [FieldError["field"], Quantity | undefined] {
+  if (named === "subject") {
+    return [fields.subject, characters];
+  }
+  if (named === "body") {
+    return [fields.body, bytes];
+  }
+  const recipient = named === "to" || named.startsWith("to.") ? to : undefined;
+  return [recipient ?? fields.body, undefined];
 }
 
 function storage(): Storage | null {

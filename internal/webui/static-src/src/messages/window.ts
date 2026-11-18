@@ -18,17 +18,15 @@ interface Rewalk<T, C> {
   /** Negative when a sorts before b, the server's order. */
   readonly order: (a: T, b: T) => number;
   readonly id: (item: T) => number;
-  /** The cursor whose page starts right after item. */
-  readonly cursorOf: (item: T) => C;
 }
 
 /**
  * Reads the held window again, from the newest page down to the held
  * oldest's place, so an item that expired leaves and one that changed is
- * redrawn wherever it sits. Short of the oldest, the answer covers the
- * same reach as held: items read past it are dropped and next resumes
- * after the kept oldest. A failed page answers its failure alone, so no
- * partial window reaches the view; null when aborted.
+ * redrawn wherever it sits. The last page read is kept whole and next is
+ * the cursor it answered, since a cursor is opaque and only the server
+ * mints one. A failed page answers its failure alone, so no partial window
+ * reaches the view; null when aborted.
  */
 export async function rewalk<T, C>(
   w: Rewalk<T, C>,
@@ -62,12 +60,5 @@ export async function rewalk<T, C>(
     }
     next = page.data.next;
   }
-  if (next === undefined) {
-    return { window: { items, next }, failure: null };
-  }
-  const kept = items.filter((t) => w.order(t, bound) <= 0);
-  const keptLast = kept.at(-1);
-  return keptLast === undefined
-    ? { window: { items, next }, failure: null }
-    : { window: { items: kept, next: w.cursorOf(keptLast) }, failure: null };
+  return { window: { items, next }, failure: null };
 }

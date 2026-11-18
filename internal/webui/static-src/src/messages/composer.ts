@@ -7,13 +7,13 @@ import {
   requestDeadlineMs,
   type ApiResult,
 } from "../transport.js";
-import { createUserPost } from "../wire/client.gen.js";
+import { createPost } from "../wire/client.gen.js";
 import type { Post, PostTarget } from "../wire/types.gen.js";
 import {
   checkOnLeave,
   checkPost,
   composeFields,
-  failureError,
+  failureErrors,
   saveDraft,
   savedDraft,
   type Draft,
@@ -155,7 +155,7 @@ export function conversationComposer(opts: ComposerOptions): Composer {
       opts.onSent();
     },
     failed(f) {
-      fields.report(form, [failureError(f, fields)]);
+      fields.report(form, failureErrors(f, fields));
     },
     unsure(d) {
       if (same(fields.draft(), d)) {
@@ -195,7 +195,7 @@ export function conversationComposer(opts: ComposerOptions): Composer {
     }
     sends.refusals.delete(n);
     set(n, { state: "sending" });
-    const result = await createUserPost(
+    const result = await createPost(
       { body: { to: opts.to, subject: p.subject, body: p.body }, idempotencyKey: k.key },
       { signal: opts.page },
     );
@@ -305,8 +305,9 @@ export function conversationComposer(opts: ComposerOptions): Composer {
       if (refused?.offer === "check") {
         showError(fields.body, unsureWords);
       } else if (why !== undefined) {
-        const e = failureError(why, fields);
-        showError(e.field, e.message);
+        for (const e of failureErrors(why, fields)) {
+          showError(e.field, e.message);
+        }
       }
     },
     retry(n) {
