@@ -1,21 +1,32 @@
-import { delay, http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { delay } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import {
+  refuse,
+  serveCreatePost,
+  serveGetAgent,
+  serveGetHistory,
+  serveListReservations,
+  type Refusal,
+} from "../__test-helpers__/fakes.js";
 import { until } from "../__test-helpers__/until.js";
 import type {
   Agent,
-  AgentPage,
-  HistoryPage,
-  HistoryPost,
-  ConversationReservation,
   ConversationThread,
+  Entry,
+  History,
+  Reservation,
+  Reservations,
 } from "../wire/types.gen.js";
 import {
+  agentOf,
   at,
+  busy,
   button,
   emit,
   h,
   hour,
+  iso,
   rested,
   start,
   useMessagesHarness,
@@ -26,32 +37,72 @@ useMessagesHarness();
 
 const minute = 60_000;
 
+/** A server's answer, or a Response no server sends. */
+type Reply<T> = T | Refusal | Response;
+/** One answer: a value, or one computed when its request lands. */
+type Answer<T> = Reply<T> | (() => Reply<T> | Promise<Reply<T>>);
+
+const reply = <T>(a: Answer<T>): Reply<T> | Promise<Reply<T>> =>
+  typeof a === "function" ? a() : a;
+
+/** @alpha as GET /v1/agents/alpha answers the person: registered five hours ago. */
 function agent(over: Partial<Agent> = {}): Agent {
-  return {
-    name: "alpha",
-    description: "",
-    state: "live",
-    paths: [],
-    follows: [],
-    registered_ms: at - 5 * hour,
-    ...over,
-  };
+  return agentOf("alpha", { description: "", registered_at: iso(at - 5 * hour), ...over });
 }
 
-function pageOf(over: Partial<AgentPage> = {}, card: Partial<Agent> = {}): AgentPage {
-  return { agent: agent(card), reservations: [], delegates: [], ...over };
+const gone = (): Refusal =>
+  refuse("not_found", 404, { error: "no agent is called @alpha", reason: "agent" });
+
+/** GET /v1/agents/alpha answers each in turn, the last one repeating; returns the request count. */
+function card(...answers: Answer<Agent>[]): { n: number } {
+  const count = { n: 0 };
+  worker.use(
+    serveGetAgent(({ params }) => {
+      if (params["name"] !== "alpha") {
+        return refuse("not_found", 404, { reason: "agent" });
+      }
+      count.n++;
+      const next = answers.length > 1 ? answers.shift() : answers[0];
+      return next === undefined ? gone() : reply(next);
+    }),
+  );
+  return count;
 }
 
-function reservation(over: Partial<ConversationReservation> = {}): ConversationReservation {
+/** A reservation of @alpha's as the person reads it: no relation to anyone. */
+function reservation(over: Partial<Reservation> = {}): Reservation {
   return {
     id: 1,
     path: "/workspace/demo",
     holder: "alpha",
+    host: "",
+    reason: "",
     state: "held",
-    since_ms: at - hour,
-    expires_ms: at + hour,
+    relation: "unknown",
+    since: iso(at - hour),
+    expires_at: iso(at + hour),
+    ttl_ms: 2 * hour,
     ...over,
   };
+}
+
+const reservationsOf = (items: Reservation[], next?: string): Reservations => ({
+  items,
+  total: items.length,
+  ...(next === undefined ? {} : { next_cursor: next }),
+});
+
+/** GET /v1/reservations answers each in turn, the last one repeating; returns each query asked. */
+function holds(...answers: Answer<Reservations>[]): URLSearchParams[] {
+  const asked: URLSearchParams[] = [];
+  worker.use(
+    serveListReservations(({ query }) => {
+      asked.push(query);
+      const next = answers.length > 1 ? answers.shift() : answers[0];
+      return next === undefined ? reservationsOf([]) : reply(next);
+    }),
+  );
+  return asked;
 }
 
 const direct: ConversationThread = {
@@ -67,55 +118,49 @@ const demo: ConversationThread = {
   path: "/workspace/demo",
 };
 
-function historyPost(id: number, over: Partial<HistoryPost> = {}): HistoryPost {
+/** Post id of @alpha's direct thread, written minutes before at by its id. */
+function entry(id: number, over: Partial<Entry> = {}): Entry {
   return {
-    id,
+    kind: "direct",
+    message: id,
     thread: 7,
     from: "alpha",
     from_kind: "agent",
     subject: `s${String(id)}`,
     body: `b${String(id)}`,
     read: { read: 0, total: 1 },
-    at_ms: at - (10 - id) * minute,
+    written: iso(at - (10 - id) * minute),
     conversation: direct,
+    wake: false,
     ...over,
   };
 }
 
-/** /api/agents/alpha answers each in turn, the last one repeating; returns the request count. */
-function card(...answers: (AgentPage | (() => Response | Promise<Response>))[]): { n: number } {
-  const count = { n: 0 };
-  worker.use(
-    http.get("/api/agents/alpha", () => {
-      count.n++;
-      const next = answers.length > 1 ? answers.shift() : answers[0];
-      return typeof next === "function" ? next() : HttpResponse.json(next);
-    }),
-  );
-  return count;
+/** A history page, its entries oldest first as the server writes them; next is the older page's cursor. */
+function page(items: Entry[], next?: string): History {
+  return { items, total: items.length, ...(next === undefined ? {} : { next_cursor: next }) };
 }
 
-/** /api/agents/alpha/history answers by its before; returns each query asked. */
-function history(
-  pages: Readonly<Record<string, HistoryPage | (() => Response | Promise<Response>)>>,
-): URLSearchParams[] {
+/** GET /v1/history answers by its cursor ("newest" for none); returns each query asked. */
+function history(pages: Readonly<Record<string, Answer<History>>>): URLSearchParams[] {
   const asked: URLSearchParams[] = [];
   worker.use(
-    http.get("/api/agents/alpha/history", ({ request }) => {
-      const q = new URL(request.url).searchParams;
-      asked.push(q);
-      const page = pages[q.get("before") ?? "newest"];
-      if (page === undefined) {
-        return HttpResponse.json({ error: "no such page", code: "invalid" }, { status: 400 });
-      }
-      return typeof page === "function" ? page() : HttpResponse.json(page);
+    serveGetHistory(({ query }) => {
+      asked.push(query);
+      const key = query.get("cursor") ?? "newest";
+      const answer = Object.hasOwn(pages, key) ? pages[key] : undefined;
+      return answer === undefined
+        ? refuse("invalid", 400, { error: "no such page" })
+        : reply(answer);
     }),
   );
   return asked;
 }
 
-const busy = (): Response =>
-  HttpResponse.json({ error: "The store is busy.", code: "timeout" }, { status: 503 });
+beforeEach(() => {
+  holds(reservationsOf([]));
+  history({ newest: page([]) });
+});
 
 const main = (): HTMLElement => h.root.querySelector("main") as HTMLElement;
 const facts = (): Record<string, HTMLElement> =>
@@ -130,6 +175,7 @@ const entries = (): HTMLElement[] => [
 ];
 const subjects = (): string[] => entries().map((e) => e.querySelector("h3")?.textContent ?? "");
 const stateLine = (): HTMLElement => main().querySelector(".cp-heading-row p") as HTMLElement;
+const table = (): HTMLTableElement | null => main().querySelector("table.cp-table");
 
 async function loaded(): Promise<void> {
   await until(() => {
@@ -145,8 +191,7 @@ async function shown(n: number): Promise<void> {
 
 describe("the agent page", () => {
   it("heads the page with the name, its way back to Messages, its state and Message @name", async () => {
-    card(pageOf({}, { online: true }));
-    history({ newest: { posts: [] } });
+    card(agent({ online: true }));
     start("/agents/alpha");
     expect(main().querySelector("h1")?.textContent).toBe("@alpha");
     expect(document.title).toBe("@alpha · grelot");
@@ -170,20 +215,17 @@ describe("the agent page", () => {
 
   it("shows each fact the card has, and leaves out the ones it lacks", async () => {
     card(
-      pageOf(
-        { delegates: ["alpha/review"] },
-        {
-          description: "Builds the web UI",
-          host: "borgcube",
-          provider: "kiro-cli",
-          paths: ["/workspace/grelot", "/workspace/ui"],
-          follows: ["/workspace/docs"],
-          last_seen_ms: at - 2 * minute,
-          expires_ms: at + 3 * hour,
-        },
-      ),
+      agent({
+        description: "Builds the web UI",
+        host: "borgcube",
+        provider: "kiro-cli",
+        paths: ["/workspace/grelot", "/workspace/ui"],
+        follows: ["/workspace/docs"],
+        last_seen: iso(at - 2 * minute),
+        expires_at: iso(at + 3 * hour),
+        delegates: [{ name: "alpha/review", description: "reviews", online: true }],
+      }),
     );
-    history({ newest: { posts: [] } });
     start("/agents/alpha");
     await loaded();
     const f = facts();
@@ -219,46 +261,64 @@ describe("the agent page", () => {
   });
 
   it("says a dormant agent is dormant and since when, in place of its lease", async () => {
-    card(pageOf({}, { state: "dormant", dormant_since_ms: at - hour }));
-    history({ newest: { posts: [] } });
+    card(agent({ state: "dormant", dormant_since: iso(at - hour) }));
     start("/agents/alpha");
     await loaded();
     expect(Object.keys(facts())).toEqual(["Registered", "Dormant since"]);
+    expect(facts()["Dormant since"]?.querySelector("time")?.getAttribute("datetime")).toBe(
+      new Date(at - hour).toISOString(),
+    );
     const dormant = stateLine().querySelector(".cp-state") as HTMLElement;
     expect(dormant.textContent).toBe("Dormant");
     expect(dormant.getAttribute("data-tone")).toBe("neutral");
   });
 
-  it("lists its reservations in a table whose Until and Reason leave first on a narrow box", async () => {
-    card(
-      pageOf({
-        reservations: [
-          reservation({ reason: "fixing the feed" }),
-          reservation({
-            id: 2,
-            path: "/workspace/ui",
-            state: "queued",
-            place: 2,
-            expires_ms: at + 2 * hour,
-          }),
-        ],
-      }),
-    );
-    history({ newest: { posts: [] } });
+  it("reads its reservations as the reservations it holds, and its history as the posts it sent or received", async () => {
+    card(agent());
+    const reservations = holds(reservationsOf([]));
+    const asked = history({ newest: page([]) });
     start("/agents/alpha");
     await loaded();
-    const table = main().querySelector("table.cp-table") as HTMLTableElement;
-    const label = document.getElementById(table.getAttribute("aria-labelledby") ?? "");
+    await until(() => {
+      expect(asked.length).toBe(1);
+    });
+    expect(reservations.map((q) => q.get("holder"))).toEqual(["alpha"]);
+    expect(reservations[0]?.has("path")).toBe(false);
+    expect(asked[0]?.get("from")).toBe("alpha");
+    expect(asked[0]?.get("full")).toBe("1");
+    expect(asked[0]?.has("cursor")).toBe(false);
+  });
+
+  it("lists its reservations in a table whose Until and Reason leave first on a narrow box", async () => {
+    card(agent());
+    holds(
+      reservationsOf([
+        reservation({ reason: "fixing the feed" }),
+        reservation({
+          id: 2,
+          path: "/workspace/ui",
+          state: "queued",
+          place: 2,
+          expires_at: iso(at + 2 * hour),
+        }),
+      ]),
+    );
+    start("/agents/alpha");
+    await until(() => {
+      expect(table()).not.toBeNull();
+    });
+    const t = table() as HTMLTableElement;
+    const label = document.getElementById(t.getAttribute("aria-labelledby") ?? "");
     expect(label?.textContent).toBe("Reservations");
-    expect(
-      [...table.tHead!.rows[0]!.cells].map((c) => [c.textContent, c.dataset["priority"]]),
-    ).toEqual([
-      ["Path", undefined],
-      ["State", undefined],
-      ["Until", "mid"],
-      ["Reason", "low"],
-    ]);
-    const rows = [...table.tBodies[0]!.rows].map((r) => [...r.cells]);
+    expect([...t.tHead!.rows[0]!.cells].map((c) => [c.textContent, c.dataset["priority"]])).toEqual(
+      [
+        ["Path", undefined],
+        ["State", undefined],
+        ["Until", "mid"],
+        ["Reason", "low"],
+      ],
+    );
+    const rows = [...t.tBodies[0]!.rows].map((r) => [...r.cells]);
     expect(rows.map((cells) => cells.map((c) => c.dataset["priority"]))).toEqual([
       [undefined, undefined, "mid", "low"],
       [undefined, undefined, "mid", "low"],
@@ -275,20 +335,76 @@ describe("the agent page", () => {
     expect(rows[1]?.[3]?.textContent).toBe("");
   });
 
+  it("shows its grants before its queue in place order, across every page of its reservations", async () => {
+    card(agent());
+    const asked: URLSearchParams[] = [];
+    worker.use(
+      serveListReservations(({ query }) => {
+        asked.push(query);
+        return query.get("cursor") === "r2"
+          ? reservationsOf([
+              reservation({ id: 3, path: "/workspace/c", state: "queued", place: 1 }),
+              reservation({ id: 4, path: "/workspace/d" }),
+            ])
+          : reservationsOf(
+              [
+                reservation({ id: 1, path: "/workspace/a", state: "queued", place: 3 }),
+                reservation({ id: 2, path: "/workspace/b" }),
+              ],
+              "r2",
+            );
+      }),
+    );
+    start("/agents/alpha");
+    await until(() => {
+      expect(table()?.tBodies[0]?.rows.length).toBe(4);
+    });
+    const rows = [...(table() as HTMLTableElement).tBodies[0]!.rows];
+    expect(rows.map((r) => r.cells[0]?.textContent)).toEqual([
+      "/workspace/b",
+      "/workspace/d",
+      "/workspace/c",
+      "/workspace/a",
+    ]);
+    expect(rows.map((r) => r.cells[1]?.textContent)).toEqual([
+      "Held",
+      "Held",
+      "Queued, 1st",
+      "Queued, 3rd",
+    ]);
+    expect(asked.map((q) => q.get("cursor"))).toEqual([null, "r2"]);
+    expect(asked.every((q) => q.get("holder") === "alpha")).toBe(true);
+  });
+
   it("says when it holds no reservations", async () => {
-    card(pageOf());
-    history({ newest: { posts: [] } });
+    card(agent());
     start("/agents/alpha");
     await loaded();
-    expect(main().querySelector("table")).toBeNull();
-    expect(main().textContent).toContain("Holds no reservations.");
+    await until(() => {
+      expect(main().textContent).toContain("Holds no reservations.");
+    });
+    expect(table()).toBeNull();
+  });
+
+  it("shows the server's words when its reservations fail, and Retry loads them", async () => {
+    card(agent());
+    holds(busy(), reservationsOf([reservation()]));
+    start("/agents/alpha");
+    await until(() => {
+      expect(main().querySelector('.cp-notice[data-tone="danger"]')?.textContent).toContain(
+        "Reservations could not be loaded. The store is busy.",
+      );
+    });
+    expect(facts()["Registered"]).toBeDefined();
+    button("Retry", main()).click();
+    await until(() => {
+      expect(table()).not.toBeNull();
+    });
+    expect(main().querySelector('.cp-notice[data-tone="danger"]:not([hidden])')).toBeNull();
   });
 
   it("says when no agent has the name, with a way back to Messages and no Message button", async () => {
-    card(() =>
-      HttpResponse.json({ error: "no agent is called @alpha", code: "not_found" }, { status: 404 }),
-    );
-    history({ newest: { posts: [] } });
+    card(gone);
     start("/agents/alpha");
     await until(() => {
       expect(main().querySelector(".cp-empty strong")?.textContent).toBe("No agent called @alpha.");
@@ -301,10 +417,7 @@ describe("the agent page", () => {
   });
 
   it("turns to the empty state when the agent leaves while its page is open", async () => {
-    card(pageOf(), () =>
-      HttpResponse.json({ error: "no agent is called @alpha", code: "not_found" }, { status: 404 }),
-    );
-    history({ newest: { posts: [] } });
+    card(agent(), gone);
     start("/agents/alpha");
     await loaded();
     expect(button("Message @alpha", main()).hidden).toBe(false);
@@ -318,8 +431,7 @@ describe("the agent page", () => {
   });
 
   it("shows the server's words when the card fails, and Retry loads it", async () => {
-    const asked = card(busy, pageOf());
-    history({ newest: { posts: [] } });
+    const asked = card(busy(), agent());
     start("/agents/alpha");
     await until(() => {
       expect(
@@ -334,15 +446,13 @@ describe("the agent page", () => {
   });
 
   it("lists what it sent and received newest first, each naming its conversation as a link", async () => {
-    card(pageOf());
+    card(agent());
     history({
-      newest: {
-        posts: [
-          historyPost(9, { from: "user", from_kind: "user", read: { read: 1, total: 1 } }),
-          historyPost(8, { conversation: demo, thread: 3, read: { read: 0, total: 0 } }),
-          historyPost(2, { at_ms: at - 2 * 24 * hour }),
-        ],
-      },
+      newest: page([
+        entry(2, { written: iso(at - 2 * 24 * hour) }),
+        entry(8, { conversation: demo, thread: 3, kind: "path", read: { read: 0, total: 0 } }),
+        entry(9, { from: "user", from_kind: "user", read: { read: 1, total: 1 } }),
+      ]),
     });
     start("/agents/alpha");
     await shown(3);
@@ -362,6 +472,9 @@ describe("the agent page", () => {
     expect(path?.querySelector("header a")?.getAttribute("href")).toBe("/agents/alpha");
     expect(own?.querySelector("footer")?.textContent).toBe("Read by 1 of 1");
     expect(path?.querySelector("footer")?.textContent).toBe("Reached no one.");
+    expect(old?.querySelector("time")?.getAttribute("datetime")).toBe(
+      new Date(at - 2 * 24 * hour).toISOString(),
+    );
     const days = [...main().querySelectorAll("li.cp-feed-day")];
     expect(days.length).toBe(2);
     expect(days[1]?.nextElementSibling).toBe(old);
@@ -369,8 +482,7 @@ describe("the agent page", () => {
   });
 
   it("says when it has no messages, in the retention's words", async () => {
-    card(pageOf());
-    history({ newest: { posts: [] } });
+    card(agent());
     start("/agents/alpha");
     await until(() => {
       expect(main().querySelector("section .cp-empty")?.textContent).toBe(
@@ -380,10 +492,10 @@ describe("the agent page", () => {
   });
 
   it("Show older adds the next page after the oldest, then leaves for its first message", async () => {
-    card(pageOf());
+    card(agent());
     const asked = history({
-      newest: { posts: [historyPost(9), historyPost(8)], next: 8 },
-      "8": { posts: [historyPost(5), historyPost(4)] },
+      newest: page([entry(8), entry(9)], "c8"),
+      c8: page([entry(4), entry(5)]),
     });
     start("/agents/alpha");
     await shown(2);
@@ -395,7 +507,8 @@ describe("the agent page", () => {
     older.click();
     await shown(4);
     expect(subjects()).toEqual(["s9", "s8", "s5", "s4"]);
-    expect(asked.at(-1)?.get("before")).toBe("8");
+    expect(asked.at(-1)?.get("cursor")).toBe("c8");
+    expect(asked.at(-1)?.get("from")).toBe("alpha");
     await until(() => {
       expect(older.isConnected).toBe(false);
     });
@@ -408,8 +521,8 @@ describe("the agent page", () => {
   });
 
   it("says a failed Show older, keeps what it shows, and its button reads Retry", async () => {
-    card(pageOf());
-    history({ newest: { posts: [historyPost(9)], next: 9 }, "9": busy });
+    card(agent());
+    history({ newest: page([entry(9)], "c9"), c9: busy() });
     start("/agents/alpha");
     await shown(1);
     (await rested("Show older", main())).click();
@@ -423,7 +536,7 @@ describe("the agent page", () => {
   });
 
   it("shows the server's words when the history fails, and Retry loads it", async () => {
-    card(pageOf());
+    card(agent());
     let first = true;
     history({
       newest: () => {
@@ -431,7 +544,7 @@ describe("the agent page", () => {
           first = false;
           return busy();
         }
-        return HttpResponse.json({ posts: [historyPost(9)] });
+        return page([entry(9)]);
       },
     });
     start("/agents/alpha");
@@ -446,7 +559,7 @@ describe("the agent page", () => {
   });
 
   it("loads a failed history again when the stream reports a change to a conversation", async () => {
-    card(pageOf());
+    card(agent());
     let first = true;
     const asked = history({
       newest: () => {
@@ -454,7 +567,7 @@ describe("the agent page", () => {
           first = false;
           return busy();
         }
-        return HttpResponse.json({ posts: [historyPost(9)] });
+        return page([entry(9)]);
       },
     });
     start("/agents/alpha");
@@ -470,22 +583,20 @@ describe("the agent page", () => {
   });
 
   it("draws the history a returning card loads, over a refresh it replaced that fails late", async () => {
-    const gone = (): Response =>
-      HttpResponse.json({ error: "no agent is called @alpha", code: "not_found" }, { status: 404 });
-    card(pageOf(), gone, pageOf());
+    card(agent(), gone, agent());
     const held = Promise.withResolvers<undefined>();
     let call = 0;
     history({
       newest: async () => {
         call++;
         if (call === 1) {
-          return HttpResponse.json({ posts: [historyPost(9)] });
+          return page([entry(9)]);
         }
         if (call === 2) {
           await held.promise;
           return busy();
         }
-        return HttpResponse.json({ posts: [historyPost(10), historyPost(9)] });
+        return page([entry(9), entry(10)]);
       },
     });
     start("/agents/alpha");
@@ -506,53 +617,53 @@ describe("the agent page", () => {
     expect(main().querySelector('.cp-notice[data-tone="danger"]:not([hidden])')).toBeNull();
   });
 
-  it("follows the live stream: an agents change redraws only what moved, a post folds in on top", async () => {
-    const asked = card(
-      pageOf({}, { description: "first" }),
-      pageOf({ reservations: [reservation()] }, { description: "first" }),
-    );
-    let newest: HistoryPage = { posts: [historyPost(9), historyPost(8)], next: 8 };
+  it("follows the live stream: an agents change reads the card and reservations again and redraws only what moved, a post folds in on top", async () => {
+    const asked = card(agent({ description: "first" }));
+    const reservations = holds(reservationsOf([]), reservationsOf([reservation()]));
+    let newest = page([entry(8), entry(9)], "c8");
     const queries = history({
-      newest: () => HttpResponse.json(newest),
-      "8": { posts: [historyPost(5)], next: 5 },
-      "5": { posts: [historyPost(4)] },
+      newest: () => newest,
+      c8: page([entry(5)], "c5"),
+      c5: page([entry(4)]),
     });
     start("/agents/alpha");
     await shown(2);
     (await rested("Show older", main())).click();
     await shown(3);
     const panel = main().querySelector("dl.cp-facts");
+    const historyReads = queries.length;
 
     emit({ conversations: [], agents: true });
     await until(() => {
-      expect(main().querySelector("table.cp-table")).not.toBeNull();
+      expect(table()).not.toBeNull();
     });
     expect(asked.n).toBe(2);
+    expect(reservations.length).toBe(2);
+    expect(queries.length).toBe(historyReads);
     expect(main().querySelector("dl.cp-facts")).toBe(panel);
 
     const kept = entries()[2];
-    newest = { posts: [historyPost(10), historyPost(9), historyPost(8)], next: 8 };
+    newest = page([entry(8), entry(9), entry(10)], "c8");
     emit({ conversations: [7], agents: false });
     await shown(4);
     expect(subjects()).toEqual(["s10", "s9", "s8", "s5"]);
     expect(entries()[3]).toBe(kept);
+    expect(asked.n).toBe(2);
     (await rested("Show older", main())).click();
     await shown(5);
-    expect(queries.at(-1)?.get("before")).toBe("5");
+    expect(queries.at(-1)?.get("cursor")).toBe("c5");
   });
 
   it("a refresh reads the older pages again: an expired message leaves, a changed one is redrawn in place", async () => {
-    card(pageOf());
+    card(agent());
     let changed = false;
     const asked = history({
-      newest: { posts: [historyPost(9), historyPost(8)], next: 8 },
-      "8": () =>
-        HttpResponse.json(
-          changed
-            ? { posts: [historyPost(4, { read: { read: 1, total: 1 } }), historyPost(3)], next: 3 }
-            : { posts: [historyPost(5), historyPost(4)], next: 4 },
-        ),
-      "4": { posts: [historyPost(3)] },
+      newest: page([entry(8), entry(9)], "c8"),
+      c8: () =>
+        changed
+          ? page([entry(3), entry(4, { read: { read: 1, total: 1 } })], "c3")
+          : page([entry(4), entry(5)], "c4"),
+      c3: page([entry(2)]),
     });
     start("/agents/alpha");
     await shown(2);
@@ -564,33 +675,33 @@ describe("the agent page", () => {
     changed = true;
     emit({ conversations: [7], agents: false });
     await until(() => {
-      expect(subjects()).toEqual(["s9", "s8", "s4"]);
+      expect(subjects()).toEqual(["s9", "s8", "s4", "s3"]);
     });
     expect(entries()[2]).toBe(fourth);
     expect(fourth?.querySelector("footer")?.textContent).toBe("Read by 1 of 1");
-    expect(asked.at(-1)?.get("before")).toBe("8");
+    expect(asked.at(-1)?.get("cursor")).toBe("c8");
 
     (await rested("Show older", main())).click();
-    await shown(4);
-    expect(asked.at(-1)?.get("before")).toBe("4");
+    await shown(5);
+    expect(asked.at(-1)?.get("cursor")).toBe("c3");
   });
 
   it("fetches a post that lands while the first history page loads, once that page is shown", async () => {
-    card(pageOf());
+    card(agent());
     const held = Promise.withResolvers<undefined>();
-    let newest: HistoryPage = { posts: [historyPost(9)] };
+    let newest = page([entry(9)]);
     const asked = history({
       newest: async () => {
-        const page = newest;
+        const answer = newest;
         await held.promise;
-        return HttpResponse.json(page);
+        return answer;
       },
     });
     start("/agents/alpha");
     await until(() => {
       expect(asked.length).toBe(1);
     });
-    newest = { posts: [historyPost(10), historyPost(9)] };
+    newest = page([entry(9), entry(10)]);
     emit({ conversations: [7], agents: false });
     held.resolve(undefined);
     await shown(2);
@@ -602,11 +713,10 @@ describe("the agent page", () => {
     const asked = card(
       async () => {
         await held.promise;
-        return HttpResponse.json(pageOf({}, { description: "first" }));
+        return agent({ description: "first" });
       },
-      pageOf({}, { description: "second" }),
+      agent({ description: "second" }),
     );
-    history({ newest: { posts: [] } });
     start("/agents/alpha");
     await until(() => {
       expect(main().querySelector('div[aria-busy="true"]')).not.toBeNull();
@@ -624,18 +734,17 @@ describe("the agent page", () => {
     const second = Promise.withResolvers<undefined>();
     const third = Promise.withResolvers<undefined>();
     const asked = card(
-      pageOf({}, { description: "first" }),
+      agent({ description: "first" }),
       async () => {
         await second.promise;
-        return HttpResponse.json(pageOf({}, { description: "second" }));
+        return agent({ description: "second" });
       },
       async () => {
         await third.promise;
-        return HttpResponse.json(pageOf({}, { description: "third" }));
+        return agent({ description: "third" });
       },
-      pageOf({}, { description: "fourth" }),
+      agent({ description: "fourth" }),
     );
-    history({ newest: { posts: [] } });
     start("/agents/alpha");
     await loaded();
     expect(facts()["Description"]?.textContent).toBe("first");
@@ -671,14 +780,13 @@ describe("the agent page", () => {
     const asked = card(
       async () => {
         await first.promise;
-        return HttpResponse.json(pageOf({}, { description: "first" }));
+        return agent({ description: "first" });
       },
       async () => {
         await second.promise;
-        return HttpResponse.json(pageOf({}, { description: "second" }));
+        return agent({ description: "second" });
       },
     );
-    history({ newest: { posts: [] } });
     start("/agents/alpha");
     await until(() => {
       expect(asked.n).toBe(1);
@@ -703,8 +811,7 @@ describe("the agent page", () => {
   });
 
   it("keeps the card under a notice when a refresh fails, and its Retry refreshes it", async () => {
-    card(pageOf({}, { description: "first" }), busy, pageOf({}, { description: "second" }));
-    history({ newest: { posts: [] } });
+    card(agent({ description: "first" }), busy(), agent({ description: "second" }));
     start("/agents/alpha");
     await loaded();
 
@@ -723,11 +830,9 @@ describe("the agent page", () => {
   });
 
   it("keeps the history under a notice when a refresh fails", async () => {
-    card(pageOf());
+    card(agent());
     let fail = false;
-    history({
-      newest: () => (fail ? busy() : HttpResponse.json({ posts: [historyPost(9)] })),
-    });
+    history({ newest: () => (fail ? busy() : page([entry(9)])) });
     start("/agents/alpha");
     await shown(1);
     fail = true;
@@ -746,10 +851,14 @@ describe("the agent page", () => {
   });
 
   it("Message @name opens the New message dialog to it, and a send opens the conversation", async () => {
-    card(pageOf());
-    history({ newest: { posts: [] } });
+    card(agent());
     worker.use(
-      http.post("/api/posts", () => HttpResponse.json({ message: 70, thread: 7, delivered: 1 })),
+      serveCreatePost({
+        notices: [],
+        recipients: { total: 1, same_environment: 0, other: 1 },
+        message: 70,
+        thread: 7,
+      }),
     );
     start("/agents/alpha");
     await loaded();
@@ -771,17 +880,15 @@ describe("the agent page", () => {
 });
 
 describe("the user's own page", () => {
-  it("offers no Message button, since the user cannot write to @user", async () => {
-    worker.use(
-      http.get("/api/agents/user", () => HttpResponse.json(pageOf({}, { name: "user" }))),
-      http.get("/api/agents/user/history", () => HttpResponse.json({ posts: [] })),
-    );
+  it("is no agent's page, so it offers no Message button and reads no history", async () => {
+    const asked = history({ newest: page([]) });
     start("/agents/user");
-    await loaded();
-    expect(button("Message @user", main()).hidden).toBe(true);
     await until(() => {
-      expect(main().textContent).toContain("No messages in the last 72 hours.");
+      expect(main().querySelector(".cp-empty strong")?.textContent).toBe("No agent called @user.");
     });
+    expect(button("Message @user", main()).hidden).toBe(true);
+    await delay(50);
+    expect(asked.length).toBe(0);
   });
 });
 
@@ -793,18 +900,19 @@ describe("the agent page under a right-to-left page", () => {
     document.documentElement.dir = "rtl";
     try {
       card(
-        pageOf(
-          { reservations: [reservation({ reason: "fixing the feed" })] },
-          { description: "Builds the web UI", host: "borgcube", paths: ["/workspace/grelot"] },
-        ),
+        agent({ description: "Builds the web UI", host: "borgcube", paths: ["/workspace/grelot"] }),
       );
-      history({ newest: { posts: [historyPost(1)] } });
+      holds(reservationsOf([reservation({ reason: "fixing the feed" })]));
+      history({ newest: page([entry(1)]) });
       start("/agents/alpha");
       await loaded();
       await shown(1);
+      await until(() => {
+        expect(table()).not.toBeNull();
+      });
       const f = facts();
       const cells = main().querySelectorAll("table.cp-table tbody tr > *");
-      const [entry] = entries();
+      const [first] = entries();
 
       expect({
         name: direction(main().querySelector("h1")),
@@ -814,8 +922,8 @@ describe("the agent page under a right-to-left page", () => {
         path: direction(f["Paths"]?.querySelector("li")),
         reservedPath: direction(cells[0]?.querySelector("code")),
         reason: direction(cells[3]),
-        subject: direction(entry?.querySelector("h3")),
-        body: direction(entry?.querySelector(".cp-prose")),
+        subject: direction(first?.querySelector("h3")),
+        body: direction(first?.querySelector(".cp-prose")),
       }).toEqual({
         name: "ltr",
         crumb: "ltr",
@@ -832,11 +940,11 @@ describe("the agent page under a right-to-left page", () => {
       document.documentElement.removeAttribute("dir");
     }
   });
+
   it("keeps the name in a failed card's notice in its own direction", async () => {
     document.documentElement.dir = "rtl";
     try {
-      card(busy);
-      history({ newest: { posts: [] } });
+      card(busy());
       start("/agents/alpha");
       await until(() => {
         expect(main().querySelector('.cp-notice[data-tone="danger"] p')).not.toBeNull();
