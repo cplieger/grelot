@@ -172,7 +172,9 @@ func (s *Server) getStats(r *http.Request, _ store.Keyed) (body any, err error) 
 	}
 	rg, ok := statsRanges[q.Range]
 	if !ok {
-		return nil, badRequest("range must be 6h, 24h or 72h")
+		return nil, fieldRefusal("range must be 6h, 24h or 72h", wire.FieldError{
+			Field: "range", Code: wire.FieldOneOf, Allowed: []string{string(wire.Range6h), string(wire.Range24h), string(wire.Range72h)},
+		})
 	}
 	rep, err := s.statsReport(r.Context(), rg)
 	if err != nil {

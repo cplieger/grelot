@@ -312,8 +312,8 @@ func TestGetHistory_eachPrincipalsHistory(t *testing.T) {
 	c.sub(t, "agent key", func(t *testing.T) {
 		own := walkAgent(s.alpha, "getHistory", "/v1/history", 50)
 		for _, it := range own.items {
-			if obj(it, "conversation") == nil {
-				t.Errorf("alpha's entry %v: no conversation", it["subject"])
+			if isPost := slices.Contains([]any{"announce", "path", "direct"}, it["kind"]); isPost != (obj(it, "conversation") != nil) {
+				t.Errorf("alpha's %v entry %v: conversation %v, want one on a post alone", it["kind"], it["subject"], it["conversation"])
 			}
 		}
 		walked := walkAgent(s.gamma, "getHistory", "/v1/history?path="+url.QueryEscape(repoPath), 50)

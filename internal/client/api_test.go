@@ -117,7 +117,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 func TestDo_noIdentityHeadersWhenUnset(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{}`))
 	a, _ := newTestAPI(t, f.srv.URL, "v2.0.0")
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/identities"}, nil); err != nil {
+	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/agents"}, nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
 	h := f.requests()[0].header

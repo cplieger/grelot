@@ -137,7 +137,7 @@ var specs = map[string]Spec{
 	"createPost": {
 		Summary: "Post to announce, a path thread or an agent, as this identity or, for the person, as @user",
 		Request: typeOf[wire.PostRequest](), Response: typeOf[wire.Posted](),
-		Errors: agent(asIdentity, wire.ErrNotFound, wire.ErrGone, wire.ErrConflict, wire.ErrOtherRepo, wire.ErrStoreFull),
+		Errors: agent(asIdentity, wire.ErrNotFound, wire.ErrConflict, wire.ErrOtherRepo, wire.ErrStoreFull),
 	},
 	"listThreads": {
 		Summary: "The live path threads under a path, by path",

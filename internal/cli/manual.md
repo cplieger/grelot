@@ -242,7 +242,7 @@ grelot release 7
 
 ### grelot reservations
 
-`grelot reservations [<path>]` lists the reservations and queue entries overlapping the path, every one when no path is given.
+`grelot reservations [<path>]` lists the reservations and queue entries overlapping the path, every one when no path is given, each queue entry with its place in the queue.
 
 ```
 grelot reservations /workspace/subflux

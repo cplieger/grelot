@@ -304,8 +304,12 @@ func (m *matrix) view() string {
 	for _, row := range []string{"listConversations", "listAgents", "getSettings"} {
 		out = append(out, m.as(asSession, http.MethodGet, wire.Path(row, nil), nil, nil).raw...)
 	}
-	return string(out)
+	return nextCursor.ReplaceAllString(string(out), `"next_cursor":""`)
 }
+
+// nextCursor matches a page's cursor, which a fresh nonce seals on every
+// read of the same position.
+var nextCursor = regexp.MustCompile(`"next_cursor":"[^"]*"`)
 
 // rowCall is one request of r that its row serves when admitted: the
 // headers an agent sends, a key on a keyed row, and a body a write acts on.

@@ -102,8 +102,12 @@ func (r *run) reservations(ctx context.Context, args []string) error {
 		if v.Expires.IsZero() {
 			until = "for " + durationText(v.TTLMS) + " once granted"
 		}
+		state := safe(v.State)
+		if v.Place > 0 {
+			state += fmt.Sprintf(", place %d", v.Place)
+		}
 		fmt.Fprintf(r.Stdout, "reservation %d · %s · %s · @%s%s · %s · reason: %s%s\n",
-			v.ID, safe(v.State), safe(v.Path), safe(v.Holder), origin(v.Host, v.Relation), until, safe(v.Reason), labelFor(v.Relation))
+			v.ID, state, safe(v.Path), safe(v.Holder), origin(v.Host, v.Relation), until, safe(v.Reason), labelFor(v.Relation))
 	}
 	return nil
 }

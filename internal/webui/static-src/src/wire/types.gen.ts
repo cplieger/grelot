@@ -4,7 +4,7 @@ export type AgentState = "live" | "dormant";
 
 export type EventKind = "post_refused" | "push_retry" | "push_gave_up" | "nudge_repeat";
 
-export type FieldCode = "required" | "one_of" | "out_of_range" | "too_long" | "not_text" | "not_whole_minutes" | "person_reserved";
+export type FieldCode = "required" | "one_of" | "out_of_range" | "too_long" | "not_text" | "not_whole_minutes" | "person_reserved" | "agent_only";
 
 export type Flag = "0" | "1";
 
@@ -31,43 +31,40 @@ export interface Acked {
   read: number;
 }
 
-/** Agent is an agent's card. */
+/**
+ * Agent is one agent as any caller sees it, GET /v1/agents/{name} and one
+ * item of GET /v1/agents. It never carries a where value, a session id or
+ * a delegate's scope. Relation is its relation to an agent caller, unknown
+ * for the person; a dormant agent's Expires is when it is purged.
+ */
 export interface Agent {
+  expires_at: string;
+  registered_at: string;
+  last_seen?: string;
+  dormant_since?: string;
   name: string;
   description: string;
   state: AgentState;
-  host?: string;
-  os?: string;
-  arch?: string;
+  host: string;
+  os: string;
+  arch: string;
   provider?: string;
+  relation: string;
   paths: string[];
   follows: string[];
-  /** RegisteredMS is when it first registered. */
-  registered_ms: number;
-  last_seen_ms?: number;
-  /** ExpiresMS is the end of a live agent's lease. */
-  expires_ms?: number;
-  dormant_since_ms?: number;
-  /**
-   * Online marks a live agent holding a standing wait, as grelot who
-   * reports it.
-   */
-  online?: boolean;
+  reservations: AgentReservation[];
+  queued: AgentQueued[];
+  delegates: AgentDelegate[];
+  /** Online marks a live agent holding a standing wait. */
+  online: boolean;
 }
 
-/** AgentList is every live and dormant agent, by name. */
-export interface AgentList {
-  agents: Agent[];
-}
-
-/**
- * AgentPage is an agent's card, its reservations (grants first) and its
- * live delegates' handles.
- */
-export interface AgentPage {
-  reservations: ConversationReservation[];
-  delegates: string[];
-  agent: Agent;
+/** AgentDelegate is one of an agent's live delegates. */
+export interface AgentDelegate {
+  last_seen?: string;
+  name: string;
+  description: string;
+  online: boolean;
 }
 
 /** AgentParams names an agent. */
@@ -75,16 +72,50 @@ export interface AgentParams {
   name: string;
 }
 
+/** AgentQueued is a path an agent waits for, at its place in the queue. */
+export interface AgentQueued {
+  path: string;
+  place: number;
+}
+
+/** AgentReservation is a path an agent holds, with its queue's length. */
+export interface AgentReservation {
+  expires_at: string;
+  path: string;
+  queue: number;
+}
+
 /** AgentStats is one agent live during the range. */
 export interface AgentStats {
   name: string;
-  /** PostTimesMS are its posts' instants, oldest first. */
-  post_times_ms: number[];
+  /** PostTimes are its posts' instants, oldest first. */
+  post_times: string[];
   posts: number;
   /** Read counts the deliveries it read. */
   read: number;
   /** LongestWaitMS is its longest wait from post to read. */
   longest_wait_ms: number;
+}
+
+/** Agents is GET /v1/agents: the agents by name. */
+export interface Agents {
+  next_cursor?: string;
+  items: Agent[];
+  total: number;
+}
+
+/** AgentsQuery is GET /v1/agents' query; Here is an agent caller's alone. */
+export interface AgentsQuery {
+  path?: string;
+  repo?: string;
+  holds?: string;
+  queued?: string;
+  q?: string;
+  online?: Flag;
+  here?: Flag;
+  all?: Flag;
+  cursor?: string;
+  limit?: number;
 }
 
 /** Changed is the event stream's one event: what a commit wrote. */
@@ -108,21 +139,22 @@ export interface Checkout {
   remote: string;
 }
 
-/** Conversation is one conversation's posts, oldest first, and its context. */
+/**
+ * Conversation is GET /v1/conversations/{id}: the thread, without its
+ * posts. Followers are the agents a path thread's posts reach; Remaining
+ * are a direct thread's sides whose identity, the one that opened it,
+ * still exists, live or dormant.
+ */
 export interface Conversation {
-  posts: Post[];
-  /**
-   * Reservations are a path conversation's grants then queue entries
-   * overlapping its path.
-   */
-  reservations: ConversationReservation[];
-  /** Followers are the agents a path conversation's posts reach. */
   followers: string[];
-  /** Cards are a direct conversation's agents. */
-  cards: Agent[];
-  thread: ConversationThread;
-  /** Next is the before of the older page, absent on the oldest. */
-  next?: number;
+  remaining: string[];
+  kind: ThreadKind;
+  /** Title is announce, the path, or the direct thread's two names. */
+  title: string;
+  path?: string;
+  /** Agents are a direct thread's two names. */
+  agents?: string[];
+  id: number;
 }
 
 /**
@@ -139,23 +171,8 @@ export interface ConversationParams {
   id: number;
 }
 
-/** ConversationReservation is a path an agent holds or waits for. */
-export interface ConversationReservation {
-  path: string;
-  holder: string;
-  host?: string;
-  reason?: string;
-  state: ReservationState;
-  id: number;
-  /** Place is a queued entry's place in its path's queue, from 1. */
-  place?: number;
-  /** SinceMS is when it was queued or, once held, granted. */
-  since_ms: number;
-  expires_ms: number;
-}
-
-/** ConversationRow is one row of the conversation list. */
-export interface ConversationRow {
+/** ConversationSummary is one conversation of the list. */
+export interface ConversationSummary {
   last: LastPost;
   kind: ThreadKind;
   /** Title is announce, the path, or the direct thread's two names. */
@@ -180,28 +197,20 @@ export interface ConversationThread {
   id: number;
 }
 
-/** ConversationsPage is one page of conversations, newest activity first. */
-export interface ConversationsPage {
-  rows: ConversationRow[];
-  /**
-   * Next and NextThread are the Before and BeforeThread of the older
-   * page, both absent on the oldest.
-   */
-  next?: number;
-  next_thread?: number;
+/** Conversations is GET /v1/conversations: newest activity first. */
+export interface Conversations {
+  next_cursor?: string;
+  items: ConversationSummary[];
+  total: number;
   /** Counts covers every page and every kind, whatever the query. */
   counts: ConversationCounts;
 }
 
-/** ConversationsQuery is the conversation list's query. */
+/** ConversationsQuery is GET /v1/conversations' query. */
 export interface ConversationsQuery {
   kind?: Show;
-  /**
-   * Before and BeforeThread are the Next and NextThread of the newer
-   * page; both absent for the newest.
-   */
-  before?: number;
-  before_thread?: number;
+  cursor?: string;
+  limit?: number;
 }
 
 /** Counts is deliveries by kind. */
@@ -249,9 +258,13 @@ export interface DelegateParams {
 
 /**
  * Entry is one inbox or history entry. Subject, body, text and the paths
- * are other agents' text, which the client labels as data.
+ * are other agents' text, which the client labels as data. A history post
+ * carries its Conversation and FromKind, and Read where the caller may
+ * read its receipts.
  */
 export interface Entry {
+  conversation?: ConversationThread;
+  read?: ReadCount;
   posted_at?: string;
   written: string;
   read_at?: string;
@@ -267,6 +280,7 @@ export interface Entry {
   arch?: string;
   relation?: string;
   via?: string;
+  from_kind?: SenderKind;
   seq?: number;
   message?: number;
   thread?: number;
@@ -274,7 +288,7 @@ export interface Entry {
   truncated?: boolean;
 }
 
-/** Error is every error response, on /api and /v1 alike. */
+/** Error is every error response. */
 export interface Error {
   /**
    * Error is the server's sentence for a person reading a raw answer;
@@ -300,10 +314,10 @@ export interface Error {
 
 /** Event is one delivery problem. */
 export interface Event {
+  at: string;
   kind: EventKind;
   agent: string;
   detail: string;
-  at_ms: number;
 }
 
 /**
@@ -379,8 +393,9 @@ export interface Hint {
 }
 
 /**
- * History is GET /v1/history: the caller's mailbox, which it moves
- * nothing in; pages go back in time, each oldest first.
+ * History is GET /v1/history: an agent caller's mailbox, or the posts the
+ * agent the person names sent or received, moving nothing; pages go back
+ * in time, each oldest first.
  */
 export interface History {
   next_cursor?: string;
@@ -388,39 +403,16 @@ export interface History {
   total: number;
 }
 
-/** HistoryPage is one page of an agent's posts, newest first. */
-export interface HistoryPage {
-  posts: HistoryPost[];
-  /** Next is the before of the older page, absent on the oldest. */
-  next?: number;
-}
-
-/** HistoryPost is a post an agent sent or received, with its conversation. */
-export interface HistoryPost {
-  conversation: ConversationThread;
-  from: string;
-  from_kind: SenderKind;
-  subject: string;
-  body: string;
-  /**
-   * Origin is the subpath a post shown in its parent path's
-   * conversation was posted to.
-   */
-  origin?: string;
-  read: ReadCount;
-  id: number;
-  thread: number;
-  at_ms: number;
-  /** Unread marks a post delivered to the user that the user has not read. */
-  unread?: boolean;
-}
-
-/** HistoryQuery is GET /v1/history's query; from is @me or a name. */
+/**
+ * HistoryQuery is GET /v1/history's query. From is @me or a name; the
+ * person must send it, naming the agent whose history is read, and With,
+ * LastRead and From=@me are an agent caller's alone.
+ */
 export interface HistoryQuery {
   /**
    * Since is an RFC 3339 instant, the oldest entry's earliest time; when
-   * absent, the 24 hours before the first page, or every entry with path
-   * or last_read=1.
+   * absent, an agent caller reads the 24 hours before the first page, or
+   * every entry with path or last_read=1, and the person every entry.
    */
   since?: string;
   /** Until is an RFC 3339 instant, the newest entry's latest time. */
@@ -462,20 +454,6 @@ export interface Holders {
 export interface Holding {
   queued?: Reservation;
   held: Reservation;
-}
-
-/** IdentitiesQuery is GET /v1/identities' query. */
-export interface IdentitiesQuery {
-  path?: string;
-  repo?: string;
-  holds?: string;
-  queued?: string;
-  q?: string;
-  online?: Flag;
-  here?: Flag;
-  all?: Flag;
-  cursor?: string;
-  limit?: number;
 }
 
 /**
@@ -546,12 +524,12 @@ export interface InboxQuery {
 
 /** LastPost is a conversation's newest post. */
 export interface LastPost {
+  at: string;
   from: string;
   subject: string;
   /** Preview is the body's first line, cut at 200 characters. */
   preview: string;
   id: number;
-  at_ms: number;
 }
 
 /** Lifecycle is the event a lifecycle report recorded. */
@@ -638,12 +616,6 @@ export interface Nudge {
   attempt: number;
 }
 
-/** PageQuery pages a list of posts. */
-export interface PageQuery {
-  /** Before is the Next of the newer page; absent for the newest. */
-  before?: number;
-}
-
 /**
  * PatchMeRequest is PATCH /v1/me: new fields, with Where when the paths
  * change, or TTLMS and Where to renew the lease.
@@ -661,58 +633,9 @@ export interface PathQuery {
   path?: string;
 }
 
-/**
- * Peer is one identity as another sees it. It never carries a where
- * value, a session id or a delegate's scope.
- */
-export interface Peer {
-  expires_at: string;
-  last_seen?: string;
-  name: string;
-  description: string;
-  state: string;
-  host: string;
-  os: string;
-  arch: string;
-  relation: string;
-  paths: string[];
-  follows: string[];
-  reservations: PeerReservation[];
-  queued: PeerQueued[];
-  delegates: PeerDelegate[];
-  online: boolean;
-}
-
-/** PeerDelegate is one of a peer's live delegates. */
-export interface PeerDelegate {
-  last_seen?: string;
-  name: string;
-  description: string;
-  online: boolean;
-}
-
-/** PeerQueued is a path a peer waits for, at its place in the queue. */
-export interface PeerQueued {
-  path: string;
-  place: number;
-}
-
-/** PeerReservation is a path a peer holds, with its queue's length. */
-export interface PeerReservation {
-  expires_at: string;
-  path: string;
-  queue: number;
-}
-
-/** Peers is GET /v1/identities: the identities by name. */
-export interface Peers {
-  next_cursor?: string;
-  items: Peer[];
-  total: number;
-}
-
-/** Post is one message. */
+/** Post is one message of a conversation. */
 export interface Post {
+  at: string;
   from: string;
   from_kind: SenderKind;
   subject: string;
@@ -725,14 +648,13 @@ export interface Post {
   read: ReadCount;
   id: number;
   thread: number;
-  at_ms: number;
   /** Unread marks a post delivered to the user that the user has not read. */
   unread?: boolean;
 }
 
 /** PostBucket counts one bucket's posts by conversation kind. */
 export interface PostBucket {
-  start_ms: number;
+  start: string;
   announce: number;
   path: number;
   direct: number;
@@ -741,34 +663,54 @@ export interface PostBucket {
 }
 
 /**
- * PostRequest is POST /v1/posts. To is "announce", {"path": p} or
- * {"agent": name}; NotifyRead is absent, "all" or a list of recipient
- * names; ByMS is how long a read receipt is asked within.
+ * PostRequest is POST /v1/posts. Where, Identity, NotifyRead and ByMS are
+ * an agent caller's alone, which the person posting as @user is refused
+ * (agent_only). NotifyRead is absent, "all" or a list of recipient names;
+ * ByMS is how long a read receipt is asked within.
  */
 export interface PostRequest {
-  where: Where | null;
+  where?: Where;
+  identity?: IdentityFields;
+  by_ms?: number;
   subject: string;
   body: string;
-  to: unknown;
-  notify_read: unknown;
-  identity: IdentityFields;
-  by_ms: number;
+  notify_read?: unknown;
+  to: PostTarget;
 }
 
-/** PostTarget is where the user posts: exactly one of its fields. */
+/** PostTarget is where a post goes: exactly one of its fields. */
 export interface PostTarget {
   path?: string;
   agent?: string;
   announce?: boolean;
 }
 
-/** Posted is a post the server stored. */
+/**
+ * Posted is a post the server stored; Identity is the posting agent's,
+ * absent for @user.
+ */
 export interface Posted {
+  identity?: Identity;
   notices: string[];
-  identity: Identity;
   recipients: Recipients;
   message: number;
   thread: number;
+}
+
+/**
+ * Posts is GET /v1/conversations/{id}/posts: pages go back in time, each
+ * oldest first.
+ */
+export interface Posts {
+  next_cursor?: string;
+  items: Post[];
+  total: number;
+}
+
+/** PostsQuery pages GET /v1/conversations/{id}/posts. */
+export interface PostsQuery {
+  cursor?: string;
+  limit?: number;
 }
 
 /** ReadCount is how many of a post's recipients have read it. */
@@ -859,6 +801,11 @@ export interface Reservation {
   relation: string;
   ttl_ms: number;
   id: number;
+  /**
+   * Place is a queued entry's place among the queue entries overlapping
+   * it, from 1; a grant has none.
+   */
+  place?: number;
 }
 
 /** ReservationAnswer is a reservation after a renewal or a release. */
@@ -881,9 +828,14 @@ export interface Reservations {
   total: number;
 }
 
-/** ReservationsQuery is GET /v1/reservations' query. */
+/**
+ * ReservationsQuery is GET /v1/reservations' query: Path keeps the
+ * entries at, above or under it, Holder those of the live or dormant
+ * agent of that name.
+ */
 export interface ReservationsQuery {
   path?: string;
+  holder?: string;
   cursor?: string;
   limit?: number;
 }
@@ -938,7 +890,7 @@ export interface Revoked {
 
 /** Sample is one minute of the server. */
 export interface Sample {
-  at_ms: number;
+  at: string;
   requests: number;
   /** Errors counts the 5xx answers. */
   errors: number;
@@ -1016,10 +968,17 @@ export interface SignIn {
 }
 
 /**
- * Stats is the Statistics tab over a range aligned to its buckets: end_ms
- * is the end of the bucket still filling, start_ms the range before it.
+ * Stats is the server's activity over a range aligned to its buckets: end
+ * is the end of the bucket still filling, start the range before it.
  */
 export interface Stats {
+  start: string;
+  end: string;
+  /**
+   * Started is when the server started, which emptied its samples,
+   * events and held turns.
+   */
+  started: string;
   posts: PostBucket[];
   agents: AgentStats[];
   threads: ThreadStats[];
@@ -1037,17 +996,10 @@ export interface Stats {
   held_turns: HeldTurns[];
   delays: DelayHistogram;
   event_counts: EventCounts;
-  start_ms: number;
-  end_ms: number;
   bucket_ms: number;
-  /**
-   * StartedMS is when the server started, which emptied its samples,
-   * events and held turns.
-   */
-  started_ms: number;
 }
 
-/** StatsQuery is the Statistics tab's query. */
+/** StatsQuery is GET /v1/stats' query. */
 export interface StatsQuery {
   range: StatsRange;
 }
@@ -1082,44 +1034,6 @@ export interface ThreadsQuery {
   path?: string;
   cursor?: string;
   limit?: number;
-}
-
-/** UserPostRequest is a post the user sends. */
-export interface UserPostRequest {
-  subject: string;
-  body: string;
-  to: PostTarget;
-}
-
-/** UserPosted is a post the server stored. */
-export interface UserPosted {
-  message: number;
-  thread: number;
-  /** Delivered counts its recipients. */
-  delivered: number;
-}
-
-/** UserReceipt is one recipient of a message. */
-export interface UserReceipt {
-  name: string;
-  host?: string;
-  state: string;
-  /** ReadAtMS is absent while unread. */
-  read_at_ms?: number;
-}
-
-/** UserReceipts are who has read a message. */
-export interface UserReceipts {
-  subject: string;
-  kind: string;
-  recipients: UserReceipt[];
-  message: number;
-  posted_at_ms: number;
-  /**
-   * RegisteredSince counts, for an announcement, the agents registered
-   * after it, which never received it.
-   */
-  registered_since: number;
 }
 
 /** Version is GET /v1/version: the server's version and path root. */

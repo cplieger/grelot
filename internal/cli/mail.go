@@ -51,12 +51,13 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := wire.PostRequest{Subject: rest[1], Body: body, ByMS: byMS, Identity: wire.IdentityFields{Name: *name, Description: *desc}}
-	to, err := r.target(ctx, rest[0])
-	if err != nil {
+	req := wire.PostRequest{Subject: rest[1], Body: body, Identity: &wire.IdentityFields{Name: *name, Description: *desc}}
+	if *by != "" {
+		req.ByMS = &byMS
+	}
+	if req.To, err = r.target(ctx, rest[0]); err != nil {
 		return err
 	}
-	req.To = rawJSON(to)
 	if len(notify) > 0 {
 		req.NotifyRead = rawJSON(notifyRead(notify))
 	}
@@ -75,11 +76,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if *desc != noChange {
 		r.descSent()
 	}
-	thread := ""
-	if t, ok := to.(*wire.PostTarget); ok {
-		thread = t.Path
-	}
-	r.posted(&got, rest[0], thread, finding, local)
+	r.posted(&got, rest[0], req.To.Path, finding, local)
 	return nil
 }
 
@@ -183,22 +180,22 @@ func readBody(in io.Reader) (string, error) {
 
 // target is a post's to: the announcements, an agent, or the path thread
 // of a path in grelot form.
-func (r *run) target(ctx context.Context, to string) (any, error) {
+func (r *run) target(ctx context.Context, to string) (wire.PostTarget, error) {
 	switch {
 	case to == announce:
-		return announce, nil
+		return wire.PostTarget{Announce: true}, nil
 	case strings.HasPrefix(to, "@"):
-		return &wire.PostTarget{Agent: strings.TrimPrefix(to, "@")}, nil
+		return wire.PostTarget{Agent: strings.TrimPrefix(to, "@")}, nil
 	}
 	canonical, _, err := r.canonical(ctx, []string{to})
 	if err != nil {
-		return nil, err
+		return wire.PostTarget{}, err
 	}
-	return &wire.PostTarget{Path: canonical[0]}, nil
+	return wire.PostTarget{Path: canonical[0]}, nil
 }
 
 // rawJSON is v as JSON, for a request member whose shape varies; v is a
-// string, a string list or a wire type, which always encode.
+// string or a string list, which always encode.
 func rawJSON(v any) json.RawMessage {
 	b, _ := json.Marshal(v)
 	return b

@@ -39,23 +39,23 @@ func (r *run) who(ctx context.Context, args []string) error {
 		}
 		return derr
 	}
-	peers, err := walkList[wire.Peer](ctx, send, "listIdentities", q)
+	agents, err := walkList[wire.Agent](ctx, send, "listAgents", q)
 	switch {
 	case err != nil:
 		return err
 	case *asJSON:
-		return writePeersJSON(r.Stdout, peers, picked)
-	case len(peers) == 0:
+		return writeAgentsJSON(r.Stdout, agents, picked)
+	case len(agents) == 0:
 		fmt.Fprintln(r.Stdout, "grelot: no identity matches")
 		return nil
 	}
-	for i := range peers {
-		writePeer(r.Stdout, &peers[i])
+	for i := range agents {
+		writeAgent(r.Stdout, &agents[i])
 	}
 	return nil
 }
 
-// whoQuery parses who's other flags on fs into GET /v1/identities' query
+// whoQuery parses who's other flags on fs into GET /v1/agents' query
 // and the fields --json keeps.
 func (r *run) whoQuery(ctx context.Context, fs *flag.FlagSet, args []string) (url.Values, []string, error) {
 	repo := fs.String("repo", "", "")
@@ -81,10 +81,10 @@ func (r *run) whoQuery(ctx context.Context, fs *flag.FlagSet, args []string) (ur
 	return q, picked, r.canonicalQuery(ctx, q, local)
 }
 
-// whoFields are the names --fields takes, in wire.Peer's JSON names.
+// whoFields are the names --fields takes, in wire.Agent's JSON names.
 var whoFields = []string{
-	"arch", "delegates", "description", "expires_at", "follows", "host", "last_seen",
-	"name", "online", "os", "paths", "queued", "relation", "reservations", "state",
+	"arch", "delegates", "description", "dormant_since", "expires_at", "follows", "host", "last_seen",
+	"name", "online", "os", "paths", "provider", "queued", "registered_at", "relation", "reservations", "state",
 }
 
 // whoFieldSet parses --fields, which always keeps name; nil means every
@@ -103,22 +103,22 @@ func whoFieldSet(verb, v string) ([]string, error) {
 	return out, nil
 }
 
-// writePeersJSON prints peers as one GET /v1/identities answer holding
+// writeAgentsJSON prints agents as one GET /v1/agents answer holding
 // every page, each identity cut to fields when they are named.
-func writePeersJSON(w io.Writer, peers []wire.Peer, fields []string) error {
-	items := make([]any, 0, len(peers))
-	for i := range peers {
+func writeAgentsJSON(w io.Writer, agents []wire.Agent, fields []string) error {
+	items := make([]any, 0, len(agents))
+	for i := range agents {
 		if fields == nil {
-			items = append(items, peers[i])
+			items = append(items, agents[i])
 			continue
 		}
-		picked, err := pick(&peers[i], fields)
+		picked, err := pick(&agents[i], fields)
 		if err != nil {
 			return err
 		}
 		items = append(items, picked)
 	}
-	b, err := json.Marshal(map[string]any{"items": items, "total": len(peers)})
+	b, err := json.Marshal(map[string]any{"items": items, "total": len(agents)})
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func writePeersJSON(w io.Writer, peers []wire.Peer, fields []string) error {
 }
 
 // pick is p with only the named fields.
-func pick(p *wire.Peer, fields []string) (map[string]json.RawMessage, error) {
+func pick(p *wire.Agent, fields []string) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
@@ -161,9 +161,9 @@ func (r *run) canonicalQuery(ctx context.Context, q url.Values, local map[string
 	return nil
 }
 
-// writePeer prints one identity's block, with the data label on its
+// writeAgent prints one identity's block, with the data label on its
 // header line.
-func writePeer(w io.Writer, p *wire.Peer) {
+func writeAgent(w io.Writer, p *wire.Agent) {
 	head := []string{"@" + safe(p.Name)}
 	if p.Host != "" {
 		head = append(head, safe(p.Host))
@@ -175,7 +175,7 @@ func writePeer(w io.Writer, p *wire.Peer) {
 		head = append(head, safe(p.Relation))
 	}
 	switch {
-	case p.State == wire.StateDormant:
+	case p.State == wire.AgentDormant:
 		head = append(head, "dormant, purged at "+stamp(p.Expires))
 	case p.Online:
 		head = append(head, "online")

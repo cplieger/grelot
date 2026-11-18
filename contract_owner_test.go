@@ -322,15 +322,15 @@ var ownerScenario = []struct {
 			t.Errorf("the @user thread after the mark: %v, want no unread", u)
 		}
 	}},
-	{row: "getReceipts", what: "a direct post's receipts, every recipient with no relation", run: func(s *ownerSeed, p *person) {
+	{row: "getReceipts", what: "a direct post's receipts, every recipient's relation unknown", run: func(s *ownerSeed, p *person) {
 		t := s.c.t
 		r := p.call(http.StatusOK, "getReceipts", fmt.Sprintf("/v1/messages/%d/receipts", s.directMessage), nil)
 		rs, _ := r.body["recipients"].([]any)
 		if len(rs) != 1 {
 			t.Fatalf("the direct post's receipts: %s, want beta's one", r.raw)
 		}
-		if rc, _ := rs[0].(map[string]any); rc["name"] != "beta" || rc["relation"] != "" {
-			t.Errorf("the direct post's receipt: %v, want beta with relation empty", rc)
+		if rc, _ := rs[0].(map[string]any); rc["name"] != "beta" || rc["relation"] != "unknown" {
+			t.Errorf("the direct post's receipt: %v, want beta with relation unknown", rc)
 		}
 		if r := p.call(http.StatusNotFound, "getReceipts", "/v1/messages/999999/receipts", nil); r.str("reason") != "message" {
 			t.Errorf("an unknown message's receipts: %s, want not_found with reason message", r.raw)

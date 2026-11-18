@@ -34,14 +34,25 @@
           "arch": {
             "type": "string"
           },
+          "delegates": {
+            "items": {
+              "$ref": "#/components/schemas/AgentDelegate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "description": {
             "type": "string"
           },
-          "dormant_since_ms": {
-            "type": "integer"
+          "dormant_since": {
+            "format": "date-time",
+            "type": "string"
           },
-          "expires_ms": {
-            "type": "integer"
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
           },
           "follows": {
             "items": {
@@ -55,8 +66,9 @@
           "host": {
             "type": "string"
           },
-          "last_seen_ms": {
-            "type": "integer"
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -79,68 +91,109 @@
           "provider": {
             "type": "string"
           },
-          "registered_ms": {
-            "type": "integer"
+          "queued": {
+            "items": {
+              "$ref": "#/components/schemas/AgentQueued"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "registered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "reservations": {
+            "items": {
+              "$ref": "#/components/schemas/AgentReservation"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/AgentState"
           }
         },
         "required": [
+          "expires_at",
+          "registered_at",
           "name",
           "description",
           "state",
+          "host",
+          "os",
+          "arch",
+          "relation",
           "paths",
           "follows",
-          "registered_ms"
-        ],
-        "type": "object"
-      },
-      "AgentList": {
-        "properties": {
-          "agents": {
-            "items": {
-              "$ref": "#/components/schemas/Agent"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "agents"
-        ],
-        "type": "object"
-      },
-      "AgentPage": {
-        "properties": {
-          "agent": {
-            "$ref": "#/components/schemas/Agent"
-          },
-          "delegates": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "reservations": {
-            "items": {
-              "$ref": "#/components/schemas/ConversationReservation"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
           "reservations",
+          "queued",
           "delegates",
-          "agent"
+          "online"
+        ],
+        "type": "object"
+      },
+      "AgentDelegate": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "online"
+        ],
+        "type": "object"
+      },
+      "AgentQueued": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "place": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "place"
+        ],
+        "type": "object"
+      },
+      "AgentReservation": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expires_at",
+          "path",
+          "queue"
         ],
         "type": "object"
       },
@@ -159,9 +212,10 @@
           "name": {
             "type": "string"
           },
-          "post_times_ms": {
+          "post_times": {
             "items": {
-              "type": "integer"
+              "format": "date-time",
+              "type": "string"
             },
             "type": [
               "array",
@@ -177,10 +231,34 @@
         },
         "required": [
           "name",
-          "post_times_ms",
+          "post_times",
           "posts",
           "read",
           "longest_wait_ms"
+        ],
+        "type": "object"
+      },
+      "Agents": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
         ],
         "type": "object"
       },
@@ -227,14 +305,11 @@
       },
       "Conversation": {
         "properties": {
-          "cards": {
+          "agents": {
             "items": {
-              "$ref": "#/components/schemas/Agent"
+              "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "followers": {
             "items": {
@@ -245,38 +320,35 @@
               "null"
             ]
           },
-          "next": {
+          "id": {
             "minimum": 0,
             "type": "integer"
           },
-          "posts": {
+          "kind": {
+            "$ref": "#/components/schemas/ThreadKind"
+          },
+          "path": {
+            "type": "string"
+          },
+          "remaining": {
             "items": {
-              "$ref": "#/components/schemas/Post"
+              "type": "string"
             },
             "type": [
               "array",
               "null"
             ]
           },
-          "reservations": {
-            "items": {
-              "$ref": "#/components/schemas/ConversationReservation"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "thread": {
-            "$ref": "#/components/schemas/ConversationThread"
+          "title": {
+            "type": "string"
           }
         },
         "required": [
-          "posts",
-          "reservations",
           "followers",
-          "cards",
-          "thread"
+          "remaining",
+          "kind",
+          "title",
+          "id"
         ],
         "type": "object"
       },
@@ -295,48 +367,7 @@
         ],
         "type": "object"
       },
-      "ConversationReservation": {
-        "properties": {
-          "expires_ms": {
-            "type": "integer"
-          },
-          "holder": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "id": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "path": {
-            "type": "string"
-          },
-          "place": {
-            "type": "integer"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "since_ms": {
-            "type": "integer"
-          },
-          "state": {
-            "$ref": "#/components/schemas/ReservationState"
-          }
-        },
-        "required": [
-          "path",
-          "holder",
-          "state",
-          "id",
-          "since_ms",
-          "expires_ms"
-        ],
-        "type": "object"
-      },
-      "ConversationRow": {
+      "ConversationSummary": {
         "properties": {
           "agents": {
             "items": {
@@ -406,31 +437,30 @@
         ],
         "type": "object"
       },
-      "ConversationsPage": {
+      "Conversations": {
         "properties": {
           "counts": {
             "$ref": "#/components/schemas/ConversationCounts"
           },
-          "next": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_thread": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "rows": {
+          "items": {
             "items": {
-              "$ref": "#/components/schemas/ConversationRow"
+              "$ref": "#/components/schemas/ConversationSummary"
             },
             "type": [
               "array",
               "null"
             ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
           }
         },
         "required": [
-          "rows",
+          "items",
+          "total",
           "counts"
         ],
         "type": "object"
@@ -565,8 +595,14 @@
           "body": {
             "type": "string"
           },
+          "conversation": {
+            "$ref": "#/components/schemas/ConversationThread"
+          },
           "from": {
             "type": "string"
+          },
+          "from_kind": {
+            "$ref": "#/components/schemas/SenderKind"
           },
           "host": {
             "type": "string"
@@ -587,6 +623,9 @@
           "posted_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "read": {
+            "$ref": "#/components/schemas/ReadCount"
           },
           "read_at": {
             "format": "date-time",
@@ -669,8 +708,9 @@
           "agent": {
             "type": "string"
           },
-          "at_ms": {
-            "type": "integer"
+          "at": {
+            "format": "date-time",
+            "type": "string"
           },
           "detail": {
             "type": "string"
@@ -680,10 +720,10 @@
           }
         },
         "required": [
+          "at",
           "kind",
           "agent",
-          "detail",
-          "at_ms"
+          "detail"
         ],
         "type": "object"
       },
@@ -727,7 +767,8 @@
           "too_long",
           "not_text",
           "not_whole_minutes",
-          "person_reserved"
+          "person_reserved",
+          "agent_only"
         ],
         "type": "string"
       },
@@ -923,78 +964,6 @@
         "required": [
           "items",
           "total"
-        ],
-        "type": "object"
-      },
-      "HistoryPage": {
-        "properties": {
-          "next": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "posts": {
-            "items": {
-              "$ref": "#/components/schemas/HistoryPost"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "posts"
-        ],
-        "type": "object"
-      },
-      "HistoryPost": {
-        "properties": {
-          "at_ms": {
-            "type": "integer"
-          },
-          "body": {
-            "type": "string"
-          },
-          "conversation": {
-            "$ref": "#/components/schemas/ConversationThread"
-          },
-          "from": {
-            "type": "string"
-          },
-          "from_kind": {
-            "$ref": "#/components/schemas/SenderKind"
-          },
-          "id": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "origin": {
-            "type": "string"
-          },
-          "read": {
-            "$ref": "#/components/schemas/ReadCount"
-          },
-          "subject": {
-            "type": "string"
-          },
-          "thread": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "unread": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "conversation",
-          "from",
-          "from_kind",
-          "subject",
-          "body",
-          "read",
-          "id",
-          "thread",
-          "at_ms"
         ],
         "type": "object"
       },
@@ -1214,8 +1183,9 @@
       },
       "LastPost": {
         "properties": {
-          "at_ms": {
-            "type": "integer"
+          "at": {
+            "format": "date-time",
+            "type": "string"
           },
           "from": {
             "type": "string"
@@ -1232,11 +1202,11 @@
           }
         },
         "required": [
+          "at",
           "from",
           "subject",
           "preview",
-          "id",
-          "at_ms"
+          "id"
         ],
         "type": "object"
       },
@@ -1442,190 +1412,11 @@
         ],
         "type": "object"
       },
-      "Peer": {
-        "properties": {
-          "arch": {
-            "type": "string"
-          },
-          "delegates": {
-            "items": {
-              "$ref": "#/components/schemas/PeerDelegate"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "description": {
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "follows": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "host": {
-            "type": "string"
-          },
-          "last_seen": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "online": {
-            "type": "boolean"
-          },
-          "os": {
-            "type": "string"
-          },
-          "paths": {
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "queued": {
-            "items": {
-              "$ref": "#/components/schemas/PeerQueued"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "relation": {
-            "type": "string"
-          },
-          "reservations": {
-            "items": {
-              "$ref": "#/components/schemas/PeerReservation"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "expires_at",
-          "name",
-          "description",
-          "state",
-          "host",
-          "os",
-          "arch",
-          "relation",
-          "paths",
-          "follows",
-          "reservations",
-          "queued",
-          "delegates",
-          "online"
-        ],
-        "type": "object"
-      },
-      "PeerDelegate": {
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "last_seen": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "online": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "description",
-          "online"
-        ],
-        "type": "object"
-      },
-      "PeerQueued": {
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "place": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "path",
-          "place"
-        ],
-        "type": "object"
-      },
-      "PeerReservation": {
-        "properties": {
-          "expires_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "queue": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "expires_at",
-          "path",
-          "queue"
-        ],
-        "type": "object"
-      },
-      "Peers": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Peer"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "type": "object"
-      },
       "Post": {
         "properties": {
-          "at_ms": {
-            "type": "integer"
+          "at": {
+            "format": "date-time",
+            "type": "string"
           },
           "body": {
             "type": "string"
@@ -1658,14 +1449,14 @@
           }
         },
         "required": [
+          "at",
           "from",
           "from_kind",
           "subject",
           "body",
           "read",
           "id",
-          "thread",
-          "at_ms"
+          "thread"
         ],
         "type": "object"
       },
@@ -1683,12 +1474,13 @@
           "path": {
             "type": "integer"
           },
-          "start_ms": {
-            "type": "integer"
+          "start": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
-          "start_ms",
+          "start",
           "announce",
           "path",
           "direct"
@@ -1701,16 +1493,28 @@
             "type": "string"
           },
           "by_ms": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "identity": {
-            "$ref": "#/components/schemas/IdentityFields"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityFields"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notify_read": {},
           "subject": {
             "type": "string"
           },
-          "to": {},
+          "to": {
+            "$ref": "#/components/schemas/PostTarget"
+          },
           "where": {
             "anyOf": [
               {
@@ -1725,10 +1529,7 @@
         "required": [
           "subject",
           "body",
-          "to",
-          "notify_read",
-          "identity",
-          "by_ms"
+          "to"
         ],
         "type": "object"
       },
@@ -1774,10 +1575,33 @@
         },
         "required": [
           "notices",
-          "identity",
           "recipients",
           "message",
           "thread"
+        ],
+        "type": "object"
+      },
+      "Posts": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
         ],
         "type": "object"
       },
@@ -2005,6 +1829,9 @@
           "path": {
             "type": "string"
           },
+          "place": {
+            "type": "integer"
+          },
           "reason": {
             "type": "string"
           },
@@ -2189,8 +2016,9 @@
       },
       "Sample": {
         "properties": {
-          "at_ms": {
-            "type": "integer"
+          "at": {
+            "format": "date-time",
+            "type": "string"
           },
           "counted": {
             "type": "boolean"
@@ -2242,7 +2070,7 @@
           }
         },
         "required": [
-          "at_ms",
+          "at",
           "requests",
           "errors",
           "p95_ms",
@@ -2357,8 +2185,9 @@
           "delays": {
             "$ref": "#/components/schemas/DelayHistogram"
           },
-          "end_ms": {
-            "type": "integer"
+          "end": {
+            "format": "date-time",
+            "type": "string"
           },
           "event_counts": {
             "$ref": "#/components/schemas/EventCounts"
@@ -2399,11 +2228,13 @@
               "null"
             ]
           },
-          "start_ms": {
-            "type": "integer"
+          "start": {
+            "format": "date-time",
+            "type": "string"
           },
-          "started_ms": {
-            "type": "integer"
+          "started": {
+            "format": "date-time",
+            "type": "string"
           },
           "threads": {
             "items": {
@@ -2416,6 +2247,9 @@
           }
         },
         "required": [
+          "start",
+          "end",
+          "started",
           "posts",
           "agents",
           "threads",
@@ -2424,10 +2258,7 @@
           "held_turns",
           "delays",
           "event_counts",
-          "start_ms",
-          "end_ms",
-          "bucket_ms",
-          "started_ms"
+          "bucket_ms"
         ],
         "type": "object"
       },
@@ -2521,105 +2352,6 @@
         ],
         "type": "string"
       },
-      "UserPostRequest": {
-        "properties": {
-          "body": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
-          },
-          "to": {
-            "$ref": "#/components/schemas/PostTarget"
-          }
-        },
-        "required": [
-          "subject",
-          "body",
-          "to"
-        ],
-        "type": "object"
-      },
-      "UserPosted": {
-        "properties": {
-          "delivered": {
-            "type": "integer"
-          },
-          "message": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "thread": {
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "message",
-          "thread",
-          "delivered"
-        ],
-        "type": "object"
-      },
-      "UserReceipt": {
-        "properties": {
-          "host": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "read_at_ms": {
-            "type": "integer"
-          },
-          "state": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "state"
-        ],
-        "type": "object"
-      },
-      "UserReceipts": {
-        "properties": {
-          "kind": {
-            "type": "string"
-          },
-          "message": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "posted_at_ms": {
-            "type": "integer"
-          },
-          "recipients": {
-            "items": {
-              "$ref": "#/components/schemas/UserReceipt"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "registered_since": {
-            "type": "integer"
-          },
-          "subject": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "subject",
-          "kind",
-          "recipients",
-          "message",
-          "posted_at_ms",
-          "registered_since"
-        ],
-        "type": "object"
-      },
       "Version": {
         "properties": {
           "path_root": {
@@ -2689,21 +2421,26 @@
     }
   },
   "info": {
-    "description": "The agents' routes under /v1, for an agent key, and the person's under /api, for a signed-in session or an owner key, the event stream for a session alone.",
+    "description": "Every route but the event stream under /v1: an agent key's, acting as its own identities; the person's, a signed-in session or an owner key, acting as @user; and the rows either may call, each served as its caller. The event stream is a signed-in session's alone.",
     "title": "grelot API",
     "version": "2"
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/agents": {
+    "/api/events": {
       "get": {
-        "operationId": "listAgents",
+        "operationId": "events",
         "responses": {
           "200": {
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentList"
+                  "type": "string"
+                },
+                "x-events": {
+                  "changed": {
+                    "$ref": "#/components/schemas/Changed"
+                  }
                 }
               }
             },
@@ -2733,10 +2470,8 @@
                 }
               }
             },
-            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
+            "description": "Forbidden: auth_session_required",
             "x-error-codes": {
-              "auth_forbidden": {},
-              "auth_scope_required": {},
               "auth_session_required": {}
             }
           },
@@ -2787,9 +2522,10 @@
                 }
               }
             },
-            "description": "Internal Server Error: internal_error",
+            "description": "Internal Server Error: streaming_unsupported, internal_error",
             "x-error-codes": {
-              "internal_error": {}
+              "internal_error": {},
+              "streaming_unsupported": {}
             }
           },
           "503": {
@@ -2800,10 +2536,11 @@
                 }
               }
             },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
+            "description": "Service Unavailable: sse_unavailable, timeout, shutting_down, auth_unavailable",
             "x-error-codes": {
               "auth_unavailable": {},
               "shutting_down": {},
+              "sse_unavailable": {},
               "timeout": {}
             }
           }
@@ -2811,25 +2548,142 @@
         "security": [
           {
             "sessionCookie": []
-          },
-          {
-            "bearerKey": [
-              "owner"
-            ]
           }
         ],
-        "summary": "Every live and dormant agent, by name"
+        "summary": "A changed event after each commit the web UI shows, resumed from Last-Event-ID, between the sse hub's hello and keepalive events"
       }
     },
-    "/api/agents/{name}": {
+    "/v1/agents": {
       "get": {
-        "operationId": "getAgent",
+        "operationId": "listAgents",
         "parameters": [
           {
-            "in": "path",
-            "name": "name",
-            "required": true,
+            "in": "query",
+            "name": "path",
+            "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holds",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "queued",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "online",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "here",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none.",
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "<provider>:<host session id>, the session the request acts as. The person sends none.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": false,
+            "schema": {
+              "maxLength": 305,
+              "minLength": 3,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A delegate's handle, to act as that delegate of the session's identity.",
+            "in": "header",
+            "name": "Grelot-As",
+            "required": false,
+            "schema": {
+              "maxLength": 97,
+              "minLength": 1,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 when the agent's own command sent the request.",
+            "in": "header",
+            "name": "Grelot-Self",
+            "required": false,
+            "schema": {
+              "maxLength": 1,
+              "minLength": 1,
+              "pattern": "^[\\x20-\\x7E]*$",
               "type": "string"
             }
           }
@@ -2839,11 +2693,26 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentPage"
+                  "$ref": "#/components/schemas/Agents"
                 }
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request: invalid, cursor_invalid, cursor_mismatch",
+            "x-error-codes": {
+              "cursor_invalid": {},
+              "cursor_mismatch": {},
+              "invalid": {}
+            }
           },
           "401": {
             "content": {
@@ -2869,11 +2738,12 @@
                 }
               }
             },
-            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
+            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden",
             "x-error-codes": {
               "auth_forbidden": {},
               "auth_scope_required": {},
-              "auth_session_required": {}
+              "auth_session_required": {},
+              "forbidden": {}
             }
           },
           "404": {
@@ -2884,10 +2754,9 @@
                 }
               }
             },
-            "description": "Not Found: not_found, auth_not_found",
+            "description": "Not Found: auth_not_found",
             "x-error-codes": {
-              "auth_not_found": {},
-              "not_found": {}
+              "auth_not_found": {}
             }
           },
           "405": {
@@ -2901,6 +2770,45 @@
             "description": "Method Not Allowed: auth_method_not_allowed",
             "x-error-codes": {
               "auth_method_not_allowed": {}
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict: delegate_gate",
+            "x-error-codes": {
+              "delegate_gate": {}
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Gone: delegate_ended",
+            "x-error-codes": {
+              "delegate_ended": {}
+            }
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upgrade Required: upgrade_required",
+            "x-error-codes": {
+              "upgrade_required": {}
             }
           },
           "429": {
@@ -2953,14 +2861,19 @@
             "bearerKey": [
               "owner"
             ]
+          },
+          {
+            "bearerKey": [
+              "agent"
+            ]
           }
         ],
-        "summary": "An agent's card, reservations and delegates"
+        "summary": "Every live agent, or with all=1 the dormant ones too, narrowed by the filters, by name; here=1 is an agent key's alone"
       }
     },
-    "/api/agents/{name}/history": {
+    "/v1/agents/{name}": {
       "get": {
-        "operationId": "getAgentHistory",
+        "operationId": "getAgent",
         "parameters": [
           {
             "in": "path",
@@ -2971,12 +2884,51 @@
             }
           },
           {
-            "in": "query",
-            "name": "before",
+            "description": "The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none.",
+            "in": "header",
+            "name": "Grelot-Version",
             "required": false,
             "schema": {
-              "minimum": 0,
-              "type": "integer"
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "<provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": false,
+            "schema": {
+              "maxLength": 305,
+              "minLength": 3,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A delegate's handle, to act as that delegate of the session's identity.",
+            "in": "header",
+            "name": "Grelot-As",
+            "required": false,
+            "schema": {
+              "maxLength": 97,
+              "minLength": 1,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 when the agent's own command sent the request.",
+            "in": "header",
+            "name": "Grelot-Self",
+            "required": false,
+            "schema": {
+              "maxLength": 1,
+              "minLength": 1,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
             }
           }
         ],
@@ -2985,7 +2937,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryPage"
+                  "$ref": "#/components/schemas/Agent"
                 }
               }
             },
@@ -3028,11 +2980,12 @@
                 }
               }
             },
-            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
+            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden",
             "x-error-codes": {
               "auth_forbidden": {},
               "auth_scope_required": {},
-              "auth_session_required": {}
+              "auth_session_required": {},
+              "forbidden": {}
             }
           },
           "404": {
@@ -3060,6 +3013,45 @@
             "description": "Method Not Allowed: auth_method_not_allowed",
             "x-error-codes": {
               "auth_method_not_allowed": {}
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict: delegate_gate",
+            "x-error-codes": {
+              "delegate_gate": {}
+            }
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Gone: delegate_ended",
+            "x-error-codes": {
+              "delegate_ended": {}
+            }
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upgrade Required: upgrade_required",
+            "x-error-codes": {
+              "upgrade_required": {}
             }
           },
           "429": {
@@ -3112,12 +3104,17 @@
             "bearerKey": [
               "owner"
             ]
+          },
+          {
+            "bearerKey": [
+              "agent"
+            ]
           }
         ],
-        "summary": "Every post an agent sent or received, newest first, 100 a page"
+        "summary": "The live or dormant agent of a name, as GET /v1/agents lists it"
       }
     },
-    "/api/conversations": {
+    "/v1/conversations": {
       "get": {
         "operationId": "listConversations",
         "parameters": [
@@ -3131,19 +3128,19 @@
           },
           {
             "in": "query",
-            "name": "before",
+            "name": "cursor",
             "required": false,
             "schema": {
-              "minimum": 0,
-              "type": "integer"
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "before_thread",
+            "name": "limit",
             "required": false,
             "schema": {
-              "minimum": 0,
+              "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           }
@@ -3153,7 +3150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationsPage"
+                  "$ref": "#/components/schemas/Conversations"
                 }
               }
             },
@@ -3167,8 +3164,10 @@
                 }
               }
             },
-            "description": "Bad Request: invalid",
+            "description": "Bad Request: invalid, cursor_invalid, cursor_mismatch",
             "x-error-codes": {
+              "cursor_invalid": {},
+              "cursor_mismatch": {},
               "invalid": {}
             }
           },
@@ -3281,10 +3280,10 @@
             ]
           }
         ],
-        "summary": "Conversations newest activity first, 50 a page"
+        "summary": "Conversations newest activity first, with each filter's count"
       }
     },
-    "/api/conversations/{id}": {
+    "/v1/conversations/{id}": {
       "get": {
         "operationId": "getConversation",
         "parameters": [
@@ -3295,15 +3294,6 @@
             "schema": {
               "maximum": 9223372036854775807,
               "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "before",
-            "required": false,
-            "schema": {
-              "minimum": 0,
               "type": "integer"
             }
           }
@@ -3442,10 +3432,182 @@
             ]
           }
         ],
-        "summary": "A conversation's posts oldest first, 100 a page, and its context"
+        "summary": "A conversation's thread, the agents its posts reach and a direct thread's remaining sides"
       }
     },
-    "/api/conversations/{id}/read": {
+    "/v1/conversations/{id}/posts": {
+      "get": {
+        "operationId": "listConversationPosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Posts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request: invalid, cursor_invalid, cursor_mismatch",
+            "x-error-codes": {
+              "cursor_invalid": {},
+              "cursor_mismatch": {},
+              "invalid": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
+            "x-error-codes": {
+              "auth_invalid_credentials": {},
+              "auth_key_invalid": {},
+              "auth_required": {},
+              "auth_session_expired": {}
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
+            "x-error-codes": {
+              "auth_forbidden": {},
+              "auth_scope_required": {},
+              "auth_session_required": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found: not_found, auth_not_found",
+            "x-error-codes": {
+              "auth_not_found": {},
+              "not_found": {}
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Method Not Allowed: auth_method_not_allowed",
+            "x-error-codes": {
+              "auth_method_not_allowed": {}
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {}
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
+            "x-error-codes": {
+              "auth_unavailable": {},
+              "shutting_down": {},
+              "timeout": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          }
+        ],
+        "summary": "A conversation's posts; pages go back in time, each oldest first"
+      }
+    },
+    "/v1/conversations/{id}/read": {
       "post": {
         "operationId": "markConversationRead",
         "parameters": [
@@ -3518,13 +3680,12 @@
                 }
               }
             },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden, auth_cross_origin",
+            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden, auth_cross_origin",
             "x-error-codes": {
               "auth_cross_origin": {},
               "auth_forbidden": {},
               "auth_scope_required": {},
-              "auth_session_required": {},
-              "forbidden": {}
+              "auth_session_required": {}
             }
           },
           "404": {
@@ -3620,1039 +3781,6 @@
           }
         ],
         "summary": "Mark the user's unread posts in a conversation read, up to the newest shown"
-      }
-    },
-    "/api/events": {
-      "get": {
-        "operationId": "events",
-        "responses": {
-          "200": {
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                },
-                "x-events": {
-                  "changed": {
-                    "$ref": "#/components/schemas/Changed"
-                  }
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: auth_session_required",
-            "x-error-codes": {
-              "auth_session_required": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: streaming_unsupported, internal_error",
-            "x-error-codes": {
-              "internal_error": {},
-              "streaming_unsupported": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: sse_unavailable, timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "sse_unavailable": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          }
-        ],
-        "summary": "A changed event after each commit the web UI shows, resumed from Last-Event-ID, between the sse hub's hello and keepalive events"
-      }
-    },
-    "/api/messages/{id}/receipts": {
-      "get": {
-        "operationId": "getUserReceipts",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maximum": 9223372036854775807,
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserReceipts"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Bad Request: invalid",
-            "x-error-codes": {
-              "invalid": {}
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
-            "x-error-codes": {
-              "auth_forbidden": {},
-              "auth_scope_required": {},
-              "auth_session_required": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: not_found, auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {},
-              "not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerKey": [
-              "owner"
-            ]
-          }
-        ],
-        "summary": "Who has read a message"
-      }
-    },
-    "/api/posts": {
-      "post": {
-        "operationId": "createUserPost",
-        "parameters": [
-          {
-            "description": "A new quoted random key of 16 to 64 letters, digits, - or _ per write, the same key when it is sent again. Once the write succeeds, the server keeps its answer for 5 minutes: the key arriving again in that time gets that answer and stores nothing, and after it the key is new. A refused write keeps nothing, so its key sent again runs the write again.",
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": true,
-            "schema": {
-              "maxLength": 66,
-              "minLength": 18,
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UserPostRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserPosted"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Bad Request: invalid",
-            "x-error-codes": {
-              "invalid": {}
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden, auth_cross_origin",
-            "x-error-codes": {
-              "auth_cross_origin": {},
-              "auth_forbidden": {},
-              "auth_scope_required": {},
-              "auth_session_required": {},
-              "forbidden": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: not_found, auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {},
-              "not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict: conflict",
-            "x-error-codes": {
-              "conflict": {}
-            }
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Gone: gone",
-            "x-error-codes": {
-              "gone": {}
-            }
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Request Entity Too Large: too_large",
-            "x-error-codes": {
-              "too_large": {}
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unprocessable Entity: key_reused",
-            "x-error-codes": {
-              "key_reused": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "timeout": {}
-            }
-          },
-          "507": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Insufficient Storage: store_full",
-            "x-error-codes": {
-              "store_full": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerKey": [
-              "owner"
-            ]
-          }
-        ],
-        "summary": "Post as @user to announce, a path thread or an agent"
-      }
-    },
-    "/api/settings": {
-      "get": {
-        "operationId": "getSettings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
-            "x-error-codes": {
-              "auth_forbidden": {},
-              "auth_scope_required": {},
-              "auth_session_required": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerKey": [
-              "owner"
-            ]
-          }
-        ],
-        "summary": "The history retention and sign-in methods"
-      },
-      "put": {
-        "operationId": "putSettings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SettingsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Settings"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Bad Request: invalid",
-            "x-error-codes": {
-              "invalid": {}
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: recent_auth_required, person_reserved, auth_session_required, auth_scope_required, auth_forbidden, auth_cross_origin",
-            "x-error-codes": {
-              "auth_cross_origin": {},
-              "auth_forbidden": {},
-              "auth_scope_required": {},
-              "auth_session_required": {},
-              "person_reserved": {},
-              "recent_auth_required": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict: stale_revision, would_lock_out",
-            "x-error-codes": {
-              "stale_revision": {},
-              "would_lock_out": {}
-            }
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Request Entity Too Large: too_large",
-            "x-error-codes": {
-              "too_large": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerKey": [
-              "owner"
-            ]
-          }
-        ],
-        "summary": "Replace the settings; only a session changes the sign-in methods, after a recent sign-in"
-      }
-    },
-    "/api/sign-in": {
-      "get": {
-        "operationId": "getSignIn",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SignIn"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down",
-            "x-error-codes": {
-              "shutting_down": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [],
-        "summary": "What the sign-in page shows beside the sign-in routes' state; needs no session"
-      }
-    },
-    "/api/stats": {
-      "get": {
-        "operationId": "getStats",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "range",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/StatsRange"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Stats"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Bad Request: invalid",
-            "x-error-codes": {
-              "invalid": {}
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
-            "x-error-codes": {
-              "auth_forbidden": {},
-              "auth_scope_required": {},
-              "auth_session_required": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "sessionCookie": []
-          },
-          {
-            "bearerKey": [
-              "owner"
-            ]
-          }
-        ],
-        "summary": "The Statistics tab over a range"
       }
     },
     "/v1/delegates": {
@@ -6397,10 +5525,10 @@
             }
           },
           {
-            "description": "The client's version, which the server answers 426 below its floor.",
+            "description": "The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Version",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 64,
               "minLength": 1,
@@ -6409,10 +5537,10 @@
             }
           },
           {
-            "description": "<provider>:<host session id>, the session the request acts as.",
+            "description": "<provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Session",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 305,
               "minLength": 3,
@@ -6495,9 +5623,9 @@
                 }
               }
             },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_key_required",
+            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden",
             "x-error-codes": {
-              "auth_key_required": {},
+              "auth_forbidden": {},
               "auth_scope_required": {},
               "auth_session_required": {},
               "forbidden": {}
@@ -6615,12 +5743,20 @@
         },
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          },
+          {
             "bearerKey": [
               "agent"
             ]
           }
         ],
-        "summary": "This identity's mailbox, read and unread, moving nothing; pages go back in time, each oldest first"
+        "summary": "This identity's mailbox, read and unread, or for the person the posts the agent from names sent or received, moving nothing; pages go back in time, each oldest first"
       }
     },
     "/v1/holders": {
@@ -6849,316 +5985,6 @@
           }
         ],
         "summary": "Each grant another agent holds over any of 1 to 256 paths, each sent as a path query value, once, by grant id"
-      }
-    },
-    "/v1/identities": {
-      "get": {
-        "operationId": "listIdentities",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "path",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "repo",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "holds",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "queued",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "online",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Flag"
-            }
-          },
-          {
-            "in": "query",
-            "name": "here",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Flag"
-            }
-          },
-          {
-            "in": "query",
-            "name": "all",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Flag"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The client's version, which the server answers 426 below its floor.",
-            "in": "header",
-            "name": "Grelot-Version",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "minLength": 1,
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "<provider>:<host session id>, the session the request acts as.",
-            "in": "header",
-            "name": "Grelot-Session",
-            "required": false,
-            "schema": {
-              "maxLength": 305,
-              "minLength": 3,
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "A delegate's handle, to act as that delegate of the session's identity.",
-            "in": "header",
-            "name": "Grelot-As",
-            "required": false,
-            "schema": {
-              "maxLength": 97,
-              "minLength": 1,
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          },
-          {
-            "description": "1 when the agent's own command sent the request.",
-            "in": "header",
-            "name": "Grelot-Self",
-            "required": false,
-            "schema": {
-              "maxLength": 1,
-              "minLength": 1,
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Peers"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Bad Request: invalid, cursor_invalid, cursor_mismatch",
-            "x-error-codes": {
-              "cursor_invalid": {},
-              "cursor_mismatch": {},
-              "invalid": {}
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
-            "x-error-codes": {
-              "auth_invalid_credentials": {},
-              "auth_key_invalid": {},
-              "auth_required": {},
-              "auth_session_expired": {}
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_key_required",
-            "x-error-codes": {
-              "auth_key_required": {},
-              "auth_scope_required": {},
-              "auth_session_required": {},
-              "forbidden": {}
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Not Found: auth_not_found",
-            "x-error-codes": {
-              "auth_not_found": {}
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Method Not Allowed: auth_method_not_allowed",
-            "x-error-codes": {
-              "auth_method_not_allowed": {}
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Conflict: delegate_gate",
-            "x-error-codes": {
-              "delegate_gate": {}
-            }
-          },
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Gone: delegate_ended",
-            "x-error-codes": {
-              "delegate_ended": {}
-            }
-          },
-          "426": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Upgrade Required: upgrade_required",
-            "x-error-codes": {
-              "upgrade_required": {}
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {}
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {}
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
-            "x-error-codes": {
-              "auth_unavailable": {},
-              "shutting_down": {},
-              "timeout": {}
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerKey": [
-              "agent"
-            ]
-          }
-        ],
-        "summary": "Every live identity, or with all=1 the dormant ones too, narrowed by the filters, by name"
       }
     },
     "/v1/inbox": {
@@ -8793,10 +7619,10 @@
             }
           },
           {
-            "description": "The client's version, which the server answers 426 below its floor.",
+            "description": "The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Version",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 64,
               "minLength": 1,
@@ -8805,10 +7631,10 @@
             }
           },
           {
-            "description": "<provider>:<host session id>, the session the request acts as.",
+            "description": "<provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Session",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 305,
               "minLength": 3,
@@ -8889,9 +7715,9 @@
                 }
               }
             },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_key_required",
+            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden",
             "x-error-codes": {
-              "auth_key_required": {},
+              "auth_forbidden": {},
               "auth_scope_required": {},
               "auth_session_required": {},
               "forbidden": {}
@@ -9009,12 +7835,20 @@
         },
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          },
+          {
             "bearerKey": [
               "agent"
             ]
           }
         ],
-        "summary": "Who has read a message this identity sent or received"
+        "summary": "Who has read a message: one this identity sent or received, or for the person any message"
       }
     },
     "/v1/posts": {
@@ -9022,10 +7856,10 @@
         "operationId": "createPost",
         "parameters": [
           {
-            "description": "The client's version, which the server answers 426 below its floor.",
+            "description": "The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Version",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 64,
               "minLength": 1,
@@ -9034,10 +7868,10 @@
             }
           },
           {
-            "description": "<provider>:<host session id>, the session the request acts as.",
+            "description": "<provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Session",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 305,
               "minLength": 3,
@@ -9140,9 +7974,10 @@
                 }
               }
             },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_key_required",
+            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden, auth_cross_origin",
             "x-error-codes": {
-              "auth_key_required": {},
+              "auth_cross_origin": {},
+              "auth_forbidden": {},
               "auth_scope_required": {},
               "auth_session_required": {},
               "forbidden": {}
@@ -9301,12 +8136,20 @@
         },
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          },
+          {
             "bearerKey": [
               "agent"
             ]
           }
         ],
-        "summary": "Post to announce, a path thread or an agent"
+        "summary": "Post to announce, a path thread or an agent, as this identity or, for the person, as @user"
       }
     },
     "/v1/register": {
@@ -9625,6 +8468,14 @@
           },
           {
             "in": "query",
+            "name": "holder",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -9642,10 +8493,10 @@
             }
           },
           {
-            "description": "The client's version, which the server answers 426 below its floor.",
+            "description": "The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Version",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 64,
               "minLength": 1,
@@ -9654,10 +8505,10 @@
             }
           },
           {
-            "description": "<provider>:<host session id>, the session the request acts as.",
+            "description": "<provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none.",
             "in": "header",
             "name": "Grelot-Session",
-            "required": true,
+            "required": false,
             "schema": {
               "maxLength": 305,
               "minLength": 3,
@@ -9740,9 +8591,9 @@
                 }
               }
             },
-            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_key_required",
+            "description": "Forbidden: forbidden, auth_session_required, auth_scope_required, auth_forbidden",
             "x-error-codes": {
-              "auth_key_required": {},
+              "auth_forbidden": {},
               "auth_scope_required": {},
               "auth_session_required": {},
               "forbidden": {}
@@ -9857,12 +8708,20 @@
         },
         "security": [
           {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          },
+          {
             "bearerKey": [
               "agent"
             ]
           }
         ],
-        "summary": "The grants and queue entries overlapping a path, every one when it is absent, by id"
+        "summary": "The grants and queue entries overlapping a path and held by a holder, every one when both are absent, by id"
       },
       "post": {
         "operationId": "reserve",
@@ -10979,6 +9838,530 @@
           }
         ],
         "summary": "Make this session's dormant identity, or one of this environment by name, live again"
+      }
+    },
+    "/v1/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
+            "x-error-codes": {
+              "auth_invalid_credentials": {},
+              "auth_key_invalid": {},
+              "auth_required": {},
+              "auth_session_expired": {}
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
+            "x-error-codes": {
+              "auth_forbidden": {},
+              "auth_scope_required": {},
+              "auth_session_required": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found: auth_not_found",
+            "x-error-codes": {
+              "auth_not_found": {}
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Method Not Allowed: auth_method_not_allowed",
+            "x-error-codes": {
+              "auth_method_not_allowed": {}
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {}
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
+            "x-error-codes": {
+              "auth_unavailable": {},
+              "shutting_down": {},
+              "timeout": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          }
+        ],
+        "summary": "The history retention and sign-in methods"
+      },
+      "put": {
+        "operationId": "putSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request: invalid",
+            "x-error-codes": {
+              "invalid": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
+            "x-error-codes": {
+              "auth_invalid_credentials": {},
+              "auth_key_invalid": {},
+              "auth_required": {},
+              "auth_session_expired": {}
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: recent_auth_required, person_reserved, auth_session_required, auth_scope_required, auth_forbidden, auth_cross_origin",
+            "x-error-codes": {
+              "auth_cross_origin": {},
+              "auth_forbidden": {},
+              "auth_scope_required": {},
+              "auth_session_required": {},
+              "person_reserved": {},
+              "recent_auth_required": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found: auth_not_found",
+            "x-error-codes": {
+              "auth_not_found": {}
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Method Not Allowed: auth_method_not_allowed",
+            "x-error-codes": {
+              "auth_method_not_allowed": {}
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict: stale_revision, would_lock_out",
+            "x-error-codes": {
+              "stale_revision": {},
+              "would_lock_out": {}
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: too_large",
+            "x-error-codes": {
+              "too_large": {}
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {}
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
+            "x-error-codes": {
+              "auth_unavailable": {},
+              "shutting_down": {},
+              "timeout": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          }
+        ],
+        "summary": "Replace the settings; only a session changes the sign-in methods, after a recent sign-in"
+      }
+    },
+    "/v1/sign-in": {
+      "get": {
+        "operationId": "getSignIn",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found: auth_not_found",
+            "x-error-codes": {
+              "auth_not_found": {}
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Method Not Allowed: auth_method_not_allowed",
+            "x-error-codes": {
+              "auth_method_not_allowed": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {}
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable: timeout, shutting_down",
+            "x-error-codes": {
+              "shutting_down": {},
+              "timeout": {}
+            }
+          }
+        },
+        "security": [],
+        "summary": "What the sign-in page shows beside the sign-in routes' state; needs no session"
+      }
+    },
+    "/v1/stats": {
+      "get": {
+        "operationId": "getStats",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StatsRange"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Request: invalid",
+            "x-error-codes": {
+              "invalid": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
+            "x-error-codes": {
+              "auth_invalid_credentials": {},
+              "auth_key_invalid": {},
+              "auth_required": {},
+              "auth_session_expired": {}
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: auth_session_required, auth_scope_required, auth_forbidden",
+            "x-error-codes": {
+              "auth_forbidden": {},
+              "auth_scope_required": {},
+              "auth_session_required": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found: auth_not_found",
+            "x-error-codes": {
+              "auth_not_found": {}
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Method Not Allowed: auth_method_not_allowed",
+            "x-error-codes": {
+              "auth_method_not_allowed": {}
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {}
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Service Unavailable: timeout, shutting_down, auth_unavailable",
+            "x-error-codes": {
+              "auth_unavailable": {},
+              "shutting_down": {},
+              "timeout": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerKey": [
+              "owner"
+            ]
+          }
+        ],
+        "summary": "Posts, agents, delivery delays and the server's minutes over a range"
       }
     },
     "/v1/threads": {

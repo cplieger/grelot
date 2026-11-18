@@ -175,12 +175,12 @@ func (r *run) revive(ctx context.Context, args []string) error {
 // dormantPaths are the work paths of the dormant identity name, nil when
 // none is listed; the server answers for a name it cannot revive.
 func (r *run) dormantPaths(ctx context.Context, name string) []string {
-	peers, err := walkList[wire.Peer](ctx, r.peek, "listIdentities", url.Values{"all": {"1"}, "q": {name}})
+	agents, err := walkList[wire.Agent](ctx, r.peek, "listAgents", url.Values{"all": {"1"}, "q": {name}})
 	if err != nil {
 		return nil
 	}
-	for i := range peers {
-		if p := &peers[i]; p.Name == name && p.State == wire.StateDormant {
+	for i := range agents {
+		if p := &agents[i]; p.Name == name && p.State == wire.AgentDormant {
 			return p.Paths
 		}
 	}

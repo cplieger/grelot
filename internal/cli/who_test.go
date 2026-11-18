@@ -99,7 +99,7 @@ func TestWho_flagsMapToTheQuery(t *testing.T) {
 	b := newAgent(t, ts, "s-2", "")
 	b.must("who", "tool", "dev", "--repo", "toolbelt", "--path", clone+"/internal", "--holds", clone+"/engine.go",
 		"--queued", clone+"/go.mod", "--online", "--here", "--all", "--fields", "name,paths")
-	got, err := url.ParseQuery(strings.SplitN(ts.last(t, http.MethodGet, "/v1/identities").URL, "?", 2)[1])
+	got, err := url.ParseQuery(strings.SplitN(ts.last(t, http.MethodGet, "/v1/agents").URL, "?", 2)[1])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestWho_walksEveryPage(t *testing.T) {
 	}
 	pages := 0
 	for _, req := range ts.requests() {
-		if strings.HasPrefix(req.URL, "/v1/identities?") {
+		if strings.HasPrefix(req.URL, "/v1/agents?") {
 			pages++
 		}
 	}

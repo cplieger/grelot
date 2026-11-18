@@ -76,7 +76,7 @@ func TestPost_sendsTheTargetFieldsAndBody(t *testing.T) {
 		want         string
 	}{
 		{"an agent", "@bee-dev", `{"agent":"bee-dev"}`},
-		{"announce", "announce", `"announce"`},
+		{"announce", "announce", `{"announce":true}`},
 		{"a path", bdir + "/sub/../x.go", `{"path":"` + bdir + `/x.go"}`},
 	}
 	for _, c := range cases {

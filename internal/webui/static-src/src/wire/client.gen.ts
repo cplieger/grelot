@@ -2,8 +2,8 @@
 
 import { clientRequest } from "../transport.js";
 import type { ApiResult, EndpointSpec } from "../transport.js";
-import { decodeAcked, decodeAgentList, decodeAgentPage, decodeConversation, decodeConversationsPage, decodeGranted, decodeHeld, decodeHistory, decodeHistoryPage, decodeHolders, decodeIdentityAnswer, decodeInbox, decodeLifecycle, decodeMarkedRead, decodeMe, decodeNudge, decodePeers, decodePosted, decodeReceipts, decodeRegistered, decodeReservationAnswer, decodeReservations, decodeReserved, decodeRetired, decodeRevoked, decodeSettings, decodeSignIn, decodeStats, decodeThreads, decodeUserPosted, decodeUserReceipts, decodeVersion } from "./decoders.gen.js";
-import type { AckRequest, Acked, AgentList, AgentPage, Conversation, ConversationsPage, Flag, GrantRequest, Granted, Held, History, HistoryPage, HoldRequest, Holders, IdentityAnswer, Inbox, Lifecycle, LifecycleRequest, MarkReadRequest, MarkedRead, Me, Nudge, PatchMeRequest, Peers, PostRequest, Posted, Receipts, RegisterRequest, Registered, RenewRequest, ReservationAnswer, Reservations, ReserveRequest, Reserved, Retired, ReviveRequest, Revoked, Settings, SettingsRequest, Show, SignIn, Stats, StatsRange, Threads, Turn, UserPostRequest, UserPosted, UserReceipts, Version, WaitRequest } from "./types.gen.js";
+import { decodeAcked, decodeAgent, decodeAgents, decodeConversation, decodeConversations, decodeGranted, decodeHeld, decodeHistory, decodeHolders, decodeIdentityAnswer, decodeInbox, decodeLifecycle, decodeMarkedRead, decodeMe, decodeNudge, decodePosted, decodePosts, decodeReceipts, decodeRegistered, decodeReservationAnswer, decodeReservations, decodeReserved, decodeRetired, decodeRevoked, decodeSettings, decodeSignIn, decodeStats, decodeThreads, decodeVersion } from "./decoders.gen.js";
+import type { AckRequest, Acked, Agent, Agents, Conversation, Conversations, Flag, GrantRequest, Granted, Held, History, HoldRequest, Holders, IdentityAnswer, Inbox, Lifecycle, LifecycleRequest, MarkReadRequest, MarkedRead, Me, Nudge, PatchMeRequest, PostRequest, Posted, Posts, Receipts, RegisterRequest, Registered, RenewRequest, ReservationAnswer, Reservations, ReserveRequest, Reserved, Retired, ReviveRequest, Revoked, Settings, SettingsRequest, Show, SignIn, Stats, StatsRange, Threads, Turn, Version, WaitRequest } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -286,7 +286,7 @@ export function deleteMe(args: DeleteMeArgs, opts?: ClientOpts): globalThis.Prom
   return clientRequest<Retired, DeleteMeError>(deleteMeEndpoint.request(args), deleteMeEndpoint.decode, opts);
 }
 
-export interface ListIdentitiesArgs {
+export interface ListAgentsArgs {
   readonly path?: string;
   readonly repo?: string;
   readonly holds?: string;
@@ -297,9 +297,9 @@ export interface ListIdentitiesArgs {
   readonly all?: Flag;
   readonly cursor?: string;
   readonly limit?: number;
-  /** The client's version, which the server answers 426 below its floor. */
-  readonly grelotVersion: string;
-  /** <provider>:<host session id>, the session the request acts as. */
+  /** The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none. */
+  readonly grelotVersion?: string;
+  /** <provider>:<host session id>, the session the request acts as. The person sends none. */
   readonly grelotSession?: string;
   /** A delegate's handle, to act as that delegate of the session's identity. */
   readonly grelotAs?: string;
@@ -307,18 +307,20 @@ export interface ListIdentitiesArgs {
   readonly grelotSelf?: string;
 }
 
-const listIdentitiesCodes = ["invalid", "forbidden", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_key_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
+const listAgentsCodes = ["invalid", "forbidden", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
 
-export type ListIdentitiesError = (typeof listIdentitiesCodes)[number];
+export type ListAgentsError = (typeof listAgentsCodes)[number];
 
-/** Every live identity, or with all=1 the dormant ones too, narrowed by the filters, by name */
-export const listIdentitiesEndpoint = {
+/** Every live agent, or with all=1 the dormant ones too, narrowed by the filters, by name; here=1 is an agent key's alone */
+export const listAgentsEndpoint = {
   method: "GET",
-  path: "/v1/identities",
-  codes: listIdentitiesCodes,
-  request(args: ListIdentitiesArgs): EndpointSpec {
+  path: "/v1/agents",
+  codes: listAgentsCodes,
+  request(args: ListAgentsArgs): EndpointSpec {
     const headers: globalThis.Record<string, string> = {};
-    headers["Grelot-Version"] = args.grelotVersion;
+    if (args.grelotVersion !== undefined) {
+      headers["Grelot-Version"] = args.grelotVersion;
+    }
     if (args.grelotSession !== undefined) {
       headers["Grelot-Session"] = args.grelotSession;
     }
@@ -330,17 +332,67 @@ export const listIdentitiesEndpoint = {
     }
     return {
       method: "GET",
-      path: "/v1/identities" + qs([["path", args.path], ["repo", args.repo], ["holds", args.holds], ["queued", args.queued], ["q", args.q], ["online", args.online], ["here", args.here], ["all", args.all], ["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/v1/agents" + qs([["path", args.path], ["repo", args.repo], ["holds", args.holds], ["queued", args.queued], ["q", args.q], ["online", args.online], ["here", args.here], ["all", args.all], ["cursor", args.cursor], ["limit", args.limit]]),
       headers,
-      codes: listIdentitiesCodes,
+      codes: listAgentsCodes,
     };
   },
-  decode: decodePeers,
+  decode: decodeAgents,
 } as const;
 
-/** Every live identity, or with all=1 the dormant ones too, narrowed by the filters, by name */
-export function listIdentities(args: ListIdentitiesArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Peers, ListIdentitiesError>> {
-  return clientRequest<Peers, ListIdentitiesError>(listIdentitiesEndpoint.request(args), listIdentitiesEndpoint.decode, opts);
+/** Every live agent, or with all=1 the dormant ones too, narrowed by the filters, by name; here=1 is an agent key's alone */
+export function listAgents(args: ListAgentsArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<Agents, ListAgentsError>> {
+  return clientRequest<Agents, ListAgentsError>(listAgentsEndpoint.request(args), listAgentsEndpoint.decode, opts);
+}
+
+export interface GetAgentArgs {
+  readonly name: string;
+  /** The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none. */
+  readonly grelotVersion?: string;
+  /** <provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none. */
+  readonly grelotSession?: string;
+  /** A delegate's handle, to act as that delegate of the session's identity. */
+  readonly grelotAs?: string;
+  /** 1 when the agent's own command sent the request. */
+  readonly grelotSelf?: string;
+}
+
+const getAgentCodes = ["not_found", "invalid", "forbidden", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type GetAgentError = (typeof getAgentCodes)[number];
+
+/** The live or dormant agent of a name, as GET /v1/agents lists it */
+export const getAgentEndpoint = {
+  method: "GET",
+  path: "/v1/agents/{name}",
+  codes: getAgentCodes,
+  request(args: GetAgentArgs): EndpointSpec {
+    const headers: globalThis.Record<string, string> = {};
+    if (args.grelotVersion !== undefined) {
+      headers["Grelot-Version"] = args.grelotVersion;
+    }
+    if (args.grelotSession !== undefined) {
+      headers["Grelot-Session"] = args.grelotSession;
+    }
+    if (args.grelotAs !== undefined) {
+      headers["Grelot-As"] = args.grelotAs;
+    }
+    if (args.grelotSelf !== undefined) {
+      headers["Grelot-Self"] = args.grelotSelf;
+    }
+    return {
+      method: "GET",
+      path: `/v1/agents/${globalThis.encodeURIComponent(globalThis.String(args.name))}`,
+      headers,
+      codes: getAgentCodes,
+    };
+  },
+  decode: decodeAgent,
+} as const;
+
+/** The live or dormant agent of a name, as GET /v1/agents lists it */
+export function getAgent(args: GetAgentArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Agent, GetAgentError>> {
+  return clientRequest<Agent, GetAgentError>(getAgentEndpoint.request(args), getAgentEndpoint.decode, opts);
 }
 
 export interface GetVersionArgs {
@@ -392,10 +444,10 @@ export function getVersion(args: GetVersionArgs, opts?: ClientOpts): globalThis.
 
 export interface CreatePostArgs {
   readonly body: PostRequest;
-  /** The client's version, which the server answers 426 below its floor. */
-  readonly grelotVersion: string;
-  /** <provider>:<host session id>, the session the request acts as. */
-  readonly grelotSession: string;
+  /** The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none. */
+  readonly grelotVersion?: string;
+  /** <provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none. */
+  readonly grelotSession?: string;
   /** A delegate's handle, to act as that delegate of the session's identity. */
   readonly grelotAs?: string;
   /** 1 when the agent's own command sent the request. */
@@ -404,19 +456,23 @@ export interface CreatePostArgs {
   readonly idempotencyKey: string;
 }
 
-const createPostCodes = ["not_found", "conflict", "other_repository", "store_full", "invalid", "forbidden", "none", "dormant", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_key_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "key_reused", "too_large"] as const;
+const createPostCodes = ["not_found", "conflict", "other_repository", "store_full", "invalid", "forbidden", "none", "dormant", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found", "key_reused", "too_large"] as const;
 
 export type CreatePostError = (typeof createPostCodes)[number];
 
-/** Post to announce, a path thread or an agent */
+/** Post to announce, a path thread or an agent, as this identity or, for the person, as @user */
 export const createPostEndpoint = {
   method: "POST",
   path: "/v1/posts",
   codes: createPostCodes,
   request(args: CreatePostArgs): EndpointSpec {
     const headers: globalThis.Record<string, string> = {};
-    headers["Grelot-Version"] = args.grelotVersion;
-    headers["Grelot-Session"] = args.grelotSession;
+    if (args.grelotVersion !== undefined) {
+      headers["Grelot-Version"] = args.grelotVersion;
+    }
+    if (args.grelotSession !== undefined) {
+      headers["Grelot-Session"] = args.grelotSession;
+    }
     if (args.grelotAs !== undefined) {
       headers["Grelot-As"] = args.grelotAs;
     }
@@ -435,7 +491,7 @@ export const createPostEndpoint = {
   decode: decodePosted,
 } as const;
 
-/** Post to announce, a path thread or an agent */
+/** Post to announce, a path thread or an agent, as this identity or, for the person, as @user */
 export function createPost(args: CreatePostArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Posted, CreatePostError>> {
   return clientRequest<Posted, CreatePostError>(createPostEndpoint.request(args), createPostEndpoint.decode, opts);
 }
@@ -490,29 +546,33 @@ export function listThreads(args: ListThreadsArgs, opts?: ClientOpts): globalThi
 
 export interface GetReceiptsArgs {
   readonly id: number;
-  /** The client's version, which the server answers 426 below its floor. */
-  readonly grelotVersion: string;
-  /** <provider>:<host session id>, the session the request acts as. */
-  readonly grelotSession: string;
+  /** The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none. */
+  readonly grelotVersion?: string;
+  /** <provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none. */
+  readonly grelotSession?: string;
   /** A delegate's handle, to act as that delegate of the session's identity. */
   readonly grelotAs?: string;
   /** 1 when the agent's own command sent the request. */
   readonly grelotSelf?: string;
 }
 
-const getReceiptsCodes = ["not_found", "invalid", "forbidden", "none", "dormant", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_key_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+const getReceiptsCodes = ["not_found", "invalid", "forbidden", "none", "dormant", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
 
 export type GetReceiptsError = (typeof getReceiptsCodes)[number];
 
-/** Who has read a message this identity sent or received */
+/** Who has read a message: one this identity sent or received, or for the person any message */
 export const getReceiptsEndpoint = {
   method: "GET",
   path: "/v1/messages/{id}/receipts",
   codes: getReceiptsCodes,
   request(args: GetReceiptsArgs): EndpointSpec {
     const headers: globalThis.Record<string, string> = {};
-    headers["Grelot-Version"] = args.grelotVersion;
-    headers["Grelot-Session"] = args.grelotSession;
+    if (args.grelotVersion !== undefined) {
+      headers["Grelot-Version"] = args.grelotVersion;
+    }
+    if (args.grelotSession !== undefined) {
+      headers["Grelot-Session"] = args.grelotSession;
+    }
     if (args.grelotAs !== undefined) {
       headers["Grelot-As"] = args.grelotAs;
     }
@@ -529,7 +589,7 @@ export const getReceiptsEndpoint = {
   decode: decodeReceipts,
 } as const;
 
-/** Who has read a message this identity sent or received */
+/** Who has read a message: one this identity sent or received, or for the person any message */
 export function getReceipts(args: GetReceiptsArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Receipts, GetReceiptsError>> {
   return clientRequest<Receipts, GetReceiptsError>(getReceiptsEndpoint.request(args), getReceiptsEndpoint.decode, opts);
 }
@@ -537,8 +597,8 @@ export function getReceipts(args: GetReceiptsArgs, opts?: ClientOpts): globalThi
 export interface GetHistoryArgs {
   /**
    * Since is an RFC 3339 instant, the oldest entry's earliest time; when
-   * absent, the 24 hours before the first page, or every entry with path
-   * or last_read=1.
+   * absent, an agent caller reads the 24 hours before the first page, or
+   * every entry with path or last_read=1, and the person every entry.
    */
   readonly since?: string;
   /** Until is an RFC 3339 instant, the newest entry's latest time. */
@@ -553,29 +613,33 @@ export interface GetHistoryArgs {
   readonly cursor?: string;
   readonly limit?: number;
   readonly thread?: number;
-  /** The client's version, which the server answers 426 below its floor. */
-  readonly grelotVersion: string;
-  /** <provider>:<host session id>, the session the request acts as. */
-  readonly grelotSession: string;
+  /** The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none. */
+  readonly grelotVersion?: string;
+  /** <provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none. */
+  readonly grelotSession?: string;
   /** A delegate's handle, to act as that delegate of the session's identity. */
   readonly grelotAs?: string;
   /** 1 when the agent's own command sent the request. */
   readonly grelotSelf?: string;
 }
 
-const getHistoryCodes = ["not_found", "invalid", "forbidden", "none", "dormant", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_key_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
+const getHistoryCodes = ["not_found", "invalid", "forbidden", "none", "dormant", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
 
 export type GetHistoryError = (typeof getHistoryCodes)[number];
 
-/** This identity's mailbox, read and unread, moving nothing; pages go back in time, each oldest first */
+/** This identity's mailbox, read and unread, or for the person the posts the agent from names sent or received, moving nothing; pages go back in time, each oldest first */
 export const getHistoryEndpoint = {
   method: "GET",
   path: "/v1/history",
   codes: getHistoryCodes,
   request(args: GetHistoryArgs): EndpointSpec {
     const headers: globalThis.Record<string, string> = {};
-    headers["Grelot-Version"] = args.grelotVersion;
-    headers["Grelot-Session"] = args.grelotSession;
+    if (args.grelotVersion !== undefined) {
+      headers["Grelot-Version"] = args.grelotVersion;
+    }
+    if (args.grelotSession !== undefined) {
+      headers["Grelot-Session"] = args.grelotSession;
+    }
     if (args.grelotAs !== undefined) {
       headers["Grelot-As"] = args.grelotAs;
     }
@@ -592,8 +656,8 @@ export const getHistoryEndpoint = {
   decode: decodeHistory,
 } as const;
 
-/** This identity's mailbox, read and unread, moving nothing; pages go back in time, each oldest first */
-export function getHistory(args: GetHistoryArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<History, GetHistoryError>> {
+/** This identity's mailbox, read and unread, or for the person the posts the agent from names sent or received, moving nothing; pages go back in time, each oldest first */
+export function getHistory(args: GetHistoryArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<History, GetHistoryError>> {
   return clientRequest<History, GetHistoryError>(getHistoryEndpoint.request(args), getHistoryEndpoint.decode, opts);
 }
 
@@ -797,31 +861,36 @@ export function reserve(args: ReserveArgs, opts?: ClientOpts): globalThis.Promis
 
 export interface ListReservationsArgs {
   readonly path?: string;
+  readonly holder?: string;
   readonly cursor?: string;
   readonly limit?: number;
-  /** The client's version, which the server answers 426 below its floor. */
-  readonly grelotVersion: string;
-  /** <provider>:<host session id>, the session the request acts as. */
-  readonly grelotSession: string;
+  /** The client's version, which the server answers 426 below its floor. An agent key must send it; the person sends none. */
+  readonly grelotVersion?: string;
+  /** <provider>:<host session id>, the session the request acts as. An agent key must send it; the person sends none. */
+  readonly grelotSession?: string;
   /** A delegate's handle, to act as that delegate of the session's identity. */
   readonly grelotAs?: string;
   /** 1 when the agent's own command sent the request. */
   readonly grelotSelf?: string;
 }
 
-const listReservationsCodes = ["invalid", "forbidden", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_key_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
+const listReservationsCodes = ["invalid", "forbidden", "delegate_ended", "delegate_gate", "upgrade_required", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
 
 export type ListReservationsError = (typeof listReservationsCodes)[number];
 
-/** The grants and queue entries overlapping a path, every one when it is absent, by id */
+/** The grants and queue entries overlapping a path and held by a holder, every one when both are absent, by id */
 export const listReservationsEndpoint = {
   method: "GET",
   path: "/v1/reservations",
   codes: listReservationsCodes,
   request(args: ListReservationsArgs): EndpointSpec {
     const headers: globalThis.Record<string, string> = {};
-    headers["Grelot-Version"] = args.grelotVersion;
-    headers["Grelot-Session"] = args.grelotSession;
+    if (args.grelotVersion !== undefined) {
+      headers["Grelot-Version"] = args.grelotVersion;
+    }
+    if (args.grelotSession !== undefined) {
+      headers["Grelot-Session"] = args.grelotSession;
+    }
     if (args.grelotAs !== undefined) {
       headers["Grelot-As"] = args.grelotAs;
     }
@@ -830,7 +899,7 @@ export const listReservationsEndpoint = {
     }
     return {
       method: "GET",
-      path: "/v1/reservations" + qs([["path", args.path], ["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/v1/reservations" + qs([["path", args.path], ["holder", args.holder], ["cursor", args.cursor], ["limit", args.limit]]),
       headers,
       codes: listReservationsCodes,
     };
@@ -838,8 +907,8 @@ export const listReservationsEndpoint = {
   decode: decodeReservations,
 } as const;
 
-/** The grants and queue entries overlapping a path, every one when it is absent, by id */
-export function listReservations(args: ListReservationsArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Reservations, ListReservationsError>> {
+/** The grants and queue entries overlapping a path and held by a holder, every one when both are absent, by id */
+export function listReservations(args: ListReservationsArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<Reservations, ListReservationsError>> {
   return clientRequest<Reservations, ListReservationsError>(listReservationsEndpoint.request(args), listReservationsEndpoint.decode, opts);
 }
 
@@ -1287,66 +1356,90 @@ export function readInbox(args: ReadInboxArgs, opts?: ClientOpts): globalThis.Pr
 
 export interface ListConversationsArgs {
   readonly kind?: Show;
-  /**
-   * Before and BeforeThread are the Next and NextThread of the newer
-   * page; both absent for the newest.
-   */
-  readonly before?: number;
-  readonly before_thread?: number;
+  readonly cursor?: string;
+  readonly limit?: number;
 }
 
-const listConversationsCodes = ["invalid", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+const listConversationsCodes = ["invalid", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
 
 export type ListConversationsError = (typeof listConversationsCodes)[number];
 
-/** Conversations newest activity first, 50 a page */
+/** Conversations newest activity first, with each filter's count */
 export const listConversationsEndpoint = {
   method: "GET",
-  path: "/api/conversations",
+  path: "/v1/conversations",
   codes: listConversationsCodes,
   request(args: ListConversationsArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/api/conversations" + qs([["kind", args.kind], ["before", args.before], ["before_thread", args.before_thread]]),
+      path: "/v1/conversations" + qs([["kind", args.kind], ["cursor", args.cursor], ["limit", args.limit]]),
       codes: listConversationsCodes,
     };
   },
-  decode: decodeConversationsPage,
+  decode: decodeConversations,
 } as const;
 
-/** Conversations newest activity first, 50 a page */
-export function listConversations(args: ListConversationsArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<ConversationsPage, ListConversationsError>> {
-  return clientRequest<ConversationsPage, ListConversationsError>(listConversationsEndpoint.request(args), listConversationsEndpoint.decode, opts);
+/** Conversations newest activity first, with each filter's count */
+export function listConversations(args: ListConversationsArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<Conversations, ListConversationsError>> {
+  return clientRequest<Conversations, ListConversationsError>(listConversationsEndpoint.request(args), listConversationsEndpoint.decode, opts);
 }
 
 export interface GetConversationArgs {
   readonly id: number;
-  /** Before is the Next of the newer page; absent for the newest. */
-  readonly before?: number;
 }
 
 const getConversationCodes = ["invalid", "not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
 
 export type GetConversationError = (typeof getConversationCodes)[number];
 
-/** A conversation's posts oldest first, 100 a page, and its context */
+/** A conversation's thread, the agents its posts reach and a direct thread's remaining sides */
 export const getConversationEndpoint = {
   method: "GET",
-  path: "/api/conversations/{id}",
+  path: "/v1/conversations/{id}",
   codes: getConversationCodes,
   request(args: GetConversationArgs): EndpointSpec {
     return {
       method: "GET",
-      path: `/api/conversations/${globalThis.encodeURIComponent(globalThis.String(args.id))}` + qs([["before", args.before]]),
+      path: `/v1/conversations/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
       codes: getConversationCodes,
     };
   },
   decode: decodeConversation,
 } as const;
 
-/** A conversation's posts oldest first, 100 a page, and its context */
+/** A conversation's thread, the agents its posts reach and a direct thread's remaining sides */
 export function getConversation(args: GetConversationArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Conversation, GetConversationError>> {
   return clientRequest<Conversation, GetConversationError>(getConversationEndpoint.request(args), getConversationEndpoint.decode, opts);
+}
+
+export interface ListConversationPostsArgs {
+  readonly id: number;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+const listConversationPostsCodes = ["invalid", "not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found", "cursor_invalid", "cursor_mismatch"] as const;
+
+export type ListConversationPostsError = (typeof listConversationPostsCodes)[number];
+
+/** A conversation's posts; pages go back in time, each oldest first */
+export const listConversationPostsEndpoint = {
+  method: "GET",
+  path: "/v1/conversations/{id}/posts",
+  codes: listConversationPostsCodes,
+  request(args: ListConversationPostsArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: `/v1/conversations/${globalThis.encodeURIComponent(globalThis.String(args.id))}/posts` + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      codes: listConversationPostsCodes,
+    };
+  },
+  decode: decodePosts,
+} as const;
+
+/** A conversation's posts; pages go back in time, each oldest first */
+export function listConversationPosts(args: ListConversationPostsArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Posts, ListConversationPostsError>> {
+  return clientRequest<Posts, ListConversationPostsError>(listConversationPostsEndpoint.request(args), listConversationPostsEndpoint.decode, opts);
 }
 
 export interface MarkConversationReadArgs {
@@ -1354,19 +1447,19 @@ export interface MarkConversationReadArgs {
   readonly body: MarkReadRequest;
 }
 
-const markConversationReadCodes = ["invalid", "forbidden", "not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found", "too_large"] as const;
+const markConversationReadCodes = ["invalid", "not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found", "too_large"] as const;
 
 export type MarkConversationReadError = (typeof markConversationReadCodes)[number];
 
 /** Mark the user's unread posts in a conversation read, up to the newest shown */
 export const markConversationReadEndpoint = {
   method: "POST",
-  path: "/api/conversations/{id}/read",
+  path: "/v1/conversations/{id}/read",
   codes: markConversationReadCodes,
   request(args: MarkConversationReadArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/api/conversations/${globalThis.encodeURIComponent(globalThis.String(args.id))}/read`,
+      path: `/v1/conversations/${globalThis.encodeURIComponent(globalThis.String(args.id))}/read`,
       body: args.body,
       codes: markConversationReadCodes,
     };
@@ -1379,150 +1472,6 @@ export function markConversationRead(args: MarkConversationReadArgs, opts?: Clie
   return clientRequest<MarkedRead, MarkConversationReadError>(markConversationReadEndpoint.request(args), markConversationReadEndpoint.decode, opts);
 }
 
-export interface GetUserReceiptsArgs {
-  readonly id: number;
-}
-
-const getUserReceiptsCodes = ["invalid", "not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
-
-export type GetUserReceiptsError = (typeof getUserReceiptsCodes)[number];
-
-/** Who has read a message */
-export const getUserReceiptsEndpoint = {
-  method: "GET",
-  path: "/api/messages/{id}/receipts",
-  codes: getUserReceiptsCodes,
-  request(args: GetUserReceiptsArgs): EndpointSpec {
-    return {
-      method: "GET",
-      path: `/api/messages/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
-      codes: getUserReceiptsCodes,
-    };
-  },
-  decode: decodeUserReceipts,
-} as const;
-
-/** Who has read a message */
-export function getUserReceipts(args: GetUserReceiptsArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<UserReceipts, GetUserReceiptsError>> {
-  return clientRequest<UserReceipts, GetUserReceiptsError>(getUserReceiptsEndpoint.request(args), getUserReceiptsEndpoint.decode, opts);
-}
-
-export interface CreateUserPostArgs {
-  readonly body: UserPostRequest;
-  /** A new quoted random key of 16 to 64 letters, digits, - or _ per write, the same key when it is sent again. Once the write succeeds, the server keeps its answer for 5 minutes: the key arriving again in that time gets that answer and stores nothing, and after it the key is new. A refused write keeps nothing, so its key sent again runs the write again. */
-  readonly idempotencyKey: string;
-}
-
-const createUserPostCodes = ["invalid", "forbidden", "not_found", "conflict", "gone", "store_full", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found", "key_reused", "too_large"] as const;
-
-export type CreateUserPostError = (typeof createUserPostCodes)[number];
-
-/** Post as @user to announce, a path thread or an agent */
-export const createUserPostEndpoint = {
-  method: "POST",
-  path: "/api/posts",
-  codes: createUserPostCodes,
-  request(args: CreateUserPostArgs): EndpointSpec {
-    const headers: globalThis.Record<string, string> = {};
-    headers["Idempotency-Key"] = args.idempotencyKey;
-    return {
-      method: "POST",
-      path: "/api/posts",
-      body: args.body,
-      headers,
-      codes: createUserPostCodes,
-    };
-  },
-  decode: decodeUserPosted,
-} as const;
-
-/** Post as @user to announce, a path thread or an agent */
-export function createUserPost(args: CreateUserPostArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<UserPosted, CreateUserPostError>> {
-  return clientRequest<UserPosted, CreateUserPostError>(createUserPostEndpoint.request(args), createUserPostEndpoint.decode, opts);
-}
-
-const listAgentsCodes = ["timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
-
-export type ListAgentsError = (typeof listAgentsCodes)[number];
-
-/** Every live and dormant agent, by name */
-export const listAgentsEndpoint = {
-  method: "GET",
-  path: "/api/agents",
-  codes: listAgentsCodes,
-  request(): EndpointSpec {
-    return {
-      method: "GET",
-      path: "/api/agents",
-      codes: listAgentsCodes,
-    };
-  },
-  decode: decodeAgentList,
-} as const;
-
-/** Every live and dormant agent, by name */
-export function listAgents(opts?: ClientOpts): globalThis.Promise<ApiResult<AgentList, ListAgentsError>> {
-  return clientRequest<AgentList, ListAgentsError>(listAgentsEndpoint.request(), listAgentsEndpoint.decode, opts);
-}
-
-export interface GetAgentArgs {
-  readonly name: string;
-}
-
-const getAgentCodes = ["not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
-
-export type GetAgentError = (typeof getAgentCodes)[number];
-
-/** An agent's card, reservations and delegates */
-export const getAgentEndpoint = {
-  method: "GET",
-  path: "/api/agents/{name}",
-  codes: getAgentCodes,
-  request(args: GetAgentArgs): EndpointSpec {
-    return {
-      method: "GET",
-      path: `/api/agents/${globalThis.encodeURIComponent(globalThis.String(args.name))}`,
-      codes: getAgentCodes,
-    };
-  },
-  decode: decodeAgentPage,
-} as const;
-
-/** An agent's card, reservations and delegates */
-export function getAgent(args: GetAgentArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<AgentPage, GetAgentError>> {
-  return clientRequest<AgentPage, GetAgentError>(getAgentEndpoint.request(args), getAgentEndpoint.decode, opts);
-}
-
-export interface GetAgentHistoryArgs {
-  readonly name: string;
-  /** Before is the Next of the newer page; absent for the newest. */
-  readonly before?: number;
-}
-
-const getAgentHistoryCodes = ["invalid", "not_found", "timeout", "shutting_down", "internal_error", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_scope_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
-
-export type GetAgentHistoryError = (typeof getAgentHistoryCodes)[number];
-
-/** Every post an agent sent or received, newest first, 100 a page */
-export const getAgentHistoryEndpoint = {
-  method: "GET",
-  path: "/api/agents/{name}/history",
-  codes: getAgentHistoryCodes,
-  request(args: GetAgentHistoryArgs): EndpointSpec {
-    return {
-      method: "GET",
-      path: `/api/agents/${globalThis.encodeURIComponent(globalThis.String(args.name))}/history` + qs([["before", args.before]]),
-      codes: getAgentHistoryCodes,
-    };
-  },
-  decode: decodeHistoryPage,
-} as const;
-
-/** Every post an agent sent or received, newest first, 100 a page */
-export function getAgentHistory(args: GetAgentHistoryArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<HistoryPage, GetAgentHistoryError>> {
-  return clientRequest<HistoryPage, GetAgentHistoryError>(getAgentHistoryEndpoint.request(args), getAgentHistoryEndpoint.decode, opts);
-}
-
 export interface GetStatsArgs {
   readonly range: StatsRange;
 }
@@ -1531,22 +1480,22 @@ const getStatsCodes = ["invalid", "timeout", "shutting_down", "internal_error", 
 
 export type GetStatsError = (typeof getStatsCodes)[number];
 
-/** The Statistics tab over a range */
+/** Posts, agents, delivery delays and the server's minutes over a range */
 export const getStatsEndpoint = {
   method: "GET",
-  path: "/api/stats",
+  path: "/v1/stats",
   codes: getStatsCodes,
   request(args: GetStatsArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/api/stats" + qs([["range", args.range]]),
+      path: "/v1/stats" + qs([["range", args.range]]),
       codes: getStatsCodes,
     };
   },
   decode: decodeStats,
 } as const;
 
-/** The Statistics tab over a range */
+/** Posts, agents, delivery delays and the server's minutes over a range */
 export function getStats(args: GetStatsArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Stats, GetStatsError>> {
   return clientRequest<Stats, GetStatsError>(getStatsEndpoint.request(args), getStatsEndpoint.decode, opts);
 }
@@ -1558,12 +1507,12 @@ export type GetSettingsError = (typeof getSettingsCodes)[number];
 /** The history retention and sign-in methods */
 export const getSettingsEndpoint = {
   method: "GET",
-  path: "/api/settings",
+  path: "/v1/settings",
   codes: getSettingsCodes,
   request(): EndpointSpec {
     return {
       method: "GET",
-      path: "/api/settings",
+      path: "/v1/settings",
       codes: getSettingsCodes,
     };
   },
@@ -1586,12 +1535,12 @@ export type PutSettingsError = (typeof putSettingsCodes)[number];
 /** Replace the settings; only a session changes the sign-in methods, after a recent sign-in */
 export const putSettingsEndpoint = {
   method: "PUT",
-  path: "/api/settings",
+  path: "/v1/settings",
   codes: putSettingsCodes,
   request(args: PutSettingsArgs): EndpointSpec {
     return {
       method: "PUT",
-      path: "/api/settings",
+      path: "/v1/settings",
       body: args.body,
       codes: putSettingsCodes,
     };
@@ -1611,12 +1560,12 @@ export type GetSignInError = (typeof getSignInCodes)[number];
 /** What the sign-in page shows beside the sign-in routes' state; needs no session */
 export const getSignInEndpoint = {
   method: "GET",
-  path: "/api/sign-in",
+  path: "/v1/sign-in",
   codes: getSignInCodes,
   request(): EndpointSpec {
     return {
       method: "GET",
-      path: "/api/sign-in",
+      path: "/v1/sign-in",
       codes: getSignInCodes,
     };
   },
