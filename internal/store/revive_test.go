@@ -242,8 +242,8 @@ func TestRevive_byNameRefusalsInOrder(t *testing.T) {
 			_, _, err := s.Revive(t.Context(), Keyed{}, new(revival(tt.session, tt.target, tt.caller)))
 			wantRefusal(t, err, tt.kind, tt.why, tt.want)
 			var e *Error
-			if tt.logged != "" && (!errors.As(err, &e) || e.Reason != wire.ReasonIdentity) {
-				t.Errorf("a revive from another environment = %v, want reason %s", err, wire.ReasonIdentity)
+			if tt.logged != "" && (!errors.As(err, &e) || e.Reason != wire.ReasonAgent) {
+				t.Errorf("a revive from another environment = %v, want reason %s", err, wire.ReasonAgent)
 			}
 			logged := cmp.Or(tt.logged, tt.why)
 			lines := sink.lines(slog.LevelInfo, "move refused")

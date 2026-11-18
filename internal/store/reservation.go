@@ -42,6 +42,9 @@ type Reservation struct {
 	Relation string
 	ID       uint64
 	TTL      time.Duration
+	// Place is a queued entry's place among the queue entries overlapping
+	// it, 1 the oldest; 0 on a grant.
+	Place int
 }
 
 // Reserved is what a reserve answers. Behind is the held grant or the
@@ -52,12 +55,14 @@ type Reserved struct {
 }
 
 // ReservationQuery filters Reservations. Path keeps the rows at, above or
-// under it; Mine keeps the caller's own. After and Limit page the list:
-// the ids past After, at most Limit of them (every one at 0), read as
-// ReadAs (resumes).
+// under it; Holder those of the live or dormant identity of that name,
+// none when no identity holds it; Mine the caller's own. After and Limit
+// page the list: the ids past After, at most Limit of them (every one at
+// 0), read as ReadAs (resumes).
 type ReservationQuery struct {
 	ReadAs *uint64
 	Path   string
+	Holder string
 	After  uint64
 	Limit  int
 	Mine   bool
@@ -122,12 +127,13 @@ func (w *wtx) reserve(r *Reserving) (Reserved, error) {
 	if err != nil {
 		return Reserved{}, err
 	}
-	out := Reserved{Reservation: w.s.reservationView(w.r, &me, &row)}
-	if blocker != nil {
-		b := w.s.reservationView(w.r, &me, blocker)
-		out.Behind = &b
+	var out Reserved
+	if out.Reservation, err = w.s.reservationView(w.r, &me, &row); err != nil || blocker == nil {
+		return out, err
 	}
-	return out, nil
+	b, err := w.s.reservationView(w.r, &me, blocker)
+	out.Behind = &b
+	return out, err
 }
 
 // addReservation stores r as me's grant when held, else as its queued
@@ -221,7 +227,7 @@ func (s *Store) RenewReservation(ctx context.Context, k Keyed, c Caller, id uint
 			return Reservation{}, err
 		}
 		w.logInfo("reservation renewed", "id", id, "name", me.Name, "path", row.Path)
-		return s.reservationView(w.r, &me, &row), nil
+		return s.reservationView(w.r, &me, &row)
 	})
 }
 
@@ -240,7 +246,10 @@ func (s *Store) Release(ctx context.Context, k Keyed, c Caller, id uint64) (Rese
 			verb = "reservation cancelled"
 		}
 		w.logInfo(verb, "id", id, "name", me.Name, "path", row.Path)
-		out := s.reservationView(w.r, &me, &row)
+		out, err := s.reservationView(w.r, &me, &row)
+		if err != nil {
+			return out, err
+		}
 		return out, w.freeAndHandOff([]reservationRow{row})
 	})
 }
@@ -267,8 +276,9 @@ func (w *wtx) ownReservation(c Caller, id uint64) (identityRow, reservationRow, 
 }
 
 // Reservations lists the unexpired grants and the queue entries, in id
-// order, as c's identity sees them; a session with no live
-// identity sees every relation as unknown and reads as 0. Refusals:
+// order, as c's identity sees them; a session with no live identity, and
+// @user, see every relation as unknown, and a session with none reads as
+// 0. Refusals:
 // KindInvalid for a bad path; ErrCursorMismatch.
 func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) (Listing[Reservation], error) {
 	if q.Path != "" {
@@ -288,13 +298,17 @@ func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) 
 			return err
 		}
 		readAs = me.ID
-		if q.Mine && me.ID == 0 {
-			return nil
+		holder, found, err := s.reservationHolder(r, &q, me.ID)
+		if err != nil || !found {
+			return err
 		}
-		return s.scanReservations(r, q, me.ID, func(v *reservationRow) {
-			if !v.Lease.due(now) {
-				out = append(out, s.reservationView(r, &me, v))
+		return s.scanReservations(r, q.Path, holder, func(v *reservationRow) error {
+			if v.Lease.due(now) {
+				return nil
 			}
+			rv, err := s.reservationView(r, &me, v)
+			out = append(out, rv)
+			return err
 		})
 	})
 	l := listing(out, pastKey(q.After, func(v *Reservation) uint64 { return v.ID }), q.Limit)
@@ -341,9 +355,16 @@ func (s *Store) Holders(ctx context.Context, c Caller, paths []string) ([]Holdin
 		}
 		for _, id := range slices.Sorted(maps.Keys(hs.held)) {
 			g := hs.held[id]
-			h := Holding{Held: s.reservationView(r, &me, &g)}
+			var h Holding
+			var verr error
+			if h.Held, verr = s.reservationView(r, &me, &g); verr != nil {
+				return verr
+			}
 			if q, ok := hs.queued[id]; ok {
-				v := s.reservationView(r, &me, &q)
+				v, verr := s.reservationView(r, &me, &q)
+				if verr != nil {
+					return verr
+				}
 				h.Queued = &v
 			}
 			out = append(out, h)
@@ -423,15 +444,37 @@ func (hs *holdings) add(g *reservationRow, queued []reservationRow) {
 	}
 }
 
-func (s *Store) scanReservations(r *bolttable.ReadTx, q ReservationQuery, holder uint64, fn func(*reservationRow)) error {
+// reservationHolder is the holder q keeps, 0 for every holder; found is
+// false when no row can match: Holder naming no identity, or Mine for a
+// caller with none or with another name than Holder's.
+func (s *Store) reservationHolder(r *bolttable.ReadTx, q *ReservationQuery, me uint64) (holder uint64, found bool, err error) {
+	if q.Mine {
+		holder = me
+		if me == 0 {
+			return 0, false, nil
+		}
+	}
+	if q.Holder == "" {
+		return holder, true, nil
+	}
+	row, found, err := s.lookupIdentity(r, s.t.byName, q.Holder)
+	if err != nil || !found || (holder != 0 && holder != row.ID) {
+		return 0, false, err
+	}
+	return row.ID, true, nil
+}
+
+// scanReservations visits, in id order, the rows overlapping path ("" for
+// every one) held by holder (0 for every holder).
+func (s *Store) scanReservations(r *bolttable.ReadTx, path string, holder uint64, fn func(*reservationRow) error) error {
 	visit := func(_ []byte, id uint64, _ []byte) (bool, error) {
 		v, found, err := s.t.resv.table.Get(r, id)
-		if err == nil && found && (q.Path == "" || overlaps(v.Path, q.Path)) {
-			fn(&v)
+		if err == nil && found && (path == "" || overlaps(v.Path, path)) {
+			err = fn(&v)
 		}
 		return err == nil, err
 	}
-	if q.Mine {
+	if holder != 0 {
 		return s.t.resvHolder.Scan(r, bolttable.Range{Prefix: be64(holder)}, visit)
 	}
 	return s.t.resv.table.Scan(r, bolttable.Range{}, func(id uint64, _ *reservationRow) (bool, error) {
@@ -439,21 +482,50 @@ func (s *Store) scanReservations(r *bolttable.ReadTx, q ReservationQuery, holder
 	})
 }
 
-// reservationView is v as me sees it; a zero me reads every relation as
-// unknown.
-func (s *Store) reservationView(r *bolttable.ReadTx, me *identityRow, v *reservationRow) Reservation {
+// reservationView is v as me sees it, a queued v with its place; a zero me
+// reads every relation as unknown.
+func (s *Store) reservationView(r *bolttable.ReadTx, me *identityRow, v *reservationRow) (Reservation, error) {
 	out := Reservation{
 		Expires: v.Lease.Expires, Since: v.Since, Path: v.Path, Reason: v.Reason,
-		State: v.State, ID: v.ID, TTL: v.TTL,
+		State: v.State, ID: v.ID, TTL: v.TTL, Relation: relationUnknown,
+	}
+	if v.State == reservationQueued {
+		place, err := s.queuePlace(r, v)
+		if err != nil {
+			return out, err
+		}
+		out.Place = place
 	}
 	h, found, err := s.t.identities.table.Get(r, v.Holder)
 	if err != nil || !found {
-		out.Relation = relationUnknown
-		return out
+		return out, err
 	}
 	out.Holder, out.Host = h.Name, h.Host
 	out.Relation = party{where: me.Where, id: me.ID}.relationTo(party{where: h.Where, id: h.ID}, v.Path)
-	return out
+	return out, nil
+}
+
+// queuePlace is queue entry e's place, as Who counts it: one plus the
+// entries queued before it that overlap it.
+func (s *Store) queuePlace(r *bolttable.ReadTx, e *reservationRow) (int, error) {
+	ids, err := overlapIDs(r, s.t.resvPath, e.Path)
+	if err != nil {
+		return 0, err
+	}
+	place := 1
+	for _, id := range ids {
+		if id >= e.ID {
+			break
+		}
+		v, found, err := s.t.resv.table.Get(r, id)
+		if err != nil {
+			return 0, err
+		}
+		if found && v.State == reservationQueued {
+			place++
+		}
+	}
+	return place, nil
 }
 
 // freeAndHandOff is the one way a grant frees or a queue entry ends. It

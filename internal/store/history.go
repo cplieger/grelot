@@ -70,42 +70,156 @@ type HistoryPage struct {
 // History pages c's own mailbox, read and unread, and unless From names
 // another identity or LastRead is set its own posts there, in time order;
 // with Path and no LastRead, every post of the live path threads under
-// Path too. It moves no cursor. An own post carries no Seq and the
-// relation "you". Refusals: KindInvalid for a bad path or time window,
-// From with FromMe, or With naming the caller; KindNotFound for an unknown
-// name; KindGone for a session with no live identity; ErrCursorMismatch.
+// Path too, moving no cursor. An own post has no Seq and the relation
+// "you"; a post entry has its Conversation and FromUser, and Read when c
+// sent or received it. @user reads ownerHistory's. Refusals: KindInvalid
+// for a bad path or window, From with FromMe, or With naming the caller;
+// KindNotFound, an unknown name; KindGone, no live identity; ErrCursorMismatch.
 func (s *Store) History(ctx context.Context, c Caller, query *HistoryQuery) (HistoryPage, error) {
 	q := *query
+	if c.User {
+		return s.ownerHistory(ctx, &q)
+	}
 	if err := checkHistory(&q); err != nil {
 		return HistoryPage{}, err
 	}
 	if _, err := s.Seen(ctx, c); err != nil {
 		return HistoryPage{}, err
 	}
-	var all []Entry
-	var since *time.Time
-	var readAs uint64
+	var page HistoryPage
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		now := s.now()
 		me, err := s.pagedLive(r, c, now, q.ReadAs)
 		if err != nil {
 			return err
 		}
-		readAs = me.ID
 		h, ok, err := s.historyWalk(r, &me, &q, now)
-		since = h.since
+		page = HistoryPage{Since: h.since, Listing: Listing[Entry]{ReadAs: me.ID}}
 		if err != nil || !ok {
 			return err
 		}
-		all, err = h.read(r)
-		return err
+		all, err := h.read(r)
+		if err != nil {
+			return err
+		}
+		page.Listing = historyPage(all, &q)
+		page.ReadAs = me.ID
+		return s.annotate(r, page.Items, &me)
 	})
 	if err != nil {
 		return HistoryPage{}, err
 	}
-	page := HistoryPage{Since: since, Listing: historyPage(all, &q)}
-	page.ReadAs = readAs
 	return page, nil
+}
+
+// ownerHistory pages, for @user, the posts the agent From names sent or
+// received, its delegates' copies left out, in time order. It reads with
+// no default window and no mailbox: each entry has no Seq, Via or Wake,
+// the relation unknown, and ReadAt @user's read of a post delivered to
+// @user. Refusals: KindInvalid for no From, for With, LastRead or FromMe
+// (agent_only), or for a bad path or time window; KindNotFound for a From
+// no identity but @user holds; ErrCursorMismatch for a later page once
+// that name belongs to another identity.
+func (s *Store) ownerHistory(ctx context.Context, q *HistoryQuery) (HistoryPage, error) {
+	if err := checkOwnerHistory(q); err != nil {
+		return HistoryPage{}, err
+	}
+	var page HistoryPage
+	err := s.read(ctx, func(r *bolttable.ReadTx) error {
+		row, found, err := s.lookupIdentity(r, s.t.byName, q.From)
+		switch {
+		case err != nil:
+			return err
+		case !found || isUser(&row):
+			return notFound(wire.ReasonAgent, fmt.Sprintf("no agent called @%s: it never registered or has expired", q.From))
+		}
+		if err := resumes(q.ReadAs, row.ID); err != nil {
+			return err
+		}
+		w := walk{
+			s: s, me: &row, now: s.now(), since: q.Since, until: q.Until, grep: strings.ToLower(q.Grep),
+			path: q.Path, thread: q.Thread, announce: q.Announce, full: q.Full, threadPaths: map[uint64]string{},
+			deliveries: true, posts: true,
+		}
+		all, err := w.read(r)
+		if err != nil {
+			return err
+		}
+		all = slices.DeleteFunc(all, func(e Entry) bool { return !isPost(e.Kind) || e.Via != "" })
+		for i := range all {
+			e := &all[i]
+			e.Written, e.ReadAt, e.Seq, e.Wake, e.Relation = e.PostedAt, time.Time{}, 0, false, relationUnknown
+		}
+		slices.SortFunc(all, func(a, b Entry) int { return a.Key().compare(b.Key()) })
+		page = HistoryPage{Since: q.Since, Listing: historyPage(all, q)}
+		page.ReadAs = row.ID
+		return s.annotate(r, page.Items, nil)
+	})
+	return page, err
+}
+
+// checkOwnerHistory refuses what only an identity's own history reads, and
+// a query naming no agent.
+func checkOwnerHistory(q *HistoryQuery) error {
+	switch {
+	case q.FromMe:
+		return agentOnly("from", "from=@me reads your own mailbox, which only an agent has: name an agent")
+	case q.With != "":
+		return agentOnly("with", "with reads a direct thread of your own, which only an agent has: drop it")
+	case q.LastRead:
+		return agentOnly("last_read", "last_read reads your last inbox page, which only an agent has: drop it")
+	case q.From == "":
+		return fieldRefusal(&wire.FieldError{Field: "from", Code: wire.FieldRequired}, "from names the agent whose history to read")
+	}
+	return checkHistory(q)
+}
+
+// annotate sets each post entry's Conversation and FromUser, and its Read
+// where me sent or received it; a nil me is @user's owner read, which
+// sees every post's Read and @user's own ReadAt.
+func (s *Store) annotate(r *bolttable.ReadTx, es []Entry, me *identityRow) error {
+	wr, err := s.webRead(r)
+	if err != nil {
+		return err
+	}
+	for i := range es {
+		e := &es[i]
+		if e.Message == 0 || !isPost(e.Kind) {
+			continue
+		}
+		m, found, err := s.t.messages.table.Get(r, pairKey(e.Thread, e.Message))
+		if err != nil {
+			return err
+		}
+		th, tfound, err := s.t.threads.table.Get(r, e.Thread)
+		if err != nil {
+			return err
+		}
+		if !found || !tfound {
+			// A history read and its annotation share one transaction.
+			return fmt.Errorf("store: history entry %d names message %d of thread %d, which is gone", e.Seq, e.Message, e.Thread)
+		}
+		if e.Conversation, err = wr.conversationThread(&th); err != nil {
+			return err
+		}
+		e.FromUser = m.Sender == wr.user.ID
+		rows, err := s.postDeliveries(r, m.ID, wr.now)
+		if err != nil {
+			return err
+		}
+		if me != nil && !receivedBy(&m, rows, me.ID) {
+			continue
+		}
+		rc, user, err := wr.readCount(rows)
+		if err != nil {
+			return err
+		}
+		e.Read = &rc
+		if me == nil {
+			e.ReadAt = user.at
+		}
+	}
+	return nil
 }
 
 // historyPage is the page of all, in order, that q asks for.
@@ -155,6 +269,7 @@ type walk struct {
 	lastRead    bool
 	deliveries  bool
 	posts       bool
+	threads     bool
 	fromMe      bool
 }
 
@@ -187,6 +302,7 @@ func (s *Store) historyWalk(r *bolttable.ReadTx, me *identityRow, q *HistoryQuer
 	}
 	w.fromMe = fromMe
 	w.deliveries = !fromMe
+	w.threads = q.Path != "" && !q.LastRead
 	w.posts = !q.LastRead && w.sender == 0
 	return w, true, nil
 }
@@ -238,10 +354,10 @@ func (s *Store) historyPeer(r *bolttable.ReadTx, name string) (identityRow, erro
 }
 
 func unknownIdentity(name string) *Error {
-	return notFound(wire.ReasonIdentity, fmt.Sprintf("no identity %s: grelot who --all lists them", name))
+	return notFound(wire.ReasonAgent, fmt.Sprintf("no identity %s: grelot who --all lists them", name))
 }
 
-// read walks me's deliveries, and its posts or with a path the path
+// read walks me's deliveries, and its posts or with threads the path
 // threads, newest first, each stopping at the since bound, and returns
 // every match in key order.
 func (w *walk) read(r *bolttable.ReadTx) ([]Entry, error) {
@@ -254,7 +370,7 @@ func (w *walk) read(r *bolttable.ReadTx) ([]Entry, error) {
 		out = ds
 	}
 	switch {
-	case w.path != "" && !w.lastRead:
+	case w.threads:
 		ts, err := w.walkThreads(r, messageIDs(out))
 		if err != nil {
 			return nil, err

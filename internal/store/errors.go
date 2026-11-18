@@ -82,3 +82,9 @@ func fieldRefusal(f *wire.FieldError, msg string) error {
 	}
 	return &Error{Kind: KindInvalid, Msg: msg, Field: f}
 }
+
+// agentOnly refuses field, a member only an agent identity sends, from a
+// caller reading as @user.
+func agentOnly(field, msg string) *Error {
+	return &Error{Kind: KindInvalid, Msg: msg, Field: &wire.FieldError{Field: field, Code: wire.FieldAgentOnly}}
+}

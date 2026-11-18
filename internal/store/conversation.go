@@ -29,9 +29,9 @@ const (
 
 // Web read page sizes: a limit of 0 takes the default.
 const (
-	defaultConversationsLimit = 50
+	defaultConversationsLimit = wire.PageLimitDefault
 	defaultPostsLimit         = 100
-	maxWebLimit               = 100
+	maxWebLimit               = wire.PageLimitMax
 	previewRunes              = 200
 )
 
@@ -113,27 +113,16 @@ type ConversationPost struct {
 	Unread     bool
 }
 
-// ReservationEntry is a grant or queue entry; Place is a queue entry's
-// place among the entries overlapping it, 1 the oldest, and 0 on a grant.
-type ReservationEntry struct {
-	Reservation
-	Place int
-}
-
-// Conversation is one thread for the web UI: its posts oldest first and
-// its context. A path thread's conversation holds the posts of every live
-// path thread at or under its path, the grants and queue entries at, above
-// or under it (grants first, each part in id order), and its followers, the
-// names of the identities whose work path or follow is at or above it. A
-// direct thread's holds the card of each side whose identity remains.
-// Next is the Before of the older page, 0 on the oldest.
+// Conversation is one thread, its posts read apart by ConversationPosts.
+// Followers are a path thread's, the names of the live and dormant
+// identities whose work path or follow is at or above its path, which its
+// posts reach. Remaining are a direct thread's sides whose identity is the
+// one that opened it and remains, live or dormant, by name; a later
+// identity under a gone side's name is not one, and @user is never one.
 type Conversation struct {
-	Posts        []ConversationPost
-	Reservations []ReservationEntry
-	Followers    []string
-	Cards        []Identity
-	Thread       ConversationThread
-	Next         uint64
+	Followers []string
+	Remaining []string
+	Thread    ConversationThread
 }
 
 // webReader is one web read's transaction, clock and @user's row, with the
@@ -259,43 +248,66 @@ func (wr *webReader) candidate(th *threadRow) (candidate, bool, error) {
 	return c, found, nil
 }
 
-// Conversation reads thread id's posts older than before (0 for the
-// newest), up to limit, and its context. Refusals: KindInvalid for a limit
-// outside 0 to maxWebLimit; KindNotFound for a thread that does not exist,
-// has expired, or is the cards thread.
-func (s *Store) Conversation(ctx context.Context, id, before uint64, limit int) (Conversation, error) {
-	limit, lerr := webLimit(limit, defaultPostsLimit)
-	if lerr != nil {
-		return Conversation{}, lerr
-	}
+// ConversationView reads thread id. Refusals: KindNotFound for a thread
+// that does not exist, has expired, or is the cards thread.
+func (s *Store) ConversationView(ctx context.Context, id uint64) (Conversation, error) {
 	var out Conversation
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		wr, err := s.webRead(r)
-		if err == nil {
-			out, err = wr.conversation(id, before, limit)
+		if err != nil {
+			return err
+		}
+		th, err := wr.listedThread(id)
+		if err != nil {
+			return err
+		}
+		if out.Thread, err = wr.conversationThread(&th); err != nil {
+			return err
+		}
+		switch th.Kind {
+		case kindPath:
+			out.Followers, err = wr.followers(th.Path)
+		case kindDirect:
+			out.Remaining, err = wr.remaining(&th)
 		}
 		return err
 	})
 	return out, err
 }
 
-func (wr *webReader) conversation(id, before uint64, limit int) (Conversation, error) {
-	var out Conversation
-	th, found, err := wr.s.t.threads.table.Get(wr.r, id)
-	if err != nil {
-		return out, err
+// ConversationPosts pages thread id's conversation back in time: its posts
+// older than before (0 for the newest), up to limit, oldest first within
+// the page. A path thread's conversation holds the posts of every live
+// path thread at or under its path, each from a subpath with its Origin.
+// Total counts every post of the conversation. Refusals: KindInvalid for a
+// limit outside 0 to maxWebLimit; ConversationView's KindNotFound.
+func (s *Store) ConversationPosts(ctx context.Context, id, before uint64, limit int) (Listing[ConversationPost], error) {
+	limit, lerr := webLimit(limit, defaultPostsLimit)
+	if lerr != nil {
+		return Listing[ConversationPost]{}, lerr
 	}
-	if !found || th.Kind == kindCards || th.Lease.due(wr.now) {
-		return out, notFound(wire.ReasonConversation, fmt.Sprintf("no conversation %d: it never existed or has expired", id))
-	}
-	if out.Thread, err = wr.conversationThread(&th); err != nil {
-		return out, err
-	}
-	if out.Posts, out.Next, err = wr.threadPage(&th, before, limit); err != nil {
-		return out, err
-	}
-	err = wr.context(&th, &out)
+	var out Listing[ConversationPost]
+	err := s.read(ctx, func(r *bolttable.ReadTx) error {
+		wr, err := s.webRead(r)
+		if err != nil {
+			return err
+		}
+		th, err := wr.listedThread(id)
+		if err == nil {
+			out, err = wr.threadPage(&th, before, limit)
+		}
+		return err
+	})
 	return out, err
+}
+
+// listedThread is thread id when Conversations can list it.
+func (wr *webReader) listedThread(id uint64) (threadRow, error) {
+	th, found, err := wr.s.t.threads.table.Get(wr.r, id)
+	if err == nil && (!found || th.Kind == kindCards || th.Lease.due(wr.now)) {
+		err = notFound(wire.ReasonConversation, fmt.Sprintf("no conversation %d: it never existed or has expired", id))
+	}
+	return th, err
 }
 
 // MessageReceipts lists the recipients of message msg as @user sees
@@ -347,7 +359,9 @@ func webLimit(limit, def int) (int, error) {
 	case limit == 0:
 		return def, nil
 	case limit < 0 || limit > maxWebLimit:
-		return 0, refuse(KindInvalid, fmt.Sprintf("the page limit must be 1 to %d", maxWebLimit))
+		lo, hi := int64(1), int64(maxWebLimit)
+		return 0, fieldRefusal(&wire.FieldError{Field: wire.QueryLimit, Code: wire.FieldOutOfRange, Min: &lo, Max: &hi},
+			fmt.Sprintf("the page limit must be 1 to %d", maxWebLimit))
 	}
 	return limit, nil
 }
@@ -423,7 +437,7 @@ func (wr *webReader) unreadByThread() (unreadCounts, error) {
 func (wr *webReader) lastPost(thread uint64) (messageRow, bool, error) {
 	var out messageRow
 	found := false
-	err := wr.s.t.messages.table.Scan(wr.r, postRange(thread, 0), func(_ []byte, m *messageRow) (bool, error) {
+	err := wr.s.t.messages.table.Scan(wr.r, bolttable.Range{Prefix: be64(thread), Reverse: true}, func(_ []byte, m *messageRow) (bool, error) {
 		if m.Lease.due(wr.now) || !isPost(m.Kind) {
 			return true, nil
 		}
@@ -431,16 +445,6 @@ func (wr *webReader) lastPost(thread uint64) (messageRow, bool, error) {
 		return false, nil
 	})
 	return out, found, err
-}
-
-// postRange walks thread's messages newest first, those older than
-// before only when before is not 0; message ids grow in post order.
-func postRange(thread, before uint64) bolttable.Range {
-	rg := bolttable.Range{Prefix: be64(thread), Reverse: true}
-	if before != 0 {
-		rg.To = pairKey(thread, before)
-	}
-	return rg
 }
 
 func (wr *webReader) summary(c *candidate) (ConversationSummary, error) {
@@ -551,54 +555,50 @@ func (wr *webReader) nameIn(thread, id uint64) (string, error) {
 	return name, err
 }
 
-// threadPage reads th's posts older than before, up to limit, oldest
-// first, with the posts of the live path threads under a path thread's
-// path, and the Before of the older page.
-func (wr *webReader) threadPage(th *threadRow, before uint64, limit int) ([]ConversationPost, uint64, error) {
+// threadPage is the page of th's conversation's posts older than before,
+// up to limit, oldest first, counting every post of the conversation.
+func (wr *webReader) threadPage(th *threadRow, before uint64, limit int) (Listing[ConversationPost], error) {
 	threads, err := wr.s.conversationThreads(wr.r, th.ID, wr.now)
 	if err != nil {
-		return nil, 0, err
+		return Listing[ConversationPost]{}, err
 	}
 	var ms []messageRow
 	for _, id := range threads {
-		if ms, err = wr.newestPosts(ms, id, before, limit); err != nil {
-			return nil, 0, err
+		err := wr.s.t.messages.table.Scan(wr.r, bolttable.Range{Prefix: be64(id)}, func(_ []byte, m *messageRow) (bool, error) {
+			if !m.Lease.due(wr.now) && isPost(m.Kind) {
+				ms = append(ms, *m)
+			}
+			return true, nil
+		})
+		if err != nil {
+			return Listing[ConversationPost]{}, err
 		}
 	}
 	slices.SortFunc(ms, func(a, b messageRow) int { return cmp.Compare(b.ID, a.ID) })
-	var next uint64
-	if len(ms) > limit {
-		ms = ms[:limit]
-		next = ms[limit-1].ID
-	}
-	slices.Reverse(ms)
-	out := make([]ConversationPost, 0, len(ms))
-	for i := range ms {
-		p, err := wr.post(&ms[i])
-		if err != nil {
-			return nil, 0, err
-		}
-		if th.Kind == kindPath && ms[i].Path != th.Path {
-			p.Origin = ms[i].Path
-		}
-		out = append(out, p)
-	}
-	return out, next, nil
-}
-
-// newestPosts appends to ms up to limit+1 of thread's unexpired posts older
-// than before, newest first, so a merge of several threads can tell
-// whether an older page exists.
-func (wr *webReader) newestPosts(ms []messageRow, thread, before uint64, limit int) ([]messageRow, error) {
-	n := 0
-	err := wr.s.t.messages.table.Scan(wr.r, postRange(thread, before), func(_ []byte, m *messageRow) (bool, error) {
-		if !m.Lease.due(wr.now) && isPost(m.Kind) {
-			ms = append(ms, *m)
+	out := Listing[ConversationPost]{Total: len(ms)}
+	older := ms
+	if before != 0 {
+		n, _ := slices.BinarySearchFunc(ms, before, func(m messageRow, id uint64) int { return cmp.Compare(id, m.ID) })
+		if n < len(ms) && ms[n].ID == before {
 			n++
 		}
-		return n <= limit, nil
-	})
-	return ms, err
+		older = ms[n:]
+	}
+	if len(older) > limit {
+		older, out.More = older[:limit], true
+	}
+	out.Items = make([]ConversationPost, 0, len(older))
+	for i := len(older) - 1; i >= 0; i-- {
+		p, err := wr.post(&older[i])
+		if err != nil {
+			return out, err
+		}
+		if th.Kind == kindPath && older[i].Path != th.Path {
+			p.Origin = older[i].Path
+		}
+		out.Items = append(out.Items, p)
+	}
+	return out, nil
 }
 
 // conversationThreads lists the threads thread id's conversation shows:
@@ -633,65 +633,62 @@ func (wr *webReader) post(m *messageRow) (ConversationPost, error) {
 	if err != nil {
 		return p, err
 	}
+	rc, user, err := wr.readCount(rows)
+	p.Read, p.Recipients, p.Unread = rc.Read, rc.Recipients, user.delivered && !user.read
+	return p, err
+}
+
+// userRead is @user's delivery of a post: whether there is one, whether
+// @user read it, and the read_at it keeps, as a receipt shows it.
+type userRead struct {
+	at        time.Time
+	delivered bool
+	read      bool
+}
+
+// readCount counts the recipients of a post's deliveries rows, copies
+// left out, and those that have read it, with @user's delivery.
+func (wr *webReader) readCount(rows []deliveryRow) (ReadCount, userRead, error) {
+	var rc ReadCount
+	var user userRead
 	for i := range rows {
 		d := &rows[i]
 		if d.Via != "" {
 			continue
 		}
-		p.Recipients++
+		rc.Recipients++
 		read, err := wr.s.deliveryRead(wr.r, d, wr.now)
 		if err != nil {
-			return p, err
+			return rc, user, err
 		}
 		if read {
-			p.Read++
-		} else if d.Agent == wr.user.ID {
-			p.Unread = true
+			rc.Read++
+		}
+		if d.Agent == wr.user.ID {
+			user = userRead{at: d.ReadAt, delivered: true, read: read}
 		}
 	}
-	return p, nil
+	return rc, user, nil
 }
 
-// context fills out's reservations and followers for a path thread, and
-// its cards for a direct one.
-func (wr *webReader) context(th *threadRow, out *Conversation) error {
-	switch th.Kind {
-	case kindPath:
-		ids, err := overlapIDs(wr.r, wr.s.t.resvPath, th.Path)
-		if err != nil {
-			return err
-		}
-		if out.Reservations, err = wr.reservations(ids); err != nil {
-			return err
-		}
-		out.Followers, err = wr.followers(th.Path)
-		return err
-	case kindDirect:
-		var err error
-		out.Cards, err = wr.directCards(th)
-		return err
-	}
-	return nil
-}
-
-// directCards are the cards of direct thread th's sides whose identity
-// remains, by name; a later identity under a gone side's name is not one.
-func (wr *webReader) directCards(th *threadRow) ([]Identity, error) {
+// remaining names direct thread th's sides whose identity remains but
+// @user, by name.
+func (wr *webReader) remaining(th *threadRow) ([]string, error) {
 	a, b, err := directSides(th)
 	if err != nil {
 		return nil, err
 	}
-	var out []Identity
+	var out []string
 	for _, id := range []uint64{a, b} {
 		row, found, err := wr.s.t.identities.table.Get(wr.r, id)
 		if err != nil {
 			return nil, err
 		}
-		if v := settled(&row, wr.now, wr.s.dormantTTL); found && v != nil {
-			out = append(out, wr.s.view(v))
+		if v := settled(&row, wr.now, wr.s.dormantTTL); found && v != nil && !isUser(v) {
+			out = append(out, v.Name)
 		}
 	}
-	slices.SortFunc(out, func(x, y Identity) int { return cmp.Compare(x.Name, y.Name) })
+	slices.Sort(out)
 	return out, nil
 }
 
@@ -701,59 +698,6 @@ func directSides(th *threadRow) (a, b uint64, err error) {
 		err = fmt.Errorf("store: direct thread %d has key %q: %w", th.ID, th.Key, err)
 	}
 	return a, b, err
-}
-
-// reservations reads the unexpired rows of ids, grants first, each part in
-// id order, every queue entry with its place.
-func (wr *webReader) reservations(ids []uint64) ([]ReservationEntry, error) {
-	queue, err := wr.queueEntries()
-	if err != nil {
-		return nil, err
-	}
-	var held, queued []ReservationEntry
-	slices.Sort(ids)
-	for _, id := range ids {
-		v, found, err := wr.s.t.resv.table.Get(wr.r, id)
-		if err != nil {
-			return nil, err
-		}
-		if !found || v.Lease.due(wr.now) {
-			continue
-		}
-		e := ReservationEntry{Reservation: wr.s.reservationView(wr.r, &identityRow{}, &v)}
-		if v.State != reservationQueued {
-			held = append(held, e)
-			continue
-		}
-		e.Place = queuePlace(queue, &v)
-		queued = append(queued, e)
-	}
-	return append(held, queued...), nil
-}
-
-// queueEntries lists every queue entry in queue order.
-func (wr *webReader) queueEntries() ([]reservationRow, error) {
-	var out []reservationRow
-	err := wr.s.t.resvQueue.Scan(wr.r, bolttable.Range{}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		v, found, err := wr.s.t.resv.table.Get(wr.r, id)
-		if found {
-			out = append(out, v)
-		}
-		return err == nil, err
-	})
-	return out, err
-}
-
-// queuePlace is e's place among the queue entries overlapping it, as Who
-// counts it: one plus the older entries that overlap it.
-func queuePlace(queue []reservationRow, e *reservationRow) int {
-	place := 1
-	for i := range queue {
-		if queue[i].ID < e.ID && overlaps(queue[i].Path, e.Path) {
-			place++
-		}
-	}
-	return place
 }
 
 // followers names, sorted, the live and dormant identities with a work

@@ -71,7 +71,6 @@ const (
 	ReasonAgent        = "agent"
 	ReasonConversation = "conversation"
 	ReasonMessage      = "message"
-	ReasonIdentity     = "identity"
 	ReasonDelegate     = "delegate"
 	ReasonReservation  = "reservation"
 	ReasonRequestBody  = "request_body"

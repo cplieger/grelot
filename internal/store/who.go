@@ -67,13 +67,17 @@ type PeerQueued struct {
 
 // Who lists live identities but @user, by name, as c's identity sees them, each
 // live parent's delegates nested under it and nowhere else; q filters the
-// parents. A session with no live identity sees every relation as unknown
-// and reads as 0. Refusals: those of every route, the delegate gate
-// (KindConflict) and an As naming no delegate (KindGone) included;
-// KindInvalid for a filter path that is not canonical or a repo that is
-// not one path segment; ErrCursorMismatch.
+// parents. A session with no live identity, and @user, see every relation
+// as unknown, and a session with none reads as 0. Refusals: those of every
+// route, the delegate gate (KindConflict) and an As naming no delegate
+// (KindGone) included; KindInvalid for a filter path that is not canonical
+// or a repo that is not one path segment, and Here from @user
+// (agent_only); ErrCursorMismatch.
 func (s *Store) Who(ctx context.Context, c Caller, query *WhoQuery) (Listing[Peer], error) {
 	q := *query
+	if c.User && q.Here {
+		return Listing[Peer]{}, agentOnly("here", "here keeps the agents sharing your environment, which only an agent has: drop it")
+	}
 	if err := s.checkWho(&q); err != nil {
 		return Listing[Peer]{}, err
 	}

@@ -119,7 +119,7 @@ func (w *wtx) revive(r *Revival, provider string) (Revived, error) {
 func (w *wtx) reviveTarget(r *Revival, provider string, own *identityRow, ownFound bool) (identityRow, bool, error) {
 	if r.Name == "" || ownFound && own.Name == r.Name {
 		if !ownFound {
-			return identityRow{}, false, notFound(wire.ReasonIdentity,
+			return identityRow{}, false, notFound(wire.ReasonAgent,
 				"this session has no dormant identity: run grelot revive <name> --ttl=<d> to revive one by name from its own environment")
 		}
 		return *own, false, nil
@@ -133,7 +133,7 @@ func (w *wtx) reviveTarget(r *Revival, provider string, own *identityRow, ownFou
 		return identityRow{}, false, err
 	}
 	if !found || row.State != stateDormant {
-		return identityRow{}, false, notFound(wire.ReasonIdentity, "no dormant identity "+r.Name)
+		return identityRow{}, false, notFound(wire.ReasonAgent, "no dormant identity "+r.Name)
 	}
 	if err := w.s.bound(row.Key, r.Key); err != nil {
 		return identityRow{}, false, err

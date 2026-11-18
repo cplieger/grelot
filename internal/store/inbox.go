@@ -42,6 +42,18 @@ type Entry struct {
 	Wake    bool
 	// Truncated is a history entry whose Body was cut to its first line.
 	Truncated bool
+	// The history read sets these on a post: its conversation, whether
+	// @user sent it, and Read where the reader may see its receipts.
+	Conversation ConversationThread
+	FromUser     bool
+	Read         *ReadCount
+}
+
+// ReadCount is how many of a post's Recipients, copies left out, have
+// read it.
+type ReadCount struct {
+	Read       int
+	Recipients int
 }
 
 // Counts are deliveries by kind. Cards, a delegate's copies and QuietPath,

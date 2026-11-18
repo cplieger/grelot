@@ -52,6 +52,9 @@ const (
 	FieldNotText         FieldCode = "not_text"
 	FieldNotWholeMinutes FieldCode = "not_whole_minutes"
 	FieldPersonReserved  FieldCode = "person_reserved"
+	// FieldAgentOnly is a member only an agent identity may send, sent by
+	// a session or an owner key.
+	FieldAgentOnly FieldCode = "agent_only"
 )
 
 // List is one page of a list read, which every list answer embeds: Items
