@@ -26,10 +26,10 @@ func (t *table) add(row gate.Route, h http.Handler) { //nolint:gocritic // hugeP
 }
 
 // mount serves t through one gate on mux, on each row's path with no
-// method, and on each catch-all prefix. A method-less pattern keeps the
+// method, and on the catch-all prefix. A method-less pattern keeps the
 // path as the access line's route label and leaves a wrong method to the
 // gate, which answers it 405 with Allow.
-func (s *Server) mount(mux *http.ServeMux, t *table, prefixes ...string) {
+func (s *Server) mount(mux *http.ServeMux, t *table, prefix string) {
 	g, err := gate.New(gate.Config{
 		Authenticator: s.auth.Authenticator(), Allow: auth.Allow,
 		Errors: AuthErrors(s.log, s.metrics), Audit: s.audit, Logger: s.log,
@@ -44,9 +44,7 @@ func (s *Server) mount(mux *http.ServeMux, t *table, prefixes ...string) {
 			mux.Handle(p, g)
 		}
 	}
-	for _, p := range prefixes {
-		mux.Handle(p, g)
-	}
+	mux.Handle(prefix, g)
 }
 
 // audit counts each credential the gate refused, by its reason.

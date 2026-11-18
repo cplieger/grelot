@@ -44,8 +44,8 @@ type Options struct {
 	Auth *auth.Auth
 	// Providers is the providers folder; nil reads Config.ProvidersDir.
 	Providers fs.FS
-	// UI is the built web UI that every path outside /v1 and /api answers
-	// from; nil serves webui.Files.
+	// UI is the built web UI that every path outside /v1 and the event
+	// stream's row answers from; nil serves webui.Files.
 	UI fs.FS
 	// Metrics is the /metrics page the store records into too; nil gives
 	// the server a page of its own.
@@ -219,7 +219,7 @@ func (s *Server) Handler() http.Handler {
 	for i := range routes {
 		t.add(wiregate.AuthRoute(&routes[i].Descriptor), routes[i].Handler)
 	}
-	s.mount(mux, t, "/v1/", "/api/")
+	s.mount(mux, t, "/v1/")
 	mux.Handle("/", s.ui)
 	return s.middleware(mux)
 }

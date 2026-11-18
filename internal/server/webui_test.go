@@ -62,12 +62,8 @@ func TestHandler_theRecoveryLinkOpensAUIPage(t *testing.T) {
 
 func TestHandler_theAPIKeepsItsOwnAnswerForAnUnknownRoute(t *testing.T) {
 	h := newSignedIn(t, withUI)
-	for _, path := range []string{"/v1/nope", "/api/nope"} {
-		t.Run(strings.ReplaceAll(path, "/", "_"), func(t *testing.T) {
-			r := h.request(http.MethodGet, path, nil, nil)
-			if r.status != http.StatusNotFound || r.str("code") != "auth_not_found" || r.header.Get("Content-Security-Policy") != "" {
-				t.Fatalf("%d %q, want the API's JSON 404", r.status, r.raw)
-			}
-		})
+	r := h.request(http.MethodGet, "/v1/nope", nil, nil)
+	if r.status != http.StatusNotFound || r.str("code") != "auth_not_found" || r.header.Get("Content-Security-Policy") != "" {
+		t.Fatalf("%d %q, want the API's JSON 404", r.status, r.raw)
 	}
 }

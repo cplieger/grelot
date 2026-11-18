@@ -569,6 +569,39 @@ func TestAccessRoutesServeUnderV1Auth(t *testing.T) {
 	}
 }
 
+// Under /api only the event stream serves: each path the web UI's routes
+// and access's sign-in answered there before /v1 reaches the web UI like
+// any unknown address, for a session and an owner key alike.
+func TestOnlyTheStreamServesUnderAPI(t *testing.T) {
+	c := newContract(t)
+	gone := []struct{ method, path string }{
+		{http.MethodGet, "/api/conversations"}, {http.MethodGet, "/api/conversations/1"},
+		{http.MethodPost, "/api/conversations/1/read"}, {http.MethodGet, "/api/messages/1/receipts"},
+		{http.MethodPost, "/api/posts"}, {http.MethodGet, "/api/agents"}, {http.MethodGet, "/api/agents/alpha"},
+		{http.MethodGet, "/api/agents/alpha/history"}, {http.MethodGet, "/api/stats"},
+		{http.MethodGet, "/api/settings"}, {http.MethodPut, "/api/settings"}, {http.MethodGet, "/api/sign-in"},
+		{http.MethodGet, "/api/auth/state"}, {http.MethodGet, "/api/auth/me"}, {http.MethodPost, "/api/auth/logout"},
+		{http.MethodGet, "/api/nowhere"},
+	}
+	for _, p := range []*person{c.sessionPerson(), c.ownerKeyPerson("owner-machine")} {
+		for _, g := range gone {
+			r := c.send(p.b, p.key, g.method, g.path, nil, nil)
+			status, allow := http.StatusNotFound, ""
+			if g.method != http.MethodGet {
+				status, allow = http.StatusMethodNotAllowed, "GET, HEAD"
+			}
+			if r.status != status || r.body != nil || r.header.Get("Allow") != allow ||
+				!strings.Contains(r.header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+				t.Errorf("%s: %s %s: %d Allow %q %s, want the web UI's %d", p.label, g.method, g.path, r.status, r.header.Get("Allow"), r.raw, status)
+			}
+		}
+	}
+	r := c.send(c.owner, "", http.MethodGet, "/api/events", nil, nil)
+	if r.status != http.StatusOK || !strings.HasPrefix(r.header.Get("Content-Type"), "text/event-stream") {
+		t.Errorf("GET /api/events: %d %q, want the event stream", r.status, r.header.Get("Content-Type"))
+	}
+}
+
 // Every access route is an operation of the document under its own name,
 // typed where access exports its types and marked undescribed where it
 // does not.

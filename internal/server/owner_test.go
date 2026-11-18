@@ -51,8 +51,8 @@ func userPost(h *harness, to wire.PostTarget, subject string) wire.Posted {
 
 func TestOwner_everyPersonRowRefusesARequestWithNoSignIn(t *testing.T) {
 	h := newHarnessWith(t, store.Options{}, withAuth(testAuth(t)))
-	if r := h.request(http.MethodGet, "/api/nowhere", nil, nil); r.status != http.StatusNotFound || r.str("code") != "auth_not_found" {
-		t.Errorf("GET /api/nowhere: %d %s, want 404 auth_not_found", r.status, r.raw)
+	if r := h.person(http.MethodGet, "/v1/nowhere", nil, nil); r.status != http.StatusNotFound || r.str("code") != "auth_not_found" {
+		t.Errorf("GET /v1/nowhere: %d %s, want 404 auth_not_found", r.status, r.raw)
 	}
 	for i, p := range routePaths() {
 		route := &wire.Routes[i]

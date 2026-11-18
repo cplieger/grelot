@@ -145,8 +145,8 @@ type harness struct {
 	logs      logSink
 	dbPath    string
 	storeOpts store.Options
-	// browser is the cookies the sign-in routes set, sent with every /api
-	// request.
+	// browser is the cookies the sign-in routes set, sent with every
+	// request to a person row.
 	browser *browser
 	// auth is the account service every server of the harness runs on
 	// when its edits name none; machine is the key its /v1 requests send,
@@ -550,11 +550,10 @@ func (h *harness) person(method, path string, body any, headers map[string]strin
 }
 
 // personRow reports whether path is a row only the person or anyone
-// reaches, or under /api/ or access's prefix, which send sends as the
-// browser.
+// reaches, or under access's prefix, which send sends as the browser.
 func personRow(path string) bool {
 	path, _, _ = strings.Cut(path, "?")
-	if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, wire.AuthPrefix+"/") {
+	if strings.HasPrefix(path, wire.AuthPrefix+"/") {
 		return true
 	}
 	segs := strings.Split(path, "/")
