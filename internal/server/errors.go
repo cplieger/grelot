@@ -148,17 +148,21 @@ func AuthErrors(logger *slog.Logger, m *obs.Metrics) access.ErrorWriter {
 }
 
 // gateWords is the fix for the gate refusal e of r, "" for a code the gate
-// does not answer.
+// does not answer. A browser's rows and a program's share /v1, so a missing
+// credential's fix follows what r sent, not its path.
 func gateWords(r *http.Request, e *access.Error) string {
-	machine := strings.HasPrefix(r.URL.Path, "/v1/")
 	switch e.Code {
 	case access.CodeAuthRequired, access.CodeSessionExpired, access.CodeInvalidCredentials, access.CodeKeyInvalid:
-		if machine {
+		switch {
+		case r.Header.Get("Authorization") != "":
 			return "a valid machine key is required: set token in the grelot client config to a key from grelot key create"
+		case strings.HasPrefix(r.URL.Path, "/v1/"):
+			return "sign in, or send an API key from grelot key create as Authorization: Bearer <key>"
+		default:
+			return "sign in to use the web UI"
 		}
-		return "sign in to use the web UI"
 	case access.CodeKeyRequired:
-		return "the agent API takes a machine's API key, not a browser session"
+		return "this route acts as an agent and takes an agent API key, not a browser session"
 	case access.CodeSessionRequired:
 		if errors.Is(e.Err, access.ErrRestrictedSession) {
 			return "a recovery session only sets a new password or passkey: finish the recovery, then sign in"

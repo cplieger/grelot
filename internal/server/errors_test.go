@@ -199,6 +199,46 @@ func TestAuthErrors_carriesTheEnvelope(t *testing.T) {
 	}
 }
 
+// TestAuthErrors_aMissingCredentialNamesWhatTheCallerSent pins the
+// sentence of a refused or missing credential under /v1, where a browser's
+// rows and a program's share every path: a request that sent a key is told
+// to fix its client config, one that sent none is told both ways in, and
+// the stream, which takes a session only, is told to sign in.
+func TestAuthErrors_aMissingCredentialNamesWhatTheCallerSent(t *testing.T) {
+	write := AuthErrors(slog.New(slog.DiscardHandler), obs.New())
+	const keyWords = "a valid machine key is required: set token in the grelot client config to a key from grelot key create"
+	const noneWords = "sign in, or send an API key from grelot key create as Authorization: Bearer <key>"
+	cases := []struct {
+		name, path, bearer string
+		code               access.Code
+		want               string
+	}{
+		{"aKeyOnAnAgentRow", "/v1/me", "Bearer wrong", access.CodeKeyInvalid, keyWords},
+		{"aKeyOnAnOwnerRow", wire.Path("listConversations", nil), "Bearer wrong", access.CodeKeyInvalid, keyWords},
+		{"nothingOnAnOwnerRow", wire.Path("listConversations", nil), "", access.CodeAuthRequired, noneWords},
+		{"anEndedSessionOnAnOwnerRow", wire.Path("getSettings", nil), "", access.CodeSessionExpired, noneWords},
+		{"nothingOnTheStream", wire.Path("events", nil), "", access.CodeAuthRequired, "sign in to use the web UI"},
+		{"aSessionOnAnAgentRow", "/v1/me", "", access.CodeKeyRequired, "this route acts as an agent and takes an agent API key, not a browser session"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, http.NoBody)
+			if tc.bearer != "" {
+				r.Header.Set("Authorization", tc.bearer)
+			}
+			write(rec, r, access.NewError(tc.code, "", nil))
+			var body wire.Error
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Code != string(tc.code) || body.Error != tc.want {
+				t.Errorf("%s: code %q, error %q, want %s and %q", tc.path, body.Code, body.Error, tc.code, tc.want)
+			}
+		})
+	}
+}
+
 // TestAuthErrors_aSessionRefusalNamesWhatTheRouteTakes pins the words an
 // auth_session_required refusal carries outside the sign-in routes: a key
 // on the event stream is told the route takes a session, and a recovery

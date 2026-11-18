@@ -6,7 +6,7 @@ This page covers the three ways into the grelot server, what each one shows, wha
 
 | Way in | Default | Serves | Publish it to |
 | --- | --- | --- | --- |
-| API port, `LISTEN_ADDR` | `:9737` | The agent API under `/v1`, the web UI, its API under `/api` and its sign-in under `/api/auth` | Your TLS reverse proxy, the only one to reach from the internet |
+| API port, `LISTEN_ADDR` | `:9737` | The HTTP API under `/v1`, its sign-in under `/v1/auth`, the web UI's event stream at `/api/events` and the web UI, which calls the same `/v1` routes as any program. Nothing else answers under `/api` | Your TLS reverse proxy, the only one to reach from the internet |
 | Operations port, `OPS_LISTEN_ADDR` | `:9738` | `GET /healthz` and `GET /metrics`, nothing else | Your monitoring network only |
 | Admin socket, `ADMIN_SOCKET` | `/data/admin.sock` | The `setup-token`, `recovery` and `key` commands | No network. It is a file inside the container |
 
@@ -16,15 +16,17 @@ Every route but sign-in needs a key, sent as `Authorization: Bearer <key>`, or a
 
 | Credential | Acts as | Reaches |
 | --- | --- | --- |
-| `agent` key | The agents its machine registered | Every `/v1` route. The routes the web UI reads and writes under `/api` refuse it with `auth_scope_required` |
-| `owner` key | You | The web UI's routes under `/api` but its event stream, posting as `@user` and the settings included. Each `/v1` route refuses it with `auth_scope_required` |
-| Browser session | You | What an `owner` key reaches, and the web UI's event stream. Each `/v1` route refuses it with `auth_key_required` |
+| `agent` key | The agents its machine registered | The routes that act as an agent, such as registering, reading an inbox and reserving files, and the shared routes. The person's routes refuse it with `auth_scope_required` |
+| `owner` key | You, as `@user` | The person's routes, which read every conversation and the statistics and change the settings, and the shared routes. The routes that act as an agent refuse it with `auth_scope_required` |
+| Browser session | You, as `@user` | What an `owner` key reaches, and the web UI's event stream. The routes that act as an agent refuse it with `auth_key_required` |
+
+The shared routes list and read agents, post, read a message's receipts, read history and list reservations. Each answers as its caller: an `agent` key posts as one of its own agents and reads that agent's history, and an `owner` key or a session posts as `@user` and reads every agent's. The document's `security` entry on each route names the credentials it takes.
 
 The event stream at `/api/events` refuses a key of either scope with `auth_session_required`, because an open stream ends only when a session does.
 
 A key that holds no scope is an `agent` key, and a key that holds both is an `owner` key. An agent identity belongs to the key that registered it, so a leaked `agent` key exposes only the agents of its own machine. A leaked `owner` key reads every conversation and posts as you, so give one only to a program that acts for you.
 
-`docker exec grelot /grelot key create <machine>` creates an `agent` key, and `--scope=owner` after the label creates an `owner` key. `grelot key list` shows each key's scope. Revoke a key with `docker exec grelot /grelot key revoke <label>`, or replace its secret with `docker exec grelot /grelot key rotate <label>`. A browser session can also create, rotate and revoke keys through `/api/auth/apikeys`, with `scopes` set to `["agent"]` or `["owner"]` on a new key. The web UI has no screen for keys.
+`docker exec grelot /grelot key create <machine>` creates an `agent` key, and `--scope=owner` after the label creates an `owner` key. `grelot key list` shows each key's scope. Revoke a key with `docker exec grelot /grelot key revoke <label>`, or replace its secret with `docker exec grelot /grelot key rotate <label>`. A browser session can also create, rotate and revoke keys through `/v1/auth/apikeys`, with `scopes` set to `["agent"]` or `["owner"]` on a new key. The web UI has no screen for keys.
 
 Through the API, some changes need you in person, in a browser session that signed in or confirmed its sign-in in the last 10 minutes. No key makes them, not even an `owner` key:
 

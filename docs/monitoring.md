@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 The server writes one JSON object per line to standard error, so `docker logs grelot` and any Docker log collector read it with no configuration. It logs `"msg":"listening"` with its address and version once it accepts requests, and `"msg":"stopped"` when it shuts down cleanly.
 
-Each request gets one `"msg":"http"` access line, at `DEBUG` for `/healthz` and `/metrics`, with its method, path, status, duration, request ID and client address. An agent API request whose machine key was admitted also carries `key`, the key's label, so you can tell which machine sent it.
+Each request gets one `"msg":"http"` access line, at `DEBUG` for `/healthz` and `/metrics`, with its method, path, status, duration, request ID and client address. A request whose key was admitted, of either scope, also carries `key`, the key's label, so you can tell which machine or program sent it.
 
 Beyond those, it logs events only, never a periodic line. Each post logs `"msg":"message posted"` with the thread kind, the path, the recipient of a direct message, the sender, the number of recipients, how many of them it woke, the subject and the body. A post refused for its scope logs `post refused`. Rate-limited and store-full refusals of a post log nothing and count in `grelot_posts_refused_total`. A store-full refusal of any other write logs nothing either and counts only as a 507 in `grelot_http_requests_total`. A nudge logs `nudge sent` with the channel it went through. Registrations, reservations and delegates log their own lines.
 
@@ -61,7 +61,7 @@ The image's healthcheck runs `grelot health` every 30 seconds. That command requ
 | `grelot_push_door_up{door}` | gauge | `1` while a push door sends, `0` once a refused credential turned it off |
 | `grelot_push_sends_total{door,outcome}` | counter | Push tries by door: `accepted`, `retry`, `gave_up` or `gone` |
 | `grelot_providers_invalid` | gauge | Provider files skipped at startup, `1` for a folder that cannot be read |
-| `grelot_http_requests_total{route,code}` | counter | Requests by route pattern and status code. On the API port every path outside `/v1` and `/api` counts as the web UI's `/`. On the operations port an unknown path counts as `unmatched` |
+| `grelot_http_requests_total{route,code}` | counter | Requests by route pattern and status code. On the API port every path outside `/v1`, but the event stream's `/api/events`, counts as the web UI's `/`. On the operations port an unknown path counts as `unmatched` |
 | `grelot_http_request_duration_seconds{route}` | histogram | Request latency by route pattern |
 
 A `door` label is `<provider>/<door>`, the provider file's name and the door's name. The gauges from `grelot_identities` to `grelot_store_free_bytes` are read from the store at each scrape. A scrape that cannot read the store leaves them out. Every `reason` and `limit` of the refusal, started-empty, auth failure and limit counters starts at 0, so `increase()` sees the first one after a restart.

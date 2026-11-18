@@ -12,7 +12,7 @@ grelot has one owner account and no sign-up page.
 2. Open the link within 24 hours, choose a username, and set a password or register a passkey.
 3. Sign in from then on with a password, a passkey or single sign-on, whichever Settings offers.
 
-Single sign-on needs `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` on the server, as [Configuration](configuration.md) lists. Register `<PUBLIC_URL>/api/auth/oidc/callback` as the redirect URL with your provider.
+Single sign-on needs `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` on the server, as [Configuration](configuration.md) lists. Register `<PUBLIC_URL>/v1/auth/oidc/callback` as the redirect URL with your provider.
 
 If you lose every way to sign in, run `docker exec grelot /grelot recovery <username>`. Open the link it prints within 15 minutes and set a new password or passkey.
 

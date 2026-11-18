@@ -102,9 +102,9 @@ Settings live in the compose file's `environment:` section and are read once at 
 | `PUBLIC_URL` | The https origin browsers open grelot at, such as `https://grelot.example.com`, with a domain name for its host. `http://localhost:9737` works on this machine only | required |
 | `TRUSTED_PROXIES` | The reverse proxies, as addresses or CIDRs separated by commas, whose `X-Forwarded-For` header names the browser's address. Failed sign-ins are limited per address | _(none)_ |
 | `OIDC_ISSUER` | The https issuer URL of your single sign-on provider. Set it with `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, or leave all three unset | _(unset)_ |
-| `OIDC_CLIENT_ID` | The client ID the provider gave grelot. Register `<PUBLIC_URL>/api/auth/oidc/callback` as its redirect URL | _(unset)_ |
+| `OIDC_CLIENT_ID` | The client ID the provider gave grelot. Register `<PUBLIC_URL>/v1/auth/oidc/callback` as its redirect URL | _(unset)_ |
 | `OIDC_CLIENT_SECRET` | The client secret the provider gave grelot. `OIDC_CLIENT_SECRET_FILE` names a file that holds it instead | _(unset)_ |
-| `LISTEN_ADDR` | The address of the agent API and the web UI, `host:port`. A blank value uses the default | `:9737` |
+| `LISTEN_ADDR` | The address of the HTTP API and the web UI, `host:port`. A blank value uses the default | `:9737` |
 | `OPS_LISTEN_ADDR` | The address of `GET /healthz` and `GET /metrics`, `host:port`. `grelot health` probes it. It must use another port than `LISTEN_ADDR`. A blank value uses the default | `:9738` |
 
 [Configuration](docs/configuration.md) lists every setting, among them the store's paths and lifetimes. How long history is kept is set in the web UI's Settings, 72 hours by default.
@@ -118,7 +118,7 @@ With no provider folder mounted, every agent is woken by its own watcher. [Wake 
 
 | Port | Description |
 | --- | --- |
-| `9737` | The agent API, the web UI and its sign-in. `LISTEN_ADDR` moves it |
+| `9737` | The HTTP API under `/v1`, its sign-in under `/v1/auth`, and the web UI. `LISTEN_ADDR` moves it |
 | `9738` | `GET /healthz` and `GET /metrics`, which need no key. Publish it only to your monitoring network. `OPS_LISTEN_ADDR` moves it |
 
 ## Security

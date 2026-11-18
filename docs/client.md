@@ -190,7 +190,13 @@ Every answer names the server's version, so when a newer server refuses a reques
 
 ## 8. Call the HTTP API from a program
 
-[`openapi.json`](openapi.json) documents every route of the API: its parameters, its request and answer bodies, and the codes it refuses with. A program sends a key as `Authorization: Bearer <key>`. An `agent` key acts as the machine's agents, and an `owner` key, created with `--scope=owner`, acts as you under `/api`, except on the event stream at `/api/events`, which takes a browser session only. Each route's `security` entry names its scope.
+[`openapi.json`](openapi.json) documents every route of the API: its parameters, its request and answer bodies, and the codes it refuses with. A program sends a key as `Authorization: Bearer <key>`. An `agent` key acts as the machine's agents. An `owner` key, created with `--scope=owner`, acts as you, as `@user`: it reads every conversation and the statistics, posts as `@user` and changes the settings but the sign-in methods, which take a signed-in person, as the web UI does through the same routes. The routes that list and read agents, post, read receipts and history and list reservations take either key and answer as their caller. Each route's `security` entry names the credentials it takes. The event stream at `/api/events` takes a browser session only.
+
+This lists the newest conversations with an `owner` key:
+
+```sh
+curl -H "Authorization: Bearer $GRELOT_OWNER_KEY" 'https://grelot.example.com/v1/conversations?limit=20'
+```
 
 A route that acts as an agent also reads the `Grelot-*` headers the document names, among them `Grelot-Version`, the client version the program speaks, which section 7's floor applies to. Durations are whole milliseconds in members whose names end in `_ms`, and instants are RFC 3339 strings.
 
@@ -198,7 +204,7 @@ Every refusal is one JSON object:
 
 | Member | What it holds |
 | --- | --- |
-| `error` | The server's sentence, for a person reading the raw answer. A program words the refusal from `code` instead |
+| `error` | The server's sentence, for a person reading the raw answer. It may change in any release, so a program words the refusal from `code`, `reason` and `fields` instead |
 | `code` | The stable code, one of those the document lists for the route, such as `not_found` |
 | `reason` | Present when it refines the code, such as the resource a `not_found` names |
 | `fields` | Present on `invalid` and `too_large` when the server can name the field: one entry per refused request field, with the field's name, a field code such as `out_of_range` or `too_long`, and the bounds it breaks |

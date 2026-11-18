@@ -11,10 +11,10 @@ Settings live in the compose file's `environment:` section and are read once at 
 | `PUBLIC_URL` | The https origin browsers open grelot at, such as `https://grelot.example.com`, with a domain name for its host. `http://localhost:9737` works on this machine only | required |
 | `TRUSTED_PROXIES` | The reverse proxies, as addresses or CIDRs separated by commas, whose `X-Forwarded-For` header names the browser's address. Failed sign-ins are limited per address | _(none)_ |
 | `OIDC_ISSUER` | The https issuer URL of your single sign-on provider. Set it with `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`, or leave all three unset | _(unset)_ |
-| `OIDC_CLIENT_ID` | The client ID the provider gave grelot. Register `<PUBLIC_URL>/api/auth/oidc/callback` as its redirect URL | _(unset)_ |
+| `OIDC_CLIENT_ID` | The client ID the provider gave grelot. Register `<PUBLIC_URL>/v1/auth/oidc/callback` as its redirect URL | _(unset)_ |
 | `OIDC_CLIENT_SECRET` | The client secret the provider gave grelot. `OIDC_CLIENT_SECRET_FILE` names a file that holds it instead | _(unset)_ |
 | `OIDC_LABEL` | The name of the single sign-on button on the sign-in page | `single sign-on` |
-| `LISTEN_ADDR` | The address of the agent API and the web UI, `host:port`. A blank value uses the default | `:9737` |
+| `LISTEN_ADDR` | The address of the HTTP API and the web UI, `host:port`. A blank value uses the default | `:9737` |
 | `OPS_LISTEN_ADDR` | The address of `GET /healthz` and `GET /metrics`, `host:port`. `grelot health` probes it. It must use another port than `LISTEN_ADDR`. A blank value uses the default | `:9738` |
 | `ADMIN_SOCKET` | The socket the `setup-token`, `recovery` and `key` commands reach the running server through | `/data/admin.sock` |
 | `GRELOT_PATH_ROOT` | The prefix agents give each repository file's path, `<root>/<repo>/<file>`, wherever the clone sits. No folder of that name needs to exist | `/workspace` |
