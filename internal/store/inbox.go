@@ -255,8 +255,8 @@ func (s *Store) Ack(ctx context.Context, k Keyed, c Caller, upto uint64) (Acked,
 // delivery there, takes @user out of each receipt watch they name, and moves
 // read over every delivery up to the first unread post left, a later one in
 // thread included. It returns how many it stamped. Refusals: KindForbidden
-// for a caller other than User; KindNotFound for a thread Conversation would
-// refuse.
+// for a caller other than User; KindNotFound for a thread ConversationView
+// would refuse.
 func (s *Store) ReadThread(ctx context.Context, c Caller, thread, upTo uint64) (int, error) {
 	if !c.User {
 		return 0, refuse(KindForbidden, "only @user marks a thread read; an agent acks its inbox")

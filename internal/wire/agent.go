@@ -30,7 +30,7 @@ const (
 	HeaderIdempotencyKey = "Idempotency-Key"
 )
 
-// The identity states: GET /v1/me's State, and an identity's or a peer's.
+// The identity states: GET /v1/me's State, and an identity's.
 const (
 	StateLive    = "live"
 	StateDormant = "dormant"
@@ -176,6 +176,9 @@ type Reservation struct {
 	Relation string    `json:"relation"`
 	TTLMS    int64     `json:"ttl_ms"`
 	ID       uint64    `json:"id"`
+	// Place is a queued entry's place among the queue entries overlapping
+	// it, from 1; a grant has none.
+	Place int `json:"place,omitempty"`
 }
 
 // Delegate is one of the caller's live delegates.
@@ -230,8 +233,8 @@ type Retired struct {
 	Retired bool `json:"retired"`
 }
 
-// IdentitiesQuery is GET /v1/identities' query.
-type IdentitiesQuery struct {
+// AgentsQuery is GET /v1/agents' query; Here is an agent caller's alone.
+type AgentsQuery struct {
 	Path   string `json:"path,omitempty"`
 	Repo   string `json:"repo,omitempty"`
 	Holds  string `json:"holds,omitempty"`
@@ -243,46 +246,52 @@ type IdentitiesQuery struct {
 	Page
 }
 
-// Peers is GET /v1/identities: the identities by name.
-type Peers struct {
-	List[Peer]
+// Agents is GET /v1/agents: the agents by name.
+type Agents struct {
+	List[Agent]
 }
 
-// Peer is one identity as another sees it. It never carries a where
-// value, a session id or a delegate's scope.
-type Peer struct {
-	Expires      time.Time         `json:"expires_at"`
-	LastSeen     time.Time         `json:"last_seen,omitzero"`
-	Name         string            `json:"name"`
-	Description  string            `json:"description"`
-	State        string            `json:"state"`
-	Host         string            `json:"host"`
-	OS           string            `json:"os"`
-	Arch         string            `json:"arch"`
-	Relation     string            `json:"relation"`
-	Paths        []string          `json:"paths"`
-	Follows      []string          `json:"follows"`
-	Reservations []PeerReservation `json:"reservations"`
-	Queued       []PeerQueued      `json:"queued"`
-	Delegates    []PeerDelegate    `json:"delegates"`
-	Online       bool              `json:"online"`
+// Agent is one agent as any caller sees it, GET /v1/agents/{name} and one
+// item of GET /v1/agents. It never carries a where value, a session id or
+// a delegate's scope. Relation is its relation to an agent caller, unknown
+// for the person; a dormant agent's Expires is when it is purged.
+type Agent struct {
+	Expires      time.Time          `json:"expires_at"`
+	RegisteredAt time.Time          `json:"registered_at"`
+	LastSeen     time.Time          `json:"last_seen,omitzero"`
+	DormantSince time.Time          `json:"dormant_since,omitzero"`
+	Name         string             `json:"name"`
+	Description  string             `json:"description"`
+	State        AgentState         `json:"state"`
+	Host         string             `json:"host"`
+	OS           string             `json:"os"`
+	Arch         string             `json:"arch"`
+	Provider     string             `json:"provider,omitempty"`
+	Relation     string             `json:"relation"`
+	Paths        []string           `json:"paths"`
+	Follows      []string           `json:"follows"`
+	Reservations []AgentReservation `json:"reservations"`
+	Queued       []AgentQueued      `json:"queued"`
+	Delegates    []AgentDelegate    `json:"delegates"`
+	// Online marks a live agent holding a standing wait.
+	Online bool `json:"online"`
 }
 
-// PeerReservation is a path a peer holds, with its queue's length.
-type PeerReservation struct {
+// AgentReservation is a path an agent holds, with its queue's length.
+type AgentReservation struct {
 	Expires time.Time `json:"expires_at"`
 	Path    string    `json:"path"`
 	Queue   int       `json:"queue"`
 }
 
-// PeerQueued is a path a peer waits for, at its place in the queue.
-type PeerQueued struct {
+// AgentQueued is a path an agent waits for, at its place in the queue.
+type AgentQueued struct {
 	Path  string `json:"path"`
 	Place int    `json:"place"`
 }
 
-// PeerDelegate is one of a peer's live delegates.
-type PeerDelegate struct {
+// AgentDelegate is one of an agent's live delegates.
+type AgentDelegate struct {
 	LastSeen    time.Time `json:"last_seen,omitzero"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
@@ -295,17 +304,18 @@ type Version struct {
 	PathRoot string `json:"path_root"`
 }
 
-// PostRequest is POST /v1/posts. To is "announce", {"path": p} or
-// {"agent": name}; NotifyRead is absent, "all" or a list of recipient
-// names; ByMS is how long a read receipt is asked within.
+// PostRequest is POST /v1/posts. Where, Identity, NotifyRead and ByMS are
+// an agent caller's alone, which the person posting as @user is refused
+// (agent_only). NotifyRead is absent, "all" or a list of recipient names;
+// ByMS is how long a read receipt is asked within.
 type PostRequest struct {
-	Where      *Where          `json:"where"`
+	Where      *Where          `json:"where,omitempty"`
+	Identity   *IdentityFields `json:"identity,omitempty"`
+	ByMS       *int64          `json:"by_ms,omitempty"`
 	Subject    string          `json:"subject"`
 	Body       string          `json:"body"`
-	To         json.RawMessage `json:"to"`
-	NotifyRead json.RawMessage `json:"notify_read"`
-	Identity   IdentityFields  `json:"identity"`
-	ByMS       int64           `json:"by_ms"`
+	NotifyRead json.RawMessage `json:"notify_read,omitempty"`
+	To         PostTarget      `json:"to"`
 }
 
 // IdentityFields are the identity block every post fills, each a new
@@ -316,10 +326,11 @@ type IdentityFields struct {
 	Paths       []string `json:"paths"`
 }
 
-// Posted is a post the server stored.
+// Posted is a post the server stored; Identity is the posting agent's,
+// absent for @user.
 type Posted struct {
+	Identity   *Identity  `json:"identity,omitempty"`
 	Notices    []string   `json:"notices"`
-	Identity   Identity   `json:"identity"`
 	Recipients Recipients `json:"recipients"`
 	Message    uint64     `json:"message"`
 	Thread     uint64     `json:"thread"`
@@ -378,11 +389,13 @@ type Receipt struct {
 	State    string    `json:"state"`
 }
 
-// HistoryQuery is GET /v1/history's query; from is @me or a name.
+// HistoryQuery is GET /v1/history's query. From is @me or a name; the
+// person must send it, naming the agent whose history is read, and With,
+// LastRead and From=@me are an agent caller's alone.
 type HistoryQuery struct {
 	// Since is an RFC 3339 instant, the oldest entry's earliest time; when
-	// absent, the 24 hours before the first page, or every entry with path
-	// or last_read=1.
+	// absent, an agent caller reads the 24 hours before the first page, or
+	// every entry with path or last_read=1, and the person every entry.
 	Since *time.Time `json:"since,omitempty"`
 	// Until is an RFC 3339 instant, the newest entry's latest time.
 	Until    *time.Time `json:"until,omitempty"`
@@ -403,35 +416,41 @@ type ThreadID uint64
 // Range is the limits the server takes, which the document states.
 func (ThreadID) Range() (lo, hi int64) { return 1, math.MaxInt64 }
 
-// History is GET /v1/history: the caller's mailbox, which it moves
-// nothing in; pages go back in time, each oldest first.
+// History is GET /v1/history: an agent caller's mailbox, or the posts the
+// agent the person names sent or received, moving nothing; pages go back
+// in time, each oldest first.
 type History struct {
 	List[Entry]
 }
 
 // Entry is one inbox or history entry. Subject, body, text and the paths
-// are other agents' text, which the client labels as data.
+// are other agents' text, which the client labels as data. A history post
+// carries its Conversation and FromKind, and Read where the caller may
+// read its receipts.
 type Entry struct {
-	PostedAt   time.Time `json:"posted_at,omitzero"`
-	Written    time.Time `json:"written"`
-	ReadAt     time.Time `json:"read_at,omitzero"`
-	Kind       string    `json:"kind"`
-	Subject    string    `json:"subject,omitempty"`
-	Body       string    `json:"body,omitempty"`
-	Text       string    `json:"text,omitempty"`
-	ThreadPath string    `json:"thread_path,omitempty"`
-	Matched    string    `json:"matched,omitempty"`
-	From       string    `json:"from,omitempty"`
-	Host       string    `json:"host,omitempty"`
-	OS         string    `json:"os,omitempty"`
-	Arch       string    `json:"arch,omitempty"`
-	Relation   string    `json:"relation,omitempty"`
-	Via        string    `json:"via,omitempty"`
-	Seq        uint64    `json:"seq,omitempty"`
-	Message    uint64    `json:"message,omitempty"`
-	Thread     uint64    `json:"thread,omitempty"`
-	Wake       bool      `json:"wake"`
-	Truncated  bool      `json:"truncated,omitempty"`
+	Conversation *ConversationThread `json:"conversation,omitempty"`
+	Read         *ReadCount          `json:"read,omitempty"`
+	PostedAt     time.Time           `json:"posted_at,omitzero"`
+	Written      time.Time           `json:"written"`
+	ReadAt       time.Time           `json:"read_at,omitzero"`
+	Kind         string              `json:"kind"`
+	Subject      string              `json:"subject,omitempty"`
+	Body         string              `json:"body,omitempty"`
+	Text         string              `json:"text,omitempty"`
+	ThreadPath   string              `json:"thread_path,omitempty"`
+	Matched      string              `json:"matched,omitempty"`
+	From         string              `json:"from,omitempty"`
+	Host         string              `json:"host,omitempty"`
+	OS           string              `json:"os,omitempty"`
+	Arch         string              `json:"arch,omitempty"`
+	Relation     string              `json:"relation,omitempty"`
+	Via          string              `json:"via,omitempty"`
+	FromKind     SenderKind          `json:"from_kind,omitempty"`
+	Seq          uint64              `json:"seq,omitempty"`
+	Message      uint64              `json:"message,omitempty"`
+	Thread       uint64              `json:"thread,omitempty"`
+	Wake         bool                `json:"wake"`
+	Truncated    bool                `json:"truncated,omitempty"`
 }
 
 // InboxQuery is GET /v1/inbox's query; WaitMS, up to MaxWaitMS, holds the
@@ -475,9 +494,12 @@ type Reserved struct {
 	Reservation Reservation  `json:"reservation"`
 }
 
-// ReservationsQuery is GET /v1/reservations' query.
+// ReservationsQuery is GET /v1/reservations' query: Path keeps the
+// entries at, above or under it, Holder those of the live or dormant
+// agent of that name.
 type ReservationsQuery struct {
-	Path string `json:"path,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Holder string `json:"holder,omitempty"`
 	Page
 }
 

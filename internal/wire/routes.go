@@ -116,6 +116,10 @@ const (
 	AccessOwner
 	// AccessPublic needs no credential.
 	AccessPublic
+	// AccessAgentOrOwner is either: an agent key acting as its own
+	// identities, or the person acting as @user, each served by its own
+	// handler.
+	AccessAgentOrOwner
 )
 
 // The key scopes: a key holds ScopeAgent or ScopeOwner. ScopeAgentOrOwner
@@ -192,8 +196,14 @@ const (
 	OIDCPrefix = AuthPrefix + "/oidc"
 )
 
-// mePath is the session's own identity.
-const mePath = "/v1/me"
+// The paths more than one row is bound at.
+const (
+	mePath            = "/v1/me"
+	agentsPath        = "/v1/agents"
+	conversationsPath = "/v1/conversations"
+	conversationPath  = conversationsPath + "/{id}"
+	settingsPath      = "/v1/settings"
+)
 
 // Routes is every row the server binds, by Name.
 var Routes = []Route{
@@ -202,17 +212,18 @@ var Routes = []Route{
 	{Name: "getMe", Method: http.MethodGet, Path: mePath, Access: AccessAgent},
 	{Name: "patchMe", Method: http.MethodPatch, Path: mePath, Access: AccessAgent, Keyed: true},
 	{Name: "deleteMe", Method: http.MethodDelete, Path: mePath, Access: AccessAgent, Keyed: true},
-	{Name: "listIdentities", Method: http.MethodGet, Path: "/v1/identities", Access: AccessAgent, Paged: true},
+	{Name: "listAgents", Method: http.MethodGet, Path: agentsPath, Access: AccessAgentOrOwner, Paged: true},
+	{Name: "getAgent", Method: http.MethodGet, Path: agentsPath + "/{name}", Access: AccessAgentOrOwner},
 	{Name: "getVersion", Method: http.MethodGet, Path: "/v1/version", Access: AccessAgent},
-	{Name: "createPost", Method: http.MethodPost, Path: "/v1/posts", Status: http.StatusCreated, Access: AccessAgent, Keyed: true},
+	{Name: "createPost", Method: http.MethodPost, Path: "/v1/posts", Status: http.StatusCreated, Access: AccessAgentOrOwner, Keyed: true},
 	{Name: "listThreads", Method: http.MethodGet, Path: "/v1/threads", Access: AccessAgent, Paged: true},
-	{Name: "getReceipts", Method: http.MethodGet, Path: "/v1/messages/{id}/receipts", Access: AccessAgent},
-	{Name: "getHistory", Method: http.MethodGet, Path: "/v1/history", Access: AccessAgent, Paged: true},
+	{Name: "getReceipts", Method: http.MethodGet, Path: "/v1/messages/{id}/receipts", Access: AccessAgentOrOwner},
+	{Name: "getHistory", Method: http.MethodGet, Path: "/v1/history", Access: AccessAgentOrOwner, Paged: true},
 	{Name: "follow", Method: http.MethodPut, Path: "/v1/follows", Access: AccessAgent, Keyed: true},
 	{Name: "unfollow", Method: http.MethodDelete, Path: "/v1/follows", Access: AccessAgent, Keyed: true},
 	{Name: "ackInbox", Method: http.MethodPost, Path: "/v1/inbox/ack", Access: AccessAgent, Keyed: true},
 	{Name: "reserve", Method: http.MethodPost, Path: "/v1/reservations", Status: http.StatusCreated, Access: AccessAgent, Keyed: true},
-	{Name: "listReservations", Method: http.MethodGet, Path: "/v1/reservations", Access: AccessAgent, Paged: true},
+	{Name: "listReservations", Method: http.MethodGet, Path: "/v1/reservations", Access: AccessAgentOrOwner, Paged: true},
 	{Name: "listHolders", Method: http.MethodGet, Path: "/v1/holders", Access: AccessAgent},
 	{Name: "renewReservation", Method: http.MethodPatch, Path: "/v1/reservations/{id}", Access: AccessAgent, Keyed: true},
 	{Name: "releaseReservation", Method: http.MethodDelete, Path: "/v1/reservations/{id}", Access: AccessAgent, Keyed: true},
@@ -222,17 +233,13 @@ var Routes = []Route{
 	{Name: "holdEvent", Method: http.MethodPost, Path: "/v1/events/hold", Access: AccessAgent},
 	{Name: "waitEvent", Method: http.MethodPost, Path: "/v1/events/wait", Access: AccessAgent},
 	{Name: "readInbox", Method: http.MethodGet, Path: "/v1/inbox", Access: AccessAgent, Paged: true},
-	{Name: "listConversations", Method: http.MethodGet, Path: "/api/conversations", Access: AccessOwner},
-	{Name: "getConversation", Method: http.MethodGet, Path: "/api/conversations/{id}", Access: AccessOwner},
-	{Name: "markConversationRead", Method: http.MethodPost, Path: "/api/conversations/{id}/read", Access: AccessOwner},
-	{Name: "getUserReceipts", Method: http.MethodGet, Path: "/api/messages/{id}/receipts", Access: AccessOwner},
-	{Name: "createUserPost", Method: http.MethodPost, Path: "/api/posts", Status: http.StatusCreated, Access: AccessOwner, Keyed: true},
-	{Name: "listAgents", Method: http.MethodGet, Path: "/api/agents", Access: AccessOwner},
-	{Name: "getAgent", Method: http.MethodGet, Path: "/api/agents/{name}", Access: AccessOwner},
-	{Name: "getAgentHistory", Method: http.MethodGet, Path: "/api/agents/{name}/history", Access: AccessOwner},
-	{Name: "getStats", Method: http.MethodGet, Path: "/api/stats", Access: AccessOwner},
-	{Name: "getSettings", Method: http.MethodGet, Path: "/api/settings", Access: AccessOwner},
-	{Name: "putSettings", Method: http.MethodPut, Path: "/api/settings", Access: AccessOwner},
-	{Name: "getSignIn", Method: http.MethodGet, Path: "/api/sign-in", Access: AccessPublic},
+	{Name: "listConversations", Method: http.MethodGet, Path: conversationsPath, Access: AccessOwner, Paged: true},
+	{Name: "getConversation", Method: http.MethodGet, Path: conversationPath, Access: AccessOwner},
+	{Name: "listConversationPosts", Method: http.MethodGet, Path: conversationPath + "/posts", Access: AccessOwner, Paged: true},
+	{Name: "markConversationRead", Method: http.MethodPost, Path: conversationPath + "/read", Access: AccessOwner},
+	{Name: "getStats", Method: http.MethodGet, Path: "/v1/stats", Access: AccessOwner},
+	{Name: "getSettings", Method: http.MethodGet, Path: settingsPath, Access: AccessOwner},
+	{Name: "putSettings", Method: http.MethodPut, Path: settingsPath, Access: AccessOwner},
+	{Name: "getSignIn", Method: http.MethodGet, Path: "/v1/sign-in", Access: AccessPublic},
 	{Name: "events", Method: http.MethodGet, Path: "/api/events", Kind: KindEventStream, Access: AccessOwner},
 }

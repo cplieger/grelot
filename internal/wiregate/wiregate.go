@@ -26,6 +26,8 @@ func Route(r *wire.Route) gate.Route {
 			break
 		}
 		g.Class, g.Scope = gate.Scoped, wire.ScopeOwner
+	case wire.AccessAgentOrOwner:
+		g.Class, g.Scope = gate.Scoped, wire.ScopeAgentOrOwner
 	case wire.AccessPublic:
 		g.Class = gate.Public
 	default:

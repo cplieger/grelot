@@ -1,13 +1,16 @@
 // Package wire is grelot's wire contract: the JSON the server sends and
 // reads, and the route rows it binds. It imports the standard library only,
-// so the server, the clients and the generator share it. The agent rows'
-// instants are RFC 3339; the other rows' instants are milliseconds since
-// the Unix epoch. Durations are milliseconds, each named with _ms.
+// so the server, the clients and the generator share it. Instants are
+// RFC 3339, an absent one omitted; durations are milliseconds, each named
+// with _ms.
 package wire
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
-// Error is every error response, on /api and /v1 alike.
+// Error is every error response.
 type Error struct {
 	// Error is the server's sentence for a person reading a raw answer;
 	// a client words Code instead.
@@ -149,16 +152,16 @@ type ConversationThread struct {
 
 // LastPost is a conversation's newest post.
 type LastPost struct {
-	From    string `json:"from"`
-	Subject string `json:"subject"`
+	At      time.Time `json:"at"`
+	From    string    `json:"from"`
+	Subject string    `json:"subject"`
 	// Preview is the body's first line, cut at 200 characters.
 	Preview string `json:"preview"`
 	ID      uint64 `json:"id"`
-	AtMS    int64  `json:"at_ms"`
 }
 
-// ConversationRow is one row of the conversation list.
-type ConversationRow struct {
+// ConversationSummary is one conversation of the list.
+type ConversationSummary struct {
 	Last LastPost `json:"last"`
 	ConversationThread
 	Participants int `json:"participants"`
@@ -166,22 +169,15 @@ type ConversationRow struct {
 	Unread int `json:"unread"`
 }
 
-// ConversationsQuery is the conversation list's query.
+// ConversationsQuery is GET /v1/conversations' query.
 type ConversationsQuery struct {
 	Kind Show `json:"kind,omitempty"`
-	// Before and BeforeThread are the Next and NextThread of the newer
-	// page; both absent for the newest.
-	Before       uint64 `json:"before,omitempty"`
-	BeforeThread uint64 `json:"before_thread,omitempty"`
+	Page
 }
 
-// ConversationsPage is one page of conversations, newest activity first.
-type ConversationsPage struct {
-	Rows []ConversationRow `json:"rows"`
-	// Next and NextThread are the Before and BeforeThread of the older
-	// page, both absent on the oldest.
-	Next       uint64 `json:"next,omitempty"`
-	NextThread uint64 `json:"next_thread,omitempty"`
+// Conversations is GET /v1/conversations: newest activity first.
+type Conversations struct {
+	List[ConversationSummary]
 	// Counts covers every page and every kind, whatever the query.
 	Counts ConversationCounts `json:"counts"`
 }
@@ -199,8 +195,9 @@ type ReadCount struct {
 	Total int `json:"total"`
 }
 
-// Post is one message.
+// Post is one message of a conversation.
 type Post struct {
+	At       time.Time  `json:"at"`
 	From     string     `json:"from"`
 	FromKind SenderKind `json:"from_kind"`
 	Subject  string     `json:"subject"`
@@ -211,9 +208,19 @@ type Post struct {
 	Read   ReadCount `json:"read"`
 	ID     uint64    `json:"id"`
 	Thread uint64    `json:"thread"`
-	AtMS   int64     `json:"at_ms"`
 	// Unread marks a post delivered to the user that the user has not read.
 	Unread bool `json:"unread,omitempty"`
+}
+
+// PostsQuery pages GET /v1/conversations/{id}/posts.
+type PostsQuery struct {
+	Page
+}
+
+// Posts is GET /v1/conversations/{id}/posts: pages go back in time, each
+// oldest first.
+type Posts struct {
+	List[Post]
 }
 
 // ReservationState is a reservation's state.
@@ -225,81 +232,28 @@ const (
 	ReservationQueued ReservationState = "queued"
 )
 
-// ConversationReservation is a path an agent holds or waits for.
-type ConversationReservation struct {
-	Path   string           `json:"path"`
-	Holder string           `json:"holder"`
-	Host   string           `json:"host,omitempty"`
-	Reason string           `json:"reason,omitempty"`
-	State  ReservationState `json:"state"`
-	ID     uint64           `json:"id"`
-	// Place is a queued entry's place in its path's queue, from 1.
-	Place int `json:"place,omitempty"`
-	// SinceMS is when it was queued or, once held, granted.
-	SinceMS   int64 `json:"since_ms"`
-	ExpiresMS int64 `json:"expires_ms"`
-}
-
-// AgentState is an identity's state.
+// AgentState is an agent's state.
 type AgentState string
 
-// The identity states.
+// The agent states.
 const (
 	AgentLive    AgentState = "live"
 	AgentDormant AgentState = "dormant"
 )
 
-// Agent is an agent's card.
-type Agent struct {
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
-	State       AgentState `json:"state"`
-	Host        string     `json:"host,omitempty"`
-	OS          string     `json:"os,omitempty"`
-	Arch        string     `json:"arch,omitempty"`
-	Provider    string     `json:"provider,omitempty"`
-	Paths       []string   `json:"paths"`
-	Follows     []string   `json:"follows"`
-	// RegisteredMS is when it first registered.
-	RegisteredMS int64 `json:"registered_ms"`
-	LastSeenMS   int64 `json:"last_seen_ms,omitempty"`
-	// ExpiresMS is the end of a live agent's lease.
-	ExpiresMS      int64 `json:"expires_ms,omitempty"`
-	DormantSinceMS int64 `json:"dormant_since_ms,omitempty"`
-	// Online marks a live agent holding a standing wait, as grelot who
-	// reports it.
-	Online bool `json:"online,omitempty"`
-}
-
-// AgentList is every live and dormant agent, by name.
-type AgentList struct {
-	Agents []Agent `json:"agents"`
-}
-
-// Conversation is one conversation's posts, oldest first, and its context.
+// Conversation is GET /v1/conversations/{id}: the thread, without its
+// posts. Followers are the agents a path thread's posts reach; Remaining
+// are a direct thread's sides whose identity, the one that opened it,
+// still exists, live or dormant.
 type Conversation struct {
-	Posts []Post `json:"posts"`
-	// Reservations are a path conversation's grants then queue entries
-	// overlapping its path.
-	Reservations []ConversationReservation `json:"reservations"`
-	// Followers are the agents a path conversation's posts reach.
 	Followers []string `json:"followers"`
-	// Cards are a direct conversation's agents.
-	Cards  []Agent            `json:"cards"`
-	Thread ConversationThread `json:"thread"`
-	// Next is the before of the older page, absent on the oldest.
-	Next uint64 `json:"next,omitempty"`
+	Remaining []string `json:"remaining"`
+	ConversationThread
 }
 
 // ConversationParams names a conversation by its thread.
 type ConversationParams struct {
 	ID ThreadID `json:"id"`
-}
-
-// PageQuery pages a list of posts.
-type PageQuery struct {
-	// Before is the Next of the newer page; absent for the newest.
-	Before uint64 `json:"before,omitempty"`
 }
 
 // MessageParams names a message.
@@ -313,27 +267,6 @@ type MessageID uint64
 // Range is the limits the server takes, which the document states.
 func (MessageID) Range() (lo, hi int64) { return 1, math.MaxInt64 }
 
-// UserReceipt is one recipient of a message.
-type UserReceipt struct {
-	Name  string `json:"name"`
-	Host  string `json:"host,omitempty"`
-	State string `json:"state"`
-	// ReadAtMS is absent while unread.
-	ReadAtMS int64 `json:"read_at_ms,omitempty"`
-}
-
-// UserReceipts are who has read a message.
-type UserReceipts struct {
-	Subject    string        `json:"subject"`
-	Kind       string        `json:"kind"`
-	Recipients []UserReceipt `json:"recipients"`
-	Message    uint64        `json:"message"`
-	PostedAtMS int64         `json:"posted_at_ms"`
-	// RegisteredSince counts, for an announcement, the agents registered
-	// after it, which never received it.
-	RegisteredSince int `json:"registered_since"`
-}
-
 // MarkReadRequest bounds a mark-read to the posts the reader was shown.
 type MarkReadRequest struct {
 	// UpTo is the newest post id shown; a later post stays unread.
@@ -345,52 +278,16 @@ type MarkedRead struct {
 	Read int `json:"read"`
 }
 
-// PostTarget is where the user posts: exactly one of its fields.
+// PostTarget is where a post goes: exactly one of its fields.
 type PostTarget struct {
 	Path     string `json:"path,omitempty"`
 	Agent    string `json:"agent,omitempty"`
 	Announce bool   `json:"announce,omitempty"`
 }
 
-// UserPostRequest is a post the user sends.
-type UserPostRequest struct {
-	Subject string     `json:"subject"`
-	Body    string     `json:"body"`
-	To      PostTarget `json:"to"`
-}
-
-// UserPosted is a post the server stored.
-type UserPosted struct {
-	Message uint64 `json:"message"`
-	Thread  uint64 `json:"thread"`
-	// Delivered counts its recipients.
-	Delivered int `json:"delivered"`
-}
-
 // AgentParams names an agent.
 type AgentParams struct {
 	Name string `json:"name"`
-}
-
-// AgentPage is an agent's card, its reservations (grants first) and its
-// live delegates' handles.
-type AgentPage struct {
-	Reservations []ConversationReservation `json:"reservations"`
-	Delegates    []string                  `json:"delegates"`
-	Agent        Agent                     `json:"agent"`
-}
-
-// HistoryPost is a post an agent sent or received, with its conversation.
-type HistoryPost struct {
-	Conversation ConversationThread `json:"conversation"`
-	Post
-}
-
-// HistoryPage is one page of an agent's posts, newest first.
-type HistoryPage struct {
-	Posts []HistoryPost `json:"posts"`
-	// Next is the before of the older page, absent on the oldest.
-	Next uint64 `json:"next,omitempty"`
 }
 
 // EventChanged names the event stream's one event, whose data is Changed.

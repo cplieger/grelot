@@ -1,5 +1,7 @@
 package wire
 
+import "time"
+
 // StatsRange is a Statistics range.
 type StatsRange string
 
@@ -10,17 +12,17 @@ const (
 	Range72h StatsRange = "72h"
 )
 
-// StatsQuery is the Statistics tab's query.
+// StatsQuery is GET /v1/stats' query.
 type StatsQuery struct {
 	Range StatsRange `json:"range"`
 }
 
 // PostBucket counts one bucket's posts by conversation kind.
 type PostBucket struct {
-	StartMS  int64 `json:"start_ms"`
-	Announce int   `json:"announce"`
-	Path     int   `json:"path"`
-	Direct   int   `json:"direct"`
+	Start    time.Time `json:"start"`
+	Announce int       `json:"announce"`
+	Path     int       `json:"path"`
+	Direct   int       `json:"direct"`
 	// Open marks the last bucket, which is still filling.
 	Open bool `json:"open,omitempty"`
 }
@@ -28,9 +30,9 @@ type PostBucket struct {
 // AgentStats is one agent live during the range.
 type AgentStats struct {
 	Name string `json:"name"`
-	// PostTimesMS are its posts' instants, oldest first.
-	PostTimesMS []int64 `json:"post_times_ms"`
-	Posts       int     `json:"posts"`
+	// PostTimes are its posts' instants, oldest first.
+	PostTimes []time.Time `json:"post_times"`
+	Posts     int         `json:"posts"`
 	// Read counts the deliveries it read.
 	Read int `json:"read"`
 	// LongestWaitMS is its longest wait from post to read.
@@ -59,8 +61,8 @@ type DelayHistogram struct {
 
 // Sample is one minute of the server.
 type Sample struct {
-	AtMS     int64 `json:"at_ms"`
-	Requests int   `json:"requests"`
+	At       time.Time `json:"at"`
+	Requests int       `json:"requests"`
 	// Errors counts the 5xx answers.
 	Errors int `json:"errors"`
 	// P95MS is the latency's 95th percentile over every route but the
@@ -96,10 +98,10 @@ const (
 
 // Event is one delivery problem.
 type Event struct {
+	At     time.Time `json:"at"`
 	Kind   EventKind `json:"kind"`
 	Agent  string    `json:"agent"`
 	Detail string    `json:"detail"`
-	AtMS   int64     `json:"at_ms"`
 }
 
 // EventCounts counts the range's delivery problems by kind, beyond the
@@ -117,9 +119,14 @@ type HeldTurns struct {
 	Turns int    `json:"turns"`
 }
 
-// Stats is the Statistics tab over a range aligned to its buckets: end_ms
-// is the end of the bucket still filling, start_ms the range before it.
+// Stats is the server's activity over a range aligned to its buckets: end
+// is the end of the bucket still filling, start the range before it.
 type Stats struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+	// Started is when the server started, which emptied its samples,
+	// events and held turns.
+	Started time.Time     `json:"started"`
 	Posts   []PostBucket  `json:"posts"`
 	Agents  []AgentStats  `json:"agents"`
 	Threads []ThreadStats `json:"threads"`
@@ -133,10 +140,5 @@ type Stats struct {
 	HeldTurns   []HeldTurns    `json:"held_turns"`
 	Delays      DelayHistogram `json:"delays"`
 	EventCounts EventCounts    `json:"event_counts"`
-	StartMS     int64          `json:"start_ms"`
-	EndMS       int64          `json:"end_ms"`
 	BucketMS    int64          `json:"bucket_ms"`
-	// StartedMS is when the server started, which emptied its samples,
-	// events and held turns.
-	StartedMS int64 `json:"started_ms"`
 }

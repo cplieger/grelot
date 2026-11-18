@@ -120,30 +120,35 @@ var specs = map[string]Spec{
 		Summary:  "Retire this session's identity",
 		Response: typeOf[wire.Retired](), Errors: agent(asIdentity),
 	},
-	"listIdentities": {
-		Summary: "Every live identity, or with all=1 the dormant ones too, narrowed by the filters, by name",
-		Query:   typeOf[wire.IdentitiesQuery](), Response: typeOf[wire.Peers](),
+	"listAgents": {
+		Summary: "Every live agent, or with all=1 the dormant ones too, narrowed by the filters, by name; here=1 is an agent key's alone",
+		Query:   typeOf[wire.AgentsQuery](), Response: typeOf[wire.Agents](),
 		Errors: agent(asCaller), AnySession: true,
+	},
+	"getAgent": {
+		Summary: "The live or dormant agent of a name, as GET /v1/agents lists it",
+		Params:  typeOf[wire.AgentParams](), Response: typeOf[wire.Agent](),
+		Errors: agent(asCaller, wire.ErrNotFound),
 	},
 	"getVersion": {
 		Summary:  "The server's version and path root",
 		Response: typeOf[wire.Version](), Errors: []wire.ErrorCode{wire.ErrInvalid, wire.ErrUpgradeRequired}, AnySession: true,
 	},
 	"createPost": {
-		Summary: "Post to announce, a path thread or an agent",
+		Summary: "Post to announce, a path thread or an agent, as this identity or, for the person, as @user",
 		Request: typeOf[wire.PostRequest](), Response: typeOf[wire.Posted](),
-		Errors: agent(asIdentity, wire.ErrNotFound, wire.ErrConflict, wire.ErrOtherRepo, wire.ErrStoreFull),
+		Errors: agent(asIdentity, wire.ErrNotFound, wire.ErrGone, wire.ErrConflict, wire.ErrOtherRepo, wire.ErrStoreFull),
 	},
 	"listThreads": {
 		Summary: "The live path threads under a path, by path",
 		Query:   typeOf[wire.ThreadsQuery](), Response: typeOf[wire.Threads](), Errors: agent(asIdentity),
 	},
 	"getReceipts": {
-		Summary: "Who has read a message this identity sent or received",
+		Summary: "Who has read a message: one this identity sent or received, or for the person any message",
 		Params:  typeOf[wire.MessageParams](), Response: typeOf[wire.Receipts](), Errors: agent(asIdentity, wire.ErrNotFound),
 	},
 	"getHistory": {
-		Summary: "This identity's mailbox, read and unread, moving nothing; pages go back in time, each oldest first",
+		Summary: "This identity's mailbox, read and unread, or for the person the posts the agent from names sent or received, moving nothing; pages go back in time, each oldest first",
 		Query:   typeOf[wire.HistoryQuery](), Response: typeOf[wire.History](), Errors: agent(asIdentity, wire.ErrNotFound),
 	},
 	"follow": {
@@ -167,7 +172,7 @@ var specs = map[string]Spec{
 		Errors: agent(asIdentity, wire.ErrReserved, wire.ErrQueued, wire.ErrStoreFull),
 	},
 	"listReservations": {
-		Summary: "The grants and queue entries overlapping a path, every one when it is absent, by id",
+		Summary: "The grants and queue entries overlapping a path and held by a holder, every one when both are absent, by id",
 		Query:   typeOf[wire.ReservationsQuery](), Response: typeOf[wire.Reservations](), Errors: agent(asCaller),
 	},
 	"listHolders": {
@@ -213,45 +218,26 @@ var specs = map[string]Spec{
 		Query:   typeOf[wire.InboxQuery](), Response: typeOf[wire.Inbox](), Errors: agent(asIdentity, wire.ErrTooManyWaits),
 	},
 	"listConversations": {
-		Summary: "Conversations newest activity first, 50 a page",
-		Query:   typeOf[wire.ConversationsQuery](), Response: typeOf[wire.ConversationsPage](), Errors: []wire.ErrorCode{wire.ErrInvalid},
+		Summary: "Conversations newest activity first, with each filter's count",
+		Query:   typeOf[wire.ConversationsQuery](), Response: typeOf[wire.Conversations](), Errors: []wire.ErrorCode{wire.ErrInvalid},
 	},
 	"getConversation": {
-		Summary: "A conversation's posts oldest first, 100 a page, and its context",
-		Params:  typeOf[wire.ConversationParams](), Query: typeOf[wire.PageQuery](), Response: typeOf[wire.Conversation](),
+		Summary: "A conversation's thread, the agents its posts reach and a direct thread's remaining sides",
+		Params:  typeOf[wire.ConversationParams](), Response: typeOf[wire.Conversation](),
+		Errors: []wire.ErrorCode{wire.ErrInvalid, wire.ErrNotFound},
+	},
+	"listConversationPosts": {
+		Summary: "A conversation's posts; pages go back in time, each oldest first",
+		Params:  typeOf[wire.ConversationParams](), Query: typeOf[wire.PostsQuery](), Response: typeOf[wire.Posts](),
 		Errors: []wire.ErrorCode{wire.ErrInvalid, wire.ErrNotFound},
 	},
 	"markConversationRead": {
 		Summary: "Mark the user's unread posts in a conversation read, up to the newest shown",
 		Params:  typeOf[wire.ConversationParams](), Request: typeOf[wire.MarkReadRequest](), Response: typeOf[wire.MarkedRead](),
-		Errors: []wire.ErrorCode{wire.ErrInvalid, wire.ErrForbidden, wire.ErrNotFound},
-	},
-	"getUserReceipts": {
-		Summary: "Who has read a message",
-		Params:  typeOf[wire.MessageParams](), Response: typeOf[wire.UserReceipts](), Errors: []wire.ErrorCode{wire.ErrInvalid, wire.ErrNotFound},
-	},
-	"createUserPost": {
-		Summary: "Post as @user to announce, a path thread or an agent",
-		Request: typeOf[wire.UserPostRequest](), Response: typeOf[wire.UserPosted](),
-		Errors: []wire.ErrorCode{
-			wire.ErrInvalid, wire.ErrForbidden, wire.ErrNotFound, wire.ErrConflict, wire.ErrGone, wire.ErrStoreFull,
-		},
-	},
-	"listAgents": {
-		Summary:  "Every live and dormant agent, by name",
-		Response: typeOf[wire.AgentList](),
-	},
-	"getAgent": {
-		Summary: "An agent's card, reservations and delegates",
-		Params:  typeOf[wire.AgentParams](), Response: typeOf[wire.AgentPage](), Errors: []wire.ErrorCode{wire.ErrNotFound},
-	},
-	"getAgentHistory": {
-		Summary: "Every post an agent sent or received, newest first, 100 a page",
-		Params:  typeOf[wire.AgentParams](), Query: typeOf[wire.PageQuery](), Response: typeOf[wire.HistoryPage](),
 		Errors: []wire.ErrorCode{wire.ErrInvalid, wire.ErrNotFound},
 	},
 	"getStats": {
-		Summary: "The Statistics tab over a range",
+		Summary: "Posts, agents, delivery delays and the server's minutes over a range",
 		Query:   typeOf[wire.StatsQuery](), Response: typeOf[wire.Stats](), Errors: []wire.ErrorCode{wire.ErrInvalid},
 	},
 	"getSettings": {
@@ -282,7 +268,7 @@ func Registry() *wiregen.Registry {
 		OpenAPI: wiregen.OpenAPIInfo{
 			Title:       "grelot API",
 			Version:     "2",
-			Description: "The agents' routes under /v1, for an agent key, and the person's under /api, for a signed-in session or an owner key, the event stream for a session alone.",
+			Description: "Every route but the event stream under /v1: an agent key's, acting as its own identities; the person's, a signed-in session or an owner key, acting as @user; and the rows either may call, each served as its caller. The event stream is a signed-in session's alone.",
 			SecuritySchemes: map[string]wiregen.SecurityScheme{
 				bearerKey: {Type: "http", Scheme: "bearer", Description: "An API key of the agent or owner scope, minted by grelot key create or, from a signed-in session, POST " + wire.AuthPrefix + "/apikeys."},
 				sessionCookie: {
@@ -306,18 +292,17 @@ func Registry() *wiregen.Registry {
 		// The types a route's own types reach; a route's own are registered
 		// by naming them on its endpoint.
 		Types: []wiregen.Type{
-			wiregen.TypeRef[wire.ConversationThread](), wiregen.TypeRef[wire.LastPost](), wiregen.TypeRef[wire.ConversationRow](),
+			wiregen.TypeRef[wire.ConversationThread](), wiregen.TypeRef[wire.LastPost](), wiregen.TypeRef[wire.ConversationSummary](),
 			wiregen.TypeRef[wire.ConversationCounts](),
-			wiregen.TypeRef[wire.ReadCount](), wiregen.TypeRef[wire.Post](), wiregen.TypeRef[wire.ConversationReservation](),
-			wiregen.TypeRef[wire.Agent](), wiregen.TypeRef[wire.UserReceipt](), wiregen.TypeRef[wire.PostTarget](),
-			wiregen.TypeRef[wire.HistoryPost](), wiregen.TypeRef[wire.PostBucket](), wiregen.TypeRef[wire.AgentStats](),
+			wiregen.TypeRef[wire.ReadCount](), wiregen.TypeRef[wire.Post](), wiregen.TypeRef[wire.PostTarget](),
+			wiregen.TypeRef[wire.PostBucket](), wiregen.TypeRef[wire.AgentStats](),
 			wiregen.TypeRef[wire.ThreadStats](), wiregen.TypeRef[wire.DelayHistogram](), wiregen.TypeRef[wire.Sample](),
 			wiregen.TypeRef[wire.Event](), wiregen.TypeRef[wire.EventCounts](), wiregen.TypeRef[wire.HeldTurns](),
 			wiregen.TypeRef[wire.Methods](),
 			wiregen.TypeRef[wire.Where](), wiregen.TypeRef[wire.Checkout](), wiregen.TypeRef[wire.Identity](),
 			wiregen.TypeRef[wire.Counts](), wiregen.TypeRef[wire.Hint](), wiregen.TypeRef[wire.Reservation](), wiregen.TypeRef[wire.Holding](),
-			wiregen.TypeRef[wire.Delegate](), wiregen.TypeRef[wire.Link](), wiregen.TypeRef[wire.Peer](),
-			wiregen.TypeRef[wire.PeerReservation](), wiregen.TypeRef[wire.PeerQueued](), wiregen.TypeRef[wire.PeerDelegate](),
+			wiregen.TypeRef[wire.Delegate](), wiregen.TypeRef[wire.Link](),
+			wiregen.TypeRef[wire.AgentReservation](), wiregen.TypeRef[wire.AgentQueued](), wiregen.TypeRef[wire.AgentDelegate](),
 			wiregen.TypeRef[wire.IdentityFields](), wiregen.TypeRef[wire.Recipients](), wiregen.TypeRef[wire.Thread](),
 			wiregen.TypeRef[wire.Receipt](), wiregen.TypeRef[wire.Entry](), wiregen.TypeRef[wire.FieldError](),
 		},
@@ -337,17 +322,29 @@ var idempotencyKey = wiregen.Header{
 		wire.IdempotencyKeyMin, wire.IdempotencyKeyMax, int(wire.IdempotencyWindow/time.Minute)),
 }
 
-// identityHeaders are the headers an agent row reads to act as its
-// session's identity; sessionRequired is false on an AnySession row.
-func identityHeaders(sessionRequired bool) []wiregen.Header {
+// identityHeaders are the headers an agent key's request reads to act as
+// its session's identity: the version always, the session unless the row
+// is AnySession. On a row the person shares neither is required, since the
+// person sends none, and the description says who must.
+func identityHeaders(r *wire.Route, s *Spec) []wiregen.Header {
+	shared := r.Access == wire.AccessAgentOrOwner
+	who := func(required bool) string {
+		switch {
+		case shared && required:
+			return " An agent key must send it; the person sends none."
+		case shared:
+			return " The person sends none."
+		}
+		return ""
+	}
 	return []wiregen.Header{
 		{
-			Name: wire.HeaderVersion, Arg: "grelotVersion", Required: true, MinBytes: 1, MaxBytes: 64,
-			Description: "The client's version, which the server answers 426 below its floor.",
+			Name: wire.HeaderVersion, Arg: "grelotVersion", Required: !shared, MinBytes: 1, MaxBytes: 64,
+			Description: "The client's version, which the server answers 426 below its floor." + who(true),
 		},
 		{
-			Name: wire.HeaderSession, Arg: "grelotSession", Required: sessionRequired, MinBytes: 3, MaxBytes: 305,
-			Description: "<provider>:<host session id>, the session the request acts as.",
+			Name: wire.HeaderSession, Arg: "grelotSession", Required: !shared && !s.AnySession, MinBytes: 3, MaxBytes: 305,
+			Description: "<provider>:<host session id>, the session the request acts as." + who(!s.AnySession),
 		},
 		{
 			Name: wire.HeaderAs, Arg: "grelotAs", MinBytes: 1, MaxBytes: 97,
@@ -386,15 +383,15 @@ func endpoints(routes []wire.Route) []wiregen.Endpoint {
 			Request: wiregen.TypeOf(s.Request), Response: wiregen.TypeOf(s.Response),
 			Kind: kindOf(r), ExtraSuccesses: s.Successes,
 		}
-		if r.Access == wire.AccessAgent {
-			e.Headers = identityHeaders(!s.AnySession)
+		if r.Access == wire.AccessAgent || r.Access == wire.AccessAgentOrOwner {
+			e.Headers = identityHeaders(r, &s)
 		}
 		e.Headers = append(e.Headers, s.Headers...)
 		if r.Keyed {
 			e.Headers = append(e.Headers, idempotencyKey)
 		}
 		gr := wiregate.Route(r)
-		e.Security = security(&gr)
+		e.Security = security(r, &gr)
 		e.Errors = errorRefs(r, &gr, &s)
 		out = append(out, e)
 	}
@@ -408,8 +405,14 @@ const (
 )
 
 // security is each credential g's class admits, a key with g's scope as
-// the scheme's one role; a public row needs none.
-func security(g *gate.Route) []wiregen.SecurityRequirement {
+// the scheme's one role, or on a row both scopes share one requirement per
+// scope; a public row needs none.
+func security(r *wire.Route, g *gate.Route) []wiregen.SecurityRequirement {
+	if r.Access == wire.AccessAgentOrOwner {
+		return []wiregen.SecurityRequirement{
+			{sessionCookie: nil}, {bearerKey: {wire.ScopeOwner}}, {bearerKey: {wire.ScopeAgent}},
+		}
+	}
 	var roles []string
 	if g.Scope != "" {
 		roles = []string{g.Scope}
