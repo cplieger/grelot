@@ -1,14 +1,18 @@
-import { delay, http, HttpResponse } from "msw";
+import { delay } from "msw";
 import { describe, expect, it } from "vitest";
 
+import { refuse, serveGetConversation, serveListAgents } from "../__test-helpers__/fakes.js";
 import { until } from "../__test-helpers__/until.js";
 import {
+  agentOf,
   answer,
   at,
+  busy,
   button,
   emit,
   h,
   hour,
+  iso,
   links,
   pageOf,
   restart,
@@ -38,18 +42,18 @@ describe("the Messages list", () => {
         row(3, {
           participants: 3,
           unread: 2,
-          last: { id: 30, from: "bravo", subject: "q", preview: "Queue moves", at_ms: at },
+          last: { id: 30, from: "bravo", subject: "q", preview: "Queue moves", at: iso(at) },
         }),
         row(2, {
           kind: "direct",
           title: "@alpha and @user",
           agents: ["alpha", "user"],
-          last: { id: 20, from: "user", subject: "Hello", preview: "", at_ms: at - hour },
+          last: { id: 20, from: "user", subject: "Hello", preview: "", at: iso(at - hour) },
         }),
         row(1, {
           kind: "announce",
           title: "announce",
-          last: { id: 10, from: "alpha", subject: "d", preview: "Deploy at 3", at_ms: at },
+          last: { id: 10, from: "alpha", subject: "d", preview: "Deploy at 3", at: iso(at) },
         }),
       ]),
     );
@@ -133,11 +137,7 @@ describe("the Messages list", () => {
 
   it("says a conversation the list does not hold is gone when the server no longer has it", async () => {
     answer(pageOf([row(3)]));
-    worker.use(
-      http.get("/api/conversations/9", () =>
-        HttpResponse.json({ error: "no conversation 9", code: "not_found" }, { status: 404 }),
-      ),
-    );
+    worker.use(serveGetConversation(refuse("not_found", 404, { reason: "conversation" })));
     start("/messages/9");
     await until(() => {
       expect(h.root.querySelector(".cp-detail h2")?.textContent).toBe("This conversation is gone.");
@@ -171,7 +171,7 @@ describe("the Messages list", () => {
   });
 
   it("points a server no agent has reached and nobody has posted to at the machine setup guide", async () => {
-    worker.use(http.get("/api/agents", () => HttpResponse.json({ agents: [] })));
+    worker.use(serveListAgents({ items: [], total: 0 }));
     start("/messages");
     await until(() => {
       expect(emptyHeading()).toBe("No agent has registered yet.");
@@ -188,15 +188,26 @@ describe("the Messages list", () => {
     });
   });
 
+  it("counts a dormant agent as one that reached the server, listing agents with all=1", async () => {
+    const asked: string[] = [];
+    worker.use(
+      serveListAgents(({ query }) => {
+        asked.push(query.toString());
+        return query.get("all") === "1"
+          ? { items: [agentOf("alpha", { state: "dormant", dormant_since: iso(at) })], total: 1 }
+          : { items: [], total: 0 };
+      }),
+    );
+    answer(pageOf([], { counts: { threads: 0, direct: 0 } }));
+    start("/messages");
+    await until(() => {
+      expect(emptyHeading()).toBe("No conversations in the last 72 hours.");
+    });
+    expect(asked).toEqual(["all=1"]);
+  });
+
   it("shows a failed load in a notice with the server's words, and Retry loads again", async () => {
-    h.answers = [
-      () =>
-        HttpResponse.json(
-          { error: "The store is not open yet.", code: "timeout" },
-          { status: 503 },
-        ),
-      () => HttpResponse.json(pageOf([row(1)])),
-    ];
+    h.answers = [() => busy("The store is not open yet."), () => pageOf([row(1)])];
     start("/messages");
     await until(() => {
       expect(h.root.querySelector('.cp-notice[data-tone="danger"]')?.textContent).toContain(
@@ -213,10 +224,10 @@ describe("the Messages list", () => {
   it("a Retry pressed twice on a failed load sends one request", async () => {
     const held = Promise.withResolvers<undefined>();
     h.answers = [
-      () => HttpResponse.json({ error: "The store is busy.", code: "timeout" }, { status: 503 }),
+      () => busy(),
       async () => {
         await held.promise;
-        return HttpResponse.json(pageOf([row(1)]));
+        return pageOf([row(1)]);
       },
     ];
     start("/messages");
@@ -237,7 +248,7 @@ describe("the Messages list", () => {
     h.answers = [
       async () => {
         await delay(900);
-        return HttpResponse.json(pageOf([row(1)]));
+        return pageOf([row(1)]);
       },
     ];
     start("/messages");
@@ -250,7 +261,7 @@ describe("the Messages list", () => {
   });
 
   it("Show older asks for the page after the last row and adds it, then leaves at the oldest", async () => {
-    answer(pageOf([row(3), row(2)], { next: 20, next_thread: 2 }), pageOf([row(1)]));
+    answer(pageOf([row(3), row(2)], { next_cursor: "c2" }), pageOf([row(1)]));
     start("/messages");
     await rowsShown(["/workspace/r3", "/workspace/r2"]);
     const older = await rested("Show older");
@@ -260,8 +271,8 @@ describe("the Messages list", () => {
     older.focus();
     older.click();
     await rowsShown(["/workspace/r3", "/workspace/r2", "/workspace/r1"]);
-    expect(h.asked.at(-1)?.get("before")).toBe("20");
-    expect(h.asked.at(-1)?.get("before_thread")).toBe("2");
+    expect(h.asked.at(-1)?.get("cursor")).toBe("c2");
+    expect([...(h.asked.at(-1)?.keys() ?? [])].sort()).toEqual(["cursor", "kind"]);
     await until(() => {
       expect(h.root.querySelector(".cp-list-foot")).toBeNull();
     });
@@ -276,12 +287,12 @@ describe("the Messages list", () => {
   it("drops a Show older page that lands after a filter change, and a filter with one page has no foot", async () => {
     const late = Promise.withResolvers<undefined>();
     h.answers = [
-      () => HttpResponse.json(pageOf([row(3), row(2)], { next: 20, next_thread: 2 })),
+      () => pageOf([row(3), row(2)], { next_cursor: "c2" }),
       async () => {
         await late.promise;
-        return HttpResponse.json(pageOf([row(1)]));
+        return pageOf([row(1)]);
       },
-      () => HttpResponse.json(pageOf([row(4)], { counts: { threads: 1, direct: 0 } })),
+      () => pageOf([row(4)], { counts: { threads: 1, direct: 0 } }),
     ];
     start("/messages");
     await rowsShown(["/workspace/r3", "/workspace/r2"]);
@@ -375,8 +386,8 @@ describe("the Messages list", () => {
   it("a Show older pressed while a change waits puts its page in what Show draws", async () => {
     const moved = row(2, { last: { ...row(2).last, id: 99 } });
     answer(
-      pageOf([row(3), row(2)], { next: 20, next_thread: 2 }),
-      pageOf([moved, row(3), row(1)], { next: 10, next_thread: 1 }),
+      pageOf([row(3), row(2)], { next_cursor: "c2" }),
+      pageOf([moved, row(3), row(1)], { next_cursor: "c1" }),
       pageOf([row(1)]),
       pageOf([moved, row(3), row(1)], { counts: { threads: 4, direct: 0 } }),
     );
@@ -406,13 +417,13 @@ describe("the Messages list", () => {
     const moved = row(2, { last: { ...row(2).last, id: 99 } });
     const followUp = Promise.withResolvers<undefined>();
     h.answers = [
-      () => HttpResponse.json(pageOf([row(3), row(2)], { next: 20, next_thread: 2 })),
-      () => HttpResponse.json(pageOf([moved, row(3)], { next: 30, next_thread: 3 })),
-      () => HttpResponse.json(pageOf([row(1)], { next: 10, next_thread: 1 })),
-      () => HttpResponse.json(pageOf([row(1)])),
+      () => pageOf([row(3), row(2)], { next_cursor: "c2" }),
+      () => pageOf([moved, row(3)], { next_cursor: "c3" }),
+      () => pageOf([row(1)], { next_cursor: "c1" }),
+      () => pageOf([row(1)]),
       async () => {
         await followUp.promise;
-        return HttpResponse.json(pageOf([moved, row(3), row(1)]));
+        return pageOf([moved, row(3), row(1)]);
       },
     ];
     start("/messages");
@@ -447,10 +458,10 @@ describe("the Messages list", () => {
   it("a refresh folds the newest page into the older pages already shown", async () => {
     const moved = row(3, { last: { ...row(3).last, id: 99 } });
     answer(
-      pageOf([row(5), row(4)], { next: 40, next_thread: 4 }),
-      pageOf([row(3), row(2)], { next: 20, next_thread: 2 }),
-      pageOf([moved, row(5)], { next: 50, next_thread: 5 }),
-      pageOf([row(4), row(2)], { next: 20, next_thread: 2 }),
+      pageOf([row(5), row(4)], { next_cursor: "c4" }),
+      pageOf([row(3), row(2)], { next_cursor: "c2" }),
+      pageOf([moved, row(5)], { next_cursor: "c5" }),
+      pageOf([row(4), row(2)], { next_cursor: "c2" }),
       pageOf([row(1)]),
     );
     start("/messages");
@@ -473,43 +484,43 @@ describe("the Messages list", () => {
       "/workspace/r2",
       "/workspace/r1",
     ]);
-    expect(h.asked.at(-1)?.get("before")).toBe("20");
+    expect(h.asked.at(-1)?.get("cursor")).toBe("c2");
   });
 
   it("a refresh reads the older pages again: an expired row leaves, a changed one is redrawn in place", async () => {
     answer(
-      pageOf([row(5), row(4)], { next: 40, next_thread: 4 }),
-      pageOf([row(3), row(2)], { next: 20, next_thread: 2 }),
-      pageOf([row(5), row(4)], { next: 40, next_thread: 4 }),
-      pageOf([row(3, { unread: 2 }), row(1)], { next: 10, next_thread: 1 }),
+      pageOf([row(6), row(5)], { next_cursor: "c5" }),
+      pageOf([row(4), row(3)], { next_cursor: "c3" }),
+      pageOf([row(6), row(5)], { next_cursor: "c5" }),
+      pageOf([row(4, { unread: 2 }), row(2)], { next_cursor: "c2" }),
       pageOf([row(1)]),
     );
     start("/messages");
-    await rowsShown(["/workspace/r5", "/workspace/r4"]);
+    await rowsShown(["/workspace/r6", "/workspace/r5"]);
     (await rested("Show older")).click();
-    await rowsShown(["/workspace/r5", "/workspace/r4", "/workspace/r3", "/workspace/r2"]);
+    await rowsShown(["/workspace/r6", "/workspace/r5", "/workspace/r4", "/workspace/r3"]);
     const third = links()[2];
     expect(third?.querySelector(".cp-badge")).toBeNull();
 
-    emit({ conversations: [5], agents: false });
-    await rowsShown(["/workspace/r5", "/workspace/r4", "/workspace/r3"]);
+    emit({ conversations: [6], agents: false });
+    await rowsShown(["/workspace/r6", "/workspace/r5", "/workspace/r4", "/workspace/r2"]);
     expect(links()[2]).toBe(third);
     expect(third?.querySelector(".cp-badge")?.textContent).toBe("2 unread");
-    expect(h.asked.at(-1)?.get("before")).toBe("40");
-    expect(h.asked.at(-1)?.get("before_thread")).toBe("4");
+    expect(h.asked.at(-1)?.get("cursor")).toBe("c5");
 
     (await rested("Show older")).click();
-    await rowsShown(["/workspace/r5", "/workspace/r4", "/workspace/r3", "/workspace/r1"]);
-    expect(h.asked.at(-1)?.get("before")).toBe("30");
-    expect(h.asked.at(-1)?.get("before_thread")).toBe("3");
+    await rowsShown([
+      "/workspace/r6",
+      "/workspace/r5",
+      "/workspace/r4",
+      "/workspace/r2",
+      "/workspace/r1",
+    ]);
+    expect(h.asked.at(-1)?.get("cursor")).toBe("c2");
   });
 
   it("keeps the rows when a refresh fails, says so, and Retry refreshes", async () => {
-    h.answers = [
-      () => HttpResponse.json(pageOf([row(1)])),
-      () => HttpResponse.json({ error: "The store is busy.", code: "timeout" }, { status: 503 }),
-      () => HttpResponse.json(pageOf([row(2), row(1)])),
-    ];
+    h.answers = [() => pageOf([row(1)]), () => busy(), () => pageOf([row(2), row(1)])];
     start("/messages");
     await rowsShown(["/workspace/r1"]);
     emit({ conversations: [1], agents: false });
@@ -525,11 +536,8 @@ describe("the Messages list", () => {
   });
 
   it("keeps the first-run empty state when a refresh fails, says so", async () => {
-    worker.use(http.get("/api/agents", () => HttpResponse.json({ agents: [] })));
-    h.answers = [
-      () => HttpResponse.json(pageOf([], { counts: { threads: 0, direct: 0 } })),
-      () => HttpResponse.json({ error: "The store is busy.", code: "timeout" }, { status: 503 }),
-    ];
+    worker.use(serveListAgents({ items: [], total: 0 }));
+    h.answers = [() => pageOf([], { counts: { threads: 0, direct: 0 } }), () => busy()];
     start("/messages");
     await until(() => {
       expect(emptyHeading()).toBe("No agent has registered yet.");
@@ -545,19 +553,11 @@ describe("the Messages list", () => {
   });
 
   it("keeps the rows, the counts and a held-back change when a refresh's older page fails", async () => {
-    const busy = (): Response =>
-      HttpResponse.json({ error: "The store is busy.", code: "timeout" }, { status: 503 });
     h.answers = [
-      () => HttpResponse.json(pageOf([row(2), row(1)])),
-      () =>
-        HttpResponse.json(
-          pageOf([row(3), row(2)], { next: 20, next_thread: 2, counts: { threads: 3, direct: 0 } }),
-        ),
-      () => HttpResponse.json(pageOf([row(1)])),
-      () =>
-        HttpResponse.json(
-          pageOf([row(4), row(3)], { next: 30, next_thread: 3, counts: { threads: 4, direct: 0 } }),
-        ),
+      () => pageOf([row(2), row(1)]),
+      () => pageOf([row(3), row(2)], { next_cursor: "c2", counts: { threads: 3, direct: 0 } }),
+      () => pageOf([row(1)]),
+      () => pageOf([row(4), row(3)], { next_cursor: "c3", counts: { threads: 4, direct: 0 } }),
       busy,
     ];
     start("/messages");
@@ -577,7 +577,7 @@ describe("the Messages list", () => {
         "The list could not be refreshed. The store is busy.Retry",
       );
     });
-    expect(h.asked.at(-1)?.get("before")).toBe("30");
+    expect(h.asked.at(-1)?.get("cursor")).toBe("c3");
     expect(titles()).toEqual(["/workspace/r2", "/workspace/r1"]);
     expect(railFilter("All").textContent).toBe("All3 conversations");
     expect(h.root.querySelector(".cp-list-pending")?.textContent).toBe(
@@ -586,10 +586,7 @@ describe("the Messages list", () => {
   });
 
   it("says a failed Show older, keeps what it showed, and its button reads Retry", async () => {
-    h.answers = [
-      () => HttpResponse.json(pageOf([row(2)], { next: 20, next_thread: 2 })),
-      () => HttpResponse.json({ error: "The store is busy.", code: "timeout" }, { status: 503 }),
-    ];
+    h.answers = [() => pageOf([row(2)], { next_cursor: "c2" }), () => busy()];
     start("/messages");
     await rowsShown(["/workspace/r2"]);
     (await rested("Show older")).click();
@@ -638,9 +635,9 @@ describe("the Messages list", () => {
     h.answers = [
       async () => {
         await held.promise;
-        return HttpResponse.json(pageOf([row(1)]));
+        return pageOf([row(1)]);
       },
-      () => HttpResponse.json(pageOf([row(2), row(1)])),
+      () => pageOf([row(2), row(1)]),
     ];
     start("/messages");
     await until(() => {
@@ -669,7 +666,10 @@ describe("the Messages list", () => {
 
   it("a refresh moves a row's time to its newer last post", async () => {
     const later = at + hour;
-    answer(pageOf([row(1)]), pageOf([row(1, { last: { ...row(1).last, id: 11, at_ms: later } })]));
+    answer(
+      pageOf([row(1)]),
+      pageOf([row(1, { last: { ...row(1).last, id: 11, at: iso(later) } })]),
+    );
     start("/messages");
     await rowsShown(["/workspace/r1"]);
     const time = links()[0]?.querySelector("time");
@@ -688,11 +688,11 @@ describe("the Messages list", () => {
     h.answers = [
       async () => {
         await first.promise;
-        return HttpResponse.json(pageOf([row(1)]));
+        return pageOf([row(1)]);
       },
       async () => {
         await second.promise;
-        return HttpResponse.json(pageOf([row(2), row(1)]));
+        return pageOf([row(2), row(1)]);
       },
     ];
     start("/messages");

@@ -255,7 +255,12 @@ var ownerScenario = []struct {
 		if direct := walkPerson(p, "listConversations", "/v1/conversations?kind=direct", 50); direct.total != 2 {
 			t.Errorf("kind=direct: total %d, want the two direct threads", direct.total)
 		}
-		r := p.call(http.StatusBadRequest, "listConversations", "/v1/conversations?kind=bogus", nil)
+		threads := walkPerson(p, "listConversations", "/v1/conversations?kind=threads", 50)
+		r := p.call(http.StatusOK, "listConversations", "/v1/conversations?kind=direct&limit=1", nil)
+		if c := obj(r.body, "counts"); num(c, "direct") != 2 || num(c, "threads") != threads.total || all.total != num(c, "threads")+num(c, "direct") {
+			t.Errorf("counts %v on a direct page, want each filter's total whatever the query (threads %d, direct 2, all %d)", c, threads.total, all.total)
+		}
+		r = p.call(http.StatusBadRequest, "listConversations", "/v1/conversations?kind=bogus", nil)
 		if !hasAllowed(r, "kind", []string{"all", "threads", "direct"}) {
 			t.Errorf("kind=bogus: %s, want invalid with {kind, one_of, allowed [all threads direct]}", r.raw)
 		}

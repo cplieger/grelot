@@ -7,39 +7,57 @@ import { http, HttpResponse } from "msw";
 import { setupWorker } from "msw/browser";
 import { afterEach, beforeAll, beforeEach, expect } from "vitest";
 
+import {
+  refuse,
+  serveGetAgent,
+  serveGetConversation,
+  serveGetSettings,
+  serveListAgents,
+  serveListConversationPosts,
+  serveListConversations,
+  serveListReservations,
+  serveMarkConversationRead,
+  type Refusal,
+} from "../../__test-helpers__/fakes.js";
 import { meAnswer } from "../../__test-helpers__/me.js";
 import { until } from "../../__test-helpers__/until.js";
 import type { Connection, Live } from "../../live.js";
 import { startRouter } from "../../router.js";
 import { startShell, type FrameScreen, type ScreenMount, type Screens } from "../../shell.js";
 import type {
+  Agent,
   Changed,
   Conversation,
-  ConversationRow,
-  ConversationsPage,
+  Conversations,
+  ConversationSummary,
   ConversationThread,
+  Post,
   Settings,
 } from "../../wire/types.gen.js";
 import { mountAgent } from "../agent.js";
 import { messagesScreen } from "../screen.js";
 
 type Watcher = Parameters<Live["watch"]>[0];
-type Answer = () => Response | Promise<Response>;
+/** One answer of GET /v1/conversations: a page, a refusal, or either once a test lets it go. */
+export type Answer = () => Conversations | Refusal | Promise<Conversations | Refusal>;
 
 export const worker = setupWorker();
 export const hour = 3_600_000;
 export const at = Date.parse("2026-11-13T09:40:00Z");
+
+/** The RFC 3339 instant ms after the epoch, as the server writes one. */
+export const iso = (ms: number): string => new Date(ms).toISOString();
 
 /** What the Messages tests share: the page, the fake stream and the fake server's answers. */
 export const h = {
   page: new AbortController(),
   root: document.createElement("div"),
   watchers: [] as Watcher[],
-  /** The query of each /api/conversations request, in order. */
+  /** The query of each GET /v1/conversations request, in order. */
   asked: [] as URLSearchParams[],
-  /** The answers /api/conversations gives in turn; the last one repeats. */
+  /** The answers GET /v1/conversations gives in turn; the last one repeats. */
   answers: [] as Answer[],
-  /** Each listed row's thread, which /api/conversations/{id} answers by default. */
+  /** Each listed row's thread, which GET /v1/conversations/{id} answers by default. */
   threads: new Map<number, ConversationThread>(),
 };
 
@@ -54,13 +72,13 @@ const live: Live = {
   reconnect: () => undefined,
 };
 
-export function row(id: number, over: Partial<ConversationRow> = {}): ConversationRow {
-  const r: ConversationRow = {
+export function row(id: number, over: Partial<ConversationSummary> = {}): ConversationSummary {
+  const r: ConversationSummary = {
     id,
     kind: "path",
     title: `/workspace/r${String(id)}`,
     path: `/workspace/r${String(id)}`,
-    last: { id: id * 10, from: "bravo", subject: "s", preview: `p${String(id)}`, at_ms: at },
+    last: { id: id * 10, from: "bravo", subject: "s", preview: `p${String(id)}`, at: iso(at) },
     participants: 2,
     unread: 0,
     ...over,
@@ -76,16 +94,21 @@ export function row(id: number, over: Partial<ConversationRow> = {}): Conversati
   return r;
 }
 
+/** A page of rows; over sets next_cursor, total or counts. */
 export function pageOf(
-  rows: ConversationRow[],
-  over: Partial<ConversationsPage> = {},
-): ConversationsPage {
-  return { rows, counts: { threads: rows.length, direct: 0 }, ...over };
+  items: ConversationSummary[],
+  over: Partial<Conversations> = {},
+): Conversations {
+  return { items, total: items.length, counts: { threads: items.length, direct: 0 }, ...over };
 }
 
-export function answer(...pages: ConversationsPage[]): void {
-  h.answers = pages.map((p) => () => HttpResponse.json(p));
+export function answer(...pages: Conversations[]): void {
+  h.answers = pages.map((p) => () => p);
 }
+
+/** The refusal a store that cannot answer in time gives, in the server's words. */
+export const busy = (error = "The store is busy."): Refusal =>
+  refuse("timeout", 503, { error, retry_after_ms: 1000 });
 
 export function settingsOf(over: Partial<Settings> = {}): Settings {
   return {
@@ -99,10 +122,47 @@ export function settingsOf(over: Partial<Settings> = {}): Settings {
   };
 }
 
-/** A conversation with nothing around it, for the thread of row id. */
+/** A live agent as GET /v1/agents lists it to the person: no relation, nothing held. */
+export function agentOf(name: string, over: Partial<Agent> = {}): Agent {
+  return {
+    name,
+    description: "d",
+    state: "live",
+    host: "",
+    os: "",
+    arch: "",
+    relation: "unknown",
+    paths: [],
+    follows: [],
+    reservations: [],
+    queued: [],
+    delegates: [],
+    online: false,
+    registered_at: iso(at),
+    expires_at: iso(at + hour),
+    ...over,
+  };
+}
+
+/** The thread of row id with nothing around it. */
 export function conversationOf(id: number, over: Partial<Conversation> = {}): Conversation {
   const thread = h.threads.get(id) ?? { id, kind: "path", title: `/workspace/r${String(id)}` };
-  return { thread, posts: [], reservations: [], followers: [], cards: [], ...over };
+  return { ...thread, followers: [], remaining: [], ...over };
+}
+
+/** A post of thread 1 from @bravo, minutes before at by its id. */
+export function postOf(id: number, over: Partial<Post> = {}): Post {
+  return {
+    id,
+    thread: 1,
+    from: "bravo",
+    from_kind: "agent",
+    subject: `s${String(id)}`,
+    body: `b${String(id)}`,
+    read: { read: 1, total: 2 },
+    at: iso(at - (10 - id) * 60_000),
+    ...over,
+  };
 }
 
 /** Starts the app at href; screens replaces any screen, such as the pending Statistics. */
@@ -203,37 +263,27 @@ export function useMessagesHarness(): void {
     answer(pageOf([]));
     worker.resetHandlers();
     worker.use(
-      http.get("/api/auth/me", () => HttpResponse.json(meAnswer("mika"))),
-      http.get("/api/settings", () => HttpResponse.json(settingsOf())),
-      http.get("/api/agents", () =>
-        HttpResponse.json({
-          agents: [
-            {
-              name: "alpha",
-              description: "d",
-              state: "live",
-              paths: [],
-              follows: [],
-              registered_ms: at,
-            },
-          ],
-        }),
-      ),
-      http.get("/api/conversations", ({ request }) => {
-        h.asked.push(new URL(request.url).searchParams);
-        const next = h.answers.length > 1 ? h.answers.shift() : h.answers[0];
-        return next === undefined ? HttpResponse.json(pageOf([])) : next();
+      http.get("/v1/auth/me", () => HttpResponse.json(meAnswer("mika"))),
+      serveGetSettings(settingsOf()),
+      serveListAgents({ items: [agentOf("alpha")], total: 1 }),
+      serveGetAgent(({ params }) => {
+        const name = params["name"] ?? "";
+        return name === "alpha" ? agentOf(name) : refuse("not_found", 404, { reason: "agent" });
       }),
-      http.get("/api/conversations/:id", ({ params }) => {
+      serveListReservations({ items: [], total: 0 }),
+      serveListConversations(({ query }) => {
+        h.asked.push(query);
+        const next = h.answers.length > 1 ? h.answers.shift() : h.answers[0];
+        return next === undefined ? pageOf([]) : next();
+      }),
+      serveGetConversation(({ params }) => {
         const id = Number(params["id"]);
         return h.threads.has(id)
-          ? HttpResponse.json(conversationOf(id))
-          : HttpResponse.json(
-              { error: "no such conversation", code: "not_found" },
-              { status: 404 },
-            );
+          ? conversationOf(id)
+          : refuse("not_found", 404, { reason: "conversation" });
       }),
-      http.post("/api/conversations/:id/read", () => HttpResponse.json({ read: 0 })),
+      serveListConversationPosts({ items: [], total: 0 }),
+      serveMarkConversationRead({ read: 0 }),
     );
   });
 
