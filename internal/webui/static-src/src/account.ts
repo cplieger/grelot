@@ -26,8 +26,8 @@ const auth = createAuthClient({
       }
     },
   }),
-  prefix: "/api/auth",
-  oidcPrefix: "/api/auth/oidc",
+  prefix: "/v1/auth",
+  oidcPrefix: "/v1/auth/oidc",
 });
 
 // reactive's reserved codes for a request that got no answer (status 0).
@@ -43,11 +43,18 @@ function codeOf(err: ApiErr): "http" | "decode" | "network" | "deadline" | "abor
   return err.status < 300 ? "decode" : "http";
 }
 
-/** err as transport.ts's failure, with the envelope's words and wait. */
+/** err as transport.ts's failure, with the envelope's members and wait. */
 function failed(err: ApiErr): ApiResult<never> {
-  const { message } = envelopeOf(err.body);
-  const retryAfterMs = retryAfterOf(err.headers);
-  return { ok: false, status: err.status, code: codeOf(err), message, retryAfterMs };
+  const { message, reason, fields, retryAfterMs } = envelopeOf(err.body);
+  return {
+    ok: false,
+    status: err.status,
+    code: codeOf(err),
+    message,
+    retryAfterMs: retryAfterMs ?? retryAfterOf(err.headers),
+    reason,
+    fields,
+  };
 }
 
 export async function fetchAccount(): Promise<ApiResult<Account>> {

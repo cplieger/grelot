@@ -26,6 +26,16 @@ interface ApiOk<T> {
   readonly data: T;
 }
 
+/** One refused request field, as the error envelope's fields name it. */
+export interface FieldFailure {
+  /** The field's JSON or query name, dotted when nested. */
+  readonly field: string;
+  readonly code: string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly allowed?: readonly string[];
+}
+
 interface ApiFailure<E extends string> {
   readonly ok: false;
   /** The answer's status, or 0 when none arrived. */
@@ -33,8 +43,15 @@ interface ApiFailure<E extends string> {
   readonly code: E | TransportCode;
   /** The server's own words for the refusal, written for a person; null when it sent none. */
   readonly message: string | null;
-  /** The answer's Retry-After in ms: how long to wait before sending it again; null when it named none. */
+  /**
+   * How long to wait in ms before sending it again: the envelope's
+   * retry_after_ms, else the answer's Retry-After; null when neither names one.
+   */
   readonly retryAfterMs: number | null;
+  /** What refines code, such as the resource a not_found names; null when none. */
+  readonly reason: string | null;
+  /** The refused request fields, each well-formed one the envelope names. */
+  readonly fields: readonly FieldFailure[];
 }
 
 export type ApiResult<T, E extends string = never> = ApiOk<T> | ApiFailure<E>;
@@ -62,18 +79,29 @@ export function newIdempotencyKey(): string {
  */
 export const idempotencyWindowMs = 5 * 60_000;
 
-function failure<E extends string>(
-  status: number,
-  code: E | TransportCode,
-  message: string | null,
-  retryAfterMs: number | null = null,
-): ApiFailure<E> {
-  return { ok: false, status, code, message, retryAfterMs };
-}
-
 interface Envelope {
   readonly code: string | null;
   readonly message: string | null;
+  readonly reason: string | null;
+  readonly fields: readonly FieldFailure[];
+  readonly retryAfterMs: number | null;
+}
+
+const noEnvelope: Envelope = {
+  code: null,
+  message: null,
+  reason: null,
+  fields: [],
+  retryAfterMs: null,
+};
+
+function failure<E extends string>(
+  status: number,
+  code: E | TransportCode,
+  env: Envelope = noEnvelope,
+): ApiFailure<E> {
+  const { message, retryAfterMs, reason, fields } = env;
+  return { ok: false, status, code, message, retryAfterMs, reason, fields };
 }
 
 /** HTML timers: setTimeout runs a longer delay at once (MDN setTimeout, "Maximum delay value"). */
@@ -145,18 +173,58 @@ export function retryAfterOf(headers: Headers | undefined): number | null {
   return at === null ? null : Math.min(longestTimerMs, Math.max(0, at - now));
 }
 
-/** An error envelope's code and words, read from v as untrusted JSON. */
-export function envelopeOf(v: unknown): Envelope {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) {
-    return { code: null, message: null };
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function own(v: Record<string, unknown>, k: string): unknown {
+  return Object.hasOwn(v, k) ? v[k] : undefined;
+}
+
+function nonEmpty(v: unknown): string | null {
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
+/** One fields entry with its well-formed members, or null when it names no field and code. */
+function fieldOf(v: unknown): FieldFailure | null {
+  if (!isRecord(v)) {
+    return null;
   }
-  const read = (k: string): unknown =>
-    Object.hasOwn(v, k) ? (v as Record<string, unknown>)[k] : null;
-  const code = read("code");
-  const error = read("error");
+  const field = nonEmpty(own(v, "field"));
+  const code = nonEmpty(own(v, "code"));
+  if (field === null || code === null) {
+    return null;
+  }
+  const min = own(v, "min");
+  const max = own(v, "max");
+  const allowed = own(v, "allowed");
   return {
-    code: typeof code === "string" ? code : null,
-    message: typeof error === "string" && error !== "" ? error : null,
+    field,
+    code,
+    ...(typeof min === "number" ? { min } : {}),
+    ...(typeof max === "number" ? { max } : {}),
+    ...(Array.isArray(allowed) && allowed.every((a) => typeof a === "string") ? { allowed } : {}),
+  };
+}
+
+/** An error envelope's members, read from v as untrusted JSON. */
+export function envelopeOf(v: unknown): Envelope {
+  if (!isRecord(v)) {
+    return noEnvelope;
+  }
+  const fields = own(v, "fields");
+  const wait = own(v, "retry_after_ms");
+  return {
+    code: nonEmpty(own(v, "code")),
+    message: nonEmpty(own(v, "error")),
+    reason: nonEmpty(own(v, "reason")),
+    fields: Array.isArray(fields)
+      ? fields.map(fieldOf).filter((f): f is FieldFailure => f !== null)
+      : [],
+    retryAfterMs:
+      typeof wait === "number" && Number.isSafeInteger(wait) && wait >= 0
+        ? Math.min(longestTimerMs, wait)
+        : null,
   };
 }
 
@@ -204,7 +272,7 @@ export async function clientRequest<T, E extends string>(
       text = await response.text();
     }
   } catch {
-    return failure(0, why(), null);
+    return failure(0, why());
   }
   if (response.ok) {
     let body: unknown = blob ?? undefined;
@@ -212,13 +280,13 @@ export async function clientRequest<T, E extends string>(
       try {
         body = JSON.parse(text);
       } catch {
-        return failure(response.status, "decode", null);
+        return failure(response.status, "decode");
       }
     }
     try {
       return { ok: true, data: decode(body, response.status) };
     } catch {
-      return failure(response.status, "decode", null);
+      return failure(response.status, "decode");
     }
   }
   if (response.status === 401) {
@@ -227,7 +295,10 @@ export async function clientRequest<T, E extends string>(
       leaveTo(signIn);
     }
   }
-  const { code, message } = envelope(text);
-  const listed = code !== null && spec.codes.includes(code) ? (code as E) : "http";
-  return failure(response.status, listed, message, retryAfterOf(response.headers));
+  const env = envelope(text);
+  const listed = env.code !== null && spec.codes.includes(env.code) ? (env.code as E) : "http";
+  return failure(response.status, listed, {
+    ...env,
+    retryAfterMs: env.retryAfterMs ?? retryAfterOf(response.headers),
+  });
 }

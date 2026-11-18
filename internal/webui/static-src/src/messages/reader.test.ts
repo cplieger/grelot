@@ -17,6 +17,8 @@ const busy = {
   message: "The store is busy.",
   status: 503,
   retryAfterMs: null,
+  reason: null,
+  fields: [],
 } as const;
 
 /** A view whose every read waits to be answered, recording what reached its screen. */

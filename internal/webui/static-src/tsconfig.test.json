@@ -1,7 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "@cplieger/httpwire": ["./src/__test-helpers__/parse-instant.ts"] }
   },
   "include": ["src/**/*.ts", "vitest.config.ts"],
   "exclude": []

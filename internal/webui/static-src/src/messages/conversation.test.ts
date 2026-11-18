@@ -63,7 +63,9 @@ function take<T>(
   if (next === undefined) {
     return fallback;
   }
-  return typeof next === "function" ? next(query) : next;
+  return typeof next === "function"
+    ? (next as (q: URLSearchParams) => Reply<T> | Promise<Reply<T>>)(query)
+    : next;
 }
 
 /** What each conversation's reads answer, and what the page asked of them. */

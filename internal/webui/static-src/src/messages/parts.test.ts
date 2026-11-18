@@ -11,6 +11,8 @@ const failure = (status: number, code: string, retryAfterMs: number | null = nul
   code,
   message: null,
   retryAfterMs,
+  reason: null,
+  fields: [],
 });
 
 describe("retryableIn", () => {

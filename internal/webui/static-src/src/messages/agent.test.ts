@@ -43,7 +43,7 @@ type Reply<T> = T | Refusal | Response;
 type Answer<T> = Reply<T> | (() => Reply<T> | Promise<Reply<T>>);
 
 const reply = <T>(a: Answer<T>): Reply<T> | Promise<Reply<T>> =>
-  typeof a === "function" ? a() : a;
+  typeof a === "function" ? (a as () => Reply<T> | Promise<Reply<T>>)() : a;
 
 /** @alpha as GET /v1/agents/alpha answers the person: registered five hours ago. */
 function agent(over: Partial<Agent> = {}): Agent {

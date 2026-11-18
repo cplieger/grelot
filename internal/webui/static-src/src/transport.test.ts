@@ -101,15 +101,30 @@ describe("clientRequest", () => {
       code: "decode",
       message: null,
       retryAfterMs: null,
+      reason: null,
+      fields: [],
     });
     worker.use(http.get("/api/thing", () => HttpResponse.text("<html>")));
     await expect(clientRequest(spec(), asIs)).resolves.toMatchObject({ ok: false, code: "decode" });
   });
 
-  it("names a refusal the endpoint lists, with the server's words", async () => {
+  it("names a refusal the endpoint lists, with the server's words, reason and fields", async () => {
     worker.use(
       http.get("/api/thing", () =>
-        HttpResponse.json({ error: "the body is over 64 KiB", code: "too_large" }, { status: 413 }),
+        HttpResponse.json(
+          {
+            error: "the body is over 64 KiB",
+            code: "too_large",
+            reason: "request_body",
+            fields: [
+              { field: "body", code: "too_long", max: 65536 },
+              { field: "kind", code: "one_of", allowed: ["all", "direct"] },
+              { field: "ttl_ms", code: "out_of_range", min: 1, max: 9 },
+            ],
+            request_id: "r1",
+          },
+          { status: 413 },
+        ),
       ),
     );
     await expect(clientRequest<unknown, Code>(spec(), asIs)).resolves.toEqual({
@@ -118,7 +133,59 @@ describe("clientRequest", () => {
       code: "too_large",
       message: "the body is over 64 KiB",
       retryAfterMs: null,
+      reason: "request_body",
+      fields: [
+        { field: "body", code: "too_long", max: 65536 },
+        { field: "kind", code: "one_of", allowed: ["all", "direct"] },
+        { field: "ttl_ms", code: "out_of_range", min: 1, max: 9 },
+      ],
     });
+  });
+
+  it("reads an envelope's members as untrusted, keeping only the well-formed", async () => {
+    const answers: Record<string, unknown>[] = [
+      { code: "not_found", reason: 7, fields: "subject" },
+      { code: "not_found", reason: "", fields: [null, "x", { field: "a" }, { code: "required" }] },
+      {
+        code: "not_found",
+        fields: [{ field: "a", code: "required", min: "1", max: null, allowed: ["x", 2] }],
+      },
+      { code: "not_found", constructor: "x", fields: { length: 1, 0: { field: "a" } } },
+    ];
+    const seen: unknown[] = [];
+    for (const body of answers) {
+      worker.use(http.get("/api/thing", () => HttpResponse.json(body, { status: 404 })));
+      const got = await clientRequest(spec(), asIs);
+      seen.push(got.ok ? null : { reason: got.reason, fields: got.fields });
+    }
+    expect(seen).toEqual([
+      { reason: null, fields: [] },
+      { reason: null, fields: [] },
+      { reason: null, fields: [{ field: "a", code: "required" }] },
+      { reason: null, fields: [] },
+    ]);
+  });
+
+  it("takes the wait from the envelope's retry_after_ms before Retry-After", async () => {
+    const answers: [Record<string, unknown>, Record<string, string>][] = [
+      [{ retry_after_ms: 1500 }, { "Retry-After": "9" }],
+      [{ retry_after_ms: 2500 }, {}],
+      [{ retry_after_ms: -1 }, { "Retry-After": "3" }],
+      [{ retry_after_ms: 1.5 }, { "Retry-After": "4" }],
+      [{ retry_after_ms: "1500" }, {}],
+      [{ retry_after_ms: 9e15 }, {}],
+    ];
+    const seen: (number | null)[] = [];
+    for (const [extra, headers] of answers) {
+      worker.use(
+        http.get("/api/thing", () =>
+          HttpResponse.json({ code: "too_large", ...extra }, { status: 429, headers }),
+        ),
+      );
+      const result = await clientRequest(spec(), asIs);
+      seen.push(result.ok ? -1 : result.retryAfterMs);
+    }
+    expect(seen).toEqual([1500, 2500, 3000, 4000, null, 2_147_483_647]);
   });
 
   it("reads an unlisted code, an envelope that is no object and a bare error page as http", async () => {
@@ -133,12 +200,16 @@ describe("clientRequest", () => {
       code: "http",
       message: "slow down",
       retryAfterMs: null,
+      reason: null,
+      fields: [],
     });
     worker.use(http.get("/api/thing", () => HttpResponse.json(["not_found"], { status: 404 })));
     await expect(clientRequest(spec(), asIs)).resolves.toMatchObject({
       code: "http",
       message: null,
       retryAfterMs: null,
+      reason: null,
+      fields: [],
     });
     worker.use(http.get("/api/thing", () => HttpResponse.text("Bad Gateway", { status: 502 })));
     await expect(clientRequest(spec(), asIs)).resolves.toEqual({
@@ -147,6 +218,8 @@ describe("clientRequest", () => {
       code: "http",
       message: null,
       retryAfterMs: null,
+      reason: null,
+      fields: [],
     });
   });
 
@@ -167,7 +240,7 @@ describe("clientRequest", () => {
       worker.use(
         http.get("/api/thing", () =>
           HttpResponse.json(
-            { error: "slow down", code: "too_large", retry_after_ms: 9000 },
+            { error: "slow down", code: "too_large" },
             { status: 429, headers: wait === null ? {} : { "Retry-After": wait } },
           ),
         ),
@@ -189,6 +262,8 @@ describe("clientRequest", () => {
       code: "network",
       message: null,
       retryAfterMs: null,
+      reason: null,
+      fields: [],
     });
     worker.use(http.get("/api/thing", () => HttpResponse.json({})));
     const gaveUp = new AbortController();

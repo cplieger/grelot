@@ -1,6 +1,8 @@
 // A file runs in the headless browsers below unless it is named
 // `.node.test.ts`, which runs in Node. `channel: "chromium"` is the full
 // browser, not headless-shell.
+import { fileURLToPath } from "node:url";
+
 import { configDefaults, defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import { msw } from "msw/vite";
@@ -17,6 +19,15 @@ export default defineConfig({
   plugins: [msw({ mode: "worker-only" })],
   // cmd/bundle defines the stamped icon folder; a test serves no icons.
   define: { __ICON_BASE__: JSON.stringify("/icons/") },
+  // @cplieger/httpwire has no published tag yet: parseInstant resolves to
+  // the stand-in its signature's cases pin, until the package is pinned.
+  resolve: {
+    alias: {
+      "@cplieger/httpwire": fileURLToPath(
+        new URL("./src/__test-helpers__/parse-instant.ts", import.meta.url),
+      ),
+    },
+  },
   test: {
     projects: [
       {
