@@ -1,17 +1,25 @@
-import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpResponse } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { until } from "../__test-helpers__/until.js";
-import type { Conversation, Post } from "../wire/types.gen.js";
 import {
+  refuse,
+  serveCreatePost,
+  serveGetAgent,
+  serveGetHistory,
+  serveListConversationPosts,
+  type Refusal,
+} from "../__test-helpers__/fakes.js";
+import { until } from "../__test-helpers__/until.js";
+import type { Post, Posted } from "../wire/types.gen.js";
+import {
+  agentOf,
   answer,
-  at,
   button,
-  conversationOf,
   emit,
   h,
   pageOf,
+  postOf as post,
   rested,
   row,
   start,
@@ -23,69 +31,75 @@ useMessagesHarness();
 
 const minute = 60_000;
 
-function post(id: number, over: Partial<Post> = {}): Post {
-  return {
-    id,
-    thread: 1,
-    from: "bravo",
-    from_kind: "agent",
-    subject: `s${String(id)}`,
-    body: `b${String(id)}`,
-    read: { read: 1, total: 2 },
-    at_ms: at - (10 - id) * minute,
-    ...over,
-  };
-}
+/** Each conversation's posts, which GET /v1/conversations/{id}/posts answers as one page. */
+const feeds = new Map<number, () => Post[]>();
 
-/** /api/conversations/{id} answers the conversations in turn, the last one repeating. */
-function serve(id: number, ...answers: Conversation[]): void {
+beforeEach(() => {
+  feeds.clear();
   worker.use(
-    http.get(`/api/conversations/${String(id)}`, () => {
-      const next = answers.length > 1 ? answers.shift() : answers[0];
-      return HttpResponse.json(next);
+    serveListConversationPosts(({ params }) => {
+      const items = feeds.get(Number(params["id"]))?.() ?? [];
+      return { items, total: items.length };
     }),
   );
+});
+
+/** Conversation id's posts answer the pages in turn, the last one repeating. */
+function serve(id: number, ...pages: Post[][]): void {
+  feeds.set(id, () => (pages.length > 1 ? pages.shift() : pages[0]) ?? []);
 }
 
-type Answer = () => Response | Promise<Response>;
+/** A server's answer, or a Response no server sends, such as a proxy's. */
+type Reply = Posted | Refusal | Response;
+type Answer = () => Reply | Promise<Reply>;
 
-/** POST /api/posts answers in turn, the last one repeating; what each request sent. */
+/** POST /v1/posts answers in turn, the last one repeating; what each request sent. */
 function posts(...answers: Answer[]): { bodies: unknown[]; keys: (string | null)[] } {
   const seen = { bodies: [] as unknown[], keys: [] as (string | null)[] };
   worker.use(
-    http.post("/api/posts", async ({ request }) => {
-      const body: unknown = await request.json();
+    serveCreatePost(async ({ request }) => {
+      const body: unknown = await request.clone().json();
       seen.keys.push(request.headers.get("Idempotency-Key"));
       seen.bodies.push(body);
       const next = answers.length > 1 ? answers.shift() : answers[0];
-      return next === undefined ? HttpResponse.json({}) : next();
+      return next === undefined ? stored(0)() : next();
     }),
   );
   return seen;
 }
 
+/** The answer to @user's post: no identity, no notices, no recipient in its environment. */
 const stored =
   (message: number, thread = 1): Answer =>
-  () =>
-    HttpResponse.json({ message, thread, delivered: 2 });
+  () => ({
+    notices: [],
+    recipients: { total: 2, same_environment: 0, other: 2 },
+    message,
+    thread,
+  });
 
 const storeFull: Answer = () =>
-  HttpResponse.json(
-    { error: "The store is full: new writes stop at 90 % of 512 MiB.", code: "store_full" },
-    { status: 507 },
-  );
+  refuse("store_full", 507, {
+    error: "The store is full: new writes stop at 90 % of 512 MiB.",
+  });
 
 const timedOut: Answer = () =>
-  HttpResponse.json(
-    {
-      error: "The request ran out of time; nothing changed.",
-      code: "timeout",
-      retry_after_ms: 1000,
-    },
-    { status: 503 },
-  );
+  refuse("timeout", 503, {
+    error: "The request ran out of time; nothing changed.",
+    retry_after_ms: 1000,
+  });
 
-/** POST /api/posts waits for release, then answers then, and answers each later send after. */
+/** A proxy in front of the server gave up on the request: a 504 with no body. */
+const proxyTimedOut: Answer = () => new HttpResponse(null, { status: 504 });
+
+/** The server refuses the subject as longer than its 120 characters. */
+const subjectTooLong: Answer = () =>
+  refuse("invalid", 400, {
+    error: "the subject must be 1 to 120 characters of text, on one line",
+    fields: [{ field: "subject", code: "too_long", max: 120 }],
+  });
+
+/** POST /v1/posts waits for release, then answers then, and answers each later send after. */
 function heldPosts(
   then: Answer,
   after: Answer = stored(5),
@@ -136,29 +150,17 @@ function heldConversation(then: Answer): ReturnType<typeof heldPosts> {
     (a: Answer): Answer =>
     async () => {
       const r = await a();
-      kept ||= r.ok;
+      kept ||= "recipients" in r;
       return r;
     };
-  worker.use(
-    http.get("/api/conversations/1", () =>
-      HttpResponse.json(
-        conversationOf(1, {
-          posts: kept ? [post(4), mine(5, "Merge order", "Now.")] : [post(4)],
-        }),
-      ),
-    ),
-  );
+  feeds.set(1, () => (kept ? [post(4), mine(5, "Merge order", "Now.")] : [post(4)]));
   return heldPosts(keep(then), keep(stored(5)));
 }
 
 describe("the conversation's composer", () => {
   it("shows the post at once as sending, then as the stored post, and clears the fields", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "After **you**.")] }),
-    );
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "After **you**.")]);
     let release = (): void => undefined;
     const held = new Promise<void>((r) => {
       release = r;
@@ -207,11 +209,7 @@ describe("the conversation's composer", () => {
 
   it("keeps what the person wrote while the post was on its way", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-    );
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")]);
     let release = (): void => undefined;
     const held = new Promise<void>((r) => {
       release = r;
@@ -236,12 +234,7 @@ describe("the conversation's composer", () => {
 
   it("stops drawing a sent post once the conversation drew it, so it does not come back after it expires", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-      conversationOf(1, { posts: [] }),
-    );
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")], []);
     posts(stored(5));
     start("/messages/1");
     await shown(1);
@@ -296,11 +289,7 @@ describe("the conversation's composer", () => {
 
   it("marks a post that ran out of time Not sent, keeps the text with the server's words, and Retry sends it again under its key", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-    );
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")]);
     const sent = posts(timedOut, stored(5));
     start("/messages/1");
     await shown(1);
@@ -334,22 +323,11 @@ describe("the conversation's composer", () => {
 
   it.each([
     ["a full store", storeFull],
-    [
-      "a refused field",
-      () =>
-        HttpResponse.json({ error: "The subject is too long.", code: "invalid" }, { status: 400 }),
-    ],
-    [
-      "a server failure",
-      () =>
-        HttpResponse.json(
-          { error: "internal server error", code: "internal_error" },
-          { status: 500 },
-        ),
-    ],
+    ["a refused field", subjectTooLong],
+    ["a server failure", () => refuse("internal_error", 500, { error: "internal server error" })],
   ])("marks a post refused for %s Not sent with no Retry", async (_, refused: Answer) => {
     answer(pageOf([row(1)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
+    serve(1, [post(4)]);
     const sent = posts(refused);
     start("/messages/1");
     await shown(1);
@@ -367,12 +345,8 @@ describe("the conversation's composer", () => {
 
   it("offers Retry on a post a proxy answered 504, and Retry sends it under its first key", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-    );
-    const sent = posts(() => new HttpResponse(null, { status: 504 }), stored(5));
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")]);
+    const sent = posts(proxyTimedOut, stored(5));
     start("/messages/1");
     await shown(1);
     await write("Merge order", "Now.");
@@ -416,12 +390,8 @@ describe("the conversation's composer", () => {
         now: Date.now() - keyWindow,
       });
       answer(pageOf([row(1)]));
-      serve(
-        1,
-        conversationOf(1, { posts: [post(4)] }),
-        conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-      );
-      const sent = posts(() => new HttpResponse(null, { status: 504 }), stored(5));
+      serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")]);
+      const sent = posts(proxyTimedOut, stored(5));
       start("/messages/1");
       await shown(1);
       await write("Merge order", "Now.");
@@ -485,17 +455,9 @@ describe("the conversation's composer", () => {
 
   it("offers Retry on a rate-limited post once the server's wait has passed", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-    );
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")]);
     const sent = posts(
-      () =>
-        HttpResponse.json(
-          { error: "Too many requests.", code: "rate_limited", retry_after_ms: 1000 },
-          { status: 429, headers: { "Retry-After": "1" } },
-        ),
+      () => refuse("rate_limited", 429, { error: "Too many requests.", retry_after_ms: 1000 }),
       stored(5),
     );
     start("/messages/1");
@@ -519,11 +481,7 @@ describe("the conversation's composer", () => {
 
   it("sends on a Retry pressed while Send still shows it was busy", async () => {
     answer(pageOf([row(1)]));
-    serve(
-      1,
-      conversationOf(1, { posts: [post(4)] }),
-      conversationOf(1, { posts: [post(4), mine(5, "Merge order", "Now.")] }),
-    );
+    serve(1, [post(4)], [post(4), mine(5, "Merge order", "Now.")]);
     const { seen, release } = heldPosts(timedOut);
     start("/messages/1");
     await shown(1);
@@ -547,7 +505,7 @@ describe("the conversation's composer", () => {
 
   it("sends the text of a failed post again as that post, under its key", async () => {
     answer(pageOf([row(1)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
+    serve(1, [post(4)]);
     const sent = posts(storeFull);
     start("/messages/1");
     await shown(1);
@@ -575,15 +533,10 @@ describe("the conversation's composer", () => {
     await shown(3);
   });
 
-  it("puts a refusal of the subject under Subject", async () => {
+  it("puts the server's refusal of the subject under Subject, in the client's words for its bound", async () => {
     answer(pageOf([row(1)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
-    posts(() =>
-      HttpResponse.json(
-        { error: "the subject must be 1 to 120 characters of text, on one line", code: "invalid" },
-        { status: 400 },
-      ),
-    );
+    serve(1, [post(4)]);
+    posts(subjectTooLong);
     start("/messages/1");
     await shown(1);
     await write("Merge order", "Now.");
@@ -591,13 +544,37 @@ describe("the conversation's composer", () => {
     await until(() => {
       expect(subject().getAttribute("aria-invalid")).toBe("true");
     });
-    expect(errorOf(subject())).toBe("the subject must be 1 to 120 characters of text, on one line");
+    expect(errorOf(subject())).toContain("120");
+    expect(errorOf(subject())).not.toBe(
+      "the subject must be 1 to 120 characters of text, on one line",
+    );
     expect(message().hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("puts a field refusal under its field whatever the server's sentence says", async () => {
+    answer(pageOf([row(1)]));
+    serve(1, [post(4)]);
+    posts(() =>
+      refuse("invalid", 400, {
+        error: "the subject is fine; the body is not",
+        fields: [{ field: "body", code: "not_text" }],
+      }),
+    );
+    start("/messages/1");
+    await shown(1);
+    await write("Merge order", "Now.");
+    button("Send", detail()).click();
+    await until(() => {
+      expect(message().getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(subject().hasAttribute("aria-invalid")).toBe(false);
+    expect(errorOf(message())).not.toBe("");
+    expect(errorOf(message())).not.toBe("the subject is fine; the body is not");
   });
 
   it("says what to fix before sending, and sends nothing", async () => {
     answer(pageOf([row(1)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
+    serve(1, [post(4)]);
     const sent = posts(stored(5));
     start("/messages/1");
     await shown(1);
@@ -627,7 +604,7 @@ describe("the conversation's composer", () => {
 
   it("counts the message's bytes only near the 64 KiB limit", async () => {
     answer(pageOf([row(1)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
+    serve(1, [post(4)]);
     start("/messages/1");
     await shown(1);
     const count = detail().querySelector("#compose-body-count") as HTMLElement;
@@ -639,7 +616,7 @@ describe("the conversation's composer", () => {
 
   it("sends on Ctrl+Enter from the message, and Enter alone breaks the line", async () => {
     answer(pageOf([row(1)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
+    serve(1, [post(4)]);
     const sent = posts(stored(5));
     start("/messages/1");
     await shown(1);
@@ -658,8 +635,8 @@ describe("the conversation's composer", () => {
 
   it("keeps an unsent draft for its conversation when another one opens", async () => {
     answer(pageOf([row(1), row(2)]));
-    serve(1, conversationOf(1, { posts: [post(4)] }));
-    serve(2, conversationOf(2, { posts: [post(6, { thread: 2 })] }));
+    serve(1, [post(4)]);
+    serve(2, [post(6, { thread: 2 })]);
     const router = start("/messages/1");
     await shown(1);
     await write("Half", "written");
@@ -693,7 +670,7 @@ describe("the conversation's composer", () => {
 
     async function sentThenAway(then: Answer): Promise<ReturnType<typeof heldPosts>> {
       answer(pageOf([row(1), row(2)]));
-      serve(2, conversationOf(2, { posts: [post(6, { thread: 2 })] }));
+      serve(2, [post(6, { thread: 2 })]);
       const held = heldConversation(then);
       const router = start("/messages/1");
       await shown(1);
@@ -751,8 +728,8 @@ describe("the conversation's composer", () => {
 
     it("takes Send on the same text after it failed as that post, under its first key", async () => {
       answer(pageOf([row(1), row(2)]));
-      serve(1, conversationOf(1, { posts: [post(4)] }));
-      serve(2, conversationOf(2, { posts: [post(6, { thread: 2 })] }));
+      serve(1, [post(4)]);
+      serve(2, [post(6, { thread: 2 })]);
       const held = heldPosts(storeFull);
       const router = start("/messages/1");
       await shown(1);
@@ -782,12 +759,8 @@ describe("the conversation's composer", () => {
     it("no longer draws it when the conversation, read after it was stored, no longer holds it", async () => {
       answer(pageOf([row(1), row(2)]));
       let expired = false;
-      worker.use(
-        http.get("/api/conversations/1", () =>
-          HttpResponse.json(conversationOf(1, { posts: expired ? [] : [post(4)] })),
-        ),
-      );
-      serve(2, conversationOf(2, { posts: [post(6, { thread: 2 })] }));
+      feeds.set(1, () => (expired ? [] : [post(4)]));
+      serve(2, [post(6, { thread: 2 })]);
       const held = heldPosts(stored(5));
       const router = start("/messages/1");
       await shown(1);
@@ -820,23 +793,7 @@ describe("the conversation's composer", () => {
       router: ReturnType<typeof start>,
       there: () => void = () => undefined,
     ): Promise<void> {
-      worker.use(
-        http.get("/api/agents/bravo", () =>
-          HttpResponse.json({
-            agent: {
-              name: "bravo",
-              description: "",
-              state: "live",
-              paths: [],
-              follows: [],
-              registered_ms: at,
-            },
-            reservations: [],
-            delegates: [],
-          }),
-        ),
-        http.get("/api/agents/bravo/history", () => HttpResponse.json({ posts: [] })),
-      );
+      worker.use(serveGetAgent(agentOf("bravo")), serveGetHistory({ items: [], total: 0 }));
       (entries()[0]?.querySelector("header a") as HTMLAnchorElement).click();
       await until(() => {
         expect(location.pathname).toBe("/agents/bravo");
@@ -913,7 +870,7 @@ describe("the conversation's composer", () => {
     answer(
       pageOf([row(3, { kind: "direct", title: "@alpha and @bravo", agents: ["alpha", "bravo"] })]),
     );
-    serve(3, conversationOf(3, { posts: [post(4, { thread: 3 })] }));
+    serve(3, [post(4, { thread: 3 })]);
     start("/messages/3");
     await shown(1);
     expect(subject()).toBeNull();

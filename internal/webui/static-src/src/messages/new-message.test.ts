@@ -1,13 +1,18 @@
-import { http, HttpResponse } from "msw";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { until } from "../__test-helpers__/until.js";
-
-import type { Agent } from "../wire/types.gen.js";
 import {
+  refuse,
+  serveCreatePost,
+  serveListAgents,
+  type Refusal,
+} from "../__test-helpers__/fakes.js";
+import { until } from "../__test-helpers__/until.js";
+import { createPostEndpoint } from "../wire/client.gen.js";
+import type { Agent, Agents, Posted } from "../wire/types.gen.js";
+import {
+  agentOf as agent,
   answer,
-  at,
   button,
   h,
   pageOf,
@@ -21,33 +26,44 @@ import {
 
 useMessagesHarness();
 
-function agent(name: string, over: Partial<Agent> = {}): Agent {
-  return {
-    name,
-    description: "",
-    state: "live",
-    paths: [],
-    follows: [],
-    registered_ms: at,
-    ...over,
-  };
+/** GET /v1/agents answers the pages in order, by the cursor each page names; the queries asked. */
+function agents(...pages: Agent[][]): URLSearchParams[] {
+  const asked: URLSearchParams[] = [];
+  const total = pages.flat().length;
+  const page = (n: number): Agents => ({
+    items: pages[n] ?? [],
+    total,
+    ...(n + 1 < pages.length ? { next_cursor: `page-${String(n + 1)}` } : {}),
+  });
+  worker.use(
+    serveListAgents(({ query }) => {
+      asked.push(query);
+      const cursor = query.get("cursor");
+      return page(cursor === null ? 0 : Number(cursor.replace("page-", "")));
+    }),
+  );
+  return asked;
 }
 
-function agents(...list: Agent[]): void {
-  worker.use(http.get("/api/agents", () => HttpResponse.json({ agents: list })));
-}
+type Answer = (request: Request) => Posted | Refusal | Promise<Posted | Refusal>;
 
-type Answer = (request: Request) => Response | Promise<Response>;
+/** The answer to @user's post: no identity, no notices, no recipient in its environment. */
+const stored = (message: number, thread: number, total = 1): Posted => ({
+  notices: [],
+  recipients: { total, same_environment: 0, other: total },
+  message,
+  thread,
+});
 
 function posts(...answers: Answer[]): { bodies: unknown[]; keys: (string | null)[] } {
   const seen = { bodies: [] as unknown[], keys: [] as (string | null)[] };
   worker.use(
-    http.post("/api/posts", async ({ request }) => {
-      const body: unknown = await request.json();
+    serveCreatePost(async ({ request }) => {
+      const body: unknown = await request.clone().json();
       seen.keys.push(request.headers.get("Idempotency-Key"));
       seen.bodies.push(body);
       const next = answers.length > 1 ? answers.shift() : answers[0];
-      return next === undefined ? HttpResponse.json({}) : next(request);
+      return next === undefined ? stored(0, 0) : next(request);
     }),
   );
   return seen;
@@ -62,9 +78,7 @@ const keysTo = (seen: ReturnType<typeof posts>, name: string): (string | null)[]
  *  one at once, by name: a POST an earlier test aborted can come first. */
 function holdingFirst(name: string, held: ReturnType<typeof heldSend>): ReturnType<typeof posts> {
   const sent = posts((request) =>
-    keysTo(sent, name).length === 1
-      ? held.answer(request)
-      : HttpResponse.json({ message: 70, thread: 7, delivered: 1 }),
+    keysTo(sent, name).length === 1 ? held.answer(request) : stored(70, 7),
   );
   return sent;
 }
@@ -85,7 +99,7 @@ function heldSend(): {
   const real = globalThis.fetch.bind(globalThis);
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const response = real(input, init);
-    if (String(input) === "/api/posts" && init?.signal instanceof AbortSignal) {
+    if (String(input) === createPostEndpoint.path && init?.signal instanceof AbortSignal) {
       signals.push(init.signal);
       reads.push(response.then((r) => r.clone().text()).catch(() => undefined));
     }
@@ -98,7 +112,7 @@ function heldSend(): {
   return {
     answer: async () => {
       await held.promise;
-      return HttpResponse.json({ message: 70, thread: 7, delivered: 1 });
+      return stored(70, 7);
     },
     release: () => {
       held.resolve(undefined);
@@ -192,7 +206,10 @@ async function pausedExit(): Promise<Animation[]> {
 
 describe("the New message dialog", () => {
   it("opens on To, offering Announcements first and then the agents, dormant ones marked", async () => {
-    agents(agent("alpha"), agent("bravo", { state: "dormant" }), agent("charlie"));
+    const asked = agents(
+      [agent("alpha"), agent("bravo", { state: "dormant" })],
+      [agent("charlie")],
+    );
     start("/messages");
     await rowsShown([]);
     expect(opener().textContent).toBe("New message");
@@ -209,6 +226,8 @@ describe("the New message dialog", () => {
       ]);
     });
     expect(options()[2]?.querySelector("small")?.textContent).toBe("dormant");
+    expect(asked.map((q) => q.get("all"))).toEqual(["1", "1"]);
+    expect(asked.map((q) => q.get("cursor"))).toEqual([null, "page-1"]);
     expect(dialog().querySelector(".cp-listbox:popover-open")).toBeNull();
 
     await userEvent.keyboard("br");
@@ -218,12 +237,12 @@ describe("the New message dialog", () => {
   });
 
   it("sends to the chosen agent, then opens the conversation with focus on its heading and says so", async () => {
-    agents(agent("alpha"), agent("bravo", { state: "dormant" }));
+    agents([agent("alpha"), agent("bravo", { state: "dormant" })]);
     answer(
       pageOf([]),
       pageOf([row(7, { kind: "direct", title: "@bravo and @user", agents: ["bravo", "user"] })]),
     );
-    const sent = posts(() => HttpResponse.json({ message: 70, thread: 7, delivered: 1 }));
+    const sent = posts(() => stored(70, 7));
     start("/messages");
     await rowsShown([]);
     await opened();
@@ -252,7 +271,7 @@ describe("the New message dialog", () => {
   });
 
   it("sends Announcements to announce", async () => {
-    const sent = posts(() => HttpResponse.json({ message: 30, thread: 3, delivered: 4 }));
+    const sent = posts(() => stored(30, 3, 4));
     start("/messages");
     await rowsShown([]);
     await opened();
@@ -294,17 +313,9 @@ describe("the New message dialog", () => {
 
   it("shows the server's refusal under To, and sending the same post again reuses its key", async () => {
     const sent = posts(
-      () =>
-        HttpResponse.json(
-          { error: "no agent is called @nobody", code: "not_found" },
-          { status: 404 },
-        ),
-      () =>
-        HttpResponse.json(
-          { error: "no agent is called @nobody", code: "not_found" },
-          { status: 404 },
-        ),
-      () => HttpResponse.json({ message: 50, thread: 5, delivered: 1 }),
+      () => refuse("not_found", 404, { error: "no agent is called @nobody", reason: "agent" }),
+      () => refuse("not_found", 404, { error: "no agent is called @nobody", reason: "agent" }),
+      () => stored(50, 5),
     );
     start("/messages");
     await rowsShown([]);
@@ -326,6 +337,27 @@ describe("the New message dialog", () => {
     (await rested("Send", dialog())).click();
     await closed();
     expect(sent.keys[2]).not.toBe(sent.keys[0]);
+  });
+
+  it("puts a field refusal of the recipient under To in the client's words", async () => {
+    posts(() =>
+      refuse("invalid", 400, {
+        error: "to.agent is not a name",
+        fields: [{ field: "to.agent", code: "not_text" }],
+      }),
+    );
+    start("/messages");
+    await rowsShown([]);
+    await opened();
+    await filled("india");
+    button("Send", dialog()).click();
+    await until(() => {
+      expect(to().getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(errorOf(to())).not.toBe("");
+    expect(errorOf(to())).not.toBe("to.agent is not a name");
+    expect(message().hasAttribute("aria-invalid")).toBe(false);
+    expect(dialog().open).toBe(true);
   });
 
   it("closes on Cancel with what was typed, focus back on its opener, and opens empty again", async () => {
@@ -475,7 +507,7 @@ describe("the New message dialog", () => {
   it("takes no second send during a sent post's exit, and says it was sent once", async () => {
     scriptedExit();
     const fetched = heldSend();
-    posts(() => HttpResponse.json({ message: 70, thread: 7, delivered: 1 }));
+    posts(() => stored(70, 7));
     start("/messages");
     await rowsShown([]);
     await opened();
