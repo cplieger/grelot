@@ -174,6 +174,8 @@ func TestRowsDeclareTheirCredential(t *testing.T) {
 			want = []wiregen.SecurityRequirement{{"sessionCookie": nil}}
 		case r.Access == wire.AccessOwner:
 			want = []wiregen.SecurityRequirement{{"sessionCookie": nil}, {"bearerKey": {"owner"}}}
+		case r.Access == wire.AccessAgentOrOwner:
+			want = []wiregen.SecurityRequirement{{"sessionCookie": nil}, {"bearerKey": {"owner"}}, {"bearerKey": {"agent"}}}
 		default:
 		}
 		if got := endpoint(t, reg, r.Name).Security; !reflect.DeepEqual(got, want) {

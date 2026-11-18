@@ -35,7 +35,8 @@ func agentRequests(a *agent, name, peer string) map[string]rowRequest {
 		"getMe":              {nil, "/v1/me"},
 		"patchMe":            {map[string]any{"description": "patched", "ttl_ms": hourMS, "where": a.where()}, "/v1/me"},
 		"deleteMe":           {nil, "/v1/me"},
-		"listIdentities":     {nil, "/v1/identities"},
+		"listAgents":         {nil, "/v1/agents"},
+		"getAgent":           {nil, "/v1/agents/" + peer},
 		"getVersion":         {nil, "/v1/version"},
 		"createPost":         {postBody(map[string]any{"agent": peer}, "hello", "a body"), "/v1/posts"},
 		"listThreads":        {nil, "/v1/threads"},
@@ -291,10 +292,10 @@ func ownRefusals(c *contract) {
 	t.Run("createPost", func(t *testing.T) {
 		c.t = t
 		beta.refuses("not_found", "createPost", rowRequest{postBody(map[string]any{"agent": "nobody"}, "hello", "a body"), "/v1/posts"}, nil)
-		renamed := postBody("announce", "hello", "a body")
+		renamed := postBody(map[string]any{"announce": true}, "hello", "a body")
 		renamed["identity"] = map[string]any{"name": "alpha", "description": "no change", "paths": []string{"no change"}}
 		beta.refuses("conflict", "createPost", rowRequest{renamed, "/v1/posts"}, nil)
-		moved := postBody("announce", "hello", "a body")
+		moved := postBody(map[string]any{"announce": true}, "hello", "a body")
 		moved["identity"] = map[string]any{"name": "no change", "description": "no change", "paths": []string{repoPath, otherPath}}
 		moved["where"] = checkout(beta, "b")
 		beta.refuses("other_repository", "createPost", rowRequest{moved, "/v1/posts"}, nil)
@@ -302,6 +303,7 @@ func ownRefusals(c *contract) {
 	t.Run("ids naming nothing", func(t *testing.T) {
 		c.t = t
 		beta.refuses("not_found", "getReceipts", rowRequest{nil, "/v1/messages/999999/receipts"}, nil)
+		beta.refuses("not_found", "getAgent", rowRequest{nil, "/v1/agents/nobody"}, nil)
 		beta.refuses("not_found", "renewReservation", rowRequest{map[string]any{"ttl_ms": hourMS}, "/v1/reservations/999999"}, nil)
 		beta.refuses("not_found", "releaseReservation", rowRequest{nil, "/v1/reservations/999999"}, nil)
 		beta.refuses("not_found", "revokeDelegate", rowRequest{nil, "/v1/delegates/nobody"}, nil)
@@ -432,7 +434,7 @@ func storeFull(c *contract) {
 	k := c.mintKey("machine")
 	a := c.agent(k, sessAlpha, "a")
 	a.call(http.StatusCreated, "register", "/v1/register", a.registerBody("alpha", hourMS, repoPath))
-	filler := rowRequest{postBody("announce", "filler", strings.Repeat("x", 60<<10)), "/v1/posts"}
+	filler := rowRequest{postBody(map[string]any{"announce": true}, "filler", strings.Repeat("x", 60<<10)), "/v1/posts"}
 	for i := 0; ; i++ {
 		ans := a.probe("createPost", filler, nil)
 		if ans.str("code") == "store_full" {

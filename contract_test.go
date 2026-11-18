@@ -90,9 +90,24 @@ var agentScenario = []scenarioStep{
 			s.c.t.Errorf("GET /v1/version: %s, want version %s and path_root %s", r.raw, contractVersion, protopath.DefaultRoot)
 		}
 	}},
-	{row: "listIdentities", what: "alpha lists the identities", run: func(s *scenario) {
-		if r := s.alpha.call(http.StatusOK, "listIdentities", "/v1/identities", nil); r.items() == nil {
-			s.c.t.Errorf("GET /v1/identities: no items: %s", r.raw)
+	{row: "listAgents", what: "alpha lists the agents, each related to it", run: func(s *scenario) {
+		r := s.alpha.call(http.StatusOK, "listAgents", "/v1/agents", nil)
+		if r.items() == nil {
+			s.c.t.Errorf("GET /v1/agents: no items: %s", r.raw)
+		}
+		for _, it := range r.items() {
+			if rel, _ := it["relation"].(string); rel == "" || rel == "unknown" {
+				s.c.t.Errorf("GET /v1/agents: %v's relation %q, want its relation to alpha", it["name"], rel)
+			}
+		}
+	}},
+	{row: "getAgent", what: "alpha reads beta, and a name nobody holds", run: func(s *scenario) {
+		r := s.alpha.call(http.StatusOK, "getAgent", "/v1/agents/beta", nil)
+		if rel, _ := r.body["relation"].(string); r.str("name") != "beta" || rel == "" || rel == "unknown" {
+			s.c.t.Errorf("GET /v1/agents/beta: %s, want beta related to alpha", r.raw)
+		}
+		if r := s.alpha.call(http.StatusNotFound, "getAgent", "/v1/agents/nobody", nil); r.str("reason") != "agent" {
+			s.c.t.Errorf("GET /v1/agents/nobody: %s, want not_found with reason agent", r.raw)
 		}
 	}},
 	{row: "createPost", what: "a path post, a direct one, an empty subject and a body past the cap", run: func(s *scenario) {
@@ -102,11 +117,11 @@ var agentScenario = []scenarioStep{
 		if s.direct = num(r.body, "message"); s.direct < 1 {
 			t.Fatalf("the direct post answered no message: %s", r.raw)
 		}
-		r = s.alpha.call(http.StatusBadRequest, "createPost", "/v1/posts", postBody("announce", "", "a body"))
+		r = s.alpha.call(http.StatusBadRequest, "createPost", "/v1/posts", postBody(map[string]any{"announce": true}, "", "a body"))
 		if !hasField(r, "subject", "required") {
 			t.Errorf("an empty subject: %s, want invalid with field subject, code required", r.raw)
 		}
-		big := postBody("announce", "big", strings.Repeat("x", (maxBodyKB+2)<<10))
+		big := postBody(map[string]any{"announce": true}, "big", strings.Repeat("x", (maxBodyKB+2)<<10))
 		r = s.alpha.call(http.StatusRequestEntityTooLarge, "createPost", "/v1/posts", big)
 		if r.str("code") != "too_large" || r.str("reason") != "request_body" || r.body["fields"] != nil {
 			t.Errorf("a body past 128 KiB: %s, want too_large with reason request_body and no fields", r.raw)
@@ -136,8 +151,8 @@ var agentScenario = []scenarioStep{
 		}
 		for _, q := range []string{"from", "with"} {
 			r := s.alpha.call(http.StatusNotFound, "getHistory", "/v1/history?"+q+"=nobody", nil)
-			if r.str("code") != "not_found" || r.str("reason") != "identity" {
-				s.c.t.Errorf("a history %s nobody: %s, want not_found with reason identity", q, r.raw)
+			if r.str("code") != "not_found" || r.str("reason") != "agent" {
+				s.c.t.Errorf("a history %s nobody: %s, want not_found with reason agent", q, r.raw)
 			}
 		}
 	}},
@@ -224,11 +239,11 @@ var agentScenario = []scenarioStep{
 		}
 		s.alpha.call(http.StatusCreated, "grantDelegate", "/v1/delegates", map[string]any{"label": "helper", "ttl_ms": hourMS})
 	}},
-	{row: "listIdentities", what: "alpha's list meets its delegate gate, and a handle naming no delegate has ended", run: func(s *scenario) {
-		if r := s.alpha.call(http.StatusConflict, "listIdentities", "/v1/identities", nil); r.str("code") != "delegate_gate" {
+	{row: "listAgents", what: "alpha's list meets its delegate gate, and a handle naming no delegate has ended", run: func(s *scenario) {
+		if r := s.alpha.call(http.StatusConflict, "listAgents", "/v1/agents", nil); r.str("code") != "delegate_gate" {
 			s.c.t.Errorf("list past an unused link: code %q, want delegate_gate", r.str("code"))
 		}
-		r := s.alpha.callWith(http.StatusGone, "listIdentities", "/v1/identities", nil, map[string]string{"Grelot-As": "alpha/nobody"})
+		r := s.alpha.callWith(http.StatusGone, "listAgents", "/v1/agents", nil, map[string]string{"Grelot-As": "alpha/nobody"})
 		if r.str("code") != "delegate_ended" {
 			s.c.t.Errorf("list as a handle naming no delegate: code %q, want delegate_ended", r.str("code"))
 		}
@@ -253,8 +268,8 @@ var agentScenario = []scenarioStep{
 		}
 		away := s.c.agent(s.k1, "kiro-cli:contract-delta-away", "c")
 		r := away.call(http.StatusNotFound, "revive", "/v1/revive", body(away))
-		if r.str("code") != "not_found" || r.str("reason") != "identity" {
-			t.Errorf("a revive from another environment: %s, want not_found with reason identity", r.raw)
+		if r.str("code") != "not_found" || r.str("reason") != "agent" {
+			t.Errorf("a revive from another environment: %s, want not_found with reason agent", r.raw)
 		}
 		home := s.c.agent(s.k1, "kiro-cli:contract-delta-home", "a")
 		r = home.call(http.StatusOK, "revive", "/v1/revive", body(home))
@@ -310,7 +325,7 @@ type pagedRow struct {
 // the row's order and that order.
 var pagedRows = []pagedRow{
 	{
-		row: "listIdentities", path: "/v1/identities", key: "name", order: []string{"alpha", "bravo", "charlie", "delta", "echo"},
+		row: "listAgents", path: "/v1/agents", key: "name", order: []string{"alpha", "bravo", "charlie", "delta", "echo"},
 		seed: func(c *contract) *agent {
 			k := c.mintKey("machine")
 			var reader *agent
@@ -522,7 +537,7 @@ func (s *cursorSeed) mail(name string) {
 // its cursor.
 func TestContract_aCursorIsBoundToTheIdentityItWasReadAs(t *testing.T) {
 	rows := []struct{ row, path string }{
-		{"listIdentities", "/v1/identities?limit=1"},
+		{"listAgents", "/v1/agents?limit=1"},
 		{"listThreads", "/v1/threads?limit=1"},
 		{"getHistory", "/v1/history?limit=1"},
 		{"listReservations", "/v1/reservations?limit=1"},
@@ -672,7 +687,7 @@ func TestV1ClientUpgradeRequired(t *testing.T) {
 	t.Run("the refused register and post changed nothing", func(t *testing.T) {
 		c.t = t
 		var names []string
-		for _, it := range observer.call(http.StatusOK, "listIdentities", "/v1/identities", nil).items() {
+		for _, it := range observer.call(http.StatusOK, "listAgents", "/v1/agents", nil).items() {
 			names = append(names, fmt.Sprint(it["name"]))
 		}
 		if slices.Sort(names); !slices.Equal(names, []string{"observer", "sender"}) {
@@ -823,7 +838,7 @@ func TestOpenAPIDeclaresTheQueryBounds(t *testing.T) {
 			}
 			flags(r, "announce", "full", "last_read")
 		}
-		if r.Name == "listIdentities" {
+		if r.Name == "listAgents" {
 			flags(r, "online", "here", "all")
 		}
 		if r.Name == "getMe" {
@@ -849,7 +864,7 @@ func TestOpenAPIDeclaresTheQueryBounds(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"getReceipts", "renewReservation", "releaseReservation", "getConversation", "markConversationRead", "getUserReceipts"} {
+	for _, name := range []string{"getReceipts", "renewReservation", "releaseReservation", "getConversation", "listConversationPosts", "markConversationRead"} {
 		if !ids[name] {
 			t.Errorf("%s: %s has no integer path id", contractDoc, name)
 		}
@@ -866,15 +881,15 @@ func deref(p *int64) any {
 }
 
 // notYetCovered are the wire.Routes rows the suite has no case for yet:
-// the owner rows and the event stream.
-var notYetCovered = []string{
-	"listConversations", "getConversation", "markConversationRead", "getUserReceipts", "createUserPost",
-	"listAgents", "getAgent", "getAgentHistory", "getStats", "getSettings", "putSettings", "getSignIn", "events",
-}
+// the event stream.
+var notYetCovered = []string{"events"}
 
 func TestContractCoversEveryRoute(t *testing.T) {
 	covered := map[string]bool{}
 	for _, step := range agentScenario {
+		covered[step.row] = true
+	}
+	for _, step := range ownerScenario {
 		covered[step.row] = true
 	}
 	rows := map[string]wire.Route{}
@@ -896,6 +911,20 @@ func TestContractCoversEveryRoute(t *testing.T) {
 		}
 		if !covered[ar.name] {
 			t.Errorf("agent row %s has no case", ar.name)
+		}
+	}
+	owned := map[string]bool{}
+	for _, step := range ownerScenario {
+		owned[step.row] = true
+	}
+	for _, name := range agentOrOwner {
+		if !owned[name] {
+			t.Errorf("the person's side of %s has no case", name)
+		}
+	}
+	for _, or := range ownerRows {
+		if !owned[or.name] {
+			t.Errorf("owner row %s has no case", or.name)
 		}
 	}
 	for _, name := range notYetCovered {

@@ -16,12 +16,14 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/grelot/internal/accounts"
+	"github.com/cplieger/grelot/internal/auth"
 	"github.com/cplieger/grelot/internal/obs"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// errorMembers is the members table for the agent rows' codes: the
+// errorMembers is the members table for the rows' codes: the
 // members each carries beyond error, code and request_id, those it must
 // carry first and then those it may.
 var errorMembers = map[string]struct{ required, optional []string }{
@@ -45,6 +47,12 @@ var errorMembers = map[string]struct{ required, optional []string }{
 	"shutting_down":    {},
 	"upgrade_required": {},
 	"internal_error":   {},
+
+	"gone":                 {required: []string{"reason"}},
+	"stale_revision":       {},
+	"recent_auth_required": {},
+	"person_reserved":      {required: []string{"fields"}},
+	"would_lock_out":       {},
 }
 
 func TestErrorMembers(t *testing.T) {
@@ -83,6 +91,19 @@ func TestErrorMembers(t *testing.T) {
 		{func() error { return store.ErrClosed }, "shutting_down"},
 		{func() error { return refusal(wire.ErrUpgradeRequired, upgradeLine("v1.1.0", testVersion)) }, "upgrade_required"},
 		{func() error { return errors.New("a bug") }, "internal_error"},
+		{func() error {
+			return &store.Error{Kind: store.KindGone, Reason: wire.ReasonConversation, Msg: "expired"}
+		}, "gone"},
+		{func() error {
+			return fieldRefusal("here", wire.FieldError{Field: "here", Code: wire.FieldAgentOnly})
+		}, "invalid"},
+		{func() error {
+			return settingsRefusal(&accounts.RangeError{Min: time.Hour, Max: 90 * 24 * time.Hour})
+		}, "invalid"},
+		{func() error { return settingsRefusal(auth.ErrPersonReserved) }, "person_reserved"},
+		{func() error { return settingsRefusal(accounts.ErrStaleRevision) }, "stale_revision"},
+		{func() error { return settingsRefusal(auth.ErrRecentAuth) }, "recent_auth_required"},
+		{func() error { return settingsRefusal(auth.ErrWouldLockOut) }, "would_lock_out"},
 	}
 	seen := map[string]bool{}
 	for _, tc := range cases {
@@ -195,7 +216,7 @@ func TestAuthErrors_aSessionRefusalNamesWhatTheRouteTakes(t *testing.T) {
 			"this route takes a signed-in browser session, not an API key",
 		},
 		{
-			"recoveryOnAPI", "/api/settings", access.NewError(access.CodeSessionRequired, "", restricted),
+			"recoveryOnAnOwnerRow", wire.Path("getSettings", nil), access.NewError(access.CodeSessionRequired, "", restricted),
 			"a recovery session only sets a new password or passkey: finish the recovery, then sign in",
 		},
 		{

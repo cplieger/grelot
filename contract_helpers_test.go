@@ -38,11 +38,10 @@ import (
 // every agent request sends: the first v2 release, the server's minClient.
 const contractVersion = "v2.0.0"
 
-// The suite's sign-in, through the prefix internal/auth mounts.
+// The suite's owner account.
 const (
-	contractAuthPrefix = "/api/auth"
-	contractOwner      = "owner"
-	contractPassword   = "a long enough contract passphrase"
+	contractOwner    = "owner"
+	contractPassword = "a long enough contract passphrase"
 )
 
 // contractDoc is the published contract every answer is checked against.
@@ -210,7 +209,7 @@ func (c *contract) setUp() {
 		c.t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]string{"token": tok.Value, "username": contractOwner, "password": contractPassword})
-	req, err := http.NewRequestWithContext(c.t.Context(), http.MethodPost, c.url+contractAuthPrefix+"/setup/password", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(c.t.Context(), http.MethodPost, c.url+wire.AuthPrefix+"/setup/password", bytes.NewReader(body))
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -272,20 +271,23 @@ func (c *contract) pushDoor() fstest.MapFS {
 	return fstest.MapFS{"contract-host.yaml": &fstest.MapFile{Data: []byte(file)}}
 }
 
-// agentRow is one agent route under /v1: the operation the
-// contract must declare for it, and whether it takes an Idempotency-Key.
+// agentRow is one route under /v1: the operation the contract must
+// declare for it, and whether it takes an Idempotency-Key.
 type agentRow struct {
 	name, method, path string
 	keyed              bool
 }
 
+// agentRows are the rows an agent key calls as its identities, the rows it
+// shares with the person among them.
 var agentRows = []agentRow{
 	{"register", http.MethodPost, "/v1/register", true},
 	{"revive", http.MethodPost, "/v1/revive", true},
 	{"getMe", http.MethodGet, "/v1/me", false},
 	{"patchMe", http.MethodPatch, "/v1/me", true},
 	{"deleteMe", http.MethodDelete, "/v1/me", true},
-	{"listIdentities", http.MethodGet, "/v1/identities", false},
+	{"listAgents", http.MethodGet, "/v1/agents", false},
+	{"getAgent", http.MethodGet, "/v1/agents/{name}", false},
 	{"getVersion", http.MethodGet, "/v1/version", false},
 	{"createPost", http.MethodPost, "/v1/posts", true},
 	{"listThreads", http.MethodGet, "/v1/threads", false},

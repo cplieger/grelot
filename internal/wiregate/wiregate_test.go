@@ -30,6 +30,7 @@ func TestRoute_mapsEachAccessToItsClass(t *testing.T) {
 	}{
 		{"agent", wire.AccessAgent, gate.Key},
 		{"owner", wire.AccessOwner, gate.Scoped},
+		{"agent-or-owner", wire.AccessAgentOrOwner, gate.Scoped},
 		{"", wire.AccessPublic, gate.Public},
 	}
 	for _, c := range cases {
@@ -80,6 +81,8 @@ func TestCodes_isTheGatesCodesThenTheMounts(t *testing.T) {
 		{"agent write", wire.AccessAgent, http.MethodPost, slices.Concat(authenticating, []string{"auth_key_required", "auth_scope_required"}, mount)},
 		{"owner read", wire.AccessOwner, http.MethodGet, slices.Concat(authenticating, []string{"auth_scope_required", "auth_forbidden"}, mount)},
 		{"owner write", wire.AccessOwner, http.MethodPut, slices.Concat(authenticating, []string{"auth_scope_required", "auth_forbidden", "auth_cross_origin"}, mount)},
+		{"shared read", wire.AccessAgentOrOwner, http.MethodGet, slices.Concat(authenticating, []string{"auth_scope_required", "auth_forbidden"}, mount)},
+		{"shared write", wire.AccessAgentOrOwner, http.MethodPost, slices.Concat(authenticating, []string{"auth_scope_required", "auth_forbidden", "auth_cross_origin"}, mount)},
 		{"public read", wire.AccessPublic, http.MethodGet, slices.Concat([]string{"auth_method_not_allowed"}, mount)},
 	}
 	for _, c := range cases {

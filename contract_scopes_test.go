@@ -98,21 +98,25 @@ var (
 		session: admit, recovery: recoveryRefuse, owner: refused(http.StatusForbidden, "person_reserved"),
 		agent: refused(http.StatusForbidden, "auth_scope_required"), none: noCredential,
 	}
+	// sharedLine is a row an agent key serves as its identity and the
+	// person as @user.
+	sharedLine = cells{session: admit, recovery: recoveryRefuse, owner: admit, agent: admit, none: noCredential}
 )
 
-// scopeMatrix is who each row admits, by row name. The two rows agents and
-// owners will share answer as agent rows until they merge.
+// scopeMatrix is who each row admits, by row name.
 var scopeMatrix = map[string]cells{
 	"register": agentLine, "revive": agentLine, "getMe": agentLine, "patchMe": agentLine, "deleteMe": agentLine,
-	"listIdentities": agentLine, "getVersion": agentLine, "createPost": agentLine, "listThreads": agentLine,
-	"getReceipts": agentLine, "getHistory": agentLine, "follow": agentLine, "unfollow": agentLine,
-	"ackInbox": agentLine, "reserve": agentLine, "listReservations": agentLine, "listHolders": agentLine, "renewReservation": agentLine,
+	"getVersion": agentLine, "listThreads": agentLine,
+	"follow": agentLine, "unfollow": agentLine,
+	"ackInbox": agentLine, "reserve": agentLine, "listHolders": agentLine, "renewReservation": agentLine,
 	"releaseReservation": agentLine, "grantDelegate": agentLine, "revokeDelegate": agentLine,
 	"lifecycle": agentLine, "holdEvent": agentLine, "waitEvent": agentLine, "readInbox": agentLine,
 
-	"listConversations": ownerLine, "getConversation": ownerLine, "markConversationRead": ownerLine,
-	"getUserReceipts": ownerLine, "createUserPost": ownerLine, "listAgents": ownerLine, "getAgent": ownerLine,
-	"getAgentHistory": ownerLine, "getStats": ownerLine, "getSettings": ownerLine, "putSettings": ownerLine,
+	"listAgents": sharedLine, "getAgent": sharedLine, "createPost": sharedLine, "getReceipts": sharedLine,
+	"getHistory": sharedLine, "listReservations": sharedLine,
+
+	"listConversations": ownerLine, "getConversation": ownerLine, "listConversationPosts": ownerLine,
+	"markConversationRead": ownerLine, "getStats": ownerLine, "getSettings": ownerLine, "putSettings": ownerLine,
 	"events": eventsLine,
 
 	"getSignIn": publicLine,
@@ -137,13 +141,12 @@ func newMatrix(t *testing.T, o contractOptions) *matrix {
 	m.alpha = alpha
 	alpha.call(http.StatusCreated, "register", "/v1/register", alpha.registerBody("alpha", hourMS, "/workspace/a"))
 	alpha.call(http.StatusCreated, "createPost", "/v1/posts", postBody(map[string]any{"agent": "user"}, "for the owner", "a body"))
-	rows, _ := m.as(asSession, http.MethodGet, wire.Path("listConversations", nil), nil, nil).body["rows"].([]any)
+	rows := m.as(asSession, http.MethodGet, wire.Path("listConversations", nil), nil, nil).items()
 	if len(rows) != 1 {
 		t.Fatalf("the owner sees %d conversations, want alpha's one", len(rows))
 	}
-	row, _ := rows[0].(map[string]any)
-	m.conversation = strconv.FormatInt(num(row, "id"), 10)
-	m.lastMessage = strconv.FormatInt(num(obj(row, "last"), "id"), 10)
+	m.conversation = strconv.FormatInt(num(rows[0], "id"), 10)
+	m.lastMessage = strconv.FormatInt(num(obj(rows[0], "last"), "id"), 10)
 	m.recovery = c.recoverySession()
 	return m
 }
@@ -314,11 +317,12 @@ type rowCall struct {
 }
 
 func (m *matrix) callFor(r *wire.Route, who caller, methods bool) rowCall {
-	if r.Access == wire.AccessAgent {
+	shared := slices.Contains(agentOrOwner, r.Name)
+	if (r.Access == wire.AccessAgent && !shared) || (shared && (who == asAgentKey || who == asScopelessKey)) {
 		return m.agentCall(r, who)
 	}
 	params := map[string]string{"id": m.conversation, "name": "alpha"}
-	if r.Name == "getUserReceipts" {
+	if r.Name == "getReceipts" {
 		params["id"] = m.lastMessage
 	}
 	call := rowCall{method: r.Method, path: wire.Path(r.Name, params), headers: map[string]string{}}
@@ -329,12 +333,14 @@ func (m *matrix) callFor(r *wire.Route, who caller, methods bool) rowCall {
 	case "markConversationRead":
 		up, _ := strconv.ParseUint(m.lastMessage, 10, 64)
 		call.body = map[string]any{"up_to": up}
-	case "createUserPost":
-		call.body = map[string]any{"to": map[string]any{"announce": true}, "subject": "from the matrix", "body": "a body"}
+	case "createPost":
+		call.body = userPost(map[string]any{"announce": true}, "from the matrix", "a body")
 	case "putSettings":
 		call.body = m.settingsBody(methods)
 	case "getStats":
 		call.path += "?range=6h"
+	case "getHistory":
+		call.path += "?from=alpha"
 	}
 	return call
 }
@@ -390,6 +396,8 @@ func (m *matrix) agentCall(r *wire.Route, who caller) rowCall {
 		call.body = reservation
 	case "listHolders":
 		query = "?path=" + url.QueryEscape(path+"/x")
+	case "getAgent":
+		params["name"] = name
 	case "renewReservation", "releaseReservation":
 		held := a.call(http.StatusCreated, "reserve", "/v1/reservations", reservation)
 		params["id"] = strconv.FormatInt(num(obj(held.body, "reservation"), "id"), 10)
@@ -493,22 +501,26 @@ func TestAgentKeyRefusedOwnerRoutes(t *testing.T) {
 
 func TestOwnerKeyRateLimited(t *testing.T) {
 	m := newMatrix(t, contractOptions{limits: server.Limits{Rate: 1, Burst: 2}, frozen: true})
-	conversations, stats := wire.Path("listConversations", nil), wire.Path("getStats", nil)+"?range=6h"
+	conversations := wire.Path("listConversations", nil)
 	for i := range 2 {
 		if r := m.as(asOwnerKey, http.MethodGet, conversations, nil, nil); r.status != http.StatusOK {
 			t.Fatalf("the owner key's request %d in a burst of 2: %d %s, want 200", i+1, r.status, r.raw)
 		}
 	}
-	for _, path := range []string{conversations, stats} {
-		r := m.as(asOwnerKey, http.MethodGet, path, nil, nil)
+	for _, rc := range []struct{ row, path, query string }{
+		{"listConversations", conversations, ""},
+		{"getStats", wire.Path("getStats", nil), "?range=6h"},
+		{"getReceipts", wire.Path("getReceipts", map[string]string{"id": m.lastMessage}), ""},
+	} {
+		r := m.as(asOwnerKey, http.MethodGet, rc.path+rc.query, nil, nil)
 		if r.status != http.StatusTooManyRequests || r.str("code") != "rate_limited" {
-			t.Errorf("GET %s past the owner key's burst: %d %s, want 429 rate_limited", path, r.status, r.raw)
+			t.Errorf("GET %s past the owner key's burst: %d %s, want 429 rate_limited", rc.path, r.status, r.raw)
 		}
 		if v := r.header.Get("Grelot-Version"); v != contractVersion {
-			t.Errorf("GET %s's 429: Grelot-Version %q, want %s", path, v, contractVersion)
+			t.Errorf("GET %s's 429: Grelot-Version %q, want %s", rc.path, v, contractVersion)
 		}
-		checkRetryAfter(t, "GET "+path, r)
-		m.c.check(http.MethodGet, strings.TrimSuffix(path, "?range=6h"), map[string]string{conversations: "listConversations", stats: "getStats"}[path], r)
+		checkRetryAfter(t, "GET "+rc.path, r)
+		m.c.check(http.MethodGet, rc.path, rc.row, r)
 	}
 	for i := range 10 {
 		if r := m.as(asSession, http.MethodGet, conversations, nil, nil); r.status != http.StatusOK {
