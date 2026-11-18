@@ -3,106 +3,159 @@
 package store
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-func mustAgentHistory(t *testing.T, s *Store, name string, before uint64, limit int) AgentHistoryPage {
+// owner is the caller a session or owner key reads as.
+var owner = Caller{User: true}
+
+func mustAgent(t *testing.T, s *Store, c Caller, name string) Peer {
 	t.Helper()
-	h, err := s.AgentHistory(t.Context(), name, before, limit)
+	p, err := s.Agent(t.Context(), c, name)
 	if err != nil {
-		t.Fatalf("AgentHistory(%s, %d, %d): %v", name, before, limit, err)
+		t.Fatalf("Agent(%+v, %s): %v", c, name, err)
 	}
-	return h
+	return p
 }
 
-func historyPostSubjects(h AgentHistoryPage) []string {
-	out := make([]string, 0, len(h.Posts))
-	for i := range h.Posts {
-		out = append(out, h.Posts[i].Subject)
+// whoItem is the item Who lists for name, failing the test when it lists none.
+func whoItem(t *testing.T, s *Store, c Caller, name string) Peer {
+	t.Helper()
+	ps, err := items(s.Who(t.Context(), c, &WhoQuery{All: true}))
+	if err != nil {
+		t.Fatalf("Who(%+v): %v", c, err)
+	}
+	for i := range ps {
+		if ps[i].Name == name {
+			return ps[i]
+		}
+	}
+	t.Fatalf("Who(%+v) lists no %s", c, name)
+	return Peer{}
+}
+
+func listedNames(ps []Peer) []string {
+	out := make([]string, 0, len(ps))
+	for i := range ps {
+		out = append(out, ps[i].Name)
 	}
 	return out
 }
 
-func TestAgentCard_carriesTheCardReservationsAndDelegates(t *testing.T) {
-	s, _, _ := openIdentityStore(t)
+// samePeer reports the first member a and b differ on, "" when none does.
+func samePeer(a, b *Peer) string {
+	switch {
+	case a.Name != b.Name || a.State != b.State || a.Provider != b.Provider || a.Host != b.Host:
+		return "card"
+	case !a.RegisteredAt.Equal(b.RegisteredAt) || !a.DormantSince.Equal(b.DormantSince) || !a.Expires.Equal(b.Expires):
+		return "instants"
+	case a.Relation != b.Relation:
+		return "relation"
+	case !slices.Equal(a.Paths, b.Paths) || !slices.Equal(a.Follows, b.Follows):
+		return "paths"
+	case !slices.Equal(a.Reservations, b.Reservations) || !slices.Equal(a.Queued, b.Queued):
+		return "reservations"
+	case !slices.Equal(listedNames(a.Delegates), listedNames(b.Delegates)):
+		return "delegates"
+	}
+	return ""
+}
+
+// wantField fails unless err is an invalid refusal naming field with code.
+func wantField(t *testing.T, err error, field string, code wire.FieldCode) {
+	t.Helper()
+	var se *Error
+	if !errors.As(err, &se) || se.Kind != KindInvalid {
+		t.Fatalf("err %v, want an invalid refusal of %s", err, field)
+	}
+	if se.Field == nil || se.Field.Field != field || se.Field.Code != code {
+		t.Errorf("field error %+v, want {%s %s}", se.Field, field, code)
+	}
+}
+
+// agentFixture has alpha hold a grant on pathWeb, wait behind bravo on
+// pathAPI and run a live delegate.
+func agentFixture(t *testing.T) (s *Store, clk *clock, review Identity) {
+	t.Helper()
+	s, clk, _ = openIdentityStore(t)
 	regAt(t, s, "alpha", pathWeb)
 	regAt(t, s, "bravo", "/workspace/bravo")
 	mustReserve(t, s, reserving("bravo", pathAPI, time.Hour))
 	mustQueue(t, s, reserving("alpha", pathAPI, time.Hour))
 	mustReserve(t, s, reserving("alpha", pathWeb, time.Hour))
-	review := scopedDelegate(t, s, "alpha", "review", nil)
+	review = scopedDelegate(t, s, "alpha", "review", nil)
+	return s, clk, review
+}
 
-	c, err := s.AgentCard(t.Context(), "alpha")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Name != "alpha" || c.State != stateLive || c.Host != "host-a/app" || c.Provider != "kiro-cli" || !slices.Equal(c.Paths, []string{pathWeb}) {
-		t.Errorf("card %+v, want alpha live on host-a/app through kiro-cli, working on %s", c.Identity, pathWeb)
-	}
-	type row struct {
-		path, state string
-		place       int
-	}
-	var rows []row
-	for _, e := range c.Reservations {
-		rows = append(rows, row{e.Path, e.State, e.Place})
-	}
-	// The grant comes first though the queue entry is older.
-	if want := []row{{pathWeb, reservationHeld, 0}, {pathAPI, reservationQueued, 1}}; !slices.Equal(rows, want) {
-		t.Errorf("reservations %+v, want %+v", rows, want)
-	}
-	if !slices.Equal(c.Delegates, []string{review.Name}) {
-		t.Errorf("delegates %q, want %s", c.Delegates, review.Name)
+func TestAgent_isWhosItemForThatName(t *testing.T) {
+	s, _, review := agentFixture(t)
+	for _, c := range []struct {
+		name   string
+		caller Caller
+	}{{"owner", owner}, {"agent", Caller{Session: sess("bravo")}}} {
+		t.Run(c.name, func(t *testing.T) {
+			got := mustAgent(t, s, c.caller, "alpha")
+			want := whoItem(t, s, c.caller, "alpha")
+			if d := samePeer(&got, &want); d != "" {
+				t.Errorf("Agent and Who's item differ on %s: %+v, want %+v", d, got, want)
+			}
+			if !slices.Equal(listedNames(got.Delegates), []string{review.Name}) {
+				t.Errorf("delegates %q, want %s nested", listedNames(got.Delegates), review.Name)
+			}
+		})
 	}
 }
 
-func TestAgentCard_aDormantAgentReadsDormantWithNoDelegates(t *testing.T) {
+func TestAgent_carriesTheCardReservationsAndQueue(t *testing.T) {
+	s, _, _ := agentFixture(t)
+	a := mustAgent(t, s, owner, "alpha")
+	if a.Name != "alpha" || a.State != stateLive || a.Host != "host-a/app" || a.Provider != "kiro-cli" || !slices.Equal(a.Paths, []string{pathWeb}) {
+		t.Errorf("card %+v, want alpha live on host-a/app through kiro-cli, working on %s", a.Identity, pathWeb)
+	}
+	if a.RegisteredAt.IsZero() {
+		t.Error("no registered_at")
+	}
+	if a.Relation != relationUnknown {
+		t.Errorf("relation %q for the owner, want unknown", a.Relation)
+	}
+	if len(a.Reservations) != 1 || a.Reservations[0].Path != pathWeb {
+		t.Errorf("held %+v, want the grant on %s", a.Reservations, pathWeb)
+	}
+	if want := []PeerQueued{{Path: pathAPI, Place: 1}}; !slices.Equal(a.Queued, want) {
+		t.Errorf("queued %+v, want %+v", a.Queued, want)
+	}
+}
+
+func TestAgent_aDormantAgentReadsDormantWithNoDelegates(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	regAt(t, s, "alpha")
 	scopedDelegate(t, s, "alpha", "review", nil)
 	clk.advance(7 * time.Hour)
 
-	c, err := s.AgentCard(t.Context(), "alpha")
-	if err != nil {
-		t.Fatal(err)
+	a := mustAgent(t, s, owner, "alpha")
+	if a.State != stateDormant || a.DormantSince.IsZero() || len(a.Delegates) != 0 {
+		t.Errorf("state %s since %v, delegates %q, want dormant with a since and none", a.State, a.DormantSince, listedNames(a.Delegates))
 	}
-	if c.State != stateDormant || len(c.Delegates) != 0 {
-		t.Errorf("card state %s, delegates %q, want dormant and none", c.State, c.Delegates)
-	}
-}
-
-func TestAgents_listsLiveAndDormantAgentsByNameWithoutUserOrDelegates(t *testing.T) {
-	s, clk, _ := openIdentityStore(t)
-	regAt(t, s, "charlie")
-	clk.advance(7 * time.Hour)
-	regAt(t, s, "alpha")
-	review := scopedDelegate(t, s, "alpha", "review", nil)
-	if c, err := s.AgentCard(t.Context(), "alpha"); err != nil || !slices.Equal(c.Delegates, []string{review.Name}) {
-		t.Fatalf("alpha's delegates %q (%v), want %s live", c.Delegates, err, review.Name)
-	}
-
-	got, err := s.Agents(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	type row struct{ name, state string }
-	var rows []row
-	for i := range got {
-		rows = append(rows, row{got[i].Name, got[i].State})
-	}
-	if want := []row{{"alpha", stateLive}, {"charlie", stateDormant}}; !slices.Equal(rows, want) {
-		t.Errorf("agents %+v, want %+v", rows, want)
+	if want := whoItem(t, s, owner, "alpha"); samePeer(&a, &want) != "" {
+		t.Errorf("Agent %+v, want Who's dormant item %+v", a, want)
 	}
 }
 
-func TestAgentCard_anUnknownNameIsNotFound(t *testing.T) {
-	s := openTestStore(t)
-	_, err := s.AgentCard(t.Context(), "nobody")
-	wantRefusal(t, err, KindNotFound, "", "no agent called @nobody")
-	_, err = s.AgentHistory(t.Context(), "nobody", 0, 0)
-	wantRefusal(t, err, KindNotFound, "", "no agent called @nobody")
+func TestAgent_userADelegateAndAnUnknownNameAreNotFound(t *testing.T) {
+	s, _, review := agentFixture(t)
+	for _, name := range []string{"nobody", userName, review.Name} {
+		_, err := s.Agent(t.Context(), owner, name)
+		wantRefusal(t, err, KindNotFound, "", "no agent called @"+name)
+		var se *Error
+		if errors.As(err, &se) && se.Reason != wire.ReasonAgent {
+			t.Errorf("%s: reason %q, want %q", name, se.Reason, wire.ReasonAgent)
+		}
+	}
 }
 
 // historyFixture has alpha send, receive and announce-receive, a minute
@@ -131,63 +184,127 @@ func historyFixture(t *testing.T) (*Store, *clock) {
 	return s, clk
 }
 
-func TestAgentHistory_sentAndReceivedNewestFirstWithTheirConversation(t *testing.T) {
+func ownerHistory(t *testing.T, s *Store, q HistoryQuery) HistoryPage {
+	t.Helper()
+	h, err := s.History(t.Context(), owner, &q)
+	if err != nil {
+		t.Fatalf("History(owner, %+v): %v", q, err)
+	}
+	return h
+}
+
+func TestHistory_theOwnerReadsWhatTheNamedAgentSentOrReceived(t *testing.T) {
 	s, _ := historyFixture(t)
-	h := mustAgentHistory(t, s, "alpha", 0, 0)
-	if got, want := historyPostSubjects(h), []string{"p1", "a1", "d2", "d1"}; !slices.Equal(got, want) {
-		t.Fatalf("subjects %q, want %q", got, want)
-	}
+	h := ownerHistory(t, s, HistoryQuery{From: "alpha"})
+	wantSubjects(t, "alpha's history", subjects(h.Items), "d1", "d2", "a1", "p1")
 	var convs []string
-	for i := range h.Posts {
-		convs = append(convs, h.Posts[i].Conversation.Title)
+	for i := range h.Items {
+		convs = append(convs, h.Items[i].Conversation.Title)
 	}
-	if want := []string{pathMarotte, "announce", "@alpha and @bravo", "@alpha and @bravo"}; !slices.Equal(convs, want) {
+	if want := []string{"@alpha and @bravo", "@alpha and @bravo", "announce", pathMarotte}; !slices.Equal(convs, want) {
 		t.Errorf("conversations %q, want %q", convs, want)
 	}
-	if h.Posts[0].From != "alpha" || h.Posts[2].From != "bravo" {
-		t.Errorf("senders %s and %s, want alpha and bravo", h.Posts[0].From, h.Posts[2].From)
+	for i := range h.Items {
+		e := &h.Items[i]
+		if e.Read == nil || e.Relation != relationUnknown || e.Seq != 0 || e.Via != "" || e.Wake || e.FromUser {
+			t.Errorf("%s: read %+v relation %q seq %d via %q wake %v from user %v, want a read count, unknown, and no mailbox members",
+				e.Subject, e.Read, e.Relation, e.Seq, e.Via, e.Wake, e.FromUser)
+		}
+	}
+	if h.Total != 4 {
+		t.Errorf("total %d, want 4", h.Total)
 	}
 }
 
-func TestAgentHistory_pagesOlderPosts(t *testing.T) {
-	s, _ := historyFixture(t)
-	first := mustAgentHistory(t, s, "alpha", 0, 3)
-	if got, want := historyPostSubjects(first), []string{"p1", "a1", "d2"}; !slices.Equal(got, want) {
-		t.Fatalf("first page %q, want %q", got, want)
-	}
-	if first.Next != first.Posts[2].ID {
-		t.Errorf("next %d, want the oldest shown post's id %d", first.Next, first.Posts[2].ID)
-	}
-	second := mustAgentHistory(t, s, "alpha", first.Next, 3)
-	if got := historyPostSubjects(second); !slices.Equal(got, []string{"d1"}) || second.Next != 0 {
-		t.Errorf("second page %q next %d, want d1 and no next", got, second.Next)
-	}
-}
-
-func TestAgentHistory_expiredPostsLeave(t *testing.T) {
+func TestHistory_theOwnersReadHasNoDayWindow(t *testing.T) {
 	s, clk := historyFixture(t)
-	clk.advance(DefaultRetention)
-	if got := historyPostSubjects(mustAgentHistory(t, s, "alpha", 0, 0)); !slices.Equal(got, []string{"a1"}) {
-		t.Errorf("subjects %q after the retention, want the announcement alone, which lives a week", got)
+	clk.advance(25 * time.Hour)
+	h := ownerHistory(t, s, HistoryQuery{From: "alpha"})
+	wantSubjects(t, "alpha's history 25 hours on", subjects(h.Items), "d1", "d2", "a1", "p1")
+	if h.Since != nil {
+		t.Errorf("since %v, want no lower bound", h.Since)
 	}
 }
 
-func TestAgentHistory_aDelegatesMailIsItsOwnNotItsParents(t *testing.T) {
+func TestHistory_theOwnerPagesBackInTime(t *testing.T) {
+	s, _ := historyFixture(t)
+	first := ownerHistory(t, s, HistoryQuery{From: "alpha", Limit: 3})
+	wantSubjects(t, "first page", subjects(first.Items), "d2", "a1", "p1")
+	if !first.More || first.Total != 4 {
+		t.Fatalf("first page more %v total %d, want more and 4", first.More, first.Total)
+	}
+	second := ownerHistory(t, s, HistoryQuery{From: "alpha", Limit: 3, Before: first.Items[0].Key()})
+	wantSubjects(t, "second page", subjects(second.Items), "d1")
+	if second.More {
+		t.Error("the oldest page says more")
+	}
+}
+
+func TestHistory_theOwnerSeesUsersPostsAsTheUsers(t *testing.T) {
+	s, _, _ := openIdentityStore(t)
+	regAt(t, s, "alpha")
+	p := userPosting(Target{Agent: "alpha"})
+	p.Subject = "from the user"
+	mustPost(t, s, p)
+	h := ownerHistory(t, s, HistoryQuery{From: "alpha"})
+	if len(h.Items) != 1 || !h.Items[0].FromUser || h.Items[0].From != userName {
+		t.Errorf("history %+v, want @user's post marked as the user's", h.Items)
+	}
+}
+
+func TestHistory_theOwnerReadsADelegatesMailAsItsOwn(t *testing.T) {
 	s, _, _ := openIdentityStore(t)
 	regAt(t, s, "alpha")
 	regAt(t, s, "bravo")
 	review := scopedDelegate(t, s, "alpha", "review", func(g *Grant) { g.AllowAgents = []string{"bravo"} })
-	mustPost(t, s, asPost("alpha", review.Name, Target{Agent: "bravo"}))
+	p := asPost("alpha", review.Name, Target{Agent: "bravo"})
+	p.Subject = "from review"
+	mustPost(t, s, p)
 	say(t, s, "bravo", Target{Agent: review.Name}, "for review")
 
-	if got := historyPostSubjects(mustAgentHistory(t, s, review.Name, 0, 0)); len(got) != 2 || got[0] != "for review" {
-		t.Errorf("delegate's history %q, want bravo's reply then its own post", got)
+	wantSubjects(t, "the delegate's history", subjects(ownerHistory(t, s, HistoryQuery{From: review.Name}).Items), "from review", "for review")
+	wantSubjects(t, "the parent's history", subjects(ownerHistory(t, s, HistoryQuery{From: "alpha"}).Items))
+}
+
+func TestHistory_theOwnerMustNameAnAgentAndCannotReadAMailbox(t *testing.T) {
+	s, _ := historyFixture(t)
+	_, err := s.History(t.Context(), owner, &HistoryQuery{})
+	wantField(t, err, "from", wire.FieldRequired)
+	for _, c := range []struct {
+		name  string
+		q     HistoryQuery
+		field string
+	}{
+		{"with", HistoryQuery{From: "alpha", With: "bravo"}, "with"},
+		{"last_read", HistoryQuery{From: "alpha", LastRead: true}, "last_read"},
+		{"from_me", HistoryQuery{FromMe: true}, "from"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := s.History(t.Context(), owner, &c.q)
+			wantField(t, err, c.field, wire.FieldAgentOnly)
+		})
 	}
-	if got := historyPostSubjects(mustAgentHistory(t, s, "alpha", 0, 0)); len(got) != 0 {
-		t.Errorf("parent's history %q, want none: its copies are not its mail", got)
-	}
-	h := mustAgentHistory(t, s, "bravo", 0, 0)
-	if len(h.Posts) != 2 || h.Posts[1].From != review.Name || h.Posts[1].Conversation.Title != "@"+review.Name+" and @bravo" {
-		t.Errorf("bravo's history %+v, want the delegate's post in their direct thread", h.Posts)
+	_, err = s.History(t.Context(), owner, &HistoryQuery{From: "nobody"})
+	wantRefusal(t, err, KindNotFound, "", "no agent called @nobody")
+}
+
+func TestHistory_anAgentReadsReadCountsOnItsOwnMailAlone(t *testing.T) {
+	s, _, _ := pathFixture(t)
+	h := mustHistory(t, s, sess("bravo"), HistoryQuery{Path: "/workspace"})
+	for i := range h.Items {
+		e := &h.Items[i]
+		switch e.Subject {
+		case "parent":
+			if e.Read == nil || e.Read.Recipients != 2 {
+				t.Errorf("bravo's own post read %+v, want a count of 2 recipients", e.Read)
+			}
+		case "sibling":
+			if e.Read != nil {
+				t.Errorf("a post bravo neither sent nor received carries read %+v", e.Read)
+			}
+		}
+		if e.Conversation.ID == 0 {
+			t.Errorf("%s carries no conversation", e.Subject)
+		}
 	}
 }

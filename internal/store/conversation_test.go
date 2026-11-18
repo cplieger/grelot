@@ -20,13 +20,22 @@ func mustConversations(t *testing.T, s *Store, q ConversationsQuery) Conversatio
 	return p
 }
 
-func mustConversation(t *testing.T, s *Store, id, before uint64, limit int) Conversation {
+func mustView(t *testing.T, s *Store, id uint64) Conversation {
 	t.Helper()
-	c, err := s.Conversation(t.Context(), id, before, limit)
+	c, err := s.ConversationView(t.Context(), id)
 	if err != nil {
-		t.Fatalf("Conversation(%d, %d, %d): %v", id, before, limit, err)
+		t.Fatalf("ConversationView(%d): %v", id, err)
 	}
 	return c
+}
+
+func mustPosts(t *testing.T, s *Store, id, before uint64, limit int) Listing[ConversationPost] {
+	t.Helper()
+	l, err := s.ConversationPosts(t.Context(), id, before, limit)
+	if err != nil {
+		t.Fatalf("ConversationPosts(%d, %d, %d): %v", id, before, limit, err)
+	}
+	return l
 }
 
 func titles(p ConversationPage) []string {
@@ -251,7 +260,9 @@ func TestConversations_expiredThreadsLeaveTheList(t *testing.T) {
 	if got, want := titles(mustConversations(t, s, ConversationsQuery{})), []string{"announce"}; !slices.Equal(got, want) {
 		t.Errorf("titles %q after the retention, want the announcement alone, which lives a week", got)
 	}
-	_, err := s.Conversation(t.Context(), direct.Thread, 0, 0)
+	_, err := s.ConversationView(t.Context(), direct.Thread)
+	wantRefusal(t, err, KindNotFound, "", "has expired")
+	_, err = s.ConversationPosts(t.Context(), direct.Thread, 0, 0)
 	wantRefusal(t, err, KindNotFound, "", "has expired")
 }
 
@@ -288,17 +299,16 @@ func TestConversations_aRetiredSenderKeepsItsNameAtThePost(t *testing.T) {
 	if got := titles(mustConversations(t, s, ConversationsQuery{})); !slices.Equal(got, []string{"@alpha and @bravo"}) {
 		t.Errorf("titles %q, want the retired alpha still named", got)
 	}
-	c := mustConversation(t, s, sent.Thread, 0, 0)
-	if len(c.Posts) != 1 || c.Posts[0].From != "alpha" {
-		t.Errorf("posts %+v, want alpha's post from alpha", c.Posts)
+	if ps := mustPosts(t, s, sent.Thread, 0, 0).Items; len(ps) != 1 || ps[0].From != "alpha" {
+		t.Errorf("posts %+v, want alpha's post from alpha", ps)
 	}
-	if len(c.Cards) != 1 || c.Cards[0].Name != "bravo" {
-		t.Errorf("cards %+v, want bravo's alone: alpha's row is gone", c.Cards)
+	c := mustView(t, s, sent.Thread)
+	if !slices.Equal(c.Remaining, []string{"bravo"}) || !slices.Equal(c.Thread.Agents, []string{"alpha", "bravo"}) {
+		t.Errorf("remaining %q of agents %q, want bravo alone: alpha's row is gone", c.Remaining, c.Thread.Agents)
 	}
 	regAt(t, s, "alpha")
-	c = mustConversation(t, s, sent.Thread, 0, 0)
-	if len(c.Cards) != 1 || c.Cards[0].Name != "bravo" {
-		t.Errorf("cards %+v after a new identity took the name alpha, want bravo's alone", c.Cards)
+	if c = mustView(t, s, sent.Thread); !slices.Equal(c.Remaining, []string{"bravo"}) {
+		t.Errorf("remaining %q after a new identity took the name alpha, want bravo alone", c.Remaining)
 	}
 }
 
@@ -310,7 +320,7 @@ func TestConversations_refusesABadQuery(t *testing.T) {
 	wantRefusal(t, err, KindInvalid, "", "cursor needs both")
 	_, err = s.Conversations(t.Context(), ConversationsQuery{Before: 3})
 	wantRefusal(t, err, KindInvalid, "", "cursor needs both")
-	_, err = s.Conversation(t.Context(), 1, 0, -1)
+	_, err = s.ConversationPosts(t.Context(), 1, 0, -1)
 	wantRefusal(t, err, KindInvalid, "", "page limit")
 }
 
@@ -335,20 +345,20 @@ func pathFixture(t *testing.T) (s *Store, parent, child Posted) {
 func TestConversation_aPathThreadTakesInItsSubpathsWithTheirOrigin(t *testing.T) {
 	s, parent, child := pathFixture(t)
 
-	c := mustConversation(t, s, parent.Thread, 0, 0)
-	if got, want := postSubjects(c.Posts), []string{"parent", "child"}; !slices.Equal(got, want) {
+	ps := mustPosts(t, s, parent.Thread, 0, 0).Items
+	if got, want := postSubjects(ps), []string{"parent", "child"}; !slices.Equal(got, want) {
 		t.Fatalf("parent thread posts %q, want %q", got, want)
 	}
-	if c.Posts[0].Origin != "" || c.Posts[1].Origin != pathWeb {
-		t.Errorf("origins %q and %q, want none and %s", c.Posts[0].Origin, c.Posts[1].Origin, pathWeb)
+	if ps[0].Origin != "" || ps[1].Origin != pathWeb {
+		t.Errorf("origins %q and %q, want none and %s", ps[0].Origin, ps[1].Origin, pathWeb)
 	}
-	if c.Thread.Title != pathMarotte || c.Thread.Kind != kindPath {
-		t.Errorf("thread %+v, want the path thread %s", c.Thread, pathMarotte)
+	if c := mustView(t, s, parent.Thread); c.Thread.Title != pathMarotte || c.Thread.Kind != kindPath || len(c.Remaining) != 0 {
+		t.Errorf("thread %+v remaining %q, want the path thread %s and no remaining", c.Thread, c.Remaining, pathMarotte)
 	}
 
-	c = mustConversation(t, s, child.Thread, 0, 0)
-	if got := postSubjects(c.Posts); !slices.Equal(got, []string{"child"}) || c.Posts[0].Origin != "" {
-		t.Errorf("child thread posts %+v, want child alone with no origin", c.Posts)
+	ps = mustPosts(t, s, child.Thread, 0, 0).Items
+	if got := postSubjects(ps); !slices.Equal(got, []string{"child"}) || ps[0].Origin != "" {
+		t.Errorf("child thread posts %+v, want child alone with no origin", ps)
 	}
 }
 
@@ -357,34 +367,71 @@ func TestConversation_aPathThreadsFollowersReachItsPosts(t *testing.T) {
 	// bravo follows by posting; charlie and dave work at or above the path;
 	// alpha works under it, which a post at the path does not reach.
 	want := []string{"bravo", "charlie", "dave"}
-	if got := mustConversation(t, s, parent.Thread, 0, 0).Followers; !slices.Equal(got, want) {
+	if got := mustView(t, s, parent.Thread).Followers; !slices.Equal(got, want) {
 		t.Errorf("followers %q, want %q", got, want)
 	}
 }
 
-func TestConversation_aPathThreadShowsOverlappingGrantsThenTheQueue(t *testing.T) {
-	s, parent, _ := pathFixture(t)
+func TestReservations_aPathThreadsReservationsCarryTheirPlace(t *testing.T) {
+	s, _, _ := pathFixture(t)
 	mustReserve(t, s, reserving("alpha", pathWeb, time.Hour))
 	mustReserve(t, s, reserving("charlie", "/workspace/other", time.Hour))
-	mustQueue(t, s, reserving("bravo", pathMarotte, time.Hour))
-	mustQueue(t, s, reserving("dave", pathMarotte, time.Hour))
+	if q := mustQueue(t, s, reserving("bravo", pathMarotte, time.Hour)); q.Reservation.Place != 1 {
+		t.Errorf("bravo's queue answer place %d, want 1", q.Reservation.Place)
+	}
+	if q := mustQueue(t, s, reserving("dave", pathMarotte, time.Hour)); q.Reservation.Place != 2 {
+		t.Errorf("dave's queue answer place %d, want 2", q.Reservation.Place)
+	}
 
-	got := mustConversation(t, s, parent.Thread, 0, 0).Reservations
+	got, err := items(s.Reservations(t.Context(), owner, ReservationQuery{Path: pathMarotte}))
+	if err != nil {
+		t.Fatal(err)
+	}
 	type row struct {
-		holder, path, state string
-		place               int
+		holder, path, state, relation string
+		place                         int
 	}
 	want := []row{
-		{"alpha", pathWeb, reservationHeld, 0},
-		{"bravo", pathMarotte, reservationQueued, 1},
-		{"dave", pathMarotte, reservationQueued, 2},
+		{"alpha", pathWeb, reservationHeld, relationUnknown, 0},
+		{"bravo", pathMarotte, reservationQueued, relationUnknown, 1},
+		{"dave", pathMarotte, reservationQueued, relationUnknown, 2},
 	}
 	var rows []row
 	for _, e := range got {
-		rows = append(rows, row{e.Holder, e.Path, e.State, e.Place})
+		rows = append(rows, row{e.Holder, e.Path, e.State, e.Relation, e.Place})
 	}
 	if !slices.Equal(rows, want) {
 		t.Errorf("reservations %+v, want %+v", rows, want)
+	}
+}
+
+func TestReservations_holderKeepsTheNamedIdentitysEntries(t *testing.T) {
+	s, _, _ := agentFixture(t)
+	mustReserve(t, s, reserving("bravo", "/workspace/bravo", time.Hour))
+	list := func(holder string) []Reservation {
+		t.Helper()
+		rs, err := items(s.Reservations(t.Context(), owner, ReservationQuery{Holder: holder}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rs
+	}
+	type row struct {
+		path, state string
+		place       int
+	}
+	var rows []row
+	for _, e := range list("alpha") {
+		rows = append(rows, row{e.Path, e.State, e.Place})
+	}
+	// Id order: alpha queued on pathAPI before it took pathWeb.
+	if want := []row{{pathAPI, reservationQueued, 1}, {pathWeb, reservationHeld, 0}}; !slices.Equal(rows, want) {
+		t.Errorf("alpha's reservations %+v, want %+v", rows, want)
+	}
+	for _, name := range []string{"nobody", userName} {
+		if got := list(name); len(got) != 0 {
+			t.Errorf("holder %s: %+v, want none", name, got)
+		}
 	}
 }
 
@@ -392,7 +439,7 @@ func TestConversation_postsCountTheirReaders(t *testing.T) {
 	s, parent, _ := pathFixture(t)
 	mustAck(t, s, sess("charlie"), 1<<62)
 
-	p := mustConversation(t, s, parent.Thread, 0, 0).Posts[0]
+	p := mustPosts(t, s, parent.Thread, 0, 0).Items[0]
 	// charlie and dave work at or above the path; charlie has read it.
 	if p.Recipients != 2 || p.Read != 1 {
 		t.Errorf("read %d of %d, want 1 of 2", p.Read, p.Recipients)
@@ -411,7 +458,7 @@ func TestConversation_aPostTheUserReadInTheUIReadsRead(t *testing.T) {
 	}
 
 	// bravo's unread post holds @user's read cursor below alpha's second.
-	if p := mustConversation(t, s, second.Thread, 0, 0).Posts[1]; p.Read != 1 || p.Recipients != 1 {
+	if p := mustPosts(t, s, second.Thread, 0, 0).Items[1]; p.Read != 1 || p.Recipients != 1 {
 		t.Errorf("alpha's second post read %d of %d, want 1 of 1", p.Read, p.Recipients)
 	}
 	rc, err := s.MessageReceipts(t.Context(), second.Message)
@@ -431,7 +478,7 @@ func TestConversation_marksOnlyThePostsTheUserHasNotRead(t *testing.T) {
 
 	unread := func() []bool {
 		var out []bool
-		for _, p := range mustConversation(t, s, toUser.Thread, 0, 0).Posts {
+		for _, p := range mustPosts(t, s, toUser.Thread, 0, 0).Items {
 			out = append(out, p.Unread)
 		}
 		return out
@@ -458,41 +505,35 @@ func TestConversation_pagesOlderPostsOldestFirst(t *testing.T) {
 		clk.advance(time.Minute)
 	}
 
-	newest := mustConversation(t, s, th, 0, 2)
-	if got, want := postSubjects(newest.Posts), []string{"d2", "d3"}; !slices.Equal(got, want) {
+	newest := mustPosts(t, s, th, 0, 2)
+	if got, want := postSubjects(newest.Items), []string{"d2", "d3"}; !slices.Equal(got, want) {
 		t.Fatalf("newest page %q, want %q", got, want)
 	}
-	if newest.Next != newest.Posts[0].ID {
-		t.Errorf("next %d, want the oldest shown post's id %d", newest.Next, newest.Posts[0].ID)
+	if !newest.More || newest.Total != 3 {
+		t.Errorf("newest page more %v total %d, want more and 3", newest.More, newest.Total)
 	}
-	older := mustConversation(t, s, th, newest.Next, 2)
-	if got := postSubjects(older.Posts); !slices.Equal(got, []string{"d1"}) || older.Next != 0 {
-		t.Errorf("older page %q next %d, want d1 and no next", got, older.Next)
+	older := mustPosts(t, s, th, newest.Items[0].ID, 2)
+	if got := postSubjects(older.Items); !slices.Equal(got, []string{"d1"}) || older.More || older.Total != 3 {
+		t.Errorf("older page %q more %v total %d, want d1, no more and 3", got, older.More, older.Total)
 	}
 }
 
-func TestConversation_aDirectThreadCarriesBothCardsAndMarksUsersPosts(t *testing.T) {
+func TestConversation_aDirectThreadsRemainingNamesItsAgentsAndMarksUsersPosts(t *testing.T) {
 	s, _, _ := openIdentityStore(t)
 	regAt(t, s, "alpha")
 	sent := mustPost(t, s, userPosting(Target{Agent: "alpha"}))
 	mustPost(t, s, posting(sess("alpha"), Target{Agent: userName}))
 
-	c := mustConversation(t, s, sent.Thread, 0, 0)
+	c := mustView(t, s, sent.Thread)
 	if c.Thread.Title != "@alpha and @user" {
 		t.Errorf("title %q, want @alpha and @user", c.Thread.Title)
 	}
-	if len(c.Posts) != 2 || !c.Posts[0].FromUser || c.Posts[1].FromUser {
-		t.Errorf("posts %+v, want @user's first and marked, alpha's unmarked", c.Posts)
+	// @user has no agent card, so remaining never names it.
+	if !slices.Equal(c.Remaining, []string{"alpha"}) || len(c.Followers) != 0 {
+		t.Errorf("remaining %q, followers %q, want alpha alone and no followers", c.Remaining, c.Followers)
 	}
-	var names []string
-	for i := range c.Cards {
-		names = append(names, c.Cards[i].Name)
-	}
-	if !slices.Equal(names, []string{"alpha", userName}) {
-		t.Errorf("cards %q, want alpha and user", names)
-	}
-	if len(c.Reservations) != 0 || len(c.Followers) != 0 {
-		t.Errorf("a direct thread with reservations %+v, followers %q, want neither", c.Reservations, c.Followers)
+	if ps := mustPosts(t, s, sent.Thread, 0, 0).Items; len(ps) != 2 || !ps[0].FromUser || ps[1].FromUser {
+		t.Errorf("posts %+v, want @user's first and marked, alpha's unmarked", ps)
 	}
 }
 
@@ -507,7 +548,9 @@ func TestConversation_theCardsThreadAndUnknownIDsAreNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []uint64{cards, 9999} {
-		_, err := s.Conversation(t.Context(), id, 0, 0)
+		_, err := s.ConversationView(t.Context(), id)
+		wantRefusal(t, err, KindNotFound, "", "no conversation")
+		_, err = s.ConversationPosts(t.Context(), id, 0, 0)
 		wantRefusal(t, err, KindNotFound, "", "no conversation")
 		_, err = s.ReadThread(t.Context(), Caller{User: true}, id, everyPost)
 		wantRefusal(t, err, KindNotFound, "", "no conversation")
@@ -528,7 +571,7 @@ func TestMessageReceipts_listsADelegateButNotItsParentsCopy(t *testing.T) {
 	if len(rc.Recipients) != 1 || rc.Recipients[0].Name != review.Name || rc.Recipients[0].State != receiptUnread {
 		t.Errorf("recipients %+v, want %s unread alone", rc.Recipients, review.Name)
 	}
-	if p := mustConversation(t, s, sent.Thread, 0, 0).Posts[0]; p.Recipients != 1 {
+	if p := mustPosts(t, s, sent.Thread, 0, 0).Items[0]; p.Recipients != 1 {
 		t.Errorf("post counts %d recipients, want the delegate alone", p.Recipients)
 	}
 	if n := rowFor(t, mustConversations(t, s, ConversationsQuery{}), sent.Thread).Participants; n != 2 {
