@@ -238,9 +238,9 @@ func TestRoutes_anUnknownRouteIs404AndAWrongMethod405(t *testing.T) {
 	if r.status != http.StatusMethodNotAllowed || r.str("code") != "auth_method_not_allowed" || r.header.Get("Allow") != "GET, HEAD, PATCH, DELETE" {
 		t.Errorf("PUT /v1/me: %d %s Allow %q, want 405 auth_method_not_allowed allowing GET, HEAD, PATCH, DELETE", r.status, r.raw, r.header.Get("Allow"))
 	}
-	r = h.as(sessA, http.MethodPut, "/api/auth/me", nil)
+	r = h.as(sessA, http.MethodPut, "/v1/auth/me", nil)
 	if r.status != http.StatusMethodNotAllowed || r.str("code") != "auth_method_not_allowed" || r.header.Get("Allow") != "GET, HEAD" {
-		t.Errorf("PUT /api/auth/me: %d %s Allow %q, want 405 auth_method_not_allowed allowing GET, HEAD", r.status, r.raw, r.header.Get("Allow"))
+		t.Errorf("PUT /v1/auth/me: %d %s Allow %q, want 405 auth_method_not_allowed allowing GET, HEAD", r.status, r.raw, r.header.Get("Allow"))
 	}
 }
 

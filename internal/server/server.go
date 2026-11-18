@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/access/gate"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/grelot/internal/auth"
@@ -23,6 +22,7 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/webui"
 	"github.com/cplieger/grelot/internal/wire"
+	"github.com/cplieger/grelot/internal/wiregate"
 )
 
 // Options are what New needs.
@@ -40,7 +40,7 @@ type Options struct {
 	// calls; nil gives a stream no commit reaches.
 	Events *Events
 	// Auth is the web UI's sign-in, whose routes Handler mounts under
-	// /api/auth, and the machines' keys. Required.
+	// /v1/auth, and the machines' keys. Required.
 	Auth *auth.Auth
 	// Providers is the providers folder; nil reads Config.ProvidersDir.
 	Providers fs.FS
@@ -217,8 +217,7 @@ func (s *Server) Handler() http.Handler {
 	s.chains(t)
 	routes := s.auth.Routes()
 	for i := range routes {
-		pattern := routes[i].Method + " " + routes[i].Path
-		t.add(gate.Route{Name: pattern, Method: routes[i].Method, Path: routes[i].Path, Class: gate.Public}, routes[i].Handler)
+		t.add(wiregate.AuthRoute(&routes[i].Descriptor), routes[i].Handler)
 	}
 	s.mount(mux, t, "/v1/", "/api/")
 	mux.Handle("/", s.ui)

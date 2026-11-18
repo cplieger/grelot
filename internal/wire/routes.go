@@ -192,7 +192,7 @@ func Path(name string, params map[string]string) string {
 
 // The paths access's sign-in, account and key routes are mounted under.
 const (
-	AuthPrefix = "/api/auth"
+	AuthPrefix = "/v1/auth"
 	OIDCPrefix = AuthPrefix + "/oidc"
 )
 

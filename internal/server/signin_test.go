@@ -82,7 +82,7 @@ func (h *harness) setUp() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	r := h.request(http.MethodPost, "/api/auth/setup/password",
+	r := h.request(http.MethodPost, "/v1/auth/setup/password",
 		map[string]string{"token": tok.Value, "username": ownerName, "password": ownerPassword}, noKey)
 	if r.status != http.StatusOK {
 		h.t.Fatalf("setup: %d %s", r.status, r.raw)
@@ -101,7 +101,7 @@ func (h *harness) signedInNow() bool {
 
 func (h *harness) passwordSignIn() *response {
 	h.t.Helper()
-	return h.request(http.MethodPost, "/api/auth/login/password",
+	return h.request(http.MethodPost, "/v1/auth/login/password",
 		map[string]string{"username": ownerName, "password": ownerPassword}, noKey)
 }
 
@@ -133,16 +133,16 @@ func (h *harness) finish(path, id string, body []byte) *response {
 // registerPasskey enrols device on the signed-in account.
 func (h *harness) registerPasskey(device *accesstest.PasskeyDevice) {
 	h.t.Helper()
-	id, options := h.ceremony("/api/auth/passkeys/begin", nil)
-	if r := h.finish("/api/auth/passkeys/finish", id, device.Register(options)); r.status != http.StatusCreated {
+	id, options := h.ceremony("/v1/auth/passkeys/begin", nil)
+	if r := h.finish("/v1/auth/passkeys/finish", id, device.Register(options)); r.status != http.StatusCreated {
 		h.t.Fatalf("passkey registration: %d %s", r.status, r.raw)
 	}
 }
 
 func (h *harness) passkeySignIn(device *accesstest.PasskeyDevice) *response {
 	h.t.Helper()
-	id, options := h.ceremony("/api/auth/login/passkey/begin", nil)
-	return h.finish("/api/auth/login/passkey/finish", id, device.Assert(options))
+	id, options := h.ceremony("/v1/auth/login/passkey/begin", nil)
+	return h.finish("/v1/auth/login/passkey/finish", id, device.Assert(options))
 }
 
 func newDevice(t *testing.T) *accesstest.PasskeyDevice {
@@ -186,7 +186,7 @@ func authorize(t *testing.T, authURL string) string {
 	}
 	_ = resp.Body.Close()
 	loc := resp.Header.Get("Location")
-	if !strings.HasPrefix(loc, testOrigin+"/api/auth/oidc/callback?") {
+	if !strings.HasPrefix(loc, testOrigin+"/v1/auth/oidc/callback?") {
 		t.Fatalf("the identity provider answered %s, Location %q; want a redirect to the callback", resp.Status, loc)
 	}
 	return loc
@@ -202,7 +202,7 @@ func TestSignIn_aSetupTokenCreatesTheFirstAccountOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := h.request(http.MethodPost, "/api/auth/setup/password",
+	r := h.request(http.MethodPost, "/v1/auth/setup/password",
 		map[string]string{"token": tok.Value, "username": ownerName, "password": ownerPassword}, noKey)
 
 	if r.status != http.StatusOK || !h.signedInNow() {
@@ -212,7 +212,7 @@ func TestSignIn_aSetupTokenCreatesTheFirstAccountOnce(t *testing.T) {
 		t.Error("a second setup token was minted once an account existed")
 	}
 	h.browser.forget()
-	again := h.request(http.MethodPost, "/api/auth/setup/password",
+	again := h.request(http.MethodPost, "/v1/auth/setup/password",
 		map[string]string{"token": tok.Value, "username": "second", "password": ownerPassword}, noKey)
 	if again.status != http.StatusConflict || again.str("code") != "auth_setup_complete" || again.str("error") == "" {
 		t.Errorf("a second setup: %d %s, want 409 auth_setup_complete in the web API's envelope", again.status, again.raw)
@@ -230,7 +230,7 @@ func TestSignIn_aPasswordSignsInAndSigningOutEndsTheSession(t *testing.T) {
 		t.Fatalf("password sign-in: %d %s, want 200 and signed in", r.status, r.raw)
 	}
 	kept := cookiesOf(h.browser)
-	if r := h.request(http.MethodPost, "/api/auth/logout", nil, noKey); r.status != http.StatusNoContent {
+	if r := h.request(http.MethodPost, "/v1/auth/logout", nil, noKey); r.status != http.StatusNoContent {
 		t.Fatalf("sign out: %d %s, want 204", r.status, r.raw)
 	}
 
@@ -259,8 +259,8 @@ func TestSignIn_aPasskeySetsUpTheAccountAndSignsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	device := newDevice(t)
-	id, options := h.ceremony("/api/auth/setup/passkey/begin", map[string]string{"token": tok.Value, "username": ownerName})
-	if r := h.finish("/api/auth/setup/passkey/finish", id, device.Register(options)); r.status != http.StatusOK {
+	id, options := h.ceremony("/v1/auth/setup/passkey/begin", map[string]string{"token": tok.Value, "username": ownerName})
+	if r := h.finish("/v1/auth/setup/passkey/finish", id, device.Register(options)); r.status != http.StatusOK {
 		t.Fatalf("setup with a passkey: %d %s, want 200", r.status, r.raw)
 	}
 	h.browser.forget()
@@ -286,7 +286,7 @@ func TestSignIn_singleSignOnLinksThenSignsIn(t *testing.T) {
 		t.Errorf("GET /v1/sign-in with no session: %d %s, want 200 naming Test ID", r.status, r.raw)
 	}
 	h.setUp()
-	start := h.request(http.MethodPost, "/api/auth/oidc/start/link", map[string]string{"redirect": "/settings"}, noKey)
+	start := h.request(http.MethodPost, "/v1/auth/oidc/start/link", map[string]string{"redirect": "/settings"}, noKey)
 	if start.status != http.StatusOK {
 		t.Fatalf("link start: %d %s", start.status, start.raw)
 	}
@@ -294,11 +294,11 @@ func TestSignIn_singleSignOnLinksThenSignsIn(t *testing.T) {
 	if loc := linked.header.Get("Location"); linked.status != http.StatusFound || !strings.HasPrefix(loc, "/settings") || strings.Contains(loc, "error") {
 		t.Fatalf("link callback: %d, Location %q; want a redirect back to /settings", linked.status, loc)
 	}
-	if r := h.request(http.MethodPost, "/api/auth/logout", nil, noKey); r.status != http.StatusNoContent {
+	if r := h.request(http.MethodPost, "/v1/auth/logout", nil, noKey); r.status != http.StatusNoContent {
 		t.Fatalf("sign out: %d %s", r.status, r.raw)
 	}
 
-	begin := h.request(http.MethodGet, "/api/auth/oidc/start/signin?redirect=/messages", nil, nil)
+	begin := h.request(http.MethodGet, "/v1/auth/oidc/start/signin?redirect=/messages", nil, nil)
 	if begin.status != http.StatusFound {
 		t.Fatalf("sign-in start: %d %s, want 302 to the provider", begin.status, begin.raw)
 	}
@@ -332,7 +332,7 @@ func TestSignIn_eachMethodIsRefusedOnceSwitchedOff(t *testing.T) {
 		if r := h.putMethods(wire.Methods{Password: true, OIDC: true}); r.status != http.StatusOK {
 			t.Fatalf("switching passkeys off: %d %s", r.status, r.raw)
 		}
-		r := h.request(http.MethodPost, "/api/auth/login/passkey/begin", nil, map[string]string{wire.HeaderIdempotencyKey: "", "Origin": testOrigin})
+		r := h.request(http.MethodPost, "/v1/auth/login/passkey/begin", nil, map[string]string{wire.HeaderIdempotencyKey: "", "Origin": testOrigin})
 		if r.status != http.StatusBadRequest || r.str("code") != "auth_passkeys_unavailable" {
 			t.Errorf("passkey sign-in start: %d %s, want 400 auth_passkeys_unavailable", r.status, r.raw)
 		}
@@ -341,7 +341,7 @@ func TestSignIn_eachMethodIsRefusedOnceSwitchedOff(t *testing.T) {
 		if r := h.putMethods(wire.Methods{Password: true, Passkeys: true}); r.status != http.StatusOK {
 			t.Fatalf("switching single sign-on off: %d %s", r.status, r.raw)
 		}
-		r := h.request(http.MethodGet, "/api/auth/oidc/start/signin", nil, nil)
+		r := h.request(http.MethodGet, "/v1/auth/oidc/start/signin", nil, nil)
 		if r.status != http.StatusBadRequest || r.str("code") != "auth_oidc_unavailable" {
 			t.Errorf("single sign-on start: %d %s, want 400 auth_oidc_unavailable", r.status, r.raw)
 		}
@@ -408,7 +408,7 @@ func TestSettings_aMethodChangeNeedsARecentSignIn(t *testing.T) {
 	if r := h.request(http.MethodPut, "/v1/settings", retention, noKey); r.status != http.StatusOK {
 		t.Errorf("a retention change 11 minutes after sign-in: %d %s, want 200", r.status, r.raw)
 	}
-	if r := h.request(http.MethodPost, "/api/auth/stepup/password", map[string]string{"password": ownerPassword}, noKey); r.status != http.StatusNoContent {
+	if r := h.request(http.MethodPost, "/v1/auth/stepup/password", map[string]string{"password": ownerPassword}, noKey); r.status != http.StatusNoContent {
 		t.Fatalf("step-up: %d %s, want 204", r.status, r.raw)
 	}
 	if r := h.putMethods(wire.Methods{Password: true}); r.status != http.StatusOK {

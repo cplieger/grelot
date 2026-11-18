@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/cplieger/access/accesstest"
 	"github.com/cplieger/grelot/internal/accounts"
 	"github.com/cplieger/grelot/internal/auth"
+	"github.com/cplieger/grelot/internal/wiregate"
 )
 
 // failing fails its first requests with a transport error, as a provider
@@ -129,6 +131,21 @@ func TestOIDCLabel_namesTheConfiguredProviderOnly(t *testing.T) {
 	}
 }
 
+// The document's access operations come from wiregate.AuthDescriptors, so
+// they must be the routes New mounts, in order and field for field.
+func TestRoutes_areTheDocumentedDescriptors(t *testing.T) {
+	a, _ := newAuth(t)
+	routes, want := a.Routes(), wiregate.AuthDescriptors()
+	if len(routes) != len(want) {
+		t.Fatalf("New mounts %d access routes, the document has %d", len(routes), len(want))
+	}
+	for i := range routes {
+		if !reflect.DeepEqual(routes[i].Descriptor, want[i]) {
+			t.Errorf("route %d: mounted %+v, documented %+v", i, routes[i].Descriptor, want[i])
+		}
+	}
+}
+
 func TestClientAddr_saysHowTheClientWasReached(t *testing.T) {
 	proxies := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	for _, tc := range []struct {
@@ -143,7 +160,7 @@ func TestClientAddr_saysHowTheClientWasReached(t *testing.T) {
 		{"an untrusted peer forwarding", "192.0.2.10:4000", "198.51.100.7", access.ViaUntrustedForwarding, "192.0.2.10", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/auth/me", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/auth/me", http.NoBody)
 			r.RemoteAddr = tc.remote
 			if tc.forwardedFor != "" {
 				r.Header.Set("X-Forwarded-For", tc.forwardedFor)
@@ -161,7 +178,7 @@ func TestClientAddr_saysHowTheClientWasReached(t *testing.T) {
 		})
 	}
 	t.Run("a peer with no address is no known client", func(t *testing.T) {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/auth/me", http.NoBody)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/auth/me", http.NoBody)
 		r.RemoteAddr = "@"
 		if c := auth.ClientAddr(r, proxies); c.ClientKnown() {
 			t.Errorf("ClientAddr = %+v, want no known client", c)

@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/wire"
+	"github.com/cplieger/grelot/internal/wiregate"
 )
 
 // The scenario's sessions, one per identity it acts as.
@@ -930,6 +931,18 @@ func TestContractCoversEveryRoute(t *testing.T) {
 	for _, name := range notYetCovered {
 		if _, ok := rows[name]; !ok {
 			t.Errorf("%s is exempt but no wire.Routes row is named so", name)
+		}
+	}
+	// access's routes share the one document, so none may take a row's
+	// operation name or its method and path.
+	for _, d := range wiregate.AuthDescriptors() {
+		for _, r := range wire.Routes {
+			if d.Name == r.Name || (d.Method == r.Method && d.Path == r.Path) {
+				t.Errorf("access route %s (%s %s) collides with row %s (%s %s)", d.Name, d.Method, d.Path, r.Name, r.Method, r.Path)
+			}
+		}
+		if !strings.HasPrefix(d.Path, wire.AuthPrefix+"/") {
+			t.Errorf("access route %s is at %s, outside %s", d.Name, d.Path, wire.AuthPrefix)
 		}
 	}
 }

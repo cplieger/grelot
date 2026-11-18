@@ -21,7 +21,7 @@ import (
 
 // apiKeys is access's own key list route, which the web UI's API keys
 // section reads.
-const apiKeys = "/api/auth/apikeys"
+const apiKeys = "/v1/auth/apikeys"
 
 // listedKey is one row of access's key list, the fields these tests read.
 type listedKey struct {
@@ -249,10 +249,10 @@ func (h *harness) recoverWithoutKeepingKeys() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if r := h.request(http.MethodPost, "/api/auth/recovery", map[string]string{"token": tok.Value}, noKey); r.status != http.StatusOK {
+	if r := h.request(http.MethodPost, "/v1/auth/recovery", map[string]string{"token": tok.Value}, noKey); r.status != http.StatusOK {
 		h.t.Fatalf("recovery start: %d %s", r.status, r.raw)
 	}
-	if r := h.request(http.MethodPost, "/api/auth/recovery/password", map[string]string{"password": "another long test passphrase"}, noKey); r.status/100 != 2 {
+	if r := h.request(http.MethodPost, "/v1/auth/recovery/password", map[string]string{"password": "another long test passphrase"}, noKey); r.status/100 != 2 {
 		h.t.Fatalf("recovery password: %d %s", r.status, r.raw)
 	}
 }

@@ -1,12 +1,16 @@
 // Package wiregate is how the wire rows meet access: the gate class each
-// row's Access maps to and the gate's codes a row can answer. The server's
+// row's Access maps to, the gate's codes a row can answer, and access's own
+// routes as grelot mounts them. The server's
 // gate and internal/wirespec both call it, so the gate that runs and the
 // contract that is generated cannot disagree. It builds on every OS and
 // holds no state.
 package wiregate
 
 import (
+	"slices"
+
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/gate"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -40,4 +44,23 @@ func Route(r *wire.Route) gate.Route {
 // for a path no row matches.
 func Codes(r *wire.Route) []access.Code {
 	return append(gate.Codes(Route(r)), gate.MountCodes()...)
+}
+
+// AuthDescriptors are access's routes as internal/auth mounts them, under
+// wire.AuthPrefix and wire.OIDCPrefix with no key scope, for the document;
+// internal/auth's tests hold them equal to its Routes.
+func AuthDescriptors() []accesshttp.Descriptor {
+	return accesshttp.Descriptors(accesshttp.DescriptorConfig{Prefix: wire.AuthPrefix, OIDCPrefix: wire.OIDCPrefix})
+}
+
+// AuthRoute is d's gate row: public, since access's own guard checks the
+// route's credential, named by its ServeMux pattern.
+func AuthRoute(d *accesshttp.Descriptor) gate.Route {
+	return gate.Route{Name: d.Method + " " + d.Path, Method: d.Method, Path: d.Path, Class: gate.Public}
+}
+
+// AuthCodes is every code d's route answers: access's for the route, then
+// the gate's for AuthRoute and the mount's.
+func AuthCodes(d *accesshttp.Descriptor) []access.Code {
+	return slices.Concat(d.Codes, gate.Codes(AuthRoute(d)), gate.MountCodes())
 }

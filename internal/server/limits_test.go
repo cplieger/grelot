@@ -245,7 +245,7 @@ func TestAuthFailures_countACredentialPresentedAndRefused(t *testing.T) {
 	})
 	t.Run("a signed-out session is session_unknown and no cookie counts nothing", func(t *testing.T) {
 		dead := h.browser.header()
-		if r := h.request(http.MethodPost, "/api/auth/logout", nil, noKey); r.status != http.StatusNoContent {
+		if r := h.request(http.MethodPost, "/v1/auth/logout", nil, noKey); r.status != http.StatusNoContent {
 			t.Fatalf("sign out: %d %s", r.status, r.raw)
 		}
 		h.request(http.MethodGet, "/v1/conversations", nil, nil)
@@ -268,7 +268,7 @@ func TestAuthFailures_aSignInTheFailureLimiterRefusesIsRateLimited(t *testing.T)
 	// access's ratelimit.DefaultConfig refuses an address past 10 failed
 	// attempts in 15 minutes.
 	for i := range 10 {
-		if r := h.request(http.MethodPost, "/api/auth/login/password", wrong, noKey); r.status != http.StatusUnauthorized {
+		if r := h.request(http.MethodPost, "/v1/auth/login/password", wrong, noKey); r.status != http.StatusUnauthorized {
 			t.Fatalf("wrong password %d: %d %s, want 401", i+1, r.status, r.raw)
 		}
 	}
@@ -276,7 +276,7 @@ func TestAuthFailures_aSignInTheFailureLimiterRefusesIsRateLimited(t *testing.T)
 		t.Fatalf("rate_limited %v after 10 refused passwords, want 0: a wrong password alone counts nothing", got)
 	}
 
-	r := h.request(http.MethodPost, "/api/auth/login/password", wrong, noKey)
+	r := h.request(http.MethodPost, "/v1/auth/login/password", wrong, noKey)
 
 	if r.status != http.StatusTooManyRequests || r.str("code") != "auth_rate_limited" {
 		t.Fatalf("the 11th attempt: %d %s, want 429 auth_rate_limited", r.status, r.raw)

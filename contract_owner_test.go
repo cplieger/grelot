@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -591,10 +593,20 @@ func TestOpenAPICoversAccessRoutes(t *testing.T) {
 			t.Errorf("%s has no operation %s %s for %s (found %q)", contractDoc, rt.Method, rt.Path, rt.Name, op.OperationID)
 			continue
 		}
-		if want := !exported(rt.Request) || !exported(rt.Query) || !exported(rt.Response); op.Undescribed != want {
-			t.Errorf("%s: x-grelot-undescribed %v, want %v (request %v, query %v, response %v)", rt.Name, op.Undescribed, want, rt.Request, rt.Query, rt.Response)
+		if want := undescribed(&rt.Descriptor); op.Undescribed != want {
+			t.Errorf("%s: x-grelot-undescribed %v, want %v (request %v, query %v, response %v, path %s)", rt.Name, op.Undescribed, want, rt.Request, rt.Query, rt.Response, rt.Path)
 		}
 	}
+}
+
+// undescribed reports whether access leaves out a type the operation
+// needs: one a package outside access cannot name, the body of a route
+// that reads one (it can refuse a body as too large) with no Request, or
+// a path value, for which a descriptor carries no type.
+func undescribed(d *accesshttp.Descriptor) bool {
+	body := slices.Contains(d.Codes, access.CodeBodyTooLarge)
+	return !exported(d.Request) || !exported(d.Query) || !exported(d.Response) ||
+		(body && d.Request == nil) || strings.Contains(d.Path, "{")
 }
 
 // exported reports whether a package outside access can name t, or there

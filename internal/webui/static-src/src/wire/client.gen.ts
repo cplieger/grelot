@@ -2,8 +2,9 @@
 
 import { clientRequest } from "../transport.js";
 import type { ApiResult, EndpointSpec } from "../transport.js";
-import { decodeAcked, decodeAgent, decodeAgents, decodeConversation, decodeConversations, decodeGranted, decodeHeld, decodeHistory, decodeHolders, decodeIdentityAnswer, decodeInbox, decodeLifecycle, decodeMarkedRead, decodeMe, decodeNudge, decodePosted, decodePosts, decodeReceipts, decodeRegistered, decodeReservationAnswer, decodeReservations, decodeReserved, decodeRetired, decodeRevoked, decodeSettings, decodeSignIn, decodeStats, decodeThreads, decodeVersion } from "./decoders.gen.js";
-import type { AckRequest, Acked, Agent, Agents, Conversation, Conversations, Flag, GrantRequest, Granted, Held, History, HoldRequest, Holders, IdentityAnswer, Inbox, Lifecycle, LifecycleRequest, MarkReadRequest, MarkedRead, Me, Nudge, PatchMeRequest, PostRequest, Posted, Posts, Receipts, RegisterRequest, Registered, RenewRequest, ReservationAnswer, Reservations, ReserveRequest, Reserved, Retired, ReviveRequest, Revoked, Settings, SettingsRequest, Show, SignIn, Stats, StatsRange, Threads, Turn, Version, WaitRequest } from "./types.gen.js";
+import { decodeArray } from "./validators.gen.js";
+import { decodeAcked, decodeAgent, decodeAgents, decodeCeremonyResponse, decodeConversation, decodeConversations, decodeGranted, decodeHeld, decodeHistory, decodeHolders, decodeIdentityAnswer, decodeInbox, decodeKeyCreatedResponse, decodeKeyView, decodeLifecycle, decodeMarkedRead, decodeMe, decodeMeResponse, decodeNudge, decodeOIDCStartResponse, decodePasskeyView, decodePendingLinkResponse, decodePosted, decodePosts, decodeReceipts, decodeRecoveryResponse, decodeRegistered, decodeReservationAnswer, decodeReservations, decodeReserved, decodeRetired, decodeRevoked, decodeSecurityLogView, decodeSessionView, decodeSettings, decodeSignIn, decodeSignals, decodeSignedInResponse, decodeStateResponse, decodeStats, decodeThreads, decodeTokenResponse, decodeTokenView, decodeUserView, decodeVersion } from "./decoders.gen.js";
+import type { AckRequest, Acked, Agent, Agents, CeremonyResponse, Conversation, Conversations, Flag, GrantRequest, Granted, Held, History, HoldRequest, Holders, IdentityAnswer, Inbox, InviteAcceptRequest, InviteRequest, KeyCreatedResponse, KeyView, Lifecycle, LifecycleRequest, LoginRequest, MarkReadRequest, MarkedRead, Me, MeResponse, NameRequest, NewKeyRequest, NewUserRequest, Nudge, OIDCStartResponse, PasskeyView, PasswordChangeRequest, PasswordRemoveRequest, PasswordRequest, PatchMeRequest, PendingLinkResponse, PostRequest, Posted, Posts, ProfileRequest, Receipts, RecoverPasswordRequest, RecoveryResponse, RedirectRequest, RegisterRequest, Registered, RenewRequest, ReservationAnswer, Reservations, ReserveRequest, Reserved, Retired, ReviveRequest, Revoked, SecurityLogView, SessionView, Settings, SettingsRequest, SetupPasskeyBeginRequest, SetupPasswordRequest, Show, SignIn, Signals, SignedInResponse, StateResponse, Stats, StatsRange, TTLRequest, Threads, TokenRequest, TokenResponse, TokenView, Turn, UserUpdateRequest, UserView, Version, WaitRequest } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -1594,3 +1595,1326 @@ export const eventsEndpoint = {
     };
   },
 } as const;
+
+const authStateCodes = ["internal_error", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthStateError = (typeof authStateCodes)[number];
+
+export const authStateEndpoint = {
+  method: "GET",
+  path: "/v1/auth/state",
+  codes: authStateCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/state",
+      codes: authStateCodes,
+    };
+  },
+  decode: decodeStateResponse,
+} as const;
+
+export function authState(opts?: ClientOpts): globalThis.Promise<ApiResult<StateResponse, AuthStateError>> {
+  return clientRequest<StateResponse, AuthStateError>(authStateEndpoint.request(), authStateEndpoint.decode, opts);
+}
+
+export interface AuthSetupPasswordArgs {
+  readonly body: SetupPasswordRequest;
+}
+
+const authSetupPasswordCodes = ["internal_error", "auth_forbidden", "auth_rate_limited", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_username_invalid", "auth_password_rejected", "auth_breach_check_unavailable", "auth_setup_complete", "auth_setup_token_required", "auth_token_invalid", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthSetupPasswordError = (typeof authSetupPasswordCodes)[number];
+
+export const authSetupPasswordEndpoint = {
+  method: "POST",
+  path: "/v1/auth/setup/password",
+  codes: authSetupPasswordCodes,
+  request(args: AuthSetupPasswordArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/setup/password",
+      body: args.body,
+      codes: authSetupPasswordCodes,
+    };
+  },
+  decode: decodeSignedInResponse,
+} as const;
+
+export function authSetupPassword(args: AuthSetupPasswordArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<SignedInResponse, AuthSetupPasswordError>> {
+  return clientRequest<SignedInResponse, AuthSetupPasswordError>(authSetupPasswordEndpoint.request(args), authSetupPasswordEndpoint.decode, opts);
+}
+
+export interface AuthSetupPasskeyBeginArgs {
+  readonly body: SetupPasskeyBeginRequest;
+}
+
+const authSetupPasskeyBeginCodes = ["internal_error", "auth_rate_limited", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_username_invalid", "auth_setup_complete", "auth_setup_token_required", "auth_token_invalid", "auth_cross_origin", "auth_passkeys_unavailable", "auth_origin_refused", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthSetupPasskeyBeginError = (typeof authSetupPasskeyBeginCodes)[number];
+
+export const authSetupPasskeyBeginEndpoint = {
+  method: "POST",
+  path: "/v1/auth/setup/passkey/begin",
+  codes: authSetupPasskeyBeginCodes,
+  request(args: AuthSetupPasskeyBeginArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/setup/passkey/begin",
+      body: args.body,
+      codes: authSetupPasskeyBeginCodes,
+    };
+  },
+  decode: decodeCeremonyResponse,
+} as const;
+
+export function authSetupPasskeyBegin(args: AuthSetupPasskeyBeginArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<CeremonyResponse, AuthSetupPasskeyBeginError>> {
+  return clientRequest<CeremonyResponse, AuthSetupPasskeyBeginError>(authSetupPasskeyBeginEndpoint.request(args), authSetupPasskeyBeginEndpoint.decode, opts);
+}
+
+const authSetupPasskeyFinishCodes = ["internal_error", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_setup_complete", "auth_token_invalid", "auth_cross_origin", "auth_passkeys_unavailable", "auth_ceremony_invalid", "auth_not_discoverable", "auth_registration_failed", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthSetupPasskeyFinishError = (typeof authSetupPasskeyFinishCodes)[number];
+
+export const authSetupPasskeyFinishEndpoint = {
+  method: "POST",
+  path: "/v1/auth/setup/passkey/finish",
+  codes: authSetupPasskeyFinishCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/setup/passkey/finish",
+      codes: authSetupPasskeyFinishCodes,
+    };
+  },
+  decode: decodeSignedInResponse,
+} as const;
+
+export function authSetupPasskeyFinish(opts?: ClientOpts): globalThis.Promise<ApiResult<SignedInResponse, AuthSetupPasskeyFinishError>> {
+  return clientRequest<SignedInResponse, AuthSetupPasskeyFinishError>(authSetupPasskeyFinishEndpoint.request(), authSetupPasskeyFinishEndpoint.decode, opts);
+}
+
+export interface AuthLoginPasswordArgs {
+  readonly body: LoginRequest;
+}
+
+const authLoginPasswordCodes = ["internal_error", "auth_invalid_credentials", "auth_rate_limited", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_username_invalid", "auth_password_login_disabled", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthLoginPasswordError = (typeof authLoginPasswordCodes)[number];
+
+export const authLoginPasswordEndpoint = {
+  method: "POST",
+  path: "/v1/auth/login/password",
+  codes: authLoginPasswordCodes,
+  request(args: AuthLoginPasswordArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/login/password",
+      body: args.body,
+      codes: authLoginPasswordCodes,
+    };
+  },
+  decode: decodeSignedInResponse,
+} as const;
+
+export function authLoginPassword(args: AuthLoginPasswordArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<SignedInResponse, AuthLoginPasswordError>> {
+  return clientRequest<SignedInResponse, AuthLoginPasswordError>(authLoginPasswordEndpoint.request(args), authLoginPasswordEndpoint.decode, opts);
+}
+
+export interface AuthLoginPasskeyBeginArgs {
+  readonly mediation?: string;
+}
+
+const authLoginPasskeyBeginCodes = ["internal_error", "auth_rate_limited", "auth_unavailable", "auth_bad_request", "auth_cross_origin", "auth_passkeys_unavailable", "auth_origin_refused", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthLoginPasskeyBeginError = (typeof authLoginPasskeyBeginCodes)[number];
+
+export const authLoginPasskeyBeginEndpoint = {
+  method: "POST",
+  path: "/v1/auth/login/passkey/begin",
+  codes: authLoginPasskeyBeginCodes,
+  request(args: AuthLoginPasskeyBeginArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/login/passkey/begin" + qs([["mediation", args.mediation]]),
+      codes: authLoginPasskeyBeginCodes,
+    };
+  },
+  decode: decodeCeremonyResponse,
+} as const;
+
+export function authLoginPasskeyBegin(args: AuthLoginPasskeyBeginArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<CeremonyResponse, AuthLoginPasskeyBeginError>> {
+  return clientRequest<CeremonyResponse, AuthLoginPasskeyBeginError>(authLoginPasskeyBeginEndpoint.request(args), authLoginPasskeyBeginEndpoint.decode, opts);
+}
+
+const authLoginPasskeyFinishCodes = ["internal_error", "auth_invalid_credentials", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_passkeys_unavailable", "auth_ceremony_invalid", "auth_unknown_credential", "auth_assertion_failed", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthLoginPasskeyFinishError = (typeof authLoginPasskeyFinishCodes)[number];
+
+export const authLoginPasskeyFinishEndpoint = {
+  method: "POST",
+  path: "/v1/auth/login/passkey/finish",
+  codes: authLoginPasskeyFinishCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/login/passkey/finish",
+      codes: authLoginPasskeyFinishCodes,
+    };
+  },
+  decode: decodeSignedInResponse,
+} as const;
+
+export function authLoginPasskeyFinish(opts?: ClientOpts): globalThis.Promise<ApiResult<SignedInResponse, AuthLoginPasskeyFinishError>> {
+  return clientRequest<SignedInResponse, AuthLoginPasskeyFinishError>(authLoginPasskeyFinishEndpoint.request(), authLoginPasskeyFinishEndpoint.decode, opts);
+}
+
+const authLogoutCodes = ["internal_error", "auth_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthLogoutError = (typeof authLogoutCodes)[number];
+
+export const authLogoutEndpoint = {
+  method: "POST",
+  path: "/v1/auth/logout",
+  codes: authLogoutCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/logout",
+      codes: authLogoutCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authLogout(opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthLogoutError>> {
+  return clientRequest<void, AuthLogoutError>(authLogoutEndpoint.request(), authLogoutEndpoint.decode, opts);
+}
+
+export interface AuthOIDCStartSignInArgs {
+  readonly redirect?: string;
+}
+
+const authOIDCStartSignInCodes = ["internal_error", "auth_rate_limited", "auth_unavailable", "auth_oidc_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthOIDCStartSignInError = (typeof authOIDCStartSignInCodes)[number];
+
+export const authOIDCStartSignInEndpoint = {
+  method: "GET",
+  path: "/v1/auth/oidc/start/signin",
+  codes: authOIDCStartSignInCodes,
+  request(args: AuthOIDCStartSignInArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/oidc/start/signin" + qs([["redirect", args.redirect]]),
+      codes: authOIDCStartSignInCodes,
+    };
+  },
+} as const;
+
+export interface AuthOIDCStartLinkArgs {
+  readonly body: RedirectRequest;
+}
+
+const authOIDCStartLinkCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_oidc_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthOIDCStartLinkError = (typeof authOIDCStartLinkCodes)[number];
+
+export const authOIDCStartLinkEndpoint = {
+  method: "POST",
+  path: "/v1/auth/oidc/start/link",
+  codes: authOIDCStartLinkCodes,
+  request(args: AuthOIDCStartLinkArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/oidc/start/link",
+      body: args.body,
+      codes: authOIDCStartLinkCodes,
+    };
+  },
+  decode: decodeOIDCStartResponse,
+} as const;
+
+export function authOIDCStartLink(args: AuthOIDCStartLinkArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<OIDCStartResponse, AuthOIDCStartLinkError>> {
+  return clientRequest<OIDCStartResponse, AuthOIDCStartLinkError>(authOIDCStartLinkEndpoint.request(args), authOIDCStartLinkEndpoint.decode, opts);
+}
+
+export interface AuthOIDCStartStepUpArgs {
+  readonly body: RedirectRequest;
+}
+
+const authOIDCStartStepUpCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_oidc_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthOIDCStartStepUpError = (typeof authOIDCStartStepUpCodes)[number];
+
+export const authOIDCStartStepUpEndpoint = {
+  method: "POST",
+  path: "/v1/auth/oidc/start/stepup",
+  codes: authOIDCStartStepUpCodes,
+  request(args: AuthOIDCStartStepUpArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/oidc/start/stepup",
+      body: args.body,
+      codes: authOIDCStartStepUpCodes,
+    };
+  },
+  decode: decodeOIDCStartResponse,
+} as const;
+
+export function authOIDCStartStepUp(args: AuthOIDCStartStepUpArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<OIDCStartResponse, AuthOIDCStartStepUpError>> {
+  return clientRequest<OIDCStartResponse, AuthOIDCStartStepUpError>(authOIDCStartStepUpEndpoint.request(args), authOIDCStartStepUpEndpoint.decode, opts);
+}
+
+export interface AuthOIDCCallbackArgs {
+  readonly state: string;
+  readonly code?: string;
+  readonly error?: string;
+}
+
+const authOIDCCallbackCodes = ["internal_error", "auth_session_expired", "auth_invalid_credentials", "auth_recent_auth_required", "auth_forbidden", "auth_rate_limited", "auth_unavailable", "auth_identity_taken", "auth_already_linked", "auth_oidc_unavailable", "auth_oidc_failed", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthOIDCCallbackError = (typeof authOIDCCallbackCodes)[number];
+
+export const authOIDCCallbackEndpoint = {
+  method: "GET",
+  path: "/v1/auth/oidc/callback",
+  codes: authOIDCCallbackCodes,
+  request(args: AuthOIDCCallbackArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/oidc/callback" + qs([["state", args.state], ["code", args.code], ["error", args.error]]),
+      codes: authOIDCCallbackCodes,
+    };
+  },
+} as const;
+
+const authOIDCPendingCodes = ["internal_error", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthOIDCPendingError = (typeof authOIDCPendingCodes)[number];
+
+export const authOIDCPendingEndpoint = {
+  method: "GET",
+  path: "/v1/auth/oidc/pending",
+  codes: authOIDCPendingCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/oidc/pending",
+      codes: authOIDCPendingCodes,
+    };
+  },
+  decode: decodePendingLinkResponse,
+} as const;
+
+export function authOIDCPending(opts?: ClientOpts): globalThis.Promise<ApiResult<PendingLinkResponse, AuthOIDCPendingError>> {
+  return clientRequest<PendingLinkResponse, AuthOIDCPendingError>(authOIDCPendingEndpoint.request(), authOIDCPendingEndpoint.decode, opts);
+}
+
+const authOIDCLinkPendingCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_identity_taken", "auth_already_linked", "auth_cross_origin", "auth_oidc_unavailable", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthOIDCLinkPendingError = (typeof authOIDCLinkPendingCodes)[number];
+
+export const authOIDCLinkPendingEndpoint = {
+  method: "POST",
+  path: "/v1/auth/oidc/link",
+  codes: authOIDCLinkPendingCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/oidc/link",
+      codes: authOIDCLinkPendingCodes,
+    };
+  },
+  decode: decodeMeResponse,
+} as const;
+
+export function authOIDCLinkPending(opts?: ClientOpts): globalThis.Promise<ApiResult<MeResponse, AuthOIDCLinkPendingError>> {
+  return clientRequest<MeResponse, AuthOIDCLinkPendingError>(authOIDCLinkPendingEndpoint.request(), authOIDCLinkPendingEndpoint.decode, opts);
+}
+
+const authOIDCUnlinkCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_unavailable", "auth_last_method", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthOIDCUnlinkError = (typeof authOIDCUnlinkCodes)[number];
+
+export const authOIDCUnlinkEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/oidc/link",
+  codes: authOIDCUnlinkCodes,
+  request(): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: "/v1/auth/oidc/link",
+      codes: authOIDCUnlinkCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authOIDCUnlink(opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthOIDCUnlinkError>> {
+  return clientRequest<void, AuthOIDCUnlinkError>(authOIDCUnlinkEndpoint.request(), authOIDCUnlinkEndpoint.decode, opts);
+}
+
+export interface AuthRecoveryStartArgs {
+  readonly body: TokenRequest;
+}
+
+const authRecoveryStartCodes = ["internal_error", "auth_rate_limited", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_token_invalid", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthRecoveryStartError = (typeof authRecoveryStartCodes)[number];
+
+export const authRecoveryStartEndpoint = {
+  method: "POST",
+  path: "/v1/auth/recovery",
+  codes: authRecoveryStartCodes,
+  request(args: AuthRecoveryStartArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/recovery",
+      body: args.body,
+      codes: authRecoveryStartCodes,
+    };
+  },
+  decode: decodeRecoveryResponse,
+} as const;
+
+export function authRecoveryStart(args: AuthRecoveryStartArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<RecoveryResponse, AuthRecoveryStartError>> {
+  return clientRequest<RecoveryResponse, AuthRecoveryStartError>(authRecoveryStartEndpoint.request(args), authRecoveryStartEndpoint.decode, opts);
+}
+
+export interface AuthRecoveryPasswordArgs {
+  readonly body: RecoverPasswordRequest;
+}
+
+const authRecoveryPasswordCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_password_rejected", "auth_breach_check_unavailable", "auth_token_invalid", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthRecoveryPasswordError = (typeof authRecoveryPasswordCodes)[number];
+
+export const authRecoveryPasswordEndpoint = {
+  method: "POST",
+  path: "/v1/auth/recovery/password",
+  codes: authRecoveryPasswordCodes,
+  request(args: AuthRecoveryPasswordArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/recovery/password",
+      body: args.body,
+      codes: authRecoveryPasswordCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authRecoveryPassword(args: AuthRecoveryPasswordArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthRecoveryPasswordError>> {
+  return clientRequest<void, AuthRecoveryPasswordError>(authRecoveryPasswordEndpoint.request(args), authRecoveryPasswordEndpoint.decode, opts);
+}
+
+const authRecoveryPasskeyBeginCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_cross_origin", "auth_passkeys_unavailable", "auth_origin_refused", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthRecoveryPasskeyBeginError = (typeof authRecoveryPasskeyBeginCodes)[number];
+
+export const authRecoveryPasskeyBeginEndpoint = {
+  method: "POST",
+  path: "/v1/auth/recovery/passkey/begin",
+  codes: authRecoveryPasskeyBeginCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/recovery/passkey/begin",
+      codes: authRecoveryPasskeyBeginCodes,
+    };
+  },
+  decode: decodeCeremonyResponse,
+} as const;
+
+export function authRecoveryPasskeyBegin(opts?: ClientOpts): globalThis.Promise<ApiResult<CeremonyResponse, AuthRecoveryPasskeyBeginError>> {
+  return clientRequest<CeremonyResponse, AuthRecoveryPasskeyBeginError>(authRecoveryPasskeyBeginEndpoint.request(), authRecoveryPasskeyBeginEndpoint.decode, opts);
+}
+
+export interface AuthRecoveryPasskeyFinishArgs {
+  readonly keep_sessions?: boolean;
+  readonly keep_keys?: boolean;
+}
+
+const authRecoveryPasskeyFinishCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_token_invalid", "auth_cross_origin", "auth_duplicate_credential", "auth_passkeys_unavailable", "auth_ceremony_invalid", "auth_not_discoverable", "auth_registration_failed", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthRecoveryPasskeyFinishError = (typeof authRecoveryPasskeyFinishCodes)[number];
+
+export const authRecoveryPasskeyFinishEndpoint = {
+  method: "POST",
+  path: "/v1/auth/recovery/passkey/finish",
+  codes: authRecoveryPasskeyFinishCodes,
+  request(args: AuthRecoveryPasskeyFinishArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/recovery/passkey/finish" + qs([["keep_sessions", args.keep_sessions], ["keep_keys", args.keep_keys]]),
+      codes: authRecoveryPasskeyFinishCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authRecoveryPasskeyFinish(args: AuthRecoveryPasskeyFinishArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthRecoveryPasskeyFinishError>> {
+  return clientRequest<void, AuthRecoveryPasskeyFinishError>(authRecoveryPasskeyFinishEndpoint.request(args), authRecoveryPasskeyFinishEndpoint.decode, opts);
+}
+
+export interface AuthInviteAcceptPasswordArgs {
+  readonly body: InviteAcceptRequest;
+}
+
+const authInviteAcceptPasswordCodes = ["internal_error", "auth_forbidden", "auth_rate_limited", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_username_invalid", "auth_username_taken", "auth_password_rejected", "auth_breach_check_unavailable", "auth_token_invalid", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthInviteAcceptPasswordError = (typeof authInviteAcceptPasswordCodes)[number];
+
+export const authInviteAcceptPasswordEndpoint = {
+  method: "POST",
+  path: "/v1/auth/invite/password",
+  codes: authInviteAcceptPasswordCodes,
+  request(args: AuthInviteAcceptPasswordArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/invite/password",
+      body: args.body,
+      codes: authInviteAcceptPasswordCodes,
+    };
+  },
+  decode: decodeSignedInResponse,
+} as const;
+
+export function authInviteAcceptPassword(args: AuthInviteAcceptPasswordArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<SignedInResponse, AuthInviteAcceptPasswordError>> {
+  return clientRequest<SignedInResponse, AuthInviteAcceptPasswordError>(authInviteAcceptPasswordEndpoint.request(args), authInviteAcceptPasswordEndpoint.decode, opts);
+}
+
+const authMeCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthMeError = (typeof authMeCodes)[number];
+
+export const authMeEndpoint = {
+  method: "GET",
+  path: "/v1/auth/me",
+  codes: authMeCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/me",
+      codes: authMeCodes,
+    };
+  },
+  decode: decodeMeResponse,
+} as const;
+
+export function authMe(opts?: ClientOpts): globalThis.Promise<ApiResult<MeResponse, AuthMeError>> {
+  return clientRequest<MeResponse, AuthMeError>(authMeEndpoint.request(), authMeEndpoint.decode, opts);
+}
+
+export interface AuthProfileArgs {
+  readonly body: ProfileRequest;
+}
+
+const authProfileCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthProfileError = (typeof authProfileCodes)[number];
+
+export const authProfileEndpoint = {
+  method: "PUT",
+  path: "/v1/auth/profile",
+  codes: authProfileCodes,
+  request(args: AuthProfileArgs): EndpointSpec {
+    return {
+      method: "PUT",
+      path: "/v1/auth/profile",
+      body: args.body,
+      codes: authProfileCodes,
+    };
+  },
+  decode: decodeMeResponse,
+} as const;
+
+export function authProfile(args: AuthProfileArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<MeResponse, AuthProfileError>> {
+  return clientRequest<MeResponse, AuthProfileError>(authProfileEndpoint.request(args), authProfileEndpoint.decode, opts);
+}
+
+export interface AuthMethodReenableArgs {
+  readonly method: string;
+}
+
+const authMethodReenableCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_method_not_locked", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthMethodReenableError = (typeof authMethodReenableCodes)[number];
+
+export const authMethodReenableEndpoint = {
+  method: "POST",
+  path: "/v1/auth/methods/{method}/reenable",
+  codes: authMethodReenableCodes,
+  request(args: AuthMethodReenableArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/auth/methods/${globalThis.encodeURIComponent(globalThis.String(args.method))}/reenable`,
+      codes: authMethodReenableCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authMethodReenable(args: AuthMethodReenableArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthMethodReenableError>> {
+  return clientRequest<void, AuthMethodReenableError>(authMethodReenableEndpoint.request(args), authMethodReenableEndpoint.decode, opts);
+}
+
+export interface AuthStepUpPasswordArgs {
+  readonly body: PasswordRequest;
+}
+
+const authStepUpPasswordCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_rate_limited", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_password_login_disabled", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthStepUpPasswordError = (typeof authStepUpPasswordCodes)[number];
+
+export const authStepUpPasswordEndpoint = {
+  method: "POST",
+  path: "/v1/auth/stepup/password",
+  codes: authStepUpPasswordCodes,
+  request(args: AuthStepUpPasswordArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/stepup/password",
+      body: args.body,
+      codes: authStepUpPasswordCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authStepUpPassword(args: AuthStepUpPasswordArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthStepUpPasswordError>> {
+  return clientRequest<void, AuthStepUpPasswordError>(authStepUpPasswordEndpoint.request(args), authStepUpPasswordEndpoint.decode, opts);
+}
+
+const authStepUpPasskeyBeginCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_cross_origin", "auth_passkeys_unavailable", "auth_origin_refused", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthStepUpPasskeyBeginError = (typeof authStepUpPasskeyBeginCodes)[number];
+
+export const authStepUpPasskeyBeginEndpoint = {
+  method: "POST",
+  path: "/v1/auth/stepup/passkey/begin",
+  codes: authStepUpPasskeyBeginCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/stepup/passkey/begin",
+      codes: authStepUpPasskeyBeginCodes,
+    };
+  },
+  decode: decodeCeremonyResponse,
+} as const;
+
+export function authStepUpPasskeyBegin(opts?: ClientOpts): globalThis.Promise<ApiResult<CeremonyResponse, AuthStepUpPasskeyBeginError>> {
+  return clientRequest<CeremonyResponse, AuthStepUpPasskeyBeginError>(authStepUpPasskeyBeginEndpoint.request(), authStepUpPasskeyBeginEndpoint.decode, opts);
+}
+
+const authStepUpPasskeyFinishCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_passkeys_unavailable", "auth_ceremony_invalid", "auth_unknown_credential", "auth_assertion_failed", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthStepUpPasskeyFinishError = (typeof authStepUpPasskeyFinishCodes)[number];
+
+export const authStepUpPasskeyFinishEndpoint = {
+  method: "POST",
+  path: "/v1/auth/stepup/passkey/finish",
+  codes: authStepUpPasskeyFinishCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/stepup/passkey/finish",
+      codes: authStepUpPasskeyFinishCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authStepUpPasskeyFinish(opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthStepUpPasskeyFinishError>> {
+  return clientRequest<void, AuthStepUpPasskeyFinishError>(authStepUpPasskeyFinishEndpoint.request(), authStepUpPasskeyFinishEndpoint.decode, opts);
+}
+
+export interface AuthPasswordSetArgs {
+  readonly body: PasswordChangeRequest;
+}
+
+const authPasswordSetCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_rate_limited", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_password_rejected", "auth_breach_check_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthPasswordSetError = (typeof authPasswordSetCodes)[number];
+
+export const authPasswordSetEndpoint = {
+  method: "PUT",
+  path: "/v1/auth/password",
+  codes: authPasswordSetCodes,
+  request(args: AuthPasswordSetArgs): EndpointSpec {
+    return {
+      method: "PUT",
+      path: "/v1/auth/password",
+      body: args.body,
+      codes: authPasswordSetCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authPasswordSet(args: AuthPasswordSetArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthPasswordSetError>> {
+  return clientRequest<void, AuthPasswordSetError>(authPasswordSetEndpoint.request(args), authPasswordSetEndpoint.decode, opts);
+}
+
+export interface AuthPasswordRemoveArgs {
+  readonly body: PasswordRemoveRequest;
+}
+
+const authPasswordRemoveCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_rate_limited", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_last_method", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthPasswordRemoveError = (typeof authPasswordRemoveCodes)[number];
+
+export const authPasswordRemoveEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/password",
+  codes: authPasswordRemoveCodes,
+  request(args: AuthPasswordRemoveArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: "/v1/auth/password",
+      body: args.body,
+      codes: authPasswordRemoveCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authPasswordRemove(args: AuthPasswordRemoveArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthPasswordRemoveError>> {
+  return clientRequest<void, AuthPasswordRemoveError>(authPasswordRemoveEndpoint.request(args), authPasswordRemoveEndpoint.decode, opts);
+}
+
+const authPasskeysCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthPasskeysError = (typeof authPasskeysCodes)[number];
+
+export const authPasskeysEndpoint = {
+  method: "GET",
+  path: "/v1/auth/passkeys",
+  codes: authPasskeysCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/passkeys",
+      codes: authPasskeysCodes,
+    };
+  },
+  decode: (v: unknown): PasskeyView[] => v === null ? [] : decodeArray(v, decodePasskeyView, "$"),
+} as const;
+
+export function authPasskeys(opts?: ClientOpts): globalThis.Promise<ApiResult<PasskeyView[], AuthPasskeysError>> {
+  return clientRequest<PasskeyView[], AuthPasskeysError>(authPasskeysEndpoint.request(), authPasskeysEndpoint.decode, opts);
+}
+
+const authPasskeyRegisterBeginCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_cross_origin", "auth_passkeys_unavailable", "auth_origin_refused", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthPasskeyRegisterBeginError = (typeof authPasskeyRegisterBeginCodes)[number];
+
+export const authPasskeyRegisterBeginEndpoint = {
+  method: "POST",
+  path: "/v1/auth/passkeys/begin",
+  codes: authPasskeyRegisterBeginCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/passkeys/begin",
+      codes: authPasskeyRegisterBeginCodes,
+    };
+  },
+  decode: decodeCeremonyResponse,
+} as const;
+
+export function authPasskeyRegisterBegin(opts?: ClientOpts): globalThis.Promise<ApiResult<CeremonyResponse, AuthPasskeyRegisterBeginError>> {
+  return clientRequest<CeremonyResponse, AuthPasskeyRegisterBeginError>(authPasskeyRegisterBeginEndpoint.request(), authPasskeyRegisterBeginEndpoint.decode, opts);
+}
+
+const authPasskeyRegisterFinishCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_duplicate_credential", "auth_passkeys_unavailable", "auth_ceremony_invalid", "auth_not_discoverable", "auth_registration_failed", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthPasskeyRegisterFinishError = (typeof authPasskeyRegisterFinishCodes)[number];
+
+export const authPasskeyRegisterFinishEndpoint = {
+  method: "POST",
+  path: "/v1/auth/passkeys/finish",
+  codes: authPasskeyRegisterFinishCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/passkeys/finish",
+      codes: authPasskeyRegisterFinishCodes,
+    };
+  },
+  decode: decodePasskeyView,
+} as const;
+
+export function authPasskeyRegisterFinish(opts?: ClientOpts): globalThis.Promise<ApiResult<PasskeyView, AuthPasskeyRegisterFinishError>> {
+  return clientRequest<PasskeyView, AuthPasskeyRegisterFinishError>(authPasskeyRegisterFinishEndpoint.request(), authPasskeyRegisterFinishEndpoint.decode, opts);
+}
+
+export interface AuthPasskeyRenameArgs {
+  readonly id: string;
+  readonly body: NameRequest;
+}
+
+const authPasskeyRenameCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthPasskeyRenameError = (typeof authPasskeyRenameCodes)[number];
+
+export const authPasskeyRenameEndpoint = {
+  method: "PUT",
+  path: "/v1/auth/passkeys/{id}",
+  codes: authPasskeyRenameCodes,
+  request(args: AuthPasskeyRenameArgs): EndpointSpec {
+    return {
+      method: "PUT",
+      path: `/v1/auth/passkeys/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      body: args.body,
+      codes: authPasskeyRenameCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authPasskeyRename(args: AuthPasskeyRenameArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthPasskeyRenameError>> {
+  return clientRequest<void, AuthPasskeyRenameError>(authPasskeyRenameEndpoint.request(args), authPasskeyRenameEndpoint.decode, opts);
+}
+
+export interface AuthPasskeyRemoveArgs {
+  readonly id: string;
+}
+
+const authPasskeyRemoveCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_last_method", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthPasskeyRemoveError = (typeof authPasskeyRemoveCodes)[number];
+
+export const authPasskeyRemoveEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/passkeys/{id}",
+  codes: authPasskeyRemoveCodes,
+  request(args: AuthPasskeyRemoveArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/auth/passkeys/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      codes: authPasskeyRemoveCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authPasskeyRemove(args: AuthPasskeyRemoveArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthPasskeyRemoveError>> {
+  return clientRequest<void, AuthPasskeyRemoveError>(authPasskeyRemoveEndpoint.request(args), authPasskeyRemoveEndpoint.decode, opts);
+}
+
+const authWebAuthnSignalsCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_passkeys_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthWebAuthnSignalsError = (typeof authWebAuthnSignalsCodes)[number];
+
+export const authWebAuthnSignalsEndpoint = {
+  method: "GET",
+  path: "/v1/auth/webauthn/signals",
+  codes: authWebAuthnSignalsCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/webauthn/signals",
+      codes: authWebAuthnSignalsCodes,
+    };
+  },
+  decode: decodeSignals,
+} as const;
+
+export function authWebAuthnSignals(opts?: ClientOpts): globalThis.Promise<ApiResult<Signals, AuthWebAuthnSignalsError>> {
+  return clientRequest<Signals, AuthWebAuthnSignalsError>(authWebAuthnSignalsEndpoint.request(), authWebAuthnSignalsEndpoint.decode, opts);
+}
+
+const authSessionsCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthSessionsError = (typeof authSessionsCodes)[number];
+
+export const authSessionsEndpoint = {
+  method: "GET",
+  path: "/v1/auth/sessions",
+  codes: authSessionsCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/sessions",
+      codes: authSessionsCodes,
+    };
+  },
+  decode: (v: unknown): SessionView[] => v === null ? [] : decodeArray(v, decodeSessionView, "$"),
+} as const;
+
+export function authSessions(opts?: ClientOpts): globalThis.Promise<ApiResult<SessionView[], AuthSessionsError>> {
+  return clientRequest<SessionView[], AuthSessionsError>(authSessionsEndpoint.request(), authSessionsEndpoint.decode, opts);
+}
+
+export interface AuthSessionRenameArgs {
+  readonly id: string;
+  readonly body: NameRequest;
+}
+
+const authSessionRenameCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthSessionRenameError = (typeof authSessionRenameCodes)[number];
+
+export const authSessionRenameEndpoint = {
+  method: "PUT",
+  path: "/v1/auth/sessions/{id}",
+  codes: authSessionRenameCodes,
+  request(args: AuthSessionRenameArgs): EndpointSpec {
+    return {
+      method: "PUT",
+      path: `/v1/auth/sessions/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      body: args.body,
+      codes: authSessionRenameCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authSessionRename(args: AuthSessionRenameArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthSessionRenameError>> {
+  return clientRequest<void, AuthSessionRenameError>(authSessionRenameEndpoint.request(args), authSessionRenameEndpoint.decode, opts);
+}
+
+export interface AuthSessionRevokeArgs {
+  readonly id: string;
+}
+
+const authSessionRevokeCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthSessionRevokeError = (typeof authSessionRevokeCodes)[number];
+
+export const authSessionRevokeEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/sessions/{id}",
+  codes: authSessionRevokeCodes,
+  request(args: AuthSessionRevokeArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/auth/sessions/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      codes: authSessionRevokeCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authSessionRevoke(args: AuthSessionRevokeArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthSessionRevokeError>> {
+  return clientRequest<void, AuthSessionRevokeError>(authSessionRevokeEndpoint.request(args), authSessionRevokeEndpoint.decode, opts);
+}
+
+const authSessionsRevokeOthersCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthSessionsRevokeOthersError = (typeof authSessionsRevokeOthersCodes)[number];
+
+export const authSessionsRevokeOthersEndpoint = {
+  method: "POST",
+  path: "/v1/auth/sessions/revoke-others",
+  codes: authSessionsRevokeOthersCodes,
+  request(): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/sessions/revoke-others",
+      codes: authSessionsRevokeOthersCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authSessionsRevokeOthers(opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthSessionsRevokeOthersError>> {
+  return clientRequest<void, AuthSessionsRevokeOthersError>(authSessionsRevokeOthersEndpoint.request(), authSessionsRevokeOthersEndpoint.decode, opts);
+}
+
+const authKeysCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthKeysError = (typeof authKeysCodes)[number];
+
+export const authKeysEndpoint = {
+  method: "GET",
+  path: "/v1/auth/apikeys",
+  codes: authKeysCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/apikeys",
+      codes: authKeysCodes,
+    };
+  },
+  decode: (v: unknown): KeyView[] => v === null ? [] : decodeArray(v, decodeKeyView, "$"),
+} as const;
+
+export function authKeys(opts?: ClientOpts): globalThis.Promise<ApiResult<KeyView[], AuthKeysError>> {
+  return clientRequest<KeyView[], AuthKeysError>(authKeysEndpoint.request(), authKeysEndpoint.decode, opts);
+}
+
+export interface AuthKeyCreateArgs {
+  readonly body: NewKeyRequest;
+}
+
+const authKeyCreateCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_key_label_taken", "auth_cross_origin", "auth_unknown_scope", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthKeyCreateError = (typeof authKeyCreateCodes)[number];
+
+export const authKeyCreateEndpoint = {
+  method: "POST",
+  path: "/v1/auth/apikeys",
+  codes: authKeyCreateCodes,
+  request(args: AuthKeyCreateArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/apikeys",
+      body: args.body,
+      codes: authKeyCreateCodes,
+    };
+  },
+  decode: decodeKeyCreatedResponse,
+} as const;
+
+export function authKeyCreate(args: AuthKeyCreateArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<KeyCreatedResponse, AuthKeyCreateError>> {
+  return clientRequest<KeyCreatedResponse, AuthKeyCreateError>(authKeyCreateEndpoint.request(args), authKeyCreateEndpoint.decode, opts);
+}
+
+export interface AuthKeyRenameArgs {
+  readonly id: string;
+  readonly body: NameRequest;
+}
+
+const authKeyRenameCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_key_label_taken", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthKeyRenameError = (typeof authKeyRenameCodes)[number];
+
+export const authKeyRenameEndpoint = {
+  method: "PUT",
+  path: "/v1/auth/apikeys/{id}",
+  codes: authKeyRenameCodes,
+  request(args: AuthKeyRenameArgs): EndpointSpec {
+    return {
+      method: "PUT",
+      path: `/v1/auth/apikeys/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      body: args.body,
+      codes: authKeyRenameCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authKeyRename(args: AuthKeyRenameArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthKeyRenameError>> {
+  return clientRequest<void, AuthKeyRenameError>(authKeyRenameEndpoint.request(args), authKeyRenameEndpoint.decode, opts);
+}
+
+export interface AuthKeyRotateArgs {
+  readonly id: string;
+}
+
+const authKeyRotateCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthKeyRotateError = (typeof authKeyRotateCodes)[number];
+
+export const authKeyRotateEndpoint = {
+  method: "POST",
+  path: "/v1/auth/apikeys/{id}/rotate",
+  codes: authKeyRotateCodes,
+  request(args: AuthKeyRotateArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/auth/apikeys/${globalThis.encodeURIComponent(globalThis.String(args.id))}/rotate`,
+      codes: authKeyRotateCodes,
+    };
+  },
+  decode: decodeKeyCreatedResponse,
+} as const;
+
+export function authKeyRotate(args: AuthKeyRotateArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<KeyCreatedResponse, AuthKeyRotateError>> {
+  return clientRequest<KeyCreatedResponse, AuthKeyRotateError>(authKeyRotateEndpoint.request(args), authKeyRotateEndpoint.decode, opts);
+}
+
+export interface AuthKeyRevokeArgs {
+  readonly id: string;
+}
+
+const authKeyRevokeCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_unavailable", "auth_bad_request", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthKeyRevokeError = (typeof authKeyRevokeCodes)[number];
+
+export const authKeyRevokeEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/apikeys/{id}",
+  codes: authKeyRevokeCodes,
+  request(args: AuthKeyRevokeArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/auth/apikeys/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      codes: authKeyRevokeCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authKeyRevoke(args: AuthKeyRevokeArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthKeyRevokeError>> {
+  return clientRequest<void, AuthKeyRevokeError>(authKeyRevokeEndpoint.request(args), authKeyRevokeEndpoint.decode, opts);
+}
+
+export interface AuthAdminUsersArgs {
+  readonly key?: number;
+}
+
+const authAdminUsersCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthAdminUsersError = (typeof authAdminUsersCodes)[number];
+
+export const authAdminUsersEndpoint = {
+  method: "GET",
+  path: "/v1/auth/users",
+  codes: authAdminUsersCodes,
+  request(args: AuthAdminUsersArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/users" + qs([["key", args.key]]),
+      codes: authAdminUsersCodes,
+    };
+  },
+  decode: (v: unknown): UserView[] => v === null ? [] : decodeArray(v, decodeUserView, "$"),
+} as const;
+
+export function authAdminUsers(args: AuthAdminUsersArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<UserView[], AuthAdminUsersError>> {
+  return clientRequest<UserView[], AuthAdminUsersError>(authAdminUsersEndpoint.request(args), authAdminUsersEndpoint.decode, opts);
+}
+
+export interface AuthAdminUserCreateArgs {
+  readonly body: NewUserRequest;
+}
+
+const authAdminUserCreateCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_busy", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_username_invalid", "auth_username_taken", "auth_password_rejected", "auth_breach_check_unavailable", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthAdminUserCreateError = (typeof authAdminUserCreateCodes)[number];
+
+export const authAdminUserCreateEndpoint = {
+  method: "POST",
+  path: "/v1/auth/users",
+  codes: authAdminUserCreateCodes,
+  request(args: AuthAdminUserCreateArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/users",
+      body: args.body,
+      codes: authAdminUserCreateCodes,
+    };
+  },
+  decode: decodeUserView,
+} as const;
+
+export function authAdminUserCreate(args: AuthAdminUserCreateArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<UserView, AuthAdminUserCreateError>> {
+  return clientRequest<UserView, AuthAdminUserCreateError>(authAdminUserCreateEndpoint.request(args), authAdminUserCreateEndpoint.decode, opts);
+}
+
+export interface AuthAdminUserUpdateArgs {
+  readonly id: string;
+  readonly body: UserUpdateRequest;
+}
+
+const authAdminUserUpdateCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthAdminUserUpdateError = (typeof authAdminUserUpdateCodes)[number];
+
+export const authAdminUserUpdateEndpoint = {
+  method: "PUT",
+  path: "/v1/auth/users/{id}",
+  codes: authAdminUserUpdateCodes,
+  request(args: AuthAdminUserUpdateArgs): EndpointSpec {
+    return {
+      method: "PUT",
+      path: `/v1/auth/users/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      body: args.body,
+      codes: authAdminUserUpdateCodes,
+    };
+  },
+  decode: decodeUserView,
+} as const;
+
+export function authAdminUserUpdate(args: AuthAdminUserUpdateArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<UserView, AuthAdminUserUpdateError>> {
+  return clientRequest<UserView, AuthAdminUserUpdateError>(authAdminUserUpdateEndpoint.request(args), authAdminUserUpdateEndpoint.decode, opts);
+}
+
+export interface AuthAdminUserDeleteArgs {
+  readonly id: string;
+}
+
+const authAdminUserDeleteCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthAdminUserDeleteError = (typeof authAdminUserDeleteCodes)[number];
+
+export const authAdminUserDeleteEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/users/{id}",
+  codes: authAdminUserDeleteCodes,
+  request(args: AuthAdminUserDeleteArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/auth/users/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      codes: authAdminUserDeleteCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authAdminUserDelete(args: AuthAdminUserDeleteArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthAdminUserDeleteError>> {
+  return clientRequest<void, AuthAdminUserDeleteError>(authAdminUserDeleteEndpoint.request(args), authAdminUserDeleteEndpoint.decode, opts);
+}
+
+export interface AuthAdminRecoveryArgs {
+  readonly id: string;
+  readonly body: TTLRequest;
+}
+
+const authAdminRecoveryCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthAdminRecoveryError = (typeof authAdminRecoveryCodes)[number];
+
+export const authAdminRecoveryEndpoint = {
+  method: "POST",
+  path: "/v1/auth/users/{id}/recovery",
+  codes: authAdminRecoveryCodes,
+  request(args: AuthAdminRecoveryArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/auth/users/${globalThis.encodeURIComponent(globalThis.String(args.id))}/recovery`,
+      body: args.body,
+      codes: authAdminRecoveryCodes,
+    };
+  },
+  decode: decodeTokenResponse,
+} as const;
+
+export function authAdminRecovery(args: AuthAdminRecoveryArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<TokenResponse, AuthAdminRecoveryError>> {
+  return clientRequest<TokenResponse, AuthAdminRecoveryError>(authAdminRecoveryEndpoint.request(args), authAdminRecoveryEndpoint.decode, opts);
+}
+
+export interface AuthAdminInviteArgs {
+  readonly body: InviteRequest;
+}
+
+const authAdminInviteCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_body_too_large", "auth_cross_origin", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthAdminInviteError = (typeof authAdminInviteCodes)[number];
+
+export const authAdminInviteEndpoint = {
+  method: "POST",
+  path: "/v1/auth/invites",
+  codes: authAdminInviteCodes,
+  request(args: AuthAdminInviteArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/auth/invites",
+      body: args.body,
+      codes: authAdminInviteCodes,
+    };
+  },
+  decode: decodeTokenResponse,
+} as const;
+
+export function authAdminInvite(args: AuthAdminInviteArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<TokenResponse, AuthAdminInviteError>> {
+  return clientRequest<TokenResponse, AuthAdminInviteError>(authAdminInviteEndpoint.request(args), authAdminInviteEndpoint.decode, opts);
+}
+
+const authAdminKeysCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthAdminKeysError = (typeof authAdminKeysCodes)[number];
+
+export const authAdminKeysEndpoint = {
+  method: "GET",
+  path: "/v1/auth/admin/apikeys",
+  codes: authAdminKeysCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/admin/apikeys",
+      codes: authAdminKeysCodes,
+    };
+  },
+  decode: (v: unknown): KeyView[] => v === null ? [] : decodeArray(v, decodeKeyView, "$"),
+} as const;
+
+export function authAdminKeys(opts?: ClientOpts): globalThis.Promise<ApiResult<KeyView[], AuthAdminKeysError>> {
+  return clientRequest<KeyView[], AuthAdminKeysError>(authAdminKeysEndpoint.request(), authAdminKeysEndpoint.decode, opts);
+}
+
+export interface AuthAdminKeyRevokeArgs {
+  readonly id: string;
+}
+
+const authAdminKeyRevokeCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_cross_origin", "auth_not_found", "auth_method_not_allowed"] as const;
+
+export type AuthAdminKeyRevokeError = (typeof authAdminKeyRevokeCodes)[number];
+
+export const authAdminKeyRevokeEndpoint = {
+  method: "DELETE",
+  path: "/v1/auth/admin/apikeys/{id}",
+  codes: authAdminKeyRevokeCodes,
+  request(args: AuthAdminKeyRevokeArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/auth/admin/apikeys/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      codes: authAdminKeyRevokeCodes,
+    };
+  },
+  decode: (): void => undefined,
+} as const;
+
+export function authAdminKeyRevoke(args: AuthAdminKeyRevokeArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<void, AuthAdminKeyRevokeError>> {
+  return clientRequest<void, AuthAdminKeyRevokeError>(authAdminKeyRevokeEndpoint.request(args), authAdminKeyRevokeEndpoint.decode, opts);
+}
+
+const authAdminTokensCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthAdminTokensError = (typeof authAdminTokensCodes)[number];
+
+export const authAdminTokensEndpoint = {
+  method: "GET",
+  path: "/v1/auth/tokens",
+  codes: authAdminTokensCodes,
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/tokens",
+      codes: authAdminTokensCodes,
+    };
+  },
+  decode: (v: unknown): TokenView[] => v === null ? [] : decodeArray(v, decodeTokenView, "$"),
+} as const;
+
+export function authAdminTokens(opts?: ClientOpts): globalThis.Promise<ApiResult<TokenView[], AuthAdminTokensError>> {
+  return clientRequest<TokenView[], AuthAdminTokensError>(authAdminTokensEndpoint.request(), authAdminTokensEndpoint.decode, opts);
+}
+
+export interface AuthAdminSecurityLogArgs {
+  readonly kinds?: string;
+  readonly user?: number;
+  readonly actor?: number;
+  readonly actor_key?: number;
+  readonly after?: number;
+  readonly before?: number;
+  readonly limit?: number;
+  readonly oldest_first?: boolean;
+}
+
+const authAdminSecurityLogCodes = ["internal_error", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "auth_method_not_allowed", "auth_not_found"] as const;
+
+export type AuthAdminSecurityLogError = (typeof authAdminSecurityLogCodes)[number];
+
+export const authAdminSecurityLogEndpoint = {
+  method: "GET",
+  path: "/v1/auth/security-log",
+  codes: authAdminSecurityLogCodes,
+  request(args: AuthAdminSecurityLogArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/auth/security-log" + qs([["kinds", args.kinds], ["user", args.user], ["actor", args.actor], ["actor_key", args.actor_key], ["after", args.after], ["before", args.before], ["limit", args.limit], ["oldest_first", args.oldest_first]]),
+      codes: authAdminSecurityLogCodes,
+    };
+  },
+  decode: decodeSecurityLogView,
+} as const;
+
+export function authAdminSecurityLog(args: AuthAdminSecurityLogArgs = {}, opts?: ClientOpts): globalThis.Promise<ApiResult<SecurityLogView, AuthAdminSecurityLogError>> {
+  return clientRequest<SecurityLogView, AuthAdminSecurityLogError>(authAdminSecurityLogEndpoint.request(args), authAdminSecurityLogEndpoint.decode, opts);
+}

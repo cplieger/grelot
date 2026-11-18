@@ -181,6 +181,7 @@ func (c *contract) mintThroughAccess(label string) string {
 	if r.status != http.StatusCreated || r.str("key") == "" {
 		c.t.Fatalf("mint %s through access: %d %s", label, r.status, r.raw)
 	}
+	c.check(http.MethodPost, wire.AuthPrefix+"/apikeys", "authKeyCreate", r)
 	return r.str("key")
 }
 

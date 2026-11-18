@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
+	"github.com/cplieger/access/gate"
 	"github.com/cplieger/go/wiregen/v2"
 	"github.com/cplieger/grelot/internal/wire"
 	"github.com/cplieger/grelot/internal/wiregate"
@@ -224,4 +226,52 @@ func TestKindOf_mapsEveryKindAndRefusesAnother(t *testing.T) {
 		}()
 		kindOf(&wire.Route{Name: "r", Kind: wire.KindEventStream + 1})
 	})
+}
+
+// Each access route is an operation at its descriptor's method and path,
+// whose union is the codes access declares for it, the gate's for the
+// public row grelot mounts it as, and grelot's own failure.
+func TestAccessRoutesDeclareAccessCodes(t *testing.T) {
+	reg := Registry()
+	for _, d := range wiregate.AuthDescriptors() {
+		t.Run(d.Name, func(t *testing.T) {
+			e := endpoint(t, reg, d.Name)
+			if e.Method != d.Method || e.Path != d.Path {
+				t.Errorf("operation %s %s, want %s %s", e.Method, e.Path, d.Method, d.Path)
+			}
+			declared := map[string]int{}
+			for _, er := range e.Errors {
+				declared[er.Code] = er.Status
+			}
+			want := map[string]int{"internal_error": 500}
+			codes := slices.Concat(d.Codes, gate.Codes(gate.Route{Name: d.Name, Method: d.Method, Path: d.Path, Class: gate.Public}), gate.MountCodes())
+			for _, c := range codes {
+				want[string(c)] = access.NewError(c, "", nil).Status
+			}
+			if !maps.Equal(declared, want) {
+				t.Errorf("declared %v, want %v", declared, want)
+			}
+		})
+	}
+}
+
+// An access route names the credential its class admits: none for a
+// public route, the session cookie for a session, step-up or recovery
+// route.
+func TestAccessRoutesDeclareTheirCredential(t *testing.T) {
+	reg := Registry()
+	for _, d := range wiregate.AuthDescriptors() {
+		var want []wiregen.SecurityRequirement
+		switch d.Class {
+		case accesshttp.ClassPublic:
+		case accesshttp.ClassSession, accesshttp.ClassRecentAuth, accesshttp.ClassRecovery:
+			want = []wiregen.SecurityRequirement{{"sessionCookie": nil}}
+		default:
+			t.Errorf("%s: class %s, which no grelot setting gives an access route", d.Name, d.Class)
+			continue
+		}
+		if got := endpoint(t, reg, d.Name).Security; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: security %v, want %v", d.Name, got, want)
+		}
+	}
 }

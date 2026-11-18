@@ -32,6 +32,27 @@ export interface Acked {
 }
 
 /**
+ * AdminSecurityLogQuery is authAdminSecurityLog's query. Kinds is a
+ * comma-separated list of kinds, OldestFirst is "true" or absent, and every
+ * other key is a positive decimal.
+ */
+export interface AdminSecurityLogQuery {
+  kinds?: string;
+  user?: number;
+  actor?: number;
+  actor_key?: number;
+  after?: number;
+  before?: number;
+  limit?: number;
+  oldest_first?: boolean;
+}
+
+/** AdminUsersQuery is authAdminUsers' query. */
+export interface AdminUsersQuery {
+  key?: number;
+}
+
+/**
  * Agent is one agent as any caller sees it, GET /v1/agents/{name} and one
  * item of GET /v1/agents. It never carries a where value, a session id or
  * a delegate's scope. Relation is its relation to an agent caller, unknown
@@ -116,6 +137,32 @@ export interface AgentsQuery {
   all?: Flag;
   cursor?: string;
   limit?: number;
+}
+
+/**
+ * AuthIDParams and AuthMethodParams are the path values of access's
+ * routes, for which a descriptor names no type.
+ */
+export interface AuthIDParams {
+  id: string;
+}
+
+/**
+ * AuthIDParams and AuthMethodParams are the path values of access's
+ * routes, for which a descriptor names no type.
+ */
+export interface AuthMethodParams {
+  method: string;
+}
+
+/** CeremonyResponse is a begun WebAuthn ceremony. */
+export interface CeremonyResponse {
+  ceremony: string;
+  /**
+   * PublicKey is webauthn.CredentialCreation or webauthn.CredentialAssertion
+   * in the browser's JSON shape ({"publicKey": …, "mediation"?}).
+   */
+  public_key: unknown;
 }
 
 /** Changed is the event stream's one event: what a commit wrote. */
@@ -226,6 +273,15 @@ export interface Counts {
   quiet_path: number;
   wake: number;
   total: number;
+}
+
+/** CurrentSessionView is the caller's own session. */
+export interface CurrentSessionView {
+  auth_time: string;
+  idle_deadline: string;
+  absolute_deadline: string;
+  id: string;
+  method: string;
 }
 
 /**
@@ -522,6 +578,45 @@ export interface InboxQuery {
   wait_ms?: number;
 }
 
+/** InviteAcceptRequest is authInviteAcceptPassword's body. */
+export interface InviteAcceptRequest {
+  token: string;
+  username: string;
+  password: string;
+}
+
+/** InviteRequest is authAdminInvite's body. */
+export interface InviteRequest {
+  role: string;
+  hours?: number;
+}
+
+/** KeyCreatedResponse is a minted key. Only writeShownOnce fills Key. */
+export interface KeyCreatedResponse {
+  key: string;
+  details: KeyView;
+}
+
+/** KeyView is one API key, never its secret or hash. */
+export interface KeyView {
+  created_at: string;
+  expires_at?: string;
+  last_used_at?: string;
+  /**
+   * PreviousUntil is the overlap's bound, set only while the superseded
+   * secret still verifies at the response's now.
+   */
+  previous_until?: string;
+  owner?: string;
+  label: string;
+  prefix: string;
+  suffix: string;
+  scopes: string[];
+  id: number;
+  user_id: number;
+  parent_key_id?: number;
+}
+
 /** LastPost is a conversation's newest post. */
 export interface LastPost {
   at: string;
@@ -550,6 +645,52 @@ export interface LifecycleRequest {
 export interface Link {
   expires_at: string;
   handle: string;
+}
+
+/**
+ * LogActorView is who made a logged change, with the display data the
+ * change's Update snapshotted.
+ */
+export interface LogActorView {
+  session_id?: string;
+  out_of_band?: string;
+  label?: string;
+  user_agent?: string;
+  key_suffix?: string;
+  user_id?: number;
+  key_id?: number;
+}
+
+/** LogClassView is one log class's entry count and cap evictions. */
+export interface LogClassView {
+  class: string;
+  count: number;
+  evicted: number;
+}
+
+/** LogEntryView is one security-log entry. */
+export interface LogEntryView {
+  at: string;
+  occurred_at: string;
+  class: string;
+  kind: string;
+  ip?: string;
+  method?: string;
+  role?: string;
+  detail?: string;
+  session_ids?: string[];
+  actor: LogActorView;
+  seq: number;
+  user_id?: number;
+  key_id?: number;
+  passkey_id?: number;
+  trusted?: boolean;
+}
+
+/** LoginRequest is authLoginPassword's body. */
+export interface LoginRequest {
+  username: string;
+  password: string;
 }
 
 /** MarkReadRequest bounds a mark-read to the posts the reader was shown. */
@@ -593,9 +734,25 @@ export interface MeQuery {
   signal?: number;
 }
 
+/** MeResponse is the signed-in user's own view. */
+export interface MeResponse {
+  session: CurrentSessionView;
+  methods: MethodsView;
+  user: UserView;
+  can_link_oidc: boolean;
+  sso_governed: boolean;
+}
+
 /** MessageParams names a message. */
 export interface MessageParams {
   id: number;
+}
+
+/** MethodLockView is one locked method, per trust context. */
+export interface MethodLockView {
+  method: string;
+  untrusted: boolean;
+  trusted: boolean;
 }
 
 /** Methods are the sign-in methods the owner has left on. */
@@ -606,6 +763,36 @@ export interface Methods {
   oidc: boolean;
 }
 
+/** MethodsView is what a user can sign in with. */
+export interface MethodsView {
+  locks: MethodLockView[];
+  passkey_count: number;
+  password: boolean;
+  oidc_linked: boolean;
+  oidc_available: boolean;
+  passkeys_available: boolean;
+  password_login: boolean;
+}
+
+/** NameRequest renames a passkey, a session or an API key. */
+export interface NameRequest {
+  name: string;
+}
+
+/** NewKeyRequest is authKeyCreate's body. */
+export interface NewKeyRequest {
+  label: string;
+  scopes: string[];
+  expires_in_days?: number;
+}
+
+/** NewUserRequest is authAdminUserCreate's body. */
+export interface NewUserRequest {
+  username: string;
+  password?: string;
+  role: string;
+}
+
 /**
  * Nudge is a nudge as a standing wait returns it: the signal line's seq,
  * the wake deliveries past read, and which send it is, 1 to 4.
@@ -614,6 +801,70 @@ export interface Nudge {
   seq: number;
   count: number;
   attempt: number;
+}
+
+/**
+ * OIDCCallbackQuery is what the IdP sends on its redirect (RFC 6749
+ * sections 4.1.2 and 4.1.2.1). It converts to oidc.Callback, which compiles
+ * only while the two types have the same fields.
+ */
+export interface OIDCCallbackQuery {
+  state: string;
+  code?: string;
+  error?: string;
+}
+
+/** OIDCSignInQuery is authOIDCStartSignIn's query. */
+export interface OIDCSignInQuery {
+  redirect?: string;
+}
+
+/** OIDCStartResponse is the link and step-up starts' answer. */
+export interface OIDCStartResponse {
+  url: string;
+}
+
+/** PasskeyBeginQuery is authLoginPasskeyBegin's query. */
+export interface PasskeyBeginQuery {
+  mediation?: string;
+}
+
+/** PasskeyView is one passkey. */
+export interface PasskeyView {
+  created_at: string;
+  last_used_at?: string;
+  name: string;
+  /**
+   * RPID is the relying-party ID the passkey was registered against; one
+   * that differs from the current RP's ID cannot sign in.
+   */
+  rp_id: string;
+  id: number;
+  backup_eligible: boolean;
+  backed_up: boolean;
+  clone_warning?: boolean;
+}
+
+/**
+ * PasswordChangeRequest is authPasswordSet's body. CurrentPassword is
+ * required when the user holds a password.
+ */
+export interface PasswordChangeRequest {
+  current_password?: string;
+  password: string;
+}
+
+/**
+ * PasswordRemoveRequest is authPasswordRemove's body: the password being
+ * removed; empty is current_password_required.
+ */
+export interface PasswordRemoveRequest {
+  current_password: string;
+}
+
+/** PasswordRequest is authStepUpPassword's body. */
+export interface PasswordRequest {
+  password: string;
 }
 
 /**
@@ -631,6 +882,13 @@ export interface PatchMeRequest {
 /** PathQuery is a query naming one path. */
 export interface PathQuery {
   path?: string;
+}
+
+/** PendingLinkResponse is the identity a pending link would attach. */
+export interface PendingLinkResponse {
+  issuer: string;
+  username_hint?: string;
+  email?: string;
 }
 
 /** Post is one message of a conversation. */
@@ -713,6 +971,11 @@ export interface PostsQuery {
   limit?: number;
 }
 
+/** ProfileRequest is authProfile's body. */
+export interface ProfileRequest {
+  display_name: string;
+}
+
 /** ReadCount is how many of a post's recipients have read it. */
 export interface ReadCount {
   read: number;
@@ -748,6 +1011,30 @@ export interface Recipients {
   same_environment: number;
   other: number;
   quiet?: number;
+}
+
+/** RecoverPasswordRequest is authRecoveryPassword's body. */
+export interface RecoverPasswordRequest {
+  password: string;
+  keep_sessions?: boolean;
+  keep_keys?: boolean;
+}
+
+/** RecoveryPasskeyFinishQuery is authRecoveryPasskeyFinish's query. */
+export interface RecoveryPasskeyFinishQuery {
+  keep_sessions?: boolean;
+  keep_keys?: boolean;
+}
+
+/** RecoveryResponse is a started recovery. */
+export interface RecoveryResponse {
+  username: string;
+  methods: MethodsView;
+}
+
+/** RedirectRequest is the OIDC link and step-up starts' body. */
+export interface RedirectRequest {
+  redirect?: string;
 }
 
 /**
@@ -918,6 +1205,31 @@ export interface Sample {
   counted: boolean;
 }
 
+/** SecurityLogView is one authAdminSecurityLog page. */
+export interface SecurityLogView {
+  entries: LogEntryView[];
+  classes: LogClassView[];
+}
+
+/** SessionView is one session. */
+export interface SessionView {
+  created_at: string;
+  last_activity: string;
+  auth_time: string;
+  /**
+   * IdleDeadline and AbsoluteDeadline are access.SessionDeadlines of the
+   * session under the Authenticator's timeouts.
+   */
+  idle_deadline: string;
+  absolute_deadline: string;
+  id: string;
+  label?: string;
+  user_agent?: string;
+  last_ip?: string;
+  method: string;
+  current: boolean;
+}
+
 /**
  * Settings are what the Settings screen changes, and the bounds it holds
  * the history retention to.
@@ -958,6 +1270,19 @@ export interface SettingsRequest {
   retention_ms: number;
 }
 
+/** SetupPasskeyBeginRequest is authSetupPasskeyBegin's body. */
+export interface SetupPasskeyBeginRequest {
+  token?: string;
+  username: string;
+}
+
+/** SetupPasswordRequest is authSetupPassword's body. */
+export interface SetupPasswordRequest {
+  token?: string;
+  username: string;
+  password: string;
+}
+
 /** SignIn is what the sign-in page shows beside access's state. */
 export interface SignIn {
   /**
@@ -965,6 +1290,58 @@ export interface SignIn {
    * has none.
    */
   oidc_label: string;
+}
+
+/**
+ * SignalAllAcceptedCredentials is the payload for the client's
+ * signalAllAcceptedCredentials call: every credential this relying party still
+ * accepts for the user.
+ *
+ * An EMPTY list is meaningful and is not the same as sending nothing — it tells
+ * the credential manager to remove every passkey it holds for this account,
+ * which is the correct signal after the last one is deleted server-side. It
+ * therefore always serializes as a JSON array, never as null.
+ */
+export interface SignalAllAcceptedCredentials {
+  rpId: string;
+  userId: string;
+  allAcceptedCredentialIds: string[];
+}
+
+/**
+ * SignalCurrentUserDetails is the payload for the client's
+ * signalCurrentUserDetails call: what the account is called now.
+ */
+export interface SignalCurrentUserDetails {
+  rpId: string;
+  name: string;
+  displayName: string;
+  userId: string;
+}
+
+/**
+ * Signals carries both reconciliation payloads for one user, derived together
+ * because both are read from the same account state and a client that sends one
+ * wants the other.
+ */
+export interface Signals {
+  currentUserDetails: SignalCurrentUserDetails;
+  allAcceptedCredentials: SignalAllAcceptedCredentials;
+}
+
+/** SignedInResponse is the answer of every route that signs a user in. */
+export interface SignedInResponse {
+  session_id: string;
+  user: UserView;
+  clone_warning?: boolean;
+}
+
+/** StateResponse is authState's answer. */
+export interface StateResponse {
+  setup_required: boolean;
+  password_login: boolean;
+  passkeys: boolean;
+  oidc: boolean;
 }
 
 /**
@@ -1004,6 +1381,11 @@ export interface StatsQuery {
   range: StatsRange;
 }
 
+/** TTLRequest is authAdminRecovery's body. */
+export interface TTLRequest {
+  hours?: number;
+}
+
 /** Thread is one live path thread. */
 export interface Thread {
   expires_at: string;
@@ -1034,6 +1416,65 @@ export interface ThreadsQuery {
   path?: string;
   cursor?: string;
   limit?: number;
+}
+
+/** TokenRequest is authRecoveryStart's body. */
+export interface TokenRequest {
+  token: string;
+}
+
+/**
+ * TokenResponse is a minted invite or recovery token. Only writeShownOnce
+ * fills Token.
+ */
+export interface TokenResponse {
+  expires_at: string;
+  token: string;
+}
+
+/**
+ * TokenView is one live invite or recovery token on authAdminTokens. It
+ * carries neither the token nor its hash.
+ */
+export interface TokenView {
+  created_at: string;
+  expires_at: string;
+  purpose: string;
+  role?: string;
+  /**
+   * IssuerLineage is the issuing key's LineageIDs, root first; omitted for
+   * a token no key issued.
+   */
+  issuer_lineage?: number[];
+  subject?: number;
+  issued_by_key?: number;
+}
+
+/** UserMethodsView is a listed user's password and passkey count. */
+export interface UserMethodsView {
+  passkey_count: number;
+  password: boolean;
+}
+
+/** UserUpdateRequest is authAdminUserUpdate's body. */
+export interface UserUpdateRequest {
+  role?: string;
+  enabled?: boolean;
+}
+
+/** UserView is one user. */
+export interface UserView {
+  created_at: string;
+  /** Methods is the user's sign-in methods; set on the admin list only. */
+  methods?: UserMethodsView;
+  username: string;
+  display_name?: string;
+  role: string;
+  /** KeyLineage is account.ListedUser.KeyLineage; set on the admin list only. */
+  key_lineage?: number[];
+  id: number;
+  enabled: boolean;
+  oidc_linked: boolean;
 }
 
 /** Version is GET /v1/version: the server's version and path root. */

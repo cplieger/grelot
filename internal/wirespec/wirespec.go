@@ -8,13 +8,17 @@ package wirespec
 
 import (
 	"fmt"
+	"go/token"
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesshttp"
 	"github.com/cplieger/access/gate"
+	"github.com/cplieger/access/webauthn"
 	"github.com/cplieger/go/wiregen/v2"
 	"github.com/cplieger/grelot/internal/wire"
 	"github.com/cplieger/grelot/internal/wiregate"
@@ -277,6 +281,10 @@ func Registry() *wiregen.Registry {
 				},
 			},
 		},
+		// webauthn.Base64URL writes itself as unpadded base64url text.
+		Mappings: map[string]wiregen.Mapping{
+			"github.com/cplieger/access/webauthn.Base64URL": {TS: "string", Decoder: "reqStr", Schema: map[string]any{"type": "string"}},
+		},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[wire.Show](),
 			wiregen.StringEnum[wire.Flag](),
@@ -305,8 +313,14 @@ func Registry() *wiregen.Registry {
 			wiregen.TypeRef[wire.AgentReservation](), wiregen.TypeRef[wire.AgentQueued](), wiregen.TypeRef[wire.AgentDelegate](),
 			wiregen.TypeRef[wire.IdentityFields](), wiregen.TypeRef[wire.Recipients](), wiregen.TypeRef[wire.Thread](),
 			wiregen.TypeRef[wire.Receipt](), wiregen.TypeRef[wire.Entry](), wiregen.TypeRef[wire.FieldError](),
+			// The types access's operations reach.
+			wiregen.TypeRef[accesshttp.MethodsView](), wiregen.TypeRef[accesshttp.MethodLockView](),
+			wiregen.TypeRef[accesshttp.CurrentSessionView](), wiregen.TypeRef[accesshttp.UserMethodsView](),
+			wiregen.TypeRef[accesshttp.LogClassView](), wiregen.TypeRef[accesshttp.LogEntryView](),
+			wiregen.TypeRef[accesshttp.LogActorView](),
+			wiregen.TypeRef[webauthn.SignalAllAcceptedCredentials](), wiregen.TypeRef[webauthn.SignalCurrentUserDetails](),
 		},
-		Endpoints: endpoints(wire.Routes),
+		Endpoints: append(endpoints(wire.Routes), authEndpoints(wiregate.AuthDescriptors())...),
 		Events:    []wiregen.Event{{Name: wire.EventChanged, Data: wiregen.TypeRef[wire.Changed]()}},
 	}
 }
@@ -464,4 +478,113 @@ func bodyCodes(r *wire.Route, s *Spec) []wire.ErrorCode {
 		return []wire.ErrorCode{wire.ErrTooLarge}
 	}
 	return nil
+}
+
+// AuthIDParams and AuthMethodParams are the path values of access's
+// routes, for which a descriptor names no type.
+type (
+	AuthIDParams struct {
+		ID string `json:"id"`
+	}
+	AuthMethodParams struct {
+		Method string `json:"method"`
+	}
+)
+
+// authCreated are the access routes that answer 201, which a descriptor
+// does not state (access v1.0.0-dev.12, accesshttp routes_admin.go and
+// routes_self.go).
+var authCreated = []string{"authAdminUserCreate", "authAdminRecovery", "authAdminInvite", "authPasskeyRegisterFinish", "authKeyCreate"}
+
+// undescribedKey marks an access operation whose descriptor leaves out a
+// type it needs, so its document states the method, path and envelope
+// but not every part it takes or answers.
+const undescribedKey = "x-grelot-undescribed"
+
+// authEndpoints are access's routes as operations: typed where their
+// descriptor names a type a package outside access can name, marked
+// undescribedKey where it leaves one out.
+func authEndpoints(ds []accesshttp.Descriptor) []wiregen.Endpoint {
+	out := make([]wiregen.Endpoint, 0, len(ds))
+	for i := range ds {
+		d := &ds[i]
+		e := wiregen.Endpoint{
+			Name: d.Name, Method: d.Method, Path: d.Path, Summary: d.Doc,
+			Query: named(d.Query), Request: named(d.Request), Response: named(d.Response),
+			Array: d.Array && exported(d.Response), Kind: authKind(d), Security: authSecurity(d),
+		}
+		if slices.Contains(authCreated, d.Name) {
+			e.Status = http.StatusCreated
+		}
+		switch {
+		case strings.Contains(d.Path, "{method}"):
+			e.Params = wiregen.TypeRef[AuthMethodParams]()
+		case strings.Contains(d.Path, "{id}"):
+			e.Params = wiregen.TypeRef[AuthIDParams]()
+		}
+		if authUndescribed(d) {
+			e.Extensions = map[string]any{undescribedKey: true}
+		}
+		codes := []wire.ErrorCode{wire.ErrInternal}
+		for _, c := range wiregate.AuthCodes(d) {
+			codes = append(codes, wire.ErrorCode{Code: string(c), Status: access.NewError(c, "", nil).Status})
+		}
+		for _, c := range unique(codes) {
+			e.Errors = append(e.Errors, wiregen.ErrorRef{Code: c.Code, Status: c.Status})
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// authUndescribed reports whether d leaves out a type its operation needs:
+// one only access can name, the body of a route that reads one (it can
+// refuse a body as too large) with no Request, or a path value.
+func authUndescribed(d *accesshttp.Descriptor) bool {
+	body := slices.Contains(d.Codes, access.CodeBodyTooLarge)
+	return !exported(d.Request) || !exported(d.Query) || !exported(d.Response) ||
+		(body && d.Request == nil) || strings.Contains(d.Path, "{")
+}
+
+// exported reports whether a package outside access can name t, or there
+// is no t to name.
+func exported(t reflect.Type) bool {
+	for t != nil && (t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice) {
+		t = t.Elem()
+	}
+	return t == nil || t.Name() == "" || token.IsExported(t.Name())
+}
+
+// named is t for the generator, or none when only access can name it.
+func named(t reflect.Type) wiregen.Type {
+	if !exported(t) {
+		return wiregen.Type{}
+	}
+	return wiregen.TypeOf(t)
+}
+
+// authKind is wiregen's kind for d's; it panics on a kind it does not map.
+func authKind(d *accesshttp.Descriptor) wiregen.Kind {
+	switch d.Kind {
+	case accesshttp.KindJSON:
+		return wiregen.KindJSON
+	case accesshttp.KindRedirect:
+		return wiregen.KindRedirect
+	}
+	panic("wirespec: access route " + d.Name + " has a kind wiregen is not given")
+}
+
+// authSecurity is each credential d's class admits: none on a public route,
+// the session cookie on a session, step-up or recovery route, and beside
+// it a key of d's scope on a key route.
+func authSecurity(d *accesshttp.Descriptor) []wiregen.SecurityRequirement {
+	switch d.Class {
+	case accesshttp.ClassPublic:
+		return nil
+	case accesshttp.ClassSession, accesshttp.ClassRecentAuth, accesshttp.ClassRecovery:
+		return []wiregen.SecurityRequirement{{sessionCookie: nil}}
+	case accesshttp.ClassKeyScope, accesshttp.ClassKeyPermission:
+		return []wiregen.SecurityRequirement{{sessionCookie: nil}, {bearerKey: {d.Scope}}}
+	}
+	panic("wirespec: no security scheme for the class of access route " + d.Name)
 }
