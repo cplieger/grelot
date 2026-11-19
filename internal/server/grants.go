@@ -80,8 +80,8 @@ func (s *Server) reservations(r *http.Request, c store.Caller, _ store.Keyed) (s
 	p := pagingOf(r)
 	q := store.ReservationQuery{ReadAs: p.readAs, Path: rq.Path, Holder: rq.Holder, Limit: p.limit}
 	if p.after != nil {
-		if err = afterReservation(p.after, &q); err != nil {
-			return 0, nil, err
+		if aerr := afterReservation(p.after, &q); aerr != nil {
+			return 0, nil, aerr
 		}
 	}
 	got, err := s.store.Reservations(r.Context(), c, q)

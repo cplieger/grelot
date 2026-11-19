@@ -91,8 +91,8 @@ func (s *Server) history(r *http.Request, c store.Caller, _ store.Keyed) (status
 	if p.after != nil {
 		// The sealed bound is the one page 1 resolved; an explicit since is
 		// in the cursor's bound query, so it seals as itself.
-		if err = afterHistory(p.after, &hq); err != nil {
-			return 0, nil, err
+		if aerr := afterHistory(p.after, &hq); aerr != nil {
+			return 0, nil, aerr
 		}
 	}
 	got, err := s.store.History(r.Context(), c, &hq)

@@ -167,13 +167,14 @@ func (s *Server) refusedPost(reason, sender string) {
 // postTarget is to as the store's Target, every member as sent, since
 // store.Post owns the refusal of anything but exactly one target, and
 // the thread kind its log line names.
-func postTarget(t wire.PostTarget) (store.Target, string) {
-	kind := "direct"
+func postTarget(t wire.PostTarget) (to store.Target, kind string) {
 	switch {
 	case t.Announce:
 		kind = announce
 	case t.Path != "":
 		kind = "path"
+	default:
+		kind = "direct"
 	}
 	return store.Target{Announce: t.Announce, Path: t.Path, Agent: t.Agent}, kind
 }
