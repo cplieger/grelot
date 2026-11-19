@@ -150,7 +150,8 @@ func afterSeq(p []byte) (uint64, error) {
 }
 
 // conversationPosition is a conversation page's resume point: the newest
-// post and the thread of the first conversation the next page holds.
+// post and the thread of this page's last conversation, which the next
+// page starts strictly after.
 func conversationPosition(post, thread uint64) []byte {
 	return binary.BigEndian.AppendUint64(seqPosition(post), thread)
 }

@@ -168,7 +168,7 @@ func (s *Server) receipts(r *http.Request, c store.Caller, _ store.Keyed) (statu
 }
 
 // allReceipts is GET /v1/messages/{id}/receipts for the person: every
-// recipient, with no relation.
+// recipient, each relation unknown.
 func (s *Server) allReceipts(r *http.Request, _ store.Keyed) (body any, err error) {
 	p, err := pathParams[wire.MessageParams](r)
 	if err != nil {
