@@ -431,6 +431,25 @@ func TestKeyedWrites_reSendAnswersTheFirstAnswerWhereARunWouldRefuse(t *testing.
 			t.Errorf("grant: %d %s, want 201 with a link", first.status, first.raw)
 		}
 	})
+	t.Run("userPost", func(t *testing.T) {
+		h := newSignedIn(t)
+		h.mustRegister(sessA, "alpha")
+		key := map[string]string{wire.HeaderIdempotencyKey: newTestKey()}
+		body := wire.PostRequest{Subject: "before the retire", Body: "a body", To: wire.PostTarget{Agent: "alpha"}}
+		first := h.person(http.MethodPost, "/v1/posts", body, key)
+		if first.status != http.StatusCreated {
+			t.Fatalf("post as @user: %d %s, want 201", first.status, first.raw)
+		}
+		if r := h.as(sessA, http.MethodDelete, "/v1/me", nil); r.status != http.StatusOK {
+			t.Fatalf("retire alpha: %d %s", r.status, r.raw)
+		}
+		if run := h.person(http.MethodPost, "/v1/posts", body, nil); run.status != http.StatusNotFound {
+			t.Fatalf("a new post to the retired alpha: %d %s, want 404", run.status, run.raw)
+		}
+		if again := h.person(http.MethodPost, "/v1/posts", body, key); again.status != first.status || again.raw != first.raw {
+			t.Errorf("re-sent: %d %s, want the first answer %d %s", again.status, again.raw, first.status, first.raw)
+		}
+	})
 }
 
 // A renewal alone is a keyed write like every other change to the

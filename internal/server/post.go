@@ -114,12 +114,6 @@ func (s *Server) userPost(r *http.Request, k store.Keyed) (body any, err error) 
 		return nil, fieldRefusal("identity, where, notify_read and by_ms are an agent's alone: drop them to post as @user", only...)
 	}
 	to, kind := postTarget(req.To)
-	switch first, found, rerr := s.store.ReplayPost(r.Context(), k); {
-	case rerr != nil:
-		return nil, rerr
-	case found:
-		return userPostOut(&first), nil
-	}
 	got, replayed, err := s.store.Post(r.Context(), k, &store.Posting{Caller: ownerUser, Subject: req.Subject, Body: req.Body, To: to})
 	switch {
 	case err != nil:
