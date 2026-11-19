@@ -354,24 +354,33 @@ func (s *Store) Holders(ctx context.Context, c Caller, paths []string) ([]Holdin
 			}
 		}
 		for _, id := range slices.Sorted(maps.Keys(hs.held)) {
-			g := hs.held[id]
-			var h Holding
-			var verr error
-			if h.Held, verr = s.reservationView(r, &me, &g); verr != nil {
-				return verr
-			}
-			if q, ok := hs.queued[id]; ok {
-				v, verr := s.reservationView(r, &me, &q)
-				if verr != nil {
-					return verr
-				}
-				h.Queued = &v
+			h, herr := s.holding(r, &me, &hs, id)
+			if herr != nil {
+				return herr
 			}
 			out = append(out, h)
 		}
 		return nil
 	})
 	return out, err
+}
+
+// holding is the Holding of hs's grant id, as me sees it.
+func (s *Store) holding(r *bolttable.ReadTx, me *identityRow, hs *holdings, id uint64) (Holding, error) {
+	g := hs.held[id]
+	held, err := s.reservationView(r, me, &g)
+	if err != nil {
+		return Holding{}, err
+	}
+	h := Holding{Held: held}
+	if q, ok := hs.queued[id]; ok {
+		queued, qerr := s.reservationView(r, me, &q)
+		if qerr != nil {
+			return Holding{}, qerr
+		}
+		h.Queued = &queued
+	}
+	return h, nil
 }
 
 // checkHolderPaths is paths with repeats dropped. It refuses at the first

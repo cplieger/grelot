@@ -140,16 +140,16 @@ export interface AgentsQuery {
 }
 
 /**
- * AuthIDParams and AuthMethodParams are the path values of access's
- * routes, for which a descriptor names no type.
+ * AuthIDParams is the path value of access's routes that take an id,
+ * for which a descriptor names no type.
  */
 export interface AuthIDParams {
   id: string;
 }
 
 /**
- * AuthIDParams and AuthMethodParams are the path values of access's
- * routes, for which a descriptor names no type.
+ * AuthMethodParams is the path value of access's routes that take a
+ * sign-in method, for which a descriptor names no type.
  */
 export interface AuthMethodParams {
   method: string;

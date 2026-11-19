@@ -94,7 +94,7 @@ func (s *Store) History(ctx context.Context, c Caller, query *HistoryQuery) (His
 			return err
 		}
 		h, ok, err := s.historyWalk(r, &me, &q, now)
-		page = HistoryPage{Since: h.since, Listing: Listing[Entry]{ReadAs: me.ID}}
+		page = HistoryPage{Since: h.since, ReadAs: me.ID}
 		if err != nil || !ok {
 			return err
 		}
@@ -133,8 +133,8 @@ func (s *Store) ownerHistory(ctx context.Context, q *HistoryQuery) (HistoryPage,
 		case !found || isUser(&row):
 			return notFound(wire.ReasonAgent, fmt.Sprintf("no agent called @%s: it never registered or has expired", q.From))
 		}
-		if err := resumes(q.ReadAs, row.ID); err != nil {
-			return err
+		if rerr := resumes(q.ReadAs, row.ID); rerr != nil {
+			return rerr
 		}
 		w := walk{
 			s: s, me: &row, now: s.now(), since: q.Since, until: q.Until, grep: strings.ToLower(q.Grep),
@@ -183,41 +183,48 @@ func (s *Store) annotate(r *bolttable.ReadTx, es []Entry, me *identityRow) error
 		return err
 	}
 	for i := range es {
-		e := &es[i]
-		if e.Message == 0 || !isPost(e.Kind) {
+		if es[i].Message == 0 || !isPost(es[i].Kind) {
 			continue
 		}
-		m, found, err := s.t.messages.table.Get(r, pairKey(e.Thread, e.Message))
-		if err != nil {
+		if err := wr.annotatePost(&es[i], me); err != nil {
 			return err
 		}
-		th, tfound, err := s.t.threads.table.Get(r, e.Thread)
-		if err != nil {
-			return err
-		}
-		if !found || !tfound {
-			// A history read and its annotation share one transaction.
-			return fmt.Errorf("store: history entry %d names message %d of thread %d, which is gone", e.Seq, e.Message, e.Thread)
-		}
-		if e.Conversation, err = wr.conversationThread(&th); err != nil {
-			return err
-		}
-		e.FromUser = m.Sender == wr.user.ID
-		rows, err := s.postDeliveries(r, m.ID, wr.now)
-		if err != nil {
-			return err
-		}
-		if me != nil && !receivedBy(&m, rows, me.ID) {
-			continue
-		}
-		rc, user, err := wr.readCount(rows)
-		if err != nil {
-			return err
-		}
-		e.Read = &rc
-		if me == nil {
-			e.ReadAt = user.at
-		}
+	}
+	return nil
+}
+
+// annotatePost is annotate for one post entry.
+func (wr *webReader) annotatePost(e *Entry, me *identityRow) error {
+	m, found, err := wr.s.t.messages.table.Get(wr.r, pairKey(e.Thread, e.Message))
+	if err != nil {
+		return err
+	}
+	th, tfound, err := wr.s.t.threads.table.Get(wr.r, e.Thread)
+	if err != nil {
+		return err
+	}
+	if !found || !tfound {
+		// A history read and its annotation share one transaction.
+		return fmt.Errorf("store: history entry %d names message %d of thread %d, which is gone", e.Seq, e.Message, e.Thread)
+	}
+	if e.Conversation, err = wr.conversationThread(&th); err != nil {
+		return err
+	}
+	e.FromUser = m.Sender == wr.user.ID
+	rows, err := wr.s.postDeliveries(wr.r, m.ID, wr.now)
+	if err != nil {
+		return err
+	}
+	if me != nil && !receivedBy(&m, rows, me.ID) {
+		return nil
+	}
+	rc, user, err := wr.readCount(rows)
+	if err != nil {
+		return err
+	}
+	e.Read = &rc
+	if me == nil {
+		e.ReadAt = user.at
 	}
 	return nil
 }

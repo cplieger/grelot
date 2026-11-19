@@ -480,12 +480,14 @@ func bodyCodes(r *wire.Route, s *Spec) []wire.ErrorCode {
 	return nil
 }
 
-// AuthIDParams and AuthMethodParams are the path values of access's
-// routes, for which a descriptor names no type.
 type (
+	// AuthIDParams is the path value of access's routes that take an id,
+	// for which a descriptor names no type.
 	AuthIDParams struct {
 		ID string `json:"id"`
 	}
+	// AuthMethodParams is the path value of access's routes that take a
+	// sign-in method, for which a descriptor names no type.
 	AuthMethodParams struct {
 		Method string `json:"method"`
 	}

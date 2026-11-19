@@ -406,7 +406,7 @@ func TestReservations_aPathThreadsReservationsCarryTheirPlace(t *testing.T) {
 }
 
 func TestReservations_holderKeepsTheNamedIdentitysEntries(t *testing.T) {
-	s, _, _ := agentFixture(t)
+	s, _ := agentFixture(t)
 	mustReserve(t, s, reserving("bravo", "/workspace/bravo", time.Hour))
 	list := func(holder string) []Reservation {
 		t.Helper()

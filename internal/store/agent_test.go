@@ -80,20 +80,20 @@ func wantField(t *testing.T, err error, field string, code wire.FieldCode) {
 
 // agentFixture has alpha hold a grant on pathWeb, wait behind bravo on
 // pathAPI and run a live delegate.
-func agentFixture(t *testing.T) (s *Store, clk *clock, review Identity) {
+func agentFixture(t *testing.T) (s *Store, review Identity) {
 	t.Helper()
-	s, clk, _ = openIdentityStore(t)
+	s, _, _ = openIdentityStore(t)
 	regAt(t, s, "alpha", pathWeb)
 	regAt(t, s, "bravo", "/workspace/bravo")
 	mustReserve(t, s, reserving("bravo", pathAPI, time.Hour))
 	mustQueue(t, s, reserving("alpha", pathAPI, time.Hour))
 	mustReserve(t, s, reserving("alpha", pathWeb, time.Hour))
 	review = scopedDelegate(t, s, "alpha", "review", nil)
-	return s, clk, review
+	return s, review
 }
 
 func TestAgent_isWhosItemForThatName(t *testing.T) {
-	s, _, review := agentFixture(t)
+	s, review := agentFixture(t)
 	for _, c := range []struct {
 		name   string
 		caller Caller
@@ -112,7 +112,7 @@ func TestAgent_isWhosItemForThatName(t *testing.T) {
 }
 
 func TestAgent_carriesTheCardReservationsAndQueue(t *testing.T) {
-	s, _, _ := agentFixture(t)
+	s, _ := agentFixture(t)
 	a := mustAgent(t, s, owner, "alpha")
 	if a.Name != "alpha" || a.State != stateLive || a.Host != "host-a/app" || a.Provider != "kiro-cli" || !slices.Equal(a.Paths, []string{pathWeb}) {
 		t.Errorf("card %+v, want alpha live on host-a/app through kiro-cli, working on %s", a.Identity, pathWeb)
@@ -147,7 +147,7 @@ func TestAgent_aDormantAgentReadsDormantWithNoDelegates(t *testing.T) {
 }
 
 func TestAgent_userADelegateAndAnUnknownNameAreNotFound(t *testing.T) {
-	s, _, review := agentFixture(t)
+	s, review := agentFixture(t)
 	for _, name := range []string{"nobody", userName, review.Name} {
 		_, err := s.Agent(t.Context(), owner, name)
 		wantRefusal(t, err, KindNotFound, "", "no agent called @"+name)

@@ -104,8 +104,10 @@ func (s *Server) userPost(r *http.Request, k store.Keyed) (body any, err error) 
 		name string
 		sent bool
 	}{
-		{"identity", req.Identity != nil}, {"where", req.Where != nil},
-		{"notify_read", len(req.NotifyRead) > 0 && string(req.NotifyRead) != "null"}, {"by_ms", req.ByMS != nil},
+		{"identity", req.Identity != nil},
+		{"where", req.Where != nil},
+		{"notify_read", len(req.NotifyRead) > 0 && string(req.NotifyRead) != "null"},
+		{"by_ms", req.ByMS != nil},
 	} {
 		if m.sent {
 			only = append(only, wire.FieldError{Field: m.name, Code: wire.FieldAgentOnly})

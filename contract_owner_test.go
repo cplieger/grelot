@@ -575,12 +575,21 @@ func TestAccessRoutesServeUnderV1Auth(t *testing.T) {
 func TestOnlyTheStreamServesUnderAPI(t *testing.T) {
 	c := newContract(t)
 	gone := []struct{ method, path string }{
-		{http.MethodGet, "/api/conversations"}, {http.MethodGet, "/api/conversations/1"},
-		{http.MethodPost, "/api/conversations/1/read"}, {http.MethodGet, "/api/messages/1/receipts"},
-		{http.MethodPost, "/api/posts"}, {http.MethodGet, "/api/agents"}, {http.MethodGet, "/api/agents/alpha"},
-		{http.MethodGet, "/api/agents/alpha/history"}, {http.MethodGet, "/api/stats"},
-		{http.MethodGet, "/api/settings"}, {http.MethodPut, "/api/settings"}, {http.MethodGet, "/api/sign-in"},
-		{http.MethodGet, "/api/auth/state"}, {http.MethodGet, "/api/auth/me"}, {http.MethodPost, "/api/auth/logout"},
+		{http.MethodGet, "/api/conversations"},
+		{http.MethodGet, "/api/conversations/1"},
+		{http.MethodPost, "/api/conversations/1/read"},
+		{http.MethodGet, "/api/messages/1/receipts"},
+		{http.MethodPost, "/api/posts"},
+		{http.MethodGet, "/api/agents"},
+		{http.MethodGet, "/api/agents/alpha"},
+		{http.MethodGet, "/api/agents/alpha/history"},
+		{http.MethodGet, "/api/stats"},
+		{http.MethodGet, "/api/settings"},
+		{http.MethodPut, "/api/settings"},
+		{http.MethodGet, "/api/sign-in"},
+		{http.MethodGet, "/api/auth/state"},
+		{http.MethodGet, "/api/auth/me"},
+		{http.MethodPost, "/api/auth/logout"},
 		{http.MethodGet, "/api/nowhere"},
 	}
 	for _, p := range []*person{c.sessionPerson(), c.ownerKeyPerson("owner-machine")} {

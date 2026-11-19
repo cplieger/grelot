@@ -21,10 +21,13 @@ type Entry struct {
 	PostedAt time.Time
 	Written  time.Time
 	ReadAt   time.Time
-	Kind     string
-	Subject  string
-	Body     string
-	Text     string
+	// Read is set by the history read on a post whose receipts the reader
+	// may see.
+	Read    *ReadCount
+	Kind    string
+	Subject string
+	Body    string
+	Text    string
 	// ThreadPath is a path thread's or a card's path; Matched is the
 	// reader's work path or follow that a path post matched.
 	ThreadPath string
@@ -35,18 +38,17 @@ type Entry struct {
 	Arch       string
 	Relation   string
 	// Via is the delegate handle of a parent's copy.
-	Via     string
-	Seq     uint64
-	Message uint64
-	Thread  uint64
-	Wake    bool
+	Via string
+	// Conversation is set by the history read on a post.
+	Conversation ConversationThread
+	Seq          uint64
+	Message      uint64
+	Thread       uint64
+	Wake         bool
 	// Truncated is a history entry whose Body was cut to its first line.
 	Truncated bool
-	// The history read sets these on a post: its conversation, whether
-	// @user sent it, and Read where the reader may see its receipts.
-	Conversation ConversationThread
-	FromUser     bool
-	Read         *ReadCount
+	// FromUser is set by the history read on a post that @user sent.
+	FromUser bool
 }
 
 // ReadCount is how many of a post's Recipients, copies left out, have

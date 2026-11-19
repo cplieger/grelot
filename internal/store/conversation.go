@@ -562,19 +562,10 @@ func (wr *webReader) threadPage(th *threadRow, before uint64, limit int) (Listin
 	if err != nil {
 		return Listing[ConversationPost]{}, err
 	}
-	var ms []messageRow
-	for _, id := range threads {
-		err := wr.s.t.messages.table.Scan(wr.r, bolttable.Range{Prefix: be64(id)}, func(_ []byte, m *messageRow) (bool, error) {
-			if !m.Lease.due(wr.now) && isPost(m.Kind) {
-				ms = append(ms, *m)
-			}
-			return true, nil
-		})
-		if err != nil {
-			return Listing[ConversationPost]{}, err
-		}
+	ms, err := wr.conversationMessages(threads)
+	if err != nil {
+		return Listing[ConversationPost]{}, err
 	}
-	slices.SortFunc(ms, func(a, b messageRow) int { return cmp.Compare(b.ID, a.ID) })
 	out := Listing[ConversationPost]{Total: len(ms)}
 	older := ms
 	if before != 0 {
@@ -599,6 +590,24 @@ func (wr *webReader) threadPage(th *threadRow, before uint64, limit int) (Listin
 		out.Items = append(out.Items, p)
 	}
 	return out, nil
+}
+
+// conversationMessages are the live posts of threads, newest first.
+func (wr *webReader) conversationMessages(threads []uint64) ([]messageRow, error) {
+	var ms []messageRow
+	for _, id := range threads {
+		err := wr.s.t.messages.table.Scan(wr.r, bolttable.Range{Prefix: be64(id)}, func(_ []byte, m *messageRow) (bool, error) {
+			if !m.Lease.due(wr.now) && isPost(m.Kind) {
+				ms = append(ms, *m)
+			}
+			return true, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	slices.SortFunc(ms, func(a, b messageRow) int { return cmp.Compare(b.ID, a.ID) })
+	return ms, nil
 }
 
 // conversationThreads lists the threads thread id's conversation shows:
