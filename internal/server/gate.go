@@ -55,13 +55,13 @@ func (s *Server) gate(rows []gate.Route, handlers map[string]http.Handler) *gate
 }
 
 // floorGate serves every path under prefix to an API key with the 426 a
-// row answers a client this server does not speak, and refuses every
-// other credential as a key row does. Its rows are no wire.Routes rows.
+// row answers a client this server does not speak, through a row's version
+// answer and key bucket, and refuses every other credential as a key row
+// does. Its rows are no wire.Routes rows.
 func (s *Server) floorGate(prefix string) *gate.Gate {
-	upgrade := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set(wire.HeaderVersion, s.version)
+	upgrade := s.versionAnswer(s.keyBucket(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, refusal(wire.ErrUpgradeRequired, upgradeLine(r.Header.Get(wire.HeaderVersion), s.version)))
-	})
+	})))
 	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	rows := make([]gate.Route, 0, len(methods))
 	handlers := make(map[string]http.Handler, len(methods))

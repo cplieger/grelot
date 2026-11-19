@@ -4,6 +4,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +95,34 @@ func TestChain_anOwnerRowReadsNoAgentHeaders(t *testing.T) {
 		if got := r.line(); got != "" {
 			t.Errorf("Grelot-Status %q, want none", got)
 		}
+	}
+}
+
+// A path v2 moved answers an old client's key as a row does: the key is
+// named on the access line and spends a token, so past its rate it gets 429.
+func TestChain_aMovedPathTakesTheKeysBucket(t *testing.T) {
+	h := newSignedIn(t, func(o *Options) { o.Limits = drained })
+	key, err := h.srv.auth.CreateKey(t.Context(), "old-laptop", wire.ScopeAgent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{"Authorization": "Bearer " + key, wire.HeaderSession: sessA, wire.HeaderVersion: "v1.1.2"}
+	for _, want := range []struct {
+		status int
+		code   string
+	}{{http.StatusUpgradeRequired, "upgrade_required"}, {http.StatusTooManyRequests, "rate_limited"}} {
+		r := h.request(http.MethodGet, "/v1/identities", nil, headers)
+		if r.status != want.status || r.str("code") != want.code || r.header.Get(wire.HeaderVersion) != testVersion {
+			t.Errorf("GET /v1/identities with v1.1.2: %d %s, Grelot-Version %q; want %d %q and %s",
+				r.status, r.raw, r.header.Get(wire.HeaderVersion), want.status, want.code, testVersion)
+		}
+	}
+	var got []string
+	for _, line := range h.accessLines("/v1/identities") {
+		got = append(got, line["key"])
+	}
+	if want := []string{"old-laptop", "old-laptop"}; !slices.Equal(got, want) {
+		t.Errorf("the key of each access line of /v1/identities: %q, want %q", got, want)
 	}
 }
 
