@@ -4042,7 +4042,7 @@
             ]
           }
         ],
-        "summary": "The live or dormant agent of a name, as GET /v1/agents lists it"
+        "summary": "The live or dormant agent, or live delegate, of a name, as GET /v1/agents lists it"
       }
     },
     "/v1/auth/admin/apikeys": {

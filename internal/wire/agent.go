@@ -253,8 +253,9 @@ type Agents struct {
 
 // Agent is one agent as any caller sees it, GET /v1/agents/{name} and one
 // item of GET /v1/agents. It never carries a where value, a session id or
-// a delegate's scope. Relation is its relation to an agent caller, unknown
-// for the person; a dormant agent's Expires is when it is purged.
+// a delegate's scope. A delegate read by its handle has no Delegates.
+// Relation is its relation to an agent caller, unknown for the person; a
+// dormant agent's Expires is when it is purged.
 type Agent struct {
 	Expires      time.Time          `json:"expires_at"`
 	RegisteredAt time.Time          `json:"registered_at"`

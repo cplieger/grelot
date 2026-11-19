@@ -146,9 +146,31 @@ func TestAgent_aDormantAgentReadsDormantWithNoDelegates(t *testing.T) {
 	}
 }
 
-func TestAgent_userADelegateAndAnUnknownNameAreNotFound(t *testing.T) {
+func TestAgent_readsADelegateAsItsOwnAgent(t *testing.T) {
 	s, review := agentFixture(t)
-	for _, name := range []string{"nobody", userName, review.Name} {
+	for _, c := range []struct {
+		name   string
+		caller Caller
+	}{{"owner", owner}, {"agent", Caller{Session: sess("bravo")}}} {
+		t.Run(c.name, func(t *testing.T) {
+			got := mustAgent(t, s, c.caller, review.Name)
+			nested := whoItem(t, s, c.caller, "alpha").Delegates
+			if len(nested) != 1 {
+				t.Fatalf("alpha's delegates %q, want %s alone", listedNames(nested), review.Name)
+			}
+			if d := samePeer(&got, &nested[0]); d != "" {
+				t.Errorf("Agent and the nested delegate differ on %s: %+v, want %+v", d, got, nested[0])
+			}
+			if got.State != stateLive || len(got.Delegates) != 0 {
+				t.Errorf("state %s, delegates %q, want live with none nested", got.State, listedNames(got.Delegates))
+			}
+		})
+	}
+}
+
+func TestAgent_userAndAnUnknownNameAreNotFound(t *testing.T) {
+	s, _ := agentFixture(t)
+	for _, name := range []string{"nobody", userName} {
 		_, err := s.Agent(t.Context(), owner, name)
 		wantRefusal(t, err, KindNotFound, "", "no agent called @"+name)
 		var se *Error

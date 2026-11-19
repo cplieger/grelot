@@ -362,7 +362,7 @@ const getAgentCodes = ["not_found", "invalid", "forbidden", "delegate_ended", "d
 
 export type GetAgentError = (typeof getAgentCodes)[number];
 
-/** The live or dormant agent of a name, as GET /v1/agents lists it */
+/** The live or dormant agent, or live delegate, of a name, as GET /v1/agents lists it */
 export const getAgentEndpoint = {
   method: "GET",
   path: "/v1/agents/{name}",
@@ -391,7 +391,7 @@ export const getAgentEndpoint = {
   decode: decodeAgent,
 } as const;
 
-/** The live or dormant agent of a name, as GET /v1/agents lists it */
+/** The live or dormant agent, or live delegate, of a name, as GET /v1/agents lists it */
 export function getAgent(args: GetAgentArgs, opts?: ClientOpts): globalThis.Promise<ApiResult<Agent, GetAgentError>> {
   return clientRequest<Agent, GetAgentError>(getAgentEndpoint.request(args), getAgentEndpoint.decode, opts);
 }

@@ -15,8 +15,9 @@ import (
 
 // Agent reads the live or dormant agent called name as c's identity sees
 // it: the item Who lists for that name with All set, its live delegates
-// nested. Refusals: Who's caller refusals and ErrCursorMismatch aside, as
-// Who's; KindNotFound for a name no agent holds, @user's and a delegate's
+// nested, or a live delegate's handle as Who nests it, with its own
+// reservations. Refusals: Who's caller refusals and ErrCursorMismatch
+// aside, as Who's; KindNotFound for a name no agent holds, @user's
 // included.
 func (s *Store) Agent(ctx context.Context, c Caller, name string) (Peer, error) {
 	if _, err := s.Seen(ctx, c); err != nil && !isKind(err, KindGone) {
@@ -33,22 +34,36 @@ func (s *Store) Agent(ctx context.Context, c Caller, name string) (Peer, error) 
 		switch {
 		case err != nil:
 			return err
-		case !found || row.Parent != 0 || isUser(&row):
+		case !found || isUser(&row):
 			return notFound(wire.ReasonAgent, fmt.Sprintf("no agent called @%s: it never registered or has expired", name))
 		}
 		held, queued, err := s.reservationsByHolder(r, now)
 		if err != nil {
 			return err
 		}
-		delegates, err := s.delegateRows(r, row.ID, now)
-		if err != nil {
+		caller := party{where: me.Where, id: me.ID}
+		if out, err = s.agentPeer(r, caller, &row, now); err != nil {
 			return err
 		}
-		out = s.parentPeer(party{where: me.Where, id: me.ID}, &row, delegates)
 		out.Reservations, out.Queued = held[row.ID], queued[row.ID]
 		return nil
 	})
 	return out, err
+}
+
+// agentPeer is row as Who shows it to caller: a parent with its delegates
+// nested, a delegate judged by its parent's where, as parentPeer nests it.
+func (s *Store) agentPeer(r *bolttable.ReadTx, caller party, row *identityRow, now time.Time) (Peer, error) {
+	if row.Parent == 0 {
+		delegates, err := s.delegateRows(r, row.ID, now)
+		return s.parentPeer(caller, row, delegates), err
+	}
+	parent, _, err := s.t.identities.table.Get(r, row.Parent)
+	if err != nil {
+		return Peer{}, err
+	}
+	row.Where = parent.Where
+	return s.peer(caller, row), nil
 }
 
 // delegateRows reads parent's unexpired delegates, as Who gathers them.

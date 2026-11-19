@@ -54,7 +54,7 @@ func (s *Server) who(r *http.Request, c store.Caller, _ store.Keyed) (status int
 }
 
 // agent is GET /v1/agents/{name}: the live or dormant agent of that name,
-// as one item of who.
+// as one item of who, or a live delegate as who nests it.
 func (s *Server) agent(r *http.Request, c store.Caller, _ store.Keyed) (status int, body any, err error) {
 	p, err := pathParams[wire.AgentParams](r)
 	if err != nil {

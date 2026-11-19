@@ -293,7 +293,7 @@ func TestListAgentsAndGetAgent_oneRepresentationForEveryPrincipal(t *testing.T) 
 			if r := rd.read(http.StatusOK, "getAgent", "/v1/agents/sleepy"); r.str("state") != "dormant" {
 				t.Errorf("/v1/agents/sleepy: %s, want state dormant", r.raw)
 			}
-			for _, name := range []string{"user", s.delegate, "nobody"} {
+			for _, name := range []string{"user", "nobody"} {
 				r := rd.read(http.StatusNotFound, "getAgent", "/v1/agents/"+url.PathEscape(name))
 				if r.str("code") != "not_found" || r.str("reason") != "agent" {
 					t.Errorf("/v1/agents/%s: %s, want not_found with reason agent", name, r.raw)
@@ -354,6 +354,33 @@ func TestGetConversation_remainingDropsARetiredSide(t *testing.T) {
 	again.call(http.StatusCreated, "register", "/v1/register", again.registerBody("beta", hourMS, repoPath))
 	if r := s.session.call(http.StatusOK, "getConversation", path, nil); !slices.Equal(strs(r.body["remaining"]), []string{"alpha"}) {
 		t.Errorf("after a new beta registers: %s, want remaining alpha alone", r.raw)
+	}
+}
+
+// Every name a direct thread's remaining lists reads as an agent, a
+// delegate side included: its own card, with no delegates nested.
+func TestGetConversation_everyRemainingSideReadsAsAnAgent(t *testing.T) {
+	c := newContract(t)
+	s := seedShared(c)
+	r := s.alpha.callWith(http.StatusCreated, "createPost", "/v1/posts", postBody(map[string]any{"agent": s.delegate}, "to the helper", "a body"), asSelf)
+	thread := s.session.call(http.StatusOK, "getConversation", conversationPath(num(r.body, "thread"), ""), nil)
+	remaining := strs(thread.body["remaining"])
+	if want := []string{"alpha", s.delegate}; !slices.Equal(remaining, want) {
+		t.Fatalf("remaining %v, want %v", remaining, want)
+	}
+	for _, rd := range s.readers() {
+		c.sub(t, rd.name, func(t *testing.T) {
+			got := rd.read(http.StatusOK, "getAgent", "/v1/agents/"+url.PathEscape(s.delegate))
+			if got.str("name") != s.delegate || got.str("state") != "live" || got.str("description") != "a helper" {
+				t.Errorf("/v1/agents/%s: %s, want the live delegate described a helper", s.delegate, got.raw)
+			}
+			if ds, _ := got.body["delegates"].([]any); ds == nil || len(ds) != 0 {
+				t.Errorf("/v1/agents/%s: delegates %v, want an empty list", s.delegate, got.body["delegates"])
+			}
+			if rel := got.str("relation"); (rd.name == "agent key") == (rel == "unknown") || rel == "" {
+				t.Errorf("/v1/agents/%s as the %s: relation %q, want it filled for an agent key and unknown for the person", s.delegate, rd.name, rel)
+			}
+		})
 	}
 }
 

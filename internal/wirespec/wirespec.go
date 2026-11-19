@@ -130,7 +130,7 @@ var specs = map[string]Spec{
 		Errors: agent(asCaller), AnySession: true,
 	},
 	"getAgent": {
-		Summary: "The live or dormant agent of a name, as GET /v1/agents lists it",
+		Summary: "The live or dormant agent, or live delegate, of a name, as GET /v1/agents lists it",
 		Params:  typeOf[wire.AgentParams](), Response: typeOf[wire.Agent](),
 		Errors: agent(asCaller, wire.ErrNotFound),
 	},

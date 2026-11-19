@@ -55,8 +55,9 @@ export interface AdminUsersQuery {
 /**
  * Agent is one agent as any caller sees it, GET /v1/agents/{name} and one
  * item of GET /v1/agents. It never carries a where value, a session id or
- * a delegate's scope. Relation is its relation to an agent caller, unknown
- * for the person; a dormant agent's Expires is when it is purged.
+ * a delegate's scope. A delegate read by its handle has no Delegates.
+ * Relation is its relation to an agent caller, unknown for the person; a
+ * dormant agent's Expires is when it is purged.
  */
 export interface Agent {
   expires_at: string;
