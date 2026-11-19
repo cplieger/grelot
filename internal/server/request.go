@@ -4,13 +4,19 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v2"
@@ -109,16 +115,121 @@ func bodyError(err error) error {
 	return badRequest("the request body could not be read: " + err.Error())
 }
 
-// decode reads r's JSON body into v under maxBody.
+// decode reads r's JSON body into v under maxBody: a member of the wrong
+// type, or a required member sent as null, is wrong_type, and each required
+// member left out is required, by membersOf's rule.
 func decode(r *http.Request, v any) error {
-	err := httpserver.DecodeJSONInto(nil, r, v, maxBody)
+	var raw json.RawMessage
+	err := httpserver.DecodeJSONInto(nil, r, &raw, maxBody)
 	switch {
-	case err == nil:
-		return nil
 	case errors.As(err, new(*http.MaxBytesError)):
 		return bodyError(err)
+	case err != nil:
+		return notObject()
 	}
-	return badRequest("the request body must be one JSON object: " + err.Error())
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil || obj == nil {
+		return notObject()
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		var ute *json.UnmarshalTypeError
+		if errors.As(err, &ute) && ute.Field != "" {
+			return fieldRefusal(ute.Field+" is not of the type the API document declares",
+				wire.FieldError{Field: ute.Field, Code: wire.FieldWrongType})
+		}
+		return notObject()
+	}
+	if fields := absent(membersOf(reflect.TypeOf(v).Elem()), obj, ""); len(fields) > 0 {
+		names := make([]string, len(fields))
+		for i, f := range fields {
+			names[i] = f.Field
+		}
+		return fieldRefusal("the request body is missing or nulls a required member: "+strings.Join(names, ", "), fields...)
+	}
+	return nil
+}
+
+func notObject() error { return badRequest("the request body must be one JSON object") }
+
+// member is one request body member as the document publishes it.
+type member struct {
+	name string
+	// nested are a struct member's members, or a list's element's.
+	nested   []member
+	required bool
+	list     bool
+}
+
+var members sync.Map // reflect.Type to []member
+
+// membersOf is struct type t's members by wiregen's request rule: a member
+// is required unless it is a pointer or has omitzero, or omitempty on a
+// kind encoding/json can find empty; an embedded struct's members are its
+// own. A struct, pointer to one or list of them carries its own members.
+func membersOf(t reflect.Type) []member {
+	if ms, ok := members.Load(t); ok {
+		return ms.([]member)
+	}
+	var out []member
+	for f := range t.Fields() {
+		tag := f.Tag.Get("json")
+		name, opts, _ := strings.Cut(tag, ",")
+		if f.Anonymous && f.Type.Kind() == reflect.Struct && name == "" {
+			out = append(out, membersOf(f.Type)...)
+			continue
+		}
+		if !f.IsExported() || tag == "-" {
+			continue
+		}
+		omit := slices.Contains(strings.Split(opts, ","), "omitzero") ||
+			slices.Contains(strings.Split(opts, ","), "omitempty") && f.Type.Kind() != reflect.Struct
+		m := member{name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit}
+		elem := f.Type
+		if elem.Kind() == reflect.Slice && elem.Elem().Kind() == reflect.Struct {
+			elem, m.list = elem.Elem(), true
+		}
+		if elem.Kind() == reflect.Pointer {
+			elem = elem.Elem()
+		}
+		if elem.Kind() == reflect.Struct && !elem.Implements(unmarshaler) && !reflect.PointerTo(elem).Implements(unmarshaler) {
+			m.nested = membersOf(elem)
+		}
+		out = append(out, m)
+	}
+	members.Store(t, out)
+	return out
+}
+
+var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
+
+// absent is each required member of ms obj lacks, or holds as null, then
+// those of each nested object obj holds, in the order ms lists them;
+// prefix dots a nested member's name, and a list element's index, as
+// encoding/json names them.
+func absent(ms []member, obj map[string]json.RawMessage, prefix string) []wire.FieldError {
+	var out []wire.FieldError
+	for _, m := range ms {
+		v, ok := obj[m.name]
+		null := ok && bytes.Equal(bytes.TrimSpace(v), []byte("null"))
+		switch {
+		case m.required && !ok:
+			out = append(out, wire.FieldError{Field: prefix + m.name, Code: wire.FieldRequired})
+		case m.required && null:
+			out = append(out, wire.FieldError{Field: prefix + m.name, Code: wire.FieldWrongType})
+		case !ok || null || m.nested == nil:
+		case m.list:
+			var elems []map[string]json.RawMessage
+			_ = json.Unmarshal(v, &elems)
+			for i, e := range elems {
+				out = append(out, absent(m.nested, e, prefix+m.name+"."+strconv.Itoa(i)+".")...)
+			}
+		default:
+			var sub map[string]json.RawMessage
+			_ = json.Unmarshal(v, &sub)
+			out = append(out, absent(m.nested, sub, prefix+m.name+".")...)
+		}
+	}
+	return out
 }
 
 // durationMS is a request's _ms duration; 0 is none. A value past

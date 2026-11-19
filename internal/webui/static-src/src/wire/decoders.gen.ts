@@ -5,7 +5,7 @@ import type { AckRequest, Acked, AdminSecurityLogQuery, AdminUsersQuery, Agent, 
 
 const AGENT_STATES = ["live", "dormant"] as const;
 const EVENT_KINDS = ["post_refused", "push_retry", "push_gave_up", "nudge_repeat"] as const;
-const FIELD_CODES = ["required", "one_of", "out_of_range", "too_long", "not_text", "not_whole_minutes", "person_reserved", "agent_only"] as const;
+const FIELD_CODES = ["required", "one_of", "out_of_range", "too_long", "not_text", "not_whole_minutes", "person_reserved", "agent_only", "wrong_type"] as const;
 const FLAGS = ["0", "1"] as const;
 const SENDER_KINDS = ["agent", "user"] as const;
 const SHOWS = ["all", "threads", "direct"] as const;
@@ -602,12 +602,24 @@ export const decodeGrantRequest: Decoder<GrantRequest> = (v) => {
   const o = asObject(v, "$.grant_request");
   const out: GrantRequest = {
     label: reqStr(o, "label", "$.grant_request"),
-    allow_threads: own(o, "allow_threads") === null ? [] : decodeArray(own(o, "allow_threads"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.allow_threads"),
-    allow_agents: own(o, "allow_agents") === null ? [] : decodeArray(own(o, "allow_agents"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.allow_agents"),
-    deny_threads: own(o, "deny_threads") === null ? [] : decodeArray(own(o, "deny_threads"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.deny_threads"),
-    deny_agents: own(o, "deny_agents") === null ? [] : decodeArray(own(o, "deny_agents"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.deny_agents"),
     ttl_ms: reqNum(o, "ttl_ms", "$.grant_request"),
   };
+  {
+    const $v = own(o, "allow_threads");
+    if ($v !== undefined && $v !== null) out.allow_threads = own(o, "allow_threads") === null ? [] : decodeArray(own(o, "allow_threads"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.allow_threads");
+  }
+  {
+    const $v = own(o, "allow_agents");
+    if ($v !== undefined && $v !== null) out.allow_agents = own(o, "allow_agents") === null ? [] : decodeArray(own(o, "allow_agents"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.allow_agents");
+  }
+  {
+    const $v = own(o, "deny_threads");
+    if ($v !== undefined && $v !== null) out.deny_threads = own(o, "deny_threads") === null ? [] : decodeArray(own(o, "deny_threads"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.deny_threads");
+  }
+  {
+    const $v = own(o, "deny_agents");
+    if ($v !== undefined && $v !== null) out.deny_agents = own(o, "deny_agents") === null ? [] : decodeArray(own(o, "deny_agents"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.grant_request.deny_agents");
+  }
   return out;
 };
 
@@ -724,8 +736,11 @@ export const decodeHoldRequest: Decoder<HoldRequest> = (v) => {
   const o = asObject(v, "$.hold_request");
   const out: HoldRequest = {
     for: reqStr(o, "for", "$.hold_request"),
-    last: reqBool(o, "last", "$.hold_request"),
   };
+  {
+    const $v = own(o, "last");
+    if ($v !== undefined && $v !== null) out.last = reqBool(o, "last", "$.hold_request");
+  }
   return out;
 };
 
@@ -802,10 +817,16 @@ export const decodeIdentityAnswer: Decoder<IdentityAnswer> = (v) => {
 export const decodeIdentityFields: Decoder<IdentityFields> = (v) => {
   const o = asObject(v, "$.identity_fields");
   const out: IdentityFields = {
-    name: reqStr(o, "name", "$.identity_fields"),
     description: reqStr(o, "description", "$.identity_fields"),
-    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.identity_fields.paths"),
   };
+  {
+    const $v = own(o, "name");
+    if ($v !== undefined && $v !== null) out.name = reqStr(o, "name", "$.identity_fields");
+  }
+  {
+    const $v = own(o, "paths");
+    if ($v !== undefined && $v !== null) out.paths = own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.identity_fields.paths");
+  }
   return out;
 };
 
@@ -935,8 +956,11 @@ export const decodeLifecycleRequest: Decoder<LifecycleRequest> = (v) => {
   const o = asObject(v, "$.lifecycle_request");
   const out: LifecycleRequest = {
     event: reqStr(o, "event", "$.lifecycle_request"),
-    agent_id: reqStr(o, "agent_id", "$.lifecycle_request"),
   };
+  {
+    const $v = own(o, "agent_id");
+    if ($v !== undefined && $v !== null) out.agent_id = reqStr(o, "agent_id", "$.lifecycle_request");
+  }
   return out;
 };
 
@@ -1331,11 +1355,23 @@ export const decodePatchMeRequest: Decoder<PatchMeRequest> = (v) => {
   const o = asObject(v, "$.patch_me_request");
   const out: PatchMeRequest = {
     where: own(o, "where") === null ? null : decodeWhere(reqRaw(o, "where", "$.patch_me_request")),
-    name: reqStr(o, "name", "$.patch_me_request"),
-    description: reqStr(o, "description", "$.patch_me_request"),
-    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.patch_me_request.paths"),
-    ttl_ms: reqNum(o, "ttl_ms", "$.patch_me_request"),
   };
+  {
+    const $v = own(o, "name");
+    if ($v !== undefined && $v !== null) out.name = reqStr(o, "name", "$.patch_me_request");
+  }
+  {
+    const $v = own(o, "description");
+    if ($v !== undefined && $v !== null) out.description = reqStr(o, "description", "$.patch_me_request");
+  }
+  {
+    const $v = own(o, "paths");
+    if ($v !== undefined && $v !== null) out.paths = own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.patch_me_request.paths");
+  }
+  {
+    const $v = own(o, "ttl_ms");
+    if ($v !== undefined && $v !== null) out.ttl_ms = reqNum(o, "ttl_ms", "$.patch_me_request");
+  }
   return out;
 };
 
@@ -1613,17 +1649,44 @@ export const decodeRegisterRequest: Decoder<RegisterRequest> = (v) => {
   const o = asObject(v, "$.register_request");
   const out: RegisterRequest = {
     where: own(o, "where") === null ? null : decodeWhere(reqRaw(o, "where", "$.register_request")),
-    name: reqStr(o, "name", "$.register_request"),
     description: reqStr(o, "description", "$.register_request"),
-    host: reqStr(o, "host", "$.register_request"),
-    os: reqStr(o, "os", "$.register_request"),
-    arch: reqStr(o, "arch", "$.register_request"),
-    proc: reqStr(o, "proc", "$.register_request"),
-    delegate: reqStr(o, "delegate", "$.register_request"),
-    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.register_request.paths"),
-    ttl_ms: reqNum(o, "ttl_ms", "$.register_request"),
-    take_over: reqBool(o, "take_over", "$.register_request"),
   };
+  {
+    const $v = own(o, "name");
+    if ($v !== undefined && $v !== null) out.name = reqStr(o, "name", "$.register_request");
+  }
+  {
+    const $v = own(o, "host");
+    if ($v !== undefined && $v !== null) out.host = reqStr(o, "host", "$.register_request");
+  }
+  {
+    const $v = own(o, "os");
+    if ($v !== undefined && $v !== null) out.os = reqStr(o, "os", "$.register_request");
+  }
+  {
+    const $v = own(o, "arch");
+    if ($v !== undefined && $v !== null) out.arch = reqStr(o, "arch", "$.register_request");
+  }
+  {
+    const $v = own(o, "proc");
+    if ($v !== undefined && $v !== null) out.proc = reqStr(o, "proc", "$.register_request");
+  }
+  {
+    const $v = own(o, "delegate");
+    if ($v !== undefined && $v !== null) out.delegate = reqStr(o, "delegate", "$.register_request");
+  }
+  {
+    const $v = own(o, "paths");
+    if ($v !== undefined && $v !== null) out.paths = own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.register_request.paths");
+  }
+  {
+    const $v = own(o, "ttl_ms");
+    if ($v !== undefined && $v !== null) out.ttl_ms = reqNum(o, "ttl_ms", "$.register_request");
+  }
+  {
+    const $v = own(o, "take_over");
+    if ($v !== undefined && $v !== null) out.take_over = reqBool(o, "take_over", "$.register_request");
+  }
   return out;
 };
 
@@ -1741,8 +1804,11 @@ export const decodeReserveRequest: Decoder<ReserveRequest> = (v) => {
     path: reqStr(o, "path", "$.reserve_request"),
     reason: reqStr(o, "reason", "$.reserve_request"),
     ttl_ms: reqNum(o, "ttl_ms", "$.reserve_request"),
-    queue: reqBool(o, "queue", "$.reserve_request"),
   };
+  {
+    const $v = own(o, "queue");
+    if ($v !== undefined && $v !== null) out.queue = reqBool(o, "queue", "$.reserve_request");
+  }
   return out;
 };
 
@@ -1770,13 +1836,28 @@ export const decodeReviveRequest: Decoder<ReviveRequest> = (v) => {
   const o = asObject(v, "$.revive_request");
   const out: ReviveRequest = {
     where: own(o, "where") === null ? null : decodeWhere(reqRaw(o, "where", "$.revive_request")),
-    name: reqStr(o, "name", "$.revive_request"),
-    host: reqStr(o, "host", "$.revive_request"),
-    os: reqStr(o, "os", "$.revive_request"),
-    arch: reqStr(o, "arch", "$.revive_request"),
-    proc: reqStr(o, "proc", "$.revive_request"),
     ttl_ms: reqNum(o, "ttl_ms", "$.revive_request"),
   };
+  {
+    const $v = own(o, "name");
+    if ($v !== undefined && $v !== null) out.name = reqStr(o, "name", "$.revive_request");
+  }
+  {
+    const $v = own(o, "host");
+    if ($v !== undefined && $v !== null) out.host = reqStr(o, "host", "$.revive_request");
+  }
+  {
+    const $v = own(o, "os");
+    if ($v !== undefined && $v !== null) out.os = reqStr(o, "os", "$.revive_request");
+  }
+  {
+    const $v = own(o, "arch");
+    if ($v !== undefined && $v !== null) out.arch = reqStr(o, "arch", "$.revive_request");
+  }
+  {
+    const $v = own(o, "proc");
+    if ($v !== undefined && $v !== null) out.proc = reqStr(o, "proc", "$.revive_request");
+  }
   return out;
 };
 
@@ -2162,10 +2243,19 @@ export const decodeWaitRequest: Decoder<WaitRequest> = (v) => {
 export const decodeWhere: Decoder<Where> = (v) => {
   const o = asObject(v, "$.where");
   const out: Where = {
-    machine: reqStr(o, "machine", "$.where"),
-    environment: reqStr(o, "environment", "$.where"),
-    checkouts: own(o, "checkouts") === null ? [] : decodeArray(own(o, "checkouts"), decodeCheckout, "$.where.checkouts"),
   };
+  {
+    const $v = own(o, "machine");
+    if ($v !== undefined && $v !== null) out.machine = reqStr(o, "machine", "$.where");
+  }
+  {
+    const $v = own(o, "environment");
+    if ($v !== undefined && $v !== null) out.environment = reqStr(o, "environment", "$.where");
+  }
+  {
+    const $v = own(o, "checkouts");
+    if ($v !== undefined && $v !== null) out.checkouts = own(o, "checkouts") === null ? [] : decodeArray(own(o, "checkouts"), decodeCheckout, "$.where.checkouts");
+  }
   return out;
 };
 

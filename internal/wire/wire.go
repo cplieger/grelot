@@ -58,6 +58,9 @@ const (
 	// FieldAgentOnly is a member only an agent identity may send, sent by
 	// a session or an owner key.
 	FieldAgentOnly FieldCode = "agent_only"
+	// FieldWrongType is a value not of the type or format the document
+	// declares, or null for a required member.
+	FieldWrongType FieldCode = "wrong_type"
 )
 
 // List is one page of a list read, which every list answer embeds: Items

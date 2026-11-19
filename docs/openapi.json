@@ -799,7 +799,8 @@
           "not_text",
           "not_whole_minutes",
           "person_reserved",
-          "agent_only"
+          "agent_only",
+          "wrong_type"
         ],
         "type": "string"
       },
@@ -837,7 +838,7 @@
         ],
         "type": "string"
       },
-      "GrantRequest": {
+      "GrantRequestInput": {
         "properties": {
           "allow_agents": {
             "items": {
@@ -884,10 +885,6 @@
         },
         "required": [
           "label",
-          "allow_threads",
-          "allow_agents",
-          "deny_threads",
-          "deny_agents",
           "ttl_ms"
         ],
         "type": "object"
@@ -1008,8 +1005,7 @@
           }
         },
         "required": [
-          "for",
-          "last"
+          "for"
         ],
         "type": "object"
       },
@@ -1159,7 +1155,7 @@
         ],
         "type": "object"
       },
-      "IdentityFields": {
+      "IdentityFieldsInput": {
         "properties": {
           "description": {
             "type": "string"
@@ -1178,9 +1174,7 @@
           }
         },
         "required": [
-          "name",
-          "description",
-          "paths"
+          "description"
         ],
         "type": "object"
       },
@@ -1373,8 +1367,7 @@
           }
         },
         "required": [
-          "event",
-          "agent_id"
+          "event"
         ],
         "type": "object"
       },
@@ -1887,7 +1880,7 @@
           "where": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Where"
+                "$ref": "#/components/schemas/WhereInput"
               },
               {
                 "type": "null"
@@ -1895,12 +1888,6 @@
             ]
           }
         },
-        "required": [
-          "name",
-          "description",
-          "paths",
-          "ttl_ms"
-        ],
         "type": "object"
       },
       "PendingLinkResponse": {
@@ -2009,7 +1996,7 @@
           "identity": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IdentityFields"
+                "$ref": "#/components/schemas/IdentityFieldsInput"
               },
               {
                 "type": "null"
@@ -2026,7 +2013,7 @@
           "where": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Where"
+                "$ref": "#/components/schemas/WhereInput"
               },
               {
                 "type": "null"
@@ -2313,7 +2300,7 @@
           "where": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Where"
+                "$ref": "#/components/schemas/WhereInput"
               },
               {
                 "type": "null"
@@ -2322,16 +2309,7 @@
           }
         },
         "required": [
-          "name",
-          "description",
-          "host",
-          "os",
-          "arch",
-          "proc",
-          "delegate",
-          "paths",
-          "ttl_ms",
-          "take_over"
+          "description"
         ],
         "type": "object"
       },
@@ -2481,8 +2459,7 @@
         "required": [
           "path",
           "reason",
-          "ttl_ms",
-          "queue"
+          "ttl_ms"
         ],
         "type": "object"
       },
@@ -2534,7 +2511,7 @@
           "where": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Where"
+                "$ref": "#/components/schemas/WhereInput"
               },
               {
                 "type": "null"
@@ -2543,11 +2520,6 @@
           }
         },
         "required": [
-          "name",
-          "host",
-          "os",
-          "arch",
-          "proc",
           "ttl_ms"
         ],
         "type": "object"
@@ -3302,7 +3274,7 @@
         ],
         "type": "object"
       },
-      "Where": {
+      "WhereInput": {
         "properties": {
           "checkouts": {
             "items": {
@@ -3320,11 +3292,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "machine",
-          "environment",
-          "checkouts"
-        ],
         "type": "object"
       }
     },
@@ -11740,7 +11707,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GrantRequest"
+                "$ref": "#/components/schemas/GrantRequestInput"
               }
             }
           },

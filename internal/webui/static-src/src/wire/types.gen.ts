@@ -4,7 +4,7 @@ export type AgentState = "live" | "dormant";
 
 export type EventKind = "post_refused" | "push_retry" | "push_gave_up" | "nudge_repeat";
 
-export type FieldCode = "required" | "one_of" | "out_of_range" | "too_long" | "not_text" | "not_whole_minutes" | "person_reserved" | "agent_only";
+export type FieldCode = "required" | "one_of" | "out_of_range" | "too_long" | "not_text" | "not_whole_minutes" | "person_reserved" | "agent_only" | "wrong_type";
 
 export type Flag = "0" | "1";
 
@@ -400,10 +400,10 @@ export interface FieldError {
  */
 export interface GrantRequest {
   label: string;
-  allow_threads: string[];
-  allow_agents: string[];
-  deny_threads: string[];
-  deny_agents: string[];
+  allow_threads?: string[];
+  allow_agents?: string[];
+  deny_threads?: string[];
+  deny_agents?: string[];
   ttl_ms: number;
 }
 
@@ -486,7 +486,7 @@ export interface HistoryQuery {
  */
 export interface HoldRequest {
   for: string;
-  last: boolean;
+  last?: boolean;
 }
 
 /**
@@ -544,12 +544,12 @@ export interface IdentityAnswer {
 
 /**
  * IdentityFields are the identity block every post fills, each a new
- * value or "no change".
+ * value or "no change"; a delegate's post fills only Description.
  */
 export interface IdentityFields {
-  name: string;
+  name?: string;
   description: string;
-  paths: string[];
+  paths?: string[];
 }
 
 /**
@@ -636,7 +636,7 @@ export interface Lifecycle {
  */
 export interface LifecycleRequest {
   event: string;
-  agent_id: string;
+  agent_id?: string;
 }
 
 /** Link is one of the caller's unused delegate links. */
@@ -871,10 +871,10 @@ export interface PasswordRequest {
  */
 export interface PatchMeRequest {
   where: Where | null;
-  name: string;
-  description: string;
-  paths: string[];
-  ttl_ms: number;
+  name?: string;
+  description?: string;
+  paths?: string[];
+  ttl_ms?: number;
 }
 
 /** PathQuery is a query naming one path. */
@@ -1041,16 +1041,16 @@ export interface RedirectRequest {
  */
 export interface RegisterRequest {
   where: Where | null;
-  name: string;
+  name?: string;
   description: string;
-  host: string;
-  os: string;
-  arch: string;
-  proc: string;
-  delegate: string;
-  paths: string[];
-  ttl_ms: number;
-  take_over: boolean;
+  host?: string;
+  os?: string;
+  arch?: string;
+  proc?: string;
+  delegate?: string;
+  paths?: string[];
+  ttl_ms?: number;
+  take_over?: boolean;
 }
 
 /**
@@ -1133,7 +1133,7 @@ export interface ReserveRequest {
   path: string;
   reason: string;
   ttl_ms: number;
-  queue: boolean;
+  queue?: boolean;
 }
 
 /**
@@ -1156,11 +1156,11 @@ export interface Retired {
  */
 export interface ReviveRequest {
   where: Where | null;
-  name: string;
-  host: string;
-  os: string;
-  arch: string;
-  proc: string;
+  name?: string;
+  host?: string;
+  os?: string;
+  arch?: string;
+  proc?: string;
   ttl_ms: number;
 }
 
@@ -1488,8 +1488,8 @@ export interface WaitRequest {
 
 /** Where is the machine, environment and checkouts a session reports. */
 export interface Where {
-  machine: string;
-  environment: string;
-  checkouts: Checkout[];
+  machine?: string;
+  environment?: string;
+  checkouts?: Checkout[];
 }
 

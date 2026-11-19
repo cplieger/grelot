@@ -47,9 +47,9 @@ const (
 
 // Where is the machine, environment and checkouts a session reports.
 type Where struct {
-	Machine     string     `json:"machine"`
-	Environment string     `json:"environment"`
-	Checkouts   []Checkout `json:"checkouts"`
+	Machine     string     `json:"machine,omitempty"`
+	Environment string     `json:"environment,omitempty"`
+	Checkouts   []Checkout `json:"checkouts,omitempty"`
 }
 
 // Checkout is one working tree of the repo whose canonical root is Repo;
@@ -88,27 +88,27 @@ type Identity struct {
 // register from.
 type RegisterRequest struct {
 	Where       *Where   `json:"where"`
-	Name        string   `json:"name"`
+	Name        string   `json:"name,omitempty"`
 	Description string   `json:"description"`
-	Host        string   `json:"host"`
-	OS          string   `json:"os"`
-	Arch        string   `json:"arch"`
-	Proc        string   `json:"proc"`
-	Delegate    string   `json:"delegate"`
-	Paths       []string `json:"paths"`
-	TTLMS       int64    `json:"ttl_ms"`
-	TakeOver    bool     `json:"take_over"`
+	Host        string   `json:"host,omitempty"`
+	OS          string   `json:"os,omitempty"`
+	Arch        string   `json:"arch,omitempty"`
+	Proc        string   `json:"proc,omitempty"`
+	Delegate    string   `json:"delegate,omitempty"`
+	Paths       []string `json:"paths,omitempty"`
+	TTLMS       int64    `json:"ttl_ms,omitempty"`
+	TakeOver    bool     `json:"take_over,omitempty"`
 }
 
 // ReviveRequest is POST /v1/revive: this session's dormant identity, or a
 // dormant one of this environment named by Name.
 type ReviveRequest struct {
 	Where *Where `json:"where"`
-	Name  string `json:"name"`
-	Host  string `json:"host"`
-	OS    string `json:"os"`
-	Arch  string `json:"arch"`
-	Proc  string `json:"proc"`
+	Name  string `json:"name,omitempty"`
+	Host  string `json:"host,omitempty"`
+	OS    string `json:"os,omitempty"`
+	Arch  string `json:"arch,omitempty"`
+	Proc  string `json:"proc,omitempty"`
 	TTLMS int64  `json:"ttl_ms"`
 }
 
@@ -215,10 +215,10 @@ type Counts struct {
 // change, or TTLMS and Where to renew the lease.
 type PatchMeRequest struct {
 	Where       *Where   `json:"where"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Paths       []string `json:"paths"`
-	TTLMS       int64    `json:"ttl_ms"`
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Paths       []string `json:"paths,omitempty"`
+	TTLMS       int64    `json:"ttl_ms,omitempty"`
 }
 
 // IdentityAnswer is the caller's identity after a change, with the
@@ -320,11 +320,11 @@ type PostRequest struct {
 }
 
 // IdentityFields are the identity block every post fills, each a new
-// value or "no change".
+// value or "no change"; a delegate's post fills only Description.
 type IdentityFields struct {
-	Name        string   `json:"name"`
+	Name        string   `json:"name,omitempty"`
 	Description string   `json:"description"`
-	Paths       []string `json:"paths"`
+	Paths       []string `json:"paths,omitempty"`
 }
 
 // Posted is a post the server stored; Identity is the posting agent's and
@@ -485,7 +485,7 @@ type ReserveRequest struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
 	TTLMS  int64  `json:"ttl_ms"`
-	Queue  bool   `json:"queue"`
+	Queue  bool   `json:"queue,omitempty"`
 }
 
 // Reserved is a new reservation; Behind is the grant a queue entry waits
@@ -549,10 +549,10 @@ type ReservationAnswer struct {
 // registers with, scoped by the allow and deny lists.
 type GrantRequest struct {
 	Label        string   `json:"label"`
-	AllowThreads []string `json:"allow_threads"`
-	AllowAgents  []string `json:"allow_agents"`
-	DenyThreads  []string `json:"deny_threads"`
-	DenyAgents   []string `json:"deny_agents"`
+	AllowThreads []string `json:"allow_threads,omitempty"`
+	AllowAgents  []string `json:"allow_agents,omitempty"`
+	DenyThreads  []string `json:"deny_threads,omitempty"`
+	DenyAgents   []string `json:"deny_agents,omitempty"`
 	TTLMS        int64    `json:"ttl_ms"`
 }
 
@@ -579,7 +579,7 @@ type Revoked struct {
 // or turn_end, AgentID set when it came from inside a subagent.
 type LifecycleRequest struct {
 	Event   string `json:"event"`
-	AgentID string `json:"agent_id"`
+	AgentID string `json:"agent_id,omitempty"`
 }
 
 // Lifecycle is the event a lifecycle report recorded.
@@ -591,7 +591,7 @@ type Lifecycle struct {
 // host runs no second stop hook this turn.
 type HoldRequest struct {
 	For  string `json:"for"`
-	Last bool   `json:"last"`
+	Last bool   `json:"last,omitempty"`
 }
 
 // Held is a stop hold's answer. Counts are the deliveries past read and

@@ -560,7 +560,7 @@ func TestHookStop_holdsOnceForUnreadMail(t *testing.T) {
 	if code, out := a.stopHook(); code != 0 || out != "" {
 		t.Errorf("no mail: exit %d, stdout %q; want nothing", code, out)
 	}
-	if got := holdBody(t, ts); got["for"] != "stop" || got["last"] != false {
+	if got := holdBody(t, ts); got["for"] != "stop" || got["last"] == true {
 		t.Errorf("hold body %v, want for stop and last false", got)
 	}
 
@@ -746,7 +746,7 @@ func TestHookLifecycle(t *testing.T) {
 		return ev[len(ev)-1], len(ev)
 	}
 	t.Run("turn_end reports and prints nothing", func(t *testing.T) {
-		if got, n := report(t, "turn_end", `{"session_id":"s-1"}`); n != 1 || got != `{"event":"turn_end","agent_id":""}` {
+		if got, n := report(t, "turn_end", `{"session_id":"s-1"}`); n != 1 || got != `{"event":"turn_end"}` {
 			t.Errorf("reports %d, last %q; want one turn_end", n, got)
 		}
 		if got := ts.last(t, http.MethodPost, "/v1/lifecycle"); got.Header.Get("Grelot-Self") != "1" {
@@ -769,7 +769,7 @@ func TestHookLifecycle(t *testing.T) {
 		})
 	}
 	t.Run("session_end of the identity's own session ends it", func(t *testing.T) {
-		if got, n := report(t, "session_end", `{"session_id":"s-1","reason":"delete"}`); n != 1 || got != `{"event":"session_end","agent_id":""}` {
+		if got, n := report(t, "session_end", `{"session_id":"s-1","reason":"delete"}`); n != 1 || got != `{"event":"session_end"}` {
 			t.Errorf("reports %d, last %q; want one session_end", n, got)
 		}
 		var me wire.Me

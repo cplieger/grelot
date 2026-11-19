@@ -1,0 +1,192 @@
+//go:build !windows
+
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/grelot/internal/wire"
+	"github.com/cplieger/grelot/internal/wirespec"
+)
+
+// docSchemas is docs/openapi.json's components.schemas.
+func docSchemas(t *testing.T) (doc map[string]any, schemas map[string]any) {
+	t.Helper()
+	raw, err := os.ReadFile("../../docs/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc, doc["components"].(map[string]any)["schemas"].(map[string]any)
+}
+
+// schemaRef is the component a property's schema names, through a
+// nullable anyOf or an array's items; "" for none.
+func schemaRef(s map[string]any) string {
+	if ref, ok := s["$ref"].(string); ok {
+		return strings.TrimPrefix(ref, "#/components/schemas/")
+	}
+	if items, ok := s["items"].(map[string]any); ok {
+		return schemaRef(items)
+	}
+	if alts, ok := s["anyOf"].([]any); ok {
+		for _, a := range alts {
+			if r := schemaRef(a.(map[string]any)); r != "" {
+				return r
+			}
+		}
+	}
+	return ""
+}
+
+func isArray(s map[string]any) bool {
+	_, ok := s["items"]
+	return ok
+}
+
+// docRequired is every required member of the object schema named name,
+// and of each object schema below it, dotted, a list element as *.
+func docRequired(schemas map[string]any, name, prefix string, out map[string]bool) {
+	s, _ := schemas[name].(map[string]any)
+	props, _ := s["properties"].(map[string]any)
+	req, _ := s["required"].([]any)
+	for _, r := range req {
+		out[prefix+r.(string)] = true
+	}
+	for _, key := range slices.Sorted(maps.Keys(props)) {
+		p := props[key].(map[string]any)
+		ref := schemaRef(p)
+		if ref == "" {
+			continue
+		}
+		next := prefix + key + "."
+		if isArray(p) {
+			next += "*."
+		}
+		docRequired(schemas, ref, next, out)
+	}
+}
+
+// serverRequired is what decode refuses as left out of t, in the same
+// form.
+func serverRequired(ms []member, prefix string, out map[string]bool) {
+	for _, m := range ms {
+		if m.required {
+			out[prefix+m.name] = true
+		}
+		next := prefix + m.name + "."
+		if m.list {
+			next += "*."
+		}
+		serverRequired(m.nested, next, out)
+	}
+}
+
+// Every row's request body: the members decode refuses as left out are
+// the members the document marks required, at every depth.
+func TestRequestMembers_matchTheDocument(t *testing.T) {
+	doc, schemas := docSchemas(t)
+	paths := doc["paths"].(map[string]any)
+	for i := range wire.Routes {
+		row := wire.Routes[i]
+		s, _ := wirespec.Lookup(row.Name)
+		if s.Request == nil {
+			continue
+		}
+		op := paths[row.Path].(map[string]any)[strings.ToLower(row.Method)].(map[string]any)
+		body := op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)
+		ref := schemaRef(body["schema"].(map[string]any))
+		want, got := map[string]bool{}, map[string]bool{}
+		docRequired(schemas, ref, "", want)
+		serverRequired(membersOf(s.Request), "", got)
+		if !maps.Equal(got, want) {
+			t.Errorf("%s (%s): decode requires %v, the document %v", row.Name, s.Request, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+		}
+	}
+}
+
+type decodeLeaf struct {
+	ID   string `json:"id"`
+	Note string `json:"note,omitempty"`
+}
+
+type decodeBase struct {
+	Base string `json:"base"`
+}
+
+type decodeBody struct {
+	decodeBase
+	Opt    *decodeLeaf  `json:"opt"`
+	Name   string       `json:"name"`
+	Leaves []decodeLeaf `json:"leaves,omitempty"`
+	Count  int64        `json:"count"`
+	Inner  decodeLeaf   `json:"inner"`
+	Maybe  bool         `json:"maybe,omitempty"`
+}
+
+// fieldList is err's refused fields as field:code.
+func fieldList(t *testing.T, err error) []string {
+	t.Helper()
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		t.Fatalf("%v is no refusal", err)
+	}
+	out := []string{}
+	for _, f := range ae.fields {
+		out = append(out, f.Field+":"+string(f.Code))
+	}
+	return out
+}
+
+func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
+	const whole = `"base":"b","name":"n","count":1,"inner":{"id":"i"}`
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"every required member sent", `{` + whole + `}`, nil},
+		{"nothing sent", `{}`, []string{"base:required", "name:required", "count:required", "inner:required"}},
+		{"an embedded member left out", `{"name":"n","count":1,"inner":{"id":"i"}}`, []string{"base:required"}},
+		{"a nested member left out", `{"base":"b","name":"n","count":1,"inner":{}}`, []string{"inner.id:required"}},
+		{"an absent optional parent", `{` + whole + `,"opt":null}`, nil},
+		{"a present optional parent", `{` + whole + `,"opt":{"note":"x"}}`, []string{"opt.id:required"}},
+		{"a list element's member", `{` + whole + `,"leaves":[{"id":"a"},{}]}`, []string{"leaves.1.id:required"}},
+		{"a required member sent as null", `{"base":"b","name":null,"count":1,"inner":{"id":"i"}}`, []string{"name:wrong_type"}},
+		{"a text count", `{"base":"b","name":"n","count":"1","inner":{"id":"i"}}`, []string{"count:wrong_type"}},
+		{"a number in a list element", `{` + whole + `,"leaves":[{"id":3}]}`, []string{"leaves.0.id:wrong_type"}},
+		{"an array body", `[1]`, []string{}},
+		{"a null body", `null`, []string{}},
+		{"a string body", `"x"`, []string{}},
+		{"a malformed body", `{"name":`, []string{}},
+		{"a second value", `{` + whole + `} {}`, []string{}},
+	} {
+		t.Run(strings.ReplaceAll(tc.name, " ", "_"), func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			var v decodeBody
+			err := decode(r, &v)
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("decode: %v, want none", err)
+				}
+				return
+			}
+			if got := fieldList(t, err); !slices.Equal(got, tc.want) {
+				t.Errorf("fields %v, want %v", got, tc.want)
+			}
+			var ae *apiError
+			if errors.As(err, &ae); ae.code != "invalid" || strings.Contains(ae.msg, "decodeBody") || strings.Contains(ae.msg, "int64") {
+				t.Errorf("refusal %s %q, want invalid naming no Go type", ae.code, ae.msg)
+			}
+		})
+	}
+}
