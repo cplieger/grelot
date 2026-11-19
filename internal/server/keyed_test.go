@@ -224,6 +224,86 @@ func TestKeyedWrite_aKeySentWithAnotherRequestIs422(t *testing.T) {
 	}
 }
 
+func TestKeyedWrite_aKeySentWithAnotherRequestIs422BeforeTheRowReadsItsBody(t *testing.T) {
+	// reused sends each refused body under the first request's key, then
+	// the first request again, which must still answer its first answer.
+	reused := func(t *testing.T, send func(body any) *response, first any, refused ...any) {
+		t.Helper()
+		want := send(first)
+		if want.status/100 != 2 {
+			t.Fatalf("first request: %d %s", want.status, want.raw)
+		}
+		for _, body := range refused {
+			if r := send(body); r.status != http.StatusUnprocessableEntity || r.str("code") != "key_reused" {
+				t.Errorf("the used key with %v: %d %s, want 422 key_reused", body, r.status, r.raw)
+			}
+		}
+		if again := send(first); again.status != want.status || again.raw != want.raw {
+			t.Errorf("the first request re-sent: %d %s, want its first answer %d %s", again.status, again.raw, want.status, want.raw)
+		}
+	}
+	t.Run("an agent's post with no subject", func(t *testing.T) {
+		h := newHarness(t)
+		h.mustRegister(sessA, "sender")
+		h.mustRegister(sessB, "reader")
+		send := func(body any) *response {
+			return h.request(http.MethodPost, "/v1/posts", body, keyHeader(sessA, "agent-post-key-01"))
+		}
+		reused(t, send, postBody(map[string]any{"agent": "reader"}, "first", "a body"),
+			postBody(map[string]any{"agent": "reader"}, "", "a body"))
+		if n := h.postsTo(sessB, "first"); n != 1 {
+			t.Errorf("reader's history holds %d of the post, want 1", n)
+		}
+	})
+	t.Run("the person's post with members it refuses", func(t *testing.T) {
+		h := newSignedIn(t)
+		h.mustRegister(sessA, "alpha")
+		key := map[string]string{wire.HeaderIdempotencyKey: newTestKey()}
+		send := func(body any) *response { return h.person(http.MethodPost, "/v1/posts", body, key) }
+		to := map[string]any{"agent": "alpha"}
+		reused(t, send, map[string]any{"to": to, "subject": "first", "body": "a body"},
+			map[string]any{"to": to, "subject": "", "body": "a body"},
+			map[string]any{"to": to, "subject": "first", "body": "a body", "where": where("a")},
+			[]int{1})
+		if r := h.as(sessA, http.MethodGet, "/v1/history", nil); len(r.body["items"].([]any)) != 1 {
+			t.Errorf("alpha's history %s, want the one post", r.raw)
+		}
+	})
+	t.Run("a reservation of a relative path", func(t *testing.T) {
+		h := newHarness(t)
+		h.mustRegister(sessA, "alpha")
+		send := func(body any) *response {
+			return h.request(http.MethodPost, "/v1/reservations", body, keyHeader(sessA, "reserve-key-00001"))
+		}
+		reused(t, send, map[string]any{"path": repoGrelot + "/main.go", "reason": "editing", "ttl_ms": durMS("1h")},
+			map[string]any{"path": "main.go", "reason": "editing", "ttl_ms": durMS("1h")})
+		if got, _ := h.as(sessA, http.MethodGet, "/v1/reservations", nil).body["items"].([]any); len(got) != 1 {
+			t.Errorf("reservations %v, want the one grant", got)
+		}
+	})
+	t.Run("a delegate with an invalid label", func(t *testing.T) {
+		h := newHarness(t)
+		h.mustRegister(sessA, "alpha")
+		headers := keyHeader(sessA, "grant-key-0000001")
+		headers[wire.HeaderSelf] = "1"
+		send := func(body any) *response { return h.request(http.MethodPost, "/v1/delegates", body, headers) }
+		reused(t, send, map[string]any{"label": "review", "ttl_ms": durMS("1h")},
+			map[string]any{"label": "Not A Label", "ttl_ms": durMS("1h")})
+	})
+	t.Run("a revive of an invalid name", func(t *testing.T) {
+		h := newHarness(t)
+		h.mustRegister(sessA, "grelot-dev")
+		h.clk.advance(7 * time.Hour)
+		send := func(body any) *response {
+			return h.request(http.MethodPost, "/v1/revive", body, keyHeader(sessA, "revive-key-000001"))
+		}
+		reused(t, send, reviveBody("", "2h"), reviveBody("Not A Name", "2h"))
+		if me := h.as(sessA, http.MethodGet, "/v1/me", nil); identityOf(me)["name"] != "grelot-dev" || me.str("state") != "live" {
+			t.Errorf("GET /v1/me: %s, want grelot-dev live", me.raw)
+		}
+	})
+}
+
 func TestKeyedWrite_aMissingOrMalformedKeyIs400(t *testing.T) {
 	h := newHarness(t)
 	h.mustRegister(sessA, "sender")

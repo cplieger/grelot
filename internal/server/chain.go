@@ -231,9 +231,15 @@ func keyID(r *http.Request) int64 {
 // keyRule is route's keyed rule: its Idempotency-Key bound to the request
 // on a keyed row, or a refusal of a key sent to a row that takes none, so
 // a client that would re-send a request the row never dedups fails at once.
-func keyRule(r *http.Request, route *wire.Route, c store.Caller) (store.Keyed, error) {
+// A key another request used is refused before the handler reads the body,
+// so no member check answers ahead of key_reused.
+func (s *Server) keyRule(r *http.Request, route *wire.Route, c store.Caller) (store.Keyed, error) {
 	if route.Keyed {
-		return keyOf(r, c)
+		k, err := keyOf(r, c)
+		if err != nil {
+			return k, err
+		}
+		return k, s.store.CheckKey(r.Context(), k)
 	}
 	if _, sent := r.Header[wire.HeaderIdempotencyKey]; sent {
 		return store.Keyed{}, badRequest("this route takes no Idempotency-Key")
@@ -257,7 +263,7 @@ func (s *Server) identityFor(fn identityFunc, route *wire.Route, anySession bool
 		}
 		httpserver.LimitBody(w, r, maxBody)
 		status, body := 0, any(nil)
-		k, err := keyRule(r, route, c)
+		k, err := s.keyRule(r, route, c)
 		if err == nil {
 			r, err = s.withPaging(r, route)
 		}
@@ -298,7 +304,7 @@ var ownerUser = store.Caller{User: true}
 func (s *Server) ownerFor(fn ownerFunc, route *wire.Route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		httpserver.LimitBody(w, r, maxBody)
-		k, err := keyRule(r, route, ownerUser)
+		k, err := s.keyRule(r, route, ownerUser)
 		if err == nil {
 			r, err = s.withPaging(r, route)
 		}

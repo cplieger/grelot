@@ -23,8 +23,9 @@ import (
 // also reports whether it replayed. A key whose first result is stored,
 // for wire.IdempotencyWindow, answers that result and changes nothing, ahead
 // of any refusal the write would make now; a key sent with another request
-// is KindKeyReused; a refusal records nothing. The zero Keyed is an unkeyed
-// write, which runs every time and records nothing.
+// is KindKeyReused, which CheckKey answers before the request's members are
+// read; a refusal records nothing. The zero Keyed is an unkeyed write, which
+// runs every time and records nothing.
 type Keyed struct {
 	// seal is the key the first result is sealed under; only the client's
 	// raw key derives it, and the row is stored under its hash (id).
@@ -126,6 +127,22 @@ func replay[T any](ctx context.Context, s *Store, k *Keyed) (out T, found bool, 
 	return out, true, nil
 }
 
+// CheckKey is KindKeyReused when k's key holds a live first result of
+// another request, and nil otherwise, the zero Keyed included; it reads
+// without taking the writer. ErrClosed after Close.
+func (s *Store) CheckKey(ctx context.Context, k Keyed) error {
+	if k == (Keyed{}) {
+		return nil
+	}
+	return s.read(ctx, func(r *bolttable.ReadTx) error {
+		row, ok, err := s.t.requests.table.Get(r, k.id())
+		if err != nil || !ok || row.Lease.due(s.now()) {
+			return err
+		}
+		return k.sameRequest(&row)
+	})
+}
+
 // ReplayPost is the first result of the keyed post k when one is stored,
 // read without taking the writer, so a re-send answers before the post
 // rate limit counts it. KindKeyReused for k's key sent with another
@@ -158,8 +175,8 @@ func (k *Keyed) record(w *wtx, v any) error {
 // open decodes row's result into v, refusing a row another request
 // stored under the same key.
 func (k *Keyed) open(row *requestRow, v any) error {
-	if !bytes.Equal(row.Request, k.request[:]) {
-		return refuse(KindKeyReused, "this Idempotency-Key was sent with a different request; send a new key")
+	if err := k.sameRequest(row); err != nil {
+		return err
 	}
 	aead, err := k.aead()
 	if err != nil {
@@ -174,6 +191,14 @@ func (k *Keyed) open(row *requestRow, v any) error {
 		return fmt.Errorf("store: open request row: %w", err)
 	}
 	return json.Unmarshal(plain, v)
+}
+
+// sameRequest refuses a row another request stored under k's key.
+func (k *Keyed) sameRequest(row *requestRow) error {
+	if !bytes.Equal(row.Request, k.request[:]) {
+		return refuse(KindKeyReused, "this Idempotency-Key was sent with a different request; send a new key")
+	}
+	return nil
 }
 
 func (k *Keyed) aead() (cipher.AEAD, error) {

@@ -209,6 +209,32 @@ func TestReplayPost_readsTheStoredFirstResult(t *testing.T) {
 	}
 }
 
+func TestCheckKey_refusesOnlyALiveKeyOfAnotherRequest(t *testing.T) {
+	s, clk, _ := openIdentityStore(t)
+	regAt(t, s, "alpha")
+	regAt(t, s, "bravo")
+	k := keyFor(plain("alpha"), "key-one", "post to bravo")
+	other := keyFor(plain("alpha"), "key-one", "another post")
+
+	for name, key := range map[string]Keyed{"an unkeyed write": {}, "a key with no record": other} {
+		if err := s.CheckKey(t.Context(), key); err != nil {
+			t.Errorf("CheckKey of %s = %v, want nil", name, err)
+		}
+	}
+	mustKeyedPost(t, s, k, posting(sess("alpha"), Target{Agent: "bravo"}))
+	if err := s.CheckKey(t.Context(), k); err != nil {
+		t.Errorf("CheckKey of the first request = %v, want nil", err)
+	}
+	wantRefusal(t, s.CheckKey(t.Context(), other), KindKeyReused, "", "Idempotency-Key", "send a new key")
+	if err := s.CheckKey(t.Context(), keyFor(plain("bravo"), "key-one", "another post")); err != nil {
+		t.Errorf("CheckKey of another caller's same key = %v, want nil", err)
+	}
+	clk.advance(5 * time.Minute)
+	if err := s.CheckKey(t.Context(), other); err != nil {
+		t.Errorf("CheckKey past the key's five minutes = %v, want nil", err)
+	}
+}
+
 func TestKeyedWrites_reSendAnswersTheFirstResultWhereARunWouldRefuse(t *testing.T) {
 	t.Run("retire", func(t *testing.T) {
 		s, _, _ := openIdentityStore(t)
