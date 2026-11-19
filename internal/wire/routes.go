@@ -30,7 +30,7 @@ var (
 	ErrForbidden    = ErrorCode{"forbidden", http.StatusForbidden}
 	ErrNotFound     = ErrorCode{"not_found", http.StatusNotFound}
 	ErrConflict     = ErrorCode{"conflict", http.StatusConflict}
-	ErrGone         = ErrorCode{"gone", http.StatusGone}
+	ErrGone         = ErrorCode{"gone", http.StatusGone} // only the 410 of a narrower code; no row declares it
 	ErrTooLarge     = ErrorCode{"too_large", http.StatusRequestEntityTooLarge}
 	ErrKeyReused    = ErrorCode{"key_reused", http.StatusUnprocessableEntity}
 	ErrInternal     = ErrorCode{"internal_error", http.StatusInternalServerError}

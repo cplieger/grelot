@@ -48,7 +48,6 @@ var errorMembers = map[string]struct{ required, optional []string }{
 	"upgrade_required": {},
 	"internal_error":   {},
 
-	"gone":                 {required: []string{"reason"}},
 	"stale_revision":       {},
 	"recent_auth_required": {},
 	"person_reserved":      {required: []string{"fields"}},
@@ -91,9 +90,6 @@ func TestErrorMembers(t *testing.T) {
 		{func() error { return store.ErrClosed }, "shutting_down"},
 		{func() error { return refusal(wire.ErrUpgradeRequired, upgradeLine("v1.1.0", testVersion)) }, "upgrade_required"},
 		{func() error { return errors.New("a bug") }, "internal_error"},
-		{func() error {
-			return &store.Error{Kind: store.KindGone, Reason: wire.ReasonConversation, Msg: "expired"}
-		}, "gone"},
 		{func() error {
 			return fieldRefusal("here", wire.FieldError{Field: "here", Code: wire.FieldAgentOnly})
 		}, "invalid"},
