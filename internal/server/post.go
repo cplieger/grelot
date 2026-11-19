@@ -138,10 +138,11 @@ func (s *Server) userPost(r *http.Request, k store.Keyed) (body any, err error) 
 	return userPostOut(&got), nil
 }
 
-// userPostOut is @user's Posted, which carries no identity.
+// userPostOut is @user's Posted, which carries no identity and no notices:
+// each notice is advice for an agent sender.
 func userPostOut(got *store.Posted) wire.Posted {
 	out := postOut(got)
-	out.Identity = nil
+	out.Identity, out.Notices = nil, []string{}
 	return out
 }
 

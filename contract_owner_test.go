@@ -526,6 +526,37 @@ func TestContract_ownerRowsMatchTheDocument(t *testing.T) {
 	}
 }
 
+// A post as @user answers notices as an empty array, sent and re-sent,
+// where an agent's post would carry one: to a dormant agent, to a path
+// opening with a name nobody holds, and a direct subject sent twice.
+func TestUserPost_answersNoNotices(t *testing.T) {
+	c := newContract(t)
+	s := seedShared(c)
+	for _, p := range s.people() {
+		c.sub(t, strings.ReplaceAll(p.label, " ", "_"), func(t *testing.T) {
+			subject := "twice from the " + p.label
+			p.call(http.StatusCreated, "createPost", "/v1/posts", userPost(map[string]any{"agent": "alpha"}, subject, "a body"))
+			again := map[string]string{"Idempotency-Key": newIdemKey()}
+			cases := []struct {
+				what    string
+				body    map[string]any
+				headers map[string]string
+			}{
+				{"to the dormant sleepy", userPost(map[string]any{"agent": "sleepy"}, "to sleepy", "a body"), nil},
+				{"to a path opening with @nobody", userPost(map[string]any{"path": repoPath}, "to nobody", "@nobody look at this"), nil},
+				{"the subject alpha got, to beta", userPost(map[string]any{"agent": "beta"}, subject, "a body"), again},
+				{"the same post re-sent", userPost(map[string]any{"agent": "beta"}, subject, "a body"), again},
+			}
+			for _, tc := range cases {
+				r := p.callWith(http.StatusCreated, "createPost", "/v1/posts", tc.body, tc.headers)
+				if n, ok := r.body["notices"].([]any); !ok || len(n) != 0 {
+					t.Errorf("%s: %s, want notices []", tc.what, r.raw)
+				}
+			}
+		})
+	}
+}
+
 // runOwnerScenario runs ownerScenario as p, failing a step that never
 // calls its row.
 func runOwnerScenario(s *ownerSeed, p *person) {

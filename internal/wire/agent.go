@@ -326,8 +326,8 @@ type IdentityFields struct {
 	Paths       []string `json:"paths"`
 }
 
-// Posted is a post the server stored; Identity is the posting agent's,
-// absent for @user.
+// Posted is a post the server stored; Identity is the posting agent's and
+// Notices its advice, absent and empty for @user.
 type Posted struct {
 	Identity   *Identity  `json:"identity,omitempty"`
 	Notices    []string   `json:"notices"`
