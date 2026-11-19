@@ -152,13 +152,15 @@ func TestConversations_rowsCarryKindLastPostAndParticipants(t *testing.T) {
 	}
 }
 
-func TestConversations_previewIsTheBodysFirstLineCut(t *testing.T) {
-	long := strings.Repeat("é", 250)
-	for _, tc := range []struct{ name, body, want string }{
-		{"first line", "first line\r\nsecond line", "first line"},
-		{"long line", long, strings.Repeat("é", 200) + "…"},
-		{"exactly the cut", strings.Repeat("x", 200), strings.Repeat("x", 200)},
-		{"empty", "", ""},
+func TestConversations_previewIsTheBodysFirstLineCutAt200(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+		truncated        bool
+	}{
+		{"first line", "first line\r\nsecond line", "first line", false},
+		{"long line", strings.Repeat("é", 250), strings.Repeat("é", 200), true},
+		{"exactly the cut", strings.Repeat("x", 200), strings.Repeat("x", 200), false},
+		{"empty", "", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, _ := openIdentityStore(t)
@@ -168,8 +170,8 @@ func TestConversations_previewIsTheBodysFirstLineCut(t *testing.T) {
 			p.Body = tc.body
 			mustPost(t, s, p)
 			rows := mustConversations(t, s, ConversationsQuery{}).Rows
-			if len(rows) != 1 || rows[0].Last.Preview != tc.want {
-				t.Errorf("rows %+v, want one with preview %q", rows, tc.want)
+			if len(rows) != 1 || rows[0].Last.Preview != tc.want || rows[0].Last.Truncated != tc.truncated {
+				t.Errorf("rows %+v, want one with preview %q, truncated %v", rows, tc.want, tc.truncated)
 			}
 		})
 	}

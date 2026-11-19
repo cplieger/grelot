@@ -540,6 +540,36 @@ func TestContract_ownerRowsMatchTheDocument(t *testing.T) {
 	}
 }
 
+// A conversation's last.preview is its body's first line, at most 200
+// characters with no mark added; truncated says the line went on.
+func TestConversationList_previewIsTheFirstLineCutAt200(t *testing.T) {
+	c := newContract(t)
+	k := c.mintKey("machine-1")
+	alpha, beta := c.agent(k, sessAlpha, "a"), c.agent(k, sessBeta, "a")
+	alpha.call(http.StatusCreated, "register", "/v1/register", alpha.registerBody("alpha", hourMS, repoPath))
+	beta.call(http.StatusCreated, "register", "/v1/register", beta.registerBody("beta", hourMS, repoPath))
+	long := alpha.call(http.StatusCreated, "createPost", "/v1/posts", postBody(map[string]any{"agent": "beta"}, "long", strings.Repeat("é", 250)))
+	exact := alpha.call(http.StatusCreated, "createPost", "/v1/posts", postBody(map[string]any{"path": repoPath}, "exact", strings.Repeat("x", 200)))
+	for _, p := range []*person{c.sessionPerson(), c.ownerKeyPerson("owner-machine")} {
+		c.sub(t, strings.ReplaceAll(p.label, " ", "_"), func(t *testing.T) {
+			all := walkPerson(p, "listConversations", "/v1/conversations", 50)
+			for _, tc := range []struct {
+				thread    int64
+				preview   string
+				truncated any
+			}{
+				{num(long.body, "thread"), strings.Repeat("é", 200), true},
+				{num(exact.body, "thread"), strings.Repeat("x", 200), nil},
+			} {
+				last := obj(all.item("id", fmt.Sprint(tc.thread)), "last")
+				if last["preview"] != tc.preview || last["truncated"] != tc.truncated {
+					t.Errorf("thread %d's last: %v, want preview %q and truncated %v", tc.thread, last, tc.preview, tc.truncated)
+				}
+			}
+		})
+	}
+}
+
 // A post as @user answers notices as an empty array, sent and re-sent,
 // where an agent's post would carry one: to a dormant agent, to a path
 // opening with a name nobody holds, and a direct subject sent twice.

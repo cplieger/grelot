@@ -916,6 +916,10 @@ export const decodeLastPost: Decoder<LastPost> = (v) => {
     preview: reqStr(o, "preview", "$.last_post"),
     id: reqNum(o, "id", "$.last_post"),
   };
+  {
+    const $v = own(o, "truncated");
+    if ($v !== undefined && $v !== null) out.truncated = reqBool(o, "truncated", "$.last_post");
+  }
   return out;
 };
 

@@ -49,13 +49,14 @@ type ConversationThread struct {
 }
 
 // LastPost is a conversation's newest post: Preview is the body's first
-// line, cut to previewRunes.
+// line, at most previewRunes characters; Truncated marks a line cut there.
 type LastPost struct {
-	At      time.Time
-	From    string
-	Subject string
-	Preview string
-	ID      uint64
+	At        time.Time
+	From      string
+	Subject   string
+	Preview   string
+	ID        uint64
+	Truncated bool
 }
 
 // ConversationSummary is one row of Conversations, over the posts its
@@ -422,20 +423,22 @@ func (wr *webReader) summary(c *candidate) (ConversationSummary, error) {
 	}
 	n, err := wr.participants(c.threads)
 	last := &c.last
+	text, cut := preview(last.Body)
 	return ConversationSummary{
 		ConversationThread: ct, Participants: n,
-		Last: LastPost{At: last.PostedAt, From: last.SenderName, Subject: last.Subject, Preview: preview(last.Body), ID: last.ID},
+		Last: LastPost{At: last.PostedAt, From: last.SenderName, Subject: last.Subject, Preview: text, ID: last.ID, Truncated: cut},
 	}, err
 }
 
-// preview is body's first line, cut to previewRunes.
-func preview(body string) string {
+// preview is body's first line, at most previewRunes characters, and
+// whether it was cut there.
+func preview(body string) (string, bool) {
 	line, _, _ := strings.Cut(body, "\n")
 	line = strings.TrimSuffix(line, "\r")
 	if utf8.RuneCountInString(line) <= previewRunes {
-		return line
+		return line, false
 	}
-	return string([]rune(line)[:previewRunes]) + "…"
+	return string([]rune(line)[:previewRunes]), true
 }
 
 // participants counts the senders and recipients of threads' unexpired

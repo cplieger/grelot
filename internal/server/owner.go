@@ -82,6 +82,7 @@ func (s *Server) listConversations(r *http.Request, _ store.Keyed) (body any, er
 			ConversationThread: wireThread(&row.ConversationThread),
 			Last: wire.LastPost{
 				From: row.Last.From, Subject: row.Last.Subject, Preview: row.Last.Preview, ID: row.Last.ID, At: row.Last.At.UTC(),
+				Truncated: row.Last.Truncated,
 			},
 			Participants: row.Participants, Unread: row.Unread,
 		})

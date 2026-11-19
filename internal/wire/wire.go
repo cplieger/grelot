@@ -148,14 +148,15 @@ type ConversationThread struct {
 	ID     uint64   `json:"id"`
 }
 
-// LastPost is a conversation's newest post.
+// LastPost is a conversation's newest post. Preview is the body's first
+// line, at most 200 characters; Truncated marks a line cut there.
 type LastPost struct {
-	At      time.Time `json:"at"`
-	From    string    `json:"from"`
-	Subject string    `json:"subject"`
-	// Preview is the body's first line, cut at 200 characters.
-	Preview string `json:"preview"`
-	ID      uint64 `json:"id"`
+	At        time.Time `json:"at"`
+	From      string    `json:"from"`
+	Subject   string    `json:"subject"`
+	Preview   string    `json:"preview"`
+	ID        uint64    `json:"id"`
+	Truncated bool      `json:"truncated,omitempty"`
 }
 
 // ConversationSummary is one conversation of the list.

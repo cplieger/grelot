@@ -612,14 +612,17 @@ export interface KeyView {
   parent_key_id?: number;
 }
 
-/** LastPost is a conversation's newest post. */
+/**
+ * LastPost is a conversation's newest post. Preview is the body's first
+ * line, at most 200 characters; Truncated marks a line cut there.
+ */
 export interface LastPost {
   at: string;
   from: string;
   subject: string;
-  /** Preview is the body's first line, cut at 200 characters. */
   preview: string;
   id: number;
+  truncated?: boolean;
 }
 
 /** Lifecycle is the event a lifecycle report recorded. */
