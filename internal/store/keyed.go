@@ -23,8 +23,8 @@ import (
 // also reports whether it replayed. A key whose first result is stored,
 // for wire.IdempotencyWindow, answers that result and changes nothing, ahead
 // of any refusal the write would make now; a key sent with another request
-// is KindKeyReused, which CheckKey answers before the request's members are
-// read; a refusal records nothing. The zero Keyed is an unkeyed write, which
+// is KindKeyReused, which CheckKey also reads without the writer; a refusal
+// records nothing. The zero Keyed is an unkeyed write, which
 // runs every time and records nothing.
 type Keyed struct {
 	// seal is the key the first result is sealed under; only the client's
@@ -131,9 +131,6 @@ func replay[T any](ctx context.Context, s *Store, k *Keyed) (out T, found bool, 
 // another request, and nil otherwise, the zero Keyed included; it reads
 // without taking the writer. ErrClosed after Close.
 func (s *Store) CheckKey(ctx context.Context, k Keyed) error {
-	if k == (Keyed{}) {
-		return nil
-	}
 	return s.read(ctx, func(r *bolttable.ReadTx) error {
 		row, ok, err := s.t.requests.table.Get(r, k.id())
 		if err != nil || !ok || row.Lease.due(s.now()) {
