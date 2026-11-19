@@ -148,8 +148,9 @@ func AuthErrors(logger *slog.Logger, m *obs.Metrics) access.ErrorWriter {
 }
 
 // gateWords is the fix for the gate refusal e of r, "" for a code the gate
-// does not answer. A browser's rows and a program's share /v1, so a missing
-// credential's fix follows what r sent, not its path.
+// does not answer. A browser's rows and a program's share /v1, so a refused
+// key's fix follows the Authorization header r sent; with none, a /v1
+// path's fix names both a session and a key.
 func gateWords(r *http.Request, e *access.Error) string {
 	switch e.Code {
 	case access.CodeAuthRequired, access.CodeSessionExpired, access.CodeInvalidCredentials, access.CodeKeyInvalid:

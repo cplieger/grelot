@@ -131,13 +131,9 @@ type webReader struct {
 
 // Conversations lists the announcement, path and direct threads whose
 // conversation has an unexpired post, as @user reads them, newest last
-// post first, up to q.Limit (0 for every one). Refusals: KindInvalid for a
-// cursor missing one of its two parts.
+// post first, up to q.Limit (0 for every one).
 func (s *Store) Conversations(ctx context.Context, q ConversationsQuery) (ConversationPage, error) {
 	kinds := showKinds[q.Show]
-	if (q.Before == 0) != (q.BeforeThread == 0) {
-		return ConversationPage{}, refuse(KindInvalid, "the page cursor needs both its post and its thread")
-	}
 	var out ConversationPage
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		wr, err := s.webRead(r)

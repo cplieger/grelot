@@ -313,14 +313,6 @@ func TestConversations_aRetiredSenderKeepsItsNameAtThePost(t *testing.T) {
 	}
 }
 
-func TestConversations_refusesABadQuery(t *testing.T) {
-	s := openTestStore(t)
-	_, err := s.Conversations(t.Context(), ConversationsQuery{BeforeThread: 3})
-	wantRefusal(t, err, KindInvalid, "", "cursor needs both")
-	_, err = s.Conversations(t.Context(), ConversationsQuery{Before: 3})
-	wantRefusal(t, err, KindInvalid, "", "cursor needs both")
-}
-
 // A store read takes its limit as given, 0 for every row, as listing
 // does: the HTTP API picks the page size.
 func TestConversations_aZeroLimitListsEveryConversation(t *testing.T) {
