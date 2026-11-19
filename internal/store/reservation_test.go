@@ -596,7 +596,7 @@ func TestReservations_listsGrantsAndQueueEntries(t *testing.T) {
 	}
 	list := func(session string, q ReservationQuery) []Reservation {
 		t.Helper()
-		rs, err := items(s.Reservations(t.Context(), Caller{Session: session}, q))
+		rs, err := reservationItems(s.Reservations(t.Context(), Caller{Session: session}, q))
 		if err != nil {
 			t.Fatal(err)
 		}

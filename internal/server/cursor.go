@@ -149,6 +149,20 @@ func afterSeq(p []byte) (uint64, error) {
 	return binary.BigEndian.Uint64(p), nil
 }
 
+// reservationPosition is a reservation page's resume point: its last id,
+// and the identity its holder query member resolved to (0 for none).
+func reservationPosition(id, holderAs uint64) []byte {
+	return binary.BigEndian.AppendUint64(seqPosition(id), holderAs)
+}
+
+func afterReservation(p []byte, q *store.ReservationQuery) error {
+	if len(p) != 16 {
+		return errCursorInvalid
+	}
+	q.After, q.HolderAs = binary.BigEndian.Uint64(p), new(binary.BigEndian.Uint64(p[8:]))
+	return nil
+}
+
 // conversationPosition is a conversation page's resume point: the newest
 // post and the thread of this page's last conversation, which the next
 // page starts strictly after.
@@ -177,34 +191,40 @@ func instantAt(p []byte) time.Time {
 	return time.Unix(int64(binary.BigEndian.Uint64(p)), int64(binary.BigEndian.Uint32(p[8:]))).UTC() //nolint:gosec // written by appendInstant
 }
 
-// historyKeyBytes is an entry key's position: its written instant, its
-// message and its seq.
-const historyKeyBytes = instantBytes + 16
+// historyKeyBytes is a history position's fixed part: the entry key's
+// written instant, message and seq, then the with and from identities.
+const historyKeyBytes = instantBytes + 32
 
-// historyPosition is the entry key a history page resumes before and the
-// lower bound page 1 read, which a whole read (nil) leaves out.
-func historyPosition(k store.EntryKey, since *time.Time) []byte {
+// historyPosition is the entry key a history page resumes before, the
+// identities its with and from resolved to, and the lower bound page 1
+// read, which a whole read (nil) leaves out.
+func historyPosition(k store.EntryKey, page *store.HistoryPage) []byte {
 	p := appendInstant(nil, k.Written)
 	p = binary.BigEndian.AppendUint64(p, k.Message)
 	p = binary.BigEndian.AppendUint64(p, k.Seq)
-	if since != nil {
-		p = appendInstant(p, *since)
+	p = binary.BigEndian.AppendUint64(p, page.WithAs)
+	p = binary.BigEndian.AppendUint64(p, page.FromAs)
+	if page.Since != nil {
+		p = appendInstant(p, *page.Since)
 	}
 	return p
 }
 
-func afterHistory(p []byte) (store.EntryKey, *time.Time, error) {
+// afterHistory sets q's Before, WithAs, FromAs and Since from p.
+func afterHistory(p []byte, q *store.HistoryQuery) error {
 	if len(p) != historyKeyBytes && len(p) != historyKeyBytes+instantBytes {
-		return store.EntryKey{}, nil, errCursorInvalid
+		return errCursorInvalid
 	}
-	k := store.EntryKey{
+	q.Before = store.EntryKey{
 		Written: instantAt(p),
 		Message: binary.BigEndian.Uint64(p[instantBytes:]), Seq: binary.BigEndian.Uint64(p[instantBytes+8:]),
 	}
-	if len(p) == historyKeyBytes {
-		return k, nil, nil
+	q.WithAs = new(binary.BigEndian.Uint64(p[instantBytes+16:]))
+	q.FromAs = new(binary.BigEndian.Uint64(p[instantBytes+24:]))
+	if len(p) == historyKeyBytes+instantBytes {
+		q.Since = new(instantAt(p[historyKeyBytes:]))
 	}
-	return k, new(instantAt(p[historyKeyBytes:])), nil
+	return nil
 }
 
 // paging is a Paged row's page request, which the chain reads before the

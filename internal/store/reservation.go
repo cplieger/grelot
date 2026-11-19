@@ -58,14 +58,22 @@ type Reserved struct {
 // under it; Holder those of the live or dormant identity of that name,
 // none when no identity holds it; Mine the caller's own. After and Limit
 // page the list: the ids past After, at most Limit of them (every one at
-// 0), read as ReadAs (resumes).
+// 0), read as ReadAs (resumes) with Holder resolved to HolderAs (named).
 type ReservationQuery struct {
-	ReadAs *uint64
-	Path   string
-	Holder string
-	After  uint64
-	Limit  int
-	Mine   bool
+	ReadAs   *uint64
+	HolderAs *uint64
+	Path     string
+	Holder   string
+	After    uint64
+	Limit    int
+	Mine     bool
+}
+
+// ReservationPage is a Reservations read: a page, and HolderAs, the
+// identity Holder resolved to, which a later page's query passes back.
+type ReservationPage struct {
+	Listing[Reservation]
+	HolderAs uint64
 }
 
 // Reserve grants r.Path to r.Caller's identity for r.TTL, or queues the
@@ -280,17 +288,17 @@ func (w *wtx) ownReservation(c Caller, id uint64) (identityRow, reservationRow, 
 // @user, see every relation as unknown, and a session with none reads as
 // 0. Refusals:
 // KindInvalid for a bad path; ErrCursorMismatch.
-func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) (Listing[Reservation], error) {
+func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) (ReservationPage, error) {
 	if q.Path != "" {
 		if _, err := checkPaths([]string{q.Path}); err != nil {
-			return Listing[Reservation]{}, err
+			return ReservationPage{}, err
 		}
 	}
 	if _, err := s.Seen(ctx, c); err != nil && !isKind(err, KindGone) {
-		return Listing[Reservation]{}, err
+		return ReservationPage{}, err
 	}
 	var out []Reservation
-	var readAs uint64
+	var readAs, holderAs uint64
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		now := s.now()
 		me, err := s.pagedCaller(r, c, now, q.ReadAs)
@@ -302,6 +310,9 @@ func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) 
 		if err != nil || !found {
 			return err
 		}
+		if q.Holder != "" {
+			holderAs = holder
+		}
 		return s.scanReservations(r, q.Path, holder, func(v *reservationRow) error {
 			if v.Lease.due(now) {
 				return nil
@@ -311,9 +322,9 @@ func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) 
 			return err
 		})
 	})
-	l := listing(out, pastKey(q.After, func(v *Reservation) uint64 { return v.ID }), q.Limit)
-	l.ReadAs = readAs
-	return l, err
+	page := ReservationPage{Listing: listing(out, pastKey(q.After, func(v *Reservation) uint64 { return v.ID }), q.Limit), HolderAs: holderAs}
+	page.ReadAs = readAs
+	return page, err
 }
 
 // Holding is one grant another agent holds over a queried path, overlapping
@@ -454,20 +465,17 @@ func (hs *holdings) add(g *reservationRow, queued []reservationRow) {
 }
 
 // reservationHolder is the holder q keeps, 0 for every holder; found is
-// false when no row can match: Holder naming no identity, or Mine for a
-// caller with none or with another name than Holder's.
+// false when no row can match: Mine for a caller with none, or Holder
+// naming no identity.
 func (s *Store) reservationHolder(r *bolttable.ReadTx, q *ReservationQuery, me uint64) (holder uint64, found bool, err error) {
-	if q.Mine {
-		holder = me
-		if me == 0 {
-			return 0, false, nil
-		}
+	switch {
+	case q.Mine:
+		return me, me != 0, nil
+	case q.Holder == "":
+		return 0, true, nil
 	}
-	if q.Holder == "" {
-		return holder, true, nil
-	}
-	row, found, err := s.lookupIdentity(r, s.t.byName, q.Holder)
-	if err != nil || !found || (holder != 0 && holder != row.ID) {
+	row, found, err := s.named(r, q.Holder, q.HolderAs)
+	if err != nil || !found {
 		return 0, false, err
 	}
 	return row.ID, true, nil

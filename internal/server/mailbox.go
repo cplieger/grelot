@@ -91,7 +91,7 @@ func (s *Server) history(r *http.Request, c store.Caller, _ store.Keyed) (status
 	if p.after != nil {
 		// The sealed bound is the one page 1 resolved; an explicit since is
 		// in the cursor's bound query, so it seals as itself.
-		if hq.Before, hq.Since, err = afterHistory(p.after); err != nil {
+		if err = afterHistory(p.after, &hq); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -101,7 +101,7 @@ func (s *Server) history(r *http.Request, c store.Caller, _ store.Keyed) (status
 	}
 	out := wire.History{List: wire.List[wire.Entry]{Items: entriesOut(got.Items), Total: got.Total}}
 	if len(got.Items) > 0 {
-		out.NextCursor, err = s.next(r, got.More, got.ReadAs, historyPosition(got.Items[0].Key(), got.Since))
+		out.NextCursor, err = s.next(r, got.More, got.ReadAs, historyPosition(got.Items[0].Key(), &got))
 	}
 	return http.StatusOK, out, err
 }

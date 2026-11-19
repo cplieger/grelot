@@ -383,7 +383,7 @@ func TestReservations_aPathThreadsReservationsCarryTheirPlace(t *testing.T) {
 		t.Errorf("dave's queue answer place %d, want 2", q.Reservation.Place)
 	}
 
-	got, err := items(s.Reservations(t.Context(), owner, ReservationQuery{Path: pathMarotte}))
+	got, err := reservationItems(s.Reservations(t.Context(), owner, ReservationQuery{Path: pathMarotte}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestReservations_holderKeepsTheNamedIdentitysEntries(t *testing.T) {
 	mustReserve(t, s, reserving("bravo", "/workspace/bravo", time.Hour))
 	list := func(holder string) []Reservation {
 		t.Helper()
-		rs, err := items(s.Reservations(t.Context(), owner, ReservationQuery{Holder: holder}))
+		rs, err := reservationItems(s.Reservations(t.Context(), owner, ReservationQuery{Holder: holder}))
 		if err != nil {
 			t.Fatal(err)
 		}

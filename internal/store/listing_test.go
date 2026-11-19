@@ -79,7 +79,8 @@ func TestReservations_pagesById(t *testing.T) {
 		want = append(want, "/workspace/r/"+p)
 	}
 	got := walkPages(t, 5, func(after Reservation) (Listing[Reservation], error) {
-		return s.Reservations(t.Context(), Caller{Session: sess("alpha")}, ReservationQuery{After: after.ID, Limit: 2})
+		p, err := s.Reservations(t.Context(), Caller{Session: sess("alpha")}, ReservationQuery{After: after.ID, Limit: 2})
+		return p.Listing, err
 	}, func(v *Reservation) string { return v.Path })
 	if !slices.Equal(got, want) {
 		t.Errorf("the walk read %v, want %v (id order)", got, want)
@@ -147,6 +148,68 @@ func TestPagedReads_refuseAPositionReadAsAnotherIdentity(t *testing.T) {
 			}
 			if _, err := read[name](nobody, &beta.ID); !errors.Is(err, ErrCursorMismatch) {
 				t.Errorf("a later page read as %d by a caller with none: %v, want ErrCursorMismatch", beta.ID, err)
+			}
+		})
+	}
+}
+
+// Each paged read reports the identity each name in its query resolved
+// to, and refuses a later page bound to another: once the named agent
+// retires, and once a new agent registers under its name.
+func TestPagedReads_refuseANameNowHeldByAnotherIdentity(t *testing.T) {
+	beta := Caller{Session: sess("beta")}
+	reads := map[string]func(s *Store, bound *uint64) (uint64, error){
+		"Reservations holder for an agent": func(s *Store, bound *uint64) (uint64, error) {
+			p, err := s.Reservations(t.Context(), beta, ReservationQuery{Holder: "alpha", HolderAs: bound})
+			return p.HolderAs, err
+		},
+		"Reservations holder for the owner": func(s *Store, bound *uint64) (uint64, error) {
+			p, err := s.Reservations(t.Context(), owner, ReservationQuery{Holder: "alpha", HolderAs: bound})
+			return p.HolderAs, err
+		},
+		"History with": func(s *Store, bound *uint64) (uint64, error) {
+			p, err := s.History(t.Context(), beta, &HistoryQuery{With: "alpha", WithAs: bound})
+			return p.WithAs, err
+		},
+		"History from": func(s *Store, bound *uint64) (uint64, error) {
+			p, err := s.History(t.Context(), beta, &HistoryQuery{From: "alpha", FromAs: bound})
+			return p.FromAs, err
+		},
+		"History from for the owner": func(s *Store, bound *uint64) (uint64, error) {
+			p, err := s.History(t.Context(), owner, &HistoryQuery{From: "alpha", FromAs: bound})
+			return p.FromAs, err
+		},
+	}
+	seed := func(t *testing.T, s *Store) Identity {
+		t.Helper()
+		a := regAt(t, s, "alpha", "/workspace/a")
+		say(t, s, "alpha", Target{Agent: "beta"}, "hello")
+		mustReserve(t, s, Reserving{Caller: Caller{Session: sess("alpha")}, Path: "/workspace/a/x", Reason: "a change", TTL: time.Hour})
+		return a
+	}
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			s, _ := openClockStore(t)
+			regAt(t, s, "beta", "/workspace/b")
+			alpha := seed(t, s)
+			if got, err := read(s, nil); err != nil || got != alpha.ID {
+				t.Fatalf("a first page bound %d, %v; want alpha's %d", got, err, alpha.ID)
+			}
+			if _, err := read(s, &alpha.ID); err != nil {
+				t.Errorf("a later page bound to alpha: %v, want it read", err)
+			}
+			if _, _, err := s.Retire(t.Context(), Keyed{}, Caller{Session: sess("alpha")}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := read(s, &alpha.ID); !errors.Is(err, ErrCursorMismatch) {
+				t.Errorf("a later page bound to alpha once alpha retired: %v, want ErrCursorMismatch", err)
+			}
+			again := seed(t, s)
+			if _, err := read(s, &alpha.ID); !errors.Is(err, ErrCursorMismatch) {
+				t.Errorf("a later page bound to alpha once a new alpha registered: %v, want ErrCursorMismatch", err)
+			}
+			if got, err := read(s, &again.ID); err != nil || got != again.ID {
+				t.Errorf("a later page bound to the new alpha: %d, %v; want %d", got, err, again.ID)
 			}
 		})
 	}

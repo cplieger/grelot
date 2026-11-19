@@ -5,6 +5,7 @@ package store
 import (
 	"cmp"
 
+	"github.com/cplieger/bolttable"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -23,7 +24,7 @@ type Listing[T any] struct {
 // ErrCursorMismatch refuses a later page that is not this caller's.
 var ErrCursorMismatch = &Error{
 	Kind: KindInvalid, Why: wire.ErrCursorMismatch.Code,
-	Msg: "the cursor belongs to another list, query or caller: read the first page again",
+	Msg: "the cursor belongs to another list, query or caller, or an agent its query names has changed: read the first page again",
 }
 
 // resumes refuses a later page whose position was read as readAs when
@@ -36,6 +37,17 @@ func resumes(readAs *uint64, id uint64) error {
 		return ErrCursorMismatch
 	}
 	return nil
+}
+
+// named is the live or dormant identity called name, and refuses a later
+// page bound to another id than name resolves to now, 0 for none
+// (resumes): a retire frees a name and a registration takes it again.
+func (s *Store) named(r *bolttable.ReadTx, name string, bound *uint64) (identityRow, bool, error) {
+	row, found, err := s.lookupIdentity(r, s.t.byName, name)
+	if err != nil {
+		return row, found, err
+	}
+	return row, found, resumes(bound, row.ID)
 }
 
 // pastKey is listing's past for a read ordered by key, the items whose key

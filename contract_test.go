@@ -585,6 +585,102 @@ func TestContract_aCursorIsBoundToTheIdentityItWasReadAs(t *testing.T) {
 	}
 }
 
+// namedSeed is alpha with two posts to beta and two reservations, an
+// agent beta on another key, and an owner key, for the cursors of a
+// query naming alpha.
+type namedSeed struct {
+	c           *contract
+	alpha, beta *agent
+	owner       *person
+}
+
+func seedNamed(c *contract) *namedSeed {
+	s := &namedSeed{
+		c: c, alpha: c.agent(c.mintKey("machine-1"), sessAlpha, "a"), beta: c.agent(c.mintKey("machine-2"), sessBeta, "b"),
+		owner: c.ownerKeyPerson("owner-machine"),
+	}
+	s.beta.call(http.StatusCreated, "register", "/v1/register", s.beta.registerBody("beta", hourMS, "/workspace/b"))
+	s.alpha.call(http.StatusCreated, "register", "/v1/register", s.alpha.registerBody("alpha", shortMS, "/workspace/a"))
+	s.alphaWrites()
+	return s
+}
+
+// alphaWrites gives the identity now called alpha two posts to beta and
+// two reservations, so a page past the first has rows to answer.
+func (s *namedSeed) alphaWrites() {
+	for _, p := range []string{"/workspace/a/x", "/workspace/a/y"} {
+		s.alpha.call(http.StatusCreated, "createPost", "/v1/posts", postBody(map[string]any{"agent": "beta"}, "on "+p, "a body"))
+		s.alpha.call(http.StatusCreated, "reserve", "/v1/reservations", map[string]any{"path": p, "reason": "a change", "ttl_ms": hourMS})
+	}
+}
+
+// A cursor resumes the walk of the identities its query's names resolved
+// to on the first page, for an agent key and an owner key alike: once
+// the named agent retires, or a new agent registers under its name, a
+// later page is refused, and the same agent revived keeps its cursors.
+func TestContract_aCursorIsBoundToTheIdentityItsQueryNames(t *testing.T) {
+	rows := []struct {
+		row, path, member string
+		agentOnly         bool
+	}{
+		{row: "listReservations", member: "holder", path: "/v1/reservations?holder=alpha&limit=1"},
+		{row: "getHistory", member: "from", path: "/v1/history?from=alpha&limit=1"},
+		{row: "getHistory", member: "with", path: "/v1/history?with=alpha&limit=1", agentOnly: true},
+	}
+	readers := []struct {
+		send func(s *namedSeed, row, path string) *answer
+		name string
+	}{
+		{name: "an agent key", send: func(s *namedSeed, row, path string) *answer { return s.beta.send(row, path, nil, nil) }},
+		{name: "an owner key", send: func(s *namedSeed, row, path string) *answer { return s.owner.send(row, path, nil, nil) }},
+	}
+	cases := []struct {
+		between func(*namedSeed)
+		name    string
+		status  int
+	}{
+		{name: "the agent retires", status: http.StatusBadRequest, between: func(s *namedSeed) {
+			s.alpha.call(http.StatusOK, "deleteMe", "/v1/me", nil)
+		}},
+		{name: "a new agent takes its name", status: http.StatusBadRequest, between: func(s *namedSeed) {
+			s.alpha.call(http.StatusOK, "deleteMe", "/v1/me", nil)
+			s.alpha.call(http.StatusCreated, "register", "/v1/register", s.alpha.registerBody("alpha", hourMS, "/workspace/a"))
+			s.alphaWrites()
+		}},
+		{name: "the same agent revived", status: http.StatusOK, between: func(s *namedSeed) {
+			s.c.clk.advance(time.Duration(shortMS)*time.Millisecond + time.Minute)
+			s.alpha.call(http.StatusOK, "revive", "/v1/revive", map[string]any{
+				"name": "alpha", "host": "host-a", "os": "linux", "arch": "amd64", "where": s.alpha.where(), "ttl_ms": hourMS,
+			})
+		}},
+	}
+	for _, rc := range rows {
+		for _, rd := range readers {
+			if rc.agentOnly && rd.name == "an owner key" {
+				continue
+			}
+			for _, tc := range cases {
+				t.Run(fmt.Sprintf("%s %s for %s once %s", rc.row, rc.member, rd.name, tc.name), func(t *testing.T) {
+					s := seedNamed(newContract(t))
+					first := rd.send(s, rc.row, rc.path)
+					cursor := first.str("next_cursor")
+					if first.status != http.StatusOK || cursor == "" {
+						t.Fatalf("the first page: %d %s, want 200 and a next_cursor", first.status, first.raw)
+					}
+					tc.between(s)
+					r := rd.send(s, rc.row, withQuery(rc.path, "cursor", cursor))
+					if tc.status == http.StatusOK && r.status != http.StatusOK {
+						t.Errorf("the cursor replayed: %d %s, want 200", r.status, r.raw)
+					}
+					if tc.status == http.StatusBadRequest && (r.status != http.StatusBadRequest || r.str("code") != "cursor_mismatch") {
+						t.Errorf("the cursor replayed: %d %s, want 400 cursor_mismatch", r.status, r.raw)
+					}
+				})
+			}
+		}
+	}
+}
+
 // The cursor bound: a 1024-byte path's cursor fits in 1468
 // characters, and one character more is refused unread.
 const (

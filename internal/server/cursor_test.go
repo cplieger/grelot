@@ -29,16 +29,17 @@ const (
 
 // longestPosition is each Paged row's longest position:
 // a name or delegate handle of 97 bytes, a thread path of 1024, a
-// reservation id, a delivery seq or a post id of 8, a conversation
-// page's post and thread of 16, and a history entry's key of 28
-// (its written instant of 12, message and seq; an own post carries no
-// seq) with the walk's 12-byte lower bound.
+// delivery seq or a post id of 8, a conversation page's post and thread
+// and a reservation page's id and holder of 16, and a history entry's
+// key of 28 (its written instant of 12, message and seq; an own post
+// carries no seq) with the with and from identities of 16 and the
+// walk's 12-byte lower bound.
 var longestPosition = map[string][]byte{
 	"listAgents":            bytes.Repeat([]byte("n"), 97),
 	"listThreads":           bytes.Repeat([]byte("p"), wantMaxPosition),
-	"listReservations":      bytes.Repeat([]byte{0xff}, 8),
+	"listReservations":      bytes.Repeat([]byte{0xff}, 16),
 	"readInbox":             bytes.Repeat([]byte{0xff}, 8),
-	"getHistory":            bytes.Repeat([]byte{0xff}, 40),
+	"getHistory":            bytes.Repeat([]byte{0xff}, 56),
 	"listConversations":     bytes.Repeat([]byte{0xff}, 16),
 	"listConversationPosts": bytes.Repeat([]byte{0xff}, 8),
 }
@@ -155,7 +156,7 @@ func TestCursor_refusals(t *testing.T) {
 	}
 }
 
-func TestHistoryPosition_roundTripsEveryRFC3339InstantAndNoBound(t *testing.T) {
+func TestHistoryPosition_roundTripsTheKeyTheBoundAndTheNamedIdentities(t *testing.T) {
 	plusOne, err := time.Parse(time.RFC3339, "0001-01-01T00:00:00+01:00")
 	if err != nil {
 		t.Fatal(err)
@@ -172,15 +173,20 @@ func TestHistoryPosition_roundTripsEveryRFC3339InstantAndNoBound(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			k := store.EntryKey{Written: at, Message: 7, Seq: 9}
 			for _, bound := range []*time.Time{nil, &at} {
-				gotKey, gotBound, err := afterHistory(historyPosition(k, bound))
-				if err != nil || !gotKey.Written.Equal(at) || gotKey.Message != 7 || gotKey.Seq != 9 {
-					t.Errorf("key = %+v, %v; want %+v back", gotKey, err, k)
+				page := store.HistoryPage{Since: bound, WithAs: 3, FromAs: math.MaxUint64}
+				var q store.HistoryQuery
+				err := afterHistory(historyPosition(k, &page), &q)
+				if err != nil || !q.Before.Written.Equal(at) || q.Before.Message != 7 || q.Before.Seq != 9 {
+					t.Errorf("key = %+v, %v; want %+v back", q.Before, err, k)
+				}
+				if q.WithAs == nil || *q.WithAs != 3 || q.FromAs == nil || *q.FromAs != math.MaxUint64 {
+					t.Errorf("with and from came back as %v and %v, want 3 and %d", q.WithAs, q.FromAs, uint64(math.MaxUint64))
 				}
 				switch {
-				case bound == nil && gotBound != nil:
-					t.Errorf("no bound came back as %v", *gotBound)
-				case bound != nil && (gotBound == nil || !gotBound.Equal(at)):
-					t.Errorf("bound %v came back as %v", at, gotBound)
+				case bound == nil && q.Since != nil:
+					t.Errorf("no bound came back as %v", *q.Since)
+				case bound != nil && (q.Since == nil || !q.Since.Equal(at)):
+					t.Errorf("bound %v came back as %v", at, q.Since)
 				}
 			}
 		})

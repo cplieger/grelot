@@ -32,8 +32,11 @@ type HistoryQuery struct {
 	Path  string
 	With  string
 	From  string
-	// ReadAs is a later page's identity (resumes).
+	// ReadAs is a later page's identity (resumes); WithAs and FromAs the
+	// identities With and From named on its first page (named).
 	ReadAs *uint64
+	WithAs *uint64
+	FromAs *uint64
 	// Before and Limit page the read back in time: the entries before
 	// Before (the newest at its zero), at most Limit (every one at 0).
 	Before   EntryKey
@@ -59,12 +62,16 @@ func (k EntryKey) compare(o EntryKey) int {
 	return cmp.Or(k.Written.Compare(o.Written), cmp.Compare(k.Message, o.Message), cmp.Compare(k.Seq, o.Seq))
 }
 
-// HistoryPage is a history read: a page of entries, and Since, the lower
-// bound the read applied (nil when it read whole). A page after the first
-// passes Since back as its query's Since, so the walk keeps one window.
+// HistoryPage is a history read: a page of entries, Since, the lower
+// bound the read applied (nil when it read whole), and WithAs and FromAs,
+// the identities With and From resolved to (0 for none). A page after the
+// first passes each back in its query, so the walk keeps one window and
+// the same agents.
 type HistoryPage struct {
 	Since *time.Time
 	Listing[Entry]
+	WithAs uint64
+	FromAs uint64
 }
 
 // History pages c's own mailbox, read and unread, and unless From names
@@ -94,7 +101,8 @@ func (s *Store) History(ctx context.Context, c Caller, query *HistoryQuery) (His
 			return err
 		}
 		h, ok, err := s.historyWalk(r, &me, &q, now)
-		page = HistoryPage{Since: h.since, ReadAs: me.ID}
+		page = HistoryPage{Since: h.since, WithAs: h.with, FromAs: h.sender}
+		page.ReadAs = me.ID
 		if err != nil || !ok {
 			return err
 		}
@@ -119,22 +127,19 @@ func (s *Store) History(ctx context.Context, c Caller, query *HistoryQuery) (His
 // @user. Refusals: KindInvalid for no From, for With, LastRead or FromMe
 // (agent_only), or for a bad path or time window; KindNotFound for a From
 // no identity but @user holds; ErrCursorMismatch for a later page once
-// that name belongs to another identity.
+// that name belongs to another identity or none.
 func (s *Store) ownerHistory(ctx context.Context, q *HistoryQuery) (HistoryPage, error) {
 	if err := checkOwnerHistory(q); err != nil {
 		return HistoryPage{}, err
 	}
 	var page HistoryPage
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
-		row, found, err := s.lookupIdentity(r, s.t.byName, q.From)
+		row, found, err := s.named(r, q.From, q.FromAs)
 		switch {
 		case err != nil:
 			return err
 		case !found || isUser(&row):
 			return notFound(wire.ReasonAgent, fmt.Sprintf("no agent called @%s: it never registered or has expired", q.From))
-		}
-		if rerr := resumes(q.ReadAs, row.ID); rerr != nil {
-			return rerr
 		}
 		w := walk{
 			s: s, me: &row, now: s.now(), since: q.Since, until: q.Until, grep: strings.ToLower(q.Grep),
@@ -151,8 +156,7 @@ func (s *Store) ownerHistory(ctx context.Context, q *HistoryQuery) (HistoryPage,
 			e.Written, e.ReadAt, e.Seq, e.Wake, e.Relation = e.PostedAt, time.Time{}, 0, false, relationUnknown
 		}
 		slices.SortFunc(all, func(a, b Entry) int { return a.Key().compare(b.Key()) })
-		page = HistoryPage{Since: q.Since, Listing: historyPage(all, q)}
-		page.ReadAs = row.ID
+		page = HistoryPage{Since: q.Since, Listing: historyPage(all, q), FromAs: row.ID}
 		return s.annotate(r, page.Items, nil)
 	})
 	return page, err
@@ -270,6 +274,7 @@ type walk struct {
 	path        string
 	seqs        seqRange
 	thread      uint64
+	with        uint64
 	sender      uint64
 	announce    bool
 	full        bool
@@ -293,14 +298,14 @@ func (s *Store) historyWalk(r *bolttable.ReadTx, me *identityRow, q *HistoryQuer
 	}
 	fromMe := q.FromMe || q.From == me.Name
 	if q.From != "" && !fromMe {
-		peer, err := s.historyPeer(r, q.From)
+		peer, err := s.historyPeer(r, q.From, q.FromAs)
 		if err != nil {
 			return w, false, err
 		}
 		w.sender = peer.ID
 	}
 	if q.With != "" {
-		if found, err := w.withThread(r, q.With); err != nil || !found {
+		if found, err := w.withThread(r, q.With, q.WithAs); err != nil || !found {
 			return w, false, err
 		}
 	}
@@ -335,15 +340,17 @@ func (w *walk) beforeSince(t time.Time) bool { return w.since != nil && t.Before
 // afterUntil reports whether t is newer than w's upper bound.
 func (w *walk) afterUntil(t time.Time) bool { return w.until != nil && t.After(*w.until) }
 
-// withThread narrows w to the direct thread with the identity named name.
-func (w *walk) withThread(r *bolttable.ReadTx, name string) (bool, error) {
+// withThread narrows w to the direct thread with the identity named name,
+// bound as historyPeer binds it.
+func (w *walk) withThread(r *bolttable.ReadTx, name string, bound *uint64) (bool, error) {
 	if name == w.me.Name {
 		return false, refuse(KindInvalid, "--with names another identity's direct thread, not yourself")
 	}
-	peer, err := w.s.historyPeer(r, name)
+	peer, err := w.s.historyPeer(r, name, bound)
 	if err != nil {
 		return false, err
 	}
+	w.with = peer.ID
 	id, _, found, err := w.s.t.threadKey.Lookup(r, []byte(directKey(w.me.ID, peer.ID)))
 	if err != nil || !found || (w.thread != 0 && w.thread != id) {
 		return false, err
@@ -352,8 +359,10 @@ func (w *walk) withThread(r *bolttable.ReadTx, name string) (bool, error) {
 	return true, nil
 }
 
-func (s *Store) historyPeer(r *bolttable.ReadTx, name string) (identityRow, error) {
-	peer, found, err := s.lookupIdentity(r, s.t.byName, name)
+// historyPeer is the identity called name, which a later page's bound
+// holds to the one its first page read (named).
+func (s *Store) historyPeer(r *bolttable.ReadTx, name string, bound *uint64) (identityRow, error) {
+	peer, found, err := s.named(r, name, bound)
 	if err == nil && !found {
 		err = unknownIdentity(name)
 	}

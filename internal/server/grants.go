@@ -80,7 +80,7 @@ func (s *Server) reservations(r *http.Request, c store.Caller, _ store.Keyed) (s
 	p := pagingOf(r)
 	q := store.ReservationQuery{ReadAs: p.readAs, Path: rq.Path, Holder: rq.Holder, Limit: p.limit}
 	if p.after != nil {
-		if q.After, err = afterSeq(p.after); err != nil {
+		if err = afterReservation(p.after, &q); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -93,7 +93,7 @@ func (s *Server) reservations(r *http.Request, c store.Caller, _ store.Keyed) (s
 		out.Items = append(out.Items, reservationOut(&got.Items[i]))
 	}
 	if n := len(got.Items); n > 0 {
-		out.NextCursor, err = s.next(r, got.More, got.ReadAs, seqPosition(got.Items[n-1].ID))
+		out.NextCursor, err = s.next(r, got.More, got.ReadAs, reservationPosition(got.Items[n-1].ID, got.HolderAs))
 	}
 	return http.StatusOK, out, err
 }

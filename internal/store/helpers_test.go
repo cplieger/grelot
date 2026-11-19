@@ -163,3 +163,6 @@ func openTestStore(t *testing.T) *Store {
 // items is a list read's every item, for a test that reads one page of
 // all of them.
 func items[T any](l Listing[T], err error) ([]T, error) { return l.Items, err }
+
+// reservationItems is items for a Reservations read.
+func reservationItems(p ReservationPage, err error) ([]Reservation, error) { return p.Items, err }
