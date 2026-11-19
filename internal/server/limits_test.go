@@ -226,6 +226,25 @@ func TestAuthFailures_countACredentialPresentedAndRefused(t *testing.T) {
 			t.Errorf("an unknown key: %d, key_unknown %v, want 401 and 1", r.status, failures("key_unknown"))
 		}
 	})
+	t.Run("an unknown key on a path no row serves counts as on a row", func(t *testing.T) {
+		before := failures("key_unknown")
+		r := h.request(http.MethodGet, "/v1/identities", nil, map[string]string{
+			"Authorization": "Bearer grelot_unknown", wire.HeaderSession: sessA, wire.HeaderVersion: "v1.1.2",
+		})
+		if r.status != http.StatusUnauthorized || r.str("code") != "auth_key_invalid" || failures("key_unknown") != before+1 {
+			t.Errorf("an unknown key with v1.1.2 on GET /v1/identities: %d %s, key_unknown %v, want 401 auth_key_invalid and %v",
+				r.status, r.raw, failures("key_unknown"), before+1)
+		}
+	})
+	t.Run("a session on a path no row serves is key_required", func(t *testing.T) {
+		before := failures("key_required")
+		r := h.request(http.MethodGet, "/v1/identities", nil, map[string]string{
+			"Authorization": "", "Cookie": h.browser.header(), wire.HeaderSession: sessA, wire.HeaderVersion: "v1.1.2",
+		})
+		if r.status != http.StatusForbidden || failures("key_required") != before+1 {
+			t.Errorf("a session with v1.1.2 on GET /v1/identities: %d %s, key_required %v, want 403 and %v", r.status, r.raw, failures("key_required"), before+1)
+		}
+	})
 	t.Run("another key's identity is wrong_key_identity", func(t *testing.T) {
 		other, err := h.srv.auth.CreateKey(t.Context(), "other-machine", wire.ScopeAgent)
 		if err != nil {

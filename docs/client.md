@@ -178,7 +178,7 @@ A program that calls the HTTP API itself follows the same rule. Every write exce
 
 ## 7. When the client is older than the server
 
-The server speaks clients from v2.0.0 on. It answers every agent request from an older client, or from a program that sends no `Grelot-Version`, with 426 `upgrade_required`, and the answer's message is the install line. An older client sending a key gets the same answer on a path v2 no longer has, such as v1's `GET /v1/identities`:
+The server speaks clients from v2.0.0 on. It answers every agent request from an older client, or from a program that sends no `Grelot-Version`, with 426 `upgrade_required`, and the answer's message is the install line. An older client sending a key gets the same answer on a path v2 no longer has, such as v1's `GET /v1/identities`, and a key the server refuses there is refused and counted as on any other path:
 
 ```text
 this grelot server (v2.1.3) does not speak client v1.1.2; install grelot v2.1.3 from https://github.com/cplieger/grelot/releases/tag/v2.1.3, then check both with grelot version

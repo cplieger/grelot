@@ -32,13 +32,7 @@ func (t *table) add(row gate.Route, h http.Handler) { //nolint:gocritic // hugeP
 // pattern keeps the path as the access line's route label and leaves a
 // wrong method to the gate, which answers it 405 with Allow.
 func (s *Server) mount(mux *http.ServeMux, t *table, prefix string) {
-	g, err := gate.New(gate.Config{
-		Authenticator: s.auth.Authenticator(), Allow: auth.Allow,
-		Errors: AuthErrors(s.log, s.metrics), Audit: s.audit, Logger: s.log,
-	}, t.rows, t.handlers)
-	if err != nil {
-		panic("server: " + err.Error())
-	}
+	g := s.gate(t.rows, t.handlers)
 	seen := map[string]bool{}
 	for i := range t.rows {
 		if p := t.rows[i].Path; !seen[p] {
@@ -46,26 +40,49 @@ func (s *Server) mount(mux *http.ServeMux, t *table, prefix string) {
 			mux.Handle(p, g)
 		}
 	}
-	mux.Handle(prefix, s.unrouted(g))
+	mux.Handle(prefix, s.unrouted(g, s.floorGate(prefix)))
 }
 
-// unrouted answers a path no row serves: a key whose Grelot-Version this
-// server does not speak gets the 426 a row would answer, so a client that
-// calls a path v2 moved still learns which client to install. Any other
-// request, and every path under wire.AuthPrefix, gets the gate's answer.
-func (s *Server) unrouted(g http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		v := r.Header.Get(wire.HeaderVersion)
-		if v == "" || speaks(v) || underAuth(r.URL.Path) {
-			g.ServeHTTP(w, r)
-			return
-		}
-		if p, err := s.auth.Authenticator().Authenticate(r); err != nil || !p.IsAPIKey() {
-			g.ServeHTTP(w, r)
-			return
-		}
+func (s *Server) gate(rows []gate.Route, handlers map[string]http.Handler) *gate.Gate {
+	g, err := gate.New(gate.Config{
+		Authenticator: s.auth.Authenticator(), Allow: auth.Allow,
+		Errors: AuthErrors(s.log, s.metrics), Audit: s.audit, Logger: s.log,
+	}, rows, handlers)
+	if err != nil {
+		panic("server: " + err.Error())
+	}
+	return g
+}
+
+// floorGate serves every path under prefix to an API key with the 426 a
+// row answers a client this server does not speak, and refuses every
+// other credential as a key row does. Its rows are no wire.Routes rows.
+func (s *Server) floorGate(prefix string) *gate.Gate {
+	upgrade := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(wire.HeaderVersion, s.version)
-		s.fail(w, r, refusal(wire.ErrUpgradeRequired, upgradeLine(v, s.version)))
+		s.fail(w, r, refusal(wire.ErrUpgradeRequired, upgradeLine(r.Header.Get(wire.HeaderVersion), s.version)))
+	})
+	var rows []gate.Route
+	handlers := map[string]http.Handler{}
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		name := "floor " + m
+		rows = append(rows, gate.Route{Name: name, Method: m, Path: prefix + "{rest...}", Class: gate.Key})
+		handlers[name] = upgrade
+	}
+	return s.gate(rows, handlers)
+}
+
+// unrouted answers a path no row serves: a request outside wire.AuthPrefix
+// with a Grelot-Version this server does not speak goes to floor, so a
+// client that calls a path v2 moved still learns which client to install,
+// and every other request gets g's 404.
+func (s *Server) unrouted(g, floor http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if v := r.Header.Get(wire.HeaderVersion); v == "" || speaks(v) || underAuth(r.URL.Path) {
+			g.ServeHTTP(w, r)
+			return
+		}
+		floor.ServeHTTP(w, r)
 	})
 }
 

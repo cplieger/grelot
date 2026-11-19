@@ -158,11 +158,13 @@ func TestGate_aFailingAccountsFileAnswers503(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := h.as(sessA, http.MethodGet, "/v1/me", nil)
+	for _, tc := range []struct{ path, sent string }{{"/v1/me", testVersion}, {"/v1/identities", "v1.1.2"}} {
+		r := h.request(http.MethodGet, tc.path, nil, map[string]string{wire.HeaderSession: sessA, wire.HeaderVersion: tc.sent})
 
-	if r.status != http.StatusServiceUnavailable || r.str("code") != "auth_unavailable" || r.header.Get("Retry-After") != "5" {
-		t.Errorf("GET /v1/me with the accounts file closed: %d %s Retry-After %q, want 503 auth_unavailable, Retry-After 5",
-			r.status, r.raw, r.header.Get("Retry-After"))
+		if r.status != http.StatusServiceUnavailable || r.str("code") != "auth_unavailable" || r.header.Get("Retry-After") != "5" {
+			t.Errorf("GET %s with Grelot-Version %q and the accounts file closed: %d %s Retry-After %q, want 503 auth_unavailable, Retry-After 5",
+				tc.path, tc.sent, r.status, r.raw, r.header.Get("Retry-After"))
+		}
 	}
 }
 

@@ -806,14 +806,15 @@ func TestV1ClientUpgradeRequired(t *testing.T) {
 		what, key, sent string
 		session         bool
 		want            int
+		code            string
 	}{
-		{"an agent key's v1.1.2 client", k, "v1.1.2", false, http.StatusUpgradeRequired},
-		{"an owner key's v1.1.0 client", owner, "v1.1.0", false, http.StatusUpgradeRequired},
-		{"an agent key's v2.0.0 client", k, "v2.0.0", false, http.StatusNotFound},
-		{"an agent key with no Grelot-Version", k, "", false, http.StatusNotFound},
-		{"no credential with v1.1.2", "", "v1.1.2", false, http.StatusNotFound},
-		{"a wrong key with v1.1.2", "not-a-key", "v1.1.2", false, http.StatusNotFound},
-		{"a session with v1.1.2", "", "v1.1.2", true, http.StatusNotFound},
+		{"an agent key's v1.1.2 client", k, "v1.1.2", false, http.StatusUpgradeRequired, "upgrade_required"},
+		{"an owner key's v1.1.0 client", owner, "v1.1.0", false, http.StatusUpgradeRequired, "upgrade_required"},
+		{"an agent key's v2.0.0 client", k, "v2.0.0", false, http.StatusNotFound, "auth_not_found"},
+		{"an agent key with no Grelot-Version", k, "", false, http.StatusNotFound, "auth_not_found"},
+		{"no credential with v1.1.2", "", "v1.1.2", false, http.StatusUnauthorized, "auth_required"},
+		{"a wrong key with v1.1.2", "not-a-key", "v1.1.2", false, http.StatusUnauthorized, "auth_key_invalid"},
+		{"a session with v1.1.2", "", "v1.1.2", true, http.StatusForbidden, "auth_key_required"},
 	} {
 		t.Run("GET "+moved+" from "+tc.what, func(t *testing.T) {
 			c.t = t
@@ -829,9 +830,9 @@ func TestV1ClientUpgradeRequired(t *testing.T) {
 			if r.status != tc.want {
 				t.Fatalf("status %d, want %d: %s", r.status, tc.want, r.raw)
 			}
-			if tc.want == http.StatusNotFound {
-				if r.str("code") != "auth_not_found" || r.header.Get("Grelot-Version") != "" {
-					t.Errorf("code %q, Grelot-Version %q; want auth_not_found and no server version", r.str("code"), r.header.Get("Grelot-Version"))
+			if tc.want != http.StatusUpgradeRequired {
+				if r.str("code") != tc.code || r.header.Get("Grelot-Version") != "" {
+					t.Errorf("code %q, Grelot-Version %q; want %s and no server version", r.str("code"), r.header.Get("Grelot-Version"), tc.code)
 				}
 				return
 			}
