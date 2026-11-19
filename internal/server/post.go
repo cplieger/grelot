@@ -33,10 +33,7 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 	if derr := decode(r, &req); derr != nil {
 		return 0, nil, derr
 	}
-	to, kind, err := postTarget(req.To)
-	if err != nil {
-		return 0, nil, err
-	}
+	to, kind := postTarget(req.To)
 	notify, err := notifyRead(req.NotifyRead)
 	if err != nil {
 		return 0, nil, err
@@ -116,10 +113,7 @@ func (s *Server) userPost(r *http.Request, k store.Keyed) (body any, err error) 
 	if len(only) > 0 {
 		return nil, fieldRefusal("identity, where, notify_read and by_ms are an agent's alone: drop them to post as @user", only...)
 	}
-	to, kind, err := postTarget(req.To)
-	if err != nil {
-		return nil, err
-	}
+	to, kind := postTarget(req.To)
 	switch first, found, rerr := s.store.ReplayPost(r.Context(), k); {
 	case rerr != nil:
 		return nil, rerr
@@ -176,26 +170,18 @@ func (s *Server) refusedPost(reason, sender string) {
 	s.metrics.Events.Add(obs.Event{At: s.now(), Kind: obs.EventPostRefused, Detail: reason, Agent: sender})
 }
 
-// postTarget reads to, which names exactly one of announce, a path and an
-// agent.
-func postTarget(t wire.PostTarget) (store.Target, string, error) {
-	n := 0
-	for _, set := range []bool{t.Announce, t.Path != "", t.Agent != ""} {
-		if set {
-			n++
-		}
-	}
-	if n != 1 {
-		return store.Target{}, "", fieldRefusal(`to must be one of {"announce": true}, {"path": <path>} and {"agent": <name>}`,
-			wire.FieldError{Field: "to", Code: wire.FieldOneOf, Allowed: []string{"announce", "path", "agent"}})
-	}
+// postTarget is to as the store's Target, every member as sent, since
+// store.Post owns the refusal of anything but exactly one target, and
+// the thread kind its log line names.
+func postTarget(t wire.PostTarget) (store.Target, string) {
+	kind := "direct"
 	switch {
 	case t.Announce:
-		return store.Target{Announce: true}, announce, nil
+		kind = announce
 	case t.Path != "":
-		return store.Target{Path: t.Path}, "path", nil
+		kind = "path"
 	}
-	return store.Target{Agent: t.Agent}, "direct", nil
+	return store.Target{Announce: t.Announce, Path: t.Path, Agent: t.Agent}, kind
 }
 
 // notifyRead reads notify_read: absent, "all", or a list of names.

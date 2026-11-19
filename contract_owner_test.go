@@ -557,6 +557,31 @@ func TestUserPost_answersNoNotices(t *testing.T) {
 	}
 }
 
+// A post whose to names no target, or more than one, answers the store's
+// one refusal, {to, one_of}, to an agent key, a session and an owner key.
+func TestPost_aTargetOtherThanOneIsTheStoresRefusal(t *testing.T) {
+	c := newContract(t)
+	s := seedOwner(c)
+	const sentence = "a post goes to exactly one target: announce, a path or '@name'"
+	targets := map[string]map[string]any{
+		"none":              {},
+		"announce and path": {"announce": true, "path": repoPath},
+		"path and agent":    {"path": repoPath, "agent": "beta"},
+		"all three":         {"announce": true, "path": repoPath, "agent": "beta"},
+	}
+	refused := func(who, what string, r *answer) {
+		if !hasAllowed(r, "to", []string{"announce", "path", "agent"}) || r.str("error") != sentence {
+			t.Errorf("%s, to %s: %s, want invalid with {to, one_of, allowed [announce path agent]} and the store's sentence", who, what, r.raw)
+		}
+	}
+	for what, to := range targets {
+		refused("alpha", what, s.alpha.call(http.StatusBadRequest, "createPost", "/v1/posts", postBody(to, "one target", "a body")))
+		for _, p := range s.people() {
+			refused(p.label, what, p.call(http.StatusBadRequest, "createPost", "/v1/posts", userPost(to, "one target", "a body")))
+		}
+	}
+}
+
 // runOwnerScenario runs ownerScenario as p, failing a step that never
 // calls its row.
 func runOwnerScenario(s *ownerSeed, p *person) {
