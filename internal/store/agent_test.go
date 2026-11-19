@@ -221,9 +221,9 @@ func TestHistory_theOwnerReadsWhatTheNamedAgentSentOrReceived(t *testing.T) {
 	wantSubjects(t, "alpha's history", subjects(h.Items), "d1", "d2", "a1", "p1")
 	var convs []string
 	for i := range h.Items {
-		convs = append(convs, h.Items[i].Conversation.Title)
+		convs = append(convs, threadOf(&h.Items[i].Conversation))
 	}
-	if want := []string{"@alpha and @bravo", "@alpha and @bravo", "announce", pathMarotte}; !slices.Equal(convs, want) {
+	if want := []string{directThread("alpha", "bravo"), directThread("alpha", "bravo"), announceThread, pathThread(pathMarotte)}; !slices.Equal(convs, want) {
 		t.Errorf("conversations %q, want %q", convs, want)
 	}
 	for i := range h.Items {

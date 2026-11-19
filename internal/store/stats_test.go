@@ -101,17 +101,17 @@ func TestStats_bucketsRankingAndReads(t *testing.T) {
 		}
 		for i, want := range []struct {
 			id                              uint64
-			title                           string
+			thread                          string
 			posts, participants, deliveries int
 		}{
 			// alpha's announcement reached bravo, charlie and dave; @user's
 			// reached all four agents.
-			{announce.Thread, "announce", 2, 5, 7},
-			{path.Thread, pathMarotte, 1, 2, 1},
-			{direct.Thread, "@alpha and @bravo", 1, 2, 1},
+			{announce.Thread, announceThread, 2, 5, 7},
+			{path.Thread, pathThread(pathMarotte), 1, 2, 1},
+			{direct.Thread, directThread("alpha", "bravo"), 1, 2, 1},
 		} {
 			got := st.Threads[i]
-			if got.ID != want.id || got.Title != want.title || got.Posts != want.posts || got.Participants != want.participants || got.Deliveries != want.deliveries {
+			if got.ID != want.id || threadOf(&got.ConversationThread) != want.thread || got.Posts != want.posts || got.Participants != want.participants || got.Deliveries != want.deliveries {
 				t.Errorf("thread %d: %+v, want %+v", i, got, want)
 			}
 		}

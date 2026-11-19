@@ -277,7 +277,6 @@ export const decodeConversation: Decoder<Conversation> = (v) => {
     followers: own(o, "followers") === null ? [] : decodeArray(own(o, "followers"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.conversation.followers"),
     remaining: own(o, "remaining") === null ? [] : decodeArray(own(o, "remaining"), (v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; }, "$.conversation.remaining"),
     kind: reqOneOf(o, "kind", THREAD_KINDS, "$.conversation"),
-    title: reqStr(o, "title", "$.conversation"),
     id: reqNum(o, "id", "$.conversation"),
   };
   {
@@ -313,7 +312,6 @@ export const decodeConversationSummary: Decoder<ConversationSummary> = (v) => {
   const out: ConversationSummary = {
     last: decodeLastPost(reqRaw(o, "last", "$.conversation_summary")),
     kind: reqOneOf(o, "kind", THREAD_KINDS, "$.conversation_summary"),
-    title: reqStr(o, "title", "$.conversation_summary"),
     id: reqNum(o, "id", "$.conversation_summary"),
     participants: reqNum(o, "participants", "$.conversation_summary"),
     unread: reqNum(o, "unread", "$.conversation_summary"),
@@ -333,7 +331,6 @@ export const decodeConversationThread: Decoder<ConversationThread> = (v) => {
   const o = asObject(v, "$.conversation_thread");
   const out: ConversationThread = {
     kind: reqOneOf(o, "kind", THREAD_KINDS, "$.conversation_thread"),
-    title: reqStr(o, "title", "$.conversation_thread"),
     id: reqNum(o, "id", "$.conversation_thread"),
   };
   {

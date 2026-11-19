@@ -197,8 +197,6 @@ export interface Conversation {
   followers: string[];
   remaining: string[];
   kind: ThreadKind;
-  /** Title is announce, the path, or the direct thread's two names. */
-  title: string;
   path?: string;
   /** Agents are a direct thread's two names. */
   agents?: string[];
@@ -223,8 +221,6 @@ export interface ConversationParams {
 export interface ConversationSummary {
   last: LastPost;
   kind: ThreadKind;
-  /** Title is announce, the path, or the direct thread's two names. */
-  title: string;
   path?: string;
   /** Agents are a direct thread's two names. */
   agents?: string[];
@@ -237,8 +233,6 @@ export interface ConversationSummary {
 /** ConversationThread names one conversation. */
 export interface ConversationThread {
   kind: ThreadKind;
-  /** Title is announce, the path, or the direct thread's two names. */
-  title: string;
   path?: string;
   /** Agents are a direct thread's two names. */
   agents?: string[];

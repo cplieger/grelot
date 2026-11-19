@@ -251,7 +251,7 @@ func orEmpty[T any](v []T) []T {
 }
 
 func wireThread(t *store.ConversationThread) wire.ConversationThread {
-	return wire.ConversationThread{Kind: wire.ThreadKind(t.Kind), Title: t.Title, Path: t.Path, Agents: t.Agents, ID: t.ID}
+	return wire.ConversationThread{Kind: wire.ThreadKind(t.Kind), Path: t.Path, Agents: t.Agents, ID: t.ID}
 }
 
 func wirePost(p *store.ConversationPost) wire.Post {

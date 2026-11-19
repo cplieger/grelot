@@ -351,16 +351,12 @@
               "array",
               "null"
             ]
-          },
-          "title": {
-            "type": "string"
           }
         },
         "required": [
           "followers",
           "remaining",
           "kind",
-          "title",
           "id"
         ],
         "type": "object"
@@ -404,9 +400,6 @@
           "path": {
             "type": "string"
           },
-          "title": {
-            "type": "string"
-          },
           "unread": {
             "type": "integer"
           }
@@ -414,7 +407,6 @@
         "required": [
           "last",
           "kind",
-          "title",
           "id",
           "participants",
           "unread"
@@ -438,14 +430,10 @@
           },
           "path": {
             "type": "string"
-          },
-          "title": {
-            "type": "string"
           }
         },
         "required": [
           "kind",
-          "title",
           "id"
         ],
         "type": "object"

@@ -251,6 +251,14 @@ var ownerScenario = []struct {
 		if !slices.Equal(ids, want) {
 			t.Errorf("conversations %v, want the two path threads, the direct one and @user's %v", ids, want)
 		}
+		for _, it := range all.items {
+			if _, ok := it["title"]; ok {
+				t.Errorf("conversation %v carries title, a name the client words from kind, path or agents", it)
+			}
+		}
+		if d := all.item("id", fmt.Sprint(s.directThread)); d["kind"] != "direct" || d["path"] != nil || !slices.Equal(strs(d["agents"]), []string{"alpha", "beta"}) {
+			t.Errorf("the direct thread: %v, want kind direct, no path and agents [alpha beta]", d)
+		}
 		if u := all.item("id", fmt.Sprint(s.userThread)); num(u, "unread") != 1 || num(obj(u, "last"), "id") != s.userPost {
 			t.Errorf("the @user thread: %v, want one unread and its last post %d", u, s.userPost)
 		}
@@ -273,6 +281,9 @@ var ownerScenario = []struct {
 		if r.str("kind") != "path" || r.str("path") != repoPath || !slices.Equal(slices.Sorted(slices.Values(strs(r.body["followers"]))), []string{"alpha", "beta"}) {
 			t.Errorf("the path thread: %s, want kind path, path %s and followers alpha and beta", r.raw, repoPath)
 		}
+		if _, ok := r.body["title"]; ok || r.body["agents"] != nil {
+			t.Errorf("the path thread: %s, want no title and no agents", r.raw)
+		}
 		for _, k := range []string{"posts", "reservations", "cards", "thread", "next"} {
 			if _, ok := r.body[k]; ok {
 				t.Errorf("the path thread carries %s, which another row answers: %s", k, r.raw)
@@ -281,6 +292,9 @@ var ownerScenario = []struct {
 		r = p.call(http.StatusOK, "getConversation", conversationPath(s.directThread, ""), nil)
 		if got := slices.Sorted(slices.Values(strs(r.body["remaining"]))); !slices.Equal(got, []string{"alpha", "beta"}) {
 			t.Errorf("the direct thread: remaining %v, want alpha and beta: %s", got, r.raw)
+		}
+		if _, ok := r.body["title"]; ok || r.str("kind") != "direct" || r.body["path"] != nil || !slices.Equal(strs(r.body["agents"]), []string{"alpha", "beta"}) {
+			t.Errorf("the direct thread: %s, want kind direct, no title, no path and agents [alpha beta]", r.raw)
 		}
 		r = p.call(http.StatusNotFound, "getConversation", conversationPath(999999, ""), nil)
 		if r.str("code") != "not_found" || r.str("reason") != "conversation" {

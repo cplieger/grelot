@@ -38,13 +38,11 @@ type ConversationsQuery struct {
 	Show         Show
 }
 
-// ConversationThread names a thread for the web UI. Title is a path
-// thread's path, "announce", or a direct thread's "@a and @b"; Agents are
-// a direct thread's two names, sorted, each the identity's current name or,
-// once its row is gone, the name its last post or delivery carried.
+// ConversationThread names a thread: Agents are a direct
+// thread's two names, sorted, each the identity's current name or, once
+// its row is gone, the name its last post or delivery carried.
 type ConversationThread struct {
 	Kind   string
-	Title  string
 	Path   string
 	Agents []string
 	ID     uint64
@@ -471,12 +469,7 @@ func (wr *webReader) conversationThread(th *threadRow) (ConversationThread, erro
 		return ct, nil
 	}
 	ct := ConversationThread{Kind: th.Kind, Path: th.Path, ID: th.ID}
-	switch th.Kind {
-	case kindAnnounce:
-		ct.Title = announceKey
-	case kindPath:
-		ct.Title = th.Path
-	case kindDirect:
+	if th.Kind == kindDirect {
 		a, b, err := directSides(th)
 		if err != nil {
 			return ct, err
@@ -489,7 +482,6 @@ func (wr *webReader) conversationThread(th *threadRow) (ConversationThread, erro
 			ct.Agents = append(ct.Agents, name)
 		}
 		slices.Sort(ct.Agents)
-		ct.Title = "@" + strings.Join(ct.Agents, " and @")
 	}
 	wr.threads[th.ID] = ct
 	return ct, nil

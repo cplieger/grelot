@@ -39,10 +39,21 @@ func mustPosts(t *testing.T, s *Store, id, before uint64, limit int) Listing[Con
 	return l
 }
 
-func titles(p ConversationPage) []string {
+// threadOf is ct's kind, path and agents as "kind|path|agents".
+func threadOf(ct *ConversationThread) string {
+	return ct.Kind + "|" + ct.Path + "|" + strings.Join(ct.Agents, ",")
+}
+
+const announceThread = kindAnnounce + "||"
+
+func pathThread(path string) string { return kindPath + "|" + path + "|" }
+
+func directThread(a, b string) string { return kindDirect + "||" + a + "," + b }
+
+func threads(p ConversationPage) []string {
 	out := make([]string, 0, len(p.Rows))
 	for i := range p.Rows {
-		out = append(out, p.Rows[i].Title)
+		out = append(out, threadOf(&p.Rows[i].ConversationThread))
 	}
 	return out
 }
@@ -63,7 +74,7 @@ func rowFor(t *testing.T, p ConversationPage, id uint64) ConversationSummary {
 			return p.Rows[i]
 		}
 	}
-	t.Fatalf("no row for thread %d in %q", id, titles(p))
+	t.Fatalf("no row for thread %d in %q", id, threads(p))
 	return ConversationSummary{}
 }
 
@@ -90,14 +101,14 @@ func TestConversations_newestActivityFirstUnderEachFilter(t *testing.T) {
 		want []string
 		show Show
 	}{
-		{"all", []string{"@alpha and @bravo", pathMarotte, "announce"}, ShowAll},
-		{"threads", []string{pathMarotte, "announce"}, ShowThreads},
-		{"direct", []string{"@alpha and @bravo"}, ShowDirect},
+		{"all", []string{directThread("alpha", "bravo"), pathThread(pathMarotte), announceThread}, ShowAll},
+		{"threads", []string{pathThread(pathMarotte), announceThread}, ShowThreads},
+		{"direct", []string{directThread("alpha", "bravo")}, ShowDirect},
 	} {
 		t.Run("show "+tc.name, func(t *testing.T) {
 			p := mustConversations(t, s, ConversationsQuery{Show: tc.show})
-			if got := titles(p); !slices.Equal(got, tc.want) {
-				t.Errorf("titles %q, want %q", got, tc.want)
+			if got := threads(p); !slices.Equal(got, tc.want) {
+				t.Errorf("threads %q, want %q", got, tc.want)
 			}
 			if p.Next != 0 {
 				t.Errorf("next %d on the only page, want 0", p.Next)
@@ -170,14 +181,14 @@ func TestConversations_pagesByLastActivityWithoutRepeats(t *testing.T) {
 	say(t, s, "charlie", Target{Announce: true}, "a2")
 
 	first := mustConversations(t, s, ConversationsQuery{Limit: 2})
-	if got, want := titles(first), []string{"announce", "@alpha and @bravo"}; !slices.Equal(got, want) {
+	if got, want := threads(first), []string{announceThread, directThread("alpha", "bravo")}; !slices.Equal(got, want) {
 		t.Fatalf("first page %q, want %q", got, want)
 	}
 	if first.Next == 0 {
 		t.Fatal("first page has no next cursor, want one")
 	}
 	second := mustConversations(t, s, ConversationsQuery{Limit: 2, Before: first.Next, BeforeThread: first.NextThread})
-	if got, want := titles(second), []string{pathMarotte}; !slices.Equal(got, want) {
+	if got, want := threads(second), []string{pathThread(pathMarotte)}; !slices.Equal(got, want) {
 		t.Errorf("second page %q, want %q", got, want)
 	}
 	if second.Next != 0 {
@@ -209,8 +220,8 @@ func TestConversations_aPathRowSummarizesTheConversationItOpens(t *testing.T) {
 		t.Errorf("parent row's participants %d, want @user and alpha", row.Participants)
 	}
 	// The two rows share their newest post, so the newer thread leads.
-	if got, want := titles(p), []string{pathWeb, pathMarotte}; !slices.Equal(got, want) {
-		t.Errorf("titles %q, want %q", got, want)
+	if got, want := threads(p), []string{pathThread(pathWeb), pathThread(pathMarotte)}; !slices.Equal(got, want) {
+		t.Errorf("threads %q, want %q", got, want)
 	}
 }
 
@@ -227,13 +238,13 @@ func TestConversations_aPageBoundaryBetweenRowsSharingTheirNewestPost(t *testing
 	q := ConversationsQuery{Limit: 1}
 	for range 4 {
 		p := mustConversations(t, s, q)
-		got = append(got, titles(p)...)
+		got = append(got, threads(p)...)
 		if p.Next == 0 {
 			break
 		}
 		q.Before, q.BeforeThread = p.Next, p.NextThread
 	}
-	if want := []string{pathWeb, pathMarotte, "announce"}; !slices.Equal(got, want) {
+	if want := []string{pathThread(pathWeb), pathThread(pathMarotte), announceThread}; !slices.Equal(got, want) {
 		t.Errorf("pages of one %q, want %q, none repeated or skipped", got, want)
 	}
 }
@@ -258,8 +269,8 @@ func TestConversations_countsEachFiltersRowsWhateverThePage(t *testing.T) {
 func TestConversations_expiredThreadsLeaveTheList(t *testing.T) {
 	s, clk, _, _, direct := threeKinds(t)
 	clk.advance(DefaultRetention)
-	if got, want := titles(mustConversations(t, s, ConversationsQuery{})), []string{"announce"}; !slices.Equal(got, want) {
-		t.Errorf("titles %q after the retention, want the announcement alone, which lives a week", got)
+	if got, want := threads(mustConversations(t, s, ConversationsQuery{})), []string{announceThread}; !slices.Equal(got, want) {
+		t.Errorf("threads %q after the retention, want the announcement alone, which lives a week", got)
 	}
 	_, err := s.ConversationView(t.Context(), direct.Thread)
 	wantRefusal(t, err, KindNotFound, "", "has expired")
@@ -297,8 +308,8 @@ func TestConversations_aRetiredSenderKeepsItsNameAtThePost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := titles(mustConversations(t, s, ConversationsQuery{})); !slices.Equal(got, []string{"@alpha and @bravo"}) {
-		t.Errorf("titles %q, want the retired alpha still named", got)
+	if got := threads(mustConversations(t, s, ConversationsQuery{})); !slices.Equal(got, []string{directThread("alpha", "bravo")}) {
+		t.Errorf("threads %q, want the retired alpha still named", got)
 	}
 	if ps := mustPosts(t, s, sent.Thread, 0, 0).Items; len(ps) != 1 || ps[0].From != "alpha" {
 		t.Errorf("posts %+v, want alpha's post from alpha", ps)
@@ -379,7 +390,7 @@ func TestConversation_aPathThreadTakesInItsSubpathsWithTheirOrigin(t *testing.T)
 	if ps[0].Origin != "" || ps[1].Origin != pathWeb {
 		t.Errorf("origins %q and %q, want none and %s", ps[0].Origin, ps[1].Origin, pathWeb)
 	}
-	if c := mustView(t, s, parent.Thread); c.Thread.Title != pathMarotte || c.Thread.Kind != kindPath || len(c.Remaining) != 0 {
+	if c := mustView(t, s, parent.Thread); threadOf(&c.Thread) != pathThread(pathMarotte) || len(c.Remaining) != 0 {
 		t.Errorf("thread %+v remaining %q, want the path thread %s and no remaining", c.Thread, c.Remaining, pathMarotte)
 	}
 
@@ -552,8 +563,8 @@ func TestConversation_aDirectThreadsRemainingNamesItsAgentsAndMarksUsersPosts(t 
 	mustPost(t, s, posting(sess("alpha"), Target{Agent: userName}))
 
 	c := mustView(t, s, sent.Thread)
-	if c.Thread.Title != "@alpha and @user" {
-		t.Errorf("title %q, want @alpha and @user", c.Thread.Title)
+	if got, want := threadOf(&c.Thread), directThread("alpha", userName); got != want {
+		t.Errorf("thread %q, want %q", got, want)
 	}
 	// @user has no agent card, so remaining never names it.
 	if !slices.Equal(c.Remaining, []string{"alpha"}) || len(c.Followers) != 0 {

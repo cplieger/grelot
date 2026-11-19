@@ -142,9 +142,7 @@ const (
 // ConversationThread names one conversation.
 type ConversationThread struct {
 	Kind ThreadKind `json:"kind"`
-	// Title is announce, the path, or the direct thread's two names.
-	Title string `json:"title"`
-	Path  string `json:"path,omitempty"`
+	Path string     `json:"path,omitempty"`
 	// Agents are a direct thread's two names.
 	Agents []string `json:"agents,omitempty"`
 	ID     uint64   `json:"id"`
