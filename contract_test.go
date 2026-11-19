@@ -701,6 +701,56 @@ func TestV1ClientUpgradeRequired(t *testing.T) {
 			}
 		}
 	})
+	// v1.1.2's grelot who reads GET /v1/identities, a path v2 has no row
+	// for: a key's old client still meets the install line there.
+	c.t = t
+	moved := "/v1/identities?all=1"
+	owner := c.mintScoped("owner", wire.ScopeOwner)
+	for _, tc := range []struct {
+		what, key, sent string
+		session         bool
+		want            int
+	}{
+		{"an agent key's v1.1.2 client", k, "v1.1.2", false, http.StatusUpgradeRequired},
+		{"an owner key's v1.1.0 client", owner, "v1.1.0", false, http.StatusUpgradeRequired},
+		{"an agent key's v2.0.0 client", k, "v2.0.0", false, http.StatusNotFound},
+		{"an agent key with no Grelot-Version", k, "", false, http.StatusNotFound},
+		{"no credential with v1.1.2", "", "v1.1.2", false, http.StatusNotFound},
+		{"a wrong key with v1.1.2", "not-a-key", "v1.1.2", false, http.StatusNotFound},
+		{"a session with v1.1.2", "", "v1.1.2", true, http.StatusNotFound},
+	} {
+		t.Run("GET "+moved+" from "+tc.what, func(t *testing.T) {
+			c.t = t
+			var b *browser
+			if tc.session {
+				b = c.owner
+			}
+			headers := map[string]string{"Grelot-Session": "kiro-cli:sender"}
+			if tc.sent != "" {
+				headers["Grelot-Version"] = tc.sent
+			}
+			r := c.send(b, tc.key, http.MethodGet, moved, nil, headers)
+			if r.status != tc.want {
+				t.Fatalf("status %d, want %d: %s", r.status, tc.want, r.raw)
+			}
+			if tc.want == http.StatusNotFound {
+				if r.str("code") != "auth_not_found" || r.header.Get("Grelot-Version") != "" {
+					t.Errorf("code %q, Grelot-Version %q; want auth_not_found and no server version", r.str("code"), r.header.Get("Grelot-Version"))
+				}
+				return
+			}
+			want := upgradeSentence(tc.sent)
+			var v1 v1ErrorBody
+			if err := json.Unmarshal(r.raw, &v1); err != nil || v1.Error != want || v1.Code != "upgrade_required" {
+				t.Errorf("a v1 client decodes %s to error %q, code %q (%v); want %q and upgrade_required", r.raw, v1.Error, v1.Code, err, want)
+			}
+			if got := r.header.Get("Grelot-Version"); got != contractVersion {
+				t.Errorf("Grelot-Version %q, want %q, which the v1 client's skew line reads", got, contractVersion)
+			}
+			checkEnvelope(t, "GET "+moved, r)
+		})
+	}
+	c.t = t
 	for _, served := range []string{"v2.0.0", "v2.0.0-dev.1", "v2.1.0", "dev"} {
 		t.Run("a client of "+served+" is served", func(t *testing.T) {
 			c.t = t
