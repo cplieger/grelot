@@ -3,6 +3,7 @@
 package store
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -314,14 +315,48 @@ func TestConversations_aRetiredSenderKeepsItsNameAtThePost(t *testing.T) {
 
 func TestConversations_refusesABadQuery(t *testing.T) {
 	s := openTestStore(t)
-	_, err := s.Conversations(t.Context(), ConversationsQuery{Limit: maxWebLimit + 1})
-	wantRefusal(t, err, KindInvalid, "", "page limit")
-	_, err = s.Conversations(t.Context(), ConversationsQuery{BeforeThread: 3})
+	_, err := s.Conversations(t.Context(), ConversationsQuery{BeforeThread: 3})
 	wantRefusal(t, err, KindInvalid, "", "cursor needs both")
 	_, err = s.Conversations(t.Context(), ConversationsQuery{Before: 3})
 	wantRefusal(t, err, KindInvalid, "", "cursor needs both")
-	_, err = s.ConversationPosts(t.Context(), 1, 0, -1)
-	wantRefusal(t, err, KindInvalid, "", "page limit")
+}
+
+// A store read takes its limit as given, 0 for every row, as listing
+// does: the HTTP API picks the page size.
+func TestConversations_aZeroLimitListsEveryConversation(t *testing.T) {
+	s, _, _ := openIdentityStore(t)
+	regAt(t, s, "alpha")
+	const n = 60
+	for i := range n {
+		peer := fmt.Sprintf("peer%02d", i)
+		regAt(t, s, peer)
+		say(t, s, "alpha", Target{Agent: peer}, peer)
+	}
+	p := mustConversations(t, s, ConversationsQuery{})
+	if len(p.Rows) != n || p.Next != 0 || p.NextThread != 0 {
+		t.Errorf("%d rows, next %d/%d, want all %d and no cursor", len(p.Rows), p.Next, p.NextThread, n)
+	}
+	if p = mustConversations(t, s, ConversationsQuery{Limit: n + 1}); len(p.Rows) != n {
+		t.Errorf("%d rows under a limit past them, want all %d", len(p.Rows), n)
+	}
+}
+
+func TestConversation_aZeroLimitPagesEveryPost(t *testing.T) {
+	s, _, _ := openIdentityStore(t)
+	regAt(t, s, "alpha")
+	regAt(t, s, "bravo")
+	const n = 120
+	var th uint64
+	for i := range n {
+		th = say(t, s, "alpha", Target{Agent: "bravo"}, fmt.Sprintf("d%03d", i)).Thread
+	}
+	l := mustPosts(t, s, th, 0, 0)
+	if len(l.Items) != n || l.More || l.Total != n {
+		t.Errorf("%d posts, more %v, total %d, want all %d, no more and %d", len(l.Items), l.More, l.Total, n, n)
+	}
+	if l = mustPosts(t, s, th, 0, n+1); len(l.Items) != n || l.More {
+		t.Errorf("%d posts, more %v under a limit past them, want all %d and no more", len(l.Items), l.More, n)
+	}
 }
 
 // pathFixture is a path thread at pathMarotte with a post from its subpath

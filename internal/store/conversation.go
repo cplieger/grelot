@@ -27,13 +27,7 @@ const (
 	ShowDirect
 )
 
-// Web read page sizes: a limit of 0 takes the default.
-const (
-	defaultConversationsLimit = wire.PageLimitDefault
-	defaultPostsLimit         = 100
-	maxWebLimit               = wire.PageLimitMax
-	previewRunes              = 200
-)
+const previewRunes = 200
 
 // ConversationsQuery filters Conversations. Before and BeforeThread are
 // the Next and NextThread of the page before, both 0 for the newest page.
@@ -137,13 +131,9 @@ type webReader struct {
 
 // Conversations lists the announcement, path and direct threads whose
 // conversation has an unexpired post, as @user reads them, newest last
-// post first. Refusals: KindInvalid for a limit outside 0 to maxWebLimit,
-// or a cursor missing one of its two parts.
+// post first, up to q.Limit (0 for every one). Refusals: KindInvalid for a
+// cursor missing one of its two parts.
 func (s *Store) Conversations(ctx context.Context, q ConversationsQuery) (ConversationPage, error) {
-	limit, lerr := webLimit(q.Limit, defaultConversationsLimit)
-	if lerr != nil {
-		return ConversationPage{}, lerr
-	}
 	kinds := showKinds[q.Show]
 	if (q.Before == 0) != (q.BeforeThread == 0) {
 		return ConversationPage{}, refuse(KindInvalid, "the page cursor needs both its post and its thread")
@@ -152,21 +142,21 @@ func (s *Store) Conversations(ctx context.Context, q ConversationsQuery) (Conver
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		wr, err := s.webRead(r)
 		if err == nil {
-			out, err = wr.conversations(kinds, &q, limit)
+			out, err = wr.conversations(kinds, &q)
 		}
 		return err
 	})
 	return out, err
 }
 
-func (wr *webReader) conversations(kinds []string, q *ConversationsQuery, limit int) (ConversationPage, error) {
+func (wr *webReader) conversations(kinds []string, q *ConversationsQuery) (ConversationPage, error) {
 	var out ConversationPage
 	cs, counts, err := wr.candidates(kinds, q)
 	out.Counts = counts
 	if err != nil {
 		return out, err
 	}
-	if len(cs) > limit {
+	if limit := q.Limit; limit != 0 && len(cs) > limit {
 		cs = cs[:limit]
 		out.Next, out.NextThread = cs[limit-1].last.ID, cs[limit-1].th.ID
 	}
@@ -276,16 +266,12 @@ func (s *Store) ConversationView(ctx context.Context, id uint64) (Conversation, 
 }
 
 // ConversationPosts pages thread id's conversation back in time: its posts
-// older than before (0 for the newest), up to limit, oldest first within
-// the page. A path thread's conversation holds the posts of every live
-// path thread at or under its path, each from a subpath with its Origin.
-// Total counts every post of the conversation. Refusals: KindInvalid for a
-// limit outside 0 to maxWebLimit; ConversationView's KindNotFound.
+// older than before (0 for the newest), up to limit (0 for every one),
+// oldest first within the page. A path thread's conversation holds the
+// posts of every live path thread at or under its path, each from a
+// subpath with its Origin. Total counts every post of the conversation.
+// Refusals: ConversationView's KindNotFound.
 func (s *Store) ConversationPosts(ctx context.Context, id, before uint64, limit int) (Listing[ConversationPost], error) {
-	limit, lerr := webLimit(limit, defaultPostsLimit)
-	if lerr != nil {
-		return Listing[ConversationPost]{}, lerr
-	}
 	var out Listing[ConversationPost]
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		wr, err := s.webRead(r)
@@ -352,18 +338,6 @@ func (wr *webReader) receipts(msg uint64) (Receipts, error) {
 		out.RegisteredSince, err = wr.s.registeredSince(wr.r, m.PostedAt, wr.now)
 	}
 	return out, err
-}
-
-func webLimit(limit, def int) (int, error) {
-	switch {
-	case limit == 0:
-		return def, nil
-	case limit < 0 || limit > maxWebLimit:
-		lo, hi := int64(1), int64(maxWebLimit)
-		return 0, fieldRefusal(&wire.FieldError{Field: wire.QueryLimit, Code: wire.FieldOutOfRange, Min: &lo, Max: &hi},
-			fmt.Sprintf("the page limit must be 1 to %d", maxWebLimit))
-	}
-	return limit, nil
 }
 
 // listedKinds are the thread kinds Conversations lists under ShowAll.
@@ -556,7 +530,8 @@ func (wr *webReader) nameIn(thread, id uint64) (string, error) {
 }
 
 // threadPage is the page of th's conversation's posts older than before,
-// up to limit, oldest first, counting every post of the conversation.
+// up to limit (0 for every one), oldest first, counting every post of the
+// conversation.
 func (wr *webReader) threadPage(th *threadRow, before uint64, limit int) (Listing[ConversationPost], error) {
 	threads, err := wr.s.conversationThreads(wr.r, th.ID, wr.now)
 	if err != nil {
@@ -575,7 +550,7 @@ func (wr *webReader) threadPage(th *threadRow, before uint64, limit int) (Listin
 		}
 		older = ms[n:]
 	}
-	if len(older) > limit {
+	if limit != 0 && len(older) > limit {
 		older, out.More = older[:limit], true
 	}
 	out.Items = make([]ConversationPost, 0, len(older))
