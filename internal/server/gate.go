@@ -40,7 +40,7 @@ func (s *Server) mount(mux *http.ServeMux, t *table, prefix string) {
 			mux.Handle(p, g)
 		}
 	}
-	mux.Handle(prefix, s.unrouted(g, s.floorGate(prefix)))
+	mux.Handle(prefix, unrouted(g, s.floorGate(prefix)))
 }
 
 func (s *Server) gate(rows []gate.Route, handlers map[string]http.Handler) *gate.Gate {
@@ -62,9 +62,10 @@ func (s *Server) floorGate(prefix string) *gate.Gate {
 		w.Header().Set(wire.HeaderVersion, s.version)
 		s.fail(w, r, refusal(wire.ErrUpgradeRequired, upgradeLine(r.Header.Get(wire.HeaderVersion), s.version)))
 	})
-	var rows []gate.Route
-	handlers := map[string]http.Handler{}
-	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	rows := make([]gate.Route, 0, len(methods))
+	handlers := make(map[string]http.Handler, len(methods))
+	for _, m := range methods {
 		name := "floor " + m
 		rows = append(rows, gate.Route{Name: name, Method: m, Path: prefix + "{rest...}", Class: gate.Key})
 		handlers[name] = upgrade
@@ -76,7 +77,7 @@ func (s *Server) floorGate(prefix string) *gate.Gate {
 // with a Grelot-Version this server does not speak goes to floor, so a
 // client that calls a path v2 moved still learns which client to install,
 // and every other request gets g's 404.
-func (s *Server) unrouted(g, floor http.Handler) http.Handler {
+func unrouted(g, floor http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v := r.Header.Get(wire.HeaderVersion); v == "" || speaks(v) || underAuth(r.URL.Path) {
 			g.ServeHTTP(w, r)
