@@ -101,7 +101,7 @@ func (s *Store) History(ctx context.Context, c Caller, query *HistoryQuery) (His
 			return err
 		}
 		h, ok, err := s.historyWalk(r, &me, &q, now)
-		page = HistoryPage{Since: h.since, Listing: Listing[Entry]{ReadAs: me.ID}, WithAs: h.with, FromAs: h.sender}
+		page = HistoryPage{Since: h.since, ReadAs: me.ID, WithAs: h.with, FromAs: h.sender}
 		if err != nil || !ok {
 			return err
 		}
