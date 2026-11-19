@@ -24,7 +24,7 @@ type Listing[T any] struct {
 // ErrCursorMismatch refuses a later page that is not this caller's.
 var ErrCursorMismatch = &Error{
 	Kind: KindInvalid, Why: wire.ErrCursorMismatch.Code,
-	Msg: "the cursor belongs to another list, query or caller, or an agent its query names has changed: read the first page again",
+	Msg: "the cursor belongs to another list, path, query or caller, or an agent its query names has changed: read the first page again",
 }
 
 // resumes refuses a later page whose position was read as readAs when

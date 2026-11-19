@@ -111,7 +111,7 @@ func TestCursor_refusals(t *testing.T) {
 	now := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
 	clock := now
 	c := newCursors(testCursorKey, func() time.Time { return clock })
-	scope := cursorScope{row: "listThreads", query: "path=%2Fworkspace", credential: "key:1", storeID: [16]byte{1}}
+	scope := cursorScope{row: "listThreads", path: "/v1/threads", query: "path=%2Fworkspace", credential: "key:1", storeID: [16]byte{1}}
 	sealed, err := c.seal(&scope, 2, []byte("/workspace/a"))
 	if err != nil {
 		t.Fatal(err)
@@ -136,11 +136,13 @@ func TestCursor_refusals(t *testing.T) {
 		{"one byte changed", scope, string(tampered), 0, "cursor_invalid"},
 		{"sealed under another key", scope, foreign, 0, "cursor_invalid"},
 		{"older than 24 hours", scope, sealed, 24*time.Hour + time.Second, "cursor_invalid"},
-		{"another row", cursorScope{row: "getHistory", query: scope.query, credential: scope.credential, storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
-		{"another query", cursorScope{row: scope.row, query: "path=%2Fother", credential: scope.credential, storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
-		{"another credential", cursorScope{row: scope.row, query: scope.query, credential: "key:2", storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
-		{"another store file", cursorScope{row: scope.row, query: scope.query, credential: scope.credential, storeID: [16]byte{2}}, sealed, 0, "cursor_mismatch"},
-		{"the query and credential run together", cursorScope{row: scope.row, query: scope.query + "k", credential: "ey:1", storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
+		{"another row", cursorScope{row: "getHistory", path: scope.path, query: scope.query, credential: scope.credential, storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
+		{"another path", cursorScope{row: scope.row, path: "/v1/threads/2", query: scope.query, credential: scope.credential, storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
+		{"another query", cursorScope{row: scope.row, path: scope.path, query: "path=%2Fother", credential: scope.credential, storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
+		{"another credential", cursorScope{row: scope.row, path: scope.path, query: scope.query, credential: "key:2", storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
+		{"another store file", cursorScope{row: scope.row, path: scope.path, query: scope.query, credential: scope.credential, storeID: [16]byte{2}}, sealed, 0, "cursor_mismatch"},
+		{"the path and query run together", cursorScope{row: scope.row, path: scope.path + "p", query: "ath=%2Fworkspace", credential: scope.credential, storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
+		{"the query and credential run together", cursorScope{row: scope.row, path: scope.path, query: scope.query + "k", credential: "ey:1", storeID: scope.storeID}, sealed, 0, "cursor_mismatch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clock = now.Add(tc.after)

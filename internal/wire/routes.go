@@ -60,7 +60,7 @@ var (
 	ErrTooManyWaits    = ErrorCode{"too_many_waits", http.StatusTooManyRequests}
 	// ErrCursorInvalid and ErrCursorMismatch refuse a list read's cursor:
 	// not one the server minted in the last 24 hours, or minted for
-	// another row, query or credential. The client reads page one again.
+	// another row, path, query or credential. The client reads page one again.
 	ErrCursorInvalid  = ErrorCode{"cursor_invalid", http.StatusBadRequest}
 	ErrCursorMismatch = ErrorCode{"cursor_mismatch", http.StatusBadRequest}
 )

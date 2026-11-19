@@ -155,6 +155,28 @@ func TestOwner_listConversationsResumesBetweenRowsSharingTheirNewestPost(t *test
 	}
 }
 
+func TestOwner_aConversationsCursorPagesOnlyThatConversation(t *testing.T) {
+	h := newSignedIn(t)
+	older := userPost(h, wire.PostTarget{Path: repoGrelot}, "older")
+	newer := userPost(h, wire.PostTarget{Path: repoGrelot}, "newer")
+	other := userPost(h, wire.PostTarget{Path: "/workspace/other"}, "other one")
+	userPost(h, wire.PostTarget{Path: "/workspace/other"}, "other two")
+	first := "/v1/conversations/" + strconv.FormatUint(older.Thread, 10) + "/posts"
+	second := "/v1/conversations/" + strconv.FormatUint(other.Thread, 10) + "/posts"
+
+	page := webGet[wire.Posts](h, first+"?limit=1")
+	if len(page.Items) != 1 || page.Items[0].ID != newer.Message || page.NextCursor == "" {
+		t.Fatalf("first page %+v, want post %d and a cursor", page, newer.Message)
+	}
+	cursor := "?limit=1&cursor=" + url.QueryEscape(page.NextCursor)
+	if r := h.person(http.MethodGet, second+cursor, nil, nil); r.status != http.StatusBadRequest || r.str("code") != "cursor_mismatch" {
+		t.Errorf("conversation %d's cursor on conversation %d: %d %s, want 400 cursor_mismatch", older.Thread, other.Thread, r.status, r.raw)
+	}
+	if next := webGet[wire.Posts](h, first+cursor); len(next.Items) != 1 || next.Items[0].ID != older.Message {
+		t.Errorf("next page %+v, want post %d", next, older.Message)
+	}
+}
+
 func TestOwner_createPostReplaysItsKey(t *testing.T) {
 	h := newSignedIn(t)
 	h.mustRegister(sessA, "alpha")

@@ -76,13 +76,15 @@ func newCursors(key []byte, now func() time.Time) *cursors {
 	return &cursors{aead: aead, now: now}
 }
 
-// cursorScope is what a cursor is bound to: the row, its canonical query,
-// the credential and the store file whose ids the position names. The
-// accounts file is bound by the cursor key, one of its own secrets. The
-// identity a page was read as is no header text, which a retire and
-// re-register reuses: it rides in the cursor, and the store checks it.
+// cursorScope is what a cursor is bound to: the row, the escaped request
+// path with its parameters, its canonical query, the credential and the
+// store file whose ids the position names. The accounts file is bound by
+// the cursor key, one of its own secrets. The identity a page was read as
+// is no header text, which a retire and re-register reuses: it rides in
+// the cursor, and the store checks it.
 type cursorScope struct {
 	row        string
+	path       string
 	query      string
 	credential string
 	storeID    [16]byte
@@ -90,7 +92,7 @@ type cursorScope struct {
 
 func (sc *cursorScope) binding() []byte {
 	h := sha256.New()
-	for _, part := range []string{sc.row, sc.query, sc.credential, string(sc.storeID[:])} {
+	for _, part := range []string{sc.row, sc.path, sc.query, sc.credential, string(sc.storeID[:])} {
 		fmt.Fprintf(h, "%d:%s", len(part), part)
 	}
 	return h.Sum(nil)
@@ -252,7 +254,7 @@ func (s *Server) readPaging(r *http.Request, route *wire.Route) (*paging, error)
 		return nil, err
 	}
 	p := &paging{limit: wire.PageLimitDefault, scope: cursorScope{
-		row: route.Name, credential: credentialOf(r), storeID: s.store.FileID(),
+		row: route.Name, path: r.URL.EscapedPath(), credential: credentialOf(r), storeID: s.store.FileID(),
 	}}
 	if page.Limit != 0 {
 		p.limit = int(page.Limit)
