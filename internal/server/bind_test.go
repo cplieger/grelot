@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -96,29 +97,27 @@ func TestBind_everyRouteInputIsFilledByItsJSONTags(t *testing.T) {
 // rangedType is the wire integer types that publish their bounds.
 var rangedType = reflect.TypeFor[ranged]()
 
-func TestBind_aNumberThatIsNotWholeIsRefusedByItsJSONName(t *testing.T) {
-	for name, typ := range routeInputs() {
-		for _, f := range leafFields(typ) {
-			if k := f.Type.Kind(); k != reflect.Uint64 && k != reflect.Int || f.Type.Implements(rangedType) {
-				continue
-			}
-			tag := jsonName(&f)
-			t.Run(name+"_"+tag, func(t *testing.T) {
-				err := bindFields(reflect.New(typ).Elem(), func(k string) string {
-					if k == tag {
-						return "-1"
-					}
-					return ""
-				})
-				if err == nil || err.Error() != tag+" must be a whole number" {
-					t.Errorf("err %v, want %q", err, tag+" must be a whole number")
-				}
-			})
+// refusedAs binds typ with only tag sent, as v, and checks the answer is
+// one field error naming tag with code; it returns that error.
+func refusedAs(t *testing.T, typ reflect.Type, tag, v string, code wire.FieldCode) wire.FieldError {
+	t.Helper()
+	err := bindFields(reflect.New(typ).Elem(), func(k string) string {
+		if k == tag {
+			return v
 		}
+		return ""
+	})
+	var ae *apiError
+	if !errors.As(err, &ae) || string(ae.code) != wire.ErrInvalid.Code || len(ae.fields) != 1 {
+		t.Fatalf("err %v, want invalid with one field error", err)
 	}
+	if fe := ae.fields[0]; fe.Field != tag || fe.Code != code {
+		t.Errorf("field error %+v, want %s %s", fe, tag, code)
+	}
+	return ae.fields[0]
 }
 
-func TestBind_anInstantThatIsNotRFC3339IsRefusedByItsJSONName(t *testing.T) {
+func TestBind_anInstantThatIsNotRFC3339IsWrongType(t *testing.T) {
 	cases := 0
 	for name, typ := range routeInputs() {
 		for _, f := range leafFields(typ) {
@@ -128,15 +127,7 @@ func TestBind_anInstantThatIsNotRFC3339IsRefusedByItsJSONName(t *testing.T) {
 			cases++
 			tag := jsonName(&f)
 			t.Run(name+"_"+tag, func(t *testing.T) {
-				err := bindFields(reflect.New(typ).Elem(), func(k string) string {
-					if k == tag {
-						return "2026-11-16"
-					}
-					return ""
-				})
-				if err == nil || err.Error() != tag+" must be an RFC 3339 instant" {
-					t.Errorf("err %v, want %q", err, tag+" must be an RFC 3339 instant")
-				}
+				refusedAs(t, typ, tag, "2026-11-16", wire.FieldWrongType)
 			})
 		}
 	}
@@ -145,7 +136,30 @@ func TestBind_anInstantThatIsNotRFC3339IsRefusedByItsJSONName(t *testing.T) {
 	}
 }
 
-func TestBind_aRangedNumberOutsideItsBoundsIsRefusedWithItsFieldError(t *testing.T) {
+func TestBind_aRangedValueThatIsNotAWholeNumberIsWrongType(t *testing.T) {
+	cases := 0
+	for name, typ := range routeInputs() {
+		for _, f := range leafFields(typ) {
+			if !f.Type.Implements(rangedType) {
+				continue
+			}
+			tag := jsonName(&f)
+			for _, v := range []string{"x", "1.5", "9223372036854775808"} {
+				cases++
+				t.Run(name+"_"+tag+"="+v, func(t *testing.T) {
+					if fe := refusedAs(t, typ, tag, v, wire.FieldWrongType); fe.Min != nil || fe.Max != nil {
+						t.Errorf("field error %+v, want no bounds on a value that is not a number", fe)
+					}
+				})
+			}
+		}
+	}
+	if cases == 0 {
+		t.Fatal("no route input declares a ranged field; delete this test with setField's ranged arm")
+	}
+}
+
+func TestBind_aRangedNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
 	cases := 0
 	for name, typ := range routeInputs() {
 		for _, f := range leafFields(typ) {
@@ -154,26 +168,16 @@ func TestBind_aRangedNumberOutsideItsBoundsIsRefusedWithItsFieldError(t *testing
 			}
 			lo, hi := reflect.Zero(f.Type).Interface().(ranged).Range()
 			tag := jsonName(&f)
-			outside := []string{"x", strconv.FormatInt(lo-1, 10)}
+			outside := []string{strconv.FormatInt(lo-1, 10)}
 			if hi < math.MaxInt64 {
 				outside = append(outside, strconv.FormatInt(hi+1, 10))
 			}
 			for _, v := range outside {
 				cases++
 				t.Run(name+"_"+tag+"="+v, func(t *testing.T) {
-					err := bindFields(reflect.New(typ).Elem(), func(k string) string {
-						if k == tag {
-							return v
-						}
-						return ""
-					})
-					var ae *apiError
-					if !errors.As(err, &ae) || len(ae.fields) != 1 {
-						t.Fatalf("err %v, want one field error", err)
-					}
-					fe := ae.fields[0]
-					if fe.Field != tag || fe.Code != wire.FieldOutOfRange || *fe.Min != lo || *fe.Max != hi {
-						t.Errorf("field error %+v, want %s out_of_range %d to %d", fe, tag, lo, hi)
+					fe := refusedAs(t, typ, tag, v, wire.FieldOutOfRange)
+					if fe.Min == nil || fe.Max == nil || *fe.Min != lo || *fe.Max != hi {
+						t.Errorf("field error %+v, want min %d and max %d", fe, lo, hi)
 					}
 				})
 			}
@@ -181,6 +185,23 @@ func TestBind_aRangedNumberOutsideItsBoundsIsRefusedWithItsFieldError(t *testing
 	}
 	if cases == 0 {
 		t.Fatal("no route input declares a ranged field; delete this test with setField's ranged arm")
+	}
+}
+
+func TestBind_namesEveryRefusedFieldInTheDocumentsOrder(t *testing.T) {
+	query := map[string]string{"thread": "0", "until": "x", "limit": "abc", "since": "2026-11-16"}
+	err := bindFields(reflect.New(reflect.TypeFor[wire.HistoryQuery]()).Elem(), func(k string) string { return query[k] })
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		t.Fatalf("err %v, want an invalid naming its fields", err)
+	}
+	got := make([]string, len(ae.fields))
+	for i, fe := range ae.fields {
+		got[i] = fe.Field + ":" + string(fe.Code)
+	}
+	want := []string{"since:wrong_type", "until:wrong_type", "limit:wrong_type", "thread:out_of_range"}
+	if !slices.Equal(got, want) {
+		t.Errorf("fields %v, want %v", got, want)
 	}
 }
 

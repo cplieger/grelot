@@ -34,14 +34,23 @@ func bind[T any](get func(string) string) (T, error) {
 // field's json tag name, and an embedded struct's fields as its own, as
 // encoding/json and the document flatten them; an empty value leaves the
 // field zero, so an optional instant is a pointer that stays nil. It
-// panics on a field kind setField cannot fill, so a wire type it misses
-// fails the server's tests rather than a request.
+// refuses every value it cannot take with one invalid naming each, in
+// field order. It panics on a field kind setField cannot fill, so a wire
+// type it misses fails the server's tests rather than a request.
 func bindFields(v reflect.Value, get func(string) string) error {
+	var msgs []string
+	var fields []wire.FieldError
+	collect(v, get, &msgs, &fields)
+	if len(fields) == 0 {
+		return nil
+	}
+	return fieldRefusal(strings.Join(msgs, "; "), fields...)
+}
+
+func collect(v reflect.Value, get func(string) string, msgs *[]string, fields *[]wire.FieldError) {
 	for f, fv := range v.Fields() {
 		if f.Anonymous && f.Type.Kind() == reflect.Struct {
-			if err := bindFields(fv, get); err != nil {
-				return err
-			}
+			collect(fv, get, msgs, fields)
 			continue
 		}
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -49,26 +58,26 @@ func bindFields(v reflect.Value, get func(string) string) error {
 		if s == "" {
 			continue
 		}
-		ok, err := setField(fv, name, s)
+		ok, refused := setField(fv, name, s)
 		if !ok {
 			panic("server: cannot bind " + v.Type().Name() + "." + f.Name + " of kind " + f.Type.Kind().String())
 		}
-		if err != nil {
-			return err
+		if refused != nil {
+			*msgs = append(*msgs, refused.msg)
+			*fields = append(*fields, refused.fields...)
 		}
 	}
-	return nil
 }
 
 // setField fills fv from s, the value sent under name: a *time.Time from
 // an RFC 3339 instant, a ranged type from a whole number within its
-// bounds, another integer from a whole number. It reports false for a
-// kind it cannot fill.
-func setField(fv reflect.Value, name, s string) (bool, error) {
+// bounds, a string kind as sent. It reports false for a kind it cannot
+// fill, and refuses a value it cannot take.
+func setField(fv reflect.Value, name, s string) (bool, *apiError) {
 	if fv.Type() == reflect.TypeFor[*time.Time]() {
 		at, err := time.Parse(time.RFC3339, s)
 		if err != nil {
-			return true, badRequest(name + " must be an RFC 3339 instant")
+			return true, wrongType(name, "an RFC 3339 instant")
 		}
 		fv.Set(reflect.ValueOf(&at))
 		return true, nil
@@ -76,38 +85,33 @@ func setField(fv reflect.Value, name, s string) (bool, error) {
 	if rg, ok := reflect.TypeAssert[ranged](fv); ok && (fv.CanInt() || fv.CanUint()) {
 		return true, setRanged(fv, rg, name, s)
 	}
-	switch fv.Kind() {
-	case reflect.String:
-		fv.SetString(s)
-	case reflect.Uint64:
-		n, err := strconv.ParseUint(s, 10, 64)
-		if err != nil {
-			return true, badRequest(name + " must be a whole number")
-		}
-		fv.SetUint(n)
-	case reflect.Int, reflect.Int64:
-		n, err := strconv.ParseInt(s, 10, 64)
-		if err != nil || n < 0 {
-			return true, badRequest(name + " must be a whole number")
-		}
-		fv.SetInt(n)
-	default:
+	if fv.Kind() != reflect.String {
 		return false, nil
 	}
+	fv.SetString(s)
 	return true, nil
 }
 
 // setRanged fills fv, of a ranged type, from s, a whole number within
 // the type's bounds. Convert, rather than SetUint, fills an unsigned type,
 // whose bounds start at 1, so n is never negative there.
-func setRanged(fv reflect.Value, rg ranged, name, s string) error {
+func setRanged(fv reflect.Value, rg ranged, name, s string) *apiError {
 	lo, hi := rg.Range()
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n < lo || n > hi {
+	switch {
+	case err != nil:
+		return wrongType(name, "a whole number")
+	case n < lo || n > hi:
 		return rangeRefusal(name, lo, hi)
 	}
 	fv.Set(reflect.ValueOf(n).Convert(fv.Type()))
 	return nil
+}
+
+// wrongType refuses name's value, which is not what the document
+// declares.
+func wrongType(name, want string) *apiError {
+	return fieldRefusal(name+" must be "+want, wire.FieldError{Field: name, Code: wire.FieldWrongType})
 }
 
 // rangeRefusal refuses name's value outside lo to hi, the bounds the

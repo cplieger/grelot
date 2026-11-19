@@ -93,3 +93,42 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 		}
 	}
 }
+
+// paramCase is a request with refused parameters and the field errors
+// its answer names, as field:code.
+type paramCase struct {
+	row, path string
+	want      []string
+}
+
+// A query or path parameter that does not parse as its declared type is
+// wrong_type, and one that parses outside its bounds out_of_range, every
+// refused parameter of the route's own query named in the document's
+// order.
+func TestContract_aParameterOfTheWrongTypeIsAFieldError(t *testing.T) {
+	c := newContract(t)
+	s := seedOwner(c)
+	both := []paramCase{
+		{"getHistory", "/v1/history?from=x&since=abc", []string{"since:wrong_type"}},
+		{"getHistory", "/v1/history?limit=abc", []string{"limit:wrong_type"}},
+		{"getHistory", "/v1/history?limit=201", []string{"limit:out_of_range"}},
+		{"getHistory", "/v1/history?thread=x&until=2026-11-16&since=x", []string{"since:wrong_type", "until:wrong_type", "thread:wrong_type"}},
+		{"getHistory", "/v1/history?thread=1.5", []string{"thread:wrong_type"}},
+	}
+	for _, p := range s.people() {
+		for _, tc := range append(both,
+			paramCase{"getConversation", "/v1/conversations/abc", []string{"id:wrong_type"}},
+			paramCase{"listConversations", "/v1/conversations?limit=-1", []string{"limit:out_of_range"}}) {
+			r := p.call(http.StatusBadRequest, tc.row, tc.path, nil)
+			if r.str("code") != "invalid" || !slices.Equal(fieldsOf(r), tc.want) {
+				t.Errorf("%s as the %s: %s, want invalid with fields %v", tc.path, p.label, r.raw, tc.want)
+			}
+		}
+	}
+	for _, tc := range append(both, paramCase{"readInbox", "/v1/inbox?wait_ms=soon", []string{"wait_ms:wrong_type"}}) {
+		r := s.alpha.call(http.StatusBadRequest, tc.row, tc.path, nil)
+		if r.str("code") != "invalid" || !slices.Equal(fieldsOf(r), tc.want) {
+			t.Errorf("%s as alpha: %s, want invalid with fields %v", tc.path, r.raw, tc.want)
+		}
+	}
+}
