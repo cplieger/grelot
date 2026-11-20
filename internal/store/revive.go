@@ -47,7 +47,7 @@ type Revived struct {
 func (s *Store) Revive(ctx context.Context, k Keyed, r *Revival) (Revived, bool, error) {
 	provider, err := checkSession(r.Session)
 	if err == nil && r.Name != "" {
-		err = checkName(r.Name)
+		err = checkName("name", r.Name)
 	}
 	if err == nil {
 		err = checkLabels(r.Host, r.OS, r.Arch, r.Proc)
@@ -153,7 +153,7 @@ func (w *wtx) reviveTarget(r *Revival, provider string, own *identityRow, ownFou
 func (s *Store) TakeOverHint(ctx context.Context, session string, key int64, proc string, caller Where) (Identity, bool, error) {
 	provider, err := checkSession(session)
 	if err == nil {
-		err = checkWhere(&caller, nil)
+		err = checkHeaderPlace(caller)
 	}
 	if err != nil || proc == "" {
 		return Identity{}, false, err

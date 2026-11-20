@@ -7,19 +7,64 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// ranged is a wire integer type that publishes its bounds.
-type ranged interface{ Range() (lo, hi int64) }
+// The bound methods a wire type publishes its bounds by, which wiregen
+// writes into the document: an integer's range, a string's length in
+// bytes and form, and a list's length.
+type (
+	ranged      interface{ Range() (lo, hi int64) }
+	byteBounded interface{ MaxBytes() int }
+	patterned   interface{ Pattern() string }
+	counted     interface{ Count() (lo, hi int) }
+)
 
-// rangedOf is t's bounds, or those of the type t points to.
-func rangedOf(t reflect.Type) (ranged, bool) {
-	return reflect.TypeAssert[ranged](reflect.Zero(deref(t)))
+// boundOf is the bound B that t, or the type t points to, declares.
+func boundOf[B any](t reflect.Type) (B, bool) {
+	return reflect.TypeAssert[B](reflect.Zero(deref(t)))
+}
+
+var patterns sync.Map // pattern to *regexp.Regexp
+
+// textIn refuses s, sent as name for a member of string type t, past the
+// bytes t allows (too_long) or outside its form (wrong_type).
+func textIn(t reflect.Type, name, s string) *apiError {
+	if b, ok := boundOf[byteBounded](t); ok && len(s) > b.MaxBytes() {
+		return fieldRefusal(name+" must be at most "+strconv.Itoa(b.MaxBytes())+" bytes",
+			wire.FieldError{Field: name, Code: wire.FieldTooLong, Max: new(int64(b.MaxBytes()))})
+	}
+	p, ok := boundOf[patterned](t)
+	if !ok || patternOf(p.Pattern()).MatchString(s) {
+		return nil
+	}
+	return wrongType(name, "of the form "+p.Pattern())
+}
+
+// patternOf is pattern compiled once; a wire type's pattern is a constant
+// wiregen has compiled.
+func patternOf(pattern string) *regexp.Regexp {
+	if v, hit := patterns.Load(pattern); hit {
+		if re, isRe := v.(*regexp.Regexp); isRe {
+			return re
+		}
+	}
+	re := regexp.MustCompile(pattern)
+	patterns.Store(pattern, re)
+	return re
+}
+
+// countRefusal refuses list name, which holds fewer than lo or more than
+// hi entries.
+func countRefusal(name string, lo, hi int) *apiError {
+	return fieldRefusal(name+" must hold "+strconv.Itoa(lo)+" to "+strconv.Itoa(hi)+" entries",
+		wire.FieldError{Field: name, Code: wire.FieldOutOfRange, Min: new(int64(lo)), Max: new(int64(hi))})
 }
 
 // deref is the type t points to, or t.
@@ -85,8 +130,9 @@ func collect(v reflect.Value, get func(string) string, msgs *[]string, fields *[
 
 // setField fills fv from s, the value sent under name: a *time.Time from
 // an RFC 3339 instant, a ranged type from a whole number within its
-// bounds, a string kind as sent. It reports false for a kind it cannot
-// fill, and refuses a value it cannot take.
+// bounds, a string kind as sent within its type's length and form. It
+// reports false for a kind it cannot fill, and refuses a value it cannot
+// take.
 func setField(fv reflect.Value, name, s string) (bool, *apiError) {
 	if fv.Type() == reflect.TypeFor[*time.Time]() {
 		at, err := time.Parse(time.RFC3339, s)
@@ -101,6 +147,9 @@ func setField(fv reflect.Value, name, s string) (bool, *apiError) {
 	}
 	if fv.Kind() != reflect.String {
 		return false, nil
+	}
+	if refused := textIn(fv.Type(), name, s); refused != nil {
+		return true, refused
 	}
 	fv.SetString(s)
 	return true, nil

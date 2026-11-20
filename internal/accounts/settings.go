@@ -10,13 +10,14 @@ import (
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
-// The bounds Put holds the history retention to; RangeError's sentence
-// names them.
+// The bounds Put holds the history retention to, the document's;
+// RangeError's sentence names them.
 const (
-	MinRetention = time.Hour
-	MaxRetention = 90 * 24 * time.Hour
+	MinRetention = wire.RetentionMinMS * time.Millisecond
+	MaxRetention = wire.RetentionMaxMS * time.Millisecond
 )
 
 // ErrStaleRevision refuses a Put whose Revision is not the stored one,

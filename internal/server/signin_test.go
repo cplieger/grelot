@@ -157,7 +157,7 @@ func (h *harness) putMethods(m wire.Methods) *response {
 	h.t.Helper()
 	rev := webGet[wire.Settings](h, "/v1/settings").Revision
 	return h.request(http.MethodPut, "/v1/settings",
-		wire.SettingsRequest{Revision: rev, Methods: m, RetentionMS: (72 * time.Hour).Milliseconds()}, noKey)
+		wire.SettingsRequest{Revision: rev, Methods: m, RetentionMS: wire.RetentionMS((72 * time.Hour).Milliseconds())}, noKey)
 }
 
 // follow sends the browser to location on the harness's server, as a
@@ -403,7 +403,7 @@ func TestSettings_aMethodChangeNeedsARecentSignIn(t *testing.T) {
 	}
 	retention := wire.SettingsRequest{
 		Revision: webGet[wire.Settings](h, "/v1/settings").Revision,
-		Methods:  wire.Methods{Password: true, Passkeys: true, OIDC: true}, RetentionMS: (5 * time.Hour).Milliseconds(),
+		Methods:  wire.Methods{Password: true, Passkeys: true, OIDC: true}, RetentionMS: wire.RetentionMS((5 * time.Hour).Milliseconds()),
 	}
 	if r := h.request(http.MethodPut, "/v1/settings", retention, noKey); r.status != http.StatusOK {
 		t.Errorf("a retention change 11 minutes after sign-in: %d %s, want 200", r.status, r.raw)
@@ -423,12 +423,12 @@ func TestSettings_storeTheRetentionWithinItsBounds(t *testing.T) {
 	// a 64-bit product to exactly 72 h.
 	wraps := int64(1<<58) + (72 * time.Hour).Milliseconds()
 	for _, ms := range []int64{(30 * time.Minute).Milliseconds(), (91 * 24 * time.Hour).Milliseconds(), (time.Hour + time.Second).Milliseconds(), -1, wraps} {
-		r := h.request(http.MethodPut, "/v1/settings", wire.SettingsRequest{Methods: all, RetentionMS: ms}, noKey)
+		r := h.request(http.MethodPut, "/v1/settings", wire.SettingsRequest{Methods: all, RetentionMS: wire.RetentionMS(ms)}, noKey)
 		if r.status != http.StatusBadRequest || r.str("code") != "invalid" {
 			t.Errorf("retention_ms %d: %d %s, want 400 invalid", ms, r.status, r.raw)
 		}
 	}
-	r := h.request(http.MethodPut, "/v1/settings", wire.SettingsRequest{Methods: all, RetentionMS: (36 * time.Hour).Milliseconds()}, noKey)
+	r := h.request(http.MethodPut, "/v1/settings", wire.SettingsRequest{Methods: all, RetentionMS: wire.RetentionMS((36 * time.Hour).Milliseconds())}, noKey)
 	if r.status != http.StatusOK {
 		t.Fatalf("retention 36h: %d %s", r.status, r.raw)
 	}

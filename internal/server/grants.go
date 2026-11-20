@@ -25,7 +25,7 @@ func (s *Server) reserve(r *http.Request, c store.Caller, k store.Keyed) (status
 	}
 	ttl := durationMS(req.TTLMS)
 	got, _, err := s.store.Reserve(r.Context(), k, &store.Reserving{
-		Path: req.Path, Reason: req.Reason, Caller: c, TTL: ttl, Queue: req.Queue,
+		Path: string(req.Path), Reason: req.Reason, Caller: c, TTL: ttl, Queue: req.Queue,
 	})
 	if err != nil {
 		return 0, nil, err
@@ -78,7 +78,7 @@ func (s *Server) reservations(r *http.Request, c store.Caller, _ store.Keyed) (s
 		return 0, nil, err
 	}
 	p := pagingOf(r)
-	q := store.ReservationQuery{ReadAs: p.readAs, Path: rq.Path, Holder: rq.Holder, Limit: p.limit}
+	q := store.ReservationQuery{ReadAs: p.readAs, Path: string(rq.Path), Holder: rq.Holder, Limit: p.limit}
 	if p.after != nil {
 		if aerr := afterReservation(p.after, &q); aerr != nil {
 			return 0, nil, aerr
@@ -126,8 +126,8 @@ func (s *Server) grant(r *http.Request, c store.Caller, k store.Keyed) (status i
 	}
 	ttl := durationMS(req.TTLMS)
 	got, _, err := s.store.Delegate(r.Context(), k, &store.Grant{
-		Caller: c, Label: req.Label, AllowThreads: req.AllowThreads, AllowAgents: req.AllowAgents,
-		DenyThreads: req.DenyThreads, DenyAgents: req.DenyAgents, TTL: ttl,
+		Caller: c, Label: string(req.Label), AllowThreads: texts(req.AllowThreads), AllowAgents: req.AllowAgents,
+		DenyThreads: texts(req.DenyThreads), DenyAgents: req.DenyAgents, TTL: ttl,
 	})
 	if err != nil {
 		return 0, nil, err
@@ -142,7 +142,7 @@ func (s *Server) revoke(r *http.Request, c store.Caller, k store.Keyed) (status 
 	if err != nil {
 		return 0, nil, err
 	}
-	got, err := s.store.Revoke(r.Context(), k, c, p.Label)
+	got, err := s.store.Revoke(r.Context(), k, c, string(p.Label))
 	if err != nil {
 		return 0, nil, err
 	}

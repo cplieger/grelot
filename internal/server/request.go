@@ -234,12 +234,10 @@ var (
 // walk refuses every member of ms that obj cannot give, one refusal each
 // in the order ms lists them: a required member left out is required; a
 // required member or any list element sent as null, a nested member that
-// is not an object, a list that is not an array and a leaf its type
-// cannot hold are wrong_type; a whole number outside a ranged leaf's
-// bounds, or past an integer leaf's kind, is out_of_range; a leaf that
-// decodes itself refuses each part its *wire.ValueError names; an
-// optional null is none. prefix dots a nested member's name, and a list
-// element's index, as encoding/json names them.
+// is not an object and a list that is not an array are wrong_type; a
+// list whose length is outside its type's Count is out_of_range; leaf
+// refuses a leaf; an optional null is none. prefix dots a nested member's
+// name, and a list element's index, as encoding/json names them.
 func walk(ms []member, obj map[string]json.RawMessage, prefix string) []*apiError {
 	var out []*apiError
 	for _, m := range ms {
@@ -269,6 +267,11 @@ func present(m member, v json.RawMessage, field string) []*apiError {
 			return []*apiError{notDeclared(field)}
 		}
 		var out []*apiError
+		if c, ok := boundOf[counted](m.typ); ok {
+			if lo, hi := c.Count(); len(elems) < lo || len(elems) > hi {
+				out = append(out, countRefusal(field, lo, hi))
+			}
+		}
 		for i, e := range elems {
 			at := field + "." + strconv.Itoa(i)
 			if isNull(e) {
@@ -284,18 +287,24 @@ func present(m member, v json.RawMessage, field string) []*apiError {
 	return leaf(m.typ, v, field)
 }
 
-// leaf is what walk refuses in v, a value of leaf type t sent as field.
+// leaf is what walk refuses in v, a value of leaf type t sent as field:
+// wrong_type for a value t cannot hold, out_of_range for a whole number
+// outside a ranged t's bounds or past an integer kind's, textIn's
+// refusals of a text, and each part a *wire.ValueError names.
 func leaf(t reflect.Type, v json.RawMessage, field string) []*apiError {
 	var refused *apiError
-	if rg, ok := rangedOf(t); ok {
+	into := reflect.New(t)
+	if rg, ok := boundOf[ranged](t); ok {
 		_, refused = wholeIn(rg, field, string(v))
 	} else if k := deref(t); k.Kind() >= reflect.Int && k.Kind() <= reflect.Uintptr {
 		refused = fitsKind(k, field, string(v))
-	} else if err := json.Unmarshal(v, reflect.New(t).Interface()); err != nil {
+	} else if err := json.Unmarshal(v, into.Interface()); err != nil {
 		if ve, ok := errors.AsType[*wire.ValueError](err); ok {
 			return partsRefused(field, ve)
 		}
 		refused = notDeclared(field)
+	} else if s := reflect.Indirect(into.Elem()); s.Kind() == reflect.String {
+		refused = textIn(t, field, s.String())
 	}
 	if refused == nil {
 		return nil

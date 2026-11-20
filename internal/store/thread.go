@@ -129,7 +129,7 @@ func (s *Store) Threads(ctx context.Context, c Caller, q ThreadQuery) (Listing[P
 	root := q.Root
 	prefix := "/"
 	if root != "" {
-		if _, err := checkPaths([]string{root}); err != nil {
+		if err := checkPath("path", root); err != nil {
 			return Listing[PathThread]{}, err
 		}
 		prefix = root

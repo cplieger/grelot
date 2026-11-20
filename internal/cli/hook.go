@@ -257,10 +257,10 @@ func (h *hookCall) startRequest(ctx context.Context, role *provider.SessionStart
 	header := http.Header{}
 	w := h.machineAndEnvironment(ctx)
 	if w.Environment != "" {
-		header.Set(wire.HeaderEnvironment, w.Environment)
+		header.Set(wire.HeaderEnvironment, string(w.Environment))
 	}
 	if w.Machine != "" {
-		header.Set(wire.HeaderMachine, w.Machine)
+		header.Set(wire.HeaderMachine, string(w.Machine))
 	}
 	return q, header
 }

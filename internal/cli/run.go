@@ -220,8 +220,8 @@ func (r *run) paths() (*canon.Resolver, error) {
 // read once.
 func (r *run) machineAndEnvironment(ctx context.Context) wire.Where {
 	if r.place == nil {
-		w := wire.Where{Environment: where.Environment(ctx, where.EnvironmentFile(r.ConfigDir), r.InContainer())}
-		w.Machine = r.Machine(ctx)
+		w := wire.Where{Environment: wire.EnvironmentID(where.Environment(ctx, where.EnvironmentFile(r.ConfigDir), r.InContainer()))}
+		w.Machine = wire.MachineID(r.Machine(ctx))
 		r.place = &w
 	}
 	return *r.place

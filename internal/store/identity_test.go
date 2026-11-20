@@ -178,7 +178,7 @@ func TestRegister_whereRequiredAndChecked(t *testing.T) {
 
 	r = registration(sessA, "subflux-dev", Where{Checkouts: []Checkout{co(repoGrelot, "c")}})
 	_, _, err = s.Register(t.Context(), Keyed{}, &r)
-	wantRefusal(t, err, KindInvalid, "", "where.checkouts[0].repo")
+	wantRefusal(t, err, KindInvalid, "", "where.checkouts.0.repo")
 }
 
 func TestRegister_sessionNamesItsProvider(t *testing.T) {

@@ -45,7 +45,7 @@ func sent(t reflect.Type) string {
 	if t == instant {
 		return "2026-11-16T14:28:30+01:00"
 	}
-	return "7"
+	return "77"
 }
 
 // asSent is a bound field's value in the form sent wrote it.

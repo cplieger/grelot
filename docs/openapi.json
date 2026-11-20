@@ -300,13 +300,17 @@
       "Checkout": {
         "properties": {
           "id": {
+            "pattern": "^[0-9a-f]{32}$",
             "type": "string"
           },
           "remote": {
+            "pattern": "^[0-9a-f]{32}$",
             "type": "string"
           },
           "repo": {
-            "type": "string"
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
           }
         },
         "required": [
@@ -844,6 +848,8 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -851,8 +857,12 @@
           },
           "allow_threads": {
             "items": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -862,6 +872,8 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -869,14 +881,19 @@
           },
           "deny_threads": {
             "items": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
             ]
           },
           "label": {
+            "pattern": "^[a-z0-9][a-z0-9-]{1,47}$",
             "type": "string"
           },
           "ttl_ms": {
@@ -1161,12 +1178,17 @@
             "type": "string"
           },
           "name": {
+            "pattern": "^(no change|[a-z0-9][a-z0-9-]{1,47})$",
             "type": "string"
           },
           "paths": {
             "items": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -1864,12 +1886,17 @@
             "type": "string"
           },
           "name": {
+            "pattern": "^(no change|[a-z0-9][a-z0-9-]{1,47})$",
             "type": "string"
           },
           "paths": {
             "items": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -1989,6 +2016,8 @@
             "type": "string"
           },
           "by_ms": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -2062,7 +2091,9 @@
             "type": "boolean"
           },
           "path": {
-            "type": "string"
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
           }
         },
         "type": "object"
@@ -2299,6 +2330,7 @@
             "type": "string"
           },
           "name": {
+            "pattern": "^[a-z0-9][a-z0-9-]{1,47}$",
             "type": "string"
           },
           "os": {
@@ -2306,8 +2338,12 @@
           },
           "paths": {
             "items": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -2469,7 +2505,9 @@
       "ReserveRequest": {
         "properties": {
           "path": {
-            "type": "string"
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
           },
           "queue": {
             "type": "boolean"
@@ -2522,6 +2560,7 @@
             "type": "string"
           },
           "name": {
+            "pattern": "^[a-z0-9][a-z0-9-]{1,47}$",
             "type": "string"
           },
           "os": {
@@ -2771,6 +2810,8 @@
             "$ref": "#/components/schemas/Methods"
           },
           "retention_ms": {
+            "maximum": 7776000000,
+            "minimum": 3600000,
             "type": "integer"
           },
           "revision": {
@@ -3305,15 +3346,19 @@
             "items": {
               "$ref": "#/components/schemas/Checkout"
             },
+            "maxItems": 16,
+            "minItems": 0,
             "type": [
               "array",
               "null"
             ]
           },
           "environment": {
+            "pattern": "^([0-9a-f]{32})?$",
             "type": "string"
           },
           "machine": {
+            "pattern": "^((dmi|macos|windows|machine-id):[0-9a-f]{32})?$",
             "type": "string"
           }
         },
@@ -3476,7 +3521,9 @@
             "name": "path",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -3492,7 +3539,9 @@
             "name": "holds",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -3500,7 +3549,9 @@
             "name": "queued",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -11963,6 +12014,7 @@
             "name": "label",
             "required": true,
             "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]{1,47}$",
               "type": "string"
             }
           },
@@ -12747,7 +12799,9 @@
             "name": "path",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -13020,7 +13074,9 @@
             "name": "path",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -13325,7 +13381,9 @@
             "name": "path",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -16343,7 +16401,9 @@
             "name": "path",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {
@@ -18253,7 +18313,9 @@
             "name": "path",
             "required": false,
             "schema": {
-              "type": "string"
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
             }
           },
           {

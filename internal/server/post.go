@@ -38,7 +38,7 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 		notify = store.NotifyRead{All: n.All, Names: n.Names}
 	}
 	if req.ByMS != nil {
-		notify.By = durationMS(*req.ByMS)
+		notify.By = durationMS(int64(*req.ByMS))
 	}
 	ctx := r.Context()
 	// A re-send answers its first result before the rate limit counts it,
@@ -72,7 +72,7 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 	}
 	posting := &store.Posting{Where: whereOf(req.Where), Caller: c, Subject: req.Subject, Body: req.Body, To: to, NotifyRead: notify}
 	if f := req.Identity; f != nil {
-		posting.Fields = store.Fields{Name: f.Name, Description: f.Description, Paths: f.Paths}
+		posting.Fields = store.Fields{Name: string(f.Name), Description: f.Description, Paths: texts(f.Paths)}
 	}
 	got, replayed, err := s.store.Post(ctx, k, posting)
 	switch {
@@ -175,7 +175,7 @@ func postTarget(t wire.PostTarget) (to store.Target, kind string) {
 	default:
 		kind = "direct"
 	}
-	return store.Target{Announce: t.Announce, Path: t.Path, Agent: t.Agent}, kind
+	return store.Target{Announce: t.Announce, Path: string(t.Path), Agent: t.Agent}, kind
 }
 
 // redact makes client text fit a log line: one line, at most logTextCap

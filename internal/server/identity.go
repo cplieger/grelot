@@ -46,7 +46,7 @@ func (s *Server) register(r *http.Request, c store.Caller, k store.Keyed) (statu
 	got, replayed, err := s.store.Register(r.Context(), k, &store.Registration{
 		Where: whereOf(req.Where), Session: c.Session, Key: c.Key, Link: req.Delegate,
 		Host: req.Host, OS: req.OS, Arch: req.Arch, Proc: req.Proc,
-		Fields: store.Fields{Name: req.Name, Description: req.Description, Paths: req.Paths},
+		Fields: store.Fields{Name: string(req.Name), Description: req.Description, Paths: texts(req.Paths)},
 		TTL:    ttl, TakeOver: req.TakeOver, Self: c.Self,
 	})
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *Server) revive(r *http.Request, c store.Caller, k store.Keyed) (status 
 	}
 	ttl := durationMS(req.TTLMS)
 	got, replayed, err := s.store.Revive(r.Context(), k, &store.Revival{
-		Where: whereOf(req.Where), Session: c.Session, Key: c.Key, Name: req.Name,
+		Where: whereOf(req.Where), Session: c.Session, Key: c.Key, Name: string(req.Name),
 		Host: req.Host, OS: req.OS, Arch: req.Arch, Proc: req.Proc, TTL: ttl,
 	})
 	if err != nil {
@@ -227,7 +227,7 @@ func (s *Server) patchMe(r *http.Request, c store.Caller, k store.Keyed) (status
 	ttl := durationMS(req.TTLMS)
 	got, err := s.store.Set(r.Context(), k, c, store.Change{
 		Where: whereOf(req.Where), TTL: ttl,
-		Fields: store.Fields{Name: req.Name, Description: req.Description, Paths: req.Paths},
+		Fields: store.Fields{Name: string(req.Name), Description: req.Description, Paths: texts(req.Paths)},
 	})
 	if err != nil {
 		return 0, nil, err
@@ -262,12 +262,24 @@ func whereOf(w *wire.Where) *store.Where {
 	if w == nil {
 		return nil
 	}
-	out := &store.Where{Machine: w.Machine, Environment: w.Environment}
+	out := &store.Where{Machine: string(w.Machine), Environment: string(w.Environment)}
 	for _, c := range w.Checkouts {
-		out.Checkouts = append(out.Checkouts, store.Checkout(c))
+		out.Checkouts = append(out.Checkouts, store.Checkout{Repo: string(c.Repo), ID: string(c.ID), Remote: string(c.Remote)})
 	}
 	if w.Checkouts != nil && out.Checkouts == nil {
 		out.Checkouts = []store.Checkout{}
+	}
+	return out
+}
+
+// texts is xs as plain strings, nil for nil.
+func texts[T ~string](xs []T) []string {
+	if xs == nil {
+		return nil
+	}
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = string(x)
 	}
 	return out
 }

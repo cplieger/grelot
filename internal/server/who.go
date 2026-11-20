@@ -21,7 +21,7 @@ func (s *Server) who(r *http.Request, c store.Caller, _ store.Keyed) (status int
 	}
 	p := pagingOf(r)
 	wq := store.WhoQuery{
-		Path: q.Path, Repo: q.Repo, Holds: q.Holds, Queued: q.Queued, Text: q.Q,
+		Path: string(q.Path), Repo: q.Repo, Holds: string(q.Holds), Queued: string(q.Queued), Text: q.Q,
 		ReadAs: p.readAs, After: string(p.after), Limit: p.limit,
 	}
 	var online bool

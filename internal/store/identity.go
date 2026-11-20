@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -17,7 +18,7 @@ import (
 
 // NoChange is the literal an identity field takes on a post to keep its
 // value; a post's Paths keeps the paths as the one element NoChange.
-const NoChange = "no change"
+const NoChange = wire.NoChange
 
 // userName is the reserved name of the user's identity, @user, which Open
 // creates and no agent may take. Its row never expires and has no session.
@@ -27,11 +28,6 @@ const userName = "user"
 const userProvider = "web"
 
 const (
-	// maxPaths bounds one write's join-card fan-out, since each added work
-	// path owes a card to every overlapping identity.
-	maxPaths = 16
-	// MaxPathBytes bounds one stored path.
-	MaxPathBytes   = 1024
 	maxPathDepth   = 64
 	maxDescription = 280
 	maxLabel       = 128
@@ -707,6 +703,7 @@ const (
 	// is refused.
 	fieldsNew fieldMode = iota
 	// fieldsEvery is a post: every field is required, and NoChange keeps it.
+	// Its fields are the members of the post's identity.
 	fieldsEvery
 	// fieldsSome is a set: an empty field keeps its value.
 	fieldsSome
@@ -740,7 +737,7 @@ func resolveFields(cur *identityRow, f Fields, mode fieldMode) (fieldChange, err
 	case len(f.Paths) == 0 || slices.Contains(f.Paths, NoChange):
 		return fc, missingField(mode, "paths", "--paths '<path>[,<path>...]'")
 	}
-	paths, err := checkPaths(f.Paths)
+	paths, err := checkPaths(mode.member("paths"), f.Paths)
 	if err != nil {
 		return fc, err
 	}
@@ -759,30 +756,43 @@ func (m fieldMode) keeps(v string) bool {
 	return m == fieldsSome && v == "" || m != fieldsNew && v == NoChange
 }
 
-// resolveText is one text field after a request: cur kept, or v checked.
-func resolveText(cur, v string, mode fieldMode, field, flag string, check func(string) error) (string, error) {
+// member is identity field name's request member under m.
+func (m fieldMode) member(name string) string {
+	if m == fieldsEvery {
+		return "identity." + name
+	}
+	return name
+}
+
+// resolveText is one text field after a request: cur kept, or v checked
+// as its member.
+func resolveText(cur, v string, mode fieldMode, field, flag string, check func(member, v string) error) (string, error) {
 	switch {
 	case mode.keeps(v):
 		return cur, nil
 	case v == "" || v == NoChange:
 		return cur, missingField(mode, field, flag)
 	}
-	return v, check(v)
+	return v, check(mode.member(field), v)
 }
 
-func missingField(mode fieldMode, field, flag string) *Error {
+func missingField(mode fieldMode, field, flag string) error {
+	f := &wire.FieldError{Field: mode.member(field), Code: wire.FieldRequired}
 	if mode == fieldsNew {
-		return refuse(KindInvalid, fmt.Sprintf("%s is required to register, and %q does not apply: pass %s", field, NoChange, flag))
+		return fieldRefusal(f, fmt.Sprintf("%s is required to register, and %q does not apply: pass %s", field, NoChange, flag))
 	}
-	return refuse(KindInvalid, fmt.Sprintf("%s is required on every post: pass %s, or %q to keep it", field, flag, NoChange))
+	return fieldRefusal(f, fmt.Sprintf("%s is required on every post: pass %s, or %q to keep it", field, flag, NoChange))
 }
 
-func checkName(n string) error {
+// checkName refuses n, sent as field, unless another identity may take it.
+func checkName(field, n string) error {
 	switch {
 	case !namePattern.MatchString(n):
-		return refuse(KindInvalid, fmt.Sprintf("name %q must be 2 to 48 lowercase letters, digits and hyphens, starting with a letter or digit", n))
+		return fieldRefusal(&wire.FieldError{Field: field, Code: wire.FieldWrongType},
+			fmt.Sprintf("name %q must be 2 to 48 lowercase letters, digits and hyphens, starting with a letter or digit", n))
 	case n == userName:
-		return refuse(KindInvalid, "the name user is reserved for the user, who posts as @user from the web UI")
+		return fieldRefusal(&wire.FieldError{Field: field, Code: wire.FieldPersonReserved},
+			"the name user is reserved for the user, who posts as @user from the web UI")
 	}
 	return nil
 }
@@ -791,28 +801,56 @@ func checkName(n string) error {
 // other identity from naming.
 func isUser(row *identityRow) bool { return row.Name == userName && row.Parent == 0 }
 
-func checkDescription(d string) error {
-	return fieldRefusal(textFault("description", d, maxDescription, false),
+func checkDescription(field, d string) error {
+	return fieldRefusal(textFault(field, d, maxDescription, false),
 		fmt.Sprintf("the description must be 1 to %d characters of text, on one line", maxDescription))
 }
 
-// checkPaths validates work paths and drops repeats, keeping their order.
-func checkPaths(ps []string) ([]string, error) {
+// checkPaths validates the work paths of list field and drops repeats,
+// keeping their order; each path is field.<i>.
+func checkPaths(field string, ps []string) ([]string, error) {
 	var out []string
-	for _, p := range ps {
-		if !isCanonicalPath(p) || len(p) > MaxPathBytes || strings.Count(p, "/") > maxPathDepth || strings.ContainsFunc(p, isControl) {
-			return nil, refuse(KindInvalid, fmt.Sprintf(
-				"path %q must be a canonical path: absolute, clean, no .., at most %d bytes and %d components", p, MaxPathBytes, maxPathDepth,
-			))
+	for i, p := range ps {
+		if err := checkPath(field+"."+strconv.Itoa(i), p); err != nil {
+			return nil, err
 		}
 		if !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
-	if len(out) > maxPaths {
-		return nil, refuse(KindInvalid, fmt.Sprintf("at most %d work paths: narrow --paths", maxPaths))
+	if len(out) > wire.MaxPaths {
+		return nil, fieldRefusal(countFault(field, 0, wire.MaxPaths), fmt.Sprintf("at most %d work paths: narrow --paths", wire.MaxPaths))
 	}
 	return out, nil
+}
+
+// checkPath refuses p, sent as field, unless it is a canonical path.
+func checkPath(field, p string) error {
+	f := pathFault(field, p)
+	if f == nil {
+		return nil
+	}
+	return fieldRefusal(f, fmt.Sprintf(
+		"path %q must be a canonical path: absolute, clean, no .., at most %d bytes and %d components", p, wire.MaxPathBytes, maxPathDepth,
+	))
+}
+
+// pathFault is what is wrong with p, sent as field, as a canonical path:
+// too long past wire.MaxPathBytes, of the wrong form otherwise; nil when
+// nothing is.
+func pathFault(field, p string) *wire.FieldError {
+	switch {
+	case len(p) > wire.MaxPathBytes:
+		return &wire.FieldError{Field: field, Code: wire.FieldTooLong, Max: new(int64(wire.MaxPathBytes))}
+	case !isCanonicalPath(p) || strings.Count(p, "/") > maxPathDepth || strings.ContainsFunc(p, isControl):
+		return &wire.FieldError{Field: field, Code: wire.FieldWrongType}
+	}
+	return nil
+}
+
+// countFault is list field's length outside lo to hi.
+func countFault(field string, lo, hi int64) *wire.FieldError {
+	return &wire.FieldError{Field: field, Code: wire.FieldOutOfRange, Min: &lo, Max: &hi}
 }
 
 // checkSession validates a Grelot-Session value and returns its provider.

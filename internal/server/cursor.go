@@ -37,7 +37,7 @@ const (
 	cursorKeyBytes = 32
 	// maxPosition is the longest position a Paged row resumes after: a
 	// thread path, which the store bounds.
-	maxPosition = store.MaxPathBytes
+	maxPosition = wire.MaxPathBytes
 	// cursorLife is how long a cursor opens after it was minted.
 	cursorLife = 24 * time.Hour
 )

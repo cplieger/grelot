@@ -32,7 +32,7 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 		return err
 	}
 	var got wire.Reserved
-	body := wire.ReserveRequest{Path: canonical[0], Reason: *reason, TTLMS: ttlMS, Queue: *queue}
+	body := wire.ReserveRequest{Path: wire.WorkPath(canonical[0]), Reason: *reason, TTLMS: ttlMS, Queue: *queue}
 	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: wire.Path("reserve", nil), Body: body}, &got); err != nil {
 		return unknownOutcome(err)
 	}
@@ -134,7 +134,7 @@ func (r *run) delegate(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	body := wire.GrantRequest{Label: rest[0], TTLMS: ttlMS, AllowAgents: names(allowAgents), DenyAgents: names(denyAgents)}
+	body := wire.GrantRequest{Label: wire.Label(rest[0]), TTLMS: ttlMS, AllowAgents: names(allowAgents), DenyAgents: names(denyAgents)}
 	if body.AllowThreads, err = r.threadScope(ctx, allowThreads); err != nil {
 		return err
 	}
@@ -155,18 +155,18 @@ func (r *run) delegate(ctx context.Context, args []string) error {
 }
 
 // threadScope is each scope thread in grelot form, announce kept.
-func (r *run) threadScope(ctx context.Context, threads list) ([]string, error) {
-	out := make([]string, 0, len(threads))
+func (r *run) threadScope(ctx context.Context, threads list) (wire.ThreadScope, error) {
+	out := make(wire.ThreadScope, 0, len(threads))
 	for _, t := range threads {
 		if t == announce {
-			out = append(out, t)
+			out = append(out, announce)
 			continue
 		}
 		canonical, _, err := r.canonical(ctx, []string{t})
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, canonical[0])
+		out = append(out, wire.WorkPath(canonical[0]))
 	}
 	return out, nil
 }
@@ -219,4 +219,13 @@ func (r *run) as(ctx context.Context, args []string) error {
 	}
 	r.handle, r.verb = args[0], verb
 	return fn(r, ctx, args[2:])
+}
+
+// workPaths is ps, paths in grelot form, as the wire sends them.
+func workPaths(ps []string) wire.WorkPaths {
+	out := make(wire.WorkPaths, len(ps))
+	for i, p := range ps {
+		out[i] = wire.WorkPath(p)
+	}
+	return out
 }

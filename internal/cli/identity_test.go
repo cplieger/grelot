@@ -104,14 +104,14 @@ func TestRegister_sendsTheIdentityAndWhereItRuns(t *testing.T) {
 	if body.TakeOver {
 		t.Error("take_over sent true without --take-over")
 	}
-	if body.Where.Machine != testMachine || !hex32.MatchString(body.Where.Environment) {
+	if body.Where.Machine != testMachine || !hex32.MatchString(string(body.Where.Environment)) {
 		t.Errorf("where = %+v, want the machine id and a 32-hex environment id", body.Where)
 	}
 	if len(body.Where.Checkouts) != 1 {
 		t.Fatalf("checkouts = %+v, want one for toolbelt", body.Where.Checkouts)
 	}
 	c := body.Where.Checkouts[0]
-	if c.Repo != "/workspace/toolbelt" || c.Remote != toolbeltRemoteHash || !hex32.MatchString(c.ID) {
+	if c.Repo != "/workspace/toolbelt" || c.Remote != toolbeltRemoteHash || !hex32.MatchString(string(c.ID)) {
 		t.Errorf("checkout = %+v, want repo /workspace/toolbelt, remote hash %s and a 32-hex id", c, toolbeltRemoteHash)
 	}
 }

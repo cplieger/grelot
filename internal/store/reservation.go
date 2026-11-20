@@ -95,7 +95,7 @@ func (s *Store) Reserve(ctx context.Context, k Keyed, r *Reserving) (Reserved, b
 }
 
 func checkReserving(r *Reserving) error {
-	if _, err := checkPaths([]string{r.Path}); err != nil {
+	if err := checkPath("path", r.Path); err != nil {
 		return err
 	}
 	return fieldRefusal(textFault("reason", r.Reason, maxReason, true),
@@ -290,7 +290,7 @@ func (w *wtx) ownReservation(c Caller, id uint64) (identityRow, reservationRow, 
 // KindInvalid for a bad path; ErrCursorMismatch.
 func (s *Store) Reservations(ctx context.Context, c Caller, q ReservationQuery) (ReservationPage, error) {
 	if q.Path != "" {
-		if _, err := checkPaths([]string{q.Path}); err != nil {
+		if err := checkPath("path", q.Path); err != nil {
 			return ReservationPage{}, err
 		}
 	}
@@ -399,7 +399,7 @@ func (s *Store) holding(r *bolttable.ReadTx, me *identityRow, hs *holdings, id u
 func checkHolderPaths(paths []string) ([]string, error) {
 	var out []string
 	for _, p := range paths {
-		if _, err := checkPaths([]string{p}); err != nil {
+		if err := checkPath(holderPaths, p); err != nil {
 			return nil, err
 		}
 		if slices.Contains(out, p) {
@@ -410,13 +410,18 @@ func checkHolderPaths(paths []string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, holderPathsRefusal()
+		return nil, fieldRefusal(&wire.FieldError{Field: holderPaths, Code: wire.FieldRequired}, holderPathsMsg)
 	}
 	return out, nil
 }
 
-func holderPathsRefusal() *Error {
-	return refuse(KindInvalid, fmt.Sprintf("ask for 1 to %d distinct paths", protopath.MaxHolderPaths))
+// holderPaths is the holders query's parameter, sent once per path.
+const holderPaths = "path"
+
+var holderPathsMsg = fmt.Sprintf("ask for 1 to %d distinct paths", protopath.MaxHolderPaths)
+
+func holderPathsRefusal() error {
+	return fieldRefusal(countFault(holderPaths, 1, protopath.MaxHolderPaths), holderPathsMsg)
 }
 
 // holdings is Holders' answer as it is gathered, by grant id: the grant and

@@ -25,7 +25,7 @@ type Followed struct {
 // live identity; KindForbidden for a delegate; KindFull for a follow it
 // would add past 90 % of Options.MaxBytes.
 func (s *Store) Follow(ctx context.Context, k Keyed, c Caller, path string) (Followed, error) {
-	if _, err := checkPaths([]string{path}); err != nil {
+	if err := checkPath("path", path); err != nil {
 		return Followed{}, err
 	}
 	return keyedResult(ctx, s, k, func(w *wtx) (Followed, error) {
@@ -66,7 +66,7 @@ func (s *Store) Follow(ctx context.Context, k Keyed, c Caller, path string) (Fol
 // live identity; KindConflict for a path it does not follow that one of
 // those delivers, which no unfollow can mute.
 func (s *Store) Unfollow(ctx context.Context, k Keyed, c Caller, path string) (Followed, error) {
-	if _, err := checkPaths([]string{path}); err != nil {
+	if err := checkPath("path", path); err != nil {
 		return Followed{}, err
 	}
 	return keyedResult(ctx, s, k, func(w *wtx) (Followed, error) {

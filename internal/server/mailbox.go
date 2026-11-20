@@ -113,7 +113,7 @@ func historyQuery(r *http.Request) (hq store.HistoryQuery, err error) {
 		return hq, err
 	}
 	hq = store.HistoryQuery{
-		Path: q.Path, With: strings.TrimPrefix(q.With, "@"), Grep: q.Grep,
+		Path: string(q.Path), With: strings.TrimPrefix(q.With, "@"), Grep: q.Grep,
 		Since: q.Since, Until: q.Until, Thread: uint64(q.Thread),
 	}
 	if q.From == "@me" {
@@ -140,7 +140,7 @@ func (s *Server) threads(r *http.Request, c store.Caller, _ store.Keyed) (status
 		return 0, nil, err
 	}
 	p := pagingOf(r)
-	got, err := s.store.Threads(r.Context(), c, store.ThreadQuery{ReadAs: p.readAs, Root: q.Path, After: string(p.after), Limit: p.limit})
+	got, err := s.store.Threads(r.Context(), c, store.ThreadQuery{ReadAs: p.readAs, Root: string(q.Path), After: string(p.after), Limit: p.limit})
 	if err != nil {
 		return 0, nil, err
 	}
@@ -200,7 +200,7 @@ func (s *Server) follow(r *http.Request, c store.Caller, k store.Keyed) (status 
 	if err != nil {
 		return 0, nil, err
 	}
-	got, err := s.store.Follow(r.Context(), k, c, q.Path)
+	got, err := s.store.Follow(r.Context(), k, c, string(q.Path))
 	if err != nil {
 		return 0, nil, err
 	}
@@ -213,7 +213,7 @@ func (s *Server) unfollow(r *http.Request, c store.Caller, k store.Keyed) (statu
 	if err != nil {
 		return 0, nil, err
 	}
-	got, err := s.store.Unfollow(r.Context(), k, c, q.Path)
+	got, err := s.store.Unfollow(r.Context(), k, c, string(q.Path))
 	if err != nil {
 		return 0, nil, err
 	}

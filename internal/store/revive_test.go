@@ -117,7 +117,7 @@ func TestRevive_leaseAndWhereRequired(t *testing.T) {
 		{name: "ttl under the bounds", edit: func(r *Revival) { r.TTL = 14 * time.Minute }, want: "from 15m to 24h"},
 		{name: "ttl over the bounds", edit: func(r *Revival) { r.TTL = 25 * time.Hour }, want: "from 15m to 24h"},
 		{name: "bad machine", edit: func(r *Revival) { r.Where.Machine = "dmi:xyz" }, want: "where.machine"},
-		{name: "checkout outside the paths", edit: func(r *Revival) { r.Where.Checkouts = []Checkout{co("/workspace/other", "1")} }, want: "where.checkouts[0].repo"},
+		{name: "checkout outside the paths", edit: func(r *Revival) { r.Where.Checkouts = []Checkout{co("/workspace/other", "1")} }, want: "where.checkouts.0.repo"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -50,9 +50,9 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := wire.PostRequest{Subject: rest[1], Body: body, Identity: &wire.IdentityFields{Name: *name, Description: *desc}}
+	req := wire.PostRequest{Subject: rest[1], Body: body, Identity: &wire.IdentityFields{Name: wire.NewName(*name), Description: *desc}}
 	if *by != "" {
-		req.ByMS = &byMS
+		req.ByMS = new(wire.ByMS(byMS))
 	}
 	if req.To, err = r.target(ctx, rest[0]); err != nil {
 		return err
@@ -75,7 +75,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if *desc != noChange {
 		r.descSent()
 	}
-	r.posted(&got, rest[0], req.To.Path, finding, local)
+	r.posted(&got, rest[0], string(req.To.Path), finding, local)
 	return nil
 }
 
@@ -89,7 +89,7 @@ func (r *run) postPaths(ctx context.Context, req *wire.PostRequest, paths list) 
 	if err != nil {
 		return err
 	}
-	req.Identity.Paths = canonical
+	req.Identity.Paths = workPaths(canonical)
 	if len(locs) > 0 {
 		w := r.placeOf(ctx, locs)
 		req.Where = &w
@@ -190,7 +190,7 @@ func (r *run) target(ctx context.Context, to string) (wire.PostTarget, error) {
 	if err != nil {
 		return wire.PostTarget{}, err
 	}
-	return wire.PostTarget{Path: canonical[0]}, nil
+	return wire.PostTarget{Path: wire.WorkPath(canonical[0])}, nil
 }
 
 // notifyRead is every recipient, or the names listed without their @.

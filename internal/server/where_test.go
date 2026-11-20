@@ -59,10 +59,10 @@ func TestWhere_malformedMemberIs400NamingTheField(t *testing.T) {
 		{"a machine of no known kind", member("machine", "bios:"+strings.Repeat("1", 32)), "where.machine"},
 		{"a machine with upper-case hex", member("machine", "dmi:"+strings.Repeat("A", 32)), "where.machine"},
 		{"an environment of 31 digits", member("environment", strings.Repeat("a", 31)), "where.environment"},
-		{"a checkout id that is not hex", checkout(repoGrelot, strings.Repeat("z", 32), hex), "where.checkouts[0].id"},
-		{"a checkout for a repo no work path lies in", checkout("/workspace/other", hex, hex), "where.checkouts[0].repo"},
-		{"a checkout with no remote", checkout(repoGrelot, hex, ""), "where.checkouts[0].remote"},
-		{"a remote of 31 digits", checkout(repoGrelot, hex, hex[:31]), "where.checkouts[0].remote"},
+		{"a checkout id that is not hex", checkout(repoGrelot, strings.Repeat("z", 32), hex), "where.checkouts.0.id"},
+		{"a checkout for a repo no work path lies in", checkout("/workspace/other", hex, hex), "where.checkouts.0.repo"},
+		{"a checkout with no remote", checkout(repoGrelot, hex, ""), "where.checkouts.0.remote"},
+		{"a remote of 31 digits", checkout(repoGrelot, hex, hex[:31]), "where.checkouts.0.remote"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := registerBody("grelot-dev", "6h")

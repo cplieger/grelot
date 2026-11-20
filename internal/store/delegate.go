@@ -9,6 +9,7 @@ import (
 	"encoding/base32"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,8 +25,6 @@ const (
 	// delegates, each on its own.
 	maxLinks     = 32
 	maxDelegates = 32
-	// maxScope bounds each allow and deny list of a grant.
-	maxScope = 16
 	// scopeAnnounce in a thread list names the announcements.
 	scopeAnnounce = "announce"
 )
@@ -147,44 +146,50 @@ func orConflict(err error, msg string) error {
 func (w *wtx) resolveScope(me *identityRow, g *Grant) (scope, error) {
 	var sc scope
 	var err error
-	if sc.AllowThreads, sc.Announce, err = scopeThreads("--allow-thread", g.AllowThreads); err != nil {
+	if sc.AllowThreads, sc.Announce, err = scopeThreads("--allow-thread", "allow_threads", g.AllowThreads); err != nil {
 		return sc, err
 	}
-	if sc.DenyThreads, sc.DenyAnnounce, err = scopeThreads("--deny-thread", g.DenyThreads); err != nil {
+	if sc.DenyThreads, sc.DenyAnnounce, err = scopeThreads("--deny-thread", "deny_threads", g.DenyThreads); err != nil {
 		return sc, err
 	}
 	if slices.Contains(g.DenyAgents, me.Name) {
 		return sc, refuse(KindInvalid, "a deny cannot name your own identity: your delegate exists to report to you")
 	}
-	if sc.AllowAgents, err = w.scopeAgents("--allow-agent", g.AllowAgents); err != nil {
+	if sc.AllowAgents, err = w.scopeAgents("--allow-agent", "allow_agents", g.AllowAgents); err != nil {
 		return sc, err
 	}
-	sc.DenyAgents, err = w.scopeAgents("--deny-agent", g.DenyAgents)
+	sc.DenyAgents, err = w.scopeAgents("--deny-agent", "deny_agents", g.DenyAgents)
 	return sc, err
 }
 
-// scopeThreads splits a thread list into its paths and whether it names
-// the announcements.
-func scopeThreads(flag string, ts []string) (paths []string, announce bool, err error) {
-	if len(ts) > maxScope {
-		return nil, false, refuse(KindInvalid, fmt.Sprintf("at most %d %s values", maxScope, flag))
+// scopeThreads splits thread list field into its paths, repeats dropped,
+// and whether it names the announcements; each entry is field.<i>.
+func scopeThreads(flag, field string, ts []string) (paths []string, announce bool, err error) {
+	if len(ts) > wire.MaxScope {
+		return nil, false, scopeRefusal(flag, field)
 	}
-	for _, t := range ts {
-		if t == scopeAnnounce {
+	for i, t := range ts {
+		switch {
+		case t == scopeAnnounce:
 			announce = true
-			continue
+		case slices.Contains(paths, t):
+		default:
+			if err := checkPath(field+"."+strconv.Itoa(i), t); err != nil {
+				return nil, false, err
+			}
+			paths = append(paths, t)
 		}
-		paths = append(paths, t)
-	}
-	if paths, err = checkPaths(paths); err != nil {
-		return nil, false, err
 	}
 	return paths, announce, nil
 }
 
-func (w *wtx) scopeAgents(flag string, names []string) ([]uint64, error) {
-	if len(names) > maxScope {
-		return nil, refuse(KindInvalid, fmt.Sprintf("at most %d %s values", maxScope, flag))
+func scopeRefusal(flag, field string) error {
+	return fieldRefusal(countFault(field, 0, wire.MaxScope), fmt.Sprintf("at most %d %s values", wire.MaxScope, flag))
+}
+
+func (w *wtx) scopeAgents(flag, field string, names []string) ([]uint64, error) {
+	if len(names) > wire.MaxScope {
+		return nil, scopeRefusal(flag, field)
 	}
 	var ids []uint64
 	for _, n := range names {
@@ -290,7 +295,7 @@ func checkDelegateFields(r *Registration) error {
 	case r.Fields.Description == "":
 		return missingField(fieldsNew, "description", "--desc <your task>")
 	}
-	return checkDescription(r.Fields.Description)
+	return checkDescription("description", r.Fields.Description)
 }
 
 // delegateSession is the session a delegate registered from session binds:
@@ -360,7 +365,8 @@ func linkGone() *Error {
 
 func checkLabel(l string) error {
 	if !namePattern.MatchString(l) {
-		return refuse(KindInvalid, fmt.Sprintf("label %q must be 2 to 48 lowercase letters, digits and hyphens, starting with a letter or digit", l))
+		return fieldRefusal(&wire.FieldError{Field: "label", Code: wire.FieldWrongType},
+			fmt.Sprintf("label %q must be 2 to 48 lowercase letters, digits and hyphens, starting with a letter or digit", l))
 	}
 	return nil
 }

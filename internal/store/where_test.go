@@ -325,14 +325,14 @@ func TestCheckWhere_refuses(t *testing.T) {
 		{"an upper-case environment", &Where{Environment: hex32("A")}, "where.environment"},
 		{"a non-hex environment", &Where{Environment: hex32("g")}, "where.environment"},
 		{"seventeen checkouts", &Where{Checkouts: many}, "where.checkouts"},
-		{"a relative repo", &Where{Checkouts: []Checkout{co("workspace/subflux", "c")}}, "where.checkouts[0].repo"},
-		{"an unclean repo", &Where{Checkouts: []Checkout{co(repoSubflux+"/", "c")}}, "where.checkouts[0].repo"},
-		{"a repo with ..", &Where{Checkouts: []Checkout{co("/workspace/x/../subflux", "c")}}, "where.checkouts[0].repo"},
-		{"a repo no work path lies in", &Where{Checkouts: []Checkout{co(repoGrelot, "d"), co("/workspace/animap", "c")}}, "where.checkouts[1].repo"},
-		{"a repo below the work path", &Where{Checkouts: []Checkout{co(repoSubflux+"/internal/x", "c")}}, "where.checkouts[0].repo"},
-		{"a repo twice", &Where{Checkouts: []Checkout{co(repoGrelot, "d"), co(repoGrelot, "e")}}, "where.checkouts[1].repo"},
-		{"a short checkout id", &Where{Checkouts: []Checkout{{Repo: repoGrelot, ID: hex32("d")[:31]}}}, "where.checkouts[0].id"},
-		{"an upper-case checkout id", &Where{Checkouts: []Checkout{co(repoGrelot, "D")}}, "where.checkouts[0].id"},
+		{"a relative repo", &Where{Checkouts: []Checkout{co("workspace/subflux", "c")}}, "where.checkouts.0.repo"},
+		{"an unclean repo", &Where{Checkouts: []Checkout{co(repoSubflux+"/", "c")}}, "where.checkouts.0.repo"},
+		{"a repo with ..", &Where{Checkouts: []Checkout{co("/workspace/x/../subflux", "c")}}, "where.checkouts.0.repo"},
+		{"a repo no work path lies in", &Where{Checkouts: []Checkout{co(repoGrelot, "d"), co("/workspace/animap", "c")}}, "where.checkouts.1.repo"},
+		{"a repo below the work path", &Where{Checkouts: []Checkout{co(repoSubflux+"/internal/x", "c")}}, "where.checkouts.0.repo"},
+		{"a repo twice", &Where{Checkouts: []Checkout{co(repoGrelot, "d"), co(repoGrelot, "e")}}, "where.checkouts.1.repo"},
+		{"a short checkout id", &Where{Checkouts: []Checkout{{Repo: repoGrelot, ID: hex32("d")[:31]}}}, "where.checkouts.0.id"},
+		{"an upper-case checkout id", &Where{Checkouts: []Checkout{co(repoGrelot, "D")}}, "where.checkouts.0.id"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

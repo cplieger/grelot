@@ -5,11 +5,14 @@ package store
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
 // NotifyRead asks for a receipt watch on a post: on every recipient with
@@ -29,13 +32,14 @@ func (n NotifyRead) check() error {
 	case n.All && len(n.Names) > 0:
 		return refuse(KindInvalid, "--notify-read takes all or a list of names, not both")
 	case n.By < 0:
-		return refuse(KindInvalid, "--by must be a positive duration")
+		return fieldRefusal(countFault("by_ms", 0, math.MaxInt64), "--by must be a positive duration")
 	case n.By > 0 && !n.set():
 		return refuse(KindInvalid, "--by needs --notify-read all or --notify-read '@a,@b'")
 	}
-	for _, name := range n.Names {
+	for i, name := range n.Names {
 		if !namePattern.MatchString(name) && !isHandle(name) {
-			return refuse(KindInvalid, fmt.Sprintf("--notify-read name %q is not an identity name or a delegate handle", name))
+			return fieldRefusal(&wire.FieldError{Field: "notify_read." + strconv.Itoa(i), Code: wire.FieldWrongType},
+				fmt.Sprintf("--notify-read name %q is not an identity name or a delegate handle", name))
 		}
 	}
 	return nil

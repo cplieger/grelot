@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
 // WhoQuery filters Who; every set filter must hold. Path keeps identities
@@ -141,14 +142,15 @@ func (s *Store) whoPeers(
 // checkWho validates q's paths and repo, and lowercases its text.
 func (s *Store) checkWho(q *WhoQuery) error {
 	for _, f := range []struct{ name, v string }{{"path", q.Path}, {"holds", q.Holds}, {"queued", q.Queued}} {
-		if f.v != "" && (!isCanonicalPath(f.v) || len(f.v) > MaxPathBytes) {
-			return refuse(KindInvalid, fmt.Sprintf(
+		if fault := pathFault(f.name, f.v); f.v != "" && fault != nil {
+			return fieldRefusal(fault, fmt.Sprintf(
 				"%s %q is not a canonical path: send it as %s/<repo>/<file>, which grelot path prints", f.name, f.v, s.pathRoot,
 			))
 		}
 	}
 	if q.Repo != "" && (strings.ContainsAny(q.Repo, `/\`) || q.Repo == "." || q.Repo == ".." || strings.ContainsFunc(q.Repo, isControl)) {
-		return refuse(KindInvalid, fmt.Sprintf("repo %q must be one repository name, the <repo> of %s/<repo>", q.Repo, s.pathRoot))
+		return fieldRefusal(&wire.FieldError{Field: "repo", Code: wire.FieldWrongType},
+			fmt.Sprintf("repo %q must be one repository name, the <repo> of %s/<repo>", q.Repo, s.pathRoot))
 	}
 	q.Text = strings.ToLower(q.Text)
 	return nil

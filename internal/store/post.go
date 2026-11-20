@@ -95,7 +95,7 @@ func checkMessage(p *Posting) error {
 		}
 	}
 	if p.To.Path != "" {
-		if _, err := checkPaths([]string{p.To.Path}); err != nil {
+		if err := checkPath("to.path", p.To.Path); err != nil {
 			return err
 		}
 	}

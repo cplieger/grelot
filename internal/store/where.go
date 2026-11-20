@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/bolttable"
 	"github.com/cplieger/grelot/internal/protopath"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
 // Where is the client's report of where an identity runs: keyed hashes of
@@ -31,47 +33,73 @@ type Checkout struct {
 	Remote string `json:"remote"`
 }
 
-// maxCheckouts matches the 16 work paths an identity may hold.
-const maxCheckouts = 16
-
 var (
-	machinePattern = regexp.MustCompile(`^(dmi|macos|windows|machine-id):[0-9a-f]{32}$`)
-	hexPattern     = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	machinePattern     = regexp.MustCompile(wire.MachinePattern)
+	environmentPattern = regexp.MustCompile(wire.EnvironmentPattern)
+	hashPattern        = regexp.MustCompile(wire.HashPattern)
+)
+
+const (
+	machineForm     = `where.machine must be "" or <kind>:<32 lowercase hex digits>, kind one of dmi, macos, windows, machine-id`
+	environmentForm = `where.environment must be "" or 32 lowercase hex digits`
 )
 
 // checkWhere validates w, which a register, revive or renew must send,
 // against the identity's canonical work paths.
 func checkWhere(w *Where, paths []string) error {
 	if w == nil {
-		return refuse(KindInvalid,
+		return fieldRefusal(&wire.FieldError{Field: "where", Code: wire.FieldRequired},
 			"where is required: send {machine, environment, checkouts} with a register, revive or renew, and with a set or post that changes paths")
 	}
-	if w.Machine != "" && !machinePattern.MatchString(w.Machine) {
-		return refuse(KindInvalid,
-			`where.machine must be "" or <kind>:<32 lowercase hex digits>, kind one of dmi, macos, windows, machine-id`)
+	if err := checkPlace(*w); err != nil {
+		return err
 	}
-	if w.Environment != "" && !hexPattern.MatchString(w.Environment) {
-		return refuse(KindInvalid, `where.environment must be "" or 32 lowercase hex digits`)
-	}
-	if len(w.Checkouts) > maxCheckouts {
-		return refuse(KindInvalid, fmt.Sprintf("where.checkouts holds at most %d entries", maxCheckouts))
+	if len(w.Checkouts) > wire.MaxCheckouts {
+		return fieldRefusal(countFault("where.checkouts", 0, wire.MaxCheckouts),
+			fmt.Sprintf("where.checkouts holds at most %d entries", wire.MaxCheckouts))
 	}
 	seen := make(map[string]bool, len(w.Checkouts))
 	for i, c := range w.Checkouts {
-		field := fmt.Sprintf("where.checkouts[%d]", i)
+		field := "where.checkouts." + strconv.Itoa(i)
+		wrong := func(member, msg string) error {
+			return fieldRefusal(&wire.FieldError{Field: field + "." + member, Code: wire.FieldWrongType}, field+"."+member+" "+msg)
+		}
 		switch {
 		case !isCanonicalPath(c.Repo):
-			return refuse(KindInvalid, field+".repo must be a clean absolute path with no ..")
+			return wrong("repo", "must be a clean absolute path with no ..")
 		case !slices.ContainsFunc(paths, func(p string) bool { return under(p, c.Repo) }):
 			return refuse(KindInvalid, field+".repo must be a repo root one of your work paths lies in")
 		case seen[c.Repo]:
-			return refuse(KindInvalid, field+".repo repeats a repo: send one entry per repo")
-		case !hexPattern.MatchString(c.ID):
-			return refuse(KindInvalid, field+".id must be 32 lowercase hex digits")
-		case !hexPattern.MatchString(c.Remote):
-			return refuse(KindInvalid, field+".remote must be 32 lowercase hex digits")
+			return wrong("repo", "repeats a repo: send one entry per repo")
+		case !hashPattern.MatchString(c.ID):
+			return wrong("id", "must be 32 lowercase hex digits")
+		case !hashPattern.MatchString(c.Remote):
+			return wrong("remote", "must be 32 lowercase hex digits")
 		}
 		seen[c.Repo] = true
+	}
+	return nil
+}
+
+// checkPlace validates w's machine and environment as where's members.
+func checkPlace(w Where) error {
+	switch {
+	case !machinePattern.MatchString(w.Machine):
+		return fieldRefusal(&wire.FieldError{Field: "where.machine", Code: wire.FieldWrongType}, machineForm)
+	case !environmentPattern.MatchString(w.Environment):
+		return fieldRefusal(&wire.FieldError{Field: "where.environment", Code: wire.FieldWrongType}, environmentForm)
+	}
+	return nil
+}
+
+// checkHeaderPlace validates the machine and environment a session sends
+// in its headers, which no field names.
+func checkHeaderPlace(w Where) error {
+	switch {
+	case !machinePattern.MatchString(w.Machine):
+		return refuse(KindInvalid, "the machine in Grelot-Machine must be empty or <kind>:<32 lowercase hex digits>")
+	case !environmentPattern.MatchString(w.Environment):
+		return refuse(KindInvalid, "the environment in Grelot-Environment must be empty or 32 lowercase hex digits")
 	}
 	return nil
 }

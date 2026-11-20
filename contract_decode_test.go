@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -122,7 +123,7 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 		}, []string{"identity.description:required"}},
 		{"a post with a checkout with a number repo", "createPost", "/v1/posts", map[string]any{
 			"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity,
-			"where": map[string]any{"checkouts": []any{map[string]any{"repo": 3, "id": "c1", "remote": "r1"}}},
+			"where": map[string]any{"checkouts": []any{map[string]any{"repo": 3, "id": strings.Repeat("c", 32), "remote": strings.Repeat("c", 32)}}},
 		}, []string{"where.checkouts.0.repo:wrong_type"}},
 		{
 			"a registration whose checkouts are a number", "register", "/v1/register",
@@ -285,7 +286,7 @@ func TestContract_aNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
 		r := p.call(http.StatusBadRequest, "putSettings", "/v1/settings", map[string]any{
 			"methods": cur.body["methods"], "revision": -1, "retention_ms": json.Number("99999999999999999999"),
 		})
-		past := []string{"revision:out_of_range:0:<nil>", "retention_ms:out_of_range:-9223372036854775808:9223372036854775807"}
+		past := []string{"revision:out_of_range:0:<nil>", "retention_ms:out_of_range:3600000:7776000000"}
 		if r.str("code") != "invalid" || !slices.Equal(boundsOf(r), past) {
 			t.Errorf("settings with numbers past their types, as the %s: %s, want invalid with %v", p.label, r.raw, past)
 		}

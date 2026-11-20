@@ -60,10 +60,10 @@ func (r *run) register(ctx context.Context, args []string) error {
 	cfg, _ := r.config()
 	place := r.placeOf(ctx, locs)
 	body := wire.RegisterRequest{
-		Where: &place, Name: rest[0], Description: *desc,
+		Where: &place, Name: wire.AgentName(rest[0]), Description: *desc,
 		Host: cfg.Host, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		Proc:  proctree.Proc(r.tree(), p.Session.Process, p.Session.ProcessShared),
-		TTLMS: ttlMS, Paths: canonical, TakeOver: *takeOver,
+		TTLMS: ttlMS, Paths: workPaths(canonical), TakeOver: *takeOver,
 	}
 	var got wire.Registered
 	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: wire.Path("register", nil), Body: body}, &got); err != nil {
@@ -157,7 +157,7 @@ func (r *run) revive(ctx context.Context, args []string) error {
 	}
 	var paths []string
 	if len(rest) == 1 {
-		body.Name = rest[0]
+		body.Name = wire.AgentName(rest[0])
 		paths = r.dormantPaths(ctx, rest[0])
 	} else if me, err := r.peekMe(ctx); err == nil && me.Identity != nil {
 		paths = me.Identity.Paths
@@ -269,14 +269,14 @@ func (r *run) set(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	body := wire.PatchMeRequest{Name: *name, Description: *desc, TTLMS: ttlMS}
+	body := wire.PatchMeRequest{Name: wire.NewName(*name), Description: *desc, TTLMS: ttlMS}
 	if len(paths) > 0 {
 		r.freshRoot(ctx)
 		canonical, locs, err := r.canonical(ctx, paths)
 		if err != nil {
 			return err
 		}
-		body.Paths = canonical
+		body.Paths = workPaths(canonical)
 		if len(locs) > 0 {
 			w := r.placeOf(ctx, locs)
 			body.Where = &w

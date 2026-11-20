@@ -50,18 +50,111 @@ const (
 
 // Where is the machine, environment and checkouts a session reports.
 type Where struct {
-	Machine     string     `json:"machine,omitempty"`
-	Environment string     `json:"environment,omitempty"`
-	Checkouts   []Checkout `json:"checkouts,omitempty"`
+	Machine     MachineID     `json:"machine,omitempty"`
+	Environment EnvironmentID `json:"environment,omitempty"`
+	Checkouts   Checkouts     `json:"checkouts,omitempty"`
 }
 
 // Checkout is one working tree of the repo whose canonical root is Repo;
 // Remote is a keyed hash of the clone's normalized remote.
 type Checkout struct {
-	Repo   string `json:"repo"`
-	ID     string `json:"id"`
-	Remote string `json:"remote"`
+	Repo   WorkPath `json:"repo"`
+	ID     Hash     `json:"id"`
+	Remote Hash     `json:"remote"`
 }
+
+// The bounds of a request's paths, scope lists and checkouts, which the
+// document states and the store holds them to.
+const (
+	// MaxPaths bounds one write's join-card fan-out, since each added work
+	// path owes a card to every overlapping identity.
+	MaxPaths = 16
+	// MaxPathBytes bounds one stored path.
+	MaxPathBytes = 1024
+	// MaxScope bounds each allow and deny list of a grant.
+	MaxScope = 16
+	// MaxCheckouts matches the MaxPaths work paths an identity may hold.
+	MaxCheckouts = 16
+)
+
+// The forms of a where's values: a machine is <kind>:<32 hex digits> and
+// an environment 32 hex digits, each empty when unknown; a checkout's id
+// and remote are 32 hex digits.
+const (
+	MachinePattern     = `^((dmi|macos|windows|machine-id):[0-9a-f]{32})?$`
+	EnvironmentPattern = `^([0-9a-f]{32})?$`
+	HashPattern        = `^[0-9a-f]{32}$`
+)
+
+// MachineID is a keyed hash of the machine, empty when unknown.
+type MachineID string
+
+// Pattern is the form the server takes, which the document states.
+func (MachineID) Pattern() string { return MachinePattern }
+
+// EnvironmentID is a keyed hash of the environment, empty when unknown.
+type EnvironmentID string
+
+// Pattern is the form the server takes, which the document states.
+func (EnvironmentID) Pattern() string { return EnvironmentPattern }
+
+// Hash is a checkout's keyed hash.
+type Hash string
+
+// Pattern is the form the server takes, which the document states.
+func (Hash) Pattern() string { return HashPattern }
+
+// Checkouts are a where's working trees, one per repo.
+type Checkouts []Checkout
+
+// Count is the entries the server takes, which the document states.
+func (Checkouts) Count() (lo, hi int) { return 0, MaxCheckouts }
+
+// WorkPath is a canonical path: absolute, clean, with no "..".
+type WorkPath string
+
+// MaxBytes is the length the server takes, which the document states.
+func (WorkPath) MaxBytes() int { return MaxPathBytes }
+
+// WorkPaths are an identity's work paths; a post's keep them as the one
+// element NoChange.
+type WorkPaths []WorkPath
+
+// Count is the entries the server takes, which the document states.
+func (WorkPaths) Count() (lo, hi int) { return 0, MaxPaths }
+
+// NoChange is the value an identity field takes to keep its value.
+const NoChange = "no change"
+
+// AgentName is an identity's name.
+type AgentName string
+
+// Pattern is the form the server takes, which the document states.
+func (AgentName) Pattern() string { return NamePattern }
+
+// NewName is an identity's new name, or NoChange to keep it.
+type NewName string
+
+// Pattern is the form the server takes, which the document states.
+func (NewName) Pattern() string { return NewNamePattern }
+
+// Label is a delegate's label, which its handle ends with.
+type Label string
+
+// Pattern is the form the server takes, which the document states.
+func (Label) Pattern() string { return NamePattern }
+
+// ThreadScope is a grant's thread list: paths, or "announce".
+type ThreadScope []WorkPath
+
+// Count is the entries the server takes, which the document states.
+func (ThreadScope) Count() (lo, hi int) { return 0, MaxScope }
+
+// AgentScope is a grant's agent list, by name.
+type AgentScope []string
+
+// Count is the entries the server takes, which the document states.
+func (AgentScope) Count() (lo, hi int) { return 0, MaxScope }
 
 // Identity is an identity as its own session sees it. It never carries a
 // machine, environment or checkout value, only whether each is known.
@@ -90,29 +183,29 @@ type Identity struct {
 // RegisterRequest is POST /v1/register; Delegate is a delegate link to
 // register from.
 type RegisterRequest struct {
-	Where       *Where   `json:"where"`
-	Name        string   `json:"name,omitempty"`
-	Description string   `json:"description"`
-	Host        string   `json:"host,omitempty"`
-	OS          string   `json:"os,omitempty"`
-	Arch        string   `json:"arch,omitempty"`
-	Proc        string   `json:"proc,omitempty"`
-	Delegate    string   `json:"delegate,omitempty"`
-	Paths       []string `json:"paths,omitempty"`
-	TTLMS       int64    `json:"ttl_ms,omitempty"`
-	TakeOver    bool     `json:"take_over,omitempty"`
+	Where       *Where    `json:"where"`
+	Name        AgentName `json:"name,omitempty"`
+	Description string    `json:"description"`
+	Host        string    `json:"host,omitempty"`
+	OS          string    `json:"os,omitempty"`
+	Arch        string    `json:"arch,omitempty"`
+	Proc        string    `json:"proc,omitempty"`
+	Delegate    string    `json:"delegate,omitempty"`
+	Paths       WorkPaths `json:"paths,omitempty"`
+	TTLMS       int64     `json:"ttl_ms,omitempty"`
+	TakeOver    bool      `json:"take_over,omitempty"`
 }
 
 // ReviveRequest is POST /v1/revive: this session's dormant identity, or a
 // dormant one of this environment named by Name.
 type ReviveRequest struct {
-	Where *Where `json:"where"`
-	Name  string `json:"name,omitempty"`
-	Host  string `json:"host,omitempty"`
-	OS    string `json:"os,omitempty"`
-	Arch  string `json:"arch,omitempty"`
-	Proc  string `json:"proc,omitempty"`
-	TTLMS int64  `json:"ttl_ms"`
+	Where *Where    `json:"where"`
+	Name  AgentName `json:"name,omitempty"`
+	Host  string    `json:"host,omitempty"`
+	OS    string    `json:"os,omitempty"`
+	Arch  string    `json:"arch,omitempty"`
+	Proc  string    `json:"proc,omitempty"`
+	TTLMS int64     `json:"ttl_ms"`
 }
 
 // Registered is a register's or a revive's identity. NoEnvironment is set
@@ -217,11 +310,11 @@ type Counts struct {
 // PatchMeRequest is PATCH /v1/me: new fields, with Where when the paths
 // change, or TTLMS and Where to renew the lease.
 type PatchMeRequest struct {
-	Where       *Where   `json:"where"`
-	Name        string   `json:"name,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Paths       []string `json:"paths,omitempty"`
-	TTLMS       int64    `json:"ttl_ms,omitempty"`
+	Where       *Where    `json:"where"`
+	Name        NewName   `json:"name,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Paths       WorkPaths `json:"paths,omitempty"`
+	TTLMS       int64     `json:"ttl_ms,omitempty"`
 }
 
 // IdentityAnswer is the caller's identity after a change, with the
@@ -238,14 +331,14 @@ type Retired struct {
 
 // AgentsQuery is GET /v1/agents' query; Here is an agent caller's alone.
 type AgentsQuery struct {
-	Path   string `json:"path,omitempty"`
-	Repo   string `json:"repo,omitempty"`
-	Holds  string `json:"holds,omitempty"`
-	Queued string `json:"queued,omitempty"`
-	Q      string `json:"q,omitempty"`
-	Online Flag   `json:"online,omitempty"`
-	Here   Flag   `json:"here,omitempty"`
-	All    Flag   `json:"all,omitempty"`
+	Path   WorkPath `json:"path,omitempty"`
+	Repo   string   `json:"repo,omitempty"`
+	Holds  WorkPath `json:"holds,omitempty"`
+	Queued WorkPath `json:"queued,omitempty"`
+	Q      string   `json:"q,omitempty"`
+	Online Flag     `json:"online,omitempty"`
+	Here   Flag     `json:"here,omitempty"`
+	All    Flag     `json:"all,omitempty"`
 	Page
 }
 
@@ -314,7 +407,7 @@ type Version struct {
 type PostRequest struct {
 	Where      *Where          `json:"where,omitempty"`
 	Identity   *IdentityFields `json:"identity,omitempty"`
-	ByMS       *int64          `json:"by_ms,omitempty"`
+	ByMS       *ByMS           `json:"by_ms,omitempty"`
 	NotifyRead *NotifyRead     `json:"notify_read,omitempty"`
 	Subject    string          `json:"subject"`
 	Body       string          `json:"body"`
@@ -333,10 +426,18 @@ type NotifyRead struct {
 // NotifyReadAll is the notify_read word for every recipient.
 const NotifyReadAll = "all"
 
-// The forms of an identity name and of a notify_read recipient: a name,
-// or a delegate's handle, its parent's name and its label joined by /.
+// ByMS is how long a read receipt is asked within; 0 asks none.
+type ByMS int64
+
+// Range is the limits the server takes, which the document states.
+func (ByMS) Range() (lo, hi int64) { return 0, math.MaxInt64 }
+
+// The forms of an identity name, of a new one, which NoChange keeps, and
+// of a notify_read recipient: a name, or a delegate's handle, its
+// parent's name and its label joined by /.
 const (
 	NamePattern      = "^" + nameForm + "$"
+	NewNamePattern   = "^(" + NoChange + "|" + nameForm + ")$"
 	RecipientPattern = "^" + nameForm + "(/" + nameForm + ")?$"
 	nameForm         = "[a-z0-9][a-z0-9-]{1,47}"
 )
@@ -390,9 +491,9 @@ func (n *NotifyRead) UnmarshalJSON(b []byte) error {
 // IdentityFields are the identity block every post fills, each a new
 // value or "no change"; a delegate's post fills only Description.
 type IdentityFields struct {
-	Name        string   `json:"name,omitempty"`
-	Description string   `json:"description"`
-	Paths       []string `json:"paths,omitempty"`
+	Name        NewName   `json:"name,omitempty"`
+	Description string    `json:"description"`
+	Paths       WorkPaths `json:"paths,omitempty"`
 }
 
 // Posted is a post the server stored; Identity is the posting agent's and
@@ -417,12 +518,12 @@ type Recipients struct {
 
 // PathQuery is a query naming one path.
 type PathQuery struct {
-	Path string `json:"path,omitempty"`
+	Path WorkPath `json:"path,omitempty"`
 }
 
 // ThreadsQuery is GET /v1/threads' query.
 type ThreadsQuery struct {
-	Path string `json:"path,omitempty"`
+	Path WorkPath `json:"path,omitempty"`
 	Page
 }
 
@@ -468,7 +569,7 @@ type HistoryQuery struct {
 	Since *time.Time `json:"since,omitempty"`
 	// Until is an RFC 3339 instant, the newest entry's latest time.
 	Until    *time.Time `json:"until,omitempty"`
-	Path     string     `json:"path,omitempty"`
+	Path     WorkPath   `json:"path,omitempty"`
 	With     string     `json:"with,omitempty"`
 	From     string     `json:"from,omitempty"`
 	Grep     string     `json:"grep,omitempty"`
@@ -550,10 +651,10 @@ type Acked struct {
 // ReserveRequest is POST /v1/reservations: a grant, or with Queue a queue
 // entry when the path is taken.
 type ReserveRequest struct {
-	Path   string `json:"path"`
-	Reason string `json:"reason"`
-	TTLMS  int64  `json:"ttl_ms"`
-	Queue  bool   `json:"queue,omitempty"`
+	Path   WorkPath `json:"path"`
+	Reason string   `json:"reason"`
+	TTLMS  int64    `json:"ttl_ms"`
+	Queue  bool     `json:"queue,omitempty"`
 }
 
 // Reserved is a new reservation; Behind is the grant a queue entry waits
@@ -567,8 +668,8 @@ type Reserved struct {
 // entries at, above or under it, Holder those of the live or dormant
 // agent of that name.
 type ReservationsQuery struct {
-	Path   string `json:"path,omitempty"`
-	Holder string `json:"holder,omitempty"`
+	Path   WorkPath `json:"path,omitempty"`
+	Holder string   `json:"holder,omitempty"`
 	Page
 }
 
@@ -616,12 +717,12 @@ type ReservationAnswer struct {
 // GrantRequest is POST /v1/delegates: a single-use link a subagent
 // registers with, scoped by the allow and deny lists.
 type GrantRequest struct {
-	Label        string   `json:"label"`
-	AllowThreads []string `json:"allow_threads,omitempty"`
-	AllowAgents  []string `json:"allow_agents,omitempty"`
-	DenyThreads  []string `json:"deny_threads,omitempty"`
-	DenyAgents   []string `json:"deny_agents,omitempty"`
-	TTLMS        int64    `json:"ttl_ms"`
+	Label        Label       `json:"label"`
+	AllowThreads ThreadScope `json:"allow_threads,omitempty"`
+	AllowAgents  AgentScope  `json:"allow_agents,omitempty"`
+	DenyThreads  ThreadScope `json:"deny_threads,omitempty"`
+	DenyAgents   AgentScope  `json:"deny_agents,omitempty"`
+	TTLMS        int64       `json:"ttl_ms"`
 }
 
 // Granted is a new delegate link.
@@ -633,7 +734,7 @@ type Granted struct {
 
 // DelegateParams names a delegate by its label.
 type DelegateParams struct {
-	Label string `json:"label"`
+	Label Label `json:"label"`
 }
 
 // Revoked is the delegates a revoke ended, and whether it revoked an

@@ -248,7 +248,7 @@ func historyPage(all []Entry, q *HistoryQuery) Listing[Entry] {
 
 func checkHistory(q *HistoryQuery) error {
 	if q.Path != "" {
-		if _, err := checkPaths([]string{q.Path}); err != nil {
+		if err := checkPath("path", q.Path); err != nil {
 			return err
 		}
 	}

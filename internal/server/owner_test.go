@@ -140,7 +140,7 @@ func TestOwner_listConversationsResumesBetweenRowsSharingTheirNewestPost(t *test
 	parent := userPost(h, wire.PostTarget{Path: repoGrelot}, "parent")
 	child := userPost(h, wire.PostTarget{Path: repoGrelot + "/web"}, "child")
 	for i := range 49 {
-		userPost(h, wire.PostTarget{Path: fmt.Sprintf("/workspace/r%02d", i)}, "newer")
+		userPost(h, wire.PostTarget{Path: wire.WorkPath(fmt.Sprintf("/workspace/r%02d", i))}, "newer")
 	}
 
 	// The parent row's newest post is the child's, so the page of 50 ends

@@ -193,7 +193,7 @@ func (s *Server) putSettings(r *http.Request, _ store.Keyed) (body any, err erro
 	m := req.Methods
 	err = s.auth.PutSettings(r.Context(), principal(r), accounts.Settings{
 		Revision:  req.Revision,
-		Retention: durationMS(req.RetentionMS),
+		Retention: durationMS(int64(req.RetentionMS)),
 		Methods:   accounts.Methods{Password: m.Password, Passkeys: m.Passkeys, OIDC: m.OIDC},
 	})
 	if err != nil {

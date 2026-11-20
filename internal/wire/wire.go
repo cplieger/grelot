@@ -307,9 +307,9 @@ type MarkedRead struct {
 
 // PostTarget is where a post goes: exactly one of its fields.
 type PostTarget struct {
-	Path     string `json:"path,omitempty"`
-	Agent    string `json:"agent,omitempty"`
-	Announce bool   `json:"announce,omitempty"`
+	Path     WorkPath `json:"path,omitempty"`
+	Agent    string   `json:"agent,omitempty"`
+	Announce bool     `json:"announce,omitempty"`
 }
 
 // AgentParams names an agent.
@@ -354,6 +354,18 @@ type Settings struct {
 	OIDCConfigured bool `json:"oidc_configured"`
 }
 
+// The history retention the settings take: 1 hour to 90 days.
+const (
+	RetentionMinMS = 3_600_000
+	RetentionMaxMS = 90 * 24 * RetentionMinMS
+)
+
+// RetentionMS is a history retention in milliseconds.
+type RetentionMS int64
+
+// Range is the limits the server takes, which the document states.
+func (RetentionMS) Range() (lo, hi int64) { return RetentionMinMS, RetentionMaxMS }
+
 // SettingsRequest replaces the settings. A change of methods is a
 // session's alone, after a sign-in or step-up of the last 10 minutes; a
 // key that sends one gets person_reserved.
@@ -361,8 +373,8 @@ type SettingsRequest struct {
 	Methods Methods `json:"methods"`
 	// Revision is the Settings revision the change was made over; any
 	// other is stale_revision.
-	Revision    uint64 `json:"revision"`
-	RetentionMS int64  `json:"retention_ms"`
+	Revision    uint64      `json:"revision"`
+	RetentionMS RetentionMS `json:"retention_ms"`
 }
 
 // SignIn is what the sign-in page shows beside access's state.

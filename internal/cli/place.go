@@ -65,7 +65,7 @@ func (r *run) checkoutOf(ctx context.Context, loc canon.Location) *wire.Checkout
 		return nil
 	}
 	return &wire.Checkout{
-		Repo: path.Join(r.root, loc.Clone.Repo), ID: id, Remote: where.Remote(loc.Clone.Remote),
+		Repo: wire.WorkPath(path.Join(r.root, loc.Clone.Repo)), ID: wire.Hash(id), Remote: wire.Hash(where.Remote(loc.Clone.Remote)),
 	}
 }
 
@@ -88,7 +88,7 @@ func (r *run) placeHere(ctx context.Context, paths []string) wire.Where {
 		return w
 	}
 	c := r.checkoutOf(ctx, loc)
-	if c != nil && slices.ContainsFunc(paths, func(p string) bool { return p == c.Repo || strings.HasPrefix(p, c.Repo+"/") }) {
+	if c != nil && slices.ContainsFunc(paths, func(p string) bool { return p == string(c.Repo) || strings.HasPrefix(p, string(c.Repo)+"/") }) {
 		w.Checkouts = append(w.Checkouts, *c)
 	}
 	return w

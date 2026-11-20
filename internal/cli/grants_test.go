@@ -42,7 +42,7 @@ func TestReserve_holdsQueuesAndHandsOff(t *testing.T) {
 	if err := json.Unmarshal([]byte(ts.last(t, http.MethodPost, "/v1/reservations").Body), &sentBody); err != nil {
 		t.Fatal(err)
 	}
-	if sentBody.Path != file || sentBody.Reason != "splitting the engine" || sentBody.TTLMS != time.Hour.Milliseconds() || sentBody.Queue {
+	if string(sentBody.Path) != file || sentBody.Reason != "splitting the engine" || sentBody.TTLMS != time.Hour.Milliseconds() || sentBody.Queue {
 		t.Errorf("body = %+v, want the path, reason and ttl, no queue", sentBody)
 	}
 
@@ -122,8 +122,8 @@ func TestDelegate_printsTheLinkAndThePromptLine(t *testing.T) {
 	if err := json.Unmarshal([]byte(ts.last(t, http.MethodPost, "/v1/delegates").Body), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Label != "review" || body.TTLMS != (2*time.Hour).Milliseconds() || strings.Join(body.AllowThreads, " ") != "/workspace/toolbelt/internal announce" ||
-		strings.Join(body.AllowAgents, " ") != "bee-dev" || strings.Join(body.DenyThreads, " ") != pdir+"/internal/legacy" {
+	if body.Label != "review" || body.TTLMS != (2*time.Hour).Milliseconds() || joinScope(body.AllowThreads) != "/workspace/toolbelt/internal announce" ||
+		strings.Join(body.AllowAgents, " ") != "bee-dev" || joinScope(body.DenyThreads) != pdir+"/internal/legacy" {
 		t.Errorf("grant body = %+v, want the label, ttl and scope with names stripped of @", body)
 	}
 }
@@ -193,4 +193,13 @@ func TestDelegateRevoke_endsTheDelegate(t *testing.T) {
 	if code, _, errOut := shell.run("register", "--delegate", link, "--desc", "late"); code != exitFailed || errOut == "" {
 		t.Errorf("registering with a revoked link: exit %d, stderr %q, want a refusal", code, errOut)
 	}
+}
+
+// joinScope is a grant's thread list joined by spaces.
+func joinScope(ts wire.ThreadScope) string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = string(t)
+	}
+	return strings.Join(out, " ")
 }
