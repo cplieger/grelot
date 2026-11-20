@@ -45,7 +45,7 @@ const (
 )
 
 var (
-	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
+	namePattern     = regexp.MustCompile(wire.NamePattern)
 	providerPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
 )
 

@@ -2004,7 +2004,31 @@
               }
             ]
           },
-          "notify_read": {},
+          "notify_read": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "all"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "pattern": "^[a-z0-9][a-z0-9-]{1,47}(/[a-z0-9][a-z0-9-]{1,47})?$",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "subject": {
             "type": "string"
           },

@@ -3,7 +3,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -34,9 +33,9 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 		return 0, nil, derr
 	}
 	to, kind := postTarget(req.To)
-	notify, err := notifyRead(req.NotifyRead)
-	if err != nil {
-		return 0, nil, err
+	var notify store.NotifyRead
+	if n := req.NotifyRead; n != nil {
+		notify = store.NotifyRead{All: n.All, Names: n.Names}
 	}
 	if req.ByMS != nil {
 		notify.By = durationMS(*req.ByMS)
@@ -103,7 +102,7 @@ func (s *Server) userPost(r *http.Request, k store.Keyed) (body any, err error) 
 	}{
 		{"identity", req.Identity != nil},
 		{"where", req.Where != nil},
-		{"notify_read", len(req.NotifyRead) > 0 && string(req.NotifyRead) != "null"},
+		{"notify_read", req.NotifyRead != nil},
 		{"by_ms", req.ByMS != nil},
 	} {
 		if m.sent {
@@ -177,22 +176,6 @@ func postTarget(t wire.PostTarget) (to store.Target, kind string) {
 		kind = "direct"
 	}
 	return store.Target{Announce: t.Announce, Path: t.Path, Agent: t.Agent}, kind
-}
-
-// notifyRead reads notify_read: absent, "all", or a list of names.
-func notifyRead(raw json.RawMessage) (store.NotifyRead, error) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return store.NotifyRead{}, nil
-	}
-	var word string
-	if json.Unmarshal(raw, &word) == nil && word == "all" {
-		return store.NotifyRead{All: true}, nil
-	}
-	var names []string
-	if err := json.Unmarshal(raw, &names); err != nil || len(names) == 0 {
-		return store.NotifyRead{}, badRequest(`notify_read must be "all" or a list of recipient names`)
-	}
-	return store.NotifyRead{Names: names}, nil
 }
 
 // redact makes client text fit a log line: one line, at most logTextCap

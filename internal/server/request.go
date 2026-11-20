@@ -236,9 +236,10 @@ var (
 // required member or any list element sent as null, a nested member that
 // is not an object, a list that is not an array and a leaf its type
 // cannot hold are wrong_type; a whole number outside a ranged leaf's
-// bounds, or past an integer leaf's kind, is out_of_range; an optional
-// null is none. prefix dots a nested member's name, and a list element's
-// index, as encoding/json names them.
+// bounds, or past an integer leaf's kind, is out_of_range; a leaf that
+// decodes itself refuses each part its *wire.ValueError names; an
+// optional null is none. prefix dots a nested member's name, and a list
+// element's index, as encoding/json names them.
 func walk(ms []member, obj map[string]json.RawMessage, prefix string) []*apiError {
 	var out []*apiError
 	for _, m := range ms {
@@ -280,18 +281,39 @@ func present(m member, v json.RawMessage, field string) []*apiError {
 	case m.nested != nil:
 		return object(m.nested, v, field)
 	}
+	return leaf(m.typ, v, field)
+}
+
+// leaf is what walk refuses in v, a value of leaf type t sent as field.
+func leaf(t reflect.Type, v json.RawMessage, field string) []*apiError {
 	var refused *apiError
-	if rg, ok := rangedOf(m.typ); ok {
+	if rg, ok := rangedOf(t); ok {
 		_, refused = wholeIn(rg, field, string(v))
-	} else if t := deref(m.typ); t.Kind() >= reflect.Int && t.Kind() <= reflect.Uintptr {
-		refused = fitsKind(t, field, string(v))
-	} else if json.Unmarshal(v, reflect.New(m.typ).Interface()) != nil {
+	} else if k := deref(t); k.Kind() >= reflect.Int && k.Kind() <= reflect.Uintptr {
+		refused = fitsKind(k, field, string(v))
+	} else if err := json.Unmarshal(v, reflect.New(t).Interface()); err != nil {
+		if ve, ok := errors.AsType[*wire.ValueError](err); ok {
+			return partsRefused(field, ve)
+		}
 		refused = notDeclared(field)
 	}
 	if refused == nil {
 		return nil
 	}
 	return []*apiError{refused}
+}
+
+// partsRefused is one refusal per part of field's value that ve names.
+func partsRefused(field string, ve *wire.ValueError) []*apiError {
+	out := make([]*apiError, len(ve.Parts))
+	for i, p := range ve.Parts {
+		at := field
+		if p.At != "" {
+			at += "." + p.At
+		}
+		out[i] = fieldRefusal(at+" "+p.Reason, wire.FieldError{Field: at, Code: p.Code})
+	}
+	return out
 }
 
 func isNull(v json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(v), []byte("null")) }

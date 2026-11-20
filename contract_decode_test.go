@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"slices"
 	"testing"
 )
@@ -28,6 +30,9 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 	c := newContract(t)
 	s := seedOwner(c)
 	identity := map[string]any{"name": "no change", "description": "no change", "paths": []string{"no change"}}
+	notifyPost := func(notify any) map[string]any {
+		return map[string]any{"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity, "notify_read": notify}
+	}
 	for _, p := range s.people() {
 		cur := p.call(http.StatusOK, "getSettings", "/v1/settings", nil)
 		posts := walkPerson(p, "listConversations", "/v1/conversations", 50).total
@@ -159,16 +164,93 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 			map[string]any{"label": "helper", "ttl_ms": hourMS, "allow_agents": []any{"beta", nil}},
 			[]string{"allow_agents.1:wrong_type"},
 		},
+		{"a post asking a receipt of a null name", "createPost", "/v1/posts", notifyPost([]any{nil}), []string{"notify_read.0:wrong_type"}},
+		{"a post asking a receipt of a number", "createPost", "/v1/posts", notifyPost(5), []string{"notify_read:wrong_type"}},
+		{"a post asking a receipt of a word other than all", "createPost", "/v1/posts", notifyPost("everyone"), []string{"notify_read:wrong_type"}},
+		{"a post asking a receipt of nobody", "createPost", "/v1/posts", notifyPost([]any{}), []string{"notify_read:required"}},
+		{"a post asking a receipt of a name of the wrong form", "createPost", "/v1/posts", notifyPost([]any{"Bad Name"}), []string{"notify_read.0:wrong_type"}},
+		{
+			"a post asking a receipt of a name, a number and a bad name", "createPost", "/v1/posts",
+			notifyPost([]any{"beta", 3, "Bad Name"}),
+			[]string{"notify_read.1:wrong_type", "notify_read.2:wrong_type"},
+		},
 	} {
 		r := s.alpha.call(http.StatusBadRequest, tc.row, tc.path, tc.body)
 		if r.str("code") != "invalid" || !slices.Equal(fieldsOf(r), tc.want) {
 			t.Errorf("alpha's %s: %s, want invalid with fields %v", tc.what, r.raw, tc.want)
 		}
 	}
+	for _, notify := range []any{"all", []any{"beta"}, nil} {
+		if r := s.alpha.call(http.StatusCreated, "createPost", "/v1/posts", notifyPost(notify)); r.status != http.StatusCreated {
+			t.Errorf("alpha's post asking a receipt of %v: %s, want 201", notify, r.raw)
+		}
+	}
 	for what, body := range map[string]any{"an array": []any{1}, "a string": "x", "null": nil} {
 		r := s.session.call(http.StatusBadRequest, "putSettings", "/v1/settings", body)
 		if r.str("code") != "invalid" || len(fieldsOf(r)) != 0 {
 			t.Errorf("settings as %s: %s, want invalid with no fields", what, r.raw)
+		}
+	}
+}
+
+// The document publishes notify_read as "all" or a list of at least one
+// recipient, each an identity name or a delegate handle (name/label).
+func TestOpenAPIDeclaresNotifyReadsShape(t *testing.T) {
+	raw, err := os.ReadFile(contractDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type schema struct {
+		MinItems *int     `json:"minItems"`
+		Items    *schema  `json:"items"`
+		Type     any      `json:"type"`
+		Pattern  string   `json:"pattern"`
+		Enum     []string `json:"enum"`
+		OneOf    []schema `json:"oneOf"`
+		AnyOf    []schema `json:"anyOf"`
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]schema `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	notify := doc.Components.Schemas["PostRequestInput"].Properties["notify_read"]
+	cases := notify.OneOf
+	for _, s := range notify.AnyOf {
+		cases = append(cases, s.OneOf...)
+	}
+	var word, list *schema
+	for _, s := range cases {
+		switch s.Type {
+		case "string":
+			word = &s
+		case "array":
+			list = &s
+		}
+	}
+	if word == nil || !slices.Equal(word.Enum, []string{"all"}) {
+		t.Fatalf("%s: PostRequestInput's notify_read has no string case of \"all\" alone: %+v", contractDoc, word)
+	}
+	if list == nil || list.MinItems == nil || *list.MinItems != 1 || list.Items == nil || list.Items.Type != "string" {
+		t.Fatalf("%s: PostRequestInput's notify_read has no list case of at least one string: %+v", contractDoc, list)
+	}
+	name, err := regexp.Compile(list.Items.Pattern)
+	if err != nil {
+		t.Fatalf("%s: notify_read's name pattern %q: %v", contractDoc, list.Items.Pattern, err)
+	}
+	for _, n := range []string{"beta", "a1", "beta/helper", "my-agent/review-2"} {
+		if !name.MatchString(n) {
+			t.Errorf("notify_read's pattern %q refuses %q, an identity name or handle", list.Items.Pattern, n)
+		}
+	}
+	for _, n := range []string{"", "b", "Bad Name", "@beta", "beta/", "/helper", "a/b/c", "-beta"} {
+		if name.MatchString(n) {
+			t.Errorf("notify_read's pattern %q admits %q, neither an identity name nor a handle", list.Items.Pattern, n)
 		}
 	}
 }

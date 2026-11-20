@@ -6,7 +6,9 @@
 package wire
 
 import (
+	"cmp"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -40,6 +42,29 @@ type FieldError struct {
 
 // FieldCode is what is wrong with a refused field.
 type FieldCode string
+
+// ValueError is a type's refusal of its own decoded value, which the
+// server answers as one FieldError per part.
+type ValueError struct {
+	Parts []ValuePart
+}
+
+// ValuePart is one refused part of a value: At is its path under the
+// member, empty for the member itself and "0" for its first element, and
+// Reason ends the sentence naming it.
+type ValuePart struct {
+	At     string
+	Reason string
+	Code   FieldCode
+}
+
+func (e *ValueError) Error() string {
+	parts := make([]string, len(e.Parts))
+	for i, p := range e.Parts {
+		parts[i] = cmp.Or(p.At, "the value") + " " + p.Reason
+	}
+	return strings.Join(parts, "; ")
+}
 
 // The field codes.
 const (

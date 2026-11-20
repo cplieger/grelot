@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -59,7 +58,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(notify) > 0 {
-		req.NotifyRead = rawJSON(notifyRead(notify))
+		req.NotifyRead = notifyRead(notify)
 	}
 	if perr := r.postPaths(ctx, &req, paths); perr != nil {
 		return perr
@@ -194,26 +193,16 @@ func (r *run) target(ctx context.Context, to string) (wire.PostTarget, error) {
 	return wire.PostTarget{Path: canonical[0]}, nil
 }
 
-// rawJSON is v as JSON, for a request member whose shape varies; v is a
-// string or a string list, which always encode.
-func rawJSON(v any) json.RawMessage {
-	b, _ := json.Marshal(v)
-	return b
-}
-
-// everyone is the --notify-read word for every recipient.
-const everyone = "all"
-
-// notifyRead is everyone, or the names listed without their @.
-func notifyRead(names list) any {
-	if len(names) == 1 && names[0] == everyone {
-		return everyone
+// notifyRead is every recipient, or the names listed without their @.
+func notifyRead(names list) *wire.NotifyRead {
+	if len(names) == 1 && names[0] == wire.NotifyReadAll {
+		return &wire.NotifyRead{All: true}
 	}
 	out := make([]string, len(names))
 	for i, n := range names {
 		out[i] = strings.TrimPrefix(n, "@")
 	}
-	return out
+	return &wire.NotifyRead{Names: out}
 }
 
 // unknownOutcome reads a post's or reservation's timeout: no attempt of

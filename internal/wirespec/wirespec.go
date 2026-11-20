@@ -281,9 +281,14 @@ func Registry() *wiregen.Registry {
 				},
 			},
 		},
-		// webauthn.Base64URL writes itself as unpadded base64url text.
+		// webauthn.Base64URL writes itself as unpadded base64url text, and
+		// wire.NotifyRead as its word or its names.
 		Mappings: map[string]wiregen.Mapping{
-			"github.com/cplieger/access/webauthn.Base64URL": {TS: "string", Decoder: "reqStr", Schema: map[string]any{"type": "string"}},
+			"github.com/cplieger/access/webauthn.Base64URL": {TS: "string", Decoder: "reqStr", Schema: map[string]any{schemaType: schemaString}},
+			"github.com/cplieger/grelot/internal/wire.NotifyRead": {TS: `"` + wire.NotifyReadAll + `" | string[]`, Schema: map[string]any{"oneOf": []any{
+				map[string]any{schemaType: schemaString, "enum": []any{wire.NotifyReadAll}},
+				map[string]any{schemaType: "array", "minItems": 1, "items": map[string]any{schemaType: schemaString, "pattern": wire.RecipientPattern}},
+			}}},
 		},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[wire.Show](),
@@ -416,6 +421,12 @@ func endpoints(routes []wire.Route) []wiregen.Endpoint {
 const (
 	bearerKey     = "bearerKey"
 	sessionCookie = "sessionCookie"
+)
+
+// The JSON Schema words the Mappings schemas spell.
+const (
+	schemaType   = "type"
+	schemaString = "string"
 )
 
 // security is each credential g's class admits, a key with g's scope as

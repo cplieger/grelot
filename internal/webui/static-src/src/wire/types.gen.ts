@@ -921,16 +921,15 @@ export interface PostBucket {
 /**
  * PostRequest is POST /v1/posts. Where, Identity, NotifyRead and ByMS are
  * an agent caller's alone, which the person posting as @user is refused
- * (agent_only). NotifyRead is absent, "all" or a list of recipient names;
- * ByMS is how long a read receipt is asked within.
+ * (agent_only). ByMS is how long a read receipt is asked within.
  */
 export interface PostRequest {
   where?: Where;
   identity?: IdentityFields;
   by_ms?: number;
+  notify_read?: "all" | string[];
   subject: string;
   body: string;
-  notify_read?: unknown;
   to: PostTarget;
 }
 

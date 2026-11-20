@@ -1461,7 +1461,7 @@ export const decodePostRequest: Decoder<PostRequest> = (v) => {
   }
   {
     const $v = own(o, "notify_read");
-    if ($v !== undefined) out.notify_read = own(o, "notify_read");
+    if ($v !== undefined && $v !== null) out.notify_read = own(o, "notify_read") as "all" | string[];
   }
   return out;
 };

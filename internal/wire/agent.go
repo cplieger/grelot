@@ -1,8 +1,11 @@
 package wire
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
+	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -307,16 +310,81 @@ type Version struct {
 
 // PostRequest is POST /v1/posts. Where, Identity, NotifyRead and ByMS are
 // an agent caller's alone, which the person posting as @user is refused
-// (agent_only). NotifyRead is absent, "all" or a list of recipient names;
-// ByMS is how long a read receipt is asked within.
+// (agent_only). ByMS is how long a read receipt is asked within.
 type PostRequest struct {
 	Where      *Where          `json:"where,omitempty"`
 	Identity   *IdentityFields `json:"identity,omitempty"`
 	ByMS       *int64          `json:"by_ms,omitempty"`
+	NotifyRead *NotifyRead     `json:"notify_read,omitempty"`
 	Subject    string          `json:"subject"`
 	Body       string          `json:"body"`
-	NotifyRead json.RawMessage `json:"notify_read,omitempty"`
 	To         PostTarget      `json:"to"`
+}
+
+// NotifyRead is a post's notify_read: NotifyReadAll asks a receipt of
+// every recipient, a list of at least one name asks it of those named,
+// each a RecipientPattern name. It refuses its own value with a
+// *ValueError.
+type NotifyRead struct {
+	Names []string
+	All   bool
+}
+
+// NotifyReadAll is the notify_read word for every recipient.
+const NotifyReadAll = "all"
+
+// The forms of an identity name and of a notify_read recipient: a name,
+// or a delegate's handle, its parent's name and its label joined by /.
+const (
+	NamePattern      = "^" + nameForm + "$"
+	RecipientPattern = "^" + nameForm + "(/" + nameForm + ")?$"
+	nameForm         = "[a-z0-9][a-z0-9-]{1,47}"
+)
+
+var recipientPattern = regexp.MustCompile(RecipientPattern)
+
+// MarshalJSON writes NotifyReadAll or the names.
+func (n NotifyRead) MarshalJSON() ([]byte, error) {
+	if n.All {
+		return json.Marshal(NotifyReadAll)
+	}
+	if n.Names == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(n.Names)
+}
+
+// UnmarshalJSON reads NotifyReadAll or a list of at least one recipient,
+// refusing every part that is neither; null leaves n as it is, as
+// encoding/json's Unmarshaler convention asks.
+func (n *NotifyRead) UnmarshalJSON(b []byte) error {
+	if string(bytes.TrimSpace(b)) == "null" {
+		return nil
+	}
+	var word string
+	if json.Unmarshal(b, &word) == nil && word == NotifyReadAll {
+		*n = NotifyRead{All: true}
+		return nil
+	}
+	var elems []json.RawMessage
+	if json.Unmarshal(b, &elems) != nil {
+		return &ValueError{Parts: []ValuePart{{Code: FieldWrongType, Reason: `must be "all" or a list of recipient names`}}}
+	}
+	if len(elems) == 0 {
+		return &ValueError{Parts: []ValuePart{{Code: FieldRequired, Reason: "must name at least one recipient"}}}
+	}
+	names := make([]string, len(elems))
+	var refused []ValuePart
+	for i, e := range elems {
+		if json.Unmarshal(e, &names[i]) != nil || !recipientPattern.MatchString(names[i]) {
+			refused = append(refused, ValuePart{At: strconv.Itoa(i), Code: FieldWrongType, Reason: "must be an identity name or a delegate handle"})
+		}
+	}
+	if refused != nil {
+		return &ValueError{Parts: refused}
+	}
+	*n = NotifyRead{Names: names}
+	return nil
 }
 
 // IdentityFields are the identity block every post fills, each a new
