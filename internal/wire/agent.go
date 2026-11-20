@@ -136,7 +136,7 @@ func (AgentName) Pattern() string { return NamePattern }
 type NewName string
 
 // Pattern is the form the server takes, which the document states.
-func (NewName) Pattern() string { return NewNamePattern }
+func (NewName) Pattern() string { return newNamePattern }
 
 // Label is a delegate's label, which its handle ends with.
 type Label string
@@ -437,7 +437,7 @@ func (ByMS) Range() (lo, hi int64) { return 0, math.MaxInt64 }
 // parent's name and its label joined by /.
 const (
 	NamePattern      = "^" + nameForm + "$"
-	NewNamePattern   = "^(" + NoChange + "|" + nameForm + ")$"
+	newNamePattern   = "^(" + NoChange + "|" + nameForm + ")$"
 	RecipientPattern = "^" + nameForm + "(/" + nameForm + ")?$"
 	nameForm         = "[a-z0-9][a-z0-9-]{1,47}"
 )

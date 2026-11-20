@@ -240,7 +240,6 @@ func TestContract_aMemberOutsideItsDeclaredFormIsAFieldError(t *testing.T) {
 
 // docSchema is the part of a JSON Schema the bounds test reads.
 type docSchema struct {
-	MinLength *int                 `json:"minLength"`
 	MaxLength *int                 `json:"maxLength"`
 	MinItems  *int                 `json:"minItems"`
 	MaxItems  *int                 `json:"maxItems"`
