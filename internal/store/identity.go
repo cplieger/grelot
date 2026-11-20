@@ -819,7 +819,7 @@ func checkPaths(field string, ps []string) ([]string, error) {
 		}
 	}
 	if len(out) > wire.MaxPaths {
-		return nil, fieldRefusal(countFault(field, 0, wire.MaxPaths), fmt.Sprintf("at most %d work paths: narrow --paths", wire.MaxPaths))
+		return nil, fieldRefusal(rangeFault(field, 0, wire.MaxPaths), fmt.Sprintf("at most %d work paths: narrow --paths", wire.MaxPaths))
 	}
 	return out, nil
 }
@@ -848,8 +848,8 @@ func pathFault(field, p string) *wire.FieldError {
 	return nil
 }
 
-// countFault is list field's length outside lo to hi.
-func countFault(field string, lo, hi int64) *wire.FieldError {
+// rangeFault is field outside lo to hi: a list's length or a number.
+func rangeFault(field string, lo, hi int64) *wire.FieldError {
 	return &wire.FieldError{Field: field, Code: wire.FieldOutOfRange, Min: &lo, Max: &hi}
 }
 

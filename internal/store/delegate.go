@@ -184,7 +184,7 @@ func scopeThreads(flag, field string, ts []string) (paths []string, announce boo
 }
 
 func scopeRefusal(flag, field string) error {
-	return fieldRefusal(countFault(field, 0, wire.MaxScope), fmt.Sprintf("at most %d %s values", wire.MaxScope, flag))
+	return fieldRefusal(rangeFault(field, 0, wire.MaxScope), fmt.Sprintf("at most %d %s values", wire.MaxScope, flag))
 }
 
 func (w *wtx) scopeAgents(flag, field string, names []string) ([]uint64, error) {

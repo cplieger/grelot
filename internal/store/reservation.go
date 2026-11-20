@@ -421,7 +421,7 @@ const holderPaths = "path"
 var holderPathsMsg = fmt.Sprintf("ask for 1 to %d distinct paths", protopath.MaxHolderPaths)
 
 func holderPathsRefusal() error {
-	return fieldRefusal(countFault(holderPaths, 1, protopath.MaxHolderPaths), holderPathsMsg)
+	return fieldRefusal(rangeFault(holderPaths, 1, protopath.MaxHolderPaths), holderPathsMsg)
 }
 
 // holdings is Holders' answer as it is gathered, by grant id: the grant and

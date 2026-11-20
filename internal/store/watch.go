@@ -32,7 +32,7 @@ func (n NotifyRead) check() error {
 	case n.All && len(n.Names) > 0:
 		return refuse(KindInvalid, "--notify-read takes all or a list of names, not both")
 	case n.By < 0:
-		return fieldRefusal(countFault("by_ms", 0, math.MaxInt64), "--by must be a positive duration")
+		return fieldRefusal(rangeFault("by_ms", 0, math.MaxInt64), "--by must be 0 or more")
 	case n.By > 0 && !n.set():
 		return refuse(KindInvalid, "--by needs --notify-read all or --notify-read '@a,@b'")
 	}

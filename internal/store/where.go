@@ -55,7 +55,7 @@ func checkWhere(w *Where, paths []string) error {
 		return err
 	}
 	if len(w.Checkouts) > wire.MaxCheckouts {
-		return fieldRefusal(countFault("where.checkouts", 0, wire.MaxCheckouts),
+		return fieldRefusal(rangeFault("where.checkouts", 0, wire.MaxCheckouts),
 			fmt.Sprintf("where.checkouts holds at most %d entries", wire.MaxCheckouts))
 	}
 	seen := make(map[string]bool, len(w.Checkouts))

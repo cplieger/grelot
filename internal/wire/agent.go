@@ -444,13 +444,11 @@ const (
 
 var recipientPattern = regexp.MustCompile(RecipientPattern)
 
-// MarshalJSON writes NotifyReadAll or the names.
+// MarshalJSON writes NotifyReadAll, the names, or null for the zero
+// value.
 func (n NotifyRead) MarshalJSON() ([]byte, error) {
 	if n.All {
 		return json.Marshal(NotifyReadAll)
-	}
-	if n.Names == nil {
-		return []byte("[]"), nil
 	}
 	return json.Marshal(n.Names)
 }
