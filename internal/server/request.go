@@ -115,9 +115,9 @@ func bodyError(err error) error {
 	return badRequest("the request body could not be read: " + err.Error())
 }
 
-// decode reads r's JSON body into v under maxBody: a member of the wrong
-// type, or a required member sent as null, is wrong_type, and each required
-// member left out is required, by membersOf's rule.
+// decode reads r's JSON body into v under maxBody. It first walks the body
+// by membersOf's rule and refuses, in one invalid, every member it cannot
+// take; only a body the walk names nothing in is unmarshalled into v.
 func decode(r *http.Request, v any) error {
 	var raw json.RawMessage
 	err := httpserver.DecodeJSONInto(nil, r, &raw, maxBody)
@@ -131,28 +131,38 @@ func decode(r *http.Request, v any) error {
 	if json.Unmarshal(raw, &obj) != nil || obj == nil {
 		return notObject()
 	}
+	if fields := walk(membersOf(reflect.TypeOf(v).Elem()), obj, ""); len(fields) > 0 {
+		msgs := make([]string, len(fields))
+		for i, f := range fields {
+			msgs[i] = f.Field + fieldFaults[f.Code]
+		}
+		return fieldRefusal(strings.Join(msgs, "; "), fields...)
+	}
+	// encoding/json also fills a member from a key that differs from its
+	// name only in case, which the walk does not read, so this can still
+	// refuse that key's value.
 	if err := json.Unmarshal(raw, v); err != nil {
 		var ute *json.UnmarshalTypeError
 		if errors.As(err, &ute) && ute.Field != "" {
-			return fieldRefusal(ute.Field+" is not of the type the API document declares",
-				wire.FieldError{Field: ute.Field, Code: wire.FieldWrongType})
+			return fieldRefusal(ute.Field+fieldFaults[wire.FieldWrongType], wire.FieldError{Field: ute.Field, Code: wire.FieldWrongType})
 		}
-		return notObject()
-	}
-	if fields := absent(membersOf(reflect.TypeOf(v).Elem()), obj, ""); len(fields) > 0 {
-		names := make([]string, len(fields))
-		for i, f := range fields {
-			names[i] = f.Field
-		}
-		return fieldRefusal("the request body is missing or nulls a required member: "+strings.Join(names, ", "), fields...)
+		return badRequest("a request body member is not of the type the API document declares")
 	}
 	return nil
 }
 
 func notObject() error { return badRequest("the request body must be one JSON object") }
 
+// fieldFaults words each code walk answers, after the member's name.
+var fieldFaults = map[wire.FieldCode]string{
+	wire.FieldRequired:  " is required",
+	wire.FieldWrongType: " is not of the type the API document declares",
+}
+
 // member is one request body member as the document publishes it.
 type member struct {
+	// typ is the member's Go type, which walk unmarshals a leaf into.
+	typ  reflect.Type
 	name string
 	// nested are a struct member's members, or a list's element's.
 	nested   []member
@@ -194,7 +204,7 @@ func fieldMembers(f *reflect.StructField) []member {
 	options := strings.Split(opts, ",")
 	omit := slices.Contains(options, "omitzero") ||
 		slices.Contains(options, "omitempty") && f.Type.Kind() != reflect.Struct
-	m := member{name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit}
+	m := member{typ: f.Type, name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit}
 	elem := f.Type
 	if elem.Kind() == reflect.Slice && elem.Elem().Kind() == reflect.Struct {
 		elem, m.list = elem.Elem(), true
@@ -210,34 +220,56 @@ func fieldMembers(f *reflect.StructField) []member {
 
 var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
 
-// absent is each required member of ms obj lacks, or holds as null, then
-// those of each nested object obj holds, in the order ms lists them;
-// prefix dots a nested member's name, and a list element's index, as
-// encoding/json names them.
-func absent(ms []member, obj map[string]json.RawMessage, prefix string) []wire.FieldError {
+// walk is every member of ms that obj cannot give, in the order ms lists
+// them: a required member left out is required; a required member sent as
+// null, a nested member that is not an object, a list that is not an
+// array and a leaf its type cannot hold are wrong_type; an optional null
+// is none. prefix dots a nested member's name, and a list element's
+// index, as encoding/json names them.
+func walk(ms []member, obj map[string]json.RawMessage, prefix string) []wire.FieldError {
 	var out []wire.FieldError
 	for _, m := range ms {
 		v, ok := obj[m.name]
-		null := ok && bytes.Equal(bytes.TrimSpace(v), []byte("null"))
+		field := prefix + m.name
 		switch {
-		case m.required && !ok:
-			out = append(out, wire.FieldError{Field: prefix + m.name, Code: wire.FieldRequired})
-		case m.required && null:
-			out = append(out, wire.FieldError{Field: prefix + m.name, Code: wire.FieldWrongType})
-		case !ok || null || m.nested == nil:
-		case m.list:
-			var elems []map[string]json.RawMessage
-			_ = json.Unmarshal(v, &elems)
-			for i, e := range elems {
-				out = append(out, absent(m.nested, e, prefix+m.name+"."+strconv.Itoa(i)+".")...)
+		case !ok && m.required:
+			out = append(out, wire.FieldError{Field: field, Code: wire.FieldRequired})
+		case !ok:
+		case bytes.Equal(bytes.TrimSpace(v), []byte("null")):
+			if m.required {
+				out = append(out, wire.FieldError{Field: field, Code: wire.FieldWrongType})
 			}
 		default:
-			var sub map[string]json.RawMessage
-			_ = json.Unmarshal(v, &sub)
-			out = append(out, absent(m.nested, sub, prefix+m.name+".")...)
+			out = append(out, present(m, v, field)...)
 		}
 	}
 	return out
+}
+
+// present is what walk refuses in v, member m's value sent as field.
+func present(m member, v json.RawMessage, field string) []wire.FieldError {
+	wrong := []wire.FieldError{{Field: field, Code: wire.FieldWrongType}}
+	switch {
+	case m.list:
+		var elems []map[string]json.RawMessage
+		if json.Unmarshal(v, &elems) != nil {
+			return wrong
+		}
+		var out []wire.FieldError
+		for i, e := range elems {
+			out = append(out, walk(m.nested, e, field+"."+strconv.Itoa(i)+".")...)
+		}
+		return out
+	case m.nested != nil:
+		var sub map[string]json.RawMessage
+		if json.Unmarshal(v, &sub) != nil {
+			return wrong
+		}
+		return walk(m.nested, sub, field+".")
+	case json.Unmarshal(v, reflect.New(m.typ).Interface()) != nil:
+		return wrong
+	}
+	return nil
 }
 
 // durationMS is a request's _ms duration; 0 is none. A value past

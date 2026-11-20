@@ -52,6 +52,11 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 				[]string{"retention_ms:wrong_type"},
 			},
 			{
+				"settings with two wrong members and one left out", "putSettings", "/v1/settings",
+				map[string]any{"retention_ms": "abc", "revision": "x"},
+				[]string{"methods:required", "revision:wrong_type", "retention_ms:wrong_type"},
+			},
+			{
 				"settings with a null revision", "putSettings", "/v1/settings",
 				map[string]any{"revision": nil, "retention_ms": retention, "methods": methods},
 				[]string{"revision:wrong_type"},
@@ -91,32 +96,42 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 		}
 	}
 	for _, tc := range []struct {
-		what string
-		body map[string]any
-		want []string
+		what, row, path string
+		body            map[string]any
+		want            []string
 	}{
 		{
-			"a number subject",
+			"a post with a number subject", "createPost", "/v1/posts",
 			map[string]any{"subject": 3, "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity},
 			[]string{"subject:wrong_type"},
 		},
 		{
-			"a null body",
+			"a post with a null body", "createPost", "/v1/posts",
 			map[string]any{"subject": "s", "body": nil, "to": map[string]any{"path": repoPath}, "identity": identity},
 			[]string{"body:wrong_type"},
 		},
-		{"an identity without a description", map[string]any{
+		{"a post with an identity without a description", "createPost", "/v1/posts", map[string]any{
 			"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath},
 			"identity": map[string]any{"name": "no change", "paths": []string{"no change"}},
 		}, []string{"identity.description:required"}},
-		{"a checkout with a number repo", map[string]any{
+		{"a post with a checkout with a number repo", "createPost", "/v1/posts", map[string]any{
 			"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity,
-			"where": map[string]any{"checkouts": []any{map[string]any{"repo": 3}}},
+			"where": map[string]any{"checkouts": []any{map[string]any{"repo": 3, "id": "c1", "remote": "r1"}}},
 		}, []string{"where.checkouts.0.repo:wrong_type"}},
+		{
+			"a registration whose checkouts are a number", "register", "/v1/register",
+			map[string]any{"description": "d", "where": map[string]any{"checkouts": 5}},
+			[]string{"where.checkouts:wrong_type"},
+		},
+		{
+			"a registration with a number description and host", "register", "/v1/register",
+			map[string]any{"description": 1, "host": 2},
+			[]string{"description:wrong_type", "host:wrong_type"},
+		},
 	} {
-		r := s.alpha.call(http.StatusBadRequest, "createPost", "/v1/posts", tc.body)
+		r := s.alpha.call(http.StatusBadRequest, tc.row, tc.path, tc.body)
 		if r.str("code") != "invalid" || !slices.Equal(fieldsOf(r), tc.want) {
-			t.Errorf("alpha's post with %s: %s, want invalid with fields %v", tc.what, r.raw, tc.want)
+			t.Errorf("alpha's %s: %s, want invalid with fields %v", tc.what, r.raw, tc.want)
 		}
 	}
 	for what, body := range map[string]any{"an array": []any{1}, "a string": "x", "null": nil} {
