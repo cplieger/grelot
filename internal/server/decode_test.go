@@ -87,8 +87,8 @@ func serverRequired(ms []member, prefix string, out map[string]bool) {
 			out[prefix+m.name] = true
 		}
 		next := prefix + m.name + "."
-		if m.list {
-			next += "*."
+		for m.elem != nil {
+			m, next = *m.elem, next+"*."
 		}
 		serverRequired(m.nested, next, out)
 	}
@@ -128,14 +128,17 @@ type decodeBase struct {
 
 type decodeBody struct {
 	decodeBase
-	Opt    *decodeLeaf         `json:"opt"`
-	Name   string              `json:"name"`
-	Leaves []decodeLeaf        `json:"leaves,omitempty"`
-	Count  int64               `json:"count"`
-	Inner  decodeLeaf          `json:"inner"`
-	Maybe  bool                `json:"maybe,omitempty"`
-	Wait   wire.StandingWaitMS `json:"wait,omitempty"`
-	Rev    uint64              `json:"rev,omitempty"`
+	Opt    *decodeLeaf           `json:"opt"`
+	Name   string                `json:"name"`
+	Leaves []decodeLeaf          `json:"leaves,omitempty"`
+	Tags   []string              `json:"tags,omitempty"`
+	Waits  []wire.StandingWaitMS `json:"waits,omitempty"`
+	Raw    json.RawMessage       `json:"raw,omitempty"`
+	Count  int64                 `json:"count"`
+	Inner  decodeLeaf            `json:"inner"`
+	Maybe  bool                  `json:"maybe,omitempty"`
+	Wait   wire.StandingWaitMS   `json:"wait,omitempty"`
+	Rev    uint64                `json:"rev,omitempty"`
 }
 
 // fieldList is err's refused fields as field:code.
@@ -174,6 +177,13 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 		{"a list that is not an array", `{` + whole + `,"leaves":{"id":"a"}}`, []string{"leaves:wrong_type"}},
 		{"a null list element", `{` + whole + `,"leaves":[null]}`, []string{"leaves.0:wrong_type"}},
 		{"a list element that is not an object", `{` + whole + `,"leaves":[{"id":"a"},5,{}]}`, []string{"leaves.1:wrong_type", "leaves.2.id:required"}},
+		{"a text list", `{` + whole + `,"tags":["a","b"]}`, nil},
+		{"an empty text list", `{` + whole + `,"tags":[]}`, nil},
+		{"a null text list element", `{` + whole + `,"tags":[null]}`, []string{"tags.0:wrong_type"}},
+		{"a text list element of another type", `{` + whole + `,"tags":["a",1,{}]}`, []string{"tags.1:wrong_type", "tags.2:wrong_type"}},
+		{"a text list that is not an array", `{` + whole + `,"tags":"a"}`, []string{"tags:wrong_type"}},
+		{"ranged list elements outside their bounds", `{` + whole + `,"waits":[5000,0,1.5]}`, []string{"waits.1:out_of_range", "waits.2:wrong_type"}},
+		{"a raw member holding a null element", `{` + whole + `,"raw":[null]}`, nil},
 		{"an optional member of the wrong type", `{` + whole + `,"maybe":"yes"}`, []string{"maybe:wrong_type"}},
 		{"a member's key in another case", `{` + whole + `,"Maybe":"yes"}`, nil},
 		{"a ranged member at its bounds", `{` + whole + `,"wait":55000}`, nil},
@@ -239,6 +249,18 @@ func TestDecode_readsAMemberByItsExactName(t *testing.T) {
 				t.Errorf("count %d, wait %d; want %d, %d", v.Count, v.Wait, tc.count, tc.wait)
 			}
 		})
+	}
+}
+
+// A list of leaves the walk takes decodes element for element.
+func TestDecode_keepsEveryElementOfAListOfLeaves(t *testing.T) {
+	body := `{"base":"b","name":"n","count":1,"inner":{"id":"i"},"tags":["/workspace/a",""],"waits":[1,55000]}`
+	var v decodeBody
+	if err := decode(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), &v); err != nil {
+		t.Fatalf("decode: %v, want none", err)
+	}
+	if !slices.Equal(v.Tags, []string{"/workspace/a", ""}) || !slices.Equal(v.Waits, []wire.StandingWaitMS{1, wire.MaxWaitMS}) {
+		t.Errorf("tags %q, waits %v; want [/workspace/a \"\"], [1 %d]", v.Tags, v.Waits, wire.MaxWaitMS)
 	}
 }
 

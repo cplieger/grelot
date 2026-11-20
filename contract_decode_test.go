@@ -139,6 +139,26 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 			map[string]any{"description": 1, "host": 2},
 			[]string{"description:wrong_type", "host:wrong_type"},
 		},
+		{
+			"a registration with a null path", "register", "/v1/register",
+			map[string]any{"description": "d", "paths": []any{nil}},
+			[]string{"paths.0:wrong_type"},
+		},
+		{
+			"a registration with a number path", "register", "/v1/register",
+			map[string]any{"description": "d", "paths": []any{repoPath, 1}},
+			[]string{"paths.1:wrong_type"},
+		},
+		{
+			"a registration whose paths are text", "register", "/v1/register",
+			map[string]any{"description": "d", "paths": repoPath},
+			[]string{"paths:wrong_type"},
+		},
+		{
+			"a grant allowing a null agent", "grantDelegate", "/v1/delegates",
+			map[string]any{"label": "helper", "ttl_ms": hourMS, "allow_agents": []any{"beta", nil}},
+			[]string{"allow_agents.1:wrong_type"},
+		},
 	} {
 		r := s.alpha.call(http.StatusBadRequest, tc.row, tc.path, tc.body)
 		if r.str("code") != "invalid" || !slices.Equal(fieldsOf(r), tc.want) {

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/sha256"
+	"encoding"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -160,12 +161,13 @@ func notDeclared(field string) *apiError {
 // member is one request body member as the document publishes it.
 type member struct {
 	// typ is the member's Go type, which walk unmarshals a leaf into.
-	typ  reflect.Type
+	typ reflect.Type
+	// elem is a list's element, walked as a member of its own.
+	elem *member
 	name string
-	// nested are a struct member's members, or a list's element's.
+	// nested are a struct member's members.
 	nested   []member
 	required bool
-	list     bool
 }
 
 var members sync.Map // reflect.Type to []member
@@ -202,30 +204,41 @@ func fieldMembers(f *reflect.StructField) []member {
 	options := strings.Split(opts, ",")
 	omit := slices.Contains(options, "omitzero") ||
 		slices.Contains(options, "omitempty") && f.Type.Kind() != reflect.Struct
-	m := member{typ: f.Type, name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit}
-	elem := f.Type
-	if elem.Kind() == reflect.Slice && elem.Elem().Kind() == reflect.Struct {
-		elem, m.list = elem.Elem(), true
-	}
-	if elem.Kind() == reflect.Pointer {
-		elem = elem.Elem()
-	}
-	if elem.Kind() == reflect.Struct && !elem.Implements(unmarshaler) && !reflect.PointerTo(elem).Implements(unmarshaler) {
-		m.nested = membersOf(elem)
-	}
-	return []member{m}
+	return []member{shaped(member{typ: f.Type, name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit})}
 }
 
-var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
+// shaped is m with what walk descends into: a struct's members, or a
+// list's element. A type that unmarshals itself stays a leaf, as does
+// []byte, which encoding/json reads as one base64 string.
+func shaped(m member) member {
+	t := deref(m.typ)
+	if t.Implements(unmarshaler) || reflect.PointerTo(t).Implements(unmarshaler) ||
+		t.Implements(textUnmarshaler) || reflect.PointerTo(t).Implements(textUnmarshaler) {
+		return m
+	}
+	switch {
+	case t.Kind() == reflect.Slice && t.Elem().Kind() != reflect.Uint8:
+		elem := shaped(member{typ: t.Elem()})
+		m.elem = &elem
+	case t.Kind() == reflect.Struct:
+		m.nested = membersOf(t)
+	}
+	return m
+}
+
+var (
+	unmarshaler     = reflect.TypeFor[json.Unmarshaler]()
+	textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
+)
 
 // walk refuses every member of ms that obj cannot give, one refusal each
 // in the order ms lists them: a required member left out is required; a
-// required member sent as null, a nested member or list element that is
-// not an object, a list that is not an array and a leaf its type cannot
-// hold are wrong_type; a whole number outside a ranged leaf's bounds, or
-// past an integer leaf's kind, is out_of_range; an optional null is none.
-// prefix dots a nested member's name, and a list element's index, as
-// encoding/json names them.
+// required member or any list element sent as null, a nested member that
+// is not an object, a list that is not an array and a leaf its type
+// cannot hold are wrong_type; a whole number outside a ranged leaf's
+// bounds, or past an integer leaf's kind, is out_of_range; an optional
+// null is none. prefix dots a nested member's name, and a list element's
+// index, as encoding/json names them.
 func walk(ms []member, obj map[string]json.RawMessage, prefix string) []*apiError {
 	var out []*apiError
 	for _, m := range ms {
@@ -235,7 +248,7 @@ func walk(ms []member, obj map[string]json.RawMessage, prefix string) []*apiErro
 		case !ok && m.required:
 			out = append(out, fieldRefusal(field+" is required", wire.FieldError{Field: field, Code: wire.FieldRequired}))
 		case !ok:
-		case bytes.Equal(bytes.TrimSpace(v), []byte("null")):
+		case isNull(v):
 			if m.required {
 				out = append(out, notDeclared(field))
 			}
@@ -249,14 +262,19 @@ func walk(ms []member, obj map[string]json.RawMessage, prefix string) []*apiErro
 // present is what walk refuses in v, member m's value sent as field.
 func present(m member, v json.RawMessage, field string) []*apiError {
 	switch {
-	case m.list:
+	case m.elem != nil:
 		var elems []json.RawMessage
 		if json.Unmarshal(v, &elems) != nil {
 			return []*apiError{notDeclared(field)}
 		}
 		var out []*apiError
 		for i, e := range elems {
-			out = append(out, object(m.nested, e, field+"."+strconv.Itoa(i))...)
+			at := field + "." + strconv.Itoa(i)
+			if isNull(e) {
+				out = append(out, notDeclared(at))
+				continue
+			}
+			out = append(out, present(*m.elem, e, at)...)
 		}
 		return out
 	case m.nested != nil:
@@ -275,6 +293,8 @@ func present(m member, v json.RawMessage, field string) []*apiError {
 	}
 	return []*apiError{refused}
 }
+
+func isNull(v json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(v), []byte("null")) }
 
 // object walks v, sent as field, as an object of members ms; null or any
 // value that is not an object is wrong_type on field itself.
