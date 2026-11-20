@@ -3,11 +3,15 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/internal/wire"
 )
 
 // grantFrom is a grant of label from name's own session, with a 2 h ttl.
@@ -206,6 +210,67 @@ func TestDelegate_grantRefusals(t *testing.T) {
 		g.AllowAgents = []string{"peer"}
 		mustGrant(t, s, g)
 	})
+	t.Run("a scope list past 16 distinct entries", func(t *testing.T) {
+		for _, c := range []struct {
+			edit  func(*Grant)
+			name  string
+			field string
+		}{
+			{name: "allow 17 distinct threads", edit: func(g *Grant) { g.AllowThreads = numberedPaths(17) }, field: "allow_threads"},
+			{name: "deny announce and 16 threads", edit: func(g *Grant) { g.DenyThreads = append([]string{scopeAnnounce}, numberedPaths(16)...) }, field: "deny_threads"},
+			{name: "allow 17 distinct agents", edit: func(g *Grant) { g.AllowAgents = numberedNames(17) }, field: "allow_agents"},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				s, _, _ := openIdentityStore(t)
+				regAt(t, s, "parent", repoSubflux)
+				g := grantFrom("parent", "worker")
+				c.edit(&g)
+				_, _, err := s.Delegate(t.Context(), Keyed{}, &g)
+				wantRefusal(t, err, KindInvalid, "", "at most 16")
+				wantRange(t, err, c.field, 0, 16)
+			})
+		}
+	})
+	t.Run("repeats dropped before the count", func(t *testing.T) {
+		var ids []uint64
+		for _, name := range numberedNames(16) {
+			ids = append(ids, regAt(t, s, name, repoGrelot).ID)
+		}
+		d := scopedDelegate(t, s, "parent", "repeats", func(g *Grant) {
+			g.AllowThreads = append(numberedPaths(16), numberedPaths(1)...)
+			g.AllowAgents = append(numberedNames(16), numberedNames(1)...)
+		})
+		row, _ := findIdentity(t, s, d.ID)
+		if row.Scope == nil {
+			t.Fatal("the delegate stored no scope")
+		}
+		if got := slices.Sorted(slices.Values(row.Scope.AllowThreads)); !slices.Equal(got, numberedPaths(16)) {
+			t.Errorf("stored allow_threads %v, want the 16 distinct paths", got)
+		}
+		if got := slices.Sorted(slices.Values(row.Scope.AllowAgents)); !slices.Equal(got, slices.Sorted(slices.Values(ids))) {
+			t.Errorf("stored allow_agents %v, want the 16 distinct identities %v", got, ids)
+		}
+	})
+}
+
+// numberedNames is n distinct identity names, agent-00 onward.
+func numberedNames(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("agent-%02d", i)
+	}
+	return out
+}
+
+// wantRange fails unless err is an invalid refusal naming field as
+// out_of_range lo to hi.
+func wantRange(t *testing.T, err error, field string, lo, hi int64) {
+	t.Helper()
+	wantField(t, err, field, wire.FieldOutOfRange)
+	var se *Error
+	if errors.As(err, &se) && se.Field != nil && (se.Field.Min == nil || *se.Field.Min != lo || se.Field.Max == nil || *se.Field.Max != hi) {
+		t.Errorf("field error bounds %v..%v, want %d..%d", se.Field.Min, se.Field.Max, lo, hi)
+	}
 }
 
 func TestDelegate_handleHeldIsRefusedAtTheGrant(t *testing.T) {
