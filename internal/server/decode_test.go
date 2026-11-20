@@ -175,7 +175,7 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 		{"a null list element", `{` + whole + `,"leaves":[null]}`, []string{"leaves.0:wrong_type"}},
 		{"a list element that is not an object", `{` + whole + `,"leaves":[{"id":"a"},5,{}]}`, []string{"leaves.1:wrong_type", "leaves.2.id:required"}},
 		{"an optional member of the wrong type", `{` + whole + `,"maybe":"yes"}`, []string{"maybe:wrong_type"}},
-		{"a member's key in another case", `{` + whole + `,"Maybe":"yes"}`, []string{"Maybe:wrong_type"}},
+		{"a member's key in another case", `{` + whole + `,"Maybe":"yes"}`, nil},
 		{"a ranged member at its bounds", `{` + whole + `,"wait":55000}`, nil},
 		{"a ranged member under its bounds", `{` + whole + `,"wait":0}`, []string{"wait:out_of_range"}},
 		{"a ranged member over its bounds", `{` + whole + `,"wait":55001}`, []string{"wait:out_of_range"}},
@@ -214,6 +214,29 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 			var ae *apiError
 			if errors.As(err, &ae); ae.code != "invalid" || strings.Contains(ae.msg, "decodeBody") || strings.Contains(ae.msg, "int64") {
 				t.Errorf("refusal %s %q, want invalid naming no Go type", ae.code, ae.msg)
+			}
+		})
+	}
+}
+
+// A key that matches a member only in another case is an unknown key,
+// so the member keeps the value sent under its own name.
+func TestDecode_readsAMemberByItsExactName(t *testing.T) {
+	const whole = `"base":"b","name":"n","inner":{"id":"i"}`
+	for _, tc := range []struct {
+		name, body  string
+		count, wait int64
+	}{
+		{"a ranged member and its cased key", `{` + whole + `,"count":1,"wait":5000,"WAIT":0}`, 1, 5000},
+		{"an integer member and its cased key", `{` + whole + `,"count":1,"COUNT":"x"}`, 1, 0},
+	} {
+		t.Run(strings.ReplaceAll(tc.name, " ", "_"), func(t *testing.T) {
+			var v decodeBody
+			if err := decode(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body)), &v); err != nil {
+				t.Fatalf("decode: %v, want none", err)
+			}
+			if v.Count != tc.count || int64(v.Wait) != tc.wait {
+				t.Errorf("count %d, wait %d; want %d, %d", v.Count, v.Wait, tc.count, tc.wait)
 			}
 		})
 	}

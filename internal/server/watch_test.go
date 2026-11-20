@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -497,6 +498,20 @@ func TestWait_refusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A key naming wait_ms in another case is unknown, so the wait holds for
+// the wait_ms sent under its own name.
+func TestWait_readsWaitMSByItsExactName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newBubbleHarness(t)
+		h.mustRegisterAlone(sessA, "reader")
+		start := time.Now()
+		r := h.self(sessA, http.MethodPost, "/v1/events/wait", json.RawMessage(`{"wait_ms":5000,"WAIT_MS":-7}`))
+		if r.status != http.StatusNoContent || time.Since(start) != 5*time.Second {
+			t.Errorf("wait = %d %s after %v, want 204 after 5s", r.status, r.raw, time.Since(start))
+		}
+	})
 }
 
 func TestWait_refreshesLastSeenAndPresence(t *testing.T) {

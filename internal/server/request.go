@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -140,15 +141,10 @@ func decode(r *http.Request, v any) error {
 		}
 		return fieldRefusal(strings.Join(msgs, "; "), fields...)
 	}
-	// encoding/json also fills a member from a key that differs from its
-	// name only in case, which the walk does not read, so this can still
-	// refuse that key's value.
-	if err := json.Unmarshal(raw, v); err != nil {
-		var ute *json.UnmarshalTypeError
-		if errors.As(err, &ute) && ute.Field != "" {
-			return notDeclared(ute.Field)
-		}
-		return badRequest("a request body member is not of the type the API document declares")
+	// Exact names only: v1's case-insensitive match would fill a member
+	// from a key the walk never read.
+	if jsonv2.Unmarshal(raw, v, json.DefaultOptionsV1(), jsonv2.MatchCaseInsensitiveNames(false)) != nil {
+		return badRequest("the request body could not be decoded")
 	}
 	return nil
 }
