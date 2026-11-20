@@ -46,7 +46,7 @@ const (
 	FieldRequired FieldCode = "required"
 	// FieldOneOf carries Allowed.
 	FieldOneOf FieldCode = "one_of"
-	// FieldOutOfRange carries Min and Max.
+	// FieldOutOfRange carries Min, and Max unless it is past an int64's.
 	FieldOutOfRange FieldCode = "out_of_range"
 	// FieldTooLong carries Max.
 	FieldTooLong FieldCode = "too_long"

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -133,6 +135,7 @@ type decodeBody struct {
 	Inner  decodeLeaf          `json:"inner"`
 	Maybe  bool                `json:"maybe,omitempty"`
 	Wait   wire.StandingWaitMS `json:"wait,omitempty"`
+	Rev    uint64              `json:"rev,omitempty"`
 }
 
 // fieldList is err's refused fields as field:code.
@@ -181,6 +184,14 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 		{"a ranged member that is not whole", `{` + whole + `,"wait":1.5}`, []string{"wait:wrong_type"}},
 		{"a ranged member sent as text", `{` + whole + `,"wait":"5"}`, []string{"wait:wrong_type"}},
 		{"a ranged member with another refused", `{"base":"b","name":3,"count":1,"inner":{"id":"i"},"wait":0}`, []string{"name:wrong_type", "wait:out_of_range"}},
+		{"a count at its type's bounds", `{"base":"b","name":"n","count":-9223372036854775808,"inner":{"id":"i"},"rev":18446744073709551615}`, nil},
+		{"a count past its type", `{"base":"b","name":"n","count":9223372036854775808,"inner":{"id":"i"}}`, []string{"count:out_of_range"}},
+		{"a count under its type", `{"base":"b","name":"n","count":-99999999999999999999,"inner":{"id":"i"}}`, []string{"count:out_of_range"}},
+		{"a count in exponent form", `{"base":"b","name":"n","count":1e2,"inner":{"id":"i"}}`, []string{"count:wrong_type"}},
+		{"a ranged member past int64", `{` + whole + `,"wait":99999999999999999999}`, []string{"wait:out_of_range"}},
+		{"an unsigned member past its type", `{` + whole + `,"rev":18446744073709551616}`, []string{"rev:out_of_range"}},
+		{"a negative unsigned member", `{` + whole + `,"rev":-1}`, []string{"rev:out_of_range"}},
+		{"an unsigned member sent as -0", `{` + whole + `,"rev":-0}`, []string{"rev:wrong_type"}},
 		{"an array body", `[1]`, []string{}},
 		{"a null body", `null`, []string{}},
 		{"a string body", `"x"`, []string{}},
@@ -223,5 +234,47 @@ func TestDecode_refusesARangedMemberWithItsBounds(t *testing.T) {
 	}
 	if want := "wait must be 1 to 55000"; ae.msg != want {
 		t.Errorf("sentence %q, want %q", ae.msg, want)
+	}
+}
+
+func boundText(p *int64) string {
+	if p == nil {
+		return "none"
+	}
+	return strconv.FormatInt(*p, 10)
+}
+
+// A whole number past what its member's type holds is out_of_range with
+// that type's bounds: a ranged type's own, else its integer kind's, with
+// max left out where it is past int64's.
+func TestDecode_refusesANumberPastItsTypeWithTheTypesBounds(t *testing.T) {
+	const whole = `"base":"b","name":"n","inner":{"id":"i"}`
+	for _, tc := range []struct {
+		name, body, sentence string
+		lo                   int64
+		hi                   *int64
+	}{
+		{"a count past int64", `{` + whole + `,"count":99999999999999999999}`, "count must be -9223372036854775808 to 9223372036854775807", math.MinInt64, new(int64(math.MaxInt64))},
+		{"a ranged wait past int64", `{` + whole + `,"count":1,"wait":99999999999999999999}`, "wait must be 1 to 55000", 1, new(int64(wire.MaxWaitMS))},
+		{"a negative unsigned rev", `{` + whole + `,"count":1,"rev":-1}`, "rev must be 0 to 18446744073709551615", 0, nil},
+		{"an unsigned rev past uint64", `{` + whole + `,"count":1,"rev":18446744073709551616}`, "rev must be 0 to 18446744073709551615", 0, nil},
+	} {
+		t.Run(strings.ReplaceAll(tc.name, " ", "_"), func(t *testing.T) {
+			var v decodeBody
+			var ae *apiError
+			if !errors.As(decode(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body)), &v), &ae) || len(ae.fields) != 1 {
+				t.Fatalf("decode refused %+v, want one field", ae)
+			}
+			f := ae.fields[0]
+			if f.Code != wire.FieldOutOfRange || f.Min == nil || *f.Min != tc.lo {
+				t.Errorf("field error %+v, want out_of_range with min %d", f, tc.lo)
+			}
+			if got, want := boundText(f.Max), boundText(tc.hi); got != want {
+				t.Errorf("max %s, want %s", got, want)
+			}
+			if ae.msg != tc.sentence {
+				t.Errorf("sentence %q, want %q", ae.msg, tc.sentence)
+			}
+		})
 	}
 }

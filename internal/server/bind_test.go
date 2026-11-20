@@ -144,7 +144,7 @@ func TestBind_aRangedValueThatIsNotAWholeNumberIsWrongType(t *testing.T) {
 				continue
 			}
 			tag := jsonName(&f)
-			for _, v := range []string{"x", "1.5", "9223372036854775808"} {
+			for _, v := range []string{"x", "1.5", "1e2"} {
 				cases++
 				t.Run(name+"_"+tag+"="+v, func(t *testing.T) {
 					if fe := refusedAs(t, typ, tag, v, wire.FieldWrongType); fe.Min != nil || fe.Max != nil {
@@ -168,7 +168,7 @@ func TestBind_aRangedNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
 			}
 			lo, hi := reflect.Zero(f.Type).Interface().(ranged).Range()
 			tag := jsonName(&f)
-			outside := []string{strconv.FormatInt(lo-1, 10)}
+			outside := []string{strconv.FormatInt(lo-1, 10), "9223372036854775808", "99999999999999999999", "-9223372036854775809"}
 			if hi < math.MaxInt64 {
 				outside = append(outside, strconv.FormatInt(hi+1, 10))
 			}
@@ -205,11 +205,11 @@ func TestBind_namesEveryRefusedFieldInTheDocumentsOrder(t *testing.T) {
 	}
 }
 
-func TestRangeRefusal_namesItsBoundsOrOnlyTheLowestWithNoCeiling(t *testing.T) {
+func TestRangeRefusal_namesBothBounds(t *testing.T) {
 	for _, tc := range []struct {
 		lo, hi int64
 		want   string
-	}{{1, 200, "limit must be 1 to 200"}, {1, math.MaxInt64, "limit must be at least 1"}} {
+	}{{1, 200, "limit must be 1 to 200"}, {1, math.MaxInt64, "limit must be 1 to 9223372036854775807"}} {
 		if got := rangeRefusal("limit", tc.lo, tc.hi).Error(); got != tc.want {
 			t.Errorf("rangeRefusal(%d, %d) = %q, want %q", tc.lo, tc.hi, got, tc.want)
 		}

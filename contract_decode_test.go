@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -164,26 +165,43 @@ func boundsOf(r *answer) []string {
 	return out
 }
 
-// A whole number outside the bounds its body member's type publishes is
-// out_of_range with those bounds.
-func TestContract_aBodyNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
+// A whole number outside the bounds its member's type publishes, or past
+// what an integer type holds, is out_of_range with those bounds, in a body
+// and a query alike; an unsigned 64-bit member's max is left out.
+func TestContract_aNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
 	c := newContract(t)
 	s := seedOwner(c)
 	upTo := []string{"up_to:out_of_range:1:9223372036854775807"}
 	for _, p := range s.people() {
-		for _, n := range []int64{0, -1} {
+		for _, n := range []any{0, -1, json.Number("99999999999999999999")} {
 			r := p.call(http.StatusBadRequest, "markConversationRead", conversationPath(s.userThread, "/read"), map[string]any{"up_to": n})
 			if r.str("code") != "invalid" || !slices.Equal(boundsOf(r), upTo) {
-				t.Errorf("a mark up to %d, as the %s: %s, want invalid with %v", n, p.label, r.raw, upTo)
+				t.Errorf("a mark up to %v, as the %s: %s, want invalid with %v", n, p.label, r.raw, upTo)
 			}
+		}
+		cur := p.call(http.StatusOK, "getSettings", "/v1/settings", nil)
+		r := p.call(http.StatusBadRequest, "putSettings", "/v1/settings", map[string]any{
+			"methods": cur.body["methods"], "revision": -1, "retention_ms": json.Number("99999999999999999999"),
+		})
+		past := []string{"revision:out_of_range:0:<nil>", "retention_ms:out_of_range:-9223372036854775808:9223372036854775807"}
+		if r.str("code") != "invalid" || !slices.Equal(boundsOf(r), past) {
+			t.Errorf("settings with numbers past their types, as the %s: %s, want invalid with %v", p.label, r.raw, past)
+		}
+		limit := []string{"limit:out_of_range:1:200"}
+		if r := p.call(http.StatusBadRequest, "getHistory", "/v1/history?from=x&limit=99999999999999999999", nil); r.str("code") != "invalid" || !slices.Equal(boundsOf(r), limit) {
+			t.Errorf("a history limit past int64, as the %s: %s, want invalid with %v", p.label, r.raw, limit)
 		}
 	}
 	wait := []string{"wait_ms:out_of_range:1:55000"}
-	for _, n := range []int64{0, 60000} {
+	for _, n := range []any{0, 60000, json.Number("99999999999999999999")} {
 		r := s.alpha.call(http.StatusBadRequest, "waitEvent", "/v1/events/wait", map[string]any{"wait_ms": n})
 		if r.str("code") != "invalid" || !slices.Equal(boundsOf(r), wait) {
-			t.Errorf("alpha's standing wait of %d ms: %s, want invalid with %v", n, r.raw, wait)
+			t.Errorf("alpha's standing wait of %v ms: %s, want invalid with %v", n, r.raw, wait)
 		}
+	}
+	limit := []string{"limit:out_of_range:1:200"}
+	if r := s.alpha.call(http.StatusBadRequest, "getHistory", "/v1/history?limit=99999999999999999999", nil); r.str("code") != "invalid" || !slices.Equal(boundsOf(r), limit) {
+		t.Errorf("alpha's history limit past int64: %s, want invalid with %v", r.raw, limit)
 	}
 }
 
