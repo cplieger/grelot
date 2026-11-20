@@ -152,10 +152,7 @@ func (s *Server) markConversationRead(r *http.Request, _ store.Keyed) (body any,
 	if err != nil {
 		return nil, err
 	}
-	if req.UpTo == 0 {
-		return nil, fieldRefusal("up_to must name the newest post shown", wire.FieldError{Field: "up_to", Code: wire.FieldRequired})
-	}
-	n, err := s.store.ReadThread(r.Context(), ownerUser, uint64(p.ID), req.UpTo)
+	n, err := s.store.ReadThread(r.Context(), ownerUser, uint64(p.ID), uint64(req.UpTo))
 	if err != nil {
 		return nil, err
 	}

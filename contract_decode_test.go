@@ -152,6 +152,41 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 	}
 }
 
+// boundsOf is r's refused fields as field:code:min:max, in the answer's
+// order.
+func boundsOf(r *answer) []string {
+	fields, _ := r.body["fields"].([]any)
+	out := make([]string, 0, len(fields))
+	for _, v := range fields {
+		f, _ := v.(map[string]any)
+		out = append(out, fmt.Sprint(f["field"], ":", f["code"], ":", f["min"], ":", f["max"]))
+	}
+	return out
+}
+
+// A whole number outside the bounds its body member's type publishes is
+// out_of_range with those bounds.
+func TestContract_aBodyNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
+	c := newContract(t)
+	s := seedOwner(c)
+	upTo := []string{"up_to:out_of_range:1:9223372036854775807"}
+	for _, p := range s.people() {
+		for _, n := range []int64{0, -1} {
+			r := p.call(http.StatusBadRequest, "markConversationRead", conversationPath(s.userThread, "/read"), map[string]any{"up_to": n})
+			if r.str("code") != "invalid" || !slices.Equal(boundsOf(r), upTo) {
+				t.Errorf("a mark up to %d, as the %s: %s, want invalid with %v", n, p.label, r.raw, upTo)
+			}
+		}
+	}
+	wait := []string{"wait_ms:out_of_range:1:55000"}
+	for _, n := range []int64{0, 60000} {
+		r := s.alpha.call(http.StatusBadRequest, "waitEvent", "/v1/events/wait", map[string]any{"wait_ms": n})
+		if r.str("code") != "invalid" || !slices.Equal(boundsOf(r), wait) {
+			t.Errorf("alpha's standing wait of %d ms: %s, want invalid with %v", n, r.raw, wait)
+		}
+	}
+}
+
 // paramCase is a request with refused parameters and the field errors
 // its answer names, as field:code.
 type paramCase struct {

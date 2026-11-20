@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -905,9 +906,10 @@ func TestOpenAPIErrorRequiresItsMembers(t *testing.T) {
 
 // TestOpenAPIDeclaresTheQueryBounds holds the document to the bounds the
 // server enforces: every paged row's limit, the inbox's wait_ms, a
-// standing wait's wait_ms, the history window's RFC 3339 since and until,
-// its thread id from 1, the 0-or-1 flags of history and identities,
-// getMe's turn as start alone, and every integer path id from 1.
+// standing wait's wait_ms, a mark-read's up_to, the history window's
+// RFC 3339 since and until, its thread id from 1, the 0-or-1 flags of
+// history and identities, getMe's turn as start alone, and every integer
+// path id from 1.
 func TestOpenAPIDeclaresTheQueryBounds(t *testing.T) {
 	raw, err := os.ReadFile(contractDoc)
 	if err != nil {
@@ -1018,6 +1020,7 @@ func TestOpenAPIDeclaresTheQueryBounds(t *testing.T) {
 		}
 	}
 	want("WaitRequest's wait_ms", doc.Components.Schemas["WaitRequest"].Properties["wait_ms"], 1, wire.MaxWaitMS)
+	want("MarkReadRequest's up_to", doc.Components.Schemas["MarkReadRequest"].Properties["up_to"], 1, math.MaxInt64)
 }
 
 // deref prints a bound the document may leave out.

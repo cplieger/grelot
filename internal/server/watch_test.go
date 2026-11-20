@@ -3,6 +3,7 @@
 package server
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -473,21 +474,29 @@ func TestWait_refusals(t *testing.T) {
 			t.Errorf("got %d %s, want 400", r.status, r.raw)
 		}
 	})
-	for _, wait := range []any{nil, 0, 55001, -1, "55s"} {
-		t.Run("wait "+fmtAny(wait), func(t *testing.T) {
-			r := h.self(sessA, http.MethodPost, "/v1/events/wait", map[string]any{"wait_ms": wait})
-			if r.status != http.StatusBadRequest {
-				t.Errorf("got %d %s, want 400", r.status, r.raw)
+	for _, tc := range []struct {
+		wait         any
+		code, bounds string
+	}{
+		{nil, "wrong_type", "<nil> to <nil>"},
+		{0, "out_of_range", "1 to 55000"},
+		{55001, "out_of_range", "1 to 55000"},
+		{60000, "out_of_range", "1 to 55000"},
+		{-1, "out_of_range", "1 to 55000"},
+		{"55s", "wrong_type", "<nil> to <nil>"},
+	} {
+		t.Run(fmt.Sprint("wait ", tc.wait), func(t *testing.T) {
+			r := h.self(sessA, http.MethodPost, "/v1/events/wait", map[string]any{"wait_ms": tc.wait})
+			fields, _ := r.body["fields"].([]any)
+			if r.status != http.StatusBadRequest || len(fields) != 1 {
+				t.Fatalf("got %d %s, want 400 naming one field", r.status, r.raw)
+			}
+			f, _ := fields[0].(map[string]any)
+			if got := fmt.Sprint(f["field"], " ", f["code"], " ", f["min"], " to ", f["max"]); got != "wait_ms "+tc.code+" "+tc.bounds {
+				t.Errorf("refused %s, want wait_ms %s %s", got, tc.code, tc.bounds)
 			}
 		})
 	}
-}
-
-func fmtAny(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return "missing"
 }
 
 func TestWait_refreshesLastSeenAndPresence(t *testing.T) {

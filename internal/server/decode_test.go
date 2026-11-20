@@ -126,12 +126,13 @@ type decodeBase struct {
 
 type decodeBody struct {
 	decodeBase
-	Opt    *decodeLeaf  `json:"opt"`
-	Name   string       `json:"name"`
-	Leaves []decodeLeaf `json:"leaves,omitempty"`
-	Count  int64        `json:"count"`
-	Inner  decodeLeaf   `json:"inner"`
-	Maybe  bool         `json:"maybe,omitempty"`
+	Opt    *decodeLeaf         `json:"opt"`
+	Name   string              `json:"name"`
+	Leaves []decodeLeaf        `json:"leaves,omitempty"`
+	Count  int64               `json:"count"`
+	Inner  decodeLeaf          `json:"inner"`
+	Maybe  bool                `json:"maybe,omitempty"`
+	Wait   wire.StandingWaitMS `json:"wait,omitempty"`
 }
 
 // fieldList is err's refused fields as field:code.
@@ -172,6 +173,14 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 		{"a list element that is not an object", `{` + whole + `,"leaves":[{"id":"a"},5,{}]}`, []string{"leaves.1:wrong_type", "leaves.2.id:required"}},
 		{"an optional member of the wrong type", `{` + whole + `,"maybe":"yes"}`, []string{"maybe:wrong_type"}},
 		{"a member's key in another case", `{` + whole + `,"Maybe":"yes"}`, []string{"Maybe:wrong_type"}},
+		{"a ranged member at its bounds", `{` + whole + `,"wait":55000}`, nil},
+		{"a ranged member under its bounds", `{` + whole + `,"wait":0}`, []string{"wait:out_of_range"}},
+		{"a ranged member over its bounds", `{` + whole + `,"wait":55001}`, []string{"wait:out_of_range"}},
+		{"a ranged member with spaces around it", `{` + whole + `,"wait": 0 }`, []string{"wait:out_of_range"}},
+		{"a negative ranged member", `{` + whole + `,"wait":-1}`, []string{"wait:out_of_range"}},
+		{"a ranged member that is not whole", `{` + whole + `,"wait":1.5}`, []string{"wait:wrong_type"}},
+		{"a ranged member sent as text", `{` + whole + `,"wait":"5"}`, []string{"wait:wrong_type"}},
+		{"a ranged member with another refused", `{"base":"b","name":3,"count":1,"inner":{"id":"i"},"wait":0}`, []string{"name:wrong_type", "wait:out_of_range"}},
 		{"an array body", `[1]`, []string{}},
 		{"a null body", `null`, []string{}},
 		{"a string body", `"x"`, []string{}},
@@ -196,5 +205,23 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 				t.Errorf("refusal %s %q, want invalid naming no Go type", ae.code, ae.msg)
 			}
 		})
+	}
+}
+
+// A ranged member outside its bounds carries the bounds its type
+// declares, which its sentence names too.
+func TestDecode_refusesARangedMemberWithItsBounds(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"base":"b","name":"n","count":1,"inner":{"id":"i"},"wait":0}`))
+	var v decodeBody
+	var ae *apiError
+	if !errors.As(decode(r, &v), &ae) || len(ae.fields) != 1 {
+		t.Fatalf("decode refused %+v, want one field", ae)
+	}
+	f := ae.fields[0]
+	if f.Min == nil || f.Max == nil || *f.Min != 1 || *f.Max != wire.MaxWaitMS {
+		t.Errorf("wait's bounds %v to %v, want 1 to %d", f.Min, f.Max, wire.MaxWaitMS)
+	}
+	if want := "wait must be 1 to 55000"; ae.msg != want {
+		t.Errorf("sentence %q, want %q", ae.msg, want)
 	}
 }

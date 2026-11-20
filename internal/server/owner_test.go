@@ -240,6 +240,9 @@ func TestOwner_markReadClearsTheUnreadCount(t *testing.T) {
 	if r := h.person(http.MethodPost, path, map[string]any{}, noKey); r.status != http.StatusBadRequest || !strings.Contains(r.str("error"), "up_to") {
 		t.Errorf("mark read with no up_to: %d %s, want 400 naming up_to", r.status, r.raw)
 	}
+	if r := h.person(http.MethodPost, path, map[string]any{"up_to": 0}, noKey); !refusedField(r, "up_to") {
+		t.Errorf("mark read up to 0: %d %s, want 400 naming up_to out_of_range", r.status, r.raw)
+	}
 	upTo := map[string]any{"up_to": rows[0].Last.ID}
 	if r := h.person(http.MethodPost, path, upTo, noKey); r.status != http.StatusOK || r.raw != `{"read":2}`+"\n" {
 		t.Errorf("mark read: %d %q, want 200 {\"read\":2}", r.status, r.raw)

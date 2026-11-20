@@ -1079,7 +1079,7 @@ export const decodeLoginRequest: Decoder<LoginRequest> = (v) => {
 export const decodeMarkReadRequest: Decoder<MarkReadRequest> = (v) => {
   const o = asObject(v, "$.mark_read_request");
   const out: MarkReadRequest = {
-    up_to: reqNum(o, "up_to", "$.mark_read_request"),
+    up_to: checkRange(reqNum(o, "up_to", "$.mark_read_request"), 1, 9223372036854775807, "$.mark_read_request.up_to"),
   };
   return out;
 };

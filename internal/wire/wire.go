@@ -272,7 +272,7 @@ func (MessageID) Range() (lo, hi int64) { return 1, math.MaxInt64 }
 // MarkReadRequest bounds a mark-read to the posts the reader was shown.
 type MarkReadRequest struct {
 	// UpTo is the newest post id shown; a later post stays unread.
-	UpTo uint64 `json:"up_to"`
+	UpTo MessageID `json:"up_to"`
 }
 
 // MarkedRead is how many posts a mark-read stamped.

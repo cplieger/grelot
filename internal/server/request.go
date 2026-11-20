@@ -135,6 +135,9 @@ func decode(r *http.Request, v any) error {
 		msgs := make([]string, len(fields))
 		for i, f := range fields {
 			msgs[i] = f.Field + fieldFaults[f.Code]
+			if f.Code == wire.FieldOutOfRange {
+				msgs[i] = rangeText(f.Field, *f.Min, *f.Max)
+			}
 		}
 		return fieldRefusal(strings.Join(msgs, "; "), fields...)
 	}
@@ -223,9 +226,10 @@ var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
 // walk is every member of ms that obj cannot give, in the order ms lists
 // them: a required member left out is required; a required member sent as
 // null, a nested member or list element that is not an object, a list
-// that is not an array and a leaf its type cannot hold are wrong_type; an
-// optional null is none. prefix dots a nested member's name, and a list
-// element's index, as encoding/json names them.
+// that is not an array and a leaf its type cannot hold are wrong_type; a
+// ranged leaf outside its type's bounds is out_of_range; an optional null
+// is none. prefix dots a nested member's name, and a list element's index,
+// as encoding/json names them.
 func walk(ms []member, obj map[string]json.RawMessage, prefix string) []wire.FieldError {
 	var out []wire.FieldError
 	for _, m := range ms {
@@ -262,7 +266,14 @@ func present(m member, v json.RawMessage, field string) []wire.FieldError {
 		return out
 	case m.nested != nil:
 		return object(m.nested, v, field)
-	case json.Unmarshal(v, reflect.New(m.typ).Interface()) != nil:
+	}
+	if rg, ok := rangedOf(m.typ); ok {
+		if _, refused := wholeIn(rg, field, string(v)); refused != nil {
+			return refused.fields
+		}
+		return nil
+	}
+	if json.Unmarshal(v, reflect.New(m.typ).Interface()) != nil {
 		return wrong
 	}
 	return nil

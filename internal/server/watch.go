@@ -75,10 +75,7 @@ func (s *Server) watchFor(r *http.Request, c store.Caller) (id uint64, wait time
 	if derr := decode(r, &req); derr != nil {
 		return 0, 0, derr
 	}
-	if wait = durationMS(int64(req.WaitMS)); wait <= 0 || wait > maxWait {
-		lo, hi := wire.StandingWaitMS(0).Range()
-		return 0, 0, rangeRefusal("wait_ms", lo, hi)
-	}
+	wait = durationMS(int64(req.WaitMS))
 	me, err := s.store.Watcher(r.Context(), c)
 	switch {
 	case err != nil:

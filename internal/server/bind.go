@@ -16,6 +16,14 @@ import (
 // ranged is a wire integer type that publishes its bounds.
 type ranged interface{ Range() (lo, hi int64) }
 
+// rangedOf is t's bounds, or those of the type t points to.
+func rangedOf(t reflect.Type) (ranged, bool) {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return reflect.TypeAssert[ranged](reflect.Zero(t))
+}
+
 // pathParams reads a route's Params struct from r's path wildcards, each
 // field by its json tag, the name the document publishes.
 func pathParams[T any](r *http.Request) (T, error) { return bind[T](r.PathValue) }
@@ -96,16 +104,25 @@ func setField(fv reflect.Value, name, s string) (bool, *apiError) {
 // the type's bounds. Convert, rather than SetUint, fills an unsigned type,
 // whose bounds start at 1, so n is never negative there.
 func setRanged(fv reflect.Value, rg ranged, name, s string) *apiError {
+	n, refused := wholeIn(rg, name, s)
+	if refused != nil {
+		return refused
+	}
+	fv.Set(reflect.ValueOf(n).Convert(fv.Type()))
+	return nil
+}
+
+// wholeIn reads s, sent as name, as a whole number within rg's bounds.
+func wholeIn(rg ranged, name, s string) (int64, *apiError) {
 	lo, hi := rg.Range()
 	n, err := strconv.ParseInt(s, 10, 64)
 	switch {
 	case err != nil:
-		return wrongType(name, "a whole number")
+		return 0, wrongType(name, "a whole number")
 	case n < lo || n > hi:
-		return rangeRefusal(name, lo, hi)
+		return 0, rangeRefusal(name, lo, hi)
 	}
-	fv.Set(reflect.ValueOf(n).Convert(fv.Type()))
-	return nil
+	return n, nil
 }
 
 // wrongType refuses name's value, which is not what the document
@@ -118,9 +135,12 @@ func wrongType(name, want string) *apiError {
 // document publishes for it; an id's hi is math.MaxInt64, which the text
 // leaves out.
 func rangeRefusal(name string, lo, hi int64) *apiError {
-	msg := name + " must be " + strconv.FormatInt(lo, 10) + " to " + strconv.FormatInt(hi, 10)
+	return fieldRefusal(rangeText(name, lo, hi), wire.FieldError{Field: name, Code: wire.FieldOutOfRange, Min: new(lo), Max: new(hi)})
+}
+
+func rangeText(name string, lo, hi int64) string {
 	if hi == math.MaxInt64 {
-		msg = name + " must be at least " + strconv.FormatInt(lo, 10)
+		return name + " must be at least " + strconv.FormatInt(lo, 10)
 	}
-	return fieldRefusal(msg, wire.FieldError{Field: name, Code: wire.FieldOutOfRange, Min: new(lo), Max: new(hi)})
+	return name + " must be " + strconv.FormatInt(lo, 10) + " to " + strconv.FormatInt(hi, 10)
 }
