@@ -222,10 +222,10 @@ var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
 
 // walk is every member of ms that obj cannot give, in the order ms lists
 // them: a required member left out is required; a required member sent as
-// null, a nested member that is not an object, a list that is not an
-// array and a leaf its type cannot hold are wrong_type; an optional null
-// is none. prefix dots a nested member's name, and a list element's
-// index, as encoding/json names them.
+// null, a nested member or list element that is not an object, a list
+// that is not an array and a leaf its type cannot hold are wrong_type; an
+// optional null is none. prefix dots a nested member's name, and a list
+// element's index, as encoding/json names them.
 func walk(ms []member, obj map[string]json.RawMessage, prefix string) []wire.FieldError {
 	var out []wire.FieldError
 	for _, m := range ms {
@@ -251,25 +251,31 @@ func present(m member, v json.RawMessage, field string) []wire.FieldError {
 	wrong := []wire.FieldError{{Field: field, Code: wire.FieldWrongType}}
 	switch {
 	case m.list:
-		var elems []map[string]json.RawMessage
+		var elems []json.RawMessage
 		if json.Unmarshal(v, &elems) != nil {
 			return wrong
 		}
 		var out []wire.FieldError
 		for i, e := range elems {
-			out = append(out, walk(m.nested, e, field+"."+strconv.Itoa(i)+".")...)
+			out = append(out, object(m.nested, e, field+"."+strconv.Itoa(i))...)
 		}
 		return out
 	case m.nested != nil:
-		var sub map[string]json.RawMessage
-		if json.Unmarshal(v, &sub) != nil {
-			return wrong
-		}
-		return walk(m.nested, sub, field+".")
+		return object(m.nested, v, field)
 	case json.Unmarshal(v, reflect.New(m.typ).Interface()) != nil:
 		return wrong
 	}
 	return nil
+}
+
+// object walks v, sent as field, as an object of members ms; null or any
+// value that is not an object is wrong_type on field itself.
+func object(ms []member, v json.RawMessage, field string) []wire.FieldError {
+	var sub map[string]json.RawMessage
+	if json.Unmarshal(v, &sub) != nil || sub == nil {
+		return []wire.FieldError{{Field: field, Code: wire.FieldWrongType}}
+	}
+	return walk(ms, sub, field+".")
 }
 
 // durationMS is a request's _ms duration; 0 is none. A value past

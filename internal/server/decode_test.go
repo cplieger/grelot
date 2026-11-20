@@ -168,6 +168,8 @@ func TestDecode_refusesAMemberOfTheWrongTypeOrLeftOut(t *testing.T) {
 		{"two wrong members and a nested one", `{"base":1,"name":"n","count":true,"inner":{"id":2}}`, []string{"base:wrong_type", "count:wrong_type", "inner.id:wrong_type"}},
 		{"a nested member that is not an object", `{"base":"b","name":"n","count":1,"inner":5}`, []string{"inner:wrong_type"}},
 		{"a list that is not an array", `{` + whole + `,"leaves":{"id":"a"}}`, []string{"leaves:wrong_type"}},
+		{"a null list element", `{` + whole + `,"leaves":[null]}`, []string{"leaves.0:wrong_type"}},
+		{"a list element that is not an object", `{` + whole + `,"leaves":[{"id":"a"},5,{}]}`, []string{"leaves.1:wrong_type", "leaves.2.id:required"}},
 		{"an optional member of the wrong type", `{` + whole + `,"maybe":"yes"}`, []string{"maybe:wrong_type"}},
 		{"a member's key in another case", `{` + whole + `,"Maybe":"yes"}`, []string{"Maybe:wrong_type"}},
 		{"an array body", `[1]`, []string{}},

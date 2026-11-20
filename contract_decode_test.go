@@ -124,6 +124,16 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 			[]string{"where.checkouts:wrong_type"},
 		},
 		{
+			"a registration with a null checkout", "register", "/v1/register",
+			map[string]any{"description": "d", "where": map[string]any{"checkouts": []any{nil}}},
+			[]string{"where.checkouts.0:wrong_type"},
+		},
+		{
+			"a registration with a text checkout", "register", "/v1/register",
+			map[string]any{"description": "d", "where": map[string]any{"checkouts": []any{"c1"}}},
+			[]string{"where.checkouts.0:wrong_type"},
+		},
+		{
 			"a registration with a number description and host", "register", "/v1/register",
 			map[string]any{"description": 1, "host": 2},
 			[]string{"description:wrong_type", "host:wrong_type"},
