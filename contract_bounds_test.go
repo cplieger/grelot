@@ -238,6 +238,40 @@ func TestContract_aMemberOutsideItsDeclaredFormIsAFieldError(t *testing.T) {
 	}
 }
 
+// A list of texts counts its distinct entries, so 17 entries naming 16
+// paths, threads or agents are taken and stored without the repeat, as a
+// v1.1.0 client sending one path twice was.
+func TestContract_aListOfTextsCountsItsDistinctEntries(t *testing.T) {
+	c := newContract(t)
+	s := seedOwner(c)
+	var paths, agents []any
+	for i := range 16 {
+		paths = append(paths, repoPath+"/p"+strconv.Itoa(i))
+		name := "agent-" + strconv.Itoa(i)
+		a := c.agent(c.mintKey("machine-"+name), "kiro-cli:contract-"+name, "c")
+		a.call(http.StatusCreated, "register", "/v1/register", a.registerBody(name, hourMS, repoPath))
+		agents = append(agents, name)
+	}
+	want := strs(paths)
+	paths, agents = append(paths, paths[3]), append(agents, agents[3])
+	held := func(what string, identity map[string]any) {
+		t.Helper()
+		if got := strs(identity["paths"]); !slices.Equal(got, want) {
+			t.Errorf("%s: paths %v, want the 16 distinct %v", what, got, want)
+		}
+	}
+	fresh := c.agent(c.mintKey("machine-3"), "kiro-cli:contract-fresh", "d")
+	body := fresh.registerBody("fresh", hourMS)
+	body["paths"] = paths
+	held("a registration", obj(fresh.call(http.StatusCreated, "register", "/v1/register", body).body, "identity"))
+	held("a set", obj(s.alpha.call(http.StatusOK, "patchMe", "/v1/me", map[string]any{"paths": paths, "where": s.alpha.where()}).body, "identity"))
+	post := postBody(map[string]any{"path": repoPath}, "s", "a body")
+	post["identity"].(map[string]any)["paths"], post["where"] = paths, s.beta.where()
+	held("a post", obj(s.beta.call(http.StatusCreated, "createPost", "/v1/posts", post).body, "identity"))
+	s.alpha.call(http.StatusCreated, "grantDelegate", "/v1/delegates", map[string]any{"label": "threads", "ttl_ms": hourMS, "allow_threads": paths})
+	s.gamma.call(http.StatusCreated, "grantDelegate", "/v1/delegates", map[string]any{"label": "agents", "ttl_ms": hourMS, "allow_agents": agents})
+}
+
 // docSchema is the part of a JSON Schema the bounds test reads.
 type docSchema struct {
 	MaxLength *int                 `json:"maxLength"`

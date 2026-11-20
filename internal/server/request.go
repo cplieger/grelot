@@ -235,7 +235,7 @@ var (
 // in the order ms lists them: a required member left out is required; a
 // required member or any list element sent as null, a nested member that
 // is not an object and a list that is not an array are wrong_type; a
-// list whose length is outside its type's Count is out_of_range; leaf
+// list whose entries are outside its type's Count is out_of_range; leaf
 // refuses a leaf; an optional null is none. prefix dots a nested member's
 // name, and a list element's index, as encoding/json names them.
 func walk(ms []member, obj map[string]json.RawMessage, prefix string) []*apiError {
@@ -268,7 +268,8 @@ func present(m member, v json.RawMessage, field string) []*apiError {
 		}
 		var out []*apiError
 		if c, ok := boundOf[counted](m.typ); ok {
-			if lo, hi := c.Count(); len(elems) < lo || len(elems) > hi {
+			lo, hi := c.Count()
+			if n := distinctEntries(*m.elem, elems); n < lo || n > hi {
 				out = append(out, countRefusal(field, lo, hi))
 			}
 		}
@@ -285,6 +286,26 @@ func present(m member, v json.RawMessage, field string) []*apiError {
 		return object(m.nested, v, field)
 	}
 	return leaf(m.typ, v, field)
+}
+
+// distinctEntries is how many entries elems, a list of elem, counts
+// against its Count: a list of leaves its distinct values, since the
+// store drops repeats before it counts, and a list of structs every
+// element. An element elem cannot hold counts as its own entry.
+func distinctEntries(elem member, elems []json.RawMessage) int {
+	if elem.nested != nil || elem.elem != nil {
+		return len(elems)
+	}
+	type unread int
+	seen := map[any]bool{}
+	for i, e := range elems {
+		var key any = unread(i)
+		if v := reflect.New(elem.typ); !isNull(e) && json.Unmarshal(e, v.Interface()) == nil && v.Elem().Comparable() {
+			key = v.Elem().Interface()
+		}
+		seen[key] = true
+	}
+	return len(seen)
 }
 
 // leaf is what walk refuses in v, a value of leaf type t sent as field:

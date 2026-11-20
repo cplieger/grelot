@@ -807,19 +807,20 @@ func checkDescription(field, d string) error {
 }
 
 // checkPaths validates the work paths of list field and drops repeats,
-// keeping their order; each path is field.<i>.
+// keeping their order; each path is field.<i>, and the distinct paths
+// count against wire.MaxPaths.
 func checkPaths(field string, ps []string) ([]string, error) {
 	var out []string
 	for i, p := range ps {
 		if err := checkPath(field+"."+strconv.Itoa(i), p); err != nil {
 			return nil, err
 		}
-		if !slices.Contains(out, p) {
-			out = append(out, p)
+		if slices.Contains(out, p) {
+			continue
 		}
-	}
-	if len(out) > wire.MaxPaths {
-		return nil, fieldRefusal(rangeFault(field, 0, wire.MaxPaths), fmt.Sprintf("at most %d work paths: narrow --paths", wire.MaxPaths))
+		if out = append(out, p); len(out) > wire.MaxPaths {
+			return nil, fieldRefusal(rangeFault(field, 0, wire.MaxPaths), fmt.Sprintf("at most %d work paths: narrow --paths", wire.MaxPaths))
+		}
 	}
 	return out, nil
 }

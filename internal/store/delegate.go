@@ -163,11 +163,9 @@ func (w *wtx) resolveScope(me *identityRow, g *Grant) (scope, error) {
 }
 
 // scopeThreads splits thread list field into its paths, repeats dropped,
-// and whether it names the announcements; each entry is field.<i>.
+// and whether it names the announcements; each entry is field.<i>, and
+// the distinct entries count against wire.MaxScope.
 func scopeThreads(flag, field string, ts []string) (paths []string, announce bool, err error) {
-	if len(ts) > wire.MaxScope {
-		return nil, false, scopeRefusal(flag, field)
-	}
 	for i, t := range ts {
 		switch {
 		case t == scopeAnnounce:
@@ -179,6 +177,9 @@ func scopeThreads(flag, field string, ts []string) (paths []string, announce boo
 			}
 			paths = append(paths, t)
 		}
+		if n := len(paths); n > wire.MaxScope || announce && n == wire.MaxScope {
+			return nil, false, scopeRefusal(flag, field)
+		}
 	}
 	return paths, announce, nil
 }
@@ -187,12 +188,20 @@ func scopeRefusal(flag, field string) error {
 	return fieldRefusal(rangeFault(field, 0, wire.MaxScope), fmt.Sprintf("at most %d %s values", wire.MaxScope, flag))
 }
 
+// scopeAgents is the live identities agent list field names, repeats
+// dropped; the distinct names count against wire.MaxScope.
 func (w *wtx) scopeAgents(flag, field string, names []string) ([]uint64, error) {
-	if len(names) > wire.MaxScope {
-		return nil, scopeRefusal(flag, field)
+	var distinct []string
+	for _, n := range names {
+		if slices.Contains(distinct, n) {
+			continue
+		}
+		if distinct = append(distinct, n); len(distinct) > wire.MaxScope {
+			return nil, scopeRefusal(flag, field)
+		}
 	}
 	var ids []uint64
-	for _, n := range names {
+	for _, n := range distinct {
 		row, found, err := w.identityBy(w.s.t.byName, n)
 		if err != nil {
 			return nil, err
@@ -200,9 +209,7 @@ func (w *wtx) scopeAgents(flag, field string, names []string) ([]uint64, error) 
 		if !found || row.State != stateLive {
 			return nil, notFound(wire.ReasonAgent, fmt.Sprintf("%s %s: no live identity has that name", flag, n))
 		}
-		if !slices.Contains(ids, row.ID) {
-			ids = append(ids, row.ID)
-		}
+		ids = append(ids, row.ID)
 	}
 	return ids, nil
 }
