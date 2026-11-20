@@ -36,23 +36,46 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 			body            any
 			want            []string
 		}{
-			{"settings without methods", "putSettings", "/v1/settings",
-				map[string]any{"revision": revision, "retention_ms": retention}, []string{"methods:required"}},
-			{"settings with nothing", "putSettings", "/v1/settings",
-				map[string]any{}, []string{"methods:required", "revision:required", "retention_ms:required"}},
-			{"settings with a text retention", "putSettings", "/v1/settings",
-				map[string]any{"revision": revision, "retention_ms": "abc", "methods": methods}, []string{"retention_ms:wrong_type"}},
-			{"settings with a null revision", "putSettings", "/v1/settings",
-				map[string]any{"revision": nil, "retention_ms": retention, "methods": methods}, []string{"revision:wrong_type"}},
-			{"settings missing a method", "putSettings", "/v1/settings",
+			{
+				"settings without methods", "putSettings", "/v1/settings",
+				map[string]any{"revision": revision, "retention_ms": retention},
+				[]string{"methods:required"},
+			},
+			{
+				"settings with nothing", "putSettings", "/v1/settings",
+				map[string]any{},
+				[]string{"methods:required", "revision:required", "retention_ms:required"},
+			},
+			{
+				"settings with a text retention", "putSettings", "/v1/settings",
+				map[string]any{"revision": revision, "retention_ms": "abc", "methods": methods},
+				[]string{"retention_ms:wrong_type"},
+			},
+			{
+				"settings with a null revision", "putSettings", "/v1/settings",
+				map[string]any{"revision": nil, "retention_ms": retention, "methods": methods},
+				[]string{"revision:wrong_type"},
+			},
+			{
+				"settings missing a method", "putSettings", "/v1/settings",
 				map[string]any{"revision": revision, "retention_ms": retention, "methods": map[string]any{"password": true, "passkeys": true}},
-				[]string{"methods.oidc:required"}},
-			{"a mark naming a text post", "markConversationRead", conversationPath(s.userThread, "/read"),
-				map[string]any{"up_to": "x"}, []string{"up_to:wrong_type"}},
-			{"a post with a number subject", "createPost", "/v1/posts",
-				map[string]any{"subject": 3, "body": "a body", "to": map[string]any{"path": repoPath}}, []string{"subject:wrong_type"}},
-			{"a post with no to", "createPost", "/v1/posts",
-				map[string]any{"subject": "s", "body": "a body"}, []string{"to:required"}},
+				[]string{"methods.oidc:required"},
+			},
+			{
+				"a mark naming a text post", "markConversationRead", conversationPath(s.userThread, "/read"),
+				map[string]any{"up_to": "x"},
+				[]string{"up_to:wrong_type"},
+			},
+			{
+				"a post with a number subject", "createPost", "/v1/posts",
+				map[string]any{"subject": 3, "body": "a body", "to": map[string]any{"path": repoPath}},
+				[]string{"subject:wrong_type"},
+			},
+			{
+				"a post with no to", "createPost", "/v1/posts",
+				map[string]any{"subject": "s", "body": "a body"},
+				[]string{"to:required"},
+			},
 		}
 		for _, tc := range refused {
 			r := p.call(http.StatusBadRequest, tc.row, tc.path, tc.body)
@@ -72,14 +95,24 @@ func TestContract_aBodyMemberOfTheWrongTypeOrLeftOutIsAFieldError(t *testing.T) 
 		body map[string]any
 		want []string
 	}{
-		{"a number subject", map[string]any{"subject": 3, "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity},
-			[]string{"subject:wrong_type"}},
-		{"a null body", map[string]any{"subject": "s", "body": nil, "to": map[string]any{"path": repoPath}, "identity": identity},
-			[]string{"body:wrong_type"}},
-		{"an identity without a description", map[string]any{"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath},
-			"identity": map[string]any{"name": "no change", "paths": []string{"no change"}}}, []string{"identity.description:required"}},
-		{"a checkout with a number repo", map[string]any{"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity,
-			"where": map[string]any{"checkouts": []any{map[string]any{"repo": 3}}}}, []string{"where.checkouts.0.repo:wrong_type"}},
+		{
+			"a number subject",
+			map[string]any{"subject": 3, "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity},
+			[]string{"subject:wrong_type"},
+		},
+		{
+			"a null body",
+			map[string]any{"subject": "s", "body": nil, "to": map[string]any{"path": repoPath}, "identity": identity},
+			[]string{"body:wrong_type"},
+		},
+		{"an identity without a description", map[string]any{
+			"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath},
+			"identity": map[string]any{"name": "no change", "paths": []string{"no change"}},
+		}, []string{"identity.description:required"}},
+		{"a checkout with a number repo", map[string]any{
+			"subject": "s", "body": "a body", "to": map[string]any{"path": repoPath}, "identity": identity,
+			"where": map[string]any{"checkouts": []any{map[string]any{"repo": 3}}},
+		}, []string{"where.checkouts.0.repo:wrong_type"}},
 	} {
 		r := s.alpha.call(http.StatusBadRequest, "createPost", "/v1/posts", tc.body)
 		if r.str("code") != "invalid" || !slices.Equal(fieldsOf(r), tc.want) {

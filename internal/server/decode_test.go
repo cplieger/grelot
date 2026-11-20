@@ -18,7 +18,7 @@ import (
 )
 
 // docSchemas is docs/openapi.json's components.schemas.
-func docSchemas(t *testing.T) (doc map[string]any, schemas map[string]any) {
+func docSchemas(t *testing.T) (doc, schemas map[string]any) {
 	t.Helper()
 	raw, err := os.ReadFile("../../docs/openapi.json")
 	if err != nil {

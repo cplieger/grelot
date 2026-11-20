@@ -167,37 +167,45 @@ var members sync.Map // reflect.Type to []member
 // kind encoding/json can find empty; an embedded struct's members are its
 // own. A struct, pointer to one or list of them carries its own members.
 func membersOf(t reflect.Type) []member {
-	if ms, ok := members.Load(t); ok {
-		return ms.([]member)
+	if cached, hit := members.Load(t); hit {
+		if out, isList := cached.([]member); isList {
+			return out
+		}
 	}
 	var out []member
 	for f := range t.Fields() {
-		tag := f.Tag.Get("json")
-		name, opts, _ := strings.Cut(tag, ",")
-		if f.Anonymous && f.Type.Kind() == reflect.Struct && name == "" {
-			out = append(out, membersOf(f.Type)...)
-			continue
-		}
-		if !f.IsExported() || tag == "-" {
-			continue
-		}
-		omit := slices.Contains(strings.Split(opts, ","), "omitzero") ||
-			slices.Contains(strings.Split(opts, ","), "omitempty") && f.Type.Kind() != reflect.Struct
-		m := member{name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit}
-		elem := f.Type
-		if elem.Kind() == reflect.Slice && elem.Elem().Kind() == reflect.Struct {
-			elem, m.list = elem.Elem(), true
-		}
-		if elem.Kind() == reflect.Pointer {
-			elem = elem.Elem()
-		}
-		if elem.Kind() == reflect.Struct && !elem.Implements(unmarshaler) && !reflect.PointerTo(elem).Implements(unmarshaler) {
-			m.nested = membersOf(elem)
-		}
-		out = append(out, m)
+		out = append(out, fieldMembers(&f)...)
 	}
 	members.Store(t, out)
 	return out
+}
+
+// fieldMembers is the members struct field f contributes: an embedded
+// struct's own, none for an unexported or "-" field, else f itself.
+func fieldMembers(f *reflect.StructField) []member {
+	tag := f.Tag.Get("json")
+	name, opts, _ := strings.Cut(tag, ",")
+	if f.Anonymous && f.Type.Kind() == reflect.Struct && name == "" {
+		return membersOf(f.Type)
+	}
+	if !f.IsExported() || tag == "-" {
+		return nil
+	}
+	options := strings.Split(opts, ",")
+	omit := slices.Contains(options, "omitzero") ||
+		slices.Contains(options, "omitempty") && f.Type.Kind() != reflect.Struct
+	m := member{name: cmp.Or(name, f.Name), required: f.Type.Kind() != reflect.Pointer && !omit}
+	elem := f.Type
+	if elem.Kind() == reflect.Slice && elem.Elem().Kind() == reflect.Struct {
+		elem, m.list = elem.Elem(), true
+	}
+	if elem.Kind() == reflect.Pointer {
+		elem = elem.Elem()
+	}
+	if elem.Kind() == reflect.Struct && !elem.Implements(unmarshaler) && !reflect.PointerTo(elem).Implements(unmarshaler) {
+		m.nested = membersOf(elem)
+	}
+	return []member{m}
 }
 
 var unmarshaler = reflect.TypeFor[json.Unmarshaler]()
