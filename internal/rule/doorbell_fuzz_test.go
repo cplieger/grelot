@@ -40,8 +40,12 @@ func FuzzDoorbell(f *testing.F) {
 				}
 				if op&0x40 != 0 && len(wakes) > 0 {
 					found := wakes[int(op>>3)%len(wakes)]
-					d.Recheck(found)
-					woken.Recheck(found)
+					if err := d.Deliver(found, true); err != nil {
+						t.Fatalf("op %d: re-signal Deliver(%d, true) = %v", i, found, err)
+					}
+					if err := woken.Deliver(found, true); err != nil {
+						t.Fatalf("op %d: re-signal Deliver(%d, true) = %v", i, found, err)
+					}
 				}
 				owed := !rung && len(wakes) > 0 && wakes[len(wakes)-1] > read
 				got := d.Ring()

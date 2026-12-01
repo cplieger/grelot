@@ -7,21 +7,19 @@ import (
 
 // step is one event in a doorbell's life: a delivery (seq, woken), a
 // wait asking whether to ring (ring set, want its answer), an inbox read
-// through seq (read set), or the re-signal after an uncertain commit
-// finding seq as the highest committed wake-eligible delivery (recheck set).
+// through seq (read set). The re-signal after an uncertain commit is the
+// delivery its recheck found committed, or no step when it found none.
 type step struct {
-	seq     uint64
-	woken   bool
-	ring    bool
-	want    bool
-	read    bool
-	recheck bool
+	seq   uint64
+	woken bool
+	ring  bool
+	want  bool
+	read  bool
 }
 
 func deliver(seq uint64, woken bool) step { return step{seq: seq, woken: woken} }
 func ring(want bool) step                 { return step{ring: true, want: want} }
 func read(through uint64) step            { return step{read: true, seq: through} }
-func recheck(wake uint64) step            { return step{recheck: true, seq: wake} }
 
 // TestDoorbell is the rule half of design section 10 "Live updates" cases
 // 1, 3 and 4, and section 5 "Events".
@@ -115,7 +113,7 @@ func TestDoorbell(t *testing.T) {
 			name: "a re-signal after a rolled-back post spends no wake, and the next real post rings",
 			steps: []step{
 				deliver(1, true), ring(true), read(1),
-				recheck(1), ring(false), ring(false),
+				deliver(1, true), ring(false), ring(false),
 				deliver(2, true), ring(true),
 			},
 		},
@@ -123,14 +121,14 @@ func TestDoorbell(t *testing.T) {
 			name: "a re-signal after a committed post rings one of two waiting calls",
 			steps: []step{
 				deliver(1, true), ring(true), read(1),
-				recheck(2), ring(true), ring(false),
+				deliver(2, true), ring(true), ring(false),
 				read(2), ring(false),
 			},
 		},
 		{
 			name: "a re-signal after a quiet-only commit rings nothing",
 			steps: []step{
-				recheck(0), ring(false), ring(false),
+				ring(false), ring(false),
 				deliver(2, true), ring(true),
 			},
 		},
@@ -138,20 +136,20 @@ func TestDoorbell(t *testing.T) {
 			name: "a re-signal never adds a second wake before the next read",
 			steps: []step{
 				deliver(1, true), ring(true),
-				recheck(2), ring(false), recheck(2), ring(false),
+				deliver(2, true), ring(false), deliver(2, true), ring(false),
 				read(2), ring(false),
 			},
 		},
 		{
 			name: "a re-signal finding only deliveries the last read covered rings nothing",
 			steps: []step{
-				deliver(1, true), deliver(2, true), read(2), recheck(2), ring(false),
+				deliver(1, true), deliver(2, true), read(2), deliver(2, true), ring(false),
 			},
 		},
 		{
 			name: "a re-signal never lowers what a committed delivery already owes",
 			steps: []step{
-				deliver(1, true), deliver(3, true), recheck(1), ring(true),
+				deliver(1, true), deliver(3, true), read(1), deliver(1, true), ring(true),
 			},
 		},
 	}
@@ -166,8 +164,6 @@ func TestDoorbell(t *testing.T) {
 					}
 				case s.read:
 					d.Read(s.seq)
-				case s.recheck:
-					d.Recheck(s.seq)
 				default:
 					if err := d.Deliver(s.seq, s.woken); err != nil {
 						t.Fatalf("step %d: Deliver(%d, %v) = %v", i, s.seq, s.woken, err)
