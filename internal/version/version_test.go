@@ -90,6 +90,11 @@ func TestInstall(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"v1.2.0", "install grelot v1.2.0 with go install github.com/cplieger/grelot@v1.2.0 or from https://github.com/cplieger/grelot/releases/tag/v1.2.0, then check both with grelot version"},
 		{"v1.2.0-dev.3", "install grelot v1.2.0-dev.3 with go install github.com/cplieger/grelot@v1.2.0-dev.3, then check both with grelot version"},
+		// From major 2 the module path carries the /vN suffix
+		// (go.dev/ref/mod#major-version-suffixes).
+		{"v2.0.0", "install grelot v2.0.0 with go install github.com/cplieger/grelot/v2@v2.0.0 or from https://github.com/cplieger/grelot/releases/tag/v2.0.0, then check both with grelot version"},
+		{"v2.1.0-dev.4", "install grelot v2.1.0-dev.4 with go install github.com/cplieger/grelot/v2@v2.1.0-dev.4, then check both with grelot version"},
+		{"v3.0.0", "install grelot v3.0.0 with go install github.com/cplieger/grelot/v3@v3.0.0 or from https://github.com/cplieger/grelot/releases/tag/v3.0.0, then check both with grelot version"},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
 			if got := Install(tc.in); got != tc.want {

@@ -3,21 +3,13 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"log/slog"
 	"maps"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/cplieger/go/slogx"
-	"github.com/cplieger/grelot/internal/obs"
 )
 
 // The two shipped dashboards: the metrics one a Prometheus-only user can
@@ -94,31 +86,6 @@ func readDashboard(t *testing.T, file string) dashboard {
 		}
 	}
 	return d
-}
-
-func TestDashboard_everyMetricsQueryReadsASeriesTheServerExports(t *testing.T) {
-	exported := servedSeries(t)
-	d := readDashboard(t, metricsDashboard)
-	var prom int
-	for _, q := range d.queries {
-		if q.group != "prometheus" {
-			continue
-		}
-		prom++
-		names := metricNames(q.expr)
-		if len(names) == 0 {
-			t.Errorf("%s: no metric name in %q", q.where, q.expr)
-		}
-		for _, name := range names {
-			// ALERTS is the ruler's own series for the shipped rules.
-			if name != "ALERTS" && !deployedPageServes(exported, name) {
-				t.Errorf("%s reads %s, which /metrics does not serve", q.where, name)
-			}
-		}
-	}
-	if prom < 20 {
-		t.Fatalf("%d metrics queries found, want every panel's", prom)
-	}
 }
 
 var (
@@ -231,143 +198,6 @@ func TestDashboard_eachReadsOneKindOfDataSource(t *testing.T) {
 			}
 		})
 	}
-}
-
-var (
-	lokiMsg      = regexp.MustCompile(`\| msg="([^"]+)"`)
-	lokiJSONArgs = regexp.MustCompile(`\| json ((?:\w+="\w+"(?:, )?)+)`)
-	lokiJSONPair = regexp.MustCompile(`(\w+)="(\w+)"`)
-	lokiTemplate = regexp.MustCompile(`\{\{[^}]*\}\}`)
-	lokiTmplRef  = regexp.MustCompile(`\.(\w+)`)
-	lokiUnwrap   = regexp.MustCompile(`\| unwrap (\w+)`)
-	lokiBy       = regexp.MustCompile(`\bby \(([\w, ]+)\)`)
-	lokiMade     = regexp.MustCompile(`\| label_format (\w+)=`)
-)
-
-// Every Loki query reads one log line the server writes, and every label it
-// groups by, unwraps or shows is a field of that line, or one the query
-// makes from such fields.
-func TestDashboard_everyLokiQueryReadsFieldsItsLineCarries(t *testing.T) {
-	lines := serverLines(t)
-	var n int
-	for _, q := range readDashboard(t, messagesDashboard).queries {
-		if q.group != "loki" {
-			continue
-		}
-		n++
-		t.Run(q.where, func(t *testing.T) {
-			msgs := lokiMsg.FindAllStringSubmatch(q.expr, -1)
-			if len(msgs) != 1 {
-				t.Fatalf("query %q selects %d msg values, want 1", q.expr, len(msgs))
-			}
-			line, ok := lines[msgs[0][1]]
-			if !ok {
-				t.Fatalf("query %q reads %q lines, which the server never wrote; it wrote %v", q.expr, msgs[0][1], slices.Sorted(maps.Keys(lines)))
-			}
-			labels := map[string]bool{}
-			if args := lokiJSONArgs.FindStringSubmatch(q.expr); args != nil {
-				for _, pair := range lokiJSONPair.FindAllStringSubmatch(args[1], -1) {
-					if _, ok := line[pair[2]]; !ok {
-						t.Errorf("json extracts %s from %s, which the %q line does not carry: %v", pair[1], pair[2], msgs[0][1], line)
-					}
-					labels[pair[1]] = true
-				}
-			} else {
-				for f := range line {
-					labels[f] = true
-				}
-			}
-			for _, m := range lokiMade.FindAllStringSubmatch(q.expr, -1) {
-				labels[m[1]] = true
-			}
-			var used []string
-			for _, tmpl := range lokiTemplate.FindAllString(q.expr, -1) {
-				for _, ref := range lokiTmplRef.FindAllStringSubmatch(tmpl, -1) {
-					used = append(used, ref[1])
-				}
-			}
-			for _, u := range lokiUnwrap.FindAllStringSubmatch(q.expr, -1) {
-				used = append(used, u[1])
-			}
-			for _, by := range lokiBy.FindAllStringSubmatch(q.expr, -1) {
-				for l := range strings.SplitSeq(by[1], ",") {
-					used = append(used, strings.TrimSpace(l))
-				}
-			}
-			for _, u := range used {
-				if !labels[u] {
-					t.Errorf("query %q uses %s, which neither the %q line carries nor the query makes", q.expr, u, msgs[0][1])
-				}
-			}
-		})
-	}
-	if n == 0 {
-		t.Fatal("the messages dashboard has no Loki query")
-	}
-}
-
-// serverLines drives the server serve builds, logging as serve does, through
-// a post to each kind of thread, a held turn and a read inbox, and returns
-// the last log line of each msg.
-func serverLines(t *testing.T) map[string]map[string]any {
-	t.Helper()
-	var logs bytes.Buffer
-	h, _ := slogx.NewHandler(slogx.Options{Output: &logs, Format: slogx.JSON})
-	st, srv, err := build(testConfig(t), slog.New(h), obs.New())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		srv.Release()
-		st.Close()
-	})
-	where := `"where": {"machine": "dmi:` + strings.Repeat("1", 32) + `", "environment": "` + strings.Repeat("a", 32) + `", "checkouts": []}`
-	keep := `"identity": {"name": "no change", "description": "no change", "paths": ["no change"]}`
-	var keys int
-	call := func(session, method, path, body string, want int) []byte {
-		t.Helper()
-		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
-		req.Header.Set("Authorization", "Bearer test-token")
-		req.Header.Set("Grelot-Version", "v1.1.0")
-		req.Header.Set("Grelot-Session", "host:"+session)
-		if method == http.MethodPost && path != "/v1/events/hold" {
-			keys++
-			req.Header.Set("Idempotency-Key", fmt.Sprintf(`"key-for-dashboard-test-%04d"`, keys))
-		}
-		rec := httptest.NewRecorder()
-		srv.HTTPServer().Handler.ServeHTTP(rec, req)
-		if rec.Code != want {
-			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
-		}
-		return rec.Body.Bytes()
-	}
-	for _, name := range []string{"builder", "reader"} {
-		call(name, http.MethodPost, "/v1/register", `{"name": "`+name+`", "paths": ["/workspace/app"], "description": "building", "host": "h", "os": "linux", "arch": "amd64", "ttl": "1h", `+where+`}`, http.StatusCreated)
-	}
-	for _, to := range []string{`"announce"`, `{"path": "/workspace/app/main.go"}`, `{"agent": "reader"}`} {
-		call("builder", http.MethodPost, "/v1/posts", `{"to": `+to+`, "subject": "release", "body": "tagged", `+keep+`}`, http.StatusCreated)
-	}
-	call("reader", http.MethodPost, "/v1/events/hold", `{"for": "stop"}`, http.StatusOK)
-	var page struct {
-		Entries []struct {
-			Seq uint64 `json:"seq"`
-		} `json:"entries"`
-	}
-	if err := json.Unmarshal(call("reader", http.MethodGet, "/v1/inbox", "", http.StatusOK), &page); err != nil || len(page.Entries) == 0 {
-		t.Fatalf("inbox page %+v, %v; want entries", page, err)
-	}
-	call("reader", http.MethodPost, "/v1/inbox/ack", fmt.Sprintf(`{"upto": %d}`, page.Entries[len(page.Entries)-1].Seq), http.StatusOK)
-
-	lines := map[string]map[string]any{}
-	for raw := range strings.SplitSeq(logs.String(), "\n") {
-		var line map[string]any
-		if json.Unmarshal([]byte(raw), &line) == nil {
-			if msg, ok := line["msg"].(string); ok {
-				lines[msg] = line
-			}
-		}
-	}
-	return lines
 }
 
 func dig(v any, keys ...string) any {

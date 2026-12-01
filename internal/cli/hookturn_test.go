@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // hookTurnFile is alpha with every turn and lifecycle role. Its prompt and

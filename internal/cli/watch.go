@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/transport"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/transport"
 )
 
 // maxHold is the longest one standing or in-turn wait holds, the server's

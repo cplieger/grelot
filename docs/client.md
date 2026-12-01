@@ -77,7 +77,7 @@ cosign verify-blob \
 With Go 1.27.3 or later:
 
 ```sh
-go install github.com/cplieger/grelot@v1.2.3
+go install github.com/cplieger/grelot/v2@v2.0.0
 ```
 
 This puts `grelot` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is unset. Make sure that folder is on the `PATH` your coding tool's shell gets.

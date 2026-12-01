@@ -5,18 +5,15 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // unreachableURL is a server that closes every connection before it
@@ -51,57 +48,9 @@ const (
 // testMachine is a machine id as where.Machine answers one.
 const testMachine = "dmi:0123456789abcdef0123456789abcdef"
 
-// clock is the server's clock, which a test moves forward. Once live, it
-// also runs with the wall clock, so a held wait can lapse.
-type clock struct {
-	mu   sync.Mutex
-	now  time.Time
-	live time.Time
-}
-
-func (c *clock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.live.IsZero() {
-		return c.now.Add(time.Since(c.live))
-	}
-	return c.now
-}
-
-func (c *clock) run() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.live = time.Now()
-}
-
-// sent is one request the server received.
-type sent struct {
-	Header http.Header
-	Method string
-	URL    string
-	Body   string
-}
-
-// testServer is grelot's server over a fresh store, recording every
-// request it answers.
+// testServer is the server an agent's client config points at.
 type testServer struct {
-	clock *clock
-	URL   string
-	mu    sync.Mutex
-	reqs  []sent
-	// answer is the body of the last answer.
-	answer string
-}
-
-// teeWriter keeps a copy of the body it writes.
-type teeWriter struct {
-	http.ResponseWriter
-	body bytes.Buffer
-}
-
-func (w *teeWriter) Write(b []byte) (int, error) {
-	w.body.Write(b)
-	return w.ResponseWriter.Write(b)
+	URL string
 }
 
 // processes is a fake process table.
@@ -123,8 +72,6 @@ type agent struct {
 	stdout *bytes.Buffer
 	stderr *bytes.Buffer
 	wd     string
-	// thread is the thread id of the agent's last post.
-	thread string
 }
 
 // newAgent is a shell of provider alpha in session, with its own config
@@ -149,9 +96,6 @@ func newAgent(t *testing.T, ts *testServer, session, extra string) *agent {
 		ConfigDir:   dir,
 		Version:     "v1.1.0",
 		PID:         300,
-	}
-	if ts.clock != nil {
-		a.env.Now = ts.clock.Now
 	}
 	return a
 }

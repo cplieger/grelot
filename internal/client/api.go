@@ -14,7 +14,7 @@ import (
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // The headers the API reads and writes.

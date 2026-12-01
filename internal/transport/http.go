@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpclient"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // Outcome is what one delivery through a door came to.

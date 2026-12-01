@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 func TestPath_oneFileFromThreeClones(t *testing.T) {

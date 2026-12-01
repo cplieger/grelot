@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // wakeShown is in the server's status line only when it names an

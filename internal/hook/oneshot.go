@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // OneShot reports whether the hook runs in a one-shot run of p's host, by

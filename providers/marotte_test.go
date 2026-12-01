@@ -15,9 +15,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/transport"
-	"github.com/cplieger/grelot/providers"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/transport"
+	"github.com/cplieger/grelot/v2/providers"
 )
 
 // marotteBase is where the shipped door posts: marotte's service on a

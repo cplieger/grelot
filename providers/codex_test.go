@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/transport"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/transport"
 )
 
 // The threads of the recorded Codex payloads.
@@ -16,14 +16,6 @@ const (
 	// in that TUI.
 	codexTUI      = "01a19ef0-6415-7941-87f6-9ca8f875c78c"
 	codexAfterNew = "01a19ef9-83eb-7c22-9080-cf19bea068a2"
-	// codexExec is the Windows codex exec run's.
-	codexExec = "01a19def-c194-7ff3-9007-5062de12f462"
-	// codexLinux is the Linux TUI thread before /clear, which an Esc
-	// interrupted; codexCleared the one /clear started in that TUI.
-	codexLinux   = "01a1a4bc-787d-7423-a284-cc692ac519a0"
-	codexCleared = "01a1a4be-ae91-7ef2-a7a5-01551eaaa3b3"
-	// codexSub is the subagent thread of the derived subagent payloads.
-	codexSub = "01a19ef2-1c3d-7a52-8e4f-3b6d9c0a7e15"
 )
 
 // codexStart is the queue door's start line.
