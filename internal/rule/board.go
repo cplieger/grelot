@@ -57,3 +57,14 @@ func (t Task) Remaining() bool {
 func (t Task) Claimed() bool {
 	return t.State == Open && t.Owner != 0
 }
+
+// NeedsDone reports whether every need, given by its state, is done. A
+// dropped or draft need never satisfies (design section 3.4).
+func NeedsDone(needs []State) bool {
+	for _, s := range needs {
+		if s != Done {
+			return false
+		}
+	}
+	return true
+}
