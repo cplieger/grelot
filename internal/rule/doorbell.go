@@ -13,11 +13,12 @@ type Doorbell struct {
 }
 
 // Deliver records the committed delivery seq to the agent, woken being its
-// Delivery.Woken. Seqs increase in commit order; 0, or a seq the last read
-// already covered, is ErrBadCall and changes nothing.
+// Delivery.Woken. Seqs increase in commit order; 0 is ErrBadCall. A seq
+// the last read already covered changes nothing, since an inbox read may
+// return a delivery before the commit's AfterCommit reports it.
 func (d *Doorbell) Deliver(seq uint64, woken bool) error {
-	if seq == 0 || seq <= d.read {
-		return fmt.Errorf("%w: delivery %d with the inbox read through %d", ErrBadCall, seq, d.read)
+	if seq == 0 {
+		return fmt.Errorf("%w: delivery seq 0", ErrBadCall)
 	}
 	if woken {
 		d.wake = max(d.wake, seq)

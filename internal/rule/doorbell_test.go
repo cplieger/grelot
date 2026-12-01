@@ -101,6 +101,13 @@ func TestDoorbell(t *testing.T) {
 				deliver(1, true), deliver(2, true), read(2), read(1), ring(false),
 			},
 		},
+		{
+			name: "an inbox read that returns a delivery before its AfterCommit reports it owes no ring",
+			steps: []step{
+				read(5), deliver(5, true), ring(false),
+				deliver(6, true), ring(true),
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -132,8 +139,7 @@ func TestDoorbell_Deliver_badCall(t *testing.T) {
 	}{
 		{name: "seq zero", seq: 0, woken: true},
 		{name: "quiet seq zero", seq: 0},
-		{name: "a delivery the last read already covered", read: 5, seq: 5, woken: true},
-		{name: "a delivery below the read watermark", read: 5, seq: 3},
+		{name: "seq zero after a read", read: 5, seq: 0, woken: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,6 +150,33 @@ func TestDoorbell_Deliver_badCall(t *testing.T) {
 			}
 			if d.Ring() {
 				t.Errorf("a refused delivery rang the doorbell")
+			}
+		})
+	}
+}
+
+// TestDoorbell_Deliver_covered: an inbox read can return a delivery before
+// the post's AfterCommit reports it, so a covered seq is normal traffic.
+func TestDoorbell_Deliver_covered(t *testing.T) {
+	tests := []struct {
+		name  string
+		read  uint64
+		seq   uint64
+		woken bool
+	}{
+		{name: "a delivery the last read already covered", read: 5, seq: 5, woken: true},
+		{name: "a delivery below the read watermark", read: 5, seq: 3, woken: true},
+		{name: "a quiet delivery below the read watermark", read: 5, seq: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var d Doorbell
+			d.Read(tt.read)
+			if err := d.Deliver(tt.seq, tt.woken); err != nil {
+				t.Errorf("Deliver(%d, %v) after Read(%d) = %v, want nil", tt.seq, tt.woken, tt.read, err)
+			}
+			if d.Ring() {
+				t.Errorf("a covered delivery rang the doorbell")
 			}
 		})
 	}
