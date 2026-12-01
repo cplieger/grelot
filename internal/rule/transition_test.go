@@ -131,8 +131,26 @@ func TestApply_giveNeedsATarget(t *testing.T) {
 }
 
 func TestApply_unknownAction(t *testing.T) {
-	if _, _, err := Apply(Task{State: Open}, Call{Action: "steal", Caller: w1}); err == nil {
-		t.Error("an unknown action is accepted")
+	for _, tc := range []struct {
+		name string
+		task Task
+		call Call
+	}{
+		{name: "an unknown action", task: Task{State: Open}, call: Call{Action: "steal", Caller: w1}},
+		{name: "an unknown state", task: Task{State: "paused", Owner: w1}, call: Call{Action: ActionDone, Caller: w1}},
+		{name: "an unknown state on take", task: Task{State: "paused"}, call: Call{Action: ActionTake, Caller: w1}},
+		{name: "no caller on a draft", task: Task{State: Draft}, call: Call{Action: ActionTake}},
+		{name: "no caller on an open task", task: Task{State: Open}, call: Call{Action: ActionDone}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next, changed, err := Apply(tc.task, tc.call)
+			if !errors.Is(err, ErrBadCall) {
+				t.Errorf("err = %v; want ErrBadCall", err)
+			}
+			if changed || next != tc.task {
+				t.Errorf("Apply changed %+v to %+v", tc.task, next)
+			}
+		})
 	}
 }
 

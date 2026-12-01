@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 )
@@ -133,12 +132,26 @@ type Delivery struct {
 }
 
 // recipient is what the routes that reach one identity add up to.
+// pathRank is 0 until a path row matches.
 type recipient struct {
-	level   Level
-	rank    int
-	leveled bool
-	wait    bool
-	named   bool
+	pathLevel Level
+	ownLevel  Level
+	pathRank  int
+	own       bool
+	wait      bool
+	named     bool
+}
+
+// level is the recipient's effective level as levelRank, -1 for none.
+func (r *recipient) level() int {
+	l := -1
+	if r.pathRank > 0 {
+		l = levelRank(r.pathLevel)
+	}
+	if r.own {
+		l = max(l, levelRank(r.ownLevel))
+	}
+	return l
 }
 
 // audience is every identity a post reaches, before scope and the sender
@@ -154,16 +167,21 @@ func (a audience) at(who uint64) *recipient {
 	return r
 }
 
-// add counts row s, matched at rank: the most specific row sets the
-// level, the highest level among rows of one rank.
+// add counts row s, matched at rank. The most specific path row sets the
+// path level, the highest among rows at one path; task and thread rows
+// keep their highest level apart, so a task row raises the effective level
+// and never lowers it, since design section 2.2 ranks paths only.
 func (a audience) add(s *Subscription, rank int) {
 	r := a.at(s.Who)
-	if s.Reason == ReasonWait {
+	switch {
+	case s.Reason == ReasonWait:
 		r.wait = true
-		return
-	}
-	if !r.leveled || rank > r.rank || (rank == r.rank && levelRank(s.Level) > levelRank(r.level)) {
-		r.level, r.rank, r.leveled = s.Level, rank, true
+	case rank == 0:
+		if !r.own || levelRank(s.Level) > levelRank(r.ownLevel) {
+			r.ownLevel, r.own = s.Level, true
+		}
+	case rank > r.pathRank || (rank == r.pathRank && levelRank(s.Level) > levelRank(r.pathLevel)):
+		r.pathLevel, r.pathRank = s.Level, rank
 	}
 }
 
@@ -203,13 +221,13 @@ func Audience(p *Post, subs []Subscription, allowed func(uint64) bool) ([]Delive
 	return out, nil
 }
 
-// matches reports whether t routes p and how specific it is: the task's
-// own row beats every path, and a longer path beats a shorter one, since
-// every path that matches is p's path or above it.
+// matches reports whether t routes p and, for a path, how specific it is:
+// a longer path beats a shorter one, since every path that matches is p's
+// path or above it. A task or thread target has rank 0.
 func (p *Post) matches(t Target) (rank int, ok bool) {
 	switch t.Kind {
 	case TargetTask:
-		return math.MaxInt, p.Kind == ThreadTask && t.Key == p.Task
+		return 0, p.Kind == ThreadTask && t.Key == p.Task
 	case TargetPath:
 		return len(t.Key), (p.Kind == ThreadPath || p.Kind == ThreadTask) && under(p.Path, t.Key)
 	}
@@ -224,11 +242,11 @@ func (p *Post) wakes(r *recipient) bool {
 		return true
 	case r.wait && (p.Status == StatusDone || p.Status == StatusDropped):
 		return true
-	case !r.leveled:
+	case r.level() < 0:
 		return false
-	case r.level == LevelAll:
+	case r.level() == levelRank(LevelAll):
 		return true
-	case r.level == LevelTasks && p.Status != "" && !p.Status.Quiet():
+	case r.level() == levelRank(LevelTasks) && p.Status != "" && !p.Status.Quiet():
 		return true
 	}
 	return p.Wake == WakeAll
@@ -287,6 +305,8 @@ func (s *Subscription) check() error {
 		return fmt.Errorf("%w: level %q", ErrBadCall, s.Level)
 	case s.Target.Kind != TargetPath && s.Target.Kind != TargetTask && s.Target.Kind != TargetThread:
 		return fmt.Errorf("%w: target kind %q", ErrBadCall, s.Target.Kind)
+	case s.Target.Key == "":
+		return fmt.Errorf("%w: %s target with no key", ErrBadCall, s.Target.Kind)
 	}
 	switch s.Reason {
 	case ReasonWork, ReasonFollow, ReasonPoster, ReasonOwner, ReasonWait, ReasonHold, ReasonScope:

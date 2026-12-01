@@ -136,6 +136,19 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 		agentPost := Post{Kind: ThreadTask, Sender: sender, Task: "T88", Path: "/workspace/app/x", Wake: WakeAll}
 		checkDeliveries(t, deliveries(t, agentPost, wait, nil), map[uint64]bool{w4: false})
 	})
+	t.Run("a tasks follower with a poster row on its planned task", func(t *testing.T) {
+		// Design section 3.9 steps 4 and 5: the planner opened T88, so it
+		// holds a mentions poster row beside its tasks follow.
+		rows := []Subscription{
+			pathRow(w4, "/workspace/app", LevelTasks, ReasonFollow),
+			taskRow(w4, "T88", LevelMentions, ReasonPoster),
+		}
+		for st, want := range map[Status]bool{StatusReady: true, StatusDone: true, StatusStarted: false, StatusDrafted: false} {
+			t.Run(string(st), func(t *testing.T) {
+				checkDeliveries(t, deliveries(t, taskPost(st, WakeNone), rows, nil), map[uint64]bool{w4: want})
+			})
+		}
+	})
 	t.Run("a wait beside a follow keeps the follow's level", func(t *testing.T) {
 		rows := []Subscription{
 			taskRow(w4, "T88", LevelMentions, ReasonWait),
@@ -249,13 +262,41 @@ func TestAudience_routes(t *testing.T) {
 			want: map[uint64]bool{w1: false, w2: true},
 		},
 		{
-			name: "the task's own row is more specific than its path",
+			name: "a task row never lowers a path follow's level",
 			post: taskPost(StatusStarted, WakeNone),
 			subs: []Subscription{
 				pathRow(w1, "/workspace/app/x", LevelAll, ReasonFollow),
 				taskRow(w1, "T88", LevelMentions, ReasonPoster),
 			},
-			want: map[uint64]bool{w1: false},
+			want: map[uint64]bool{w1: true},
+		},
+		{
+			name: "a task row raises a path follow's level",
+			post: taskPost(StatusStarted, WakeNone),
+			subs: []Subscription{
+				pathRow(w1, "/workspace/app", LevelMentions, ReasonFollow),
+				taskRow(w1, "T88", LevelAll, ReasonOwner),
+			},
+			want: map[uint64]bool{w1: true},
+		},
+		{
+			name: "a task row raises a more specific path row's level",
+			post: taskPost(StatusReady, WakeNone),
+			subs: []Subscription{
+				pathRow(w1, "/workspace", LevelAll, ReasonFollow),
+				pathRow(w1, "/workspace/app", LevelMentions, ReasonWork),
+				taskRow(w1, "T88", LevelTasks, ReasonOwner),
+			},
+			want: map[uint64]bool{w1: true},
+		},
+		{
+			name: "a thread's rows take the highest level",
+			post: Post{Kind: ThreadAnnounce, Sender: sender, Thread: "announce", Wake: WakeNone},
+			subs: []Subscription{
+				threadRow(w1, "announce", LevelAll, ReasonFollow),
+				threadRow(w1, "announce", LevelMentions, ReasonPoster),
+			},
+			want: map[uint64]bool{w1: true},
 		},
 		{
 			name: "rows at one target take the highest level",
@@ -348,6 +389,7 @@ func TestAudience_badCalls(t *testing.T) {
 		{name: "unknown level", row: func(s *Subscription) { s.Level = "loud" }},
 		{name: "unknown target kind", row: func(s *Subscription) { s.Target.Kind = "repo" }},
 		{name: "unknown reason", row: func(s *Subscription) { s.Reason = "like" }},
+		{name: "a row with no target key", row: func(s *Subscription) { s.Target.Key = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, r := good, row

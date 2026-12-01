@@ -53,8 +53,8 @@ func CheckLink(g Graph, l Link) error {
 }
 
 // Chain returns what id needs and what needs it, transitively, each task
-// once at its shortest depth, ordered by depth then id. id itself is never
-// in either list.
+// once at its shortest depth, ordered by depth, then id length, then id:
+// numeric order for T<n> ids. id itself is never in either list.
 func Chain(g Graph, id string) (needs, neededBy []Hop, err error) {
 	if id == "" {
 		return nil, nil, fmt.Errorf("%w: chain of no task", ErrBadCall)
@@ -70,8 +70,8 @@ func Chain(g Graph, id string) (needs, neededBy []Hop, err error) {
 }
 
 // walk visits every task reachable from root through next, breadth first,
-// until stop answers true, and returns the visited tasks sorted by depth
-// then id. The visited set keeps it finite on any graph.
+// until stop answers true, and returns the visited tasks in Chain's order.
+// The visited set keeps it finite on any graph.
 func walk(root string, next func(string) ([]string, error), stop func(string) bool) ([]Hop, error) {
 	w := walker{next: next, stop: stop, seen: map[string]bool{root: true}}
 	level := []string{root}
@@ -82,7 +82,7 @@ func walk(root string, next func(string) ([]string, error), stop func(string) bo
 		}
 	}
 	slices.SortFunc(w.hops, func(x, y Hop) int {
-		return cmp.Or(cmp.Compare(x.Depth, y.Depth), cmp.Compare(x.ID, y.ID))
+		return cmp.Or(cmp.Compare(x.Depth, y.Depth), cmp.Compare(len(x.ID), len(y.ID)), cmp.Compare(x.ID, y.ID))
 	})
 	return w.hops, nil
 }

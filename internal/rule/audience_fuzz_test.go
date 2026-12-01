@@ -68,13 +68,15 @@ func fuzzPost(kind, wake, status, names, direct byte) Post {
 // FuzzAudience_oneDeliveryPerRecipient checks design section 2.1's steps 3
 // and 4 over any rows: one delivery per allowed recipient, none to the
 // sender, the same answer whatever the rows' order or repeats, and every
-// eligible explicit target delivered and woken.
+// eligible explicit target delivered and woken. It also checks that a task
+// row added at any level never turns a woken recipient quiet.
 func FuzzAudience_oneDeliveryPerRecipient(f *testing.F) {
-	f.Add([]byte{1, 2, 0, 2, 2, 5, 3, 5, 14}, byte(1), byte(1), byte(9), byte(0b110), byte(2), byte(0xff))
-	f.Add([]byte{0, 0, 2, 4, 3, 1}, byte(0), byte(1), byte(0), byte(0b1), byte(0), byte(0b1011))
-	f.Add([]byte{3, 7, 1, 5, 7, 2}, byte(3), byte(0), byte(0), byte(0), byte(4), byte(0xff))
-	f.Add([]byte{1, 5, 12, 1, 3, 12}, byte(1), byte(2), byte(10), byte(0), byte(0), byte(0xff))
-	f.Fuzz(func(t *testing.T, rows []byte, kind, wake, status, names, direct, allow byte) {
+	f.Add([]byte{1, 2, 0, 2, 2, 5, 3, 5, 14}, byte(1), byte(1), byte(9), byte(0b110), byte(2), byte(0xff), byte(0x10))
+	f.Add([]byte{0, 0, 2, 4, 3, 1}, byte(0), byte(1), byte(0), byte(0b1), byte(0), byte(0b1011), byte(0x21))
+	f.Add([]byte{3, 7, 1, 5, 7, 2}, byte(3), byte(0), byte(0), byte(0), byte(4), byte(0xff), byte(0x32))
+	f.Add([]byte{1, 5, 12, 1, 3, 12}, byte(1), byte(2), byte(10), byte(0), byte(0), byte(0xff), byte(0x0d))
+	f.Add([]byte{1, 3, 2}, byte(1), byte(0), byte(7), byte(0), byte(0), byte(0xff), byte(0x01))
+	f.Fuzz(func(t *testing.T, rows []byte, kind, wake, status, names, direct, allow, extra byte) {
 		p := fuzzPost(kind, wake, status, names, direct)
 		var subs []Subscription
 		for i := 0; i+2 < len(rows) && len(subs) < 64; i += 3 {
@@ -125,6 +127,22 @@ func FuzzAudience_oneDeliveryPerRecipient(f *testing.F) {
 		}
 		if !slices.Equal(got, again) {
 			t.Fatalf("repeated and reordered rows changed the audience:\n%+v\n%+v", got, again)
+		}
+
+		row := Subscription{
+			Who:    fuzzWho(extra),
+			Target: Target{Kind: TargetTask, Key: "T88"},
+			Level:  fuzzLevels[int(extra>>4)%len(fuzzLevels)],
+			Reason: fuzzReasons[int(extra>>4)%len(fuzzReasons)],
+		}
+		raised, err := Audience(&p, append(slices.Clone(subs), row), allowed)
+		if err != nil {
+			t.Fatalf("an added task row: %v", err)
+		}
+		for _, d := range raised {
+			if woken[d.Who] && !d.Woken {
+				t.Fatalf("task row %+v quieted %d:\n%+v\n%+v", row, d.Who, got, raised)
+			}
 		}
 	})
 }

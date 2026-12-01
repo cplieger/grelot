@@ -136,6 +136,11 @@ func TestChain(t *testing.T) {
 			needs: []Hop{{"T32", 1}, {"T40", 1}},
 		},
 		{name: "a task with no links", g: waves(), id: "T7"},
+		{
+			name: "ids at one depth in numeric order",
+			g:    memGraph{"T1": {"T10", "T2", "T9"}, "T10": {"T100"}, "T2": {"T3"}}, id: "T1",
+			needs: []Hop{{"T2", 1}, {"T9", 1}, {"T10", 1}, {"T3", 2}, {"T100", 2}},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			needs, neededBy, err := Chain(tc.g, tc.id)

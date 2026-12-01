@@ -89,6 +89,14 @@ func (r *RefusalError) Error() string {
 	return "rule: refused: " + string(r.Code)
 }
 
+func (s State) known() bool {
+	switch s {
+	case Draft, Open, Done, Dropped:
+		return true
+	}
+	return false
+}
+
 // CanMoveTo reports whether the transition table allows s to to.
 func (s State) CanMoveTo(to State) bool {
 	switch s {
@@ -105,11 +113,14 @@ func (s State) CanMoveTo(to State) bool {
 // unchanged with it. Moving the caller's pointer off its previous current
 // task is the caller's write.
 func Apply(t Task, c Call) (next Task, changed bool, err error) {
+	if !t.State.known() || c.Caller == 0 {
+		return t, false, fmt.Errorf("%w: %s by %d on a %q task", ErrBadCall, c.Action, c.Caller, t.State)
+	}
 	if t.State == Draft && touchesOwner(c.Action) {
 		return t, false, &RefusalError{Code: CodeDraft, Use: ActionOpen}
 	}
-	if c.Caller == 0 || (c.Action == ActionGive && c.To == 0) {
-		return t, false, fmt.Errorf("%w: %s by %d to %d", ErrBadCall, c.Action, c.Caller, c.To)
+	if c.Action == ActionGive && c.To == 0 {
+		return t, false, fmt.Errorf("%w: give by %d to no one", ErrBadCall, c.Caller)
 	}
 	switch c.Action {
 	case ActionOpen, ActionOpenOwn, ActionDone, ActionDrop:

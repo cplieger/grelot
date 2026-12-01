@@ -13,6 +13,7 @@ func FuzzApply(f *testing.F) {
 	f.Add(uint8(1), uint8(3), uint8(1), uint8(2), uint8(2), true, true)
 	f.Add(uint8(1), uint8(4), uint8(1), uint8(1), uint8(0), false, false)
 	f.Add(uint8(2), uint8(6), uint8(1), uint8(1), uint8(0), false, true)
+	f.Add(uint8(0), uint8(2), uint8(0), uint8(0), uint8(0), false, false)
 	f.Fuzz(func(t *testing.T, s, a, owner, caller, to uint8, current, needsDone bool) {
 		task := Task{
 			State:     allStates[int(s)%len(allStates)],
@@ -28,7 +29,7 @@ func FuzzApply(f *testing.F) {
 		}
 		call := Call{
 			Action: allActions[int(a)%len(allActions)],
-			Caller: uint64(caller%2) + 1,
+			Caller: uint64(caller % 3),
 			To:     uint64(to % 3),
 		}
 		next, changed, err := Apply(task, call)
@@ -37,10 +38,19 @@ func FuzzApply(f *testing.F) {
 				t.Fatalf("a refused call changed %+v to %+v", task, next)
 			}
 			var r *RefusalError
+			if call.Caller == 0 {
+				if !errors.Is(err, ErrBadCall) {
+					t.Fatalf("%s with no caller: err = %v; want ErrBadCall", call.Action, err)
+				}
+				return
+			}
 			if task.State == Draft && ownerOrDone(call.Action) && (!errors.As(err, &r) || r.Code != CodeDraft) {
 				t.Fatalf("%s on a draft: err = %v; want code draft", call.Action, err)
 			}
 			return
+		}
+		if call.Caller == 0 {
+			t.Fatalf("%s with no caller was accepted", call.Action)
 		}
 		if changed == (next == task) {
 			t.Fatalf("changed = %v for %+v to %+v", changed, task, next)

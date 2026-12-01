@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-const fuzzTasks = 6
+// fuzzTasks reaches two-digit ids, so Chain's numeric order is exercised.
+const fuzzTasks = 12
 
 // distances is the all-pairs needs distance by Floyd-Warshall, 0 for no
 // path, an oracle independent of the walk under test.
@@ -45,6 +46,7 @@ func FuzzCheckLink_noCycleAdmitted(f *testing.F) {
 	f.Add([]byte{0, 0})
 	f.Add([]byte{4, 1, 5, 4, 1, 5, 6, 2, 6, 3, 3, 6})
 	f.Add([]byte{40, 32, 41, 32, 50, 40, 50, 41, 32, 50})
+	f.Add([]byte{0, 10, 0, 2, 0, 11, 2, 10})
 	f.Fuzz(func(t *testing.T, pairs []byte) {
 		g := memGraph{}
 		for i := 0; i+1 < len(pairs); i += 2 {
