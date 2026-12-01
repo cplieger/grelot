@@ -38,9 +38,9 @@ func fuzzPost(kind, wake, status, names, direct byte) Post {
 	p := Post{Sender: sender, Wake: []Wake{WakeNone, WakeNames, WakeAll}[wake%3]}
 	switch kind % 4 {
 	case 0:
-		p.Kind, p.Path = ThreadPath, "/workspace/app"
+		p.Kind, p.Path, p.Thread = ThreadPath, "/workspace/app", "th"
 	case 1:
-		p.Kind, p.Path, p.Task = ThreadTask, "/workspace/app/x", "T88"
+		p.Kind, p.Path, p.Task, p.Thread = ThreadTask, "/workspace/app/x", "T88", "th"
 		p.Status = fuzzStatus[int(status)%len(fuzzStatus)]
 	case 2:
 		p.Kind, p.Thread = ThreadAnnounce, "th"
@@ -58,9 +58,6 @@ func fuzzPost(kind, wake, status, names, direct byte) Post {
 			if names&(1<<i) != 0 {
 				p.Names = append(p.Names, fuzzWho(byte(i)))
 			}
-		}
-		if len(p.Names) == 0 {
-			p.Names = []uint64{w2}
 		}
 	}
 	return p

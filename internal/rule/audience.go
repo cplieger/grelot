@@ -110,9 +110,10 @@ func (s Status) known() bool {
 }
 
 // Post is the part of a post the audience reads. Path is a path post's
-// path or a task's home path; Thread names an announce, cards or direct
-// thread. Status is set only on a server status post in a task thread.
-// Names are the identities a WakeNames post names, already resolved.
+// path or a task's home path; Thread is the post's thread id, in every
+// kind. Status is set only on a server status post in a task thread.
+// Names are the identities a WakeNames post names that resolved, so they
+// may be none; the caller reports the names that matched nobody.
 type Post struct {
 	Kind   ThreadKind
 	Path   string
@@ -223,7 +224,9 @@ func Audience(p *Post, subs []Subscription, allowed func(uint64) bool) ([]Delive
 
 // matches reports whether t routes p and, for a path, how specific it is:
 // a longer path beats a shorter one, since every path that matches is p's
-// path or above it. A task or thread target has rank 0.
+// path or above it. A task or thread target has rank 0. A thread target
+// matches its own thread only, so it ends with a task thread that is
+// recreated while a task target outlives it.
 func (p *Post) matches(t Target) (rank int, ok bool) {
 	switch t.Kind {
 	case TargetTask:
@@ -231,7 +234,7 @@ func (p *Post) matches(t Target) (rank int, ok bool) {
 	case TargetPath:
 		return len(t.Key), (p.Kind == ThreadPath || p.Kind == ThreadTask) && under(p.Path, t.Key)
 	}
-	return 0, p.Kind != ThreadPath && p.Kind != ThreadTask && t.Key == p.Thread
+	return 0, t.Key == p.Thread
 }
 
 // wakes applies design section 2.2 to one recipient. A wait row alone
@@ -263,8 +266,8 @@ func (p *Post) check() error {
 	switch {
 	case p.Wake != WakeNone && p.Wake != WakeNames && p.Wake != WakeAll:
 		return bad("wake " + string(p.Wake))
-	case (p.Wake == WakeNames) != (len(p.Names) > 0):
-		return bad("names do not match wake " + string(p.Wake))
+	case p.Wake != WakeNames && len(p.Names) > 0:
+		return bad("names with wake " + string(p.Wake))
 	case p.Status == "":
 		return nil
 	case !p.Status.known() || p.Kind != ThreadTask:
@@ -290,11 +293,11 @@ func (p *Post) checkWhere() error {
 			return fmt.Errorf("in a %s thread with no path", p.Kind)
 		}
 	case ThreadDirect, ThreadAnnounce, ThreadCards:
-		if p.Thread == "" {
-			return fmt.Errorf("in a %s thread with no thread", p.Kind)
-		}
 	default:
 		return fmt.Errorf("in thread kind %q", p.Kind)
+	}
+	if p.Thread == "" {
+		return fmt.Errorf("in a %s thread with no thread", p.Kind)
 	}
 	return nil
 }
