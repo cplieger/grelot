@@ -71,7 +71,7 @@ func Chain(g Graph, id string) (needs, neededBy []Hop, err error) {
 
 // walk visits every task reachable from root through next, breadth first,
 // until stop answers true, and returns the visited tasks in Chain's order.
-// The visited set keeps it finite on any graph.
+// The visited set keeps it finite on any finite graph, cycles included.
 func walk(root string, next func(string) ([]string, error), stop func(string) bool) ([]Hop, error) {
 	w := walker{next: next, stop: stop, seen: map[string]bool{root: true}}
 	level := []string{root}

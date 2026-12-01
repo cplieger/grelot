@@ -67,8 +67,9 @@ const (
 	CodeCycle       Code = "cycle"
 )
 
-// ErrBadCall is a call no caller may make: an unknown action or state, no
-// caller, or a give with no target. It is a programming error, not a 409.
+// ErrBadCall is a call no caller may make: an input outside the rule's
+// domain, such as an unknown action, state or level, a missing id or a
+// seq 0. It is a programming error, not a 409.
 var ErrBadCall = errors.New("rule: bad call")
 
 // RefusalError is a refused call, answered as 409 with Code.
