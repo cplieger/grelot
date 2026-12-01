@@ -64,6 +64,7 @@ const (
 	CodeNotOwner    Code = "not_owner"
 	CodeClosed      Code = "closed"
 	CodeTransition  Code = "transition"
+	CodeCycle       Code = "cycle"
 )
 
 // ErrBadCall is a call no caller may make: an unknown action or state, no
