@@ -112,7 +112,7 @@ func refusedAs(t *testing.T, typ reflect.Type, tag, v string, code wire.FieldCod
 		t.Fatalf("err %v, want invalid with one field error", err)
 	}
 	if fe := ae.fields[0]; fe.Field != tag || fe.Code != code {
-		t.Errorf("field error %+v, want %s %s", fe, tag, code)
+		t.Errorf("field error %s %s, want %s %s", fe.Field, fe.Code, tag, code)
 	}
 	return ae.fields[0]
 }
@@ -148,7 +148,7 @@ func TestBind_aRangedValueThatIsNotAWholeNumberIsWrongType(t *testing.T) {
 				cases++
 				t.Run(name+"_"+tag+"="+v, func(t *testing.T) {
 					if fe := refusedAs(t, typ, tag, v, wire.FieldWrongType); fe.Min != nil || fe.Max != nil {
-						t.Errorf("field error %+v, want no bounds on a value that is not a number", fe)
+						t.Errorf("field error bounds %s..%s, want none on a value that is not a number", boundText(fe.Min), boundText(fe.Max))
 					}
 				})
 			}
@@ -177,7 +177,7 @@ func TestBind_aRangedNumberOutsideItsBoundsIsOutOfRange(t *testing.T) {
 				t.Run(name+"_"+tag+"="+v, func(t *testing.T) {
 					fe := refusedAs(t, typ, tag, v, wire.FieldOutOfRange)
 					if fe.Min == nil || fe.Max == nil || *fe.Min != lo || *fe.Max != hi {
-						t.Errorf("field error %+v, want min %d and max %d", fe, lo, hi)
+						t.Errorf("field error bounds %s..%s, want %d..%d", boundText(fe.Min), boundText(fe.Max), lo, hi)
 					}
 				})
 			}

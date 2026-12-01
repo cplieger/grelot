@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -269,8 +270,15 @@ func wantRange(t *testing.T, err error, field string, lo, hi int64) {
 	wantField(t, err, field, wire.FieldOutOfRange)
 	var se *Error
 	if errors.As(err, &se) && se.Field != nil && (se.Field.Min == nil || *se.Field.Min != lo || se.Field.Max == nil || *se.Field.Max != hi) {
-		t.Errorf("field error bounds %v..%v, want %d..%d", se.Field.Min, se.Field.Max, lo, hi)
+		t.Errorf("field error bounds %s..%s, want %d..%d", boundText(se.Field.Min), boundText(se.Field.Max), lo, hi)
 	}
+}
+
+func boundText(p *int64) string {
+	if p == nil {
+		return "none"
+	}
+	return strconv.FormatInt(*p, 10)
 }
 
 func TestDelegate_handleHeldIsRefusedAtTheGrant(t *testing.T) {

@@ -73,8 +73,10 @@ func wantField(t *testing.T, err error, field string, code wire.FieldCode) {
 	if !errors.As(err, &se) || se.Kind != KindInvalid {
 		t.Fatalf("err %v, want an invalid refusal of %s", err, field)
 	}
-	if se.Field == nil || se.Field.Field != field || se.Field.Code != code {
-		t.Errorf("field error %+v, want {%s %s}", se.Field, field, code)
+	if se.Field == nil {
+		t.Errorf("no field error, want {%s %s}", field, code)
+	} else if se.Field.Field != field || se.Field.Code != code {
+		t.Errorf("field error {%s %s}, want {%s %s}", se.Field.Field, se.Field.Code, field, code)
 	}
 }
 

@@ -275,7 +275,7 @@ func TestDecode_refusesARangedMemberWithItsBounds(t *testing.T) {
 	}
 	f := ae.fields[0]
 	if f.Min == nil || f.Max == nil || *f.Min != 1 || *f.Max != wire.MaxWaitMS {
-		t.Errorf("wait's bounds %v to %v, want 1 to %d", f.Min, f.Max, wire.MaxWaitMS)
+		t.Errorf("wait's bounds %s to %s, want 1 to %d", boundText(f.Min), boundText(f.Max), wire.MaxWaitMS)
 	}
 	if want := "wait must be 1 to 55000"; ae.msg != want {
 		t.Errorf("sentence %q, want %q", ae.msg, want)
@@ -312,7 +312,7 @@ func TestDecode_refusesANumberPastItsTypeWithTheTypesBounds(t *testing.T) {
 			}
 			f := ae.fields[0]
 			if f.Code != wire.FieldOutOfRange || f.Min == nil || *f.Min != tc.lo {
-				t.Errorf("field error %+v, want out_of_range with min %d", f, tc.lo)
+				t.Errorf("field error %s %s min %s, want out_of_range with min %d", f.Field, f.Code, boundText(f.Min), tc.lo)
 			}
 			if got, want := boundText(f.Max), boundText(tc.hi); got != want {
 				t.Errorf("max %s, want %s", got, want)
