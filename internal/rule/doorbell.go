@@ -45,3 +45,13 @@ func (d *Doorbell) Read(through uint64) {
 	d.read = max(d.read, through)
 	d.rung = false
 }
+
+// Recheck records the re-signal after a commit whose outcome is unknown
+// (ErrCommitUnknown): wake is the highest wake-eligible delivery seq the
+// recheck found committed to the agent, 0 for none. Only what it found can
+// owe a ring, so a rolled-back or quiet-only commit spends nothing, and the
+// re-signal never re-arms: one ring until the next read, however many
+// waiters ask.
+func (d *Doorbell) Recheck(wake uint64) {
+	d.wake = max(d.wake, wake)
+}

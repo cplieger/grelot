@@ -5,7 +5,8 @@ import "testing"
 // FuzzDoorbell checks design section 5 "Events" against a log of every
 // delivery: a ring happens exactly when the agent is owed one (a
 // wake-eligible delivery past its last read, and no ring since that
-// read), and quiet deliveries never change an answer.
+// read), quiet deliveries never change an answer, and a re-signal that
+// finds only committed deliveries never changes one either.
 func FuzzDoorbell(f *testing.F) {
 	f.Add([]byte{0x01, 0x02, 0x03, 0x01, 0x02})
 	f.Add([]byte{0x00, 0x01, 0x02, 0x05, 0x02, 0x01, 0x02})
@@ -36,6 +37,11 @@ func FuzzDoorbell(f *testing.F) {
 					woken.Read(read)
 					rung = false
 					continue
+				}
+				if op&0x40 != 0 && len(wakes) > 0 {
+					found := wakes[int(op>>3)%len(wakes)]
+					d.Recheck(found)
+					woken.Recheck(found)
 				}
 				owed := !rung && len(wakes) > 0 && wakes[len(wakes)-1] > read
 				got := d.Ring()
