@@ -2,6 +2,7 @@ package rule
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 )
@@ -365,6 +366,66 @@ func TestAudience_sortedByRecipient(t *testing.T) {
 	if want := []uint64{w1, w2, w3, w4}; !slices.Equal(ids, want) {
 		t.Errorf("recipients = %v; want %v", ids, want)
 	}
+}
+
+// TestAudience_sameRowsAnyOrder checks design section 2.2's tie rule over
+// every order of one identity's equally specific work and follow rows, a
+// broader follow, a task owner row and task waits.
+func TestAudience_sameRowsAnyOrder(t *testing.T) {
+	rows := []Subscription{
+		pathRow(w1, "/workspace/app", LevelMentions, ReasonWork),
+		pathRow(w1, "/workspace/app", LevelAll, ReasonFollow),
+		taskRow(w1, "T88", LevelMentions, ReasonWait),
+		pathRow(w2, "/workspace", LevelAll, ReasonFollow),
+		pathRow(w2, "/workspace/app", LevelMentions, ReasonWork),
+		taskRow(w2, "T88", LevelTasks, ReasonOwner),
+		taskRow(w3, "T88", LevelAll, ReasonWait),
+	}
+	notW1 := func(id uint64) bool { return id != w1 }
+	agentPost := func(names ...uint64) Post { return taskPost("", WakeNames, names...) }
+	for _, tc := range []struct {
+		allowed func(uint64) bool
+		want    map[uint64]bool
+		name    string
+		post    Post
+	}{
+		{name: "started", post: taskPost(StatusStarted, WakeNone), want: map[uint64]bool{w1: true, w2: false, w3: false}},
+		{name: "ready", post: taskPost(StatusReady, WakeNone), want: map[uint64]bool{w1: true, w2: true, w3: false}},
+		{name: "done", post: taskPost(StatusDone, WakeNone), want: map[uint64]bool{w1: true, w2: true, w3: true}},
+		{name: "an agent post naming the waiter", post: agentPost(w3), want: map[uint64]bool{w1: true, w2: false, w3: true}},
+		{name: "scope denies an all follower", post: taskPost(StatusStarted, WakeNone), allowed: notW1, want: map[uint64]bool{w2: false, w3: false}},
+		{name: "scope denies a named follower", post: agentPost(w1), allowed: notW1, want: map[uint64]bool{w2: false, w3: false}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eachOrder(slices.Clone(rows), func(order []Subscription) {
+				got := deliveries(t, tc.post, order, tc.allowed)
+				if !maps.Equal(got, tc.want) {
+					t.Fatalf("rows %+v:\ndeliveries %v; want %v", order, got, tc.want)
+				}
+			})
+		})
+	}
+}
+
+// eachOrder calls f with every permutation of s, by Heap's algorithm.
+func eachOrder(s []Subscription, f func([]Subscription)) {
+	var walk func(k int)
+	walk = func(k int) {
+		if k <= 1 {
+			f(s)
+			return
+		}
+		for i := range k - 1 {
+			walk(k - 1)
+			if k%2 == 0 {
+				s[i], s[k-1] = s[k-1], s[i]
+			} else {
+				s[0], s[k-1] = s[k-1], s[0]
+			}
+		}
+		walk(k - 1)
+	}
+	walk(len(s))
 }
 
 func TestAudience_badCalls(t *testing.T) {
