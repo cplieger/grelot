@@ -480,25 +480,29 @@ func TestStatus_Quiet(t *testing.T) {
 	}
 }
 
-// TestAudience_namesThatAllMiss is design section 2.2's "a name that matches
-// nobody": the caller resolved the post's names, and the post's answer, not
-// the audience, reports the unmatched ones.
+// TestAudience_namesThatAllMiss is design section 2.2's "No names": an
+// unmatched name adds no wake target and matching subscriptions keep their
+// levels. The post's answer, not the audience, reports the unmatched names.
 func TestAudience_namesThatAllMiss(t *testing.T) {
 	subs := []Subscription{
 		pathRow(w1, "/workspace/app", LevelMentions, ReasonFollow),
 		pathRow(w2, "/workspace/app", LevelAll, ReasonFollow),
+		pathRow(w4, "/workspace/app", LevelTasks, ReasonFollow),
 	}
 	post := func(names ...uint64) Post {
 		return Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeNames, Names: names}
 	}
 	t.Run("an unknown name only", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, post(), subs, nil), map[uint64]bool{w1: false, w2: true})
+		checkDeliveries(t, deliveries(t, post(), subs, nil), map[uint64]bool{w1: false, w2: true, w4: false})
 	})
 	t.Run("a known and an unknown name", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, post(w3), subs, nil), map[uint64]bool{w1: false, w2: true, w3: true})
+		checkDeliveries(t, deliveries(t, post(w3), subs, nil), map[uint64]bool{w1: false, w2: true, w3: true, w4: false})
 	})
 	t.Run("in a task thread", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, taskPost("", WakeNames), subs, nil), map[uint64]bool{w1: false, w2: true})
+		checkDeliveries(t, deliveries(t, taskPost("", WakeNames), subs, nil), map[uint64]bool{w1: false, w2: true, w4: false})
+	})
+	t.Run("a status post keeps the tasks level", func(t *testing.T) {
+		checkDeliveries(t, deliveries(t, taskPost(StatusReady, WakeNames), subs, nil), map[uint64]bool{w1: false, w2: true, w4: true})
 	})
 }
 
