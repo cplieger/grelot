@@ -47,6 +47,8 @@ var types = []wiregen.Type{
 	wiregen.TypeRef[server.PostTarget](),
 	wiregen.TypeRef[server.ReceiptRow](),
 	wiregen.TypeRef[server.SubscriptionTarget](),
+	wiregen.TypeRef[server.TaskRow](),
+	wiregen.TypeRef[server.ProjectRow](),
 }
 
 var enums = []wiregen.EnumRef{
@@ -54,6 +56,9 @@ var enums = []wiregen.EnumRef{
 	wiregen.StringEnum[rule.Wake](),
 	wiregen.StringEnum[rule.Level](),
 	wiregen.StringEnum[rule.Status](),
+	wiregen.StringEnum[rule.State](),
+	wiregen.StringEnum[rule.Column](),
+	wiregen.StringEnum[server.StateFilter](),
 }
 
 // Options are the generator's options, the same for Generate and Check.

@@ -4,6 +4,7 @@ package fixture
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -261,5 +262,118 @@ func TestWindow(t *testing.T) {
 	}
 	if _, err := f.Tasks(ctx, &store.TaskQuery{Window: store.Window{}}); err == nil {
 		t.Error("a zero-row window was accepted")
+	}
+}
+
+func ids(rows []store.Task) []wire.TaskID {
+	out := make([]wire.TaskID, len(rows))
+	for i := range rows {
+		out[i] = rows[i].ID
+	}
+	return out
+}
+
+func TestQueryFilters(t *testing.T) {
+	ctx := t.Context()
+	at := time.Unix(1000, 0)
+	f := New(func() time.Time { return at })
+	need := create(t, f, store.TaskCreate{Title: "need", Own: true}) // 1: alice, needed by 2
+	waiting := create(t, f, store.TaskCreate{Title: "waiting"})      // 2: needs 1
+	free := create(t, f, store.TaskCreate{Title: "free"})            // 3: available
+	due := create(t, f, store.TaskCreate{Title: "due", State: rule.Draft, Revisit: at.Add(-time.Minute)})
+	later := create(t, f, store.TaskCreate{Title: "later", State: rule.Draft, Revisit: at.Add(2 * time.Hour)})
+	if _, err := f.Link(ctx, waiting.ID, need.ID); err != nil {
+		t.Fatal(err)
+	}
+	at = at.Add(time.Hour)
+	if _, err := f.Act(ctx, free.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, true); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		q    store.TaskQuery
+		want []wire.TaskID
+	}{
+		{"waiting column", store.TaskQuery{Columns: []rule.Column{rule.ColumnWaiting}}, []wire.TaskID{waiting.ID}},
+		{"queued column", store.TaskQuery{Columns: []rule.Column{rule.ColumnQueued}}, []wire.TaskID{need.ID}},
+		{"in progress column", store.TaskQuery{Columns: []rule.Column{rule.ColumnInProgress}}, []wire.TaskID{free.ID}},
+		{"due", store.TaskQuery{Due: true}, []wire.TaskID{due.ID}},
+		{"blocking alice", store.TaskQuery{Blocking: alice}, []wire.TaskID{need.ID}},
+		{"blocking bob", store.TaskQuery{Blocking: bob}, nil},
+		{"updated before", store.TaskQuery{UpdatedBefore: at}, []wire.TaskID{need.ID, waiting.ID, due.ID, later.ID}},
+		{"since", store.TaskQuery{Since: at}, []wire.TaskID{free.ID}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.q.Window = store.Window{Limit: 10}
+			p, err := f.Tasks(ctx, &c.q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ids(p.Rows); !slices.Equal(got, c.want) {
+				t.Errorf("Tasks(%s) = %v, want %v", c.name, got, c.want)
+			}
+		})
+	}
+}
+
+func TestPatchOwner(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	open := create(t, f, store.TaskCreate{Title: "open"})
+	got, err := f.PatchTask(ctx, open.ID, open.Tag, &store.TaskPatch{By: alice, Owner: new(alice)})
+	if err != nil || got.Owner != alice {
+		t.Fatalf("patch owner to the caller = %+v, %v; want owned by alice", got, err)
+	}
+	got, err = f.PatchTask(ctx, open.ID, got.Tag, &store.TaskPatch{By: alice, Owner: new(bob)})
+	if err != nil || got.Owner != bob {
+		t.Fatalf("patch owner to bob = %+v, %v; want owned by bob", got, err)
+	}
+	if _, err = f.PatchTask(ctx, open.ID, got.Tag, &store.TaskPatch{By: alice, Owner: new(alice)}); refusal(err) != rule.CodeTaken {
+		t.Errorf("patch owner of bob's task = %v, want refusal taken", err)
+	}
+	d := create(t, f, store.TaskCreate{Title: "idea", State: rule.Draft})
+	if _, err = f.PatchTask(ctx, d.ID, d.Tag, &store.TaskPatch{By: alice, Owner: new(alice)}); refusal(err) != rule.CodeDraft {
+		t.Errorf("patch owner of a draft = %v, want refusal draft", err)
+	}
+	if after, _ := f.Task(ctx, d.ID); after.Owner != 0 || after.Tag != d.Tag {
+		t.Errorf("a refused owner patch changed the draft: %+v", after)
+	}
+}
+
+func TestWait(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	open := create(t, f, store.TaskCreate{Title: "open"})
+	for range 2 {
+		got, err := f.Wait(ctx, open.ID, bob)
+		if err != nil || got.Tag != open.Tag {
+			t.Fatalf("Wait = %+v, %v; want the task unchanged", got, err)
+		}
+	}
+	if got := f.waits[open.ID]; !slices.Equal(got, []wire.IdentityID{bob}) {
+		t.Errorf("waits = %v, want [bob] once", got)
+	}
+	if _, err := f.Act(ctx, open.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(alice)}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Wait(ctx, open.ID, alice); refusal(err) != rule.CodeClosed {
+		t.Errorf("Wait on a dropped task = %v, want refusal closed", err)
+	}
+	if _, err := f.Wait(ctx, 99, alice); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Wait on a missing task = %v, want ErrNotFound", err)
+	}
+}
+
+func TestPatchStateFollowsTheTable(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	open := create(t, f, store.TaskCreate{Title: "open"})
+	if _, err := f.PatchTask(ctx, open.ID, open.Tag, &store.TaskPatch{By: alice, State: new(rule.Draft)}); refusal(err) != rule.CodeTransition {
+		t.Errorf("patch an open task to draft = %v, want refusal transition", err)
+	}
+	got, err := f.PatchTask(ctx, open.ID, open.Tag, &store.TaskPatch{By: alice, State: new(rule.Dropped)})
+	if err != nil || got.State != rule.Dropped {
+		t.Errorf("patch an open task to dropped = %+v, %v; want dropped", got, err)
 	}
 }

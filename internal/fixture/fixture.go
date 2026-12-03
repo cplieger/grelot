@@ -20,12 +20,9 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
-	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
-
-var _ server.Tasks = (*Tasks)(nil)
 
 var (
 	errTaskIDs    = errors.New("fixture: task ids are spent")
@@ -47,6 +44,7 @@ type Tasks struct {
 	now      func() time.Time
 	tasks    map[wire.TaskID]*task
 	projects map[wire.ProjectID]*project
+	waits    map[wire.TaskID][]wire.IdentityID
 	lastTask wire.TaskID
 	lastProj wire.ProjectID
 	mu       sync.Mutex
@@ -64,6 +62,7 @@ func New(now func() time.Time) *Tasks {
 	return &Tasks{
 		now: now, open: httpwire.OpenToken(epoch),
 		tasks: map[wire.TaskID]*task{}, projects: map[wire.ProjectID]*project{},
+		waits: map[wire.TaskID][]wire.IdentityID{},
 	}
 }
 
@@ -126,11 +125,40 @@ func (f *Tasks) selects(q *store.TaskQuery, t *task) bool {
 	case q.Path != "" && t.Path != q.Path,
 		q.Project != 0 && t.Project != q.Project,
 		len(q.States) > 0 && !slices.Contains(q.States, t.State),
+		len(q.Columns) > 0 && !slices.Contains(q.Columns, f.column(t)),
 		q.Owner != 0 && t.Owner != q.Owner,
-		q.Unowned && t.Owner != 0:
+		q.Unowned && t.Owner != 0,
+		q.Due && !f.due(t),
+		q.Blocking != 0 && !f.blocks(t, q.Blocking),
+		!q.UpdatedBefore.IsZero() && !t.Updated.Before(q.UpdatedBefore),
+		!q.Since.IsZero() && t.Updated.Before(q.Since):
 		return false
 	}
 	return true
+}
+
+// blocks reports whether t is an open task of owner that another open
+// task directly needs.
+func (f *Tasks) blocks(t *task, owner wire.IdentityID) bool {
+	if t.State != rule.Open || t.Owner != owner {
+		return false
+	}
+	for _, o := range f.tasks {
+		if o.State == rule.Open && slices.Contains(o.Needs, t.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *Tasks) due(t *task) bool {
+	return t.State == rule.Draft && !t.Revisit.IsZero() && !t.Revisit.After(f.now())
+}
+
+func (f *Tasks) column(t *task) rule.Column {
+	r := t.Rule()
+	r.NeedsDone = f.needsDone(t)
+	return r.Column()
 }
 
 // PatchTask applies p if tag is the task's current tag.
@@ -144,13 +172,9 @@ func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p
 	if tag != f.tag(t.rev) {
 		return store.Task{}, store.ErrStale
 	}
-	next := t.Task
-	if p.State != nil && *p.State != t.State {
-		r, _, err := rule.Apply(t.Rule(), rule.Call{Action: moveAction(*p.State), Caller: uint64(p.By)})
-		if err != nil {
-			return store.Task{}, err
-		}
-		next.State, next.Owner, next.Current = r.State, wire.IdentityID(r.Owner), r.Current
+	next, err := moved(&t.Task, p)
+	if err != nil {
+		return store.Task{}, err
 	}
 	if (p.Revisit != nil || p.ClearRevisit) && next.State != rule.Draft {
 		return store.Task{}, store.ErrNotDraft
@@ -175,8 +199,36 @@ func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p
 	return f.view(t), nil
 }
 
-// moveAction is the action PATCH's state field takes to reach to; a state
-// the table never reaches is refused by rule.Apply as a transition.
+// moved answers t after p's state and owner moves, each checked by the
+// rule package as the matching action row would be.
+func moved(from *store.Task, p *store.TaskPatch) (store.Task, error) {
+	t := *from
+	if p.State != nil && *p.State != t.State {
+		if !t.State.CanMoveTo(*p.State) {
+			return t, &rule.RefusalError{Code: rule.CodeTransition, From: t.State, To: *p.State}
+		}
+		r, _, err := rule.Apply(t.Rule(), rule.Call{Action: moveAction(*p.State), Caller: uint64(p.By)})
+		if err != nil {
+			return t, err
+		}
+		t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
+	}
+	if p.Owner != nil && *p.Owner != t.Owner {
+		c := rule.Call{Action: rule.ActionGive, Caller: uint64(p.By), To: uint64(*p.Owner)}
+		if *p.Owner == p.By {
+			c = rule.Call{Action: rule.ActionTake, Caller: uint64(p.By)}
+		}
+		r, _, err := rule.Apply(t.Rule(), c)
+		if err != nil {
+			return t, err
+		}
+		t.Owner, t.Current = wire.IdentityID(r.Owner), r.Current
+	}
+	return t, nil
+}
+
+// moveAction is the action PATCH's state field takes to reach to, a move
+// the transition table allows.
 func moveAction(to rule.State) rule.Action {
 	switch to {
 	case rule.Done:
@@ -218,6 +270,23 @@ func (f *Tasks) Act(_ context.Context, id wire.TaskID, c rule.Call, start bool) 
 	}
 	t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
 	f.touch(t, now)
+	return f.view(t), nil
+}
+
+// Wait records who's wait on an open or draft task.
+func (f *Tasks) Wait(_ context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.tasks[id]
+	if !ok {
+		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
+	}
+	if t.State != rule.Open && t.State != rule.Draft {
+		return store.Task{}, &rule.RefusalError{Code: rule.CodeClosed}
+	}
+	if !slices.Contains(f.waits[id], who) {
+		f.waits[id] = append(f.waits[id], who)
+	}
 	return f.view(t), nil
 }
 
@@ -320,11 +389,7 @@ func (f *Tasks) touch(t *task, now time.Time) {
 	}
 }
 
-func (f *Tasks) ready(t *task) bool {
-	r := t.Rule()
-	r.NeedsDone = f.needsDone(t)
-	return r.Column() == rule.ColumnAvailable
-}
+func (f *Tasks) ready(t *task) bool { return f.column(t) == rule.ColumnAvailable }
 
 func (f *Tasks) needsDone(t *task) bool {
 	states := make([]rule.State, 0, len(t.Needs))
@@ -355,7 +420,6 @@ func (f *Tasks) projectView(r *project) store.Project {
 	v := r.Project
 	v.Tag = f.tag(r.rev)
 	v.Paths = slices.Clone(r.Paths)
-	now := f.now()
 	for _, t := range f.tasks {
 		if t.Project != r.ID {
 			continue
@@ -368,7 +432,7 @@ func (f *Tasks) projectView(r *project) store.Project {
 			}
 		case rule.Draft:
 			v.Drafts++
-			if !t.Revisit.IsZero() && !t.Revisit.After(now) {
+			if f.due(t) {
 				v.Due++
 			}
 		}

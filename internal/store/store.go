@@ -164,26 +164,36 @@ type TaskCreate struct {
 }
 
 // TaskPatch changes the fields that are set. ClearRevisit removes a
-// draft's revisit; State moves along the transition table.
+// draft's revisit; State moves along the transition table; Owner assigns
+// the task as take (to By) or give (to another) would.
 type TaskPatch struct {
 	Title        *string
 	Body         *string
 	Refs         *[]string
 	Revisit      *time.Time
 	State        *rule.State
+	Owner        *wire.IdentityID
 	By           wire.IdentityID
 	ClearRevisit bool
 }
 
-// TaskQuery selects tasks, by id ascending. A zero field selects all, and
-// States lists the stored states kept.
+// TaskQuery selects tasks, by id ascending. A zero field selects all:
+// States lists the stored states kept and Columns the board columns.
+// Due keeps drafts whose revisit is past; Blocking keeps the open tasks
+// that identity owns which another open task needs; UpdatedBefore and
+// Since bound the last write.
 type TaskQuery struct {
-	Path    wire.WorkPath
-	States  []rule.State
-	Window  Window
-	Project wire.ProjectID
-	Owner   wire.IdentityID
-	Unowned bool
+	UpdatedBefore time.Time
+	Since         time.Time
+	Path          wire.WorkPath
+	States        []rule.State
+	Columns       []rule.Column
+	Window        Window
+	Project       wire.ProjectID
+	Owner         wire.IdentityID
+	Blocking      wire.IdentityID
+	Unowned       bool
+	Due           bool
 }
 
 // Project is a project row with its counts, derived at read.

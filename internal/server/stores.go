@@ -64,6 +64,9 @@ type Tasks interface {
 	// Act applies c to the task; start also makes it the caller's current
 	// task in the same write, moving the pointer off the previous one.
 	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
+	// Wait records who's wait on the task, which wakes it only when the
+	// task is done or dropped; a repeat changes nothing.
+	Wait(ctx context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error)
 	Link(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
 	Unlink(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
 	CreateProject(ctx context.Context, p *store.Project) (store.Project, error)

@@ -51,6 +51,11 @@ func TestAddCodesFillsTheCatalog(t *testing.T) {
 	if err := AddCodes(c); err != nil {
 		t.Fatalf("AddCodes: %v", err)
 	}
+	for code := range RuleCodes {
+		if got, ok := c.Lookup(httpserver.ErrorCode(code)); !ok || got.Status != http.StatusConflict {
+			t.Errorf("catalog %s = %+v, %v; want a 409", code, got, ok)
+		}
+	}
 	for code, spec := range Codes {
 		got, ok := c.Lookup(httpserver.ErrorCode(code))
 		if !ok || got != (httpserver.CodeSpec{Remediation: spec.Remediation, Status: spec.Status, NoEffect: spec.NoEffect}) {
@@ -59,6 +64,18 @@ func TestAddCodesFillsTheCatalog(t *testing.T) {
 	}
 	if err := AddCodes(c); err == nil {
 		t.Error("a second AddCodes on one catalog was accepted")
+	}
+}
+
+func TestRuleCodesAreTheRuleRefusals(t *testing.T) {
+	want := []errcode.Code{"closed", "cycle", "not_owner", "taken", "transition"}
+	if got := slices.Sorted(maps.Keys(RuleCodes)); !slices.Equal(got, want) {
+		t.Fatalf("RuleCodes = %v, want %v", got, want)
+	}
+	for code, spec := range RuleCodes {
+		if _, dup := Codes[code]; dup || !code.Valid() || !spec.NoEffect {
+			t.Errorf("rule code %q: duplicated, outside the grammar or not NoEffect", code)
+		}
 	}
 }
 

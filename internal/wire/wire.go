@@ -209,3 +209,27 @@ type WorkPaths []WorkPath
 
 // MaxItems is the paths one query names.
 func (WorkPaths) MaxItems() int { return 256 }
+
+// Refs is a task's references, such as links or file paths.
+type Refs []Ref
+
+// Count is the lengths the server takes.
+func (Refs) Count() (lo, hi int) { return 0, 64 }
+
+// Ref is one task reference.
+type Ref string
+
+// MaxBytes is the length the server takes.
+func (Ref) MaxBytes() int { return MaxPathBytes }
+
+// ProjectPaths is the paths a project spans, one or more.
+type ProjectPaths []WorkPath
+
+// Count is the lengths the server takes.
+func (ProjectPaths) Count() (lo, hi int) { return 1, 256 }
+
+// StaleMS is how long a task has gone unwritten, in milliseconds.
+type StaleMS int64
+
+// Range is the ages the server takes.
+func (StaleMS) Range() (lo, hi int64) { return 1, MaxByMS }

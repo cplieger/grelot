@@ -24,13 +24,13 @@ func Table() (*httpwire.Table, error) {
 	}
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/v1", ClientHeader: wire.HeaderVersion,
-		Endpoints: slices.Concat(messageRows(), reservationRows()),
+		Endpoints: slices.Concat(messageRows(), reservationRows(), taskRows(), projectRows()),
 	}, nil
 }
 
 // Bindings answers the handler of every row of Table.
 func (s *Server) Bindings() []httpwire.Binding {
-	return slices.Concat(s.messageBindings(), s.reservationBindings())
+	return slices.Concat(s.messageBindings(), s.reservationBindings(), s.taskBindings(), s.projectBindings())
 }
 
 // guardSpecs are the refusals of the guard that admits a row, as

@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
 )
 
 // grelot's own wire codes, beside httpwire's and httpserver's.
@@ -44,11 +45,24 @@ var Codes = map[errcode.Code]errcode.Spec{
 	CodeReplayPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "Pick a task with GET /v1/tasks and take it by id."},
 }
 
-// AddCodes adds every grelot code to c, refusing one c already holds.
+// RuleCodes holds the task rules' other refusals (rule.Code beside draft
+// and already_open), each answered 409 before any write.
+var RuleCodes = map[errcode.Code]errcode.Spec{
+	errcode.Code(rule.CodeTaken):      {Status: http.StatusConflict, NoEffect: true, Remediation: "Another identity owns the task; ask its owner to give it, or pick another."},
+	errcode.Code(rule.CodeNotOwner):   {Status: http.StatusConflict, NoEffect: true, Remediation: "Only the task's owner can do this; take the task first."},
+	errcode.Code(rule.CodeClosed):     {Status: http.StatusConflict, NoEffect: true, Remediation: "The task is done or dropped; open a new task instead."},
+	errcode.Code(rule.CodeTransition): {Status: http.StatusConflict, NoEffect: true, Remediation: "The task's state cannot move that way; read it again."},
+	errcode.Code(rule.CodeCycle):      {Status: http.StatusConflict, NoEffect: true, Remediation: "The link would make the task need itself; link another task."},
+}
+
+// AddCodes adds every grelot code and rule code to c, refusing one c
+// already holds.
 func AddCodes(c *httpwire.Catalog) error {
-	errs := make([]error, 0, len(Codes))
-	for _, code := range slices.Sorted(maps.Keys(Codes)) {
-		s := Codes[code]
+	all := maps.Clone(Codes)
+	maps.Copy(all, RuleCodes)
+	errs := make([]error, 0, len(all))
+	for _, code := range slices.Sorted(maps.Keys(all)) {
+		s := all[code]
 		errs = append(errs, c.Add(httpserver.ErrorCode(code), httpserver.CodeSpec{Remediation: s.Remediation, Status: s.Status, NoEffect: s.NoEffect}))
 	}
 	return errors.Join(errs...)

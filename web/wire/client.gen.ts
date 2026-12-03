@@ -2,8 +2,9 @@
 
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
-import { decodeHoldersAnswer, decodeInboxAnswer, decodeList_ConversationRow, decodeList_MessageRow, decodeList_ReservationRow, decodePostAnswer, decodeReceiptsAnswer, decodeReservationRow } from "./decoders.gen.js";
-import type { AckBody, HoldersAnswer, InboxAnswer, List_ConversationRow, List_MessageRow, List_ReservationRow, PostAnswer, PostBody, ReceiptsAnswer, RenewBody, ReservationRow, ReserveBody, SubscriptionBody } from "./types.gen.js";
+import { ifMatchHeader } from "@cplieger/httpwire";
+import { decodeHoldersAnswer, decodeInboxAnswer, decodeList_ConversationRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeTaskRow } from "./decoders.gen.js";
+import type { AckBody, GiveBody, HoldersAnswer, InboxAnswer, LinkBody, List_ConversationRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RenewBody, ReservationRow, ReserveBody, StateFilter, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -307,6 +308,161 @@ export const postsCreateEndpoint = {
  */
 export function postsCreate(args: PostsCreateArgs, opts: KeyedOpts): globalThis.Promise<KeyedResult<PostAnswer, PostsCreateError, 201>> {
   return clientRequest<PostAnswer, PostsCreateError, 201>(postsCreateEndpoint.request(args), postsCreateEndpoint.decode, opts);
+}
+
+export interface ProjectsCreateArgs {
+  readonly body: ProjectBody;
+}
+
+const projectsCreateCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type ProjectsCreateError = (typeof projectsCreateCodes)[number];
+
+/**
+ * Create a project
+ *
+ * Records a project over one path or more, with an optional outcome.
+ */
+export const projectsCreateEndpoint = {
+  name: "projects.create",
+  method: "POST",
+  path: "/v1/projects",
+  codes: projectsCreateCodes,
+  statuses: [201],
+  request(args: ProjectsCreateArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/projects",
+      operation: "projects.create",
+      body: { kind: "json", value: args.body },
+      answers: { 201: { body: "json" } },
+      codes: projectsCreateCodes,
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): ProjectRow => {
+    if (status !== 201) {
+      throw new globalThis.TypeError(`$: expected status 201, got ${status}`);
+    }
+    return decodeProjectRow(v);
+  },
+} as const;
+
+/**
+ * Create a project
+ *
+ * Records a project over one path or more, with an optional outcome.
+ */
+export function projectsCreate(args: ProjectsCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ProjectRow, ProjectsCreateError, 201>> {
+  return clientRequest<ProjectRow, ProjectsCreateError, 201>(projectsCreateEndpoint.request(args), projectsCreateEndpoint.decode, opts);
+}
+
+export interface ProjectsListArgs {
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+const projectsListCodes = ["not_found", "stale_version", "bad_body", "bad_query", "cursor_invalid", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type ProjectsListError = (typeof projectsListCodes)[number];
+
+/**
+ * List projects
+ *
+ * Lists the projects by id, each with its tag and counts.
+ */
+export const projectsListEndpoint = {
+  name: "projects.list",
+  method: "GET",
+  path: "/v1/projects",
+  codes: projectsListCodes,
+  statuses: [200],
+  request(args: ProjectsListArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/projects" + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      operation: "projects.list",
+      answers: { 200: { body: "json" } },
+      codes: projectsListCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): List_ProjectRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeList_ProjectRow(v);
+  },
+} as const;
+
+/**
+ * List projects
+ *
+ * Lists the projects by id, each with its tag and counts.
+ */
+export function projectsList(args: ProjectsListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_ProjectRow, ProjectsListError, 200>> {
+  return clientRequest<List_ProjectRow, ProjectsListError, 200>(projectsListEndpoint.request(args), projectsListEndpoint.decode, opts);
+}
+
+export interface ProjectsPatchArgs {
+  readonly id: number;
+  readonly body: ProjectPatchBody;
+  /** The tag a read of the row answered, sent as If-Match. */
+  readonly ifMatch: string;
+}
+
+const projectsPatchCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type ProjectsPatchError = (typeof projectsPatchCodes)[number];
+
+/**
+ * Change a project
+ *
+ * Changes the name, paths or outcome set, if If-Match is the project's tag.
+ */
+export const projectsPatchEndpoint = {
+  name: "projects.patch",
+  method: "PATCH",
+  path: "/v1/projects/{id}",
+  codes: projectsPatchCodes,
+  statuses: [200],
+  request(args: ProjectsPatchArgs): EndpointSpec | undefined {
+    const headers: globalThis.Record<string, string> = {};
+    const ifMatch = ifMatchHeader(args.ifMatch);
+    if (ifMatch === undefined) {
+      return undefined;
+    }
+    headers["If-Match"] = ifMatch;
+    return {
+      method: "PATCH",
+      path: `/v1/projects/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      operation: "projects.patch",
+      headers,
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: projectsPatchCodes,
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): ProjectRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeProjectRow(v);
+  },
+} as const;
+
+/**
+ * Change a project
+ *
+ * Changes the name, paths or outcome set, if If-Match is the project's tag.
+ */
+export function projectsPatch(args: ProjectsPatchArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ProjectRow, ProjectsPatchError, 200>> {
+  const spec = projectsPatchEndpoint.request(args);
+  if (spec === undefined) {
+    return globalThis.Promise.resolve<ClientResult<ProjectRow, ProjectsPatchError, 200>>({ ok: false, failure: "invalid", status: 0 });
+  }
+  return clientRequest<ProjectRow, ProjectsPatchError, 200>(spec, projectsPatchEndpoint.decode, opts);
 }
 
 export interface ReceiptsListArgs {
@@ -641,6 +797,785 @@ export function subscriptionsPut(args: SubscriptionsPutArgs, opts?: ClientOpts):
   return clientRequest<undefined, SubscriptionsPutError, 204>(subscriptionsPutEndpoint.request(args), subscriptionsPutEndpoint.decode, opts);
 }
 
+export interface TasksCreateArgs {
+  readonly body: TaskCreateBody;
+}
+
+const tasksCreateCodes = ["draft", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksCreateError = (typeof tasksCreateCodes)[number];
+
+/**
+ * Create a task
+ *
+ * Records an open task, owned by the caller with own, or a draft, which never has an owner.
+ */
+export const tasksCreateEndpoint = {
+  name: "tasks.create",
+  method: "POST",
+  path: "/v1/tasks",
+  codes: tasksCreateCodes,
+  statuses: [201],
+  request(args: TasksCreateArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/tasks",
+      operation: "tasks.create",
+      body: { kind: "json", value: args.body },
+      answers: { 201: { body: "json" } },
+      codes: tasksCreateCodes,
+      noEffect: ["draft", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 201) {
+      throw new globalThis.TypeError(`$: expected status 201, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Create a task
+ *
+ * Records an open task, owned by the caller with own, or a draft, which never has an owner.
+ */
+export function tasksCreate(args: TasksCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksCreateError, 201>> {
+  return clientRequest<TaskRow, TasksCreateError, 201>(tasksCreateEndpoint.request(args), tasksCreateEndpoint.decode, opts);
+}
+
+export interface TasksDoneArgs {
+  readonly id: number;
+}
+
+const tasksDoneCodes = ["draft", "transition", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksDoneError = (typeof tasksDoneCodes)[number];
+
+/**
+ * Complete a task
+ *
+ * Marks the task done.
+ */
+export const tasksDoneEndpoint = {
+  name: "tasks.done",
+  method: "POST",
+  path: "/v1/tasks/{id}/done",
+  codes: tasksDoneCodes,
+  statuses: [200],
+  request(args: TasksDoneArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/done`,
+      operation: "tasks.done",
+      answers: { 200: { body: "json" } },
+      codes: tasksDoneCodes,
+      noEffect: ["draft", "transition", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Complete a task
+ *
+ * Marks the task done.
+ */
+export function tasksDone(args: TasksDoneArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksDoneError, 200>> {
+  return clientRequest<TaskRow, TasksDoneError, 200>(tasksDoneEndpoint.request(args), tasksDoneEndpoint.decode, opts);
+}
+
+export interface TasksDropArgs {
+  readonly id: number;
+}
+
+const tasksDropCodes = ["transition", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksDropError = (typeof tasksDropCodes)[number];
+
+/**
+ * Drop a task
+ *
+ * Marks the task dropped.
+ */
+export const tasksDropEndpoint = {
+  name: "tasks.drop",
+  method: "POST",
+  path: "/v1/tasks/{id}/drop",
+  codes: tasksDropCodes,
+  statuses: [200],
+  request(args: TasksDropArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/drop`,
+      operation: "tasks.drop",
+      answers: { 200: { body: "json" } },
+      codes: tasksDropCodes,
+      noEffect: ["transition", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Drop a task
+ *
+ * Marks the task dropped.
+ */
+export function tasksDrop(args: TasksDropArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksDropError, 200>> {
+  return clientRequest<TaskRow, TasksDropError, 200>(tasksDropEndpoint.request(args), tasksDropEndpoint.decode, opts);
+}
+
+export interface TasksGetArgs {
+  readonly id: number;
+}
+
+const tasksGetCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksGetError = (typeof tasksGetCodes)[number];
+
+/**
+ * Read a task
+ *
+ * Answers one task with its tag.
+ */
+export const tasksGetEndpoint = {
+  name: "tasks.get",
+  method: "GET",
+  path: "/v1/tasks/{id}",
+  codes: tasksGetCodes,
+  statuses: [200],
+  request(args: TasksGetArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      operation: "tasks.get",
+      answers: { 200: { body: "json" } },
+      codes: tasksGetCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Read a task
+ *
+ * Answers one task with its tag.
+ */
+export function tasksGet(args: TasksGetArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksGetError, 200>> {
+  return clientRequest<TaskRow, TasksGetError, 200>(tasksGetEndpoint.request(args), tasksGetEndpoint.decode, opts);
+}
+
+export interface TasksGiveArgs {
+  readonly id: number;
+  readonly body: GiveBody;
+}
+
+const tasksGiveCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksGiveError = (typeof tasksGiveCodes)[number];
+
+/**
+ * Give a task
+ *
+ * Hands the caller's task to another identity.
+ */
+export const tasksGiveEndpoint = {
+  name: "tasks.give",
+  method: "POST",
+  path: "/v1/tasks/{id}/give",
+  codes: tasksGiveCodes,
+  statuses: [200],
+  request(args: TasksGiveArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/give`,
+      operation: "tasks.give",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksGiveCodes,
+      noEffect: ["draft", "not_owner", "closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Give a task
+ *
+ * Hands the caller's task to another identity.
+ */
+export function tasksGive(args: TasksGiveArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksGiveError, 200>> {
+  return clientRequest<TaskRow, TasksGiveError, 200>(tasksGiveEndpoint.request(args), tasksGiveEndpoint.decode, opts);
+}
+
+export interface TasksLinkArgs {
+  readonly id: number;
+  readonly body: LinkBody;
+}
+
+const tasksLinkCodes = ["cycle", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksLinkError = (typeof tasksLinkCodes)[number];
+
+/**
+ * Link a task
+ *
+ * Records that the task needs another; a link that closes a loop is refused.
+ */
+export const tasksLinkEndpoint = {
+  name: "tasks.link",
+  method: "POST",
+  path: "/v1/tasks/{id}/link",
+  codes: tasksLinkCodes,
+  statuses: [200],
+  request(args: TasksLinkArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/link`,
+      operation: "tasks.link",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksLinkCodes,
+      noEffect: ["cycle", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Link a task
+ *
+ * Records that the task needs another; a link that closes a loop is refused.
+ */
+export function tasksLink(args: TasksLinkArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksLinkError, 200>> {
+  return clientRequest<TaskRow, TasksLinkError, 200>(tasksLinkEndpoint.request(args), tasksLinkEndpoint.decode, opts);
+}
+
+export interface TasksListArgs {
+  readonly path?: string;
+  readonly project?: number;
+  readonly state?: StateFilter;
+  readonly blocking?: string;
+  readonly stale_ms?: number;
+  readonly since?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly ready?: boolean;
+  readonly unowned?: boolean;
+  readonly mine?: boolean;
+  readonly waiting?: boolean;
+  readonly queued?: boolean;
+  readonly in_progress?: boolean;
+  readonly due?: boolean;
+}
+
+const tasksListCodes = ["not_found", "stale_version", "bad_body", "bad_query", "cursor_invalid", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksListError = (typeof tasksListCodes)[number];
+
+/**
+ * List tasks
+ *
+ * Lists the tasks the query selects, by id; without state, open tasks and drafts.
+ */
+export const tasksListEndpoint = {
+  name: "tasks.list",
+  method: "GET",
+  path: "/v1/tasks",
+  codes: tasksListCodes,
+  statuses: [200],
+  request(args: TasksListArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/tasks" + qs([["path", args.path], ["project", args.project], ["state", args.state], ["blocking", args.blocking], ["stale_ms", args.stale_ms], ["since", args.since], ["cursor", args.cursor], ["limit", args.limit], ["ready", args.ready], ["unowned", args.unowned], ["mine", args.mine], ["waiting", args.waiting], ["queued", args.queued], ["in_progress", args.in_progress], ["due", args.due]]),
+      operation: "tasks.list",
+      answers: { 200: { body: "json" } },
+      codes: tasksListCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): List_TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeList_TaskRow(v);
+  },
+} as const;
+
+/**
+ * List tasks
+ *
+ * Lists the tasks the query selects, by id; without state, open tasks and drafts.
+ */
+export function tasksList(args: TasksListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_TaskRow, TasksListError, 200>> {
+  return clientRequest<List_TaskRow, TasksListError, 200>(tasksListEndpoint.request(args), tasksListEndpoint.decode, opts);
+}
+
+export interface TasksOpenArgs {
+  readonly id: number;
+  readonly body: OpenBody;
+}
+
+const tasksOpenCodes = ["already_open", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksOpenError = (typeof tasksOpenCodes)[number];
+
+/**
+ * Promote a draft
+ *
+ * Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.
+ */
+export const tasksOpenEndpoint = {
+  name: "tasks.open",
+  method: "POST",
+  path: "/v1/tasks/{id}/open",
+  codes: tasksOpenCodes,
+  statuses: [200],
+  request(args: TasksOpenArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/open`,
+      operation: "tasks.open",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksOpenCodes,
+      noEffect: ["already_open", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Promote a draft
+ *
+ * Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.
+ */
+export function tasksOpen(args: TasksOpenArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksOpenError, 200>> {
+  return clientRequest<TaskRow, TasksOpenError, 200>(tasksOpenEndpoint.request(args), tasksOpenEndpoint.decode, opts);
+}
+
+export interface TasksOverviewArgs {
+  readonly path?: string;
+  readonly project?: number;
+}
+
+const tasksOverviewCodes = ["not_found", "stale_version", "bad_body", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksOverviewError = (typeof tasksOverviewCodes)[number];
+
+/**
+ * Overview of work
+ *
+ * Answers one path's or project's tasks the caller owns, the ready ones, the blockers of its waiting tasks and the due drafts.
+ */
+export const tasksOverviewEndpoint = {
+  name: "tasks.overview",
+  method: "GET",
+  path: "/v1/tasks/overview",
+  codes: tasksOverviewCodes,
+  statuses: [200],
+  request(args: TasksOverviewArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/tasks/overview" + qs([["path", args.path], ["project", args.project]]),
+      operation: "tasks.overview",
+      answers: { 200: { body: "json" } },
+      codes: tasksOverviewCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): OverviewAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeOverviewAnswer(v);
+  },
+} as const;
+
+/**
+ * Overview of work
+ *
+ * Answers one path's or project's tasks the caller owns, the ready ones, the blockers of its waiting tasks and the due drafts.
+ */
+export function tasksOverview(args: TasksOverviewArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<OverviewAnswer, TasksOverviewError, 200>> {
+  return clientRequest<OverviewAnswer, TasksOverviewError, 200>(tasksOverviewEndpoint.request(args), tasksOverviewEndpoint.decode, opts);
+}
+
+export interface TasksPatchArgs {
+  readonly id: number;
+  readonly body: TaskPatchBody;
+  /** The tag a read of the row answered, sent as If-Match. */
+  readonly ifMatch: string;
+}
+
+const tasksPatchCodes = ["draft", "taken", "not_owner", "closed", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksPatchError = (typeof tasksPatchCodes)[number];
+
+/**
+ * Change a task
+ *
+ * Changes the fields set, with the checks and effects of the action rows, if If-Match is the task's tag.
+ */
+export const tasksPatchEndpoint = {
+  name: "tasks.patch",
+  method: "PATCH",
+  path: "/v1/tasks/{id}",
+  codes: tasksPatchCodes,
+  statuses: [200],
+  request(args: TasksPatchArgs): EndpointSpec | undefined {
+    const headers: globalThis.Record<string, string> = {};
+    const ifMatch = ifMatchHeader(args.ifMatch);
+    if (ifMatch === undefined) {
+      return undefined;
+    }
+    headers["If-Match"] = ifMatch;
+    return {
+      method: "PATCH",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      operation: "tasks.patch",
+      headers,
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksPatchCodes,
+      noEffect: ["draft", "taken", "not_owner", "closed", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Change a task
+ *
+ * Changes the fields set, with the checks and effects of the action rows, if If-Match is the task's tag.
+ */
+export function tasksPatch(args: TasksPatchArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksPatchError, 200>> {
+  const spec = tasksPatchEndpoint.request(args);
+  if (spec === undefined) {
+    return globalThis.Promise.resolve<ClientResult<TaskRow, TasksPatchError, 200>>({ ok: false, failure: "invalid", status: 0 });
+  }
+  return clientRequest<TaskRow, TasksPatchError, 200>(spec, tasksPatchEndpoint.decode, opts);
+}
+
+export interface TasksReleaseArgs {
+  readonly id: number;
+}
+
+const tasksReleaseCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksReleaseError = (typeof tasksReleaseCodes)[number];
+
+/**
+ * Release a task
+ *
+ * Leaves the caller's task unowned.
+ */
+export const tasksReleaseEndpoint = {
+  name: "tasks.release",
+  method: "POST",
+  path: "/v1/tasks/{id}/release",
+  codes: tasksReleaseCodes,
+  statuses: [200],
+  request(args: TasksReleaseArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/release`,
+      operation: "tasks.release",
+      answers: { 200: { body: "json" } },
+      codes: tasksReleaseCodes,
+      noEffect: ["draft", "not_owner", "closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Release a task
+ *
+ * Leaves the caller's task unowned.
+ */
+export function tasksRelease(args: TasksReleaseArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksReleaseError, 200>> {
+  return clientRequest<TaskRow, TasksReleaseError, 200>(tasksReleaseEndpoint.request(args), tasksReleaseEndpoint.decode, opts);
+}
+
+export interface TasksStartArgs {
+  readonly id: number;
+}
+
+const tasksStartCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksStartError = (typeof tasksStartCodes)[number];
+
+/**
+ * Start a task
+ *
+ * Makes the caller's task its current one.
+ */
+export const tasksStartEndpoint = {
+  name: "tasks.start",
+  method: "POST",
+  path: "/v1/tasks/{id}/start",
+  codes: tasksStartCodes,
+  statuses: [200],
+  request(args: TasksStartArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/start`,
+      operation: "tasks.start",
+      answers: { 200: { body: "json" } },
+      codes: tasksStartCodes,
+      noEffect: ["draft", "not_owner", "closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Start a task
+ *
+ * Makes the caller's task its current one.
+ */
+export function tasksStart(args: TasksStartArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksStartError, 200>> {
+  return clientRequest<TaskRow, TasksStartError, 200>(tasksStartEndpoint.request(args), tasksStartEndpoint.decode, opts);
+}
+
+export interface TasksTakeArgs {
+  readonly id: number;
+  readonly body: TakeBody;
+}
+
+const tasksTakeCodes = ["draft", "taken", "closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksTakeError = (typeof tasksTakeCodes)[number];
+
+/**
+ * Take a task
+ *
+ * Makes the caller the task's owner, and with start its current task.
+ */
+export const tasksTakeEndpoint = {
+  name: "tasks.take",
+  method: "POST",
+  path: "/v1/tasks/{id}/take",
+  codes: tasksTakeCodes,
+  statuses: [200],
+  request(args: TasksTakeArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/take`,
+      operation: "tasks.take",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksTakeCodes,
+      noEffect: ["draft", "taken", "closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Take a task
+ *
+ * Makes the caller the task's owner, and with start its current task.
+ */
+export function tasksTake(args: TasksTakeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksTakeError, 200>> {
+  return clientRequest<TaskRow, TasksTakeError, 200>(tasksTakeEndpoint.request(args), tasksTakeEndpoint.decode, opts);
+}
+
+export interface TasksTakenextArgs {
+  readonly body: TakeNextBody;
+}
+
+const tasksTakenextCodes = ["incarnation_changed", "replay_pending", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksTakenextError = (typeof tasksTakenextCodes)[number];
+
+/**
+ * Take the next ready task
+ *
+ * Claims the oldest ready task of a path or project, and with start makes it the caller's current task.
+ */
+export const tasksTakenextEndpoint = {
+  name: "tasks.takenext",
+  method: "POST",
+  path: "/v1/tasks/take-next",
+  codes: tasksTakenextCodes,
+  statuses: [200],
+  idempotencyWindowMs: 600000,
+  request(args: TasksTakenextArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/tasks/take-next",
+      operation: "tasks.takenext",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksTakenextCodes,
+      noEffect: ["incarnation_changed", "replay_pending", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Take the next ready task
+ *
+ * Claims the oldest ready task of a path or project, and with start makes it the caller's current task.
+ */
+export function tasksTakenext(args: TasksTakenextArgs, opts: KeyedOpts): globalThis.Promise<KeyedResult<TaskRow, TasksTakenextError, 200>> {
+  return clientRequest<TaskRow, TasksTakenextError, 200>(tasksTakenextEndpoint.request(args), tasksTakenextEndpoint.decode, opts);
+}
+
+export interface TasksUnlinkArgs {
+  readonly id: number;
+  readonly body: LinkBody;
+}
+
+const tasksUnlinkCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksUnlinkError = (typeof tasksUnlinkCodes)[number];
+
+/**
+ * Unlink a task
+ *
+ * Removes a need of the task; a missing one changes nothing.
+ */
+export const tasksUnlinkEndpoint = {
+  name: "tasks.unlink",
+  method: "POST",
+  path: "/v1/tasks/{id}/unlink",
+  codes: tasksUnlinkCodes,
+  statuses: [200],
+  request(args: TasksUnlinkArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/unlink`,
+      operation: "tasks.unlink",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksUnlinkCodes,
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Unlink a task
+ *
+ * Removes a need of the task; a missing one changes nothing.
+ */
+export function tasksUnlink(args: TasksUnlinkArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksUnlinkError, 200>> {
+  return clientRequest<TaskRow, TasksUnlinkError, 200>(tasksUnlinkEndpoint.request(args), tasksUnlinkEndpoint.decode, opts);
+}
+
+export interface TasksWaitArgs {
+  readonly id: number;
+}
+
+const tasksWaitCodes = ["closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksWaitError = (typeof tasksWaitCodes)[number];
+
+/**
+ * Wait on a task
+ *
+ * Wakes the caller when the task is done or dropped.
+ */
+export const tasksWaitEndpoint = {
+  name: "tasks.wait",
+  method: "POST",
+  path: "/v1/tasks/{id}/wait",
+  codes: tasksWaitCodes,
+  statuses: [200],
+  request(args: TasksWaitArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/wait`,
+      operation: "tasks.wait",
+      answers: { 200: { body: "json" } },
+      codes: tasksWaitCodes,
+      noEffect: ["closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Wait on a task
+ *
+ * Wakes the caller when the task is done or dropped.
+ */
+export function tasksWait(args: TasksWaitArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksWaitError, 200>> {
+  return clientRequest<TaskRow, TasksWaitError, 200>(tasksWaitEndpoint.request(args), tasksWaitEndpoint.decode, opts);
+}
+
 /** Every endpoint's descriptor, keyed by its name. */
 export const ENDPOINTS = {
   "conversations.list": conversationsListEndpoint,
@@ -649,6 +1584,9 @@ export const ENDPOINTS = {
   "inbox.ack": inboxAckEndpoint,
   "inbox.read": inboxReadEndpoint,
   "posts.create": postsCreateEndpoint,
+  "projects.create": projectsCreateEndpoint,
+  "projects.list": projectsListEndpoint,
+  "projects.patch": projectsPatchEndpoint,
   "receipts.list": receiptsListEndpoint,
   "reservations.create": reservationsCreateEndpoint,
   "reservations.list": reservationsListEndpoint,
@@ -656,6 +1594,22 @@ export const ENDPOINTS = {
   "reservations.renew": reservationsRenewEndpoint,
   "subscriptions.delete": subscriptionsDeleteEndpoint,
   "subscriptions.put": subscriptionsPutEndpoint,
+  "tasks.create": tasksCreateEndpoint,
+  "tasks.done": tasksDoneEndpoint,
+  "tasks.drop": tasksDropEndpoint,
+  "tasks.get": tasksGetEndpoint,
+  "tasks.give": tasksGiveEndpoint,
+  "tasks.link": tasksLinkEndpoint,
+  "tasks.list": tasksListEndpoint,
+  "tasks.open": tasksOpenEndpoint,
+  "tasks.overview": tasksOverviewEndpoint,
+  "tasks.patch": tasksPatchEndpoint,
+  "tasks.release": tasksReleaseEndpoint,
+  "tasks.start": tasksStartEndpoint,
+  "tasks.take": tasksTakeEndpoint,
+  "tasks.takenext": tasksTakenextEndpoint,
+  "tasks.unlink": tasksUnlinkEndpoint,
+  "tasks.wait": tasksWaitEndpoint,
 } as const;
 
 /** Each error code a row answers, with its status and remediation. */
@@ -690,8 +1644,18 @@ export const ERROR_CODES = {
   "idempotency_store_full": { status: 503, remediation: "Wait for earlier keyed requests to expire, then retry." },
   "idempotency_answer_too_large": { status: 409, remediation: "The request completed; its result is no longer replayable." },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry." },
+  "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned." },
+  "if_match_invalid": { status: 400, remediation: "Send If-Match as the quoted tag a read of the row returned." },
   "not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes." },
   "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot." },
+  "draft": { status: 409, remediation: "Promote the draft with open first; a draft has no owner." },
+  "transition": { status: 409, remediation: "The task's state cannot move that way; read it again." },
+  "not_owner": { status: 409, remediation: "Only the task's owner can do this; take the task first." },
+  "closed": { status: 409, remediation: "The task is done or dropped; open a new task instead." },
+  "cycle": { status: 409, remediation: "The link would make the task need itself; link another task." },
+  "already_open": { status: 409, remediation: "The task is already open; use take to own it." },
+  "taken": { status: 409, remediation: "Another identity owns the task; ask its owner to give it, or pick another." },
+  "replay_pending": { status: 503, remediation: "Pick a task with GET /v1/tasks and take it by id." },
 } as const;
 
 /** Each change kind's feed source. */
@@ -704,4 +1668,4 @@ export const LOGGED_SOURCES = [] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "d45147c005b7b197";
+export const WIRE_VERSION = "31e7438025458767";
