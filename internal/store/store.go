@@ -1,0 +1,203 @@
+// Package store holds the rows grelot's stores read and write. Every row
+// names an identity by its id, never by a name: a handler renders the
+// current name at read time, so a rename changes every answer at once and
+// no old name is kept for display or query.
+package store
+
+import (
+	"errors"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+// ErrNotFound is a row that does not exist.
+var ErrNotFound = errors.New("store: not found")
+
+// ErrStale is a version-checked write whose tag no longer matches the row:
+// another write moved it, or the tag was read under an earlier open.
+var ErrStale = errors.New("store: stale version")
+
+// ErrNotDraft is a revisit set on a task that is not a draft.
+var ErrNotDraft = errors.New("store: revisit on a task that is not a draft")
+
+// Window is one page of a list: up to Limit rows after the row whose
+// sort key is After, or before it when Back is set. A nil After starts at
+// the first row (the last when Back).
+type Window struct {
+	After []byte
+	Back  bool
+	Limit int
+}
+
+// Page is the rows of a Window in list order. Next and Prev are the sort
+// keys a following or earlier window starts from, nil where no row lies.
+type Page[T any] struct {
+	Rows []T
+	Next []byte
+	Prev []byte
+}
+
+// Target is where a post goes. Kind picks the field that is set: Path for
+// a path thread, Task for a task thread, Direct for a direct thread.
+type Target struct {
+	Kind   rule.ThreadKind
+	Path   wire.WorkPath
+	Task   wire.TaskID
+	Direct wire.IdentityID
+}
+
+// PostWrite is one post by Sender. Names are the resolved ids a WakeNames
+// post names; NotifyRead asks those ids to confirm their read within By.
+type PostWrite struct {
+	Subject    string
+	Body       string
+	Wake       rule.Wake
+	Names      []wire.IdentityID
+	NotifyRead []wire.IdentityID
+	Target     Target
+	Sender     wire.IdentityID
+	By         time.Duration
+}
+
+// Message is a stored post.
+type Message struct {
+	At      time.Time
+	Subject string
+	Body    string
+	Wake    rule.Wake
+	Status  rule.Status
+	Target  Target
+	ID      wire.MessageID
+	Thread  wire.ThreadID
+	Sender  wire.IdentityID
+}
+
+// HistoryQuery selects a thread's messages, or every thread's when Thread
+// is 0, newest first.
+type HistoryQuery struct {
+	Window Window
+	Thread wire.ThreadID
+}
+
+// Conversation is a thread as the caller sees it: its last message and
+// the caller's unread count in it.
+type Conversation struct {
+	Target Target
+	Last   Message
+	Thread wire.ThreadID
+	Unread int
+}
+
+// Receipt is one recipient's delivery of a message.
+type Receipt struct {
+	Read  time.Time
+	Who   wire.IdentityID
+	Woken bool
+}
+
+// Follow is a voluntary subscription of Who.
+type Follow struct {
+	Target rule.Target
+	Level  rule.Level
+	Who    wire.IdentityID
+}
+
+// Reservation is a notice that Holder works on Path.
+type Reservation struct {
+	Expires time.Time
+	Path    wire.WorkPath
+	Reason  string
+	// Queue is who waits for the path, first come first.
+	Queue  []wire.IdentityID
+	ID     wire.ReservationID
+	Holder wire.IdentityID
+	Task   wire.TaskID
+}
+
+// Task is a task row. Tag is built from the row's logical revision and
+// the current open, so a tag read under an earlier open is stale.
+type Task struct {
+	Closed     time.Time
+	Updated    time.Time
+	Created    time.Time
+	ReadySince time.Time
+	Revisit    time.Time
+	State      rule.State
+	Path       wire.WorkPath
+	Title      string
+	Body       string
+	Refs       []string
+	NeededBy   []wire.TaskID
+	Needs      []wire.TaskID
+	Tag        httpwire.Tag
+	ID         wire.TaskID
+	// Owner is 0 for none, and always 0 on a draft.
+	Owner     wire.IdentityID
+	Project   wire.ProjectID
+	Thread    wire.ThreadID
+	NeedsDone bool
+	Current   bool
+}
+
+// Rule is the part of t the rule package reads.
+func (t *Task) Rule() rule.Task {
+	return rule.Task{State: t.State, Owner: uint64(t.Owner), Current: t.Current, NeedsDone: t.NeedsDone}
+}
+
+// TaskCreate is a new task by By. Own makes By its owner in the same write.
+type TaskCreate struct {
+	Revisit time.Time
+	Path    wire.WorkPath
+	Title   string
+	Body    string
+	State   rule.State
+	By      wire.IdentityID
+	Project wire.ProjectID
+	Own     bool
+}
+
+// TaskPatch changes the fields that are set. ClearRevisit removes a
+// draft's revisit; State moves along the transition table.
+type TaskPatch struct {
+	Title        *string
+	Body         *string
+	Refs         *[]string
+	Revisit      *time.Time
+	State        *rule.State
+	By           wire.IdentityID
+	ClearRevisit bool
+}
+
+// TaskQuery selects tasks, by id ascending. A zero field selects all, and
+// States lists the stored states kept.
+type TaskQuery struct {
+	Path    wire.WorkPath
+	States  []rule.State
+	Window  Window
+	Project wire.ProjectID
+	Owner   wire.IdentityID
+	Unowned bool
+}
+
+// Project is a project row with its counts, derived at read.
+type Project struct {
+	Name      string
+	Outcome   string
+	Paths     []wire.WorkPath
+	Tag       httpwire.Tag
+	ID        wire.ProjectID
+	Remaining int
+	Ready     int
+	Drafts    int
+	Due       int
+}
+
+// ProjectPatch changes the fields that are set.
+type ProjectPatch struct {
+	Name    *string
+	Paths   *[]wire.WorkPath
+	Outcome *string
+}

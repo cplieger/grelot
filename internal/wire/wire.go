@@ -17,20 +17,23 @@ const (
 const MaxID = 1<<53 - 1
 
 // MessageID is a message's id, 1 to MaxID.
-type MessageID int64
+type MessageID uint64
 
 // ThreadID is a thread's id, 1 to MaxID.
-type ThreadID int64
+type ThreadID uint64
 
 // ReservationID is a reservation's id, 1 to MaxID.
-type ReservationID int64
+type ReservationID uint64
 
 // ProjectID is a project's id, 1 to MaxID.
-type ProjectID int64
+type ProjectID uint64
+
+// TaskID is a task's id, 1 to MaxID; the CLI shows it as T<id>.
+type TaskID uint64
 
 // IdentityID is an identity's id, 1 to MaxID: everything grelot stores
 // about an identity is keyed by it, never by its name.
-type IdentityID int64
+type IdentityID uint64
 
 // Range is the ids the server takes.
 func (MessageID) Range() (lo, hi int64) { return 1, MaxID }
@@ -43,6 +46,9 @@ func (ReservationID) Range() (lo, hi int64) { return 1, MaxID }
 
 // Range is the ids the server takes.
 func (ProjectID) Range() (lo, hi int64) { return 1, MaxID }
+
+// Range is the ids the server takes.
+func (TaskID) Range() (lo, hi int64) { return 1, MaxID }
 
 // Range is the ids the server takes.
 func (IdentityID) Range() (lo, hi int64) { return 1, MaxID }

@@ -1,0 +1,66 @@
+// Package server serves grelot's API: the rows of its httpwire table and
+// the handlers behind them, over the stores declared here.
+package server
+
+import (
+	"context"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+// Identities answers which identity holds a name and the name each holds.
+type Identities interface {
+	// Resolve answers the id each name holds now, in the order given,
+	// and the names that matched nobody.
+	Resolve(ctx context.Context, names []wire.Name) (ids []wire.IdentityID, unmatched []wire.Name, err error)
+	// Names answers each id's current name; an id with no row is absent.
+	Names(ctx context.Context, ids []wire.IdentityID) (map[wire.IdentityID]wire.Name, error)
+}
+
+// Messages is the message store S3 builds on bolttable.
+type Messages interface {
+	Post(ctx context.Context, p *store.PostWrite) (store.Message, error)
+	History(ctx context.Context, q *store.HistoryQuery) (store.Page[store.Message], error)
+	Conversations(ctx context.Context, who wire.IdentityID, w store.Window) (store.Page[store.Conversation], error)
+	// Inbox answers who's unread deliveries in commit order; Ack marks
+	// them read through the message given.
+	Inbox(ctx context.Context, who wire.IdentityID, limit int) ([]store.Message, error)
+	Ack(ctx context.Context, who wire.IdentityID, through wire.MessageID) error
+	Receipts(ctx context.Context, id wire.MessageID) ([]store.Receipt, error)
+	Follow(ctx context.Context, f store.Follow) error
+	Unfollow(ctx context.Context, f store.Follow) error
+}
+
+// Reservations is the reservation store S3 builds on bolttable.
+type Reservations interface {
+	Reserve(ctx context.Context, r *store.Reservation) (store.Reservation, error)
+	Release(ctx context.Context, id wire.ReservationID, by wire.IdentityID) error
+	Reservations(ctx context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error)
+	// Holders answers the reservations on each path or above it.
+	Holders(ctx context.Context, paths []wire.WorkPath) ([]store.Reservation, error)
+}
+
+// Tasks is the task and project store: S4 builds it on bolttable, and
+// before S4 only the fixture under the fixture build tag fills it. Every
+// write runs the rule package's checks in its own transaction and answers
+// a *rule.RefusalError for a refused call, store.ErrNotFound for a missing
+// row and store.ErrStale for a tag that no longer matches.
+type Tasks interface {
+	CreateTask(ctx context.Context, c *store.TaskCreate) (store.Task, error)
+	Task(ctx context.Context, id wire.TaskID) (store.Task, error)
+	Tasks(ctx context.Context, q *store.TaskQuery) (store.Page[store.Task], error)
+	// PatchTask answers store.ErrNotDraft for a revisit on an open or
+	// closed task.
+	PatchTask(ctx context.Context, id wire.TaskID, tag httpwire.Tag, p *store.TaskPatch) (store.Task, error)
+	// Act applies c to the task; start also makes it the caller's current
+	// task in the same write, moving the pointer off the previous one.
+	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
+	Link(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
+	Unlink(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
+	CreateProject(ctx context.Context, p *store.Project) (store.Project, error)
+	Projects(ctx context.Context, w store.Window) (store.Page[store.Project], error)
+	PatchProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error)
+}

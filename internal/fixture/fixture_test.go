@@ -1,0 +1,265 @@
+//go:build fixture
+
+package fixture
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+const alice, bob wire.IdentityID = 1, 2
+
+func create(t *testing.T, f *Tasks, c store.TaskCreate) store.Task {
+	t.Helper()
+	if c.Path == "" {
+		c.Path = "/workspace/grelot"
+	}
+	if c.State == "" {
+		c.State = rule.Open
+	}
+	if c.By == 0 {
+		c.By = alice
+	}
+	task, err := f.CreateTask(t.Context(), &c)
+	if err != nil {
+		t.Fatalf("CreateTask(%+v): %v", c, err)
+	}
+	return task
+}
+
+func refusal(err error) rule.Code {
+	if r, ok := errors.AsType[*rule.RefusalError](err); ok {
+		return r.Code
+	}
+	return ""
+}
+
+func TestDraftNeverOwned(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	t.Run("create", func(t *testing.T) {
+		_, err := f.CreateTask(ctx, &store.TaskCreate{By: alice, Path: "/workspace/x", Title: "d", State: rule.Draft, Own: true})
+		if refusal(err) != rule.CodeDraft {
+			t.Errorf("draft create with own = %v, want refusal draft", err)
+		}
+		if page, _ := f.Tasks(ctx, &store.TaskQuery{Window: store.Window{Limit: 10}}); len(page.Rows) != 0 {
+			t.Errorf("a refused create wrote %d rows", len(page.Rows))
+		}
+	})
+	d := create(t, f, store.TaskCreate{Title: "idea", State: rule.Draft})
+	for _, a := range []rule.Action{rule.ActionTake, rule.ActionGive, rule.ActionStart, rule.ActionRelease, rule.ActionDone} {
+		t.Run(string(a), func(t *testing.T) {
+			_, err := f.Act(ctx, d.ID, rule.Call{Action: a, Caller: uint64(alice), To: uint64(bob)}, false)
+			if refusal(err) != rule.CodeDraft {
+				t.Errorf("%s on a draft = %v, want refusal draft", a, err)
+			}
+			if got, _ := f.Task(ctx, d.ID); got.Owner != 0 || got.Tag != d.Tag {
+				t.Errorf("%s on a draft changed it: owner %d, tag %s", a, got.Owner, got.Tag)
+			}
+		})
+	}
+	t.Run("take with start", func(t *testing.T) {
+		if _, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true); refusal(err) != rule.CodeDraft {
+			t.Errorf("take start on a draft = %v, want refusal draft", err)
+		}
+	})
+}
+
+func TestPromotionKeepsTheRecord(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	p, err := f.CreateProject(ctx, &store.Project{Name: "v2", Paths: []wire.WorkPath{"/workspace/grelot"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	need := create(t, f, store.TaskCreate{Title: "need"})
+	d := create(t, f, store.TaskCreate{Title: "idea", Body: "quoted words", Project: p.ID, State: rule.Draft, Revisit: time.Now()})
+	d, err = f.Link(ctx, d.ID, need.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := []string{"PR 12"}
+	if d, err = f.PatchTask(ctx, d.ID, d.Tag, &store.TaskPatch{By: alice, Refs: &refs}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: uint64(bob)}, false)
+	if err != nil {
+		t.Fatalf("open own: %v", err)
+	}
+	if got.ID != d.ID || got.Body != d.Body || got.Project != p.ID || !got.Created.Equal(d.Created) ||
+		len(got.Needs) != 1 || got.Needs[0] != need.ID || len(got.Refs) != 1 || got.Refs[0] != "PR 12" {
+		t.Errorf("promotion lost the record: got %+v, from %+v", got, d)
+	}
+	if got.State != rule.Open || got.Owner != bob {
+		t.Errorf("open own = state %s owner %d, want open owned by %d", got.State, got.Owner, bob)
+	}
+	t.Run("already open", func(t *testing.T) {
+		_, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: uint64(alice)}, false)
+		if refusal(err) != rule.CodeAlreadyOpen {
+			t.Errorf("open own on an open task = %v, want already_open", err)
+		}
+		same, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpen, Caller: uint64(alice)}, false)
+		if err != nil || same.Tag != got.Tag {
+			t.Errorf("open on an open task = %v, tag %s, want a no-op at %s", err, same.Tag, got.Tag)
+		}
+	})
+}
+
+func TestPatchTag(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	task := create(t, f, store.TaskCreate{Title: "a"})
+	title := "b"
+	moved, err := f.PatchTask(ctx, task.ID, task.Tag, &store.TaskPatch{By: alice, Title: &title})
+	if err != nil || moved.Title != "b" || moved.Tag == task.Tag {
+		t.Fatalf("PatchTask = %+v, %v; want title b under a new tag", moved, err)
+	}
+	cases := map[string]httpwire.Tag{
+		"old revision": task.Tag,
+		"other open":   New(nil).tag(moved.Tag.Rev),
+	}
+	for name, tag := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := f.PatchTask(ctx, task.ID, tag, &store.TaskPatch{By: alice, Title: &title}); !errors.Is(err, store.ErrStale) {
+				t.Errorf("PatchTask under %s = %v, want ErrStale", tag, err)
+			}
+		})
+	}
+	t.Run("revisit on open", func(t *testing.T) {
+		at := time.Now()
+		if _, err := f.PatchTask(ctx, task.ID, moved.Tag, &store.TaskPatch{By: alice, Revisit: &at}); !errors.Is(err, store.ErrNotDraft) {
+			t.Errorf("revisit on an open task = %v, want ErrNotDraft", err)
+		}
+	})
+	t.Run("state along the table", func(t *testing.T) {
+		done := rule.Done
+		got, err := f.PatchTask(ctx, task.ID, moved.Tag, &store.TaskPatch{By: bob, State: &done})
+		if err != nil || got.State != rule.Done || got.Closed.IsZero() {
+			t.Errorf("PATCH state done = %+v, %v; want done with closed set", got, err)
+		}
+		open := rule.Open
+		if _, err := f.PatchTask(ctx, task.ID, got.Tag, &store.TaskPatch{By: bob, State: &open}); refusal(err) != rule.CodeTransition {
+			t.Errorf("PATCH done to open = %v, want transition", err)
+		}
+	})
+	t.Run("missing", func(t *testing.T) {
+		if _, err := f.PatchTask(ctx, 99, moved.Tag, &store.TaskPatch{By: alice}); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("PatchTask on no task = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestStartMovesThePointer(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	a := create(t, f, store.TaskCreate{Title: "a"})
+	b := create(t, f, store.TaskCreate{Title: "b"})
+	if _, err := f.Act(ctx, a.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true)
+	if err != nil || !got.Current || got.Owner != alice {
+		t.Fatalf("take start b = %+v, %v", got, err)
+	}
+	if first, _ := f.Task(ctx, a.ID); first.Current || first.Owner != alice {
+		t.Errorf("a after starting b: current %v owner %d, want owned and not current", first.Current, first.Owner)
+	}
+	if _, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, false); refusal(err) != rule.CodeTaken {
+		t.Errorf("take of another's task = %v, want taken", err)
+	}
+}
+
+func TestLinks(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	a := create(t, f, store.TaskCreate{Title: "a"})
+	b := create(t, f, store.TaskCreate{Title: "b"})
+	if _, err := f.Link(ctx, a.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Link(ctx, b.ID, a.ID); refusal(err) != rule.CodeCycle {
+		t.Errorf("reciprocal link = %v, want cycle", err)
+	}
+	got, _ := f.Task(ctx, a.ID)
+	if got.NeedsDone || got.ReadySince != (time.Time{}) {
+		t.Errorf("a needs an open b: needs_done %v ready_since %v", got.NeedsDone, got.ReadySince)
+	}
+	if nb, _ := f.Task(ctx, b.ID); len(nb.NeededBy) != 1 || nb.NeededBy[0] != a.ID {
+		t.Errorf("b.NeededBy = %v, want [%d]", nb.NeededBy, a.ID)
+	}
+	if got, err := f.Unlink(ctx, a.ID, b.ID); err != nil || len(got.Needs) != 0 || !got.NeedsDone {
+		t.Errorf("Unlink = %+v, %v", got, err)
+	}
+	if _, err := f.Link(ctx, a.ID, 99); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("link to no task = %v, want ErrNotFound", err)
+	}
+}
+
+func TestProjectCounts(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	p, _ := f.CreateProject(ctx, &store.Project{Name: "v2"})
+	create(t, f, store.TaskCreate{Title: "ready", Project: p.ID})
+	create(t, f, store.TaskCreate{Title: "owned", Project: p.ID, Own: true})
+	create(t, f, store.TaskCreate{Title: "due", Project: p.ID, State: rule.Draft, Revisit: time.Now().Add(-time.Hour)})
+	create(t, f, store.TaskCreate{Title: "later", Project: p.ID, State: rule.Draft, Revisit: time.Now().Add(time.Hour)})
+	page, err := f.Projects(ctx, store.Window{Limit: 10})
+	if err != nil || len(page.Rows) != 1 {
+		t.Fatalf("Projects = %+v, %v", page, err)
+	}
+	got := page.Rows[0]
+	if got.Remaining != 2 || got.Ready != 1 || got.Drafts != 2 || got.Due != 1 {
+		t.Errorf("counts = remaining %d ready %d drafts %d due %d, want 2 1 2 1", got.Remaining, got.Ready, got.Drafts, got.Due)
+	}
+	name := "v3"
+	if _, err := f.PatchProject(ctx, p.ID, p.Tag, store.ProjectPatch{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.PatchProject(ctx, p.ID, p.Tag, store.ProjectPatch{Name: &name}); !errors.Is(err, store.ErrStale) {
+		t.Errorf("PatchProject under the old tag = %v, want ErrStale", err)
+	}
+	if _, err := f.CreateTask(ctx, &store.TaskCreate{By: alice, Path: "/x", Title: "t", State: rule.Open, Project: 99}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("task in no project = %v, want ErrNotFound", err)
+	}
+}
+
+func TestWindow(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil)
+	for range 5 {
+		create(t, f, store.TaskCreate{Title: "t"})
+	}
+	var seen []wire.TaskID
+	var last []byte
+	w := store.Window{Limit: 2}
+	for {
+		page, err := f.Tasks(ctx, &store.TaskQuery{Window: w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range page.Rows {
+			seen = append(seen, r.ID)
+		}
+		if page.Next == nil {
+			last = page.Prev
+			break
+		}
+		w.After = page.Next
+	}
+	if len(seen) != 5 || seen[0] != 1 || seen[4] != 5 {
+		t.Errorf("forward walk = %v, want 1..5", seen)
+	}
+	back, err := f.Tasks(ctx, &store.TaskQuery{Window: store.Window{After: last, Back: true, Limit: 2}})
+	if err != nil || len(back.Rows) != 2 || back.Rows[0].ID != 3 || back.Rows[1].ID != 4 {
+		t.Errorf("back from the last page = %+v, %v; want 3 and 4", back.Rows, err)
+	}
+	if _, err := f.Tasks(ctx, &store.TaskQuery{Window: store.Window{}}); err == nil {
+		t.Error("a zero-row window was accepted")
+	}
+}

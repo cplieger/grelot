@@ -1,0 +1,451 @@
+//go:build fixture
+
+// Package fixture is the in-memory task and project store the task rows
+// serve on before S4's bolttable store exists. It is compiled only under
+// the fixture build tag, holds no lease, expiry, size gate or key codec,
+// and keeps nothing across a restart.
+package fixture
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+var _ server.Tasks = (*Tasks)(nil)
+
+var (
+	errTaskIDs    = errors.New("fixture: task ids are spent")
+	errProjectIDs = errors.New("fixture: project ids are spent")
+)
+
+type task struct {
+	store.Task
+	rev uint64
+}
+
+type project struct {
+	store.Project
+	rev uint64
+}
+
+// Tasks is the fixture store. The zero value is not usable; call New.
+type Tasks struct {
+	now      func() time.Time
+	tasks    map[wire.TaskID]*task
+	projects map[wire.ProjectID]*project
+	lastTask wire.TaskID
+	lastProj wire.ProjectID
+	mu       sync.Mutex
+	open     [8]byte
+}
+
+// New answers an empty store whose clock is now, time.Now when nil. Each
+// store is its own open, so a tag read from another store is stale.
+func New(now func() time.Time) *Tasks {
+	if now == nil {
+		now = time.Now
+	}
+	var epoch [16]byte
+	_, _ = rand.Read(epoch[:]) // crypto/rand.Read never fails (Go 1.24).
+	return &Tasks{
+		now: now, open: httpwire.OpenToken(epoch),
+		tasks: map[wire.TaskID]*task{}, projects: map[wire.ProjectID]*project{},
+	}
+}
+
+// CreateTask records a draft or an open task, owned by c.By when c.Own.
+func (f *Tasks) CreateTask(_ context.Context, c *store.TaskCreate) (store.Task, error) {
+	if err := rule.CheckCreate(c.State, c.Own); err != nil {
+		return store.Task{}, err
+	}
+	if !c.Revisit.IsZero() && c.State != rule.Draft {
+		return store.Task{}, store.ErrNotDraft
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c.Project != 0 && f.projects[c.Project] == nil {
+		return store.Task{}, fmt.Errorf("project %d: %w", c.Project, store.ErrNotFound)
+	}
+	if f.lastTask == wire.MaxID {
+		return store.Task{}, errTaskIDs
+	}
+	f.lastTask++
+	now := f.now()
+	t := &task{
+		ID: f.lastTask, Path: c.Path, Title: c.Title, Body: c.Body, Project: c.Project,
+		State: c.State, Revisit: c.Revisit, Created: now, Updated: now,
+	}
+	if c.Own {
+		t.Owner = c.By
+	}
+	f.tasks[t.ID] = t
+	f.touch(t, now)
+	return f.view(t), nil
+}
+
+// Task answers the task id, or store.ErrNotFound.
+func (f *Tasks) Task(_ context.Context, id wire.TaskID) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.tasks[id]
+	if !ok {
+		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
+	}
+	return f.view(t), nil
+}
+
+// Tasks answers the tasks q selects, by id ascending.
+func (f *Tasks) Tasks(_ context.Context, q *store.TaskQuery) (store.Page[store.Task], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var ids []wire.TaskID
+	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
+		if f.selects(q, f.tasks[id]) {
+			ids = append(ids, id)
+		}
+	}
+	return window(ids, q.Window, func(id wire.TaskID) store.Task { return f.view(f.tasks[id]) })
+}
+
+func (f *Tasks) selects(q *store.TaskQuery, t *task) bool {
+	switch {
+	case q.Path != "" && t.Path != q.Path,
+		q.Project != 0 && t.Project != q.Project,
+		len(q.States) > 0 && !slices.Contains(q.States, t.State),
+		q.Owner != 0 && t.Owner != q.Owner,
+		q.Unowned && t.Owner != 0:
+		return false
+	}
+	return true
+}
+
+// PatchTask applies p if tag is the task's current tag.
+func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p *store.TaskPatch) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.tasks[id]
+	if !ok {
+		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
+	}
+	if tag != f.tag(t.rev) {
+		return store.Task{}, store.ErrStale
+	}
+	next := t.Task
+	if p.State != nil && *p.State != t.State {
+		r, _, err := rule.Apply(t.Rule(), rule.Call{Action: moveAction(*p.State), Caller: uint64(p.By)})
+		if err != nil {
+			return store.Task{}, err
+		}
+		next.State, next.Owner, next.Current = r.State, wire.IdentityID(r.Owner), r.Current
+	}
+	if (p.Revisit != nil || p.ClearRevisit) && next.State != rule.Draft {
+		return store.Task{}, store.ErrNotDraft
+	}
+	switch {
+	case p.ClearRevisit:
+		next.Revisit = time.Time{}
+	case p.Revisit != nil:
+		next.Revisit = *p.Revisit
+	}
+	if p.Title != nil {
+		next.Title = *p.Title
+	}
+	if p.Body != nil {
+		next.Body = *p.Body
+	}
+	if p.Refs != nil {
+		next.Refs = slices.Clone(*p.Refs)
+	}
+	t.Task = next
+	f.touch(t, f.now())
+	return f.view(t), nil
+}
+
+// moveAction is the action PATCH's state field takes to reach to; a state
+// the table never reaches is refused by rule.Apply as a transition.
+func moveAction(to rule.State) rule.Action {
+	switch to {
+	case rule.Done:
+		return rule.ActionDone
+	case rule.Dropped:
+		return rule.ActionDrop
+	}
+	return rule.ActionOpen
+}
+
+// Act applies c, and with start makes the task the caller's current one.
+func (f *Tasks) Act(_ context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.tasks[id]
+	if !ok {
+		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
+	}
+	r, changed, err := rule.Apply(t.Rule(), c)
+	if err == nil && start && c.Action != rule.ActionStart {
+		var startChanged bool
+		r, startChanged, err = rule.Apply(r, rule.Call{Action: rule.ActionStart, Caller: c.Caller})
+		changed = changed || startChanged
+	}
+	if err != nil {
+		return store.Task{}, err
+	}
+	if !changed {
+		return f.view(t), nil
+	}
+	now := f.now()
+	if r.Current && !t.Current {
+		for _, o := range f.tasks {
+			if o.ID != id && o.Owner == wire.IdentityID(r.Owner) && o.Current {
+				o.Current = false
+				f.touch(o, now)
+			}
+		}
+	}
+	t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
+	f.touch(t, now)
+	return f.view(t), nil
+}
+
+// Link records that id needs needs, refusing a link that closes a loop.
+func (f *Tasks) Link(_ context.Context, id, needs wire.TaskID) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, n := f.tasks[id], f.tasks[needs]
+	if t == nil || n == nil {
+		return store.Task{}, fmt.Errorf("link %d to %d: %w", id, needs, store.ErrNotFound)
+	}
+	if slices.Contains(t.Needs, needs) {
+		return f.view(t), nil
+	}
+	if err := rule.CheckLink(graph{f}, rule.Link{Task: key(id), Needs: key(needs)}); err != nil {
+		return store.Task{}, err
+	}
+	t.Needs = append(t.Needs, needs)
+	slices.Sort(t.Needs)
+	f.touch(t, f.now())
+	return f.view(t), nil
+}
+
+// Unlink removes the link id needs needs, if there is one.
+func (f *Tasks) Unlink(_ context.Context, id, needs wire.TaskID) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.tasks[id]
+	if t == nil {
+		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
+	}
+	if i := slices.Index(t.Needs, needs); i >= 0 {
+		t.Needs = slices.Delete(t.Needs, i, i+1)
+		f.touch(t, f.now())
+	}
+	return f.view(t), nil
+}
+
+// CreateProject records p's name, paths and outcome under a new id.
+func (f *Tasks) CreateProject(_ context.Context, p *store.Project) (store.Project, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.lastProj == wire.MaxID {
+		return store.Project{}, errProjectIDs
+	}
+	f.lastProj++
+	r := &project{ID: f.lastProj, Name: p.Name, Paths: slices.Clone(p.Paths), Outcome: p.Outcome, rev: 1}
+	f.projects[r.ID] = r
+	return f.projectView(r), nil
+}
+
+// Projects answers the projects by id ascending.
+func (f *Tasks) Projects(_ context.Context, w store.Window) (store.Page[store.Project], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := slices.Sorted(maps.Keys(f.projects))
+	return window(ids, w, func(id wire.ProjectID) store.Project { return f.projectView(f.projects[id]) })
+}
+
+// PatchProject applies p if tag is the project's current tag.
+func (f *Tasks) PatchProject(_ context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.projects[id]
+	if !ok {
+		return store.Project{}, fmt.Errorf("project %d: %w", id, store.ErrNotFound)
+	}
+	if tag != f.tag(r.rev) {
+		return store.Project{}, store.ErrStale
+	}
+	if p.Name != nil {
+		r.Name = *p.Name
+	}
+	if p.Paths != nil {
+		r.Paths = slices.Clone(*p.Paths)
+	}
+	if p.Outcome != nil {
+		r.Outcome = *p.Outcome
+	}
+	r.rev++
+	return f.projectView(r), nil
+}
+
+func (f *Tasks) tag(rev uint64) httpwire.Tag { return httpwire.Tag{Open: f.open, Rev: rev} }
+
+// touch records a write to t at now: its revision, the closed instant set
+// once, and the ready-since instant kept while it stays ready.
+func (f *Tasks) touch(t *task, now time.Time) {
+	t.rev++
+	t.Updated = now
+	if t.State != rule.Open && t.State != rule.Draft && t.Closed.IsZero() {
+		t.Closed = now
+	}
+	if f.ready(t) {
+		if t.ReadySince.IsZero() {
+			t.ReadySince = now
+		}
+	} else {
+		t.ReadySince = time.Time{}
+	}
+}
+
+func (f *Tasks) ready(t *task) bool {
+	r := t.Rule()
+	r.NeedsDone = f.needsDone(t)
+	return r.Column() == rule.ColumnAvailable
+}
+
+func (f *Tasks) needsDone(t *task) bool {
+	states := make([]rule.State, 0, len(t.Needs))
+	for _, n := range t.Needs {
+		states = append(states, f.tasks[n].State)
+	}
+	return rule.NeedsDone(states)
+}
+
+// view answers a copy of t with its derived fields, so a caller holds no
+// slice the store later changes.
+func (f *Tasks) view(t *task) store.Task {
+	v := t.Task
+	v.Tag = f.tag(t.rev)
+	v.Needs = slices.Clone(t.Needs)
+	v.Refs = slices.Clone(t.Refs)
+	v.NeedsDone = f.needsDone(t)
+	v.NeededBy = nil
+	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
+		if slices.Contains(f.tasks[id].Needs, t.ID) {
+			v.NeededBy = append(v.NeededBy, id)
+		}
+	}
+	return v
+}
+
+func (f *Tasks) projectView(r *project) store.Project {
+	v := r.Project
+	v.Tag = f.tag(r.rev)
+	v.Paths = slices.Clone(r.Paths)
+	now := f.now()
+	for _, t := range f.tasks {
+		if t.Project != r.ID {
+			continue
+		}
+		switch t.State {
+		case rule.Open:
+			v.Remaining++
+			if f.ready(t) {
+				v.Ready++
+			}
+		case rule.Draft:
+			v.Drafts++
+			if !t.Revisit.IsZero() && !t.Revisit.After(now) {
+				v.Due++
+			}
+		}
+	}
+	return v
+}
+
+type graph struct{ f *Tasks }
+
+func (g graph) Needs(id string) ([]string, error) {
+	t, err := g.task(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(t.Needs))
+	for _, n := range t.Needs {
+		out = append(out, key(n))
+	}
+	return out, nil
+}
+
+func (g graph) NeededBy(id string) ([]string, error) {
+	t, err := g.task(id)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, o := range g.f.tasks {
+		if slices.Contains(o.Needs, t.ID) {
+			out = append(out, key(o.ID))
+		}
+	}
+	return out, nil
+}
+
+func (g graph) task(id string) (*task, error) {
+	n, err := strconv.ParseUint(id, 10, 64)
+	if err != nil || g.f.tasks[wire.TaskID(n)] == nil {
+		return nil, fmt.Errorf("task %q: %w", id, store.ErrNotFound)
+	}
+	return g.f.tasks[wire.TaskID(n)], nil
+}
+
+func key(id wire.TaskID) string { return strconv.FormatUint(uint64(id), 10) }
+
+// window answers the page of ids, ascending, that w selects; a position
+// is the row's id as 8 big-endian bytes.
+func window[K ~uint64, T any](ids []K, w store.Window, row func(K) T) (store.Page[T], error) {
+	if w.Limit < 1 {
+		return store.Page[T]{}, fmt.Errorf("fixture: a window of %d rows", w.Limit)
+	}
+	lo, hi := 0, len(ids)
+	if w.After != nil {
+		if len(w.After) != 8 {
+			return store.Page[T]{}, fmt.Errorf("fixture: a position of %d bytes", len(w.After))
+		}
+		at := K(binary.BigEndian.Uint64(w.After))
+		if w.Back {
+			hi, _ = slices.BinarySearch(ids, at)
+		} else {
+			lo, _ = slices.BinarySearch(ids, at+1)
+		}
+	}
+	if w.Back {
+		lo = max(lo, hi-w.Limit)
+	} else {
+		hi = min(hi, lo+w.Limit)
+	}
+	p := store.Page[T]{Rows: make([]T, 0, hi-lo)}
+	for _, id := range ids[lo:hi] {
+		p.Rows = append(p.Rows, row(id))
+	}
+	if hi < len(ids) && hi > lo {
+		p.Next = binary.BigEndian.AppendUint64(nil, uint64(ids[hi-1]))
+	}
+	if lo > 0 && hi > lo {
+		p.Prev = binary.BigEndian.AppendUint64(nil, uint64(ids[lo]))
+	}
+	return p, nil
+}
