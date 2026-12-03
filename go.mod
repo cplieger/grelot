@@ -3,12 +3,12 @@ module github.com/cplieger/grelot
 go 1.27.4
 
 require (
-	github.com/cplieger/bolttable v1.2.0-dev.17
+	github.com/cplieger/bolttable v1.2.0-dev.18
 	github.com/cplieger/go/envx/v2 v2.0.0-dev.2
 	github.com/cplieger/go/filesafe v1.2.0
 	github.com/cplieger/go/health/v2 v2.0.0
 	github.com/cplieger/go/httpclient v1.2.0
-	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.15
+	github.com/cplieger/go/httpserver/v2 v2.0.0-dev.16
 	github.com/cplieger/go/keyenc v1.3.0
 	github.com/cplieger/go/masked v1.0.0
 	github.com/cplieger/go/measure/v2 v2.1.0
