@@ -151,3 +151,61 @@ type KeyedIdentity struct {
 func (k *KeyedIdentity) Identity() Identity {
 	return Identity{Session: k.Session, As: k.As, Machine: k.Machine, Environment: k.Environment, Self: k.Self}
 }
+
+// The byte bounds of free text, each a character limit at four bytes per
+// character, the most UTF-8 spends on one (RFC 3629 section 3).
+const (
+	MaxSubjectBytes = 120 * 4
+	MaxReasonBytes  = 280 * 4
+	MaxTitleBytes   = 200 * 4
+	MaxTextBytes    = 48 << 10
+)
+
+// Subject is a post's one-line subject.
+type Subject string
+
+// MaxBytes is the length the server takes.
+func (Subject) MaxBytes() int { return MaxSubjectBytes }
+
+// Reason is why a reservation is held.
+type Reason string
+
+// MaxBytes is the length the server takes.
+func (Reason) MaxBytes() int { return MaxReasonBytes }
+
+// Title is a task's or a project's one-line title.
+type Title string
+
+// MaxBytes is the length the server takes.
+func (Title) MaxBytes() int { return MaxTitleBytes }
+
+// Text is a post's, a task's or a project's body.
+type Text string
+
+// MaxBytes is the length the server takes.
+func (Text) MaxBytes() int { return MaxTextBytes }
+
+// The bounds of a reservation's time to live.
+const (
+	MinTTLMS = 60 * 1000
+	MaxTTLMS = 7 * 24 * 60 * 60 * 1000
+)
+
+// TTLMS is a reservation's time to live, in whole minutes.
+type TTLMS int64
+
+// Range is the times to live the server takes.
+func (TTLMS) Range() (lo, hi int64) { return MinTTLMS, MaxTTLMS }
+
+// Names is the names a post wakes or asks to confirm their read, one or
+// more, so an empty list is refused at decode.
+type Names []Name
+
+// Count is the lengths the server takes.
+func (Names) Count() (lo, hi int) { return 1, 100 }
+
+// WorkPaths is a holders query's paths, sent once per path.
+type WorkPaths []WorkPath
+
+// MaxItems is the paths one query names.
+func (WorkPaths) MaxItems() int { return 256 }

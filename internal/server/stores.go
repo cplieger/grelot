@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
@@ -18,6 +19,9 @@ type Identities interface {
 	Resolve(ctx context.Context, names []wire.Name) (ids []wire.IdentityID, unmatched []wire.Name, err error)
 	// Names answers each id's current name; an id with no row is absent.
 	Names(ctx context.Context, ids []wire.IdentityID) (map[wire.IdentityID]wire.Name, error)
+	// Act answers the identity a call admitted as p acts as under a: a
+	// session naming no identity acts as @user. store.ErrNotFound is none.
+	Act(ctx context.Context, p Principal, a Acting) (wire.IdentityID, error)
 }
 
 // Messages is the message store S3 builds on bolttable.
@@ -37,6 +41,8 @@ type Messages interface {
 // Reservations is the reservation store S3 builds on bolttable.
 type Reservations interface {
 	Reserve(ctx context.Context, r *store.Reservation) (store.Reservation, error)
+	// Renew moves the reservation's expiry to until.
+	Renew(ctx context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reservation, error)
 	Release(ctx context.Context, id wire.ReservationID, by wire.IdentityID) error
 	Reservations(ctx context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error)
 	// Holders answers the reservations on each path or above it.

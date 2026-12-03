@@ -34,10 +34,14 @@ type Window struct {
 
 // Page is the rows of a Window in list order. Next and Prev are the sort
 // keys a following or earlier window starts from, nil where no row lies.
+// Offset is the count of rows before the first, and Total the count the
+// query matches, both read with the rows.
 type Page[T any] struct {
-	Rows []T
-	Next []byte
-	Prev []byte
+	Rows   []T
+	Next   []byte
+	Prev   []byte
+	Offset int64
+	Total  int64
 }
 
 // Target is where a post goes. Kind picks the field that is set: Path for

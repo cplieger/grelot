@@ -437,7 +437,7 @@ func window[K ~uint64, T any](ids []K, w store.Window, row func(K) T) (store.Pag
 	} else {
 		hi = min(hi, lo+w.Limit)
 	}
-	p := store.Page[T]{Rows: make([]T, 0, hi-lo)}
+	p := store.Page[T]{Rows: make([]T, 0, hi-lo), Offset: int64(lo), Total: int64(len(ids))}
 	for _, id := range ids[lo:hi] {
 		p.Rows = append(p.Rows, row(id))
 	}

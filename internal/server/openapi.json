@@ -1,0 +1,4581 @@
+{
+  "components": {
+    "schemas": {
+      "AckBody": {
+        "properties": {
+          "through": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "through"
+        ],
+        "type": "object"
+      },
+      "ConversationRow": {
+        "properties": {
+          "last": {
+            "$ref": "#/components/schemas/MessageRow"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          },
+          "unread": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread",
+          "last",
+          "unread"
+        ],
+        "type": "object"
+      },
+      "Envelope": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "FieldError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "HoldersAnswer": {
+        "properties": {
+          "holders": {
+            "items": {
+              "$ref": "#/components/schemas/ReservationRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "holders"
+        ],
+        "type": "object"
+      },
+      "IdentityRef": {
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 48,
+            "type": "string",
+            "x-max-bytes": 48
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "InboxAnswer": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "type": "object"
+      },
+      "Level": {
+        "enum": [
+          "mentions",
+          "tasks",
+          "all"
+        ],
+        "type": "string"
+      },
+      "List_ConversationRow": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "List_MessageRow": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MessageRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "List_ReservationRow": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReservationRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "MessageRow": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          },
+          "wake": {
+            "$ref": "#/components/schemas/Wake"
+          }
+        },
+        "required": [
+          "at",
+          "sender",
+          "subject",
+          "body",
+          "wake",
+          "thread",
+          "id"
+        ],
+        "type": "object"
+      },
+      "PostAnswer": {
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "thread": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "unmatched": {
+            "items": {
+              "maxLength": 48,
+              "type": "string",
+              "x-max-bytes": 48
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "unmatched",
+          "id",
+          "thread"
+        ],
+        "type": "object"
+      },
+      "PostBodyInput": {
+        "properties": {
+          "body": {
+            "maxLength": 49152,
+            "type": "string",
+            "x-max-bytes": 49152
+          },
+          "by_ms": {
+            "maximum": 7776000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "names": {
+            "items": {
+              "maxLength": 48,
+              "type": "string",
+              "x-max-bytes": 48
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "notify_read": {
+            "items": {
+              "maxLength": 48,
+              "type": "string",
+              "x-max-bytes": 48
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "subject": {
+            "maxLength": 480,
+            "type": "string",
+            "x-max-bytes": 480
+          },
+          "target": {
+            "$ref": "#/components/schemas/PostTargetInput"
+          },
+          "wake": {
+            "$ref": "#/components/schemas/Wake"
+          }
+        },
+        "required": [
+          "target",
+          "subject",
+          "body",
+          "wake"
+        ],
+        "type": "object"
+      },
+      "PostTargetInput": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ThreadKind"
+          },
+          "name": {
+            "maxLength": 48,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 48
+          },
+          "path": {
+            "maxLength": 1024,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 1024
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ReceiptRow": {
+        "properties": {
+          "read": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "who": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "woken": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "who",
+          "woken"
+        ],
+        "type": "object"
+      },
+      "ReceiptsAnswer": {
+        "properties": {
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "receipts"
+        ],
+        "type": "object"
+      },
+      "RenewBody": {
+        "properties": {
+          "ttl_ms": {
+            "maximum": 604800000,
+            "minimum": 60000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ttl_ms"
+        ],
+        "type": "object"
+      },
+      "ReservationRow": {
+        "properties": {
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
+          },
+          "queue": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityRef"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expires",
+          "holder",
+          "path",
+          "reason",
+          "queue",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ReserveBodyInput": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
+          },
+          "reason": {
+            "maxLength": 1120,
+            "type": "string",
+            "x-max-bytes": 1120
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ttl_ms": {
+            "maximum": 604800000,
+            "minimum": 60000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "reason",
+          "ttl_ms"
+        ],
+        "type": "object"
+      },
+      "Status": {
+        "enum": [
+          "opened",
+          "drafted",
+          "promoted",
+          "ready",
+          "taken",
+          "given",
+          "started",
+          "unowned",
+          "draft_due",
+          "done",
+          "dropped"
+        ],
+        "type": "string"
+      },
+      "SubscriptionBodyInput": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SubscriptionTargetInput"
+          }
+        },
+        "required": [
+          "target",
+          "level"
+        ],
+        "type": "object"
+      },
+      "SubscriptionTargetInput": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 1024
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thread": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Thread": {
+        "properties": {
+          "direct": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ThreadKind"
+          },
+          "path": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ThreadKind": {
+        "enum": [
+          "path",
+          "task",
+          "direct",
+          "announce",
+          "cards"
+        ],
+        "type": "string"
+      },
+      "Upstream": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "message"
+        ],
+        "type": "object"
+      },
+      "Wake": {
+        "enum": [
+          "none",
+          "names",
+          "all"
+        ],
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "key": {
+        "description": "A machine key with the agent scope.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "session": {
+        "description": "A signed-in person's session.",
+        "in": "cookie",
+        "name": "__Host-auth_session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "The coordination API coding agents and the web UI call.",
+    "title": "grelot",
+    "version": "2"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/conversations": {
+      "get": {
+        "description": "Lists the caller's threads with their last message and unread count, newest first.",
+        "operationId": "conversations.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_ConversationRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_query": {
+                "no_effect": false,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "cursor_invalid": {
+                "no_effect": false,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "List conversations",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/v1/history": {
+      "get": {
+        "description": "Lists one thread's messages, or every thread's, newest first.",
+        "operationId": "history.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "thread",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_MessageRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_query": {
+                "no_effect": false,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "cursor_invalid": {
+                "no_effect": false,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Read history",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/v1/holders": {
+      "get": {
+        "description": "Answers the reservations on each path named or on a path above it.",
+        "operationId": "holders.list",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "items": {
+                "maxLength": 1024,
+                "type": "string",
+                "x-max-bytes": 1024
+              },
+              "maxItems": 256,
+              "type": "array"
+            },
+            "style": "form"
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldersAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, bad_query, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_query": {
+                "no_effect": false,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Who holds these paths",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/v1/inbox": {
+      "get": {
+        "description": "Answers the caller's unread messages in commit order, quiet ones included.",
+        "operationId": "inbox.read",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Read the inbox",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/v1/inbox/ack": {
+      "post": {
+        "description": "Marks the caller's messages read through the one named; a repeat changes nothing.",
+        "operationId": "inbox.ack",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: wire_mismatch",
+            "x-error-codes": {
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Mark messages read",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/v1/messages/{id}/receipts": {
+      "get": {
+        "description": "Lists a message's deliveries and who has read it.",
+        "operationId": "receipts.list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptsAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Read receipts",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/v1/posts": {
+      "post": {
+        "description": "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
+        "operationId": "posts.create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 3,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostBodyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostAnswer"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_invalid": {
+                "no_effect": false,
+                "remediation": "Send the key as a quoted string: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "idempotency_key_required": {
+                "no_effect": false,
+                "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: incarnation_changed, idempotency_in_flight, idempotency_answer_too_large, wire_mismatch",
+            "x-error-codes": {
+              "idempotency_answer_too_large": {
+                "no_effect": false,
+                "remediation": "The request completed; its result is no longer replayable.",
+                "status": 409
+              },
+              "idempotency_in_flight": {
+                "no_effect": true,
+                "remediation": "Wait, then resend with the same Idempotency-Key to get the first request's answer.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: idempotency_key_reused",
+            "x-error-codes": {
+              "idempotency_key_reused": {
+                "no_effect": false,
+                "remediation": "Use a new Idempotency-Key for a different request.",
+                "status": 422
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: held_limit, rate_limited",
+            "x-error-codes": {
+              "held_limit": {
+                "no_effect": true,
+                "remediation": "Wait for an open request or stream to end, then retry.",
+                "status": 429
+              },
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: idempotency_store_full, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "idempotency_store_full": {
+                "no_effect": true,
+                "remediation": "Wait for earlier keyed requests to expire, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Post a message",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        },
+        "x-idempotency": {
+          "concurrent": "join",
+          "kept": "success_and_effectful_refusals",
+          "scope": "credential,operation",
+          "window_s": 600
+        }
+      }
+    },
+    "/v1/reservations": {
+      "get": {
+        "description": "Lists the caller's reservations.",
+        "operationId": "reservations.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_ReservationRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_query": {
+                "no_effect": false,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "cursor_invalid": {
+                "no_effect": false,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "List reservations",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      },
+      "post": {
+        "description": "Tells other agents the caller works on a path, for a time to live in whole minutes.",
+        "operationId": "reservations.create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 3,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveBodyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationRow"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: not_whole_minutes, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_invalid": {
+                "no_effect": false,
+                "remediation": "Send the key as a quoted string: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "idempotency_key_required": {
+                "no_effect": false,
+                "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "x-error-codes": {
+              "auth_key_required": {
+                "no_effect": true,
+                "remediation": "Do this with a machine key; a session cannot.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: incarnation_changed, idempotency_in_flight, idempotency_answer_too_large, wire_mismatch",
+            "x-error-codes": {
+              "idempotency_answer_too_large": {
+                "no_effect": false,
+                "remediation": "The request completed; its result is no longer replayable.",
+                "status": 409
+              },
+              "idempotency_in_flight": {
+                "no_effect": true,
+                "remediation": "Wait, then resend with the same Idempotency-Key to get the first request's answer.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: idempotency_key_reused",
+            "x-error-codes": {
+              "idempotency_key_reused": {
+                "no_effect": false,
+                "remediation": "Use a new Idempotency-Key for a different request.",
+                "status": 422
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: held_limit, rate_limited",
+            "x-error-codes": {
+              "held_limit": {
+                "no_effect": true,
+                "remediation": "Wait for an open request or stream to end, then retry.",
+                "status": 429
+              },
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: idempotency_store_full, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "idempotency_store_full": {
+                "no_effect": true,
+                "remediation": "Wait for earlier keyed requests to expire, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Reserve a path",
+        "x-access": {
+          "class": "key",
+          "scope": "agent"
+        },
+        "x-idempotency": {
+          "concurrent": "join",
+          "kept": "success_and_effectful_refusals",
+          "scope": "credential,operation",
+          "window_s": 600
+        }
+      }
+    },
+    "/v1/reservations/{id}": {
+      "delete": {
+        "description": "Ends the caller's reservation, handing the path to the first in its queue.",
+        "operationId": "reservations.release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 3,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_invalid": {
+                "no_effect": false,
+                "remediation": "Send the key as a quoted string: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "idempotency_key_required": {
+                "no_effect": false,
+                "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "x-error-codes": {
+              "auth_key_required": {
+                "no_effect": true,
+                "remediation": "Do this with a machine key; a session cannot.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: incarnation_changed, idempotency_in_flight, idempotency_answer_too_large, wire_mismatch",
+            "x-error-codes": {
+              "idempotency_answer_too_large": {
+                "no_effect": false,
+                "remediation": "The request completed; its result is no longer replayable.",
+                "status": 409
+              },
+              "idempotency_in_flight": {
+                "no_effect": true,
+                "remediation": "Wait, then resend with the same Idempotency-Key to get the first request's answer.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: idempotency_key_reused",
+            "x-error-codes": {
+              "idempotency_key_reused": {
+                "no_effect": false,
+                "remediation": "Use a new Idempotency-Key for a different request.",
+                "status": 422
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: held_limit, rate_limited",
+            "x-error-codes": {
+              "held_limit": {
+                "no_effect": true,
+                "remediation": "Wait for an open request or stream to end, then retry.",
+                "status": 429
+              },
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: idempotency_store_full, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "idempotency_store_full": {
+                "no_effect": true,
+                "remediation": "Wait for earlier keyed requests to expire, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Release a reservation",
+        "x-access": {
+          "class": "key",
+          "scope": "agent"
+        },
+        "x-idempotency": {
+          "concurrent": "join",
+          "kept": "success_and_effectful_refusals",
+          "scope": "credential,operation",
+          "window_s": 600
+        }
+      },
+      "patch": {
+        "description": "Moves the caller's reservation's expiry to a time to live from now.",
+        "operationId": "reservations.renew",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "minLength": 3,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: not_whole_minutes, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_invalid": {
+                "no_effect": false,
+                "remediation": "Send the key as a quoted string: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "idempotency_key_required": {
+                "no_effect": false,
+                "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
+                "status": 400
+              },
+              "not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "x-error-codes": {
+              "auth_key_required": {
+                "no_effect": true,
+                "remediation": "Do this with a machine key; a session cannot.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: incarnation_changed, idempotency_in_flight, idempotency_answer_too_large, wire_mismatch",
+            "x-error-codes": {
+              "idempotency_answer_too_large": {
+                "no_effect": false,
+                "remediation": "The request completed; its result is no longer replayable.",
+                "status": 409
+              },
+              "idempotency_in_flight": {
+                "no_effect": true,
+                "remediation": "Wait, then resend with the same Idempotency-Key to get the first request's answer.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity: idempotency_key_reused",
+            "x-error-codes": {
+              "idempotency_key_reused": {
+                "no_effect": false,
+                "remediation": "Use a new Idempotency-Key for a different request.",
+                "status": 422
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: held_limit, rate_limited",
+            "x-error-codes": {
+              "held_limit": {
+                "no_effect": true,
+                "remediation": "Wait for an open request or stream to end, then retry.",
+                "status": 429
+              },
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: idempotency_store_full, store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "idempotency_store_full": {
+                "no_effect": true,
+                "remediation": "Wait for earlier keyed requests to expire, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Renew a reservation",
+        "x-access": {
+          "class": "key",
+          "scope": "agent"
+        },
+        "x-idempotency": {
+          "concurrent": "join",
+          "kept": "success_and_effectful_refusals",
+          "scope": "credential,operation",
+          "window_s": 600
+        }
+      }
+    },
+    "/v1/subscriptions": {
+      "delete": {
+        "description": "Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.",
+        "operationId": "subscriptions.delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
+            }
+          },
+          {
+            "in": "query",
+            "name": "task",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "thread",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, bad_query, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_query": {
+                "no_effect": false,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: wire_mismatch",
+            "x-error-codes": {
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Unfollow",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      },
+      "put": {
+        "description": "Sets the caller's follow of a path, a task or a thread at a wake level.",
+        "operationId": "subscriptions.put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionBodyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: wire_mismatch",
+            "x-error-codes": {
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Follow",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    }
+  },
+  "x-client-floor": "Grelot-Version"
+}

@@ -1,0 +1,431 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+const testIncarnation wire.Incarnation = "inc-1"
+
+// principalKey carries the test guard's admitted principal.
+type principalKey struct{}
+
+// testGuard admits the Principal header "session <id>" or "key <id>"
+// (every test key holds the agent scope) by the rows' classes.
+type testGuard struct{ catalog *httpwire.Catalog }
+
+func parsePrincipal(r *http.Request) (Principal, bool) {
+	f := strings.Fields(r.Header.Get("Principal"))
+	if len(f) != 2 || (f[0] != "session" && f[0] != "key") {
+		return Principal{}, false
+	}
+	return Principal{ID: f[1], Key: f[0] == "key"}, true
+}
+
+func (g testGuard) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, ok := parsePrincipal(r)
+		var code httpserver.ErrorCode
+		switch {
+		case ep.Access.Class == httpwire.Public:
+		case !ok:
+			code = "auth_required"
+		case ep.Access.Class == httpwire.Session && p.Key:
+			code = "auth_session_required"
+		case ep.Access.Class == httpwire.Key && !p.Key:
+			code = "auth_key_required"
+		}
+		if code != "" {
+			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: "refused"})
+			return
+		}
+		if ok {
+			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (testGuard) Codes(a httpwire.Access) []httpserver.ErrorCode { return GuardCodes(a) }
+
+func (testGuard) Shape(r *http.Request) httpwire.Shape {
+	p, ok := parsePrincipal(r)
+	switch {
+	case !ok:
+		return httpwire.Shape{Principal: httpwire.ShapeAnonymous}
+	case p.Key:
+		return httpwire.Shape{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent}}
+	}
+	return httpwire.Shape{Principal: httpwire.ShapeSession}
+}
+
+func (testGuard) Shapes() []httpwire.Shape {
+	return []httpwire.Shape{
+		{Principal: httpwire.ShapeAnonymous},
+		{Principal: httpwire.ShapeSession},
+		{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent}},
+	}
+}
+
+func (testGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
+	switch a.Class {
+	case httpwire.Public:
+		return true
+	case httpwire.Session:
+		return s.Principal == httpwire.ShapeSession
+	case httpwire.Key:
+		return s.Principal == httpwire.ShapeKey
+	}
+	return s.Principal != httpwire.ShapeAnonymous
+}
+
+func (testGuard) Person(context.Context) error { return nil }
+
+func principalOf(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(Principal)
+	return p, ok
+}
+
+// fakeIdentities names identities in memory: a key "key:<id>" acts as the
+// identity its Acting.Session names; a session as @user, id 1.
+type fakeIdentities struct {
+	names map[wire.IdentityID]wire.Name
+	acts  map[string]wire.IdentityID
+}
+
+func newIdentities() *fakeIdentities {
+	return &fakeIdentities{
+		names: map[wire.IdentityID]wire.Name{1: "user", 2: "ada", 3: "bob"},
+		acts:  map[string]wire.IdentityID{"s-ada": 2, "s-bob": 3},
+	}
+}
+
+func (f *fakeIdentities) Resolve(_ context.Context, names []wire.Name) (ids []wire.IdentityID, unmatched []wire.Name, err error) {
+	for _, n := range names {
+		found := false
+		for id, m := range f.names {
+			if m == n {
+				ids, found = append(ids, id), true
+			}
+		}
+		if !found {
+			unmatched = append(unmatched, n)
+		}
+	}
+	return ids, unmatched, nil
+}
+
+func (f *fakeIdentities) Names(_ context.Context, ids []wire.IdentityID) (map[wire.IdentityID]wire.Name, error) {
+	out := map[wire.IdentityID]wire.Name{}
+	for _, id := range ids {
+		if n, ok := f.names[id]; ok {
+			out[id] = n
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.IdentityID, error) {
+	if !p.Key && a.Session == "" {
+		return 1, nil
+	}
+	id, ok := f.acts[a.Session]
+	if !ok {
+		return 0, store.ErrNotFound
+	}
+	return id, nil
+}
+
+// fakeMessages records posts and follows.
+type fakeMessages struct {
+	mu      sync.Mutex
+	posts   []store.PostWrite
+	follows []store.Follow
+	acked   wire.MessageID
+}
+
+func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Message, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.posts = append(f.posts, *p)
+	n := wire.MessageID(len(f.posts))
+	return store.Message{ID: n, Thread: 7, Sender: p.Sender, Target: p.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: time.Unix(0, 0)}, nil
+}
+
+// msgs is the fixed message log the reads page over, ids 1 to 5.
+func msgs() []store.Message {
+	out := make([]store.Message, 5)
+	for i := range out {
+		out[i] = store.Message{ID: wire.MessageID(i + 1), Thread: 7, Sender: 2, Subject: "s", Body: "b", Wake: "none", Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(i), 0).UTC()}
+	}
+	return out
+}
+
+func (f *fakeMessages) History(_ context.Context, q *store.HistoryQuery) (store.Page[store.Message], error) {
+	return pageOf(msgs(), q.Window, func(m store.Message) uint64 { return uint64(m.ID) }), nil
+}
+
+func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w store.Window) (store.Page[store.Conversation], error) {
+	cs := []store.Conversation{{Thread: 7, Last: msgs()[4], Target: msgs()[4].Target, Unread: 2}}
+	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
+}
+
+func (f *fakeMessages) Inbox(context.Context, wire.IdentityID, int) ([]store.Message, error) {
+	return msgs()[3:], nil
+}
+
+func (f *fakeMessages) Ack(_ context.Context, _ wire.IdentityID, through wire.MessageID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.acked = through
+	return nil
+}
+
+func (f *fakeMessages) Receipts(_ context.Context, id wire.MessageID) ([]store.Receipt, error) {
+	if id > 5 {
+		return nil, store.ErrNotFound
+	}
+	return []store.Receipt{{Who: 3, Woken: true, Read: time.Unix(9, 0).UTC()}, {Who: 2}}, nil
+}
+
+func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.follows = append(f.follows, fl)
+	return nil
+}
+
+func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.follows = slices.DeleteFunc(f.follows, func(g store.Follow) bool { return g.Target == fl.Target && g.Who == fl.Who })
+	return nil
+}
+
+// fakeReservations keeps reservations in memory.
+type fakeReservations struct {
+	mu   sync.Mutex
+	rows []store.Reservation
+}
+
+func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (store.Reservation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	got := *r
+	got.ID = wire.ReservationID(len(f.rows) + 1)
+	f.rows = append(f.rows, got)
+	return got, nil
+}
+
+func (f *fakeReservations) find(id wire.ReservationID, by wire.IdentityID) (int, error) {
+	for i := range f.rows {
+		if f.rows[i].ID == id && f.rows[i].Holder == by {
+			return i, nil
+		}
+	}
+	return 0, store.ErrNotFound
+}
+
+func (f *fakeReservations) Renew(_ context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reservation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i, err := f.find(id, by)
+	if err != nil {
+		return store.Reservation{}, err
+	}
+	f.rows[i].Expires = until
+	return f.rows[i], nil
+}
+
+func (f *fakeReservations) Release(_ context.Context, id wire.ReservationID, by wire.IdentityID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i, err := f.find(id, by)
+	if err != nil {
+		return err
+	}
+	f.rows = slices.Delete(f.rows, i, i+1)
+	return nil
+}
+
+func (f *fakeReservations) Reservations(_ context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var mine []store.Reservation
+	for _, r := range f.rows {
+		if r.Holder == holder {
+			mine = append(mine, r)
+		}
+	}
+	return pageOf(mine, w, func(r store.Reservation) uint64 { return uint64(r.ID) }), nil
+}
+
+func (f *fakeReservations) Holders(_ context.Context, paths []wire.WorkPath) ([]store.Reservation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []store.Reservation
+	for _, r := range f.rows {
+		for _, p := range paths {
+			if p == r.Path || strings.HasPrefix(string(p), string(r.Path)+"/") {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// pageOf answers the page of rows, ascending by key, that w selects; a
+// position is the key as decimal text.
+func pageOf[T any](rows []T, w store.Window, key func(T) uint64) store.Page[T] {
+	lo, hi := 0, len(rows)
+	if w.After != nil {
+		var at uint64
+		_ = json.Unmarshal(w.After, &at)
+		i := slices.IndexFunc(rows, func(r T) bool { return key(r) == at })
+		if w.Back {
+			hi = i
+		} else {
+			lo = i + 1
+		}
+	}
+	if w.Back {
+		lo = max(lo, hi-w.Limit)
+	} else {
+		hi = min(hi, lo+w.Limit)
+	}
+	p := store.Page[T]{Rows: rows[lo:hi], Offset: int64(lo), Total: int64(len(rows))}
+	pos := func(r T) []byte { b, _ := json.Marshal(key(r)); return b }
+	if hi < len(rows) && hi > lo {
+		p.Next = pos(rows[hi-1])
+	}
+	if lo > 0 && hi > lo {
+		p.Prev = pos(rows[lo])
+	}
+	return p
+}
+
+// harness is an API over the fakes.
+type harness struct {
+	api *httpwire.API
+	ids *fakeIdentities
+	msg *fakeMessages
+	res *fakeReservations
+}
+
+func testOptions(t testing.TB) []httpwire.Option {
+	t.Helper()
+	l, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []httpwire.Option{
+		httpwire.WithKeyRate(l, func(r *http.Request) (string, bool) {
+			p, ok := principalOf(r.Context())
+			return p.ID, ok && p.Key
+		}),
+		httpwire.WithHold(func(next http.Handler) http.Handler { return next }),
+		httpwire.WithClientFloor(httpwire.ClientFloor{
+			Below:   func(v string) bool { return v == "1.0.0" },
+			Message: func(string) string { return "install grelot 2" },
+		}),
+	}
+}
+
+func newServer() (*Server, *fakeIdentities, *fakeMessages, *fakeReservations) {
+	ids, msg, res := newIdentities(), &fakeMessages{}, &fakeReservations{}
+	s := New(&Config{
+		Stores:      Stores{Identities: ids, Messages: msg, Reservations: res},
+		Principal:   principalOf,
+		Incarnation: func() wire.Incarnation { return testIncarnation },
+		Now:         func() time.Time { return time.Unix(1000, 0).UTC() },
+	})
+	return s, ids, msg, res
+}
+
+func newHarness(t testing.TB) *harness {
+	t.Helper()
+	s, ids, msg, res := newServer()
+	tb, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...)
+	if err != nil {
+		t.Fatalf("API: %v", err)
+	}
+	return &harness{api: api, ids: ids, msg: msg, res: res}
+}
+
+// req builds a request as principal p ("key k1", "session s1" or ""),
+// acting as session, with a JSON body when body is not nil.
+func req(t testing.TB, method, target, p, session string, body any) *http.Request {
+	t.Helper()
+	var r *http.Request
+	if body == nil {
+		r = httptest.NewRequestWithContext(t.Context(), method, target, http.NoBody)
+	} else {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = httptest.NewRequestWithContext(t.Context(), method, target, bytes.NewReader(b))
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if p != "" {
+		r.Header.Set("Principal", p)
+	}
+	if session != "" {
+		r.Header.Set(headerSession, session)
+	}
+	return r
+}
+
+// keyed marks r a keyed write under key k and the current incarnation.
+func keyed(r *http.Request, k string) *http.Request {
+	r.Header.Set("Idempotency-Key", `"`+k+`"`)
+	r.Header.Set(wire.HeaderIncarnation, string(testIncarnation))
+	return r
+}
+
+// serve answers r through h's API.
+func (h *harness) serve(r *http.Request) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.api.ServeHTTP(rec, r)
+	return rec
+}
+
+// envelope decodes a refusal's body.
+func envelope(t testing.TB, rec *httptest.ResponseRecorder) httpwire.Envelope {
+	t.Helper()
+	env, err := httpwire.DecodeEnvelope(rec.Body.Bytes())
+	if err != nil {
+		t.Fatalf("envelope of %d %s: %v", rec.Code, rec.Body, err)
+	}
+	return env
+}
+
+// decode decodes a success body into a T.
+func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %d %s: %v", rec.Code, rec.Body, err)
+	}
+	return v
+}
+
+func httpwireCode(s string) httpserver.ErrorCode { return httpserver.ErrorCode(s) }
