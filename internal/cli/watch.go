@@ -350,6 +350,7 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	// A session waits on a reply right after granting, when the delegate gate
 	// would refuse an unnamed request; as <handle> wait keeps the handle.
 	r.self = r.handle == ""
+	r.catchPipe()
 	a, err := r.client(true)
 	if err != nil {
 		return err

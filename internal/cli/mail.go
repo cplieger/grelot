@@ -250,6 +250,7 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	if *limit > 0 {
 		q.Set("limit", strconv.Itoa(*limit))
 	}
+	r.catchPipe()
 	out := r.trackOutput()
 	var page client.Inbox
 	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/inbox", Query: q}, &page); err != nil {

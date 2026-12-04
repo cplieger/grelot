@@ -24,6 +24,7 @@ type run struct {
 	api          *client.API
 	resolver     *canon.Resolver
 	place        *client.Where
+	released     func()
 	verb         string
 	providerFlag string
 	// handle is the delegate a grelot as command acts as.
@@ -190,6 +191,22 @@ func (r *run) inboxCommand() string {
 		return cmd + " --self inbox"
 	}
 	return cmd + " inbox"
+}
+
+// catchPipe turns a closed stdout or stderr into a write error until the
+// command's diagnostic is printed, so inbox and wait can leave a page they
+// could not print unread and say so. Other verbs keep the platform default.
+// r.released ends it.
+func (r *run) catchPipe() {
+	if r.CatchPipe != nil && r.released == nil {
+		r.released = r.CatchPipe()
+	}
+}
+
+func (r *run) releasePipe() {
+	if r.released != nil {
+		r.released()
+	}
 }
 
 // trackOutput sends this command's stdout through a firstErr from here on,
