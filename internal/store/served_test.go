@@ -142,3 +142,74 @@ func TestAck_aPageTokenFromAnotherIdentityIsRefusedAndMovesNothing(t *testing.T)
 		t.Errorf("a token-less ack: %+v %v, want today's ack of everything", a, err)
 	}
 }
+
+func TestInbox_concurrentFirstReadersCommitOnce(t *testing.T) {
+	s, _ := openClockStore(t)
+	regAt(t, s, "alpha", "/workspace/alpha")
+	regAt(t, s, "bravo", "/workspace/bravo")
+	readAll(t, s, "bravo")
+	direct(t, s, "alpha", "bravo", 1)
+	c := Caller{Session: sess("bravo")}
+	for range 2 {
+		if _, write, err := s.inboxRead(t.Context(), c, defaultInboxLimit); err != nil || !write {
+			t.Fatalf("first read: write %v err %v, want a write for a new page", write, err)
+		}
+	}
+	start := commitCount(t, s)
+	first, err := s.inboxServe(t.Context(), c, defaultInboxLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.inboxServe(t.Context(), c, defaultInboxLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := commitCount(t, s) - start; n != 1 {
+		t.Errorf("two readers of the same new page committed %d times, want one", n)
+	}
+	if second.Token != first.Token || len(second.Entries) != 1 {
+		t.Errorf("the second reader got token %q and %d entries, want %q and the page", second.Token, len(second.Entries), first.Token)
+	}
+}
+
+func TestPending_countsWhatIsPastReadAndRecordsNoPage(t *testing.T) {
+	s, _ := openClockStore(t)
+	regAt(t, s, "alpha", "/workspace/alpha")
+	bravo := regAt(t, s, "bravo", "/workspace/bravo")
+	readAll(t, s, "bravo")
+	direct(t, s, "alpha", "bravo", 2)
+	got, err := s.Pending(t.Context(), plain("bravo"))
+	if err != nil || got.Wake() != 2 {
+		t.Fatalf("Pending: %+v %v, want two wake deliveries", got, err)
+	}
+	if row := getIdentity(t, s, bravo.ID); row.Served != row.Read {
+		t.Errorf("served %d after Pending, want it left at read %d", row.Served, row.Read)
+	}
+	if mustStatus(t, s, plain("bravo")).Unacked {
+		t.Error("status after Pending reports an unacked page, though no page was served")
+	}
+}
+
+func TestInbox_aPageSaysWhetherAnEarlierPageWasStillUnacked(t *testing.T) {
+	s, _ := openClockStore(t)
+	regAt(t, s, "alpha", "/workspace/alpha")
+	regAt(t, s, "bravo", "/workspace/bravo")
+	readAll(t, s, "bravo")
+	direct(t, s, "alpha", "bravo", 2)
+	if mustInbox(t, s, sess("bravo"), 0).Unacked {
+		t.Error("the first page reports an earlier unacked page")
+	}
+	retry := mustInbox(t, s, sess("bravo"), 1)
+	if !retry.Unacked {
+		t.Error("a retry after an unacked page does not report it")
+	}
+	mustAck(t, s, sess("bravo"), retry.Entries[0].Seq)
+	if !mustInbox(t, s, sess("bravo"), 0).Unacked {
+		t.Error("a page after a smaller ack does not report the earlier page's message still unread")
+	}
+	readAll(t, s, "bravo")
+	direct(t, s, "alpha", "bravo", 1)
+	if mustInbox(t, s, sess("bravo"), 0).Unacked {
+		t.Error("a page after every served message was acked reports an earlier unacked page")
+	}
+}

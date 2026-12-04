@@ -107,10 +107,12 @@ func (d *deliveryRow) wakes() bool {
 // Page is an inbox fetch: the oldest unread deliveries, and Unread, every
 // delivery past read, the page's included. Token names the identity that
 // read the page, for its ack; it is empty on a page with no entries.
+// Unacked is Status.Unacked as it stood before this page was served.
 type Page struct {
 	Token   string
 	Entries []Entry
 	Unread  Counts
+	Unacked bool
 }
 
 // Acked is what an ack answers: the read cursor and the deliveries still
@@ -136,6 +138,7 @@ type Held struct {
 // oldest first, and moves no cursor: the caller acks what it printed. It
 // records the page's highest seq as served, in the same write that clears
 // ended and refreshes last_seen, and commits only when one of them moves.
+// Page.Unacked is read before served moves.
 // Refusals: KindInvalid for a limit outside 0 to maxInboxLimit; KindGone
 // for a session with no live identity.
 func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
@@ -152,6 +155,44 @@ func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
 	return s.inboxServe(ctx, c, limit)
 }
 
+// Pending counts c's deliveries past read and records the request as
+// Inbox does, clearing ended and refreshing last_seen, but serves no page:
+// served does not move. A session with no live identity is KindGone.
+func (s *Store) Pending(ctx context.Context, c Caller) (Counts, error) {
+	var out Counts
+	write := false
+	err := s.read(ctx, func(r *bolttable.ReadTx) error {
+		now := s.now()
+		me, err := s.liveFor(r, c, now)
+		if err != nil {
+			return err
+		}
+		u, err := s.pastRead(r, &me, now)
+		out = u.Counts
+		if write = seenDue(&me, now); !write {
+			s.noteSeen(me.ID, now)
+		}
+		return err
+	})
+	if err != nil || !write {
+		return out, err
+	}
+	err = s.update(ctx, func(w *wtx) error {
+		me, err := w.liveAs(c)
+		if err != nil {
+			return err
+		}
+		w.seen(&me)
+		u, err := w.s.pastRead(w.r, &me, w.now)
+		if err != nil {
+			return err
+		}
+		out = u.Counts
+		return w.s.t.identities.table.Put(w.tx, me.ID, &me)
+	})
+	return out, err
+}
+
 // inboxRead reads c's page and reports whether serving it must write:
 // served or last_seen moves. A page that needs no write gets its token.
 func (s *Store) inboxRead(ctx context.Context, c Caller, limit int) (Page, bool, error) {
@@ -164,6 +205,9 @@ func (s *Store) inboxRead(ctx context.Context, c Caller, limit int) (Page, bool,
 			return err
 		}
 		if out, err = s.page(r, &me, limit, now); err != nil {
+			return err
+		}
+		if out.Unacked, err = s.unacked(r, &me, now); err != nil {
 			return err
 		}
 		if write = seenDue(&me, now) || out.top() > me.Served; !write {
@@ -193,18 +237,31 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, erro
 		if out, err = w.s.page(w.r, &view, limit, w.now); err != nil {
 			return err
 		}
-		w.seen(&me)
+		if out.Unacked, err = w.s.unacked(w.r, &me, w.now); err != nil {
+			return err
+		}
+		changed := w.seen(&me)
 		if top := out.top(); top > me.Served {
-			me.Served = top
+			me.Served, changed = top, true
 			if me.PageNonce == "" {
 				me.PageNonce = newPageNonce()
 			}
 		}
 		out.Token = pageToken(&me, &out)
+		if !changed {
+			return errServed
+		}
 		return w.s.t.identities.table.Put(w.tx, me.ID, &me)
 	})
+	if errors.Is(err, errServed) {
+		err = nil
+	}
 	return out, err
 }
+
+// errServed rolls back the write of a page a concurrent reader already
+// served, so it commits nothing.
+var errServed = errors.New("store: page already served")
 
 // page reads up to limit of me's unexpired deliveries past read.
 func (s *Store) page(r *bolttable.ReadTx, me *identityRow, limit int, now time.Time) (Page, error) {
