@@ -333,7 +333,7 @@ func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQ
 		q.Since = *lq.Since
 	}
 	if lq.Blocking != nil {
-		id, err := s.resolveOne(ctx, *lq.Blocking)
+		id, err := s.resolveOne(ctx, *lq.Blocking, true)
 		if err != nil {
 			return nil, err
 		}
@@ -342,16 +342,22 @@ func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQ
 	return q, nil
 }
 
-// resolveOne answers the id name holds, or not_found naming grelot who.
-func (s *Server) resolveOne(ctx context.Context, name wire.Name) (wire.IdentityID, error) {
-	ids, _, err := s.stores.Identities.Resolve(ctx, []wire.Name{name})
+// resolveOne answers the id name holds, or not_found naming grelot who;
+// current refuses an old name in its window, as Identities.Resolve does.
+func (s *Server) resolveOne(ctx context.Context, name wire.Name, current bool) (wire.IdentityID, error) {
+	r, err := s.stores.Identities.Resolve(ctx, []wire.Name{name}, current)
 	if err != nil {
 		return 0, err
 	}
-	if len(ids) == 0 {
-		return 0, &httpwire.Error{Code: codeNotFound, Message: "@" + string(name) + " matches no agent: grelot who lists every agent"}
+	if len(r.IDs) == 0 {
+		return 0, notAgent(name)
 	}
-	return ids[0], nil
+	return r.IDs[0], nil
+}
+
+// notAgent is the not_found answer for a name that matches no identity.
+func notAgent(name wire.Name) *httpwire.Error {
+	return &httpwire.Error{Code: codeNotFound, Message: "@" + string(name) + " matches no agent: grelot who lists every agent"}
 }
 
 func (s *Server) overview(ctx context.Context, c httpwire.Call[httpwire.None, ScopeQuery, httpwire.None, httpwire.None]) (OverviewAnswer, error) {
@@ -442,7 +448,7 @@ func (s *Server) patchTask(ctx context.Context, c httpwire.Call[TaskParams, http
 		p.Refs = &refs
 	}
 	if b.Owner != nil {
-		id, err := s.resolveOne(ctx, *b.Owner)
+		id, err := s.resolveOne(ctx, *b.Owner, false)
 		if err != nil {
 			return TaskRow{}, err
 		}
@@ -469,7 +475,7 @@ func (s *Server) take(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 }
 
 func (s *Server) give(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, GiveBody, httpwire.None]) (TaskRow, error) {
-	to, err := s.resolveOne(ctx, c.Body.To)
+	to, err := s.resolveOne(ctx, c.Body.To, false)
 	if err != nil {
 		return TaskRow{}, err
 	}
@@ -576,7 +582,7 @@ func (s *Server) taskRows(ctx context.Context, ts []store.Task) ([]TaskRow, erro
 			ReadySince: instant(t.ReadySince), Closed: instant(t.Closed), Revisit: instant(t.Revisit),
 		}
 		if t.Owner != 0 {
-			r.Owner = &IdentityRef{ID: t.Owner, Name: names[t.Owner]}
+			r.Owner = new(refOf(names, t.Owner))
 		}
 		if t.Project != 0 {
 			r.Project = new(t.Project)

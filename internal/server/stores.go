@@ -14,11 +14,13 @@ import (
 
 // Identities answers which identity holds a name and the name each holds.
 type Identities interface {
-	// Resolve answers the id each name holds now, in the order given,
-	// and the names that matched nobody.
-	Resolve(ctx context.Context, names []wire.Name) (ids []wire.IdentityID, unmatched []wire.Name, err error)
+	// Resolve answers the id each name holds now, a name in its old-name
+	// window resolving to its renamed identity, with current false; with
+	// current set, an old name matches nobody, for the inputs that take a
+	// current name only.
+	Resolve(ctx context.Context, names []wire.Name, current bool) (store.Resolved, error)
 	// Names answers each id's current name; an id with no row is absent.
-	Names(ctx context.Context, ids []wire.IdentityID) (map[wire.IdentityID]wire.Name, error)
+	Names(ctx context.Context, ids []wire.IdentityID) (map[wire.IdentityID]store.Named, error)
 	// Act answers the identity a call admitted as p acts as under a: a
 	// session naming no identity acts as @user. store.ErrNotFound is none.
 	Act(ctx context.Context, p Principal, a Acting) (wire.IdentityID, error)
@@ -26,12 +28,19 @@ type Identities interface {
 
 // Messages is the message store S3 builds on bolttable.
 type Messages interface {
-	Post(ctx context.Context, p *store.PostWrite) (store.Message, error)
+	Post(ctx context.Context, p *store.PostWrite) (store.Posted, error)
+	// Remove tombstones a post or an announcement and answers it; a repeat
+	// answers the tombstone unchanged.
+	Remove(ctx context.Context, r store.Remove) (store.Message, error)
+	// DeleteThread removes a thread with its posts in one write;
+	// store.ErrTaskThread for a task's thread.
+	DeleteThread(ctx context.Context, id wire.ThreadID, by wire.IdentityID) error
 	History(ctx context.Context, q *store.HistoryQuery) (store.Page[store.Message], error)
 	Conversations(ctx context.Context, who wire.IdentityID, w store.Window) (store.Page[store.Conversation], error)
-	// Inbox answers who's unread deliveries in commit order; Ack marks
-	// them read through the message given.
-	Inbox(ctx context.Context, who wire.IdentityID, limit int) ([]store.Message, error)
+	// Inbox answers who's unread deliveries in commit order and its removal
+	// notices, which the read deletes; Ack marks the deliveries read
+	// through the message given.
+	Inbox(ctx context.Context, who wire.IdentityID, limit int) (store.Inbox, error)
 	Ack(ctx context.Context, who wire.IdentityID, through wire.MessageID) error
 	Receipts(ctx context.Context, id wire.MessageID) ([]store.Receipt, error)
 	Follow(ctx context.Context, f store.Follow) error
@@ -98,5 +107,6 @@ type Doorbell interface {
 
 // Stats answers the store scans the statistics read.
 type Stats interface {
-	DailyPosts(ctx context.Context, from time.Time, days int) (store.DailyPosts, error)
+	DailyPosts(ctx context.Context, from time.Time, days int) (store.Daily[rule.ThreadKind], error)
+	DailyRemovals(ctx context.Context, from time.Time, days int) (store.Daily[store.RemovalKind], error)
 }

@@ -66,9 +66,11 @@ type PostWrite struct {
 	By         time.Duration
 }
 
-// Message is a stored post.
+// Message is a stored post. A removed post keeps its row as a tombstone:
+// Removal is set, and Subject and Body are empty.
 type Message struct {
 	At      time.Time
+	Removal *Removal
 	Subject string
 	Body    string
 	Wake    rule.Wake
@@ -77,6 +79,70 @@ type Message struct {
 	ID      wire.MessageID
 	Thread  wire.ThreadID
 	Sender  wire.IdentityID
+}
+
+// RemovalKind is how a post was removed.
+type RemovalKind string
+
+// The removal kinds: the owner's delete and the sender's retract.
+const (
+	RemovalDeleted   RemovalKind = "deleted"
+	RemovalRetracted RemovalKind = "retracted"
+)
+
+// RetractWindow is how long after its commit a post may be retracted.
+const RetractWindow = time.Hour
+
+// Removal is a tombstone's record: its kind, the actor and the instant.
+type Removal struct {
+	At   time.Time
+	Kind RemovalKind
+	By   wire.IdentityID
+}
+
+// Posted is a post's answer. FollowHint is the thread's canonical target,
+// a path or a task, on an agent's first post in a path or task thread
+// none of its rows match, nil otherwise; SecretRule is the id of the secret pattern the
+// post matched, "" for none.
+type Posted struct {
+	FollowHint *Target
+	SecretRule string
+	Message    Message
+}
+
+// Removal answers: a retract past RetractWindow, a retract by anyone but
+// the sender or its delegate's parent, and a delete of a task's thread.
+var (
+	ErrRetractClosed = errors.New("store: the retract window has closed")
+	ErrNotSender     = errors.New("store: not the message's sender")
+	ErrTaskThread    = errors.New("store: a task's thread is not deleted")
+)
+
+// Remove is a removal of post ID by By: Kind deleted is the owner's, any
+// post at any time; Kind retracted is the sender's within RetractWindow.
+// Announcement says the id names an announcement, not a thread post.
+type Remove struct {
+	Kind         RemovalKind
+	ID           wire.MessageID
+	By           wire.IdentityID
+	Announcement bool
+}
+
+// Notice tells a reader that a post or a whole thread it had read was
+// removed; it carries no content. Message is 0 for a thread's notice.
+type Notice struct {
+	At      time.Time
+	Kind    RemovalKind
+	Message wire.MessageID
+	Thread  wire.ThreadID
+	By      wire.IdentityID
+}
+
+// Inbox is an inbox read: the unread messages in commit order, and the
+// removal notices, each listed once.
+type Inbox struct {
+	Messages []Message
+	Notices  []Notice
 }
 
 // HistoryQuery selects a thread's messages, or every thread's when Thread
@@ -256,7 +322,7 @@ type Registration struct {
 // Identity is an identity row. Tag is built from the binding revision and
 // the current open; KeyID is the key it is bound to.
 type Identity struct {
-	Registered  time.Time
+	Created     time.Time
 	Name        wire.Name
 	Description string
 	KeyID       string
@@ -291,9 +357,31 @@ type Transfer struct {
 	Generation wire.Generation
 }
 
-// DailyPosts is the posts of each day from Days[0], counted per thread
-// kind, one count per day.
-type DailyPosts struct {
-	ByKind map[rule.ThreadKind][]int64
+// Daily is a count per day from Days[0], one series per key: DailyPosts
+// keys thread kinds, DailyRemovals removal kinds.
+type Daily[K comparable] struct {
+	ByKind map[K][]int64
 	Days   []time.Time
+}
+
+// Named is an identity's current name; Registered is false for a retired
+// identity's tombstone, which keeps only its id and final name.
+type Named struct {
+	Name       wire.Name
+	Registered bool
+}
+
+// Resolved is names resolved to ids at a request's edge: IDs in the order
+// given, the names that matched no identity, and the old names still in
+// their window, each with the name its identity holds now.
+type Resolved struct {
+	IDs       []wire.IdentityID
+	Unmatched []wire.Name
+	Renamed   []Renamed
+}
+
+// Renamed is an old name a request used and the identity's current name.
+type Renamed struct {
+	Name wire.Name
+	Now  wire.Name
 }

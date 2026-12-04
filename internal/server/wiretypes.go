@@ -11,10 +11,12 @@ import (
 )
 
 // IdentityRef names an identity on the wire: its id, and its current name
-// read at answer time. Name is absent for an identity with no row left.
+// read at answer time. Registered is false for a retired identity's
+// tombstone; Name is absent for an identity with no row left.
 type IdentityRef struct {
-	Name wire.Name       `json:"name,omitempty"`
-	ID   wire.IdentityID `json:"id"`
+	Name       wire.Name       `json:"name,omitempty"`
+	ID         wire.IdentityID `json:"id"`
+	Registered bool            `json:"registered"`
 }
 
 // The access classes of design 5, as httpwire's classes: agent is a key
@@ -59,7 +61,13 @@ func (s *Server) refs(ctx context.Context, ids ...wire.IdentityID) ([]IdentityRe
 	}
 	out := make([]IdentityRef, len(ids))
 	for i, id := range ids {
-		out[i] = IdentityRef{ID: id, Name: names[id]}
+		out[i] = refOf(names, id)
 	}
 	return out, nil
+}
+
+// refOf renders id under the name names holds for it.
+func refOf(names map[wire.IdentityID]store.Named, id wire.IdentityID) IdentityRef {
+	n := names[id]
+	return IdentityRef{ID: id, Name: n.Name, Registered: n.Registered}
 }

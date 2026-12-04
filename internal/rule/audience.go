@@ -47,7 +47,6 @@ type Reason string
 const (
 	ReasonWork   Reason = "work"
 	ReasonFollow Reason = "follow"
-	ReasonPoster Reason = "poster"
 	ReasonOwner  Reason = "owner"
 	ReasonWait   Reason = "wait"
 	ReasonHold   Reason = "hold"
@@ -312,7 +311,7 @@ func (s *Subscription) check() error {
 		return fmt.Errorf("%w: %s target with no key", ErrBadCall, s.Target.Kind)
 	}
 	switch s.Reason {
-	case ReasonWork, ReasonFollow, ReasonPoster, ReasonOwner, ReasonWait, ReasonHold, ReasonScope:
+	case ReasonWork, ReasonFollow, ReasonOwner, ReasonWait, ReasonHold, ReasonScope:
 		return nil
 	}
 	return fmt.Errorf("%w: reason %q", ErrBadCall, s.Reason)

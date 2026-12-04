@@ -35,10 +35,10 @@ type ReservationParams struct {
 type ReservationRow struct {
 	Expires time.Time          `json:"expires"`
 	Task    *wire.TaskID       `json:"task,omitempty"`
-	Holder  IdentityRef        `json:"holder"`
 	Path    wire.WorkPath      `json:"path"`
 	Reason  string             `json:"reason"`
 	Queue   []IdentityRef      `json:"queue"`
+	Holder  IdentityRef        `json:"holder"`
 	ID      wire.ReservationID `json:"id"`
 }
 
@@ -180,7 +180,7 @@ func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([
 	if err != nil {
 		return nil, err
 	}
-	ref := func(id wire.IdentityID) IdentityRef { return IdentityRef{ID: id, Name: names[id]} }
+	ref := func(id wire.IdentityID) IdentityRef { return refOf(names, id) }
 	rows := make([]ReservationRow, len(rs))
 	for i := range rs {
 		r := &rs[i]

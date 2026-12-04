@@ -36,11 +36,32 @@ type PostBody struct {
 	NotifyRead wire.Names   `json:"notify_read,omitempty"`
 }
 
-// PostAnswer is a post's id and thread, and the names that matched nobody.
+// PostAnswer is a post's id and thread, the names that matched nobody and
+// the old names that resolved to a renamed identity. FollowHint is the
+// thread's canonical target on an agent's first post in a path or task
+// thread none of its subscriptions match; SecretWarning is set when the
+// post matched a secret pattern, which never refuses it.
 type PostAnswer struct {
-	Unmatched []wire.Name    `json:"unmatched"`
-	ID        wire.MessageID `json:"id"`
-	Thread    wire.ThreadID  `json:"thread"`
+	FollowHint    *SubscriptionTarget `json:"follow_hint,omitempty"`
+	SecretWarning *SecretWarning      `json:"secret_warning,omitempty"`
+	Unmatched     []wire.Name         `json:"unmatched"`
+	Renamed       []RenamedName       `json:"renamed"`
+	ID            wire.MessageID      `json:"id"`
+	Thread        wire.ThreadID       `json:"thread"`
+}
+
+// RenamedName is an old name a post used, and the name its identity
+// holds now.
+type RenamedName struct {
+	Name wire.Name `json:"name"`
+	Now  wire.Name `json:"now"`
+}
+
+// SecretWarning names the secret pattern a post matched and the instant
+// its retract window closes.
+type SecretWarning struct {
+	RetractBy time.Time `json:"retract_by"`
+	Rule      string    `json:"rule"`
 }
 
 // Thread is a message's thread as the wire names it.
@@ -52,16 +73,36 @@ type Thread struct {
 	ID     wire.ThreadID   `json:"id"`
 }
 
-// MessageRow is a stored message, its sender under the current name.
+// MessageRow is a stored message, its sender under the current name. A
+// removed message is its tombstone: Removed is set, Subject and Body are
+// absent.
 type MessageRow struct {
 	At      time.Time      `json:"at"`
 	Status  *rule.Status   `json:"status,omitempty"`
-	Sender  IdentityRef    `json:"sender"`
-	Subject string         `json:"subject"`
-	Body    string         `json:"body"`
+	Removed *RemovalRow    `json:"removed,omitempty"`
+	Subject *string        `json:"subject,omitempty"`
+	Body    *string        `json:"body,omitempty"`
 	Wake    rule.Wake      `json:"wake"`
 	Thread  Thread         `json:"thread"`
+	Sender  IdentityRef    `json:"sender"`
 	ID      wire.MessageID `json:"id"`
+}
+
+// RemovalRow is how a message was removed, by whom and when.
+type RemovalRow struct {
+	At   time.Time         `json:"at"`
+	Kind store.RemovalKind `json:"kind"`
+	By   IdentityRef       `json:"by"`
+}
+
+// NoticeRow tells the caller that a message or a whole thread it had read
+// was removed. Message is absent for a thread's notice.
+type NoticeRow struct {
+	Message *wire.MessageID   `json:"message,omitempty"`
+	At      time.Time         `json:"at"`
+	Kind    store.RemovalKind `json:"kind"`
+	By      IdentityRef       `json:"by"`
+	Thread  wire.ThreadID     `json:"thread"`
 }
 
 // HistoryQuery is a history page, of one thread or of every thread.
@@ -77,9 +118,11 @@ type ConversationRow struct {
 	Unread int64      `json:"unread"`
 }
 
-// InboxAnswer is the caller's unread messages, in commit order.
+// InboxAnswer is the caller's unread messages, in commit order, and its
+// removal notices, each answered once.
 type InboxAnswer struct {
 	Messages []MessageRow `json:"messages"`
+	Notices  []NoticeRow  `json:"notices"`
 }
 
 // AckBody marks the caller's messages read through Through.
@@ -203,58 +246,95 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
 		return PostAnswer{}, refuse(codeBadBody, "by_ms", wire.FieldRequired, "notify_read and by_ms go together")
 	}
-	names, unmatched, err := s.stores.Identities.Resolve(ctx, b.Names)
+	names, err := s.stores.Identities.Resolve(ctx, b.Names, false)
 	if err != nil {
 		return PostAnswer{}, err
 	}
-	readers, missing, err := s.stores.Identities.Resolve(ctx, b.NotifyRead)
+	readers, err := s.stores.Identities.Resolve(ctx, b.NotifyRead, false)
 	if err != nil {
 		return PostAnswer{}, err
 	}
 	w := &store.PostWrite{
-		Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: names, NotifyRead: readers,
-		Target: target, Sender: callerOf(ctx).ID,
+		Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: names.IDs, NotifyRead: readers.IDs,
+		Target: target.Target, Sender: callerOf(ctx).ID,
 	}
 	if b.ByMS != nil {
 		w.By = time.Duration(*b.ByMS) * time.Millisecond
 	}
-	m, err := s.stores.Messages.Post(ctx, w)
+	p, err := s.stores.Messages.Post(ctx, w)
 	if err != nil {
 		return PostAnswer{}, err
 	}
-	return PostAnswer{ID: m.ID, Thread: m.Thread, Unmatched: union(unmatched, missing)}, nil
+	a := PostAnswer{
+		ID: p.Message.ID, Thread: p.Message.Thread,
+		Unmatched: union(names.Unmatched, readers.Unmatched),
+		Renamed:   renamedOf(target.Renamed, names.Renamed, readers.Renamed),
+	}
+	if h := p.FollowHint; h != nil {
+		a.FollowHint = &SubscriptionTarget{}
+		switch h.Kind {
+		case rule.ThreadPath:
+			a.FollowHint.Path = new(h.Path)
+		case rule.ThreadTask:
+			a.FollowHint.Task = new(h.Task)
+		}
+	}
+	if p.SecretRule != "" {
+		a.SecretWarning = &SecretWarning{Rule: p.SecretRule, RetractBy: p.Message.At.Add(store.RetractWindow)}
+	}
+	return a, nil
+}
+
+// resolvedTarget is a post's target with the old name a direct post used.
+type resolvedTarget struct {
+	Renamed []store.Renamed
+	store.Target
+}
+
+// renamedOf answers each old name the lists resolved once, in order.
+func renamedOf(lists ...[]store.Renamed) []RenamedName {
+	out := []RenamedName{}
+	for _, l := range lists {
+		for _, r := range l {
+			n := RenamedName{Name: r.Name, Now: r.Now}
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // postTarget resolves t, refusing a kind whose field is missing or a
 // direct name that matches nobody.
-func (s *Server) postTarget(ctx context.Context, t *PostTarget) (store.Target, error) {
+func (s *Server) postTarget(ctx context.Context, t *PostTarget) (resolvedTarget, error) {
 	given := map[string]bool{"path": t.Path != nil, "task": t.Task != nil, "name": t.Name != nil}
 	want := map[rule.ThreadKind]string{rule.ThreadPath: "path", rule.ThreadTask: "task", rule.ThreadDirect: "name", rule.ThreadAnnounce: ""}
 	field, ok := want[t.Kind]
 	if !ok {
-		return store.Target{}, refuse(codeBadBody, "target.kind", wire.FieldEnum, "a post goes to a path, a task, a name or announce")
+		return resolvedTarget{}, refuse(codeBadBody, "target.kind", wire.FieldEnum, "a post goes to a path, a task, a name or announce")
 	}
 	for f, set := range given {
 		if set != (f == field) {
-			return store.Target{}, refuse(codeBadBody, "target."+f, wire.FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
+			return resolvedTarget{}, refuse(codeBadBody, "target."+f, wire.FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
 		}
 	}
 	switch t.Kind {
 	case rule.ThreadPath:
-		return store.Target{Kind: t.Kind, Path: *t.Path}, nil
+		return resolvedTarget{Kind: t.Kind, Path: *t.Path}, nil
 	case rule.ThreadTask:
-		return store.Target{Kind: t.Kind, Task: *t.Task}, nil
+		return resolvedTarget{Kind: t.Kind, Task: *t.Task}, nil
 	case rule.ThreadDirect:
-		ids, _, err := s.stores.Identities.Resolve(ctx, []wire.Name{*t.Name})
+		r, err := s.stores.Identities.Resolve(ctx, []wire.Name{*t.Name}, false)
 		if err != nil {
-			return store.Target{}, err
+			return resolvedTarget{}, err
 		}
-		if len(ids) == 0 {
-			return store.Target{}, &httpwire.Error{Code: codeNotFound, Message: "@" + string(*t.Name) + " matches no agent: grelot who lists every agent"}
+		if len(r.IDs) == 0 {
+			return resolvedTarget{}, notAgent(*t.Name)
 		}
-		return store.Target{Kind: t.Kind, Direct: ids[0]}, nil
+		return resolvedTarget{Kind: t.Kind, Direct: r.IDs[0], Renamed: r.Renamed}, nil
 	}
-	return store.Target{Kind: t.Kind}, nil
+	return resolvedTarget{Kind: t.Kind}, nil
 }
 
 func fieldOrNone(f string) string {
@@ -312,12 +392,31 @@ func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.Non
 }
 
 func (s *Server) inbox(ctx context.Context, _ httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (InboxAnswer, error) {
-	ms, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, readLimit)
+	in, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, readLimit)
 	if err != nil {
 		return InboxAnswer{}, err
 	}
-	rows, err := s.messageRows(ctx, ms)
-	return InboxAnswer{Messages: rows}, err
+	rows, err := s.messageRows(ctx, in.Messages)
+	if err != nil {
+		return InboxAnswer{}, err
+	}
+	ids := make([]wire.IdentityID, len(in.Notices))
+	for i := range in.Notices {
+		ids[i] = in.Notices[i].By
+	}
+	by, err := s.refs(ctx, ids...)
+	if err != nil {
+		return InboxAnswer{}, err
+	}
+	notices := make([]NoticeRow, len(in.Notices))
+	for i := range in.Notices {
+		n := &in.Notices[i]
+		notices[i] = NoticeRow{At: n.At, Kind: n.Kind, By: by[i], Thread: n.Thread}
+		if n.Message != 0 {
+			notices[i].Message = new(n.Message)
+		}
+	}
+	return InboxAnswer{Messages: rows, Notices: notices}, nil
 }
 
 func (s *Server) ack(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, AckBody, httpwire.None]) (httpwire.None, error) {
@@ -379,7 +478,8 @@ func subscriptionTarget(t *SubscriptionTarget, c httpserver.ErrorCode, at string
 	return out[0], nil
 }
 
-// messageRows renders ms with every identity under its current name.
+// messageRows renders ms with every identity under its current name, a
+// removed message as its tombstone.
 func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]MessageRow, error) {
 	ids := make([]wire.IdentityID, 0, 2*len(ms))
 	for i := range ms {
@@ -387,22 +487,26 @@ func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]Message
 		if ms[i].Target.Kind == rule.ThreadDirect {
 			ids = append(ids, ms[i].Target.Direct)
 		}
+		if ms[i].Removal != nil {
+			ids = append(ids, ms[i].Removal.By)
+		}
 	}
 	names, err := s.stores.Identities.Names(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	ref := func(id wire.IdentityID) IdentityRef { return IdentityRef{ID: id, Name: names[id]} }
+	ref := func(id wire.IdentityID) IdentityRef { return refOf(names, id) }
 	rows := make([]MessageRow, len(ms))
 	for i := range ms {
 		m := &ms[i]
-		rows[i] = MessageRow{
-			At: m.At, Sender: ref(m.Sender), Subject: m.Subject, Body: m.Body, Wake: m.Wake, ID: m.ID,
-			Thread: threadOf(m.Thread, m.Target, ref),
+		rows[i] = MessageRow{At: m.At, Sender: ref(m.Sender), Wake: m.Wake, ID: m.ID, Thread: threadOf(m.Thread, m.Target, ref)}
+		if r := m.Removal; r != nil {
+			rows[i].Removed = &RemovalRow{At: r.At, Kind: r.Kind, By: ref(r.By)}
+		} else {
+			rows[i].Subject, rows[i].Body = new(m.Subject), new(m.Body)
 		}
 		if m.Status != "" {
-			st := m.Status
-			rows[i].Status = &st
+			rows[i].Status = new(m.Status)
 		}
 	}
 	return rows, nil

@@ -33,7 +33,7 @@ func TestReserveTTL(t *testing.T) {
 			if tc.code == "" {
 				got := decode[ReservationRow](t, rec)
 				want := time.Unix(1000, 0).UTC().Add(time.Duration(tc.ttl) * time.Millisecond)
-				if rec.Code != http.StatusCreated || got.Holder != (IdentityRef{ID: 2, Name: "ada"}) || !got.Expires.Equal(want) {
+				if rec.Code != http.StatusCreated || got.Holder != (IdentityRef{ID: 2, Name: "ada", Registered: true}) || !got.Expires.Equal(want) {
 					t.Errorf("answer %d %+v, want 201 held by ada until %v", rec.Code, got, want)
 				}
 				return

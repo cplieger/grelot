@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/store"
 )
 
 // The generated files, relative to the module root.
@@ -53,6 +54,10 @@ var types = []wiregen.Type{
 	wiregen.TypeRef[server.ProjectRow](),
 	wiregen.TypeRef[server.ConfirmItem](),
 	wiregen.TypeRef[server.IdentityRow](),
+	wiregen.TypeRef[server.RenamedName](),
+	wiregen.TypeRef[server.SecretWarning](),
+	wiregen.TypeRef[server.RemovalRow](),
+	wiregen.TypeRef[server.NoticeRow](),
 	wiregen.TypeRef[chartdata.SeriesFrame](),
 	wiregen.TypeRef[chartdata.FrameSeries](),
 	wiregen.TypeRef[chartdata.FrameRef](),
@@ -68,6 +73,8 @@ var enums = []wiregen.EnumRef{
 	wiregen.StringEnum[rule.State](),
 	wiregen.StringEnum[rule.Column](),
 	wiregen.StringEnum[server.StateFilter](),
+	wiregen.StringEnum[rule.Reason](),
+	wiregen.StringEnum[store.RemovalKind](),
 	{Type: wiregen.TypeRef[chartdata.FrameType]()},
 	{Type: wiregen.TypeRef[measure.ReadState]()},
 }

@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
-import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeIncarnationAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, ConfirmBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, IncarnationAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
+import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeIncarnationAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
+import type { AckBody, ConfirmBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, IncarnationAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -34,6 +34,98 @@ function qs(entries: readonly (readonly [string, string | number | boolean | rea
 
 function unsafeSegment(v: string): boolean {
   return v === "" || v === "." || v === ".." || /\p{Cs}/u.test(v);
+}
+
+export interface AnnouncementsDeleteArgs {
+  readonly id: number;
+}
+
+const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
+
+/**
+ * Delete an announcement
+ *
+ * The owner deletes an announcement, leaving its tombstone; a repeat answers the tombstone.
+ */
+export const announcementsDeleteEndpoint = {
+  name: "announcements.delete",
+  method: "DELETE",
+  path: "/v1/announcements/{id}",
+  codes: announcementsDeleteCodes,
+  statuses: [200],
+  request(args: AnnouncementsDeleteArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      operation: "announcements.delete",
+      answers: { 200: { body: "json" } },
+      codes: announcementsDeleteCodes,
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): MessageRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeMessageRow(v);
+  },
+} as const;
+
+/**
+ * Delete an announcement
+ *
+ * The owner deletes an announcement, leaving its tombstone; a repeat answers the tombstone.
+ */
+export function announcementsDelete(args: AnnouncementsDeleteArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<MessageRow, AnnouncementsDeleteError, 200>> {
+  return clientRequest<MessageRow, AnnouncementsDeleteError, 200>(announcementsDeleteEndpoint.request(args), announcementsDeleteEndpoint.decode, opts);
+}
+
+export interface AnnouncementsRetractArgs {
+  readonly id: number;
+}
+
+const announcementsRetractCodes = ["retract_window_closed", "not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
+
+/**
+ * Retract an announcement
+ *
+ * The sender, or its delegate's parent, retracts an announcement within 1 hour of posting; a repeat answers the tombstone.
+ */
+export const announcementsRetractEndpoint = {
+  name: "announcements.retract",
+  method: "POST",
+  path: "/v1/announcements/{id}/retract",
+  codes: announcementsRetractCodes,
+  statuses: [200],
+  request(args: AnnouncementsRetractArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}/retract`,
+      operation: "announcements.retract",
+      answers: { 200: { body: "json" } },
+      codes: announcementsRetractCodes,
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): MessageRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeMessageRow(v);
+  },
+} as const;
+
+/**
+ * Retract an announcement
+ *
+ * The sender, or its delegate's parent, retracts an announcement within 1 hour of posting; a repeat answers the tombstone.
+ */
+export function announcementsRetract(args: AnnouncementsRetractArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<MessageRow, AnnouncementsRetractError, 200>> {
+  return clientRequest<MessageRow, AnnouncementsRetractError, 200>(announcementsRetractEndpoint.request(args), announcementsRetractEndpoint.decode, opts);
 }
 
 export interface ConversationsListArgs {
@@ -694,6 +786,98 @@ export const postsCreateEndpoint = {
  */
 export function postsCreate(args: PostsCreateArgs, opts: KeyedOpts): globalThis.Promise<KeyedResult<PostAnswer, PostsCreateError, 201>> {
   return clientRequest<PostAnswer, PostsCreateError, 201>(postsCreateEndpoint.request(args), postsCreateEndpoint.decode, opts);
+}
+
+export interface PostsDeleteArgs {
+  readonly id: number;
+}
+
+const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type PostsDeleteError = (typeof postsDeleteCodes)[number];
+
+/**
+ * Delete a message
+ *
+ * The owner deletes a message, leaving its tombstone; a repeat answers the tombstone.
+ */
+export const postsDeleteEndpoint = {
+  name: "posts.delete",
+  method: "DELETE",
+  path: "/v1/posts/{id}",
+  codes: postsDeleteCodes,
+  statuses: [200],
+  request(args: PostsDeleteArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      operation: "posts.delete",
+      answers: { 200: { body: "json" } },
+      codes: postsDeleteCodes,
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): MessageRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeMessageRow(v);
+  },
+} as const;
+
+/**
+ * Delete a message
+ *
+ * The owner deletes a message, leaving its tombstone; a repeat answers the tombstone.
+ */
+export function postsDelete(args: PostsDeleteArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<MessageRow, PostsDeleteError, 200>> {
+  return clientRequest<MessageRow, PostsDeleteError, 200>(postsDeleteEndpoint.request(args), postsDeleteEndpoint.decode, opts);
+}
+
+export interface PostsRetractArgs {
+  readonly id: number;
+}
+
+const postsRetractCodes = ["retract_window_closed", "not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type PostsRetractError = (typeof postsRetractCodes)[number];
+
+/**
+ * Retract a message
+ *
+ * The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone.
+ */
+export const postsRetractEndpoint = {
+  name: "posts.retract",
+  method: "POST",
+  path: "/v1/posts/{id}/retract",
+  codes: postsRetractCodes,
+  statuses: [200],
+  request(args: PostsRetractArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}/retract`,
+      operation: "posts.retract",
+      answers: { 200: { body: "json" } },
+      codes: postsRetractCodes,
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): MessageRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeMessageRow(v);
+  },
+} as const;
+
+/**
+ * Retract a message
+ *
+ * The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone.
+ */
+export function postsRetract(args: PostsRetractArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<MessageRow, PostsRetractError, 200>> {
+  return clientRequest<MessageRow, PostsRetractError, 200>(postsRetractEndpoint.request(args), postsRetractEndpoint.decode, opts);
 }
 
 export interface ProjectsCreateArgs {
@@ -2008,8 +2192,56 @@ export function tasksWait(args: TasksWaitArgs, opts?: ClientOpts): globalThis.Pr
   return clientRequest<TaskRow, TasksWaitError, 200>(tasksWaitEndpoint.request(args), tasksWaitEndpoint.decode, opts);
 }
 
+export interface ThreadsDeleteArgs {
+  readonly id: number;
+}
+
+const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
+
+/**
+ * Delete a thread
+ *
+ * The owner deletes a thread with its messages; a task's thread is refused.
+ */
+export const threadsDeleteEndpoint = {
+  name: "threads.delete",
+  method: "DELETE",
+  path: "/v1/threads/{id}",
+  codes: threadsDeleteCodes,
+  statuses: [204],
+  request(args: ThreadsDeleteArgs): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: `/v1/threads/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      operation: "threads.delete",
+      answers: { 204: { body: "none" } },
+      codes: threadsDeleteCodes,
+      noEffect: ["task_thread", "retract_window_closed", "not_sender", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (_v: unknown, status: number): undefined => {
+    if (status !== 204) {
+      throw new globalThis.TypeError(`$: expected status 204, got ${status}`);
+    }
+    return undefined;
+  },
+} as const;
+
+/**
+ * Delete a thread
+ *
+ * The owner deletes a thread with its messages; a task's thread is refused.
+ */
+export function threadsDelete(args: ThreadsDeleteArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, ThreadsDeleteError, 204>> {
+  return clientRequest<undefined, ThreadsDeleteError, 204>(threadsDeleteEndpoint.request(args), threadsDeleteEndpoint.decode, opts);
+}
+
 /** Every endpoint's descriptor, keyed by its name. */
 export const ENDPOINTS = {
+  "announcements.delete": announcementsDeleteEndpoint,
+  "announcements.retract": announcementsRetractEndpoint,
   "conversations.list": conversationsListEndpoint,
   "delegates.create": delegatesCreateEndpoint,
   "events.stream": eventsStreamEndpoint,
@@ -2024,6 +2256,8 @@ export const ENDPOINTS = {
   "inbox.read": inboxReadEndpoint,
   "incarnation.get": incarnationGetEndpoint,
   "posts.create": postsCreateEndpoint,
+  "posts.delete": postsDeleteEndpoint,
+  "posts.retract": postsRetractEndpoint,
   "projects.create": projectsCreateEndpoint,
   "projects.list": projectsListEndpoint,
   "projects.patch": projectsPatchEndpoint,
@@ -2051,6 +2285,7 @@ export const ENDPOINTS = {
   "tasks.takenext": tasksTakenextEndpoint,
   "tasks.unlink": tasksUnlinkEndpoint,
   "tasks.wait": tasksWaitEndpoint,
+  "threads.delete": threadsDeleteEndpoint,
 } as const;
 
 /** Each error code a row answers, with its status and remediation. */
@@ -2058,29 +2293,32 @@ export const ERROR_CODES = {
   "not_found": { status: 404, remediation: "Check the path; nothing is served at it." },
   "stale_version": { status: 412, remediation: "Read the row again, reapply the change, and resend with the new tag." },
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it." },
-  "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request." },
-  "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor." },
+  "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it." },
+  "not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it." },
+  "task_thread": { status: 409, remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task." },
   "idempotency_key_unsupported": { status: 400, remediation: "Resend without the Idempotency-Key header; this endpoint does not take one." },
-  "rate_limited": { status: 429, remediation: "Wait for the Retry-After delay, then retry." },
+  "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded." },
+  "cross_origin_refused": { status: 403, remediation: "Send the request from a page served by this server's own origin." },
   "upgrade_required": { status: 400, remediation: "Install the client release the message names." },
   "store_unavailable": { status: 503, remediation: "Wait for the server's data store to open, then retry." },
   "auth_required": { status: 401, remediation: "Send a machine key, or sign in." },
   "auth_key_invalid": { status: 401, remediation: "Create a new machine key; this one is revoked or expired." },
-  "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs." },
+  "auth_session_required": { status: 403, remediation: "Do this from a signed-in session; a machine key cannot." },
   "auth_forbidden": { status: 403, remediation: "Your account cannot do this." },
   "accounts_unavailable": { status: 503, remediation: "Wait for the server's account store to open, then retry." },
   "maintenance": { status: 503, remediation: "Wait for the Retry-After delay, then retry." },
   "host_not_allowed": { status: 403, remediation: "Use one of the server's configured host names." },
   "internal_error": { status: 500, remediation: "Retry the request; if it fails again, report its request id." },
   "method_not_allowed": { status: 405, remediation: "Resend with a method the Allow header lists." },
+  "rate_limited": { status: 429, remediation: "Wait for the Retry-After delay, then retry." },
+  "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot." },
+  "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs." },
+  "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request." },
+  "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor." },
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link." },
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json." },
   "body_too_large": { status: 413, remediation: "Send a smaller request body." },
-  "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded." },
-  "cross_origin_refused": { status: 403, remediation: "Send the request from a page served by this server's own origin." },
-  "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot." },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry." },
-  "auth_session_required": { status: 403, remediation: "Do this from a signed-in session; a machine key cannot." },
   "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry." },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use." },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned." },
@@ -2119,7 +2357,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "463e26d0f6f4b977";
+export const WIRE_VERSION = "43f3e6fcf7b89148";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

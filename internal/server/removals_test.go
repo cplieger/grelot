@@ -1,0 +1,164 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+func TestRemovalRowsAccess(t *testing.T) {
+	for _, tc := range []struct {
+		method, target string
+		admitted       string
+		refused        string
+		refusal        string
+		acting         string
+		remove         *store.Remove
+		want           int
+	}{
+		{
+			method: http.MethodDelete, target: "/v1/posts/1", admitted: "session s1", refused: "key k1", refusal: "auth_session_required", want: http.StatusOK,
+			remove: &store.Remove{Kind: store.RemovalDeleted, ID: 1, By: 1},
+		},
+		{
+			method: http.MethodDelete, target: "/v1/announcements/1", admitted: "session s1", refused: "key k1", refusal: "auth_session_required", want: http.StatusOK,
+			remove: &store.Remove{Kind: store.RemovalDeleted, ID: 1, By: 1, Announcement: true},
+		},
+		{method: http.MethodDelete, target: "/v1/threads/7", admitted: "session s1", refused: "key k1", refusal: "auth_session_required", want: http.StatusNoContent},
+		{
+			method: http.MethodPost, target: "/v1/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
+			remove: &store.Remove{Kind: store.RemovalRetracted, ID: 1, By: 2},
+		},
+		{
+			method: http.MethodPost, target: "/v1/announcements/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
+			remove: &store.Remove{Kind: store.RemovalRetracted, ID: 1, By: 2, Announcement: true},
+		},
+	} {
+		t.Run(tc.method+" "+strings.ReplaceAll(tc.target, "/", " "), func(t *testing.T) {
+			h := newHarness(t)
+			rec := h.serve(req(t, tc.method, tc.target, tc.refused, "s-ada", nil))
+			if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != httpwireCode(tc.refusal) {
+				t.Errorf("%s: answer %d %s, want 403 %s", tc.refused, rec.Code, env.Code, tc.refusal)
+			}
+			if len(h.msg.removed)+len(h.msg.deleted) != 0 {
+				t.Fatalf("a refused call removed %v %v", h.msg.removed, h.msg.deleted)
+			}
+			if rec := h.serve(req(t, tc.method, tc.target, tc.admitted, tc.acting, nil)); rec.Code != tc.want {
+				t.Errorf("%s: answer %d %s, want %d", tc.admitted, rec.Code, rec.Body, tc.want)
+			}
+			if tc.remove != nil && !slices.Equal(h.msg.removes, []store.Remove{*tc.remove}) {
+				t.Errorf("store removes %+v, want %+v", h.msg.removes, *tc.remove)
+			}
+		})
+	}
+}
+
+func TestOwnerDeleteLeavesATombstone(t *testing.T) {
+	h := newHarness(t)
+	rec := h.serve(req(t, http.MethodDelete, "/v1/posts/2", "session s1", "", nil))
+	got := decode[MessageRow](t, rec)
+	if rec.Code != http.StatusOK || got.Removed == nil || got.Removed.Kind != store.RemovalDeleted ||
+		got.Removed.By != (IdentityRef{ID: 1, Name: "user", Registered: true}) || !got.Removed.At.Equal(fakeNow) {
+		t.Fatalf("answer %d %s, want the tombstone deleted by @user", rec.Code, rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), `"subject"`) || strings.Contains(rec.Body.String(), `"body"`) {
+		t.Errorf("tombstone %s carries a subject or body", rec.Body)
+	}
+	again := h.serve(req(t, http.MethodDelete, "/v1/posts/2", "session s1", "", nil))
+	if again.Code != http.StatusOK || again.Body.String() != rec.Body.String() {
+		t.Errorf("repeat answered %d %s, want the tombstone unchanged", again.Code, again.Body)
+	}
+	if rec := h.serve(req(t, http.MethodDelete, "/v1/posts/9", "session s1", "", nil)); rec.Code != http.StatusNotFound {
+		t.Errorf("a missing message answered %d, want 404", rec.Code)
+	}
+	l := h.serve(req(t, http.MethodGet, "/v1/history", "key k1", "s-ada", nil))
+	var page struct{ Items []map[string]json.RawMessage }
+	if err := json.Unmarshal(l.Body.Bytes(), &page); err != nil || len(page.Items) != 5 {
+		t.Fatalf("history %d %s: %v", l.Code, l.Body, err)
+	}
+	for i, m := range page.Items {
+		_, removed := m["removed"]
+		_, subject := m["subject"]
+		if removed != (i == 1) || subject == removed {
+			t.Errorf("history row %d: removed %v subject %v, want only message 2 as a tombstone", i+1, removed, subject)
+		}
+	}
+}
+
+func TestRetract(t *testing.T) {
+	t.Run("the sender within the hour", func(t *testing.T) {
+		h := newHarness(t)
+		rec := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k1", "s-ada", nil))
+		got := decode[MessageRow](t, rec)
+		if rec.Code != http.StatusOK || got.Removed == nil || got.Removed.Kind != store.RemovalRetracted || got.Removed.By.ID != 2 || got.Subject != nil {
+			t.Fatalf("answer %d %s, want the tombstone retracted by ada", rec.Code, rec.Body)
+		}
+		if again := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k1", "s-ada", nil)); again.Body.String() != rec.Body.String() {
+			t.Errorf("repeat answered %s, want the tombstone unchanged", again.Body)
+		}
+	})
+	t.Run("another identity", func(t *testing.T) {
+		h := newHarness(t)
+		rec := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k2", "s-bob", nil))
+		if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != httpwireCode(string(wire.CodeNotSender)) {
+			t.Errorf("answer %d %s, want 403 not_sender", rec.Code, env.Code)
+		}
+		if len(h.msg.removed) != 0 {
+			t.Errorf("a refused retract removed %v", h.msg.removed)
+		}
+	})
+	t.Run("past the hour", func(t *testing.T) {
+		s, h := newServer(nil, time.Unix(4, 0).UTC().Add(store.RetractWindow+time.Second))
+		h.serving(t, s)
+		rec := h.serve(req(t, http.MethodPost, "/v1/announcements/5/retract", "key k1", "s-ada", nil))
+		if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(wire.CodeRetractClosed)) {
+			t.Errorf("answer %d %s, want 409 retract_window_closed", rec.Code, env.Code)
+		}
+	})
+}
+
+func TestDeleteThread(t *testing.T) {
+	h := newHarness(t)
+	rec := h.serve(req(t, http.MethodDelete, "/v1/threads/9", "session s1", "", nil))
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(wire.CodeTaskThread)) {
+		t.Errorf("a task's thread answered %d %s, want 409 task_thread", rec.Code, env.Code)
+	}
+	if rec := h.serve(req(t, http.MethodDelete, "/v1/threads/7", "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.deleted, []wire.ThreadID{7}) {
+		t.Errorf("answer %d, deleted %v, want 204 and thread 7", rec.Code, h.msg.deleted)
+	}
+}
+
+func TestInboxNotices(t *testing.T) {
+	h := newHarness(t)
+	h.msg.notices = []store.Notice{
+		{Kind: store.RemovalDeleted, Message: 3, Thread: 7, By: 1, At: fakeNow},
+		{Kind: store.RemovalRetracted, Thread: 8, By: 4, At: fakeNow},
+	}
+	in := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil)))
+	if len(in.Notices) != 2 || in.Notices[0].Message == nil || *in.Notices[0].Message != 3 || in.Notices[1].Message != nil {
+		t.Fatalf("notices %+v, want message 3's then thread 8's", in.Notices)
+	}
+	if in.Notices[1].By != (IdentityRef{ID: 4, Name: "zed"}) {
+		t.Errorf("a retired actor renders %+v, want zed unregistered", in.Notices[1].By)
+	}
+	if again := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil))); len(again.Notices) != 0 {
+		t.Errorf("a second read answered %+v, want each notice once", again.Notices)
+	}
+}
+
+func TestStatsRemovalsFrame(t *testing.T) {
+	h := newHarness(t)
+	got := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/stats?days=3", "key k1", "s-ada", nil))).Removals
+	if got.Name != "grelot_removals_daily" || len(got.X) != 3 || len(got.Series) != 1 || got.Series[0].Key != string(store.RemovalRetracted) {
+		t.Fatalf("frame %s x %v series %+v, want grelot_removals_daily over 3 days by retracted", got.Name, got.X, got.Series)
+	}
+	if v := got.Series[0].Values; v[2] == nil || *v[2] != 1 || v[0] == nil || *v[0] != 0 {
+		t.Errorf("values %v, want 0, 0, 1", v)
+	}
+}

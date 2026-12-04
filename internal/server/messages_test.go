@@ -1,10 +1,14 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
@@ -190,7 +194,7 @@ func TestHistoryPages(t *testing.T) {
 		}
 		for _, m := range l.Items {
 			ids = append(ids, m.ID)
-			if m.Sender != (IdentityRef{ID: 2, Name: "ada"}) {
+			if m.Sender != (IdentityRef{ID: 2, Name: "ada", Registered: true}) {
 				t.Errorf("sender %+v, want ada", m.Sender)
 			}
 		}
@@ -208,7 +212,7 @@ func TestReceiptsRenderCurrentNames(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodGet, "/v1/messages/1/receipts", "session s1", "", nil))
 	got := decode[ReceiptsAnswer](t, rec)
-	if len(got.Receipts) != 2 || got.Receipts[0].Who != (IdentityRef{ID: 3, Name: "bob"}) || got.Receipts[0].Read == nil || got.Receipts[1].Read != nil {
+	if len(got.Receipts) != 2 || got.Receipts[0].Who != (IdentityRef{ID: 3, Name: "bob", Registered: true}) || got.Receipts[0].Read == nil || got.Receipts[1].Read != nil {
 		t.Fatalf("receipts %+v", got.Receipts)
 	}
 	h.ids.names[3] = "rob"
@@ -287,5 +291,140 @@ func TestCredentialIsKindQualified(t *testing.T) {
 	k, s := Principal{ID: "7", Key: true}, Principal{ID: "7"}
 	if k.Credential() == s.Credential() || k.Credential() != "key:7" || s.Credential() != "session:7" {
 		t.Errorf("credentials %q and %q, want key:7 and session:7", k.Credential(), s.Credential())
+	}
+}
+
+func TestPostToAnOldNameAnswersRenamed(t *testing.T) {
+	t.Run("names", func(t *testing.T) {
+		h := newHarness(t)
+		got := decode[PostAnswer](t, h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k2", "s-bob", postBody(rule.WakeNames, "amy", "zed")), "p1")))
+		if !slices.Equal(got.Renamed, []RenamedName{{Name: "amy", Now: "ada"}}) || !slices.Equal(got.Unmatched, []wire.Name{"zed"}) {
+			t.Errorf("renamed %v unmatched %v, want amy now ada and zed unmatched", got.Renamed, got.Unmatched)
+		}
+		if len(h.msg.posts) != 1 || !slices.Equal(h.msg.posts[0].Names, []wire.IdentityID{2}) {
+			t.Errorf("stored %+v, want the post naming ada's id", h.msg.posts)
+		}
+	})
+	t.Run("direct", func(t *testing.T) {
+		h := newHarness(t)
+		b := postBody(rule.WakeNone)
+		b["target"] = map[string]any{"kind": "direct", "name": "amy"}
+		got := decode[PostAnswer](t, h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k2", "s-bob", b), "p1")))
+		if !slices.Equal(got.Renamed, []RenamedName{{Name: "amy", Now: "ada"}}) || len(h.msg.posts) != 1 || h.msg.posts[0].Target.Direct != 2 {
+			t.Errorf("renamed %v posts %+v, want a direct post to ada answering amy now ada", got.Renamed, h.msg.posts)
+		}
+	})
+	t.Run("a retired name is no target", func(t *testing.T) {
+		h := newHarness(t)
+		b := postBody(rule.WakeNone)
+		b["target"] = map[string]any{"kind": "direct", "name": "zed"}
+		if rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k2", "s-bob", b), "p1")); rec.Code != http.StatusNotFound || len(h.msg.posts) != 0 {
+			t.Errorf("answer %d with %d posts, want 404 and none", rec.Code, len(h.msg.posts))
+		}
+	})
+}
+
+func TestTransferTakesACurrentNameOnly(t *testing.T) {
+	h := newHarness(t)
+	r := req(t, http.MethodPost, "/v1/identities/amy/transfer", "session s1", "", map[string]any{"id": 2, "generation": 1, "old_key": "k1", "new_key": "k9"})
+	r.Header.Set("If-Match", `"`+httpwire.Tag{Open: testOpen, Rev: 1}.String()+`"`)
+	if rec := h.serve(r); rec.Code != http.StatusNotFound || h.agt.rows[0].KeyID != "k1" {
+		t.Errorf("answer %d, key %s, want 404 with ada still on k1", rec.Code, h.agt.rows[0].KeyID)
+	}
+}
+
+func TestRenameChangesEveryHistorySender(t *testing.T) {
+	h := newHarness(t)
+	h.ids.rename(2, "ava")
+	l := decode[httpwire.List[MessageRow]](t, h.serve(req(t, http.MethodGet, "/v1/history", "session s1", "", nil)))
+	for _, m := range l.Items {
+		if m.Sender != (IdentityRef{ID: 2, Name: "ava", Registered: true}) {
+			t.Errorf("message %d sender %+v, want ava", m.ID, m.Sender)
+		}
+	}
+	if len(l.Items) != 5 {
+		t.Errorf("%d rows, want 5", len(l.Items))
+	}
+}
+
+func TestPostFollowHint(t *testing.T) {
+	for _, tc := range []struct {
+		hint *store.Target
+		want *SubscriptionTarget
+		name string
+	}{
+		{name: "path", hint: &store.Target{Kind: rule.ThreadPath, Path: "/workspace/x"}, want: &SubscriptionTarget{Path: new(wire.WorkPath("/workspace/x"))}},
+		{name: "task", hint: &store.Target{Kind: rule.ThreadTask, Task: 31}, want: &SubscriptionTarget{Task: new(wire.TaskID(31))}},
+		{name: "none"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.msg.hint = tc.hint
+			rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1"))
+			got := decode[PostAnswer](t, rec)
+			if tc.want == nil {
+				if strings.Contains(rec.Body.String(), "follow_hint") {
+					t.Errorf("answer %s carries follow_hint, want none", rec.Body)
+				}
+				return
+			}
+			if got.FollowHint == nil || !reflect.DeepEqual(*got.FollowHint, *tc.want) {
+				t.Errorf("follow_hint %+v, want %+v", got.FollowHint, tc.want)
+			}
+		})
+	}
+}
+
+func TestPostSecretWarning(t *testing.T) {
+	h := newHarness(t)
+	h.msg.secret = "aws-access-token"
+	rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1"))
+	got := decode[PostAnswer](t, rec)
+	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
+		t.Fatalf("answer %d with %d posts, want 201 and the post kept", rec.Code, len(h.msg.posts))
+	}
+	if w := got.SecretWarning; w == nil || w.Rule != "aws-access-token" || !w.RetractBy.Equal(time.Unix(0, 0).Add(time.Hour)) {
+		t.Errorf("secret_warning %+v, want aws-access-token until an hour after the post", w)
+	}
+	h.msg.secret = ""
+	if rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p2")); strings.Contains(rec.Body.String(), "secret_warning") {
+		t.Errorf("a clean post answered %s, want no secret_warning", rec.Body)
+	}
+}
+
+// TestDocumentCarriesTheWireFields reads the committed document for the
+// removal, identity and follow fields a client relies on.
+func TestDocumentCarriesTheWireFields(t *testing.T) {
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+				Enum       []string                   `json:"enum"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(Document, &doc); err != nil {
+		t.Fatal(err)
+	}
+	sc := doc.Components.Schemas
+	for schema, fields := range map[string][]string{
+		"PostAnswer":  {"secret_warning", "follow_hint", "renamed", "unmatched"},
+		"MessageRow":  {"removed", "subject", "body"},
+		"RemovalRow":  {"kind", "by", "at"},
+		"IdentityRef": {"id", "name", "registered"},
+		"InboxAnswer": {"notices"},
+		"StatsAnswer": {"posts", "removals"},
+	} {
+		for _, f := range fields {
+			if _, ok := sc[schema].Properties[f]; !ok {
+				t.Errorf("%s has no %s", schema, f)
+			}
+		}
+	}
+	if got := sc["Reason"].Enum; !slices.Equal(got, []string{"work", "follow", "owner", "wait", "hold", "scope"}) {
+		t.Errorf("subscription reasons %v, want work, follow, owner, wait, hold and scope", got)
+	}
+	if got := sc["RemovalKind"].Enum; !slices.Equal(got, []string{"deleted", "retracted"}) {
+		t.Errorf("removal kinds %v, want deleted and retracted", got)
 	}
 }

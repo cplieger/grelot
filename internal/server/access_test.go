@@ -87,7 +87,7 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 		t.Fatalf("the link was spent before the claim")
 	}
 	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-sub", registerBody("sub", link)))
-	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Parent == nil || *got.Parent != (IdentityRef{ID: 2, Name: "ada"}) {
+	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Parent == nil || *got.Parent != (IdentityRef{ID: 2, Name: "ada", Registered: true}) {
 		t.Errorf("claim answered %d %+v, want 201 with parent ada", rec.Code, got)
 	}
 	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k3", "s-other", registerBody("sub2", link)))

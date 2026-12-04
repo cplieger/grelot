@@ -24,9 +24,11 @@ const (
 	CodeLeasesPending      errcode.Code = "leases_pending"
 	CodeBindingUnconfirmed errcode.Code = "binding_unconfirmed"
 	CodeFileSetMismatch    errcode.Code = "file_set_mismatch"
-	CodeFloorsRequired     errcode.Code = "floors_required"
 	CodeReplayPending      errcode.Code = "replay_pending"
 	CodeNameHeld           errcode.Code = "name_held"
+	CodeRetractClosed      errcode.Code = "retract_window_closed"
+	CodeNotSender          errcode.Code = "not_sender"
+	CodeTaskThread         errcode.Code = "task_thread"
 )
 
 // Codes holds each grelot code's status and remediation. Every one refuses
@@ -42,9 +44,11 @@ var Codes = map[errcode.Code]errcode.Spec{
 	CodeLeasesPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "This build cannot end delegate links yet; register without a link."},
 	CodeBindingUnconfirmed: {Status: http.StatusForbidden, NoEffect: true, Remediation: "Ask the owner to confirm or transfer this restored identity."},
 	CodeFileSetMismatch:    {Status: http.StatusConflict, NoEffect: true, Remediation: "Restore an archive taken from the same file set, with all three parts."},
-	CodeFloorsRequired:     {Status: http.StatusConflict, NoEffect: true, Remediation: "Pass the trusted floors with --floors, then import again."},
 	CodeReplayPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "Pick a task with GET /v1/tasks and take it by id."},
 	CodeNameHeld:           {Status: http.StatusConflict, NoEffect: true, Remediation: "Pick another name; grelot who lists the names in use."},
+	CodeRetractClosed:      {Status: http.StatusConflict, NoEffect: true, Remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it."},
+	CodeNotSender:          {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},
+	CodeTaskThread:         {Status: http.StatusConflict, NoEffect: true, Remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task."},
 }
 
 // RuleCodes holds the task rules' other refusals (rule.Code beside draft

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"math"
 	"net/http"
 	"reflect"
@@ -11,7 +12,7 @@ import (
 	"github.com/cplieger/go/chartdata"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v2"
-	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -32,16 +33,21 @@ type StatsQuery struct {
 	Days *StatsDays `json:"days,omitempty"`
 }
 
-// StatsAnswer is the statistics screen's frames.
+// StatsAnswer is the statistics screen's frames: posts by thread kind,
+// and removals by removal kind.
 type StatsAnswer struct {
-	Posts chartdata.SeriesFrame `json:"posts"`
+	Posts    chartdata.SeriesFrame `json:"posts"`
+	Removals chartdata.SeriesFrame `json:"removals"`
 }
 
 // defaultStatsDays is a statistics read's span when the query names none.
 const defaultStatsDays = 30
 
-// postsDaily declares the posts frame: its name and unit.
-var postsDaily = measure.NewGaugeDesc("grelot_posts_daily", "Posts per day, by thread kind.", measure.UnitCount, []string{"kind"})
+// The frames' names and units.
+var (
+	postsDaily    = measure.NewGaugeDesc("grelot_posts_daily", "Posts per day, by thread kind.", measure.UnitCount, []string{"kind"})
+	removalsDaily = measure.NewGaugeDesc("grelot_removals_daily", "Messages removed per day, by removal kind.", measure.UnitCount, []string{"kind"})
+)
 
 func metaRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
@@ -81,31 +87,39 @@ func (s *Server) stats(ctx context.Context, c httpwire.Call[httpwire.None, Stats
 	if err != nil {
 		return StatsAnswer{}, err
 	}
-	x := make([]float64, len(dp.Days))
-	for i, day := range dp.Days {
+	dr, err := s.stores.Stats.DailyRemovals(ctx, from, days)
+	if err != nil {
+		return StatsAnswer{}, err
+	}
+	posts, err := dailyFrame(postsDaily, dp)
+	if err != nil {
+		return StatsAnswer{}, err
+	}
+	removals, err := dailyFrame(removalsDaily, dr)
+	if err != nil {
+		return StatsAnswer{}, err
+	}
+	return StatsAnswer{Posts: posts, Removals: removals}, nil
+}
+
+// dailyFrame answers d as desc's frame, one series per key in key order;
+// a day past a series' counts is NaN, chartdata's gap.
+func dailyFrame[K ~string](desc measure.Declared, d store.Daily[K]) (chartdata.SeriesFrame, error) {
+	x := make([]float64, len(d.Days))
+	for i, day := range d.Days {
 		x[i] = float64(day.UnixMilli())
 	}
-	kinds := slices.Sorted(func(yield func(rule.ThreadKind) bool) {
-		for k := range dp.ByKind {
-			if !yield(k) {
-				return
-			}
-		}
-	})
-	series := make([]chartdata.Series, len(kinds))
-	for i, k := range kinds {
+	keys := slices.Sorted(maps.Keys(d.ByKind))
+	series := make([]chartdata.Series, len(keys))
+	for i, k := range keys {
 		vs := make([]float64, len(x))
 		for j := range vs {
 			vs[j] = math.NaN()
-			if j < len(dp.ByKind[k]) {
-				vs[j] = float64(dp.ByKind[k][j])
+			if j < len(d.ByKind[k]) {
+				vs[j] = float64(d.ByKind[k][j])
 			}
 		}
 		series[i] = chartdata.Series{Key: string(k), Values: vs}
 	}
-	f, err := chartdata.NewSeriesFrame(postsDaily, x, series)
-	if err != nil {
-		return StatsAnswer{}, err
-	}
-	return StatsAnswer{Posts: f}, nil
+	return chartdata.NewSeriesFrame(desc, x, series)
 }

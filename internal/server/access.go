@@ -47,7 +47,7 @@ type RegisterBody struct {
 // IdentityRow is an identity with its bound key. Tag is what If-Match on a
 // transfer and a confirmation take.
 type IdentityRow struct {
-	Registered  time.Time       `json:"registered"`
+	Created     time.Time       `json:"created"`
 	Parent      *IdentityRef    `json:"parent,omitempty"`
 	Name        wire.Name       `json:"name"`
 	Description string          `json:"description"`
@@ -215,7 +215,7 @@ func (s *Server) confirm(ctx context.Context, c httpwire.Call[httpwire.None, htt
 
 func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, httpwire.None, TransferBody, httpwire.None]) (IdentityRow, error) {
 	b := &c.Body
-	id, err := s.resolveOne(ctx, c.Params.Name)
+	id, err := s.resolveOne(ctx, c.Params.Name, true)
 	if err != nil {
 		return IdentityRow{}, err
 	}
@@ -251,11 +251,11 @@ func (s *Server) identityRows(ctx context.Context, ids []store.Identity) ([]Iden
 	for i := range ids {
 		id := &ids[i]
 		rows[i] = IdentityRow{
-			Registered: id.Registered, Name: id.Name, Description: id.Description, KeyID: id.KeyID,
+			Created: id.Created, Name: id.Name, Description: id.Description, KeyID: id.KeyID,
 			Tag: id.Tag, Paths: nonNil(id.Paths), ID: id.ID, Generation: id.Generation,
 		}
 		if id.Parent != 0 {
-			rows[i].Parent = &IdentityRef{ID: id.Parent, Name: names[id.Parent]}
+			rows[i].Parent = new(refOf(names, id.Parent))
 		}
 	}
 	return rows, nil

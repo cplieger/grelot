@@ -8,6 +8,10 @@ export type Level = "mentions" | "tasks" | "all";
 
 export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
 
+export type Reason = "work" | "follow" | "owner" | "wait" | "hold" | "scope";
+
+export type RemovalKind = "deleted" | "retracted";
+
 export type State = "draft" | "open" | "done" | "dropped";
 
 export type StateFilter = "open" | "draft" | "done" | "dropped" | "closed";
@@ -23,6 +27,8 @@ export const ENUM_VALUES = {
   FrameType: ["series", "bins", "categories", "boxes", "points", "grid", "calendar", "tree", "flow", "events", "states", "value"],
   Level: ["mentions", "tasks", "all"],
   ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
+  Reason: ["work", "follow", "owner", "wait", "hold", "scope"],
+  RemovalKind: ["deleted", "retracted"],
   State: ["draft", "open", "done", "dropped"],
   StateFilter: ["open", "draft", "done", "dropped", "closed"],
   Status: ["opened", "drafted", "promoted", "ready", "taken", "given", "started", "unowned", "draft_due", "done", "dropped"],
@@ -162,11 +168,13 @@ export interface IdentityParams {
 
 /**
  * IdentityRef names an identity on the wire: its id, and its current name
- * read at answer time. Name is absent for an identity with no row left.
+ * read at answer time. Registered is false for a retired identity's
+ * tombstone; Name is absent for an identity with no row left.
  */
 export interface IdentityRef {
   name?: string;
   id: number;
+  registered: boolean;
 }
 
 /**
@@ -174,7 +182,7 @@ export interface IdentityRef {
  * transfer and a confirmation take.
  */
 export interface IdentityRow {
-  registered: string;
+  created: string;
   parent?: IdentityRef;
   name: string;
   description: string;
@@ -185,9 +193,13 @@ export interface IdentityRow {
   generation: number;
 }
 
-/** InboxAnswer is the caller's unread messages, in commit order. */
+/**
+ * InboxAnswer is the caller's unread messages, in commit order, and its
+ * removal notices, each answered once.
+ */
 export interface InboxAnswer {
   messages: MessageRow[];
+  notices: NoticeRow[];
 }
 
 /**
@@ -310,16 +322,33 @@ export interface MessageParams {
   id: number;
 }
 
-/** MessageRow is a stored message, its sender under the current name. */
+/**
+ * MessageRow is a stored message, its sender under the current name. A
+ * removed message is its tombstone: Removed is set, Subject and Body are
+ * absent.
+ */
 export interface MessageRow {
   at: string;
   status?: Status;
-  sender: IdentityRef;
-  subject: string;
-  body: string;
+  removed?: RemovalRow;
+  subject?: string;
+  body?: string;
   wake: Wake;
   thread: Thread;
+  sender: IdentityRef;
   id: number;
+}
+
+/**
+ * NoticeRow tells the caller that a message or a whole thread it had read
+ * was removed. Message is absent for a thread's notice.
+ */
+export interface NoticeRow {
+  message?: number;
+  at: string;
+  kind: RemovalKind;
+  by: IdentityRef;
+  thread: number;
 }
 
 /** OpenBody promotes a draft, owned by the caller with Own. */
@@ -345,9 +374,18 @@ export interface PageQuery {
   limit?: number;
 }
 
-/** PostAnswer is a post's id and thread, and the names that matched nobody. */
+/**
+ * PostAnswer is a post's id and thread, the names that matched nobody and
+ * the old names that resolved to a renamed identity. FollowHint is the
+ * thread's canonical target on an agent's first post in a path or task
+ * thread none of its subscriptions match; SecretWarning is set when the
+ * post matched a secret pattern, which never refuses it.
+ */
 export interface PostAnswer {
+  follow_hint?: SubscriptionTarget;
+  secret_warning?: SecretWarning;
   unmatched: string[];
+  renamed: RenamedName[];
   id: number;
   thread: number;
 }
@@ -449,6 +487,22 @@ export interface RegisterBody {
   paths?: string[];
 }
 
+/** RemovalRow is how a message was removed, by whom and when. */
+export interface RemovalRow {
+  at: string;
+  kind: RemovalKind;
+  by: IdentityRef;
+}
+
+/**
+ * RenamedName is an old name a post used, and the name its identity
+ * holds now.
+ */
+export interface RenamedName {
+  name: string;
+  now: string;
+}
+
 /** RenewBody moves a reservation's expiry to TTLMS from now. */
 export interface RenewBody {
   ttl_ms: number;
@@ -466,10 +520,10 @@ export interface ReservationParams {
 export interface ReservationRow {
   expires: string;
   task?: number;
-  holder: IdentityRef;
   path: string;
   reason: string;
   queue: IdentityRef[];
+  holder: IdentityRef;
   id: number;
 }
 
@@ -485,6 +539,15 @@ export interface ReserveBody {
 export interface ScopeQuery {
   path?: string;
   project?: number;
+}
+
+/**
+ * SecretWarning names the secret pattern a post matched and the instant
+ * its retract window closes.
+ */
+export interface SecretWarning {
+  retract_by: string;
+  rule: string;
 }
 
 /**
@@ -516,9 +579,13 @@ export interface SeriesFrame {
   open?: boolean;
 }
 
-/** StatsAnswer is the statistics screen's frames. */
+/**
+ * StatsAnswer is the statistics screen's frames: posts by thread kind,
+ * and removals by removal kind.
+ */
 export interface StatsAnswer {
   posts: SeriesFrame;
+  removals: SeriesFrame;
 }
 
 /** StatsQuery names the span; absent is 30 days. */
@@ -642,6 +709,11 @@ export interface Thread {
   task?: number;
   direct?: IdentityRef;
   kind: ThreadKind;
+  id: number;
+}
+
+/** ThreadParams names a thread. */
+export interface ThreadParams {
   id: number;
 }
 

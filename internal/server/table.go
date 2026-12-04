@@ -24,7 +24,7 @@ func Table() (*httpwire.Table, error) {
 	}
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/v1", ClientHeader: wire.HeaderVersion,
-		Endpoints: slices.Concat(messageRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), metaRows()),
+		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), metaRows()),
 		Sources:   feedSources, Kinds: feedKinds,
 	}, nil
 }
@@ -32,7 +32,7 @@ func Table() (*httpwire.Table, error) {
 // Bindings answers the handler of every row of Table; c answers the
 // refusals a stream handler writes itself.
 func (s *Server) Bindings(c *httpwire.Catalog) []httpwire.Binding {
-	return slices.Concat(s.messageBindings(), s.reservationBindings(), s.taskBindings(), s.projectBindings(),
+	return slices.Concat(s.messageBindings(), s.removalBindings(), s.reservationBindings(), s.taskBindings(), s.projectBindings(),
 		s.eventBindings(c), s.accessBindings(), s.metaBindings())
 }
 

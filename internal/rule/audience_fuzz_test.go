@@ -18,7 +18,7 @@ var (
 		{Kind: TargetThread, Key: "th"},
 	}
 	fuzzLevels  = []Level{LevelMentions, LevelTasks, LevelAll}
-	fuzzReasons = []Reason{ReasonWork, ReasonFollow, ReasonPoster, ReasonOwner, ReasonWait, ReasonHold, ReasonScope}
+	fuzzReasons = []Reason{ReasonWork, ReasonFollow, ReasonOwner, ReasonWait, ReasonHold, ReasonScope}
 	fuzzStatus  = []Status{
 		"", StatusOpened, StatusDrafted, StatusPromoted, StatusReady, StatusTaken, StatusGiven,
 		StatusStarted, StatusUnowned, StatusDraftDue, StatusDone, StatusDropped,
