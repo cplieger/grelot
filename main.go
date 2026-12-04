@@ -71,6 +71,11 @@ func clientCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// A reader that closes stdout early (| head) then fails the next write
+	// with EPIPE instead of killing the process, so inbox can leave the page
+	// it could not print unread and say so. Notify, unlike Ignore, does not
+	// pass an ignored SIGPIPE on to the commands grelot starts.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	reported := buildVersion()
 	return cli.Run(ctx, &cli.Env{
 		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,

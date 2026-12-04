@@ -169,11 +169,50 @@ func (r *run) statusLine(server string) string {
 		Server: server, Client: r.Version,
 		ServerVersion: client.LoadFacts(r.ConfigDir).Version, Invalid: client.Invalid(r.Providers),
 	}
+	if key := r.identityKey(); key != "" && hook.ReadMarks(r.ConfigDir, r.now).Has(hook.MarkInboxCut, key) {
+		s.InboxCut = r.inboxCommand()
+	}
 	if r.prov != nil {
 		s.Start = client.FirstStart(r.prov)
 		s.HooksLost = r.hooksLost()
 	}
 	return s.Line()
+}
+
+// identityKey is the identity the last answer read as, from the server:
+// one identity is reachable under several sessions, handles and names, so
+// the client cannot tell it from its own state.
+func (r *run) identityKey() string {
+	if r.api == nil {
+		return ""
+	}
+	return r.api.Identity()
+}
+
+// inboxCommand is the inbox command this caller runs.
+func (r *run) inboxCommand() string {
+	switch {
+	case r.handle != "":
+		return "grelot as " + r.handle + " inbox"
+	case r.self:
+		return "grelot --self inbox"
+	}
+	return "grelot inbox"
+}
+
+// noteInboxCut sets or clears hook.MarkInboxCut for the identity the last
+// answer read as; a server that names none leaves nothing to mark.
+func (r *run) noteInboxCut(cut bool) {
+	key := r.identityKey()
+	if key == "" {
+		return
+	}
+	m := hook.NewMarks(r.ConfigDir, r.now)
+	if cut {
+		m.Set(hook.MarkInboxCut, key)
+	} else {
+		m.Clear(hook.MarkInboxCut, key)
+	}
 }
 
 // hooksLost is the provider's fix for hooks it stopped running, for a

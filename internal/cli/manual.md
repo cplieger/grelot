@@ -161,7 +161,7 @@ Get-Content body.md | grelot post /workspace/subflux "Start: one-engine refactor
 
 ### grelot inbox
 
-`grelot inbox [--limit <n>]` prints your new mail, oldest first, each entry with its message id, thread, sender and the sender's relation to you, then marks what it printed read. It says how many are left when the page is smaller than your unread mail, and when the read mark failed and the page may show again.
+`grelot inbox [--limit <n>]` prints your new mail, oldest first, each entry with its message id, thread, sender and the sender's relation to you, then marks what it printed read. It says how many are left when the page is smaller than your unread mail, and when the read mark failed and the page may show again. Read all of its output and never pipe it through `head`: a page cut off while it is being written stays unread and the next status line says so, but one cut off after it was written is marked read.
 
 ```
 grelot inbox

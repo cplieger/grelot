@@ -88,11 +88,25 @@ func newServerWith(t *testing.T, version string, refuse func(*http.Request) bool
 		}
 		ts.mu.Lock()
 		ts.answer = rec.body.String()
+		if id := w.Header().Get("Grelot-Identity"); id != "" {
+			ts.identity = id
+		}
 		ts.mu.Unlock()
 	}))
 	t.Cleanup(hs.Close)
 	ts.URL = hs.URL
 	return ts
+}
+
+// lastIdentity is the identity key the last identity answer named.
+func (ts *testServer) lastIdentity(t *testing.T) string {
+	t.Helper()
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	if ts.identity == "" {
+		t.Fatal("no answer named an identity")
+	}
+	return ts.identity
 }
 
 // lastAnswer is the body of the last answer the server sent.

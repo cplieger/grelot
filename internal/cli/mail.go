@@ -258,16 +258,22 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 }
 
 // showPage prints an inbox page, then acks up to its last seq, which marks
-// what it printed read.
+// what it printed read. A page it could not write whole is left unread.
 func (r *run) showPage(ctx context.Context, page *client.Inbox) error {
 	if len(page.Entries) == 0 {
+		r.noteInboxCut(false)
 		fmt.Fprintln(r.Stdout, "grelot: no new mail")
 		return nil
 	}
+	w := &firstErr{w: r.Stdout}
 	var upto uint64
 	for i := range page.Entries {
-		writeEntry(r.Stdout, &page.Entries[i])
+		writeEntry(w, &page.Entries[i])
 		upto = max(upto, page.Entries[i].Seq)
+	}
+	r.noteInboxCut(w.err != nil)
+	if w.err != nil {
+		return fmt.Errorf("the inbox page could not be written whole (%w): %s", w.err, client.InboxCutLine(r.inboxCommand()))
 	}
 	acked, err := r.ack(ctx, upto)
 	ae, refused := errors.AsType[*client.APIError](err)
@@ -286,6 +292,22 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox) error {
 		fmt.Fprintf(r.Stdout, "grelot: %d more unread: run grelot inbox again\n", acked.Left.Total)
 	}
 	return nil
+}
+
+// firstErr passes writes to w until one fails, then keeps that error and
+// refuses the rest.
+type firstErr struct {
+	w   io.Writer
+	err error
+}
+
+func (f *firstErr) Write(p []byte) (int, error) {
+	if f.err != nil {
+		return 0, f.err
+	}
+	n, err := f.w.Write(p)
+	f.err = err
+	return n, err
 }
 
 // ack sends POST /v1/inbox/ack as one keyed call, so the client's re-send

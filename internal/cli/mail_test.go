@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/internal/hook"
 )
 
 // label is the data label that ends the first line of each block of peer
@@ -591,6 +594,278 @@ func TestInbox_theAckIsOneKeyedCall(t *testing.T) {
 				t.Errorf("the next inbox showed the message again: %v, want %v", again, c.wantAgain)
 			}
 		})
+	}
+}
+
+// closedPipe takes the first n bytes, then fails every write, as a pipe
+// does once its reader (head -40) has exited.
+type closedPipe struct {
+	n   int
+	got strings.Builder
+}
+
+func (c *closedPipe) Write(p []byte) (int, error) {
+	if c.got.Len()+len(p) > c.n {
+		return 0, errors.New("write |1: broken pipe")
+	}
+	return c.got.WriteString(string(p))
+}
+
+// oneFailedWrite fails only its k-th write, as a full disk that frees space
+// mid-page does.
+type oneFailedWrite struct {
+	k, writes int
+}
+
+func (o *oneFailedWrite) Write(p []byte) (int, error) {
+	if o.writes++; o.writes == o.k {
+		return 0, errors.New("write: no space left on device")
+	}
+	return len(p), nil
+}
+
+// inboxAcks counts the acks the server has received.
+func inboxAcks(ts *testServer) int {
+	n := 0
+	for _, r := range ts.requests() {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL, "/v1/inbox/ack") {
+			n++
+		}
+	}
+	return n
+}
+
+const cutNote = "the last grelot inbox could not write its whole page"
+
+// cutInbox runs a's inbox into out, wants it to fail unacked, and answers
+// the message it left unread.
+func cutInbox(t *testing.T, ts *testServer, a, b *agent, out io.Writer) string {
+	t.Helper()
+	id := b.mustPost(strings.Repeat("a line of a long message\n", 80), append([]string{"@ant-dev", "Long"}, keep...)...)
+	before := inboxAcks(ts)
+	stdout := a.env.Stdout
+	a.env.Stdout = out
+	code, _, errOut := a.run("inbox")
+	a.env.Stdout = stdout
+	if code == exitOK || !strings.Contains(errOut, "nothing was marked read") {
+		t.Errorf("inbox into a failing stdout exited %d with stderr %q, want a failure saying nothing was marked read", code, errOut)
+	}
+	if got := inboxAcks(ts); got != before {
+		t.Errorf("%d acks sent for a page it could not write whole, want none", got-before)
+	}
+	return id
+}
+
+func TestInbox_aPageItCouldNotWriteWholeStaysUnreadAndTheNextStatusLineSaysWhy(t *testing.T) {
+	for name, out := range map[string]func() io.Writer{
+		"closed pipe":      func() io.Writer { return &closedPipe{n: 400} },
+		"one failed write": func() io.Writer { return &oneFailedWrite{k: 5} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts := newServer(t)
+			a, _ := registerAt(t, ts, "s-1", "ant-dev")
+			b, _ := registerAt(t, ts, "s-2", "bee-dev")
+			a.must("inbox")
+			id := cutInbox(t, ts, a, b, out())
+
+			got := a.must("inbox")
+			first, _, _ := strings.Cut(got, "\n")
+			if !strings.Contains(first, cutNote) {
+				t.Errorf("status line = %q, want it to say the last page was cut off", first)
+			}
+			if !strings.Contains(got, "message "+id+" ") {
+				t.Errorf("output = %q, want the unread message again", got)
+			}
+			if got = a.must("inbox"); strings.Contains(got, cutNote) || !strings.Contains(got, "grelot: no new mail\n") {
+				t.Errorf("after a whole page, inbox printed %q, want no new mail and no cut-off note", got)
+			}
+		})
+	}
+}
+
+func TestInbox_theCutOffNoteIsTheCutReadersAlone(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	shareEnvironment(t, a, b)
+	a.must("inbox")
+	b.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+
+	if got := b.must("inbox"); strings.Contains(got, cutNote) {
+		t.Errorf("another session's inbox printed %q, want no note for a page it never read", got)
+	}
+	if got := a.must("who"); !strings.Contains(got, cutNote) {
+		t.Errorf("after another session's inbox, the cut reader's status line is %q, want the note kept", got)
+	}
+}
+
+func TestInbox_aWholePageClearsTheNoteEvenWhenItsAckFails(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+	front, _, _ := flakyAcks(t, ts, 3)
+	writeClientConfig(t, a.env.ConfigDir, "server: "+front+"\ntoken: test-token\nhost: box\n")
+
+	if got := a.must("inbox"); !strings.Contains(got, "the ack failed") {
+		t.Fatalf("inbox printed %q, want the ack failure line", got)
+	}
+	if got := a.must("who"); strings.Contains(got, cutNote) {
+		t.Errorf("after a page written whole, the status line is %q, want no cut-off note", got)
+	}
+}
+
+func TestInbox_anEmptyPageClearsTheCutOffNote(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	a.must("inbox")
+	hook.NewMarks(a.env.ConfigDir, time.Now).Set(hook.MarkInboxCut, ts.lastIdentity(t))
+	if got := a.must("inbox"); !strings.Contains(got, cutNote) || !strings.Contains(got, "grelot: no new mail\n") {
+		t.Fatalf("inbox printed %q, want the note while it is set, then no new mail", got)
+	}
+	if got := a.must("inbox"); strings.Contains(got, cutNote) {
+		t.Errorf("inbox printed %q, want no cut-off note once a page had nothing left unread", got)
+	}
+}
+
+// A delegate's mail is read by its parent's session under grelot as and by
+// its own bound session with a plain inbox: one identity, one note.
+func TestInbox_aDelegatesCutNoteFollowsTheIdentityAndNamesItsCommand(t *testing.T) {
+	ts := newServer(t)
+	parent, _ := registerAt(t, ts, "s-1", "ant-dev")
+	link := linkPattern.FindString(parent.must("delegate", "review", "--ttl", "1h"))
+	sub := newAgent(t, ts, "s-9", "")
+	shareEnvironment(t, parent, sub)
+	sub.must("register", "--delegate", link, "--desc", "reviewing section 5")
+	sub.must("inbox")
+	parent.env.Stdin = strings.NewReader(strings.Repeat("a line of a long message\n", 80))
+	parent.must(append([]string{"--self", "post", "@ant-dev/review", "Long"}, keep...)...)
+
+	stdout := parent.env.Stdout
+	parent.env.Stdout = &closedPipe{n: 400}
+	_, _, errOut := parent.run("as", "ant-dev/review", "inbox")
+	parent.env.Stdout = stdout
+	if !strings.Contains(errOut, "run grelot as ant-dev/review inbox again") {
+		t.Errorf("the cut error is %q, want it to name the command the reader ran", errOut)
+	}
+	if got := parent.must("as", "ant-dev/review", "who"); !strings.Contains(got, cutNote+", so nothing was marked read: run grelot as ant-dev/review inbox again") {
+		t.Errorf("the parent's status line for the delegate is %q, want the note naming grelot as", got)
+	}
+	if got := sub.must("who"); !strings.Contains(got, "run grelot inbox again") {
+		t.Errorf("the delegate's own status line is %q, want the note naming its plain inbox", got)
+	}
+	sub.must("inbox")
+	if got := parent.must("as", "ant-dev/review", "who"); strings.Contains(got, cutNote) {
+		t.Errorf("after the delegate read the page whole, the parent's status line is %q, want no note", got)
+	}
+}
+
+func TestInbox_aNewIdentityTakingAnEndedNameStartsWithNoCutOffNote(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+	a.must("bye")
+
+	c := newAgent(t, ts, "s-3", "")
+	shareEnvironment(t, a, c)
+	out := c.must("register", "ant-dev", "--paths", filepath.ToSlash(t.TempDir()), "--desc", "a new ant-dev", "--ttl", "2h")
+	if strings.Contains(out, cutNote) {
+		t.Errorf("register printed %q, want no note for a page the new identity never read", out)
+	}
+	if got := c.must("who"); strings.Contains(got, cutNote) {
+		t.Errorf("the new identity's status line is %q, want no cut-off note", got)
+	}
+}
+
+func TestInbox_aTakeOverKeepsTheCutOffNote(t *testing.T) {
+	ts := newServer(t)
+	a, dir := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+
+	d := newAgent(t, ts, "s-4", "")
+	shareEnvironment(t, a, d)
+	out := d.must("register", "ant-dev", "--paths", dir, "--desc", "taken over", "--ttl", "1h", "--take-over")
+	if !strings.Contains(out, cutNote) {
+		t.Errorf("the take-over printed %q, want the note: the moved identity's page is still unread", out)
+	}
+}
+
+func TestInbox_aRenameCarriesTheCutOffNote(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+
+	if out := a.must("set", "--name", "ant-two"); !strings.Contains(out, cutNote) {
+		t.Errorf("the rename printed %q, want the note carried to the new name", out)
+	}
+	c := newAgent(t, ts, "s-3", "")
+	shareEnvironment(t, a, c)
+	out := c.must("register", "ant-dev", "--paths", filepath.ToSlash(t.TempDir()), "--desc", "a new ant-dev", "--ttl", "2h")
+	if strings.Contains(out, cutNote) {
+		t.Errorf("a new identity taking the old name printed %q, want no note", out)
+	}
+}
+
+func TestInbox_aRenameIntoAnEndedNameStartsWithNoCutOffNote(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+	a.must("bye")
+	b.must("inbox")
+	shareEnvironment(t, a, b)
+
+	if out := b.must("set", "--name", "ant-dev"); strings.Contains(out, cutNote) {
+		t.Errorf("renaming into an ended name printed %q, want no note for a page this identity never read", out)
+	}
+}
+
+// A store reset restarts identity ids at 1, so the key must tell the new
+// identity 1 from the old one.
+func TestInbox_aStoreResetStartsWithNoCutOffNote(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	cutInbox(t, ts, a, b, &closedPipe{n: 400})
+
+	ts2 := newServer(t)
+	ts2.clock.advance(time.Minute)
+	c := newAgent(t, ts2, "s-3", "")
+	shareEnvironment(t, a, c)
+	writeClientConfig(t, c.env.ConfigDir, "server: "+ts2.URL+"\ntoken: test-token\nhost: box\n")
+	out := c.must("register", "ant-dev", "--paths", filepath.ToSlash(t.TempDir()), "--desc", "after a reset", "--ttl", "2h")
+	if strings.Contains(out, cutNote) {
+		t.Errorf("register after a store reset printed %q, want no note for the old store's identity 1", out)
+	}
+	if got := c.must("who"); strings.Contains(got, cutNote) {
+		t.Errorf("who after a store reset printed %q, want no cut-off note", got)
+	}
+}
+
+func TestInbox_aCutSelfInboxAdvisesSelf(t *testing.T) {
+	ts := newServer(t)
+	shell := withDelegate(t, ts)
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	b.mustPost(strings.Repeat("a line of a long message\n", 80), append([]string{"@ant-dev", "Long"}, keep...)...)
+	stdout := shell.env.Stdout
+	shell.env.Stdout = &closedPipe{n: 400}
+	_, _, errOut := shell.run("--self", "inbox")
+	shell.env.Stdout = stdout
+	if !strings.Contains(errOut, "run grelot --self inbox again") {
+		t.Errorf("the cut error is %q, want it to name grelot --self inbox", errOut)
+	}
+	if got := shell.must("--self", "who"); !strings.Contains(got, "run grelot --self inbox again") {
+		t.Errorf("the --self status line is %q, want the note naming grelot --self inbox", got)
 	}
 }
 
