@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/cplieger/bolttable"
 )
@@ -16,6 +17,9 @@ type Status struct {
 	// Parent is a delegate's parent id, 0 for any other identity; a
 	// delegate is pull only.
 	Parent uint64
+	// Unacked is an inbox page that was served and not acked: a delivery
+	// at or below served is still unread.
+	Unacked bool
 }
 
 // Status reads c's status and writes nothing. The delegate gate does not
@@ -35,10 +39,28 @@ func (s *Store) Status(ctx context.Context, c Caller) (Status, error) {
 		}
 		out.Identity, out.Parent = s.view(&me), me.Parent
 		u, err := s.pastRead(r, &me, now)
+		if err != nil {
+			return err
+		}
 		out.Unread = u.Counts
+		out.Unacked, err = s.unacked(r, &me, now)
 		return err
 	})
 	return out, err
+}
+
+// unacked reports whether me has an unexpired delivery past read and at or
+// below served.
+func (s *Store) unacked(r *bolttable.ReadTx, me *identityRow, now time.Time) (bool, error) {
+	if me.Served <= me.Read {
+		return false, nil
+	}
+	found := false
+	err := s.t.deliveries.table.Scan(r, pastRange(me.ID, me.Read, me.Served), func(_ []byte, d *deliveryRow) (bool, error) {
+		found = !d.Lease.due(now)
+		return !found, nil
+	})
+	return found, err
 }
 
 // Acting returns the live identity c acts as and writes nothing. Unlike

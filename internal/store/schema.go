@@ -88,16 +88,21 @@ type identityRow struct {
 	Arch         string    `json:"arch"`
 	Provider     string    `json:"provider"`
 	// Session is empty on a dormant row a fresh registration detached.
-	Session  string        `json:"session,omitempty"`
-	Proc     string        `json:"proc,omitempty"`
-	Paths    []string      `json:"paths"`
-	Follows  []string      `json:"follows,omitempty"`
-	Unread   unreadSummary `json:"unread"`
-	LastPage seqRange      `json:"last_page"`
-	ID       uint64        `json:"id"`
+	Session string `json:"session,omitempty"`
+	Proc    string `json:"proc,omitempty"`
+	// PageNonce is random, set with the first Served, so a page token
+	// another row or store issued never matches this row's.
+	PageNonce string        `json:"page_nonce,omitempty"`
+	Paths     []string      `json:"paths"`
+	Follows   []string      `json:"follows,omitempty"`
+	Unread    unreadSummary `json:"unread"`
+	LastPage  seqRange      `json:"last_page"`
+	ID        uint64        `json:"id"`
 	// Seq is the highest delivery seq written to this identity.
-	Seq    uint64        `json:"seq"`
-	Read   uint64        `json:"read"`
+	Seq  uint64 `json:"seq"`
+	Read uint64 `json:"read"`
+	// Served is the highest seq an inbox page showed.
+	Served uint64        `json:"served,omitempty"`
 	Shown  uint64        `json:"shown"`
 	Nudged uint64        `json:"nudged"`
 	TTL    time.Duration `json:"ttl"`

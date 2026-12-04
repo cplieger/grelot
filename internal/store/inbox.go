@@ -4,6 +4,8 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -103,8 +105,10 @@ func (d *deliveryRow) wakes() bool {
 }
 
 // Page is an inbox fetch: the oldest unread deliveries, and Unread, every
-// delivery past read, the page's included.
+// delivery past read, the page's included. Token names the identity that
+// read the page, for its ack; it is empty on a page with no entries.
 type Page struct {
+	Token   string
 	Entries []Entry
 	Unread  Counts
 }
@@ -129,7 +133,9 @@ type Held struct {
 }
 
 // Inbox returns up to limit of c's unexpired deliveries past read,
-// oldest first, and moves no cursor: the caller acks what it printed.
+// oldest first, and moves no cursor: the caller acks what it printed. It
+// records the page's highest seq as served, in the same write that clears
+// ended and refreshes last_seen, and commits only when one of them moves.
 // Refusals: KindInvalid for a limit outside 0 to maxInboxLimit; KindGone
 // for a session with no live identity.
 func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
@@ -139,35 +145,97 @@ func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
 	case limit < 0 || limit > maxInboxLimit:
 		return Page{}, refuse(KindInvalid, fmt.Sprintf("the inbox limit must be 1 to %d", maxInboxLimit))
 	}
-	if _, err := s.Seen(ctx, c); err != nil {
-		return Page{}, err
-	}
 	var out Page
+	write := false
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		now := s.now()
 		me, err := s.liveFor(r, c, now)
 		if err != nil {
 			return err
 		}
-		u, err := s.pastRead(r, &me, now)
+		if out, err = s.page(r, &me, limit, now); err != nil {
+			return err
+		}
+		if write = seenDue(&me, now) || out.top() > me.Served; !write {
+			s.noteSeen(me.ID, now)
+			out.Token = pageToken(&me, &out)
+		}
+		return nil
+	})
+	if err != nil || !write {
+		return out, err
+	}
+	err = s.update(ctx, func(w *wtx) error {
+		me, err := w.liveAs(c)
 		if err != nil {
 			return err
 		}
-		out.Unread = u.Counts
-		err = s.scanUnread(r, me.ID, me.Read, now, func(d *deliveryRow) error {
-			if len(out.Entries) == limit {
-				return errScanDone
-			}
-			e, eerr := s.entry(r, &me, d)
-			out.Entries = append(out.Entries, e)
-			return eerr
-		})
-		if errors.Is(err, errScanDone) {
-			err = nil
+		// liveFor's copy carries a delegate's parent's where, which the
+		// entries' relations need and the stored row must not keep.
+		view, err := w.s.liveFor(w.r, c, w.now)
+		if err != nil {
+			return err
 		}
-		return err
+		if out, err = w.s.page(w.r, &view, limit, w.now); err != nil {
+			return err
+		}
+		w.seen(&me)
+		if top := out.top(); top > me.Served {
+			me.Served = top
+			if me.PageNonce == "" {
+				me.PageNonce = newPageNonce()
+			}
+		}
+		out.Token = pageToken(&me, &out)
+		return w.s.t.identities.table.Put(w.tx, me.ID, &me)
 	})
 	return out, err
+}
+
+// page reads up to limit of me's unexpired deliveries past read.
+func (s *Store) page(r *bolttable.ReadTx, me *identityRow, limit int, now time.Time) (Page, error) {
+	var out Page
+	u, err := s.pastRead(r, me, now)
+	if err != nil {
+		return out, err
+	}
+	out.Unread = u.Counts
+	err = s.scanUnread(r, me.ID, me.Read, now, func(d *deliveryRow) error {
+		if len(out.Entries) == limit {
+			return errScanDone
+		}
+		e, eerr := s.entry(r, me, d)
+		out.Entries = append(out.Entries, e)
+		return eerr
+	})
+	if errors.Is(err, errScanDone) {
+		err = nil
+	}
+	return out, err
+}
+
+// top is the page's highest seq, 0 for an empty page.
+func (p *Page) top() uint64 {
+	var seq uint64
+	for i := range p.Entries {
+		seq = max(seq, p.Entries[i].Seq)
+	}
+	return seq
+}
+
+// pageToken is the token of p as me read it.
+func pageToken(me *identityRow, p *Page) string {
+	if len(p.Entries) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d.%s", me.ID, me.PageNonce)
+}
+
+// newPageNonce is a random identityRow.PageNonce.
+func newPageNonce() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b) // crypto/rand.Read never returns an error.
+	return hex.EncodeToString(b)
 }
 
 // entry is d as me reads it.
