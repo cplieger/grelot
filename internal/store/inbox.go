@@ -228,8 +228,11 @@ func pageToken(me *identityRow, p *Page) string {
 	if len(p.Entries) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d.%s", me.ID, me.PageNonce)
+	return rowToken(me)
 }
+
+// rowToken is the page token of every page me is served.
+func rowToken(me *identityRow) string { return fmt.Sprintf("%d.%s", me.ID, me.PageNonce) }
 
 // newPageNonce is a random identityRow.PageNonce.
 func newPageNonce() string {
@@ -267,16 +270,26 @@ func fillMessage(e *Entry, me *identityRow, m *messageRow) {
 	e.Relation = party{where: me.Where, id: me.ID}.relationTo(party{where: m.Where, id: m.Sender}, m.Path)
 }
 
+// whyPageIdentity is the Why of an ack whose page token names another
+// identity than the caller's.
+const whyPageIdentity = "page_identity"
+
 // Ack moves c's read cursor to max(read, upto), never past its
 // highest seq, stamps read_at on each delivery it passes and records the
-// range as last_page; a stale upto changes nothing. A session with no
-// live identity is KindGone.
-func (s *Store) Ack(ctx context.Context, k Keyed, c Caller, upto uint64) (Acked, bool, error) {
+// range as last_page; a stale upto changes nothing. A token, when set, is
+// the acked page's Page.Token: one that names another identity than c's
+// is KindConflict (Why page_identity) and moves nothing. A session with
+// no live identity is KindGone.
+func (s *Store) Ack(ctx context.Context, k Keyed, c Caller, upto uint64, token string) (Acked, bool, error) {
 	return keyed(ctx, s, k, func(w *wtx) (Acked, error) {
 		var out Acked
 		me, err := w.liveAs(c)
 		if err != nil {
 			return Acked{}, err
+		}
+		if token != "" && (me.PageNonce == "" || token != rowToken(&me)) {
+			return Acked{}, &Error{Kind: KindConflict, Why: whyPageIdentity,
+				Msg: "this inbox page was served to another identity, so nothing was marked read: read the inbox again"}
 		}
 		if to := min(upto, me.Seq); to > me.Read {
 			from := me.Read + 1

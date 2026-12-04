@@ -216,7 +216,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	handle("POST /v1/lifecycle", s.identity(s.lifecycle))
 	handle("POST /v1/events/hold", s.identity(s.eventHold))
 	handleFor("POST /v1/events/wait", s.identity(s.standingWait), waitRouteDeadline)
-	handleFor("GET /v1/inbox", s.identity(s.inbox), waitRouteDeadline)
+	handleFor(routeInbox, s.identity(s.inbox), waitRouteDeadline)
 	mux.Handle("/v1/", s.authorize(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &apiError{status: http.StatusNotFound, code: "not_found", msg: "no such route: " + r.Method + " " + r.URL.Path})
 	})))

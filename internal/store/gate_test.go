@@ -40,7 +40,7 @@ func TestGate_unnamedRequestsFromASessionHoldingALinkMoveNothing(t *testing.T) {
 	t.Run("inbox", func(t *testing.T) {
 		_, err := s.Inbox(t.Context(), plain("parent"), 0)
 		wantGate(t, err, "parent/review")
-		_, _, err = s.Ack(t.Context(), Keyed{}, plain("parent"), before.Seq)
+		_, _, err = s.Ack(t.Context(), Keyed{}, plain("parent"), before.Seq, "")
 		wantGate(t, err, "parent/review")
 	})
 	t.Run("post", func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestGate_selfPasses(t *testing.T) {
 	if err != nil || len(page.Entries) != 1 {
 		t.Fatalf("Inbox with --self: %d entries, %v; want peer's one post", len(page.Entries), err)
 	}
-	if _, _, err := s.Ack(t.Context(), Keyed{}, self("parent"), page.Entries[0].Seq); err != nil {
+	if _, _, err := s.Ack(t.Context(), Keyed{}, self("parent"), page.Entries[0].Seq, ""); err != nil {
 		t.Errorf("Ack with --self: %v", err)
 	}
 	if got := mustPost(t, s, selfPost("parent", Target{Agent: "peer"})); got.Delivered != 1 {

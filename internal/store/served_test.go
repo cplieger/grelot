@@ -111,3 +111,34 @@ func TestInbox_aTakeOverKeepsTheTokenAndANewIdentityOrStoreGetsAnother(t *testin
 		t.Errorf("a second store's identity with the same id and clock has token %q, the first store's", got)
 	}
 }
+
+func TestAck_aPageTokenFromAnotherIdentityIsRefusedAndMovesNothing(t *testing.T) {
+	s, _ := openClockStore(t)
+	regAt(t, s, "alpha", "/workspace/alpha")
+	regAt(t, s, "bravo", "/workspace/bravo")
+	direct(t, s, "alpha", "bravo", 1)
+	page := mustInbox(t, s, sess("bravo"), 0)
+	moved := registration(sess("bravo-2"), "bravo", envA())
+	moved.TakeOver = true
+	mustRegister(t, s, moved)
+	charlie := mustRegister(t, s, registration(sess("bravo"), "charlie", envA(), "/workspace/charlie"))
+	direct(t, s, "alpha", "charlie", 1)
+
+	_, _, err := s.Ack(t.Context(), Keyed{}, plain("bravo"), page.Entries[0].Seq, page.Token)
+	wantRefusal(t, err, KindConflict, whyPageIdentity)
+	if row := getIdentity(t, s, charlie.ID); row.Read != 0 {
+		t.Errorf("charlie's read %d after a refused ack, want 0", row.Read)
+	}
+	if n := total(mustStatus(t, s, plain("bravo")).Unread); n != 1 {
+		t.Errorf("charlie has %d unread after a refused ack, want 1", n)
+	}
+
+	own := mustInbox(t, s, sess("bravo"), 0)
+	if a, _, err := s.Ack(t.Context(), Keyed{}, plain("bravo"), own.Entries[0].Seq, own.Token); err != nil || a.Read != own.Entries[0].Seq {
+		t.Fatalf("ack with charlie's own token: %+v %v", a, err)
+	}
+	direct(t, s, "alpha", "charlie", 1)
+	if a, _, err := s.Ack(t.Context(), Keyed{}, plain("bravo"), 1<<62, ""); err != nil || total(a.Left) != 0 {
+		t.Errorf("a token-less ack: %+v %v, want today's ack of everything", a, err)
+	}
+}

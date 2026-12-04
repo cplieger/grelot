@@ -341,7 +341,7 @@ func TestKeyedWrites_Concurrent(t *testing.T) {
 				if err != nil {
 					t.Errorf("Post %s: %v", name, err)
 				}
-				acked, ar, err := s.Ack(t.Context(), keyFor(plain("bravo"), "ack-"+name, "ack "+name), plain("bravo"), uint64(i+1))
+				acked, ar, err := s.Ack(t.Context(), keyFor(plain("bravo"), "ack-"+name, "ack "+name), plain("bravo"), uint64(i+1), "")
 				if err != nil {
 					t.Errorf("Ack %s: %v", name, err)
 				}

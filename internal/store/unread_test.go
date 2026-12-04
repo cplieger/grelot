@@ -51,7 +51,7 @@ func TestUnreadSummary_ackPastExpiredWarningsKeepsTheLaterPost(t *testing.T) {
 	if last.Message != post.Message {
 		t.Fatalf("last delivery %+v, want the post", last)
 	}
-	acked, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: sess("reader")}, last.Seq-1)
+	acked, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: sess("reader")}, last.Seq-1, "")
 	if err != nil {
 		t.Fatal(err)
 	}

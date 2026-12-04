@@ -263,3 +263,44 @@ func TestFollows_followAndUnfollowALiveThread(t *testing.T) {
 		t.Errorf("unfollow under a work path: %d %s, want 409", r.status, r.raw)
 	}
 }
+
+func TestAck_aRebindBetweenFetchAndAckLeavesTheNewIdentityUnread(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "for reader")
+	page := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+	token := page.str("token")
+	if token == "" {
+		t.Fatalf("an inbox page with entries carries no token: %s", page.raw)
+	}
+	body := registerBody("reader", "6h")
+	body["take_over"] = true
+	if r := h.as(sessC, http.MethodPost, "/v1/register", body); r.status != http.StatusCreated {
+		t.Fatalf("take-over: %d %s", r.status, r.raw)
+	}
+	h.mustRegisterAlone(sessA, "other")
+	msg := h.mustPost(sessB, map[string]any{"agent": "other"}, "for other")
+
+	ack := map[string]any{"upto": 1 << 40, "token": token}
+	headers := map[string]string{headerSession: sessA, headerKey: `"rebind-ack-key-0001"`}
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusConflict {
+		t.Fatalf("an ack carrying reader's page token from other: %d %s, want 409", r.status, r.raw)
+	}
+	if got := h.as(sessA, http.MethodGet, "/v1/me", nil).line(); !strings.Contains(got, "· 1 unread") {
+		t.Errorf("other's status %q after the refused ack, want 1 unread", got)
+	}
+	rc := h.as(sessB, http.MethodGet, fmt.Sprintf("/v1/messages/%d/receipts", int(msg)), nil)
+	recipients, _ := rc.body["recipients"].([]any)
+	if len(recipients) != 1 || recipients[0].(map[string]any)["state"] != "unread" {
+		t.Errorf("receipts after the refused ack: %d %s, want other unread", rc.status, rc.raw)
+	}
+	own := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+	headers[headerKey] = `"rebind-ack-key-0002"`
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": 1 << 40, "token": own.str("token")}, headers); r.status != http.StatusOK {
+		t.Fatalf("other's ack with its own page token: %d %s", r.status, r.raw)
+	}
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("the same key with reader's token: %d %s, want 422, not the first ack's replay", r.status, r.raw)
+	}
+}

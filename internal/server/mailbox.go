@@ -51,7 +51,10 @@ func entriesOut(es []store.Entry) []entryJSON {
 	return out
 }
 
+// inboxResponse's Token names the identity the page was read as, for the
+// ack to carry back; it is absent on an empty page.
 type inboxResponse struct {
+	Token   string      `json:"token,omitempty"`
 	Entries []entryJSON `json:"entries"`
 	Unread  countsJSON  `json:"unread"`
 }
@@ -72,11 +75,14 @@ func (s *Server) inbox(r *http.Request, c store.Caller) (status int, body any, e
 	if err != nil {
 		return 0, nil, err
 	}
-	return http.StatusOK, inboxResponse{Entries: entriesOut(page.Entries), Unread: countsOut(page.Unread)}, nil
+	return http.StatusOK, inboxResponse{Token: page.Token, Entries: entriesOut(page.Entries), Unread: countsOut(page.Unread)}, nil
 }
 
+// ackRequest's Token is the acked page's; an older client sends none.
+// keyOf's fingerprint covers it with the body.
 type ackRequest struct {
-	Upto uint64 `json:"upto"`
+	Token string `json:"token,omitempty"`
+	Upto  uint64 `json:"upto"`
 }
 
 type ackResponse struct {
@@ -90,7 +96,7 @@ func (s *Server) ack(r *http.Request, c store.Caller, k store.Keyed) (status int
 	if derr := decode(r, &req); derr != nil {
 		return 0, nil, derr
 	}
-	got, replayed, err := s.store.Ack(r.Context(), k, c, req.Upto)
+	got, replayed, err := s.store.Ack(r.Context(), k, c, req.Upto, req.Token)
 	if err != nil {
 		return 0, nil, err
 	}

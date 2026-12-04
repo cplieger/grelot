@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/grelot/internal/store"
@@ -175,4 +176,47 @@ func TestCaller_headers(t *testing.T) {
 			t.Errorf("got %d %s, want 200 as grelot-dev", r.status, r.raw)
 		}
 	})
+}
+
+func TestStatus_aServedPageNotAckedCarriesTheNoteUntilItIsReadOrGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := buildHarness(t, store.Options{ThreadTTL: 10 * time.Minute}, time.Now)
+		h.mustRegister(sessA, "reader")
+		h.mustRegister(sessB, "writer")
+		noted := func(r *response) bool { return strings.Contains(r.line(), noteUnacked) }
+		me := func() *response { return h.as(sessA, http.MethodGet, "/v1/me", nil) }
+		h.directPost(sessB, "reader")
+		if noted(me()) {
+			t.Fatal("the note before any inbox served the message")
+		}
+		page := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+		if noted(page) {
+			t.Errorf("the inbox's own answer %q carries the note on the page it serves", page.line())
+		}
+		if r := me(); !strings.HasSuffix(r.line(), " · "+noteUnacked) {
+			t.Errorf("status %q after a page served and not acked, want the note last", r.line())
+		}
+		entries := entriesOf(t, page)
+		if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": entries[len(entries)-1]["seq"], "token": page.str("token")}); r.status != http.StatusOK || noted(r) {
+			t.Errorf("the ack: %d %q, want 200 with no note", r.status, r.line())
+		}
+
+		for _, path := range []string{"/v1/inbox", "/v1/inbox?wait=1s"} {
+			h.directPost(sessB, "reader")
+			h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+			time.Sleep(11 * time.Minute)
+			if r := h.as(sessA, http.MethodGet, path, nil); len(entriesOf(t, r)) != 0 {
+				t.Fatalf("%s once the served message expired: %s, want an empty page", path, r.raw)
+			}
+			if r := me(); noted(r) {
+				t.Errorf("status %q after an empty %s, want no note: nothing was shown", r.line(), path)
+			}
+		}
+	})
+}
+
+func TestStatus_theUnackedNoteNamesNoCommand(t *testing.T) {
+	if strings.Contains(noteUnacked, "grelot ") || strings.ContainsAny(noteUnacked, "`@") {
+		t.Errorf("note %q names a command: only the client knows which form of the inbox its reader ran", noteUnacked)
+	}
 }
