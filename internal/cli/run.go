@@ -185,13 +185,22 @@ func (r *run) statusLine(server string) string {
 func (r *run) inboxCommand() string { return r.command("inbox", r.self) }
 
 // command is grelot verb with the --provider this command was given, then
-// as <handle>, or --self when self.
+// as <handle>, or --self when self. A digit-leading word is joined or
+// quoted: Codex's PowerShell check refuses it bare (parsesafe_test.go).
 func (r *run) command(verb string, self bool) string {
 	cmd := "grelot"
 	if r.providerFlag != "" {
-		cmd += " --provider " + r.providerFlag
+		cmd += " --provider"
+		if digitLeading(r.providerFlag) {
+			cmd += "="
+		} else {
+			cmd += " "
+		}
+		cmd += r.providerFlag
 	}
 	switch {
+	case r.handle != "" && digitLeading(r.handle):
+		return cmd + " as '" + r.handle + "' " + verb
 	case r.handle != "":
 		return cmd + " as " + r.handle + " " + verb
 	case self:
@@ -199,6 +208,8 @@ func (r *run) command(verb string, self bool) string {
 	}
 	return cmd + " " + verb
 }
+
+func digitLeading(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
 
 // catchPipe turns a closed stdout or stderr into a write error until the
 // command's diagnostic is printed, so inbox and wait can leave a page they

@@ -4,6 +4,7 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -252,5 +253,27 @@ func TestStatus_aRetryOfAnUnackedPageCarriesTheNoteAndARefusedReadIsOrdinary(t *
 func TestStatus_theUnackedNoteSaysAnEarlierPageIsUnread(t *testing.T) {
 	if !strings.HasPrefix(noteUnacked, "messages from an earlier inbox page are still unread") {
 		t.Errorf("note %q, want it to say messages from an earlier inbox page are still unread", noteUnacked)
+	}
+}
+
+func TestInbox_aPagesStatusLineIsItsOwnSnapshot(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	entriesOf(t, h.as(sessA, http.MethodGet, "/v1/inbox", nil))
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "second")
+	c := store.Caller{Session: sessA}
+	page, err := h.store.Inbox(t.Context(), c, 0)
+	if err != nil || len(page.Entries) != 2 {
+		t.Fatalf("Inbox: %d entries, %v, want both", len(page.Entries), err)
+	}
+	if _, _, err := h.store.Ack(t.Context(), store.Keyed{}, c, page.Entries[0].Seq, page.Token); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.srv.setStatus(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/inbox", http.NoBody), c, pageResponse(&page))
+	if got := w.Header().Get(headerStatus); !strings.Contains(got, "@reader · 2 unread") || !strings.Contains(got, noteUnacked) {
+		t.Errorf("the page's status line is %q, want its own two unread and the note for the earlier page", got)
 	}
 }

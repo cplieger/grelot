@@ -183,6 +183,11 @@ func (s *Server) identityFor(fn identityFunc, mode callerMode) http.Handler {
 			s.fail(w, r, err)
 		case status == http.StatusNoContent:
 			w.WriteHeader(status)
+		case r.Method == http.MethodHead:
+			// An encoded body would set Content-Length to its own size, not
+			// GET's.
+			httpserver.JSONHeaders(w)
+			w.WriteHeader(status)
 		default:
 			httpserver.WriteJSONStatus(w, status, body)
 		}

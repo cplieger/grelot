@@ -107,12 +107,16 @@ func (d *deliveryRow) wakes() bool {
 // Page is an inbox fetch: the oldest unread deliveries, and Unread, every
 // delivery past read, the page's included. Token names the identity that
 // read the page, for its ack; it is empty on a page with no entries.
-// Unacked is Status.Unacked as it stood before this page was served.
+// Unacked is Status.Unacked as it stood before this page was served;
+// Identity and Parent are Status's as the page's transaction saw them, so
+// its status line is one snapshot.
 type Page struct {
-	Token   string
-	Entries []Entry
-	Unread  Counts
-	Unacked bool
+	Token    string
+	Entries  []Entry
+	Identity Identity
+	Unread   Counts
+	Parent   uint64
+	Unacked  bool
 }
 
 // Acked is what an ack answers: the read cursor and the deliveries still
@@ -261,6 +265,7 @@ func (s *Store) inboxRead(ctx context.Context, c Caller, limit int) (Page, bool,
 		if out.Unacked, err = s.unacked(r, &me, now); err != nil {
 			return err
 		}
+		out.Identity, out.Parent = s.view(&me), me.Parent
 		if write = seenDue(&me, now) || out.top() > me.Served; !write {
 			s.noteSeen(me.ID, now)
 			out.Token = pageToken(&me, &out)
@@ -297,6 +302,8 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int, woken bool)
 		}
 		changed := w.seen(&me)
 		changed = serve(&me, &out) || changed
+		view.Ended = me.Ended
+		out.Identity, out.Parent = w.s.view(&view), me.Parent
 		if !changed {
 			return errUnchanged
 		}

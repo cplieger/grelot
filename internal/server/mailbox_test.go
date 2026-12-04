@@ -338,6 +338,29 @@ func TestAck_aGuardedAckIsAShapeAnOlderServerRefuses(t *testing.T) {
 	}
 }
 
+func TestAck_aNullOrMissingSeqIsRefused(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	token := h.as(sessA, http.MethodGet, "/v1/inbox", nil).str("token")
+	for name, upto := range map[string]any{
+		"a null upto":           nil,
+		"a guarded null seq":    map[string]any{"seq": nil, "token": token},
+		"a guarded missing seq": map[string]any{"token": token},
+	} {
+		if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": upto}); r.status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", name, r.status, r.raw)
+		}
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{}); r.status != http.StatusBadRequest {
+		t.Errorf("a missing upto: %d %s, want 400", r.status, r.raw)
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": 0}); r.status != http.StatusOK || r.body["read"] != float64(0) {
+		t.Errorf("an explicit numeric zero: %d %s, want 200 read 0", r.status, r.raw)
+	}
+}
+
 func TestInbox_headServesNoPage(t *testing.T) {
 	h := newHarness(t)
 	h.mustRegister(sessA, "reader")
@@ -348,6 +371,8 @@ func TestInbox_headServesNoPage(t *testing.T) {
 	}
 	if r := head(sessA); r.status != http.StatusOK || r.line() == "" {
 		t.Fatalf("HEAD /v1/inbox: %d %q, want 200 with the status line", r.status, r.line())
+	} else if n := r.header.Get("Content-Length"); n != "" {
+		t.Errorf("HEAD /v1/inbox has Content-Length %s, want none: GET's page has its own length", n)
 	}
 	if r := h.as(sessA, http.MethodGet, "/v1/me", nil); strings.Contains(r.line(), noteUnacked) {
 		t.Errorf("status %q after a HEAD, want no note: HEAD shows no page", r.line())

@@ -805,6 +805,17 @@ func TestInbox_aCutErrorKeepsTheVerbTheIdentityTheLimitAndTheTimeout(t *testing.
 		parent.must(append([]string{"--self", "post", "@ant-dev/review", "Long"}, keep...)...)
 		cutRun(t, ts, parent, &closedPipe{n: 400}, "grelot as ant-dev/review wait --timeout=5s", "as", "ant-dev/review", "wait", "--timeout=5s")
 	})
+	t.Run("as a digit-leading handle", func(t *testing.T) {
+		ts := newServer(t)
+		parent, _ := registerAt(t, ts, "s-1", "2nd-team")
+		link := linkPattern.FindString(parent.must("delegate", "review", "--ttl", "1h"))
+		sub := newAgent(t, ts, "s-9", "")
+		sub.must("register", "--delegate", link, "--desc", "reviewing section 5")
+		sub.must("inbox")
+		parent.env.Stdin = strings.NewReader(strings.Repeat("a line of a long message\n", 80))
+		parent.must(append([]string{"--self", "post", "@2nd-team/review", "Long"}, keep...)...)
+		cutRun(t, ts, parent, &closedPipe{n: 400}, "grelot as '2nd-team/review' wait --timeout=5s", "as", "2nd-team/review", "wait", "--timeout=5s")
+	})
 }
 
 // closedPipe takes the first n bytes, then fails every write, as a pipe
@@ -1002,6 +1013,17 @@ func TestInbox_aCutErrorNamesTheProviderAndSelfAsGiven(t *testing.T) {
 		b, _ := registerAt(t, ts, "s-2", "bee-dev")
 		postLong(b, "@ant-dev")
 		cutRun(t, ts, a, &closedPipe{n: 400}, "grelot --provider beta inbox", "--provider", "beta", "inbox")
+	})
+	t.Run("a digit-leading --provider", func(t *testing.T) {
+		ts := newServer(t)
+		a := newAgent(t, ts, "s-1", "")
+		a.env.Providers = providerSet(t, "alpha", alphaFile, "2nd", "name: 2nd\ndetect: {env: [SECOND_ID]}\nsession: {env: SECOND_ID}\n")
+		a.vars["SECOND_ID"] = "c-1"
+		a.must("--provider", "2nd", "register", "ant-dev", "--paths", filepath.ToSlash(t.TempDir()), "--desc", "x", "--ttl", "1h")
+		a.must("--provider", "2nd", "inbox")
+		b, _ := registerAt(t, ts, "s-2", "bee-dev")
+		postLong(b, "@ant-dev")
+		cutRun(t, ts, a, &closedPipe{n: 400}, "grelot --provider=2nd inbox", "--provider", "2nd", "inbox")
 	})
 	t.Run("--self", func(t *testing.T) {
 		ts := newServer(t)

@@ -30,10 +30,10 @@ const (
 
 // statusLine is the one line the client prints before every answer to c:
 // its identity, unread and wake counts, wake state and, under an hour, its
-// remaining time, and with note, noteUnacked when it applies; or the revive
+// remaining time, and noteUnacked when it applies; or the revive
 // offer or the register command. It carries no peer text. It is empty when
 // the status cannot be read.
-func (s *Server) statusLine(ctx context.Context, c store.Caller, note bool) string {
+func (s *Server) statusLine(ctx context.Context, c store.Caller) string {
 	st, err := s.store.Status(ctx, c)
 	var se *store.Error
 	switch {
@@ -42,16 +42,21 @@ func (s *Server) statusLine(ctx context.Context, c store.Caller, note bool) stri
 	case err != nil:
 		return ""
 	}
+	return s.lineOf(&st)
+}
+
+// lineOf is statusLine for the status st.
+func (s *Server) lineOf(st *store.Status) string {
 	now := s.now()
 	line := fmt.Sprintf("grelot: @%s · %d unread", st.Identity.Name, st.Unread.Total())
 	if n := st.Unread.Total(); n > 0 {
 		line += fmt.Sprintf(" (%d wake)", st.Unread.Wake())
 	}
-	line += " · wake: " + s.wakeState(&st, now)
+	line += " · wake: " + s.wakeState(st, now)
 	if left := st.Identity.Expires.Sub(now); left < time.Hour {
 		line += fmt.Sprintf(" · expires in %d min", max(1, int(left.Minutes())))
 	}
-	if note && st.Unacked {
+	if st.Unacked {
 		line += " · " + noteUnacked
 	}
 	return line
@@ -70,15 +75,17 @@ func (s *Server) wakeState(st *store.Status, now time.Time) string {
 	return wakeDown
 }
 
-// setStatus writes c's status line on w, before body, the route's answer.
-// It reads past the route deadline, which must not take the line off a
-// committed write.
+// setStatus writes c's status line on w, before body, the route's answer:
+// an inbox page's own snapshot, or else a fresh read. That read runs past
+// the route deadline, which must not take the line off a committed write.
 func (s *Server) setStatus(w http.ResponseWriter, r *http.Request, c store.Caller, body any) {
-	note := true
+	var line string
 	if p, ok := body.(*inboxResponse); ok {
-		note = p.unacked
+		line = s.lineOf(&p.status)
+	} else {
+		line = s.statusLine(context.WithoutCancel(r.Context()), c)
 	}
-	if line := s.statusLine(context.WithoutCancel(r.Context()), c, note); line != "" {
+	if line != "" {
 		w.Header().Set(headerStatus, line)
 	}
 }
