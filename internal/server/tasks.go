@@ -289,7 +289,7 @@ func (s *Server) tasks(ctx context.Context, c httpwire.Call[httpwire.None, TaskL
 	q.Window = window(c.Position, c.Backward, c.Limit)
 	p, err := s.stores.Tasks.Tasks(ctx, q)
 	if err != nil {
-		return httpwire.List[TaskRow]{}, err
+		return httpwire.List[TaskRow]{}, unknownName(err)
 	}
 	rows, err := s.taskRows(ctx, p.Rows)
 	if err != nil {
@@ -333,31 +333,23 @@ func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQ
 		q.Since = *lq.Since
 	}
 	if lq.Blocking != nil {
-		id, err := s.resolveOne(ctx, *lq.Blocking, true)
-		if err != nil {
-			return nil, err
-		}
-		q.Blocking = id
+		q.Blocking = *lq.Blocking
 	}
 	return q, nil
-}
-
-// resolveOne answers the id name holds, or not_found naming grelot who;
-// current refuses an old name in its window, as Identities.Resolve does.
-func (s *Server) resolveOne(ctx context.Context, name wire.Name, current bool) (wire.IdentityID, error) {
-	r, err := s.stores.Identities.Resolve(ctx, []wire.Name{name}, current)
-	if err != nil {
-		return 0, err
-	}
-	if len(r.IDs) == 0 {
-		return 0, notAgent(name)
-	}
-	return r.IDs[0], nil
 }
 
 // notAgent is the not_found answer for a name that matches no identity.
 func notAgent(name wire.Name) *httpwire.Error {
 	return &httpwire.Error{Code: codeNotFound, Message: "@" + string(name) + " matches no agent: grelot who lists every agent"}
+}
+
+// unknownName answers a *store.UnknownNameError as notAgent, any other
+// err unchanged.
+func unknownName(err error) error {
+	if u, ok := errors.AsType[*store.UnknownNameError](err); ok {
+		return notAgent(u.Name)
+	}
+	return err
 }
 
 func (s *Server) overview(ctx context.Context, c httpwire.Call[httpwire.None, ScopeQuery, httpwire.None, httpwire.None]) (OverviewAnswer, error) {
@@ -447,13 +439,7 @@ func (s *Server) patchTask(ctx context.Context, c httpwire.Call[TaskParams, http
 		}
 		p.Refs = &refs
 	}
-	if b.Owner != nil {
-		id, err := s.resolveOne(ctx, *b.Owner, false)
-		if err != nil {
-			return TaskRow{}, err
-		}
-		p.Owner = &id
-	}
+	p.Owner = b.Owner
 	t, err := s.stores.Tasks.PatchTask(ctx, c.Params.ID, c.IfMatch, p)
 	if errors.Is(err, store.ErrNotDraft) {
 		return TaskRow{}, refuse(codeBadBody, "revisit", wire.FieldEnum, "only a draft takes revisit")
@@ -475,11 +461,7 @@ func (s *Server) take(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 }
 
 func (s *Server) give(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, GiveBody, httpwire.None]) (TaskRow, error) {
-	to, err := s.resolveOne(ctx, c.Body.To, false)
-	if err != nil {
-		return TaskRow{}, err
-	}
-	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: rule.ActionGive, Caller: uint64(callerOf(ctx).ID), To: uint64(to)}, false)
+	t, err := s.stores.Tasks.Give(ctx, c.Params.ID, callerOf(ctx).ID, c.Body.To)
 	return s.taskAnswer(ctx, &t, err)
 }
 
@@ -534,7 +516,7 @@ func (s *Server) taskAnswer(ctx context.Context, t *store.Task, err error) (Task
 func (s *Server) taskError(ctx context.Context, err error) error {
 	r, ok := errors.AsType[*rule.RefusalError](err)
 	if !ok {
-		return err
+		return unknownName(err)
 	}
 	msg := "refused: " + string(r.Code)
 	switch r.Code {

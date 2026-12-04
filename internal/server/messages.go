@@ -36,7 +36,7 @@ type PostBody struct {
 	NotifyRead wire.Names   `json:"notify_read,omitempty"`
 }
 
-// PostAnswer is a post's id and thread, the names that matched nobody and
+// PostAnswer is a post's reference and thread, the names that matched nobody and
 // the old names that resolved to a renamed identity. FollowHint is the
 // thread's canonical target on an agent's first post in a path or task
 // thread none of its subscriptions match; SecretWarning is set when the
@@ -46,22 +46,24 @@ type PostAnswer struct {
 	SecretWarning *SecretWarning      `json:"secret_warning,omitempty"`
 	Unmatched     []wire.Name         `json:"unmatched"`
 	Renamed       []RenamedName       `json:"renamed"`
-	ID            wire.MessageID      `json:"id"`
+	Ref           wire.MessageRef     `json:"ref"`
 	Thread        wire.ThreadID       `json:"thread"`
 }
 
-// RenamedName is an old name a post used, and the name its identity
-// holds now.
+// RenamedName is an old name a post spelled, and the identity it named,
+// under its current name.
 type RenamedName struct {
-	Name wire.Name `json:"name"`
-	Now  wire.Name `json:"now"`
+	Name wire.Name   `json:"name"`
+	Now  IdentityRef `json:"now"`
 }
 
-// SecretWarning names the secret pattern a post matched and the instant
-// its retract window closes.
+// SecretWarning names the secret pattern a post matched, the post, and on
+// an agent's post the instant its retract window closes; the owner's post
+// has no retract, only the owner's delete.
 type SecretWarning struct {
-	RetractBy time.Time `json:"retract_by"`
-	Rule      string    `json:"rule"`
+	RetractBy *time.Time      `json:"retract_by,omitempty"`
+	Rule      string          `json:"rule"`
+	Ref       wire.MessageRef `json:"ref"`
 }
 
 // Thread is a message's thread as the wire names it.
@@ -77,15 +79,15 @@ type Thread struct {
 // removed message is its tombstone: Removed is set, Subject and Body are
 // absent.
 type MessageRow struct {
-	At      time.Time      `json:"at"`
-	Status  *rule.Status   `json:"status,omitempty"`
-	Removed *RemovalRow    `json:"removed,omitempty"`
-	Subject *string        `json:"subject,omitempty"`
-	Body    *string        `json:"body,omitempty"`
-	Wake    rule.Wake      `json:"wake"`
-	Thread  Thread         `json:"thread"`
-	Sender  IdentityRef    `json:"sender"`
-	ID      wire.MessageID `json:"id"`
+	At      time.Time       `json:"at"`
+	Status  *rule.Status    `json:"status,omitempty"`
+	Removed *RemovalRow     `json:"removed,omitempty"`
+	Subject *string         `json:"subject,omitempty"`
+	Body    *string         `json:"body,omitempty"`
+	Wake    rule.Wake       `json:"wake"`
+	Thread  Thread          `json:"thread"`
+	Ref     wire.MessageRef `json:"ref"`
+	Sender  IdentityRef     `json:"sender"`
 }
 
 // RemovalRow is how a message was removed, by whom and when.
@@ -96,13 +98,13 @@ type RemovalRow struct {
 }
 
 // NoticeRow tells the caller that a message or a whole thread it had read
-// was removed. Message is absent for a thread's notice.
+// was removed. Ref is absent for a thread's notice.
 type NoticeRow struct {
-	Message *wire.MessageID   `json:"message,omitempty"`
-	At      time.Time         `json:"at"`
-	Kind    store.RemovalKind `json:"kind"`
-	By      IdentityRef       `json:"by"`
-	Thread  wire.ThreadID     `json:"thread"`
+	Ref    *wire.MessageRef  `json:"ref,omitempty"`
+	At     time.Time         `json:"at"`
+	Kind   store.RemovalKind `json:"kind"`
+	By     IdentityRef       `json:"by"`
+	Thread wire.ThreadID     `json:"thread"`
 }
 
 // HistoryQuery is a history page, of one thread or of every thread.
@@ -233,43 +235,20 @@ func (s *Server) messageBindings() []httpwire.Binding {
 
 func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, PostBody, httpwire.None]) (PostAnswer, error) {
 	b := &c.Body
-	target, err := s.postTarget(ctx, &b.Target)
+	w, err := postWrite(b)
 	if err != nil {
 		return PostAnswer{}, err
 	}
-	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
-		return PostAnswer{}, refuse(codeBadBody, "names", wire.FieldRequired, "a names wake names one name or more")
-	}
-	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
-		return PostAnswer{}, refuse(codeBadBody, "names", wire.FieldEnum, "names go with a names wake only")
-	}
-	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
-		return PostAnswer{}, refuse(codeBadBody, "by_ms", wire.FieldRequired, "notify_read and by_ms go together")
-	}
-	names, err := s.stores.Identities.Resolve(ctx, b.Names, false)
-	if err != nil {
-		return PostAnswer{}, err
-	}
-	readers, err := s.stores.Identities.Resolve(ctx, b.NotifyRead, false)
-	if err != nil {
-		return PostAnswer{}, err
-	}
-	w := &store.PostWrite{
-		Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: names.IDs, NotifyRead: readers.IDs,
-		Target: target.Target, Sender: callerOf(ctx).ID,
-	}
-	if b.ByMS != nil {
-		w.By = time.Duration(*b.ByMS) * time.Millisecond
-	}
+	w.Sender = callerOf(ctx).ID
 	p, err := s.stores.Messages.Post(ctx, w)
 	if err != nil {
+		return PostAnswer{}, unknownName(err)
+	}
+	renamed, err := s.renamedOf(ctx, p.Renamed)
+	if err != nil {
 		return PostAnswer{}, err
 	}
-	a := PostAnswer{
-		ID: p.Message.ID, Thread: p.Message.Thread,
-		Unmatched: union(names.Unmatched, readers.Unmatched),
-		Renamed:   renamedOf(target.Renamed, names.Renamed, readers.Renamed),
-	}
+	a := PostAnswer{Ref: p.Message.Ref(), Thread: p.Message.Thread, Unmatched: union(nil, p.Unmatched), Renamed: renamed}
 	if h := p.FollowHint; h != nil {
 		a.FollowHint = &SubscriptionTarget{}
 		switch h.Kind {
@@ -280,61 +259,70 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 		}
 	}
 	if p.SecretRule != "" {
-		a.SecretWarning = &SecretWarning{Rule: p.SecretRule, RetractBy: p.Message.At.Add(store.RetractWindow)}
+		a.SecretWarning = &SecretWarning{Rule: p.SecretRule, Ref: a.Ref, RetractBy: instant(p.RetractBy)}
 	}
 	return a, nil
 }
 
-// resolvedTarget is a post's target with the old name a direct post used.
-type resolvedTarget struct {
-	Renamed []store.Renamed
-	store.Target
-}
-
-// renamedOf answers each old name the lists resolved once, in order.
-func renamedOf(lists ...[]store.Renamed) []RenamedName {
-	out := []RenamedName{}
-	for _, l := range lists {
-		for _, r := range l {
-			n := RenamedName{Name: r.Name, Now: r.Now}
-			if !slices.Contains(out, n) {
-				out = append(out, n)
-			}
-		}
-	}
-	return out
-}
-
-// postTarget resolves t, refusing a kind whose field is missing or a
-// direct name that matches nobody.
-func (s *Server) postTarget(ctx context.Context, t *PostTarget) (resolvedTarget, error) {
+// postWrite answers b as the store writes it, its names as spelled,
+// refusing a target or wake whose fields do not go together.
+func postWrite(b *PostBody) (*store.PostWrite, error) {
+	w := &store.PostWrite{Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: b.Names, NotifyRead: b.NotifyRead}
+	t := &b.Target
 	given := map[string]bool{"path": t.Path != nil, "task": t.Task != nil, "name": t.Name != nil}
 	want := map[rule.ThreadKind]string{rule.ThreadPath: "path", rule.ThreadTask: "task", rule.ThreadDirect: "name", rule.ThreadAnnounce: ""}
 	field, ok := want[t.Kind]
 	if !ok {
-		return resolvedTarget{}, refuse(codeBadBody, "target.kind", wire.FieldEnum, "a post goes to a path, a task, a name or announce")
+		return nil, refuse(codeBadBody, "target.kind", wire.FieldEnum, "a post goes to a path, a task, a name or announce")
 	}
 	for f, set := range given {
 		if set != (f == field) {
-			return resolvedTarget{}, refuse(codeBadBody, "target."+f, wire.FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
+			return nil, refuse(codeBadBody, "target."+f, wire.FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
 		}
 	}
+	w.Target.Kind = t.Kind
 	switch t.Kind {
 	case rule.ThreadPath:
-		return resolvedTarget{Kind: t.Kind, Path: *t.Path}, nil
+		w.Target.Path = *t.Path
 	case rule.ThreadTask:
-		return resolvedTarget{Kind: t.Kind, Task: *t.Task}, nil
+		w.Target.Task = *t.Task
 	case rule.ThreadDirect:
-		r, err := s.stores.Identities.Resolve(ctx, []wire.Name{*t.Name}, false)
-		if err != nil {
-			return resolvedTarget{}, err
-		}
-		if len(r.IDs) == 0 {
-			return resolvedTarget{}, notAgent(*t.Name)
-		}
-		return resolvedTarget{Kind: t.Kind, Direct: r.IDs[0], Renamed: r.Renamed}, nil
+		w.To = *t.Name
 	}
-	return resolvedTarget{Kind: t.Kind}, nil
+	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
+		return nil, refuse(codeBadBody, "names", wire.FieldRequired, "a names wake names one name or more")
+	}
+	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
+		return nil, refuse(codeBadBody, "names", wire.FieldEnum, "names go with a names wake only")
+	}
+	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
+		return nil, refuse(codeBadBody, "by_ms", wire.FieldRequired, "notify_read and by_ms go together")
+	}
+	if b.ByMS != nil {
+		w.By = time.Duration(*b.ByMS) * time.Millisecond
+	}
+	return w, nil
+}
+
+// renamedOf renders each old name the post resolved once, in order, its
+// identity under the current name.
+func (s *Server) renamedOf(ctx context.Context, rs []store.Renamed) ([]RenamedName, error) {
+	ids := make([]wire.IdentityID, len(rs))
+	for i := range rs {
+		ids[i] = rs[i].Now
+	}
+	now, err := s.refs(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := []RenamedName{}
+	for i := range rs {
+		n := RenamedName{Name: rs[i].Name, Now: now[i]}
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 func fieldOrNone(f string) string {
@@ -412,8 +400,8 @@ func (s *Server) inbox(ctx context.Context, _ httpwire.Call[httpwire.None, httpw
 	for i := range in.Notices {
 		n := &in.Notices[i]
 		notices[i] = NoticeRow{At: n.At, Kind: n.Kind, By: by[i], Thread: n.Thread}
-		if n.Message != 0 {
-			notices[i].Message = new(n.Message)
+		if n.Ref.Kind != "" {
+			notices[i].Ref = new(n.Ref)
 		}
 	}
 	return InboxAnswer{Messages: rows, Notices: notices}, nil
@@ -499,7 +487,7 @@ func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]Message
 	rows := make([]MessageRow, len(ms))
 	for i := range ms {
 		m := &ms[i]
-		rows[i] = MessageRow{At: m.At, Sender: ref(m.Sender), Wake: m.Wake, ID: m.ID, Thread: threadOf(m.Thread, m.Target, ref)}
+		rows[i] = MessageRow{At: m.At, Sender: ref(m.Sender), Wake: m.Wake, Ref: m.Ref(), Thread: threadOf(m.Thread, m.Target, ref)}
 		if r := m.Removal; r != nil {
 			rows[i].Removed = &RemovalRow{At: r.At, Kind: r.Kind, By: ref(r.By)}
 		} else {

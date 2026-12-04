@@ -659,6 +659,30 @@
         ],
         "type": "object"
       },
+      "MessageKind": {
+        "enum": [
+          "post",
+          "announcement"
+        ],
+        "type": "string"
+      },
+      "MessageRef": {
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MessageKind"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
       "MessageRow": {
         "properties": {
           "at": {
@@ -668,10 +692,8 @@
           "body": {
             "type": "string"
           },
-          "id": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
           },
           "removed": {
             "$ref": "#/components/schemas/RemovalRow"
@@ -696,8 +718,8 @@
           "at",
           "wake",
           "thread",
-          "sender",
-          "id"
+          "ref",
+          "sender"
         ],
         "type": "object"
       },
@@ -713,10 +735,8 @@
           "kind": {
             "$ref": "#/components/schemas/RemovalKind"
           },
-          "message": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
           },
           "thread": {
             "maximum": 9007199254740991,
@@ -792,10 +812,8 @@
           "follow_hint": {
             "$ref": "#/components/schemas/SubscriptionTarget"
           },
-          "id": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
           },
           "renamed": {
             "items": {
@@ -829,7 +847,7 @@
         "required": [
           "unmatched",
           "renamed",
-          "id",
+          "ref",
           "thread"
         ],
         "type": "object"
@@ -1208,9 +1226,7 @@
             "x-max-bytes": 48
           },
           "now": {
-            "maxLength": 48,
-            "type": "string",
-            "x-max-bytes": 48
+            "$ref": "#/components/schemas/IdentityRef"
           }
         },
         "required": [
@@ -1314,6 +1330,9 @@
       },
       "SecretWarning": {
         "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
           "retract_by": {
             "format": "date-time",
             "type": "string"
@@ -1323,8 +1342,8 @@
           }
         },
         "required": [
-          "retract_by",
-          "rule"
+          "rule",
+          "ref"
         ],
         "type": "object"
       },

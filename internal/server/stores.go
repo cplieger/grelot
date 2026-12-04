@@ -12,13 +12,10 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// Identities answers which identity holds a name and the name each holds.
+// Identities answers the name each identity holds and who a call acts as.
+// No request name is resolved here: each store resolves the names a call
+// spells inside the transaction that commits or reads what they decide.
 type Identities interface {
-	// Resolve answers the id each name holds now, a name in its old-name
-	// window resolving to its renamed identity, with current false; with
-	// current set, an old name matches nobody, for the inputs that take a
-	// current name only.
-	Resolve(ctx context.Context, names []wire.Name, current bool) (store.Resolved, error)
 	// Names answers each id's current name; an id with no row is absent.
 	Names(ctx context.Context, ids []wire.IdentityID) (map[wire.IdentityID]store.Named, error)
 	// Act answers the identity a call admitted as p acts as under a: a
@@ -28,6 +25,7 @@ type Identities interface {
 
 // Messages is the message store S3 builds on bolttable.
 type Messages interface {
+	// Post resolves p's names and commits the post in one transaction.
 	Post(ctx context.Context, p *store.PostWrite) (store.Posted, error)
 	// Remove tombstones a post or an announcement and answers it, first
 	// true; a repeat answers the tombstone unchanged with first false.
@@ -62,7 +60,8 @@ type Reservations interface {
 // before S4 only the fixture under the fixture build tag fills it. Every
 // write runs the rule package's checks in its own transaction and answers
 // a *rule.RefusalError for a refused call, store.ErrNotFound for a missing
-// row and store.ErrStale for a tag that no longer matches.
+// row, store.ErrStale for a tag that no longer matches and a
+// *store.UnknownNameError for a name that matches no identity.
 type Tasks interface {
 	CreateTask(ctx context.Context, c *store.TaskCreate) (store.Task, error)
 	Task(ctx context.Context, id wire.TaskID) (store.Task, error)
@@ -73,6 +72,9 @@ type Tasks interface {
 	// Act applies c to the task; start also makes it the caller's current
 	// task in the same write, moving the pointer off the previous one.
 	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
+	// Give hands by's task to the identity to names, resolved in the
+	// write; a name that matches nobody is a *store.UnknownNameError.
+	Give(ctx context.Context, id wire.TaskID, by wire.IdentityID, to wire.Name) (store.Task, error)
 	// Wait records who's wait on the task, which wakes it only when the
 	// task is done or dropped; a repeat changes nothing.
 	Wait(ctx context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error)
@@ -96,6 +98,9 @@ type Agents interface {
 	// Confirm confirms every item in one transaction, or none: a tag or key
 	// id that moved is store.ErrStale.
 	Confirm(ctx context.Context, items []store.Confirmation) error
+	// Transfer resolves t.Name as a current name in its transaction:
+	// a *store.UnknownNameError when it names nobody, store.ErrNameMismatch
+	// when it names another identity than t.ID.
 	Transfer(ctx context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error)
 }
 

@@ -39,9 +39,14 @@ type project struct {
 	rev uint64
 }
 
+// Names resolves a name a call spells to the identity holding it; with
+// current false a name in its old-name window resolves too.
+type Names func(name wire.Name, current bool) (wire.IdentityID, bool)
+
 // Tasks is the fixture store. The zero value is not usable; call New.
 type Tasks struct {
 	now      func() time.Time
+	names    Names
 	tasks    map[wire.TaskID]*task
 	projects map[wire.ProjectID]*project
 	waits    map[wire.TaskID][]wire.IdentityID
@@ -51,16 +56,18 @@ type Tasks struct {
 	open     [8]byte
 }
 
-// New answers an empty store whose clock is now, time.Now when nil. Each
-// store is its own open, so a tag read from another store is stale.
-func New(now func() time.Time) *Tasks {
+// New answers an empty store whose clock is now, time.Now when nil, and
+// whose names resolve through names under the store's lock, as S4's store
+// resolves them in its transaction. Each store is its own open, so a tag
+// read from another store is stale.
+func New(now func() time.Time, names Names) *Tasks {
 	if now == nil {
 		now = time.Now
 	}
 	var epoch [16]byte
 	_, _ = rand.Read(epoch[:]) // crypto/rand.Read never fails (Go 1.24).
 	return &Tasks{
-		now: now, open: httpwire.OpenToken(epoch),
+		now: now, names: names, open: httpwire.OpenToken(epoch),
 		tasks: map[wire.TaskID]*task{}, projects: map[wire.ProjectID]*project{},
 		waits: map[wire.TaskID][]wire.IdentityID{},
 	}
@@ -111,16 +118,34 @@ func (f *Tasks) Task(_ context.Context, id wire.TaskID) (store.Task, error) {
 func (f *Tasks) Tasks(_ context.Context, q *store.TaskQuery) (store.Page[store.Task], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	var blocking wire.IdentityID
+	if q.Blocking != "" {
+		id, err := f.resolve(q.Blocking, true)
+		if err != nil {
+			return store.Page[store.Task]{}, err
+		}
+		blocking = id
+	}
 	var ids []wire.TaskID
 	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
-		if f.selects(q, f.tasks[id]) {
+		if f.selects(q, f.tasks[id], blocking) {
 			ids = append(ids, id)
 		}
 	}
 	return window(ids, q.Window, func(id wire.TaskID) store.Task { return f.view(f.tasks[id]) })
 }
 
-func (f *Tasks) selects(q *store.TaskQuery, t *task) bool {
+// resolve answers the identity name holds, or a *store.UnknownNameError.
+func (f *Tasks) resolve(name wire.Name, current bool) (wire.IdentityID, error) {
+	if f.names != nil {
+		if id, ok := f.names(name, current); ok {
+			return id, nil
+		}
+	}
+	return 0, &store.UnknownNameError{Name: name}
+}
+
+func (f *Tasks) selects(q *store.TaskQuery, t *task, blocking wire.IdentityID) bool {
 	switch {
 	case q.Path != "" && t.Path != q.Path,
 		q.Project != 0 && t.Project != q.Project,
@@ -129,7 +154,7 @@ func (f *Tasks) selects(q *store.TaskQuery, t *task) bool {
 		q.Owner != 0 && t.Owner != q.Owner,
 		q.Unowned && t.Owner != 0,
 		q.Due && !f.due(t),
-		q.Blocking != 0 && !f.blocks(t, q.Blocking),
+		blocking != 0 && !f.blocks(t, blocking),
 		!q.UpdatedBefore.IsZero() && !t.Updated.Before(q.UpdatedBefore),
 		!q.Since.IsZero() && t.Updated.Before(q.Since):
 		return false
@@ -172,7 +197,15 @@ func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p
 	if tag != f.tag(t.rev) {
 		return store.Task{}, store.ErrStale
 	}
-	next, err := moved(&t.Task, p)
+	var owner *wire.IdentityID
+	if p.Owner != nil {
+		id, err := f.resolve(*p.Owner, false)
+		if err != nil {
+			return store.Task{}, err
+		}
+		owner = &id
+	}
+	next, err := moved(&t.Task, p, owner)
 	if err != nil {
 		return store.Task{}, err
 	}
@@ -199,9 +232,9 @@ func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p
 	return f.view(t), nil
 }
 
-// moved answers t after p's state and owner moves, each checked by the
-// rule package as the matching action row would be.
-func moved(from *store.Task, p *store.TaskPatch) (store.Task, error) {
+// moved answers t after p's state move and the move to owner, each checked
+// by the rule package as the matching action row would be.
+func moved(from *store.Task, p *store.TaskPatch, owner *wire.IdentityID) (store.Task, error) {
 	t := *from
 	if p.State != nil && *p.State != t.State {
 		if !t.State.CanMoveTo(*p.State) {
@@ -213,9 +246,9 @@ func moved(from *store.Task, p *store.TaskPatch) (store.Task, error) {
 		}
 		t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
 	}
-	if p.Owner != nil && *p.Owner != t.Owner {
-		c := rule.Call{Action: rule.ActionGive, Caller: uint64(p.By), To: uint64(*p.Owner)}
-		if *p.Owner == p.By {
+	if owner != nil && *owner != t.Owner {
+		c := rule.Call{Action: rule.ActionGive, Caller: uint64(p.By), To: uint64(*owner)}
+		if *owner == p.By {
 			c = rule.Call{Action: rule.ActionTake, Caller: uint64(p.By)}
 		}
 		r, _, err := rule.Apply(t.Rule(), c)
@@ -239,10 +272,26 @@ func moveAction(to rule.State) rule.Action {
 	return rule.ActionOpen
 }
 
+// Give hands by's task to the identity to names.
+func (f *Tasks) Give(_ context.Context, id wire.TaskID, by wire.IdentityID, to wire.Name) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	who, err := f.resolve(to, false)
+	if err != nil {
+		return store.Task{}, err
+	}
+	return f.act(id, rule.Call{Action: rule.ActionGive, Caller: uint64(by), To: uint64(who)}, false)
+}
+
 // Act applies c, and with start makes the task the caller's current one.
 func (f *Tasks) Act(_ context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.act(id, c, start)
+}
+
+// act is Act under f.mu.
+func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
 	t, ok := f.tasks[id]
 	if !ok {
 		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)

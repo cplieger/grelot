@@ -215,18 +215,14 @@ func (s *Server) confirm(ctx context.Context, c httpwire.Call[httpwire.None, htt
 
 func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, httpwire.None, TransferBody, httpwire.None]) (IdentityRow, error) {
 	b := &c.Body
-	id, err := s.resolveOne(ctx, c.Params.Name, true)
-	if err != nil {
-		return IdentityRow{}, err
-	}
-	if id != b.ID {
+	got, err := s.stores.Agents.Transfer(ctx, c.IfMatch, &store.Transfer{
+		Name: c.Params.Name, ID: b.ID, Generation: b.Generation, OldKey: string(b.OldKey), NewKey: string(b.NewKey),
+	})
+	if errors.Is(err, store.ErrNameMismatch) {
 		return IdentityRow{}, refuse(codeBadBody, "id", wire.FieldEnum, "the id is not the identity @"+string(c.Params.Name)+" names")
 	}
-	got, err := s.stores.Agents.Transfer(ctx, c.IfMatch, &store.Transfer{
-		ID: b.ID, Generation: b.Generation, OldKey: string(b.OldKey), NewKey: string(b.NewKey),
-	})
 	if err != nil {
-		return IdentityRow{}, err
+		return IdentityRow{}, unknownName(err)
 	}
 	rows, err := s.identityRows(ctx, []store.Identity{got})
 	if err != nil {

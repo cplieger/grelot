@@ -26,9 +26,12 @@ type listRow struct {
 
 func itemID(item map[string]any) float64 { return item["id"].(float64) }
 
+// refID is the id of a message row's ref.
+func refID(item map[string]any) float64 { return itemID(item["ref"].(map[string]any)) }
+
 var listRows = map[string]listRow{
 	"history.list": {
-		target: "/v1/history", as: asAda, id: itemID,
+		target: "/v1/history", as: asAda, id: refID,
 		add: func(_ *testing.T, h *taskHarness, n int) {
 			h.msg.mu.Lock()
 			defer h.msg.mu.Unlock()

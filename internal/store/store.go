@@ -1,7 +1,9 @@
 // Package store holds the rows grelot's stores read and write. Every row
 // names an identity by its id, never by a name: a handler renders the
 // current name at read time, so a rename changes every answer at once and
-// no old name is kept for display or query.
+// no old name is kept for display or query. A name a request spells
+// reaches a store only to be resolved inside the transaction that commits
+// or reads what the name decides.
 package store
 
 import (
@@ -45,7 +47,8 @@ type Page[T any] struct {
 }
 
 // Target is where a post goes. Kind picks the field that is set: Path for
-// a path thread, Task for a task thread, Direct for a direct thread.
+// a path thread, Task for a task thread, Direct for a direct thread; a
+// PostWrite names a direct thread by To instead.
 type Target struct {
 	Kind   rule.ThreadKind
 	Path   wire.WorkPath
@@ -53,17 +56,30 @@ type Target struct {
 	Direct wire.IdentityID
 }
 
-// PostWrite is one post by Sender. Names are the resolved ids a WakeNames
-// post names; NotifyRead asks those ids to confirm their read within By.
+// PostWrite is one post by Sender, its names as the request spelled them:
+// To is a direct post's target, Names the names a WakeNames post names,
+// and NotifyRead the names asked to confirm their read within By. Post
+// resolves each in its write transaction, an old name in its window to
+// the renamed identity; a To that matches nobody is an *UnknownNameError.
 type PostWrite struct {
 	Subject    string
 	Body       string
 	Wake       rule.Wake
-	Names      []wire.IdentityID
-	NotifyRead []wire.IdentityID
+	To         wire.Name
+	Names      []wire.Name
+	NotifyRead []wire.Name
 	Target     Target
 	Sender     wire.IdentityID
 	By         time.Duration
+}
+
+// UnknownNameError is a name that matches no identity where one must.
+type UnknownNameError struct {
+	Name wire.Name
+}
+
+func (e *UnknownNameError) Error() string {
+	return "store: @" + string(e.Name) + " matches no identity"
 }
 
 // Message is a stored post. A removed post keeps its row as a tombstone:
@@ -81,6 +97,15 @@ type Message struct {
 	Sender  wire.IdentityID
 }
 
+// Ref is m's typed reference: an announce thread's message is an
+// announcement, any other a post.
+func (m *Message) Ref() wire.MessageRef {
+	if m.Target.Kind == rule.ThreadAnnounce {
+		return wire.MessageRef{Kind: wire.MessageAnnouncement, ID: m.ID}
+	}
+	return wire.MessageRef{Kind: wire.MessagePost, ID: m.ID}
+}
+
 // RemovalKind is how a post was removed.
 type RemovalKind string
 
@@ -90,7 +115,8 @@ const (
 	RemovalRetracted RemovalKind = "retracted"
 )
 
-// RetractWindow is how long after its commit a post may be retracted.
+// RetractWindow is how long after its posting instant a post may be
+// retracted.
 const RetractWindow = time.Hour
 
 // Removal is a tombstone's record: its kind, the actor and the instant.
@@ -102,11 +128,18 @@ type Removal struct {
 
 // Posted is a post's answer. FollowHint is the thread's canonical target,
 // a path or a task, on an agent's first post in a path or task thread
-// none of its rows match, nil otherwise; SecretRule is the id of the secret pattern the
-// post matched, "" for none.
+// none of its rows match, nil otherwise; SecretRule is the id of the
+// secret pattern the post matched, "" for none. RetractBy is the instant
+// the sender's retract window closes, zero on a post by @user, which no
+// agent retracts. Unmatched are the request's names that matched nobody
+// and Renamed its old names, in request order, as resolved in the post's
+// transaction.
 type Posted struct {
+	RetractBy  time.Time
 	FollowHint *Target
 	SecretRule string
+	Unmatched  []wire.Name
+	Renamed    []Renamed
 	Message    Message
 }
 
@@ -120,24 +153,23 @@ var (
 	ErrTaskThread     = errors.New("store: a task's thread is not deleted")
 )
 
-// Remove is a removal of post ID by By: Kind deleted is the owner's, any
-// post at any time; Kind retracted is the sender's within RetractWindow.
-// Announcement says the id names an announcement, not a thread post.
+// Remove is a removal of the message Ref names by By: Kind deleted is the
+// owner's, any message at any time; Kind retracted is the sender's within
+// RetractWindow.
 type Remove struct {
-	Kind         RemovalKind
-	ID           wire.MessageID
-	By           wire.IdentityID
-	Announcement bool
+	Kind RemovalKind
+	Ref  wire.MessageRef
+	By   wire.IdentityID
 }
 
 // Notice tells a reader that a post or a whole thread it had read was
-// removed; it carries no content. Message is 0 for a thread's notice.
+// removed; it carries no content. Ref is zero for a thread's notice.
 type Notice struct {
-	At      time.Time
-	Kind    RemovalKind
-	Message wire.MessageID
-	Thread  wire.ThreadID
-	By      wire.IdentityID
+	At     time.Time
+	Kind   RemovalKind
+	Ref    wire.MessageRef
+	Thread wire.ThreadID
+	By     wire.IdentityID
 }
 
 // Inbox is an inbox read: the unread messages in commit order, and the
@@ -232,15 +264,16 @@ type TaskCreate struct {
 }
 
 // TaskPatch changes the fields that are set. ClearRevisit removes a
-// draft's revisit; State moves along the transition table; Owner assigns
-// the task as take (to By) or give (to another) would.
+// draft's revisit; State moves along the transition table; Owner names
+// the identity the task is assigned to, as take (to By) or give (to
+// another) would, resolved in the patch's transaction.
 type TaskPatch struct {
 	Title        *string
 	Body         *string
 	Refs         *[]string
 	Revisit      *time.Time
 	State        *rule.State
-	Owner        *wire.IdentityID
+	Owner        *wire.Name
 	By           wire.IdentityID
 	ClearRevisit bool
 }
@@ -248,18 +281,19 @@ type TaskPatch struct {
 // TaskQuery selects tasks, by id ascending. A zero field selects all:
 // States lists the stored states kept and Columns the board columns.
 // Due keeps drafts whose revisit is past; Blocking keeps the open tasks
-// that identity owns which another open task needs; UpdatedBefore and
-// Since bound the last write.
+// the identity holding that current name owns which another open task
+// needs, resolved in the read; UpdatedBefore and Since bound the last
+// write.
 type TaskQuery struct {
 	UpdatedBefore time.Time
 	Since         time.Time
 	Path          wire.WorkPath
+	Blocking      wire.Name
 	States        []rule.State
 	Columns       []rule.Column
 	Window        Window
 	Project       wire.ProjectID
 	Owner         wire.IdentityID
-	Blocking      wire.IdentityID
 	Unowned       bool
 	Due           bool
 }
@@ -350,9 +384,13 @@ type Confirmation struct {
 	ID    wire.IdentityID
 }
 
-// Transfer moves identity ID of generation Generation from key OldKey to
-// key NewKey.
+// ErrNameMismatch is a transfer whose name does not currently name its id.
+var ErrNameMismatch = errors.New("store: the name does not name the identity")
+
+// Transfer moves identity ID of generation Generation, which Name names
+// now, from key OldKey to key NewKey.
 type Transfer struct {
+	Name       wire.Name
 	OldKey     string
 	NewKey     string
 	ID         wire.IdentityID
@@ -373,17 +411,9 @@ type Named struct {
 	Registered bool
 }
 
-// Resolved is names resolved to ids at a request's edge: IDs in the order
-// given, the names that matched no identity, and the old names still in
-// their window, each with the name its identity holds now.
-type Resolved struct {
-	IDs       []wire.IdentityID
-	Unmatched []wire.Name
-	Renamed   []Renamed
-}
-
-// Renamed is an old name a request used and the identity's current name.
+// Renamed is an old name a request spelled and the identity it resolved
+// to in its window.
 type Renamed struct {
 	Name wire.Name
-	Now  wire.Name
+	Now  wire.IdentityID
 }

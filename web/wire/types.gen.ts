@@ -6,6 +6,8 @@ export type FrameType = "series" | "bins" | "categories" | "boxes" | "points" | 
 
 export type Level = "mentions" | "tasks" | "all";
 
+export type MessageKind = "post" | "announcement";
+
 export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
 
 export type Reason = "work" | "follow" | "owner" | "wait" | "hold" | "scope";
@@ -26,6 +28,7 @@ export const ENUM_VALUES = {
   Column: ["drafts", "closed", "waiting", "in_progress", "queued", "available"],
   FrameType: ["series", "bins", "categories", "boxes", "points", "grid", "calendar", "tree", "flow", "events", "states", "value"],
   Level: ["mentions", "tasks", "all"],
+  MessageKind: ["post", "announcement"],
   ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
   Reason: ["work", "follow", "owner", "wait", "hold", "scope"],
   RemovalKind: ["deleted", "retracted"],
@@ -322,6 +325,12 @@ export interface MessageParams {
   id: number;
 }
 
+/** MessageRef names one removable message by its kind and its id. */
+export interface MessageRef {
+  kind: MessageKind;
+  id: number;
+}
+
 /**
  * MessageRow is a stored message, its sender under the current name. A
  * removed message is its tombstone: Removed is set, Subject and Body are
@@ -335,16 +344,16 @@ export interface MessageRow {
   body?: string;
   wake: Wake;
   thread: Thread;
+  ref: MessageRef;
   sender: IdentityRef;
-  id: number;
 }
 
 /**
  * NoticeRow tells the caller that a message or a whole thread it had read
- * was removed. Message is absent for a thread's notice.
+ * was removed. Ref is absent for a thread's notice.
  */
 export interface NoticeRow {
-  message?: number;
+  ref?: MessageRef;
   at: string;
   kind: RemovalKind;
   by: IdentityRef;
@@ -375,7 +384,7 @@ export interface PageQuery {
 }
 
 /**
- * PostAnswer is a post's id and thread, the names that matched nobody and
+ * PostAnswer is a post's reference and thread, the names that matched nobody and
  * the old names that resolved to a renamed identity. FollowHint is the
  * thread's canonical target on an agent's first post in a path or task
  * thread none of its subscriptions match; SecretWarning is set when the
@@ -386,7 +395,7 @@ export interface PostAnswer {
   secret_warning?: SecretWarning;
   unmatched: string[];
   renamed: RenamedName[];
-  id: number;
+  ref: MessageRef;
   thread: number;
 }
 
@@ -495,12 +504,12 @@ export interface RemovalRow {
 }
 
 /**
- * RenamedName is an old name a post used, and the name its identity
- * holds now.
+ * RenamedName is an old name a post spelled, and the identity it named,
+ * under its current name.
  */
 export interface RenamedName {
   name: string;
-  now: string;
+  now: IdentityRef;
 }
 
 /** RenewBody moves a reservation's expiry to TTLMS from now. */
@@ -542,12 +551,14 @@ export interface ScopeQuery {
 }
 
 /**
- * SecretWarning names the secret pattern a post matched and the instant
- * its retract window closes.
+ * SecretWarning names the secret pattern a post matched, the post, and on
+ * an agent's post the instant its retract window closes; the owner's post
+ * has no retract, only the owner's delete.
  */
 export interface SecretWarning {
-  retract_by: string;
+  retract_by?: string;
   rule: string;
+  ref: MessageRef;
 }
 
 /**

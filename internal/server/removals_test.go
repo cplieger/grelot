@@ -25,20 +25,20 @@ func TestRemovalRowsAccess(t *testing.T) {
 	}{
 		{
 			method: http.MethodDelete, target: "/v1/posts/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalDeleted, ID: 1, By: 1},
+			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 1},
 		},
 		{
 			method: http.MethodDelete, target: "/v1/announcements/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalDeleted, ID: 1, By: 1, Announcement: true},
+			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 1},
 		},
 		{method: http.MethodDelete, target: "/v1/threads/7", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusNoContent},
 		{
 			method: http.MethodPost, target: "/v1/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalRetracted, ID: 1, By: 2},
+			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 2},
 		},
 		{
 			method: http.MethodPost, target: "/v1/announcements/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalRetracted, ID: 1, By: 2, Announcement: true},
+			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 2},
 		},
 	} {
 		t.Run(tc.method+" "+strings.ReplaceAll(tc.target, "/", " "), func(t *testing.T) {
@@ -50,11 +50,18 @@ func TestRemovalRowsAccess(t *testing.T) {
 			if len(h.msg.removed)+len(h.msg.deleted) != 0 {
 				t.Fatalf("a refused call removed %v %v", h.msg.removed, h.msg.deleted)
 			}
-			if rec := h.serve(req(t, tc.method, tc.target, tc.admitted, tc.acting, nil)); rec.Code != tc.want {
+			rec = h.serve(req(t, tc.method, tc.target, tc.admitted, tc.acting, nil))
+			if rec.Code != tc.want {
 				t.Errorf("%s: answer %d %s, want %d", tc.admitted, rec.Code, rec.Body, tc.want)
 			}
-			if tc.remove != nil && !slices.Equal(h.msg.removes, []store.Remove{*tc.remove}) {
+			if tc.remove == nil {
+				return
+			}
+			if !slices.Equal(h.msg.removes, []store.Remove{*tc.remove}) {
 				t.Errorf("store removes %+v, want %+v", h.msg.removes, *tc.remove)
+			}
+			if got := decode[MessageRow](t, rec); got.Ref != tc.remove.Ref || got.Removed == nil {
+				t.Errorf("answer %s, want the tombstone of %s", rec.Body, tc.remove.Ref)
 			}
 		})
 	}
@@ -173,12 +180,12 @@ func TestDeleteThread(t *testing.T) {
 func TestInboxNotices(t *testing.T) {
 	h := newHarness(t)
 	h.msg.notices = []store.Notice{
-		{Kind: store.RemovalDeleted, Message: 3, Thread: 7, By: 1, At: fakeNow},
+		{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 3}, Thread: 7, By: 1, At: fakeNow},
 		{Kind: store.RemovalRetracted, Thread: 8, By: 4, At: fakeNow},
 	}
 	in := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil)))
-	if len(in.Notices) != 2 || in.Notices[0].Message == nil || *in.Notices[0].Message != 3 || in.Notices[1].Message != nil {
-		t.Fatalf("notices %+v, want message 3's then thread 8's", in.Notices)
+	if len(in.Notices) != 2 || in.Notices[0].Ref == nil || *in.Notices[0].Ref != (wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 3}) || in.Notices[1].Ref != nil {
+		t.Fatalf("notices %+v, want announcement:3's then thread 8's", in.Notices)
 	}
 	if in.Notices[1].By != (IdentityRef{ID: 4, Name: "zed"}) {
 		t.Errorf("a retired actor renders %+v, want zed unregistered", in.Notices[1].By)

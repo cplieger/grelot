@@ -36,8 +36,13 @@ type taskHarness struct {
 
 func newTaskHarness(t testing.TB) *taskHarness {
 	t.Helper()
-	tasks := fixture.New(func() time.Time { return testNow })
+	var ids *fakeIdentities
+	tasks := fixture.New(func() time.Time { return testNow }, func(n wire.Name, current bool) (wire.IdentityID, bool) {
+		id, _, ok := ids.resolve(n, current)
+		return id, ok
+	})
 	s, h := newServer(tasks, testNow)
+	ids = h.ids
 	return &taskHarness{harness: h.serving(t, s), tasks: tasks}
 }
 

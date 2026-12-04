@@ -4,7 +4,10 @@
 // binder refuses a value past it at decode.
 package wire
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // The headers grelot's client sends beside httpwire's own.
 const (
@@ -18,6 +21,27 @@ const MaxID = 1<<53 - 1
 
 // MessageID is a message's id, 1 to MaxID.
 type MessageID uint64
+
+// MessageKind is the sequence a message's id is drawn from: posts and
+// announcements are numbered apart, so both can hold id 7.
+type MessageKind string
+
+// The message kinds.
+const (
+	MessagePost         MessageKind = "post"
+	MessageAnnouncement MessageKind = "announcement"
+)
+
+// MessageRef names one removable message by its kind and its id.
+type MessageRef struct {
+	Kind MessageKind `json:"kind"`
+	ID   MessageID   `json:"id"`
+}
+
+// String is r as the CLI and the log name it, post:7 or announcement:7.
+func (r MessageRef) String() string {
+	return string(r.Kind) + ":" + strconv.FormatUint(uint64(r.ID), 10)
+}
 
 // ThreadID is a thread's id, 1 to MaxID.
 type ThreadID uint64

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // The generated files, relative to the module root.
@@ -58,6 +59,7 @@ var types = []wiregen.Type{
 	wiregen.TypeRef[server.SecretWarning](),
 	wiregen.TypeRef[server.RemovalRow](),
 	wiregen.TypeRef[server.NoticeRow](),
+	wiregen.TypeRef[wire.MessageRef](),
 	wiregen.TypeRef[chartdata.SeriesFrame](),
 	wiregen.TypeRef[chartdata.FrameSeries](),
 	wiregen.TypeRef[chartdata.FrameRef](),
@@ -75,6 +77,7 @@ var enums = []wiregen.EnumRef{
 	wiregen.StringEnum[server.StateFilter](),
 	wiregen.StringEnum[rule.Reason](),
 	wiregen.StringEnum[store.RemovalKind](),
+	wiregen.StringEnum[wire.MessageKind](),
 	{Type: wiregen.TypeRef[chartdata.FrameType]()},
 	{Type: wiregen.TypeRef[measure.ReadState]()},
 }

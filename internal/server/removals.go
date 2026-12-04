@@ -71,26 +71,26 @@ func removalRows() []httpwire.Endpoint {
 
 func (s *Server) removalBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("posts.delete", s.remove(store.RemovalDeleted, false)),
-		httpwire.Bind("announcements.delete", s.remove(store.RemovalDeleted, true)),
+		httpwire.Bind("posts.delete", s.remove(store.RemovalDeleted, wire.MessagePost)),
+		httpwire.Bind("announcements.delete", s.remove(store.RemovalDeleted, wire.MessageAnnouncement)),
 		httpwire.Bind("threads.delete", s.deleteThread),
-		httpwire.Bind("posts.retract", s.remove(store.RemovalRetracted, false)),
-		httpwire.Bind("announcements.retract", s.remove(store.RemovalRetracted, true)),
+		httpwire.Bind("posts.retract", s.remove(store.RemovalRetracted, wire.MessagePost)),
+		httpwire.Bind("announcements.retract", s.remove(store.RemovalRetracted, wire.MessageAnnouncement)),
 	}
 }
 
-// remove answers the handler that removes a post, or an announcement, as
-// kind.
-func (s *Server) remove(kind store.RemovalKind, announcement bool) func(context.Context, httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
+// remove answers the handler that removes a message of msgKind as kind.
+func (s *Server) remove(kind store.RemovalKind, msgKind wire.MessageKind) func(context.Context, httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
 	return func(ctx context.Context, c httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
 		by := callerOf(ctx).ID
-		m, first, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, ID: c.Params.ID, By: by, Announcement: announcement})
+		ref := wire.MessageRef{Kind: msgKind, ID: c.Params.ID}
+		m, first, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, Ref: ref, By: by})
 		if err != nil {
 			return MessageRow{}, err
 		}
 		if first {
 			s.metrics.Removals.Inc(string(kind))
-			slog.InfoContext(ctx, "message removed", "kind", kind, "actor", by, "message", c.Params.ID, "announcement", announcement)
+			slog.InfoContext(ctx, "message removed", "kind", kind, "actor", by, "ref", ref.String())
 		}
 		rows, err := s.messageRows(ctx, []store.Message{m})
 		if err != nil {

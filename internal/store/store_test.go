@@ -9,24 +9,32 @@ import (
 )
 
 // TestRowsStoreNoName pins the id-keyed rule: no row holds an identity's
-// name, so a rename never leaves an old name behind.
+// name, so a rename never leaves an old name behind. A request names an
+// identity only in the fields its store resolves inside its transaction.
 func TestRowsStoreNoName(t *testing.T) {
 	rows := []reflect.Type{
 		reflect.TypeFor[PostWrite](), reflect.TypeFor[Message](), reflect.TypeFor[Conversation](),
 		reflect.TypeFor[Receipt](), reflect.TypeFor[Follow](), reflect.TypeFor[Reservation](),
 		reflect.TypeFor[Task](), reflect.TypeFor[TaskCreate](), reflect.TypeFor[TaskPatch](),
 		reflect.TypeFor[TaskQuery](), reflect.TypeFor[Target](), reflect.TypeFor[HistoryQuery](),
+		reflect.TypeFor[Notice](), reflect.TypeFor[Posted](), reflect.TypeFor[Renamed](),
+	}
+	resolved := map[string]bool{
+		"PostWrite.To": true, "PostWrite.Names": true, "PostWrite.NotifyRead": true,
+		"TaskPatch.Owner": true, "TaskQuery.Blocking": true,
+		"Posted.Unmatched": true, "Renamed.Name": true,
 	}
 	name := reflect.TypeFor[wire.Name]()
 	for _, row := range rows {
 		t.Run(row.Name(), func(t *testing.T) {
 			for f := range row.Fields() {
 				typ := f.Type
-				if typ.Kind() == reflect.Slice {
+				if typ.Kind() == reflect.Slice || typ.Kind() == reflect.Pointer {
 					typ = typ.Elem()
 				}
-				if typ == name || typ.Kind() == reflect.String && strings.Contains(strings.ToLower(f.Name), "name") {
-					t.Errorf("%s.%s (%s) stores a name", row.Name(), f.Name, f.Type)
+				holds := typ == name || typ.Kind() == reflect.String && strings.Contains(strings.ToLower(f.Name), "name")
+				if holds != resolved[row.Name()+"."+f.Name] {
+					t.Errorf("%s.%s (%s): holds a name %v, want %v", row.Name(), f.Name, f.Type, holds, !holds)
 				}
 			}
 		})
