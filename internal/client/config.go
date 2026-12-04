@@ -24,7 +24,7 @@ import (
 const EnvTokenFile = "GRELOT_TOKEN_FILE" //nolint:gosec // an environment variable name, not a credential
 
 // tokenKey is the envx secret whose file form is EnvTokenFile.
-const tokenKey envx.Key = "GRELOT_TOKEN"
+const tokenKey envx.Key = "GRELOT_TOKEN" //nolint:gosec // an environment variable name, not a credential
 
 // maxConfigFile bounds the config file read.
 const maxConfigFile = 64 << 10
