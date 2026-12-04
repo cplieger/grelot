@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/store"
@@ -39,15 +40,20 @@ func init() {
 }
 
 // pipeShell runs grelot in a child process against one server, under a
-// test provider whose session each command names.
+// test provider whose session each command names. The child inherits the
+// test's isolated config dir, wherever os.UserConfigDir puts it.
 type pipeShell struct {
 	t    *testing.T
-	home string
 	acks *atomic.Int32
 }
 
 func newPipeShell(t *testing.T) *pipeShell {
 	t.Helper()
+	isolateConfig(t)
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	logger := slog.New(slog.DiscardHandler)
 	hub := server.NewHub()
 	st, err := store.Open(filepath.Join(t.TempDir(), "grelot.db"), &store.Options{Logger: logger, PathRoot: protopath.DefaultRoot, Woke: hub.Woke})
@@ -59,7 +65,7 @@ func newPipeShell(t *testing.T) *pipeShell {
 		Store: st, Logger: logger, Hub: hub, Version: "v1.1.0",
 		Config: server.Config{Token: masked.NewSecret("test-token"), PathRoot: protopath.DefaultRoot},
 	}).Handler()
-	s := &pipeShell{t: t, home: t.TempDir(), acks: &atomic.Int32{}}
+	s := &pipeShell{t: t, acks: &atomic.Int32{}}
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/v1/inbox/ack" {
 			s.acks.Add(1)
@@ -67,7 +73,7 @@ func newPipeShell(t *testing.T) *pipeShell {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(hs.Close)
-	dir := filepath.Join(s.home, ".config", "grelot")
+	dir := client.Dir(configDir)
 	if err := os.MkdirAll(filepath.Join(dir, "providers"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +96,7 @@ func (s *pipeShell) run(session string, stdin io.Reader, stdout io.Writer, args 
 	}
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(s.t.Context(), os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), clientArgsEnv+"="+string(full), "HOME="+s.home,
-		"XDG_CONFIG_HOME="+filepath.Join(s.home, ".config"), "PIPETEST_ID="+session, "GRELOT_TOKEN_FILE=")
+	cmd.Env = append(os.Environ(), clientArgsEnv+"="+string(full), "PIPETEST_ID="+session, "GRELOT_TOKEN_FILE=")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, &stderr
 	err = cmd.Run()
 	return stderr.String(), err
