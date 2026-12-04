@@ -160,13 +160,15 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
 		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
 		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
-		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", "github.com/o/docs"},
+		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
+		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
 		{"an empty repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: ''}\n", "one path component"},
 		{"a dot-dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '..'}\n", "one path component"},
 		{"a dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '.'}\n", "one path component"},
 		{"a repo name with a slash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: team/docs}\n", "one path component"},
 		{"a repo name with a backslash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: 'team\\docs'}\n", "one path component"},
 		{"two spellings with two names", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: a, 'git@github.com:o/docs.git': b}\n", "two spellings"},
+		{"two spellings of a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': a, 'me:sentinel-pw-91c@github.com/o/docs.git': b}\n", "two spellings"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -162,15 +162,16 @@ func (c *Config) normalizeRepos() error {
 			// The normalized form, host/owner/name, carries no scheme.
 			norm, ok = canon.NormalizeRemote("https://" + remote)
 		}
+		// No refusal quotes the remote, raw or normalized: its user can hold
+		// a credential, which git's scp form keeps in the normalized path.
 		if !ok {
-			// The raw remote is never quoted: its user can hold a credential.
 			return fmt.Errorf("repos: the remote named %q is not a git remote with a host, such as github.com/<owner>/<repo>", name)
 		}
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
-			return fmt.Errorf("repos: %s: %q must be one path component, the repo name", norm, name)
+			return fmt.Errorf("repos: the remote named %q: the name must be one path component, the repo name", name)
 		}
 		if prev, dup := out[norm]; dup && prev != name {
-			return fmt.Errorf("repos: two spellings of %s name %q and %q", norm, prev, name)
+			return fmt.Errorf("repos: the remotes named %q and %q are two spellings of one remote", prev, name)
 		}
 		out[norm] = name
 	}
