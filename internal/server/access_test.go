@@ -138,6 +138,7 @@ func TestTransferIdentity(t *testing.T) {
 	body := map[string]any{"id": 2, "generation": 1, "old_key": "k1", "new_key": "k9"}
 	for _, tc := range []struct {
 		name   string
+		p      string
 		target string
 		code   string
 		rev    uint64
@@ -146,10 +147,16 @@ func TestTransferIdentity(t *testing.T) {
 		{name: "current tag", target: "/v1/identities/ada/transfer", rev: 1, id: 2},
 		{name: "moved tag", target: "/v1/identities/ada/transfer", rev: 2, id: 2, code: "stale_version"},
 		{name: "another identity's id", target: "/v1/identities/bob/transfer", rev: 1, id: 2, code: "bad_body"},
+		{name: "a stale sign-in", p: "session s1 stale", target: "/v1/identities/ada/transfer", rev: 1, id: 2, code: "auth_recent_auth_required"},
+		{name: "a key", p: "key k1", target: "/v1/identities/ada/transfer", rev: 1, id: 2, code: "person_required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			r := req(t, http.MethodPost, tc.target, "session s1", "", body)
+			p := tc.p
+			if p == "" {
+				p = "session s1"
+			}
+			r := req(t, http.MethodPost, tc.target, p, "", body)
 			r.Header.Set("If-Match", `"`+httpwire.Tag{Open: testOpen, Rev: tc.rev}.String()+`"`)
 			rec := h.serve(r)
 			if tc.code != "" {

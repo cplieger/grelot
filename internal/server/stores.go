@@ -40,11 +40,13 @@ type Messages interface {
 	History(ctx context.Context, q *store.HistoryQuery) (store.Page[store.Message], error)
 	Conversations(ctx context.Context, who wire.IdentityID, w store.Window) (store.Page[store.Conversation], error)
 	// Inbox answers who's unread deliveries in commit order and its removal
-	// notices, which the read deletes; Ack marks the deliveries read
-	// through the message given.
+	// notices, which the read deletes; Ack marks read every delivery of
+	// who's committed at or before the message through names.
 	Inbox(ctx context.Context, who wire.IdentityID, limit int) (store.Inbox, error)
-	Ack(ctx context.Context, who wire.IdentityID, through wire.MessageID) error
-	Receipts(ctx context.Context, id wire.MessageID) ([]store.Receipt, error)
+	Ack(ctx context.Context, who wire.IdentityID, through wire.MessageRef) error
+	// Receipts answers the deliveries of the one message ref names;
+	// store.ErrNotFound when it names none.
+	Receipts(ctx context.Context, ref wire.MessageRef) ([]store.Receipt, error)
 	Follow(ctx context.Context, f store.Follow) error
 	Unfollow(ctx context.Context, f store.Follow) error
 }

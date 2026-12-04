@@ -24,15 +24,16 @@ func TestOneRowPerQuestion(t *testing.T) {
 		t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 	}
 	targets := map[string]string{
-		"history.list":    "/v1/history",
-		"receipts.list":   "/v1/messages/1/receipts",
-		"holders.list":    "/v1/holders?path=/workspace/x",
-		"tasks.list":      "/v1/tasks",
-		"tasks.get":       taskURL(task.ID, ""),
-		"projects.list":   "/v1/projects",
-		"identities.list": "/v1/identities",
-		"incarnation.get": "/v1/incarnation",
-		"stats.get":       "/v1/stats",
+		"history.list":           "/v1/history",
+		"posts.receipts":         "/v1/posts/1/receipts",
+		"announcements.receipts": "/v1/announcements/1/receipts",
+		"holders.list":           "/v1/holders?path=/workspace/x",
+		"tasks.list":             "/v1/tasks",
+		"tasks.get":              taskURL(task.ID, ""),
+		"projects.list":          "/v1/projects",
+		"identities.list":        "/v1/identities",
+		"incarnation.get":        "/v1/incarnation",
+		"stats.get":              "/v1/stats",
 	}
 	tb := h.api.Table()
 	for i := range tb.Endpoints {

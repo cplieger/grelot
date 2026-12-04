@@ -39,9 +39,12 @@ export const ENUM_VALUES = {
   Wake: ["none", "names", "all"],
 } as const;
 
-/** AckBody marks the caller's messages read through Through. */
+/**
+ * AckBody marks read every delivery of the caller's committed at or before
+ * the message Through names.
+ */
 export interface AckBody {
-  through: number;
+  through: MessageRef;
 }
 
 /**

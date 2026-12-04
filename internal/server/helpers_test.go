@@ -264,7 +264,7 @@ type fakeMessages struct {
 	// conversations in place of the one default, for paging tests.
 	extra   []store.Message
 	threads []store.Conversation
-	acked   wire.MessageID
+	acked   wire.MessageRef
 }
 
 // Post resolves p's names after beforeWrite, as the store does inside its
@@ -415,16 +415,22 @@ func (f *fakeMessages) Inbox(context.Context, wire.IdentityID, int) (store.Inbox
 	return in, nil
 }
 
-func (f *fakeMessages) Ack(_ context.Context, _ wire.IdentityID, through wire.MessageID) error {
+func (f *fakeMessages) Ack(_ context.Context, _ wire.IdentityID, through wire.MessageRef) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.acked = through
 	return nil
 }
 
-func (f *fakeMessages) Receipts(_ context.Context, id wire.MessageID) ([]store.Receipt, error) {
-	if id > 5 {
+// Receipts answers posts 1 to 5 as read by bob and unread by ada, and
+// announcements 1 to 5 as read by ada alone, so post:N and announcement:N
+// answer apart.
+func (f *fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store.Receipt, error) {
+	switch {
+	case ref.ID > 5:
 		return nil, store.ErrNotFound
+	case ref.Kind == wire.MessageAnnouncement:
+		return []store.Receipt{{Who: 2, Read: time.Unix(8, 0).UTC()}}, nil
 	}
 	return []store.Receipt{{Who: 3, Woken: true, Read: time.Unix(9, 0).UTC()}, {Who: 2}}, nil
 }

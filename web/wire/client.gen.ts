@@ -82,6 +82,52 @@ export function announcementsDelete(args: AnnouncementsDeleteArgs, opts?: Client
   return clientRequest<MessageRow, AnnouncementsDeleteError, 200>(announcementsDeleteEndpoint.request(args), announcementsDeleteEndpoint.decode, opts);
 }
 
+export interface AnnouncementsReceiptsArgs {
+  readonly id: number;
+}
+
+const announcementsReceiptsCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type AnnouncementsReceiptsError = (typeof announcementsReceiptsCodes)[number];
+
+/**
+ * Read an announcement's receipts
+ *
+ * Lists an announcement's deliveries and who has read it.
+ */
+export const announcementsReceiptsEndpoint = {
+  name: "announcements.receipts",
+  method: "GET",
+  path: "/v1/announcements/{id}/receipts",
+  codes: announcementsReceiptsCodes,
+  statuses: [200],
+  request(args: AnnouncementsReceiptsArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: `/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
+      operation: "announcements.receipts",
+      answers: { 200: { body: "json" } },
+      codes: announcementsReceiptsCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): ReceiptsAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeReceiptsAnswer(v);
+  },
+} as const;
+
+/**
+ * Read an announcement's receipts
+ *
+ * Lists an announcement's deliveries and who has read it.
+ */
+export function announcementsReceipts(args: AnnouncementsReceiptsArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReceiptsAnswer, AnnouncementsReceiptsError, 200>> {
+  return clientRequest<ReceiptsAnswer, AnnouncementsReceiptsError, 200>(announcementsReceiptsEndpoint.request(args), announcementsReceiptsEndpoint.decode, opts);
+}
+
 export interface AnnouncementsRetractArgs {
   readonly id: number;
 }
@@ -552,7 +598,7 @@ export interface IdentitiesTransferArgs {
   readonly ifMatch: string;
 }
 
-const identitiesTransferCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const identitiesTransferCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type IdentitiesTransferError = (typeof identitiesTransferCodes)[number];
 
@@ -585,7 +631,7 @@ export const identitiesTransferEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: identitiesTransferCodes,
-      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_recent_auth_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): IdentityRow => {
@@ -620,7 +666,7 @@ export type InboxAckError = (typeof inboxAckCodes)[number];
 /**
  * Mark messages read
  *
- * Marks the caller's messages read through the one named; a repeat changes nothing.
+ * Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.
  */
 export const inboxAckEndpoint = {
   name: "inbox.ack",
@@ -650,7 +696,7 @@ export const inboxAckEndpoint = {
 /**
  * Mark messages read
  *
- * Marks the caller's messages read through the one named; a repeat changes nothing.
+ * Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.
  */
 export function inboxAck(args: InboxAckArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, InboxAckError, 204>> {
   return clientRequest<undefined, InboxAckError, 204>(inboxAckEndpoint.request(args), inboxAckEndpoint.decode, opts);
@@ -832,6 +878,52 @@ export const postsDeleteEndpoint = {
  */
 export function postsDelete(args: PostsDeleteArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<MessageRow, PostsDeleteError, 200>> {
   return clientRequest<MessageRow, PostsDeleteError, 200>(postsDeleteEndpoint.request(args), postsDeleteEndpoint.decode, opts);
+}
+
+export interface PostsReceiptsArgs {
+  readonly id: number;
+}
+
+const postsReceiptsCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type PostsReceiptsError = (typeof postsReceiptsCodes)[number];
+
+/**
+ * Read a message's receipts
+ *
+ * Lists a message's deliveries and who has read it.
+ */
+export const postsReceiptsEndpoint = {
+  name: "posts.receipts",
+  method: "GET",
+  path: "/v1/posts/{id}/receipts",
+  codes: postsReceiptsCodes,
+  statuses: [200],
+  request(args: PostsReceiptsArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: `/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
+      operation: "posts.receipts",
+      answers: { 200: { body: "json" } },
+      codes: postsReceiptsCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): ReceiptsAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeReceiptsAnswer(v);
+  },
+} as const;
+
+/**
+ * Read a message's receipts
+ *
+ * Lists a message's deliveries and who has read it.
+ */
+export function postsReceipts(args: PostsReceiptsArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReceiptsAnswer, PostsReceiptsError, 200>> {
+  return clientRequest<ReceiptsAnswer, PostsReceiptsError, 200>(postsReceiptsEndpoint.request(args), postsReceiptsEndpoint.decode, opts);
 }
 
 export interface PostsRetractArgs {
@@ -1033,52 +1125,6 @@ export function projectsPatch(args: ProjectsPatchArgs, opts?: ClientOpts): globa
     return globalThis.Promise.resolve<ClientResult<ProjectRow, ProjectsPatchError, 200>>({ ok: false, failure: "invalid", status: 0 });
   }
   return clientRequest<ProjectRow, ProjectsPatchError, 200>(spec, projectsPatchEndpoint.decode, opts);
-}
-
-export interface ReceiptsListArgs {
-  readonly id: number;
-}
-
-const receiptsListCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
-
-export type ReceiptsListError = (typeof receiptsListCodes)[number];
-
-/**
- * Read receipts
- *
- * Lists a message's deliveries and who has read it.
- */
-export const receiptsListEndpoint = {
-  name: "receipts.list",
-  method: "GET",
-  path: "/v1/messages/{id}/receipts",
-  codes: receiptsListCodes,
-  statuses: [200],
-  request(args: ReceiptsListArgs): EndpointSpec {
-    return {
-      method: "GET",
-      path: `/v1/messages/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
-      operation: "receipts.list",
-      answers: { 200: { body: "json" } },
-      codes: receiptsListCodes,
-      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
-    };
-  },
-  decode: (v: unknown, status: number): ReceiptsAnswer => {
-    if (status !== 200) {
-      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
-    }
-    return decodeReceiptsAnswer(v);
-  },
-} as const;
-
-/**
- * Read receipts
- *
- * Lists a message's deliveries and who has read it.
- */
-export function receiptsList(args: ReceiptsListArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReceiptsAnswer, ReceiptsListError, 200>> {
-  return clientRequest<ReceiptsAnswer, ReceiptsListError, 200>(receiptsListEndpoint.request(args), receiptsListEndpoint.decode, opts);
 }
 
 export interface ReservationsCreateArgs {
@@ -2241,6 +2287,7 @@ export function threadsDelete(args: ThreadsDeleteArgs, opts?: ClientOpts): globa
 /** Every endpoint's descriptor, keyed by its name. */
 export const ENDPOINTS = {
   "announcements.delete": announcementsDeleteEndpoint,
+  "announcements.receipts": announcementsReceiptsEndpoint,
   "announcements.retract": announcementsRetractEndpoint,
   "conversations.list": conversationsListEndpoint,
   "delegates.create": delegatesCreateEndpoint,
@@ -2257,11 +2304,11 @@ export const ENDPOINTS = {
   "incarnation.get": incarnationGetEndpoint,
   "posts.create": postsCreateEndpoint,
   "posts.delete": postsDeleteEndpoint,
+  "posts.receipts": postsReceiptsEndpoint,
   "posts.retract": postsRetractEndpoint,
   "projects.create": projectsCreateEndpoint,
   "projects.list": projectsListEndpoint,
   "projects.patch": projectsPatchEndpoint,
-  "receipts.list": receiptsListEndpoint,
   "reservations.create": reservationsCreateEndpoint,
   "reservations.list": reservationsListEndpoint,
   "reservations.release": reservationsReleaseEndpoint,
@@ -2313,11 +2360,11 @@ export const ERROR_CODES = {
   "internal_error": { status: 500, remediation: "Retry the request; if it fails again, report its request id." },
   "method_not_allowed": { status: 405, remediation: "Resend with a method the Allow header lists." },
   "rate_limited": { status: 429, remediation: "Wait for the Retry-After delay, then retry." },
-  "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot." },
   "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs." },
+  "auth_forbidden": { status: 403, remediation: "Your account cannot do this." },
+  "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot." },
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request." },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor." },
-  "auth_forbidden": { status: 403, remediation: "Your account cannot do this." },
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link." },
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json." },
   "body_too_large": { status: 413, remediation: "Send a smaller request body." },
@@ -2359,7 +2406,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "4a093add87fc42a2";
+export const WIRE_VERSION = "f917e7bdec1babe2";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

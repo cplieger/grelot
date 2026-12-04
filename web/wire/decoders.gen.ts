@@ -17,7 +17,7 @@ const WAKES = ["none", "names", "all"] as const;
 export const decodeAckBody: Decoder<AckBody> = (v) => {
   const o = asObject(v, "$.ack_body");
   const out: AckBody = {
-    through: checkRange(reqNum(o, "through", "$.ack_body"), 1, 9007199254740991, "$.ack_body.through"),
+    through: decodeMessageRef(reqRaw(o, "through", "$.ack_body")),
   };
   return out;
 };

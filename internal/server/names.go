@@ -2,7 +2,8 @@ package server
 
 import "github.com/cplieger/go/httpserver/v2"
 
-// The identity headers the guard step reads raw, as wire.Identity names them.
+// The identity headers the guard step reads raw; no row declares them until
+// the wiregen tag that writes row Headers is pinned.
 const (
 	headerSession = "Grelot-Session"
 	headerAs      = "Grelot-As"

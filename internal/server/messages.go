@@ -127,9 +127,10 @@ type InboxAnswer struct {
 	Notices  []NoticeRow  `json:"notices"`
 }
 
-// AckBody marks the caller's messages read through Through.
+// AckBody marks read every delivery of the caller's committed at or before
+// the message Through names.
 type AckBody struct {
-	Through wire.MessageID `json:"through"`
+	Through wire.MessageRef `json:"through"`
 }
 
 // MessageParams names a message.
@@ -168,6 +169,13 @@ const readLimit = 200
 func messageRows() []httpwire.Endpoint {
 	storeOwners := []*httpwire.Owner{storeOwner}
 	bound := []*httpwire.Owner{storeOwner, historyOwner}
+	receipts := func(name, path, summary, desc string) httpwire.Endpoint {
+		return httpwire.Endpoint{
+			Name: name, Method: http.MethodGet, Path: path, Summary: summary, Description: desc,
+			Params: reflect.TypeFor[MessageParams](), Response: reflect.TypeFor[ReceiptsAnswer](),
+			Access: accessAgentOrOwner, Owners: storeOwners,
+		}
+	}
 	return []httpwire.Endpoint{
 		{
 			Name: "posts.create", Method: http.MethodPost, Path: "/posts", Summary: "Post a message",
@@ -196,16 +204,12 @@ func messageRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "inbox.ack", Method: http.MethodPost, Path: "/inbox/ack", Summary: "Mark messages read",
-			Description: "Marks the caller's messages read through the one named; a repeat changes nothing.",
+			Description: "Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.",
 			Request:     reflect.TypeFor[AckBody](),
 			Access:      accessAgentOrOwner, Owners: storeOwners,
 		},
-		{
-			Name: "receipts.list", Method: http.MethodGet, Path: "/messages/{id}/receipts", Summary: "Read receipts",
-			Description: "Lists a message's deliveries and who has read it.",
-			Params:      reflect.TypeFor[MessageParams](), Response: reflect.TypeFor[ReceiptsAnswer](),
-			Access: accessAgentOrOwner, Owners: storeOwners,
-		},
+		receipts("posts.receipts", "/posts/{id}/receipts", "Read a message's receipts", "Lists a message's deliveries and who has read it."),
+		receipts("announcements.receipts", "/announcements/{id}/receipts", "Read an announcement's receipts", "Lists an announcement's deliveries and who has read it."),
 		{
 			Name: "subscriptions.put", Method: http.MethodPut, Path: "/subscriptions", Summary: "Follow",
 			Description: "Sets the caller's follow of a path, a task or a thread at a wake level.",
@@ -228,7 +232,8 @@ func (s *Server) messageBindings() []httpwire.Binding {
 		httpwire.Bind("conversations.list", s.conversations),
 		httpwire.Bind("inbox.read", s.inbox),
 		httpwire.Bind("inbox.ack", s.ack),
-		httpwire.Bind("receipts.list", s.receipts),
+		httpwire.Bind("posts.receipts", s.receipts(wire.MessagePost)),
+		httpwire.Bind("announcements.receipts", s.receipts(wire.MessageAnnouncement)),
 		httpwire.Bind("subscriptions.put", s.subscribe),
 		httpwire.Bind("subscriptions.delete", s.unsubscribe),
 	}
@@ -412,8 +417,16 @@ func (s *Server) ack(ctx context.Context, c httpwire.Call[httpwire.None, httpwir
 	return httpwire.None{}, s.stores.Messages.Ack(ctx, callerOf(ctx).ID, c.Body.Through)
 }
 
-func (s *Server) receipts(ctx context.Context, c httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (ReceiptsAnswer, error) {
-	rs, err := s.stores.Messages.Receipts(ctx, c.Params.ID)
+// receipts answers the handler that reads the deliveries of a message of
+// kind.
+func (s *Server) receipts(kind wire.MessageKind) func(context.Context, httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (ReceiptsAnswer, error) {
+	return func(ctx context.Context, c httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (ReceiptsAnswer, error) {
+		return s.receiptsOf(ctx, wire.MessageRef{Kind: kind, ID: c.Params.ID})
+	}
+}
+
+func (s *Server) receiptsOf(ctx context.Context, ref wire.MessageRef) (ReceiptsAnswer, error) {
+	rs, err := s.stores.Messages.Receipts(ctx, ref)
 	if err != nil {
 		return ReceiptsAnswer{}, err
 	}

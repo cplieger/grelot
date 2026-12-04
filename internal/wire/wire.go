@@ -96,12 +96,7 @@ const (
 	// MaxNameBytes is a name's 48 characters, all ASCII.
 	MaxNameBytes = 48
 	// MaxHandleBytes is a delegate's handle, <name>/<label>.
-	MaxHandleBytes = 2*MaxNameBytes + 1
-	// MaxSessionBytes is <provider>:<host session id>: a provider is a
-	// name, a host's session id at most 256 bytes.
-	MaxSessionBytes = MaxNameBytes + 1 + 256
-	// MaxWhereBytes is the longer where value, machine-id:<32 hex>.
-	MaxWhereBytes       = 43
+	MaxHandleBytes      = 2*MaxNameBytes + 1
 	MaxIncarnationBytes = 64
 	MaxPathBytes        = 1024
 )
@@ -118,24 +113,6 @@ type Handle string
 // MaxBytes is the length the server takes.
 func (Handle) MaxBytes() int { return MaxHandleBytes }
 
-// Session is <provider>:<host session id>, the session a call acts as.
-type Session string
-
-// MaxBytes is the length the server takes.
-func (Session) MaxBytes() int { return MaxSessionBytes }
-
-// Machine is a keyed hash of the caller's machine, <kind>:<32 hex>.
-type Machine string
-
-// MaxBytes is the length the server takes.
-func (Machine) MaxBytes() int { return MaxWhereBytes }
-
-// Environment is a keyed hash of the caller's environment, 32 hex.
-type Environment string
-
-// MaxBytes is the length the server takes.
-func (Environment) MaxBytes() int { return MaxWhereBytes }
-
 // Incarnation is the replay incarnation GET /v1/incarnation answers, opaque
 // to the client.
 type Incarnation string
@@ -148,33 +125,6 @@ type WorkPath string
 
 // MaxBytes is the length the server takes.
 func (WorkPath) MaxBytes() int { return MaxPathBytes }
-
-// Identity is the headers naming who a call acts as, each optional: a
-// signed-in person posting as @user sends none.
-type Identity struct {
-	Session     *Session     `header:"Grelot-Session"`
-	As          *Handle      `header:"Grelot-As"`
-	Machine     *Machine     `header:"Grelot-Machine"`
-	Environment *Environment `header:"Grelot-Environment"`
-	Self        *bool        `header:"Grelot-Self"`
-}
-
-// KeyedIdentity is Identity on a keyed product write, which also carries
-// the replay incarnation it was prepared under. httpwire reads a Headers
-// struct's own fields only, so it repeats Identity's.
-type KeyedIdentity struct {
-	Session     *Session     `header:"Grelot-Session"`
-	As          *Handle      `header:"Grelot-As"`
-	Machine     *Machine     `header:"Grelot-Machine"`
-	Environment *Environment `header:"Grelot-Environment"`
-	Self        *bool        `header:"Grelot-Self"`
-	Incarnation Incarnation  `header:"Grelot-Incarnation"`
-}
-
-// Identity is k without its incarnation.
-func (k *KeyedIdentity) Identity() Identity {
-	return Identity{Session: k.Session, As: k.As, Machine: k.Machine, Environment: k.Environment, Self: k.Self}
-}
 
 // The byte bounds of free text, each a character limit at four bytes per
 // character, the most UTF-8 spends on one (RFC 3629 section 3).

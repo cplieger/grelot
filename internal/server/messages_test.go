@@ -210,15 +210,55 @@ func TestHistoryPages(t *testing.T) {
 
 func TestReceiptsRenderCurrentNames(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodGet, "/v1/messages/1/receipts", "session s1", "", nil))
+	rec := h.serve(req(t, http.MethodGet, "/v1/posts/1/receipts", "session s1", "", nil))
 	got := decode[ReceiptsAnswer](t, rec)
 	if len(got.Receipts) != 2 || got.Receipts[0].Who != (IdentityRef{ID: 3, Name: "bob", Registered: true}) || got.Receipts[0].Read == nil || got.Receipts[1].Read != nil {
 		t.Fatalf("receipts %+v", got.Receipts)
 	}
 	h.ids.names[3] = "rob"
-	got = decode[ReceiptsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/messages/1/receipts", "session s1", "", nil)))
+	got = decode[ReceiptsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/posts/1/receipts", "session s1", "", nil)))
 	if got.Receipts[0].Who.Name != "rob" {
 		t.Errorf("after a rename the receipt names %q, want rob", got.Receipts[0].Who.Name)
+	}
+}
+
+// TestReceiptsNameOneSequence: post:1 and announcement:1 both exist, and
+// each receipts row reaches only the message its path names.
+func TestReceiptsNameOneSequence(t *testing.T) {
+	h := newHarness(t)
+	post := decode[ReceiptsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/posts/1/receipts", "key k1", "s-ada", nil)))
+	ann := decode[ReceiptsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/announcements/1/receipts", "key k1", "s-ada", nil)))
+	if len(post.Receipts) != 2 || post.Receipts[0].Who.Name != "bob" {
+		t.Errorf("post:1 receipts %+v, want bob's then ada's", post.Receipts)
+	}
+	if len(ann.Receipts) != 1 || ann.Receipts[0].Who.Name != "ada" || ann.Receipts[0].Read == nil {
+		t.Errorf("announcement:1 receipts %+v, want ada's read alone", ann.Receipts)
+	}
+	if rec := h.serve(req(t, http.MethodGet, "/v1/messages/1/receipts", "key k1", "s-ada", nil)); rec.Code != http.StatusNotFound {
+		t.Errorf("the untyped receipts path answered %d, want 404", rec.Code)
+	}
+}
+
+// TestAckNamesOneSequence: an ack names its message by kind and id, and a
+// bare id or an unknown kind is refused at decode.
+func TestAckNamesOneSequence(t *testing.T) {
+	for _, kind := range []wire.MessageKind{wire.MessagePost, wire.MessageAnnouncement} {
+		h := newHarness(t)
+		rec := h.serve(req(t, http.MethodPost, "/v1/inbox/ack", "key k1", "s-ada", map[string]any{"through": map[string]any{"kind": kind, "id": 1}}))
+		if want := (wire.MessageRef{Kind: kind, ID: 1}); rec.Code != http.StatusNoContent || h.msg.acked != want {
+			t.Errorf("%s: answer %d %s, acked %+v, want %+v", kind, rec.Code, rec.Body, h.msg.acked, want)
+		}
+	}
+	for name, through := range map[string]any{
+		"bare id":      1,
+		"unknown kind": map[string]any{"kind": "message", "id": 1},
+		"no kind":      map[string]any{"id": 1},
+	} {
+		h := newHarness(t)
+		rec := h.serve(req(t, http.MethodPost, "/v1/inbox/ack", "key k1", "s-ada", map[string]any{"through": through}))
+		if env := envelope(t, rec); env.Code != "bad_body" || h.msg.acked != (wire.MessageRef{}) {
+			t.Errorf("%s: answer %d %s, acked %+v, want bad_body and no ack", name, rec.Code, env.Code, h.msg.acked)
+		}
 	}
 }
 
@@ -230,21 +270,21 @@ func TestIDBound(t *testing.T) {
 	}{{name: "largest", id: wire.MaxID, ok: true}, {name: "past the bound", id: wire.MaxID + 1}, {name: "zero", id: 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/v1/inbox/ack", "key k1", "s-ada", map[string]any{"through": tc.id}))
+			rec := h.serve(req(t, http.MethodPost, "/v1/inbox/ack", "key k1", "s-ada", map[string]any{"through": map[string]any{"kind": "post", "id": tc.id}}))
 			if tc.ok {
-				if rec.Code != http.StatusNoContent || h.msg.acked != wire.MessageID(tc.id) {
-					t.Errorf("answer %d %s, acked %d", rec.Code, rec.Body, h.msg.acked)
+				if rec.Code != http.StatusNoContent || h.msg.acked != (wire.MessageRef{Kind: wire.MessagePost, ID: wire.MessageID(tc.id)}) {
+					t.Errorf("answer %d %s, acked %+v", rec.Code, rec.Body, h.msg.acked)
 				}
 				return
 			}
-			if env := envelope(t, rec); env.Code != "bad_body" || !hasField(env, "through", wire.FieldRange) {
-				t.Errorf("answer %d %s %+v, want bad_body with a through range field", rec.Code, env.Code, env.Fields)
+			if env := envelope(t, rec); env.Code != "bad_body" || !hasField(env, "through.id", wire.FieldRange) {
+				t.Errorf("answer %d %s %+v, want bad_body with a through.id range field", rec.Code, env.Code, env.Fields)
 			}
 		})
 	}
 	t.Run("path id past the bound", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodGet, "/v1/messages/"+strconv.FormatUint(wire.MaxID+1, 10)+"/receipts", "key k1", "s-ada", nil))
+		rec := h.serve(req(t, http.MethodGet, "/v1/posts/"+strconv.FormatUint(wire.MaxID+1, 10)+"/receipts", "key k1", "s-ada", nil))
 		if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
 			t.Errorf("answer %d %s, want 404 not_found", rec.Code, env.Code)
 		}

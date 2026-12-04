@@ -101,7 +101,6 @@ var agentsOwner = &httpwire.Owner{
 func accessRows() []httpwire.Endpoint {
 	owners := []*httpwire.Owner{storeOwner}
 	row := reflect.TypeFor[IdentityRow]()
-	personOnly := httpwire.Access{Class: httpwire.Session, PersonOnly: true}
 	recentPerson := httpwire.Access{Class: httpwire.Session, PersonOnly: true, RecentAuth: true}
 	return []httpwire.Endpoint{
 		{
@@ -135,7 +134,7 @@ func accessRows() []httpwire.Endpoint {
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
 			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row.",
 			Params:      reflect.TypeFor[IdentityParams](), Request: reflect.TypeFor[TransferBody](), Response: row,
-			IfMatch: true, Access: personOnly, Owners: owners,
+			IfMatch: true, Access: recentPerson, Owners: owners,
 		},
 	}
 }
