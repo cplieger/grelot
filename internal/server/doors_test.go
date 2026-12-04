@@ -17,6 +17,22 @@ import (
 
 const doorSecret = "door-secret-value-42"
 
+// setSecret sets key to value, unset for "", and unsets key_FILE, which
+// envx reads in key's place: an inherited one would swap in its credential.
+func setSecret(t *testing.T, key, value string) {
+	t.Helper()
+	t.Setenv(key+"_FILE", "")
+	if err := os.Unsetenv(key + "_FILE"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(key, value)
+	if value == "" {
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // doorFile is a provider file named name with one http door whose
 // Authorization header reads the secret secretName; match, when set, is
 // the door's match line.
@@ -67,7 +83,7 @@ func (h *harness) invalidLines() []map[string]string {
 }
 
 func TestDoors_aFileThatFailsToLoadIsSkippedWithOneLine(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	h := newHarnessWith(t, store.Options{}, withProviders(providers(
 		"broken", "name: broken\nno_such_key: 1\n",
 		"testhost", doorFile("testhost", "door_token", ""),
@@ -85,7 +101,7 @@ func TestDoors_aFileThatFailsToLoadIsSkippedWithOneLine(t *testing.T) {
 }
 
 func TestDoors_twoDoorsThatCanMatchOneIdentitySkipTheLaterFile(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	h := newHarnessWith(t, store.Options{}, withProviders(providers(
 		"alpha", doorFile("alpha", "door_token", "    match: {provider: testhost}\n"),
 		"testhost", doorFile("testhost", "door_token", "    match: {host: host-a/app}\n"),
@@ -108,11 +124,7 @@ func TestDoors_aBadOrUnsetSecretMakesTheFileInvalid(t *testing.T) {
 		{"a value no header can carry", "door_token", doorSecret + "\r\nX-Injected: 1", "SECRET_DOOR_TOKEN"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("SECRET_DOOR_TOKEN", tc.value)
-			t.Setenv("SECRET_DOOR_TOKEN_FILE", "")
-			if err := os.Unsetenv("SECRET_DOOR_TOKEN_FILE"); err != nil {
-				t.Fatal(err)
-			}
+			setSecret(t, doorTokenEnv, tc.value)
 			h := newHarnessWith(t, store.Options{}, withProviders(providers(
 				"testhost", doorFile("testhost", tc.secretName, ""),
 			)))
@@ -152,7 +164,7 @@ func TestDoors_aMissingFolderHoldsNoDoorAndLogsNothing(t *testing.T) {
 }
 
 func TestPost_aDoorSecretIsCutFromTheLogLine(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	h := newHarnessWith(t, store.Options{}, withProviders(providers("testhost", doorFile("testhost", "door_token", ""))))
 	h.mustRegister(sessA, "sender")
 	h.mustRegister(sessB, "reader")

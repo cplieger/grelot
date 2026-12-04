@@ -174,7 +174,7 @@ func (h *harness) pushState(session string) string {
 func pushKey(id uint64, read, attempt int) string { return fmt.Sprintf("%d:%d:%d", id, read, attempt) }
 
 func TestPush_any2xxRecordsTheNudgeWhateverItsBody(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, tc := range []struct {
 		name  string
 		reply pushReply
@@ -214,7 +214,7 @@ func TestPush_any2xxRecordsTheNudgeWhateverItsBody(t *testing.T) {
 }
 
 func TestPush_theRequestCarriesTheSignalLineAndNothingOfThePost(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -251,8 +251,8 @@ func TestPush_theRequestCarriesTheSignalLineAndNothingOfThePost(t *testing.T) {
 		if got.path != "/notify/session-a" {
 			t.Errorf("path = %q, want the session id without its provider", got.path)
 		}
-		if a := got.header.Get("Authorization"); a != "Bearer "+doorSecret {
-			t.Errorf("Authorization = %q, want the door's secret", a)
+		if got.header.Get("Authorization") != "Bearer "+doorSecret {
+			t.Error("Authorization is not Bearer and the door's secret")
 		}
 		for _, leak := range []string{"subject words", "body words", "writer", "cache", "/workspace"} {
 			all := got.path + got.query + got.body + strings.Join(flatHeaders(got.header), "\n")
@@ -264,7 +264,7 @@ func TestPush_theRequestCarriesTheSignalLineAndNothingOfThePost(t *testing.T) {
 }
 
 func TestPush_matchServesItsProviderOnItsHostLabelOnly(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		// The file's name is not the provider it serves.
@@ -295,7 +295,7 @@ func TestPush_matchServesItsProviderOnItsHostLabelOnly(t *testing.T) {
 }
 
 func TestPush_aQuietDeliveryIsNotPushed(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -319,7 +319,7 @@ func TestPush_aQuietDeliveryIsNotPushed(t *testing.T) {
 }
 
 func TestPush_aServedIdentitysStandingWaitOnlyHolds(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -343,7 +343,7 @@ func TestPush_aServedIdentitysStandingWaitOnlyHolds(t *testing.T) {
 }
 
 func TestPush_aHoldThatShowsTheMailLeavesNothingToPush(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -368,7 +368,7 @@ func TestPush_aHoldThatShowsTheMailLeavesNothingToPush(t *testing.T) {
 }
 
 func TestPush_noFirstPushInsideATurnUntilItLapses(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -395,7 +395,7 @@ func TestPush_noFirstPushInsideATurnUntilItLapses(t *testing.T) {
 }
 
 func TestPush_noFirstPushForMailAnInTurnWaitReturnedUntilTheAckGraceEnds(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -425,7 +425,7 @@ func TestPush_noFirstPushForMailAnInTurnWaitReturnedUntilTheAckGraceEnds(t *test
 }
 
 func TestPush_theReNudgeIsPushedAtThreeMinutesWithAttempt2(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -451,7 +451,7 @@ func TestPush_theReNudgeIsPushedAtThreeMinutesWithAttempt2(t *testing.T) {
 }
 
 func TestPush_neverForADormantIdentityAnEndedSessionOrADelegate(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	t.Run("an ended session", func(t *testing.T) {
 		rcv := newPushReceiver(t)
 		synctest.Test(t, func(t *testing.T) {
@@ -504,7 +504,7 @@ func TestPush_neverForADormantIdentityAnEndedSessionOrADelegate(t *testing.T) {
 }
 
 func TestPush_aResumedSessionIsPushedTheMailThatWaited(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for name, resume := range map[string]func(h *harness) *response{
 		"GET /v1/me": func(h *harness) *response { return h.self(sessA, http.MethodGet, "/v1/me", nil) },
 		"PATCH /v1/me": func(h *harness) *response {
@@ -536,7 +536,7 @@ func TestPush_aResumedSessionIsPushedTheMailThatWaited(t *testing.T) {
 }
 
 func TestPush_aResumedSessionsPromptDefersTheMailThatWaitedToItsTurnEnd(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for name, tc := range map[string]struct {
 		end              func(h *harness)
 		hookNudges, push int
@@ -626,7 +626,7 @@ func (h *harness) firstNudgeHeld(id uint64) bool {
 }
 
 func TestPush_aResumedSessionsInTurnWaitHoldsTheMailItReturnsForItsAck(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -662,7 +662,7 @@ func TestPush_aResumedSessionsInTurnWaitHoldsTheMailItReturnsForItsAck(t *testin
 }
 
 func TestPush_aPromptTheDelegateGateRefusesOpensNoTurn(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -684,7 +684,7 @@ func TestPush_aPromptTheDelegateGateRefusesOpensNoTurn(t *testing.T) {
 }
 
 func TestPush_aRevivalWithMailWaitingIsPushedAtOnce(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
