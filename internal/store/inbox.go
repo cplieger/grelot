@@ -145,6 +145,16 @@ func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
 	case limit < 0 || limit > maxInboxLimit:
 		return Page{}, refuse(KindInvalid, fmt.Sprintf("the inbox limit must be 1 to %d", maxInboxLimit))
 	}
+	out, write, err := s.inboxRead(ctx, c, limit)
+	if err != nil || !write {
+		return out, err
+	}
+	return s.inboxServe(ctx, c, limit)
+}
+
+// inboxRead reads c's page and reports whether serving it must write:
+// served or last_seen moves. A page that needs no write gets its token.
+func (s *Store) inboxRead(ctx context.Context, c Caller, limit int) (Page, bool, error) {
 	var out Page
 	write := false
 	err := s.read(ctx, func(r *bolttable.ReadTx) error {
@@ -162,10 +172,14 @@ func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
 		}
 		return nil
 	})
-	if err != nil || !write {
-		return out, err
-	}
-	err = s.update(ctx, func(w *wtx) error {
+	return out, write, err
+}
+
+// inboxServe reads c's page again in the write that records its highest
+// seq as served and refreshes last_seen.
+func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, error) {
+	var out Page
+	err := s.update(ctx, func(w *wtx) error {
 		me, err := w.liveAs(c)
 		if err != nil {
 			return err
@@ -274,6 +288,18 @@ func fillMessage(e *Entry, me *identityRow, m *messageRow) {
 // identity than the caller's.
 const whyPageIdentity = "page_identity"
 
+// checkPageToken refuses a set token that is not a page token of me's:
+// KindConflict, Why page_identity.
+func checkPageToken(me *identityRow, token string) error {
+	if token == "" || (me.PageNonce != "" && token == rowToken(me)) {
+		return nil
+	}
+	return &Error{
+		Kind: KindConflict, Why: whyPageIdentity,
+		Msg: "this inbox page was served to another identity, so nothing was marked read: read the inbox again",
+	}
+}
+
 // Ack moves c's read cursor to max(read, upto), never past its
 // highest seq, stamps read_at on each delivery it passes and records the
 // range as last_page; a stale upto changes nothing. A token, when set, is
@@ -287,21 +313,11 @@ func (s *Store) Ack(ctx context.Context, k Keyed, c Caller, upto uint64, token s
 		if err != nil {
 			return Acked{}, err
 		}
-		if token != "" && (me.PageNonce == "" || token != rowToken(&me)) {
-			return Acked{}, &Error{Kind: KindConflict, Why: whyPageIdentity,
-				Msg: "this inbox page was served to another identity, so nothing was marked read: read the inbox again"}
+		if terr := checkPageToken(&me, token); terr != nil {
+			return Acked{}, terr
 		}
-		if to := min(upto, me.Seq); to > me.Read {
-			from := me.Read + 1
-			rows, err := w.stampRead(&me, to)
-			if err != nil {
-				return Acked{}, err
-			}
-			if len(rows) > 0 {
-				from, out.Count, out.Oldest = rows[0].Seq, len(rows), rows[0].Written
-			}
-			me.LastPage = seqRange{From: from, To: to}
-			w.wake(me.ID)
+		if aerr := w.advanceRead(&me, upto, &out); aerr != nil {
+			return Acked{}, aerr
 		}
 		w.touch(&me)
 		if err := s.t.identities.table.Put(w.tx, me.ID, &me); err != nil {
@@ -316,6 +332,27 @@ func (s *Store) Ack(ctx context.Context, k Keyed, c Caller, upto uint64, token s
 		out.Left = u.Counts
 		return out, perr
 	})
+}
+
+// advanceRead moves me's read to upto, never past its highest seq, and
+// records the range as last_page and what it passed in out; a stale upto
+// changes nothing.
+func (w *wtx) advanceRead(me *identityRow, upto uint64, out *Acked) error {
+	to := min(upto, me.Seq)
+	if to <= me.Read {
+		return nil
+	}
+	from := me.Read + 1
+	rows, err := w.stampRead(me, to)
+	if err != nil {
+		return err
+	}
+	if len(rows) > 0 {
+		from, out.Count, out.Oldest = rows[0].Seq, len(rows), rows[0].Written
+	}
+	me.LastPage = seqRange{From: from, To: to}
+	w.wake(me.ID)
+	return nil
 }
 
 // stampRead moves me's read to to, sets read_at on the unexpired
