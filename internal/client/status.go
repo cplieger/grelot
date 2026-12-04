@@ -30,19 +30,8 @@ type Status struct {
 	// HooksLost is the provider's fix for hooks that did not run in this
 	// session, appended when the server's line names an identity.
 	HooksLost string
-	// InboxCut, when set, is the inbox command to run again: this
-	// identity's last inbox page could not be written whole and was left
-	// unread.
-	InboxCut string
 	// Invalid lists the provider files that failed to load.
 	Invalid []string
-}
-
-// InboxCutLine is the advice for a cut inbox page, naming cmd, the inbox
-// command to run again. A reader that stops early (| head) closes the pipe
-// while the page is still being written, which is the usual cause.
-func InboxCutLine(cmd string) string {
-	return "the last grelot inbox could not write its whole page, so nothing was marked read: run " + cmd + " again and read all of its output, never through head"
 }
 
 // Line is the status line, or "" when there is nothing to say.
@@ -59,9 +48,6 @@ func (s *Status) Line() string {
 	}
 	for _, name := range s.Invalid {
 		extra = append(extra, "provider "+name+" invalid: run grelot provider check on its file")
-	}
-	if s.InboxCut != "" {
-		extra = append(extra, InboxCutLine(s.InboxCut))
 	}
 	switch {
 	case s.Server == "" && len(extra) == 0:

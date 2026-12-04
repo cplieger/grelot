@@ -24,10 +24,7 @@ const (
 	headerAs      = "Grelot-As"
 	headerSelf    = "Grelot-Self"
 	headerStatus  = "Grelot-Status"
-	// headerIdentity is the opaque key of the identity an answer read as,
-	// the same across a rename and a take-over, new for a new identity.
-	headerIdentity = "Grelot-Identity"
-	headerKey      = "Idempotency-Key"
+	headerKey     = "Idempotency-Key"
 	// HeaderEnvironment and HeaderMachine carry the caller's where values to
 	// GET /v1/me for the take-over hint; the server never reads them from a
 	// URL, which access logs keep.
@@ -58,13 +55,8 @@ type API struct {
 	configDir string
 	Session   string
 	As        string
-	identity  string
 	Self      bool
 }
-
-// Identity is the identity key the last answer named, "" before one or from
-// a server that sends none.
-func (a *API) Identity() string { return a.identity }
 
 // NewAPI builds the API for cfg. clientVersion goes out as Grelot-Version; the
 // path root an answer names is cached under configDir. A GET, and a write
@@ -198,9 +190,6 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		Status:  textsafe.SanitizeSingleLine(resp.Header.Get(headerStatus)),
 		Version: textsafe.SanitizeSingleLine(resp.Header.Get(headerVersion)),
 		Body:    body, Code: resp.StatusCode,
-	}
-	if id := textsafe.SanitizeSingleLine(resp.Header.Get(headerIdentity)); id != "" {
-		a.identity = id
 	}
 	server := a.noteVersion(resp.Header.Get(headerVersion))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {

@@ -91,8 +91,6 @@ type testServer struct {
 	reqs  []sent
 	// answer is the body of the last answer.
 	answer string
-	// identity is the identity key the last identity answer named.
-	identity string
 }
 
 // teeWriter keeps a copy of the body it writes.

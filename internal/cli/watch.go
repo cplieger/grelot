@@ -354,6 +354,7 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	out := r.trackOutput()
 	deadline := time.Now().Add(*timeout)
 	for {
 		hold := max(min(maxHold, time.Until(deadline)), 0).Round(time.Millisecond)
@@ -368,11 +369,11 @@ func (r *run) wait(ctx context.Context, args []string) error {
 		}
 		if len(page.Entries) > 0 {
 			r.printStatus(resp.Status)
-			return r.showPage(ctx, &page)
+			return r.showPage(ctx, &page, out)
 		}
 		if !time.Now().Before(deadline) {
 			r.printStatus(resp.Status)
-			return nil
+			return out.lost()
 		}
 	}
 }

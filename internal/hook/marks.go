@@ -21,9 +21,6 @@ const (
 	// session as the CLI sends it (<provider>:<id>).
 	MarkHostHooked    = "hooks"
 	MarkSessionHooked = "hooked"
-	// MarkInboxCut is an inbox page that could not be written whole and
-	// was left unread, keyed by the server's identity key.
-	MarkInboxCut = "inbox-cut"
 )
 
 // markLife is how long a mark is kept after it was last set; a session
@@ -85,14 +82,6 @@ func (m *Marks) Set(kind, key string) {
 	}
 	_ = statefile.Replace(m.file(kind, key), []byte(m.now().UTC().Format(time.RFC3339Nano)+"\n"))
 	m.prune()
-}
-
-// Clear removes the mark. ReadMarks' Clear removes nothing.
-func (m *Marks) Clear(kind, key string) {
-	if m.readOnly {
-		return
-	}
-	_ = os.Remove(m.file(kind, key))
 }
 
 // Touch sets the mark unless it was set within every, so a caller that runs

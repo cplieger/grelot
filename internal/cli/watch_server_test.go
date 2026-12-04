@@ -377,8 +377,8 @@ func TestWait_printsTheFirstMailAndReadsIt(t *testing.T) {
 	if !strings.Contains(out, "  | the answer\n") {
 		t.Errorf("output %q, want the body quoted", out)
 	}
-	if got := reader.must("inbox"); !strings.Contains(got, "no new mail") {
-		t.Errorf("inbox after wait printed %q, want no new mail", got)
+	if got := reader.must("inbox"); !strings.Contains(got, "no new messages") {
+		t.Errorf("inbox after wait printed %q, want no new messages", got)
 	}
 }
 
