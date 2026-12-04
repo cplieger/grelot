@@ -150,7 +150,24 @@ func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
 	if err != nil || !write {
 		return out, err
 	}
-	return s.inboxServe(ctx, c, limit)
+	return s.inboxServe(ctx, c, limit, false)
+}
+
+// Woken is Inbox when a wake delivery is past read in the transaction
+// that serves the page; with none it serves nothing and reports false.
+func (s *Store) Woken(ctx context.Context, c Caller, limit int) (Page, bool, error) {
+	limit, err := inboxLimit(limit)
+	if err != nil {
+		return Page{}, false, err
+	}
+	out, write, err := s.inboxRead(ctx, c, limit)
+	if err == nil && write && out.Unread.Wake() > 0 {
+		out, err = s.inboxServe(ctx, c, limit, true)
+	}
+	if err != nil || out.Unread.Wake() == 0 {
+		return Page{}, false, err
+	}
+	return out, true, nil
 }
 
 // inboxLimit is limit as a page size: 0 takes the default, and one
@@ -254,8 +271,9 @@ func (s *Store) inboxRead(ctx context.Context, c Caller, limit int) (Page, bool,
 }
 
 // inboxServe reads c's page again in the write that records its highest
-// seq as served and refreshes last_seen.
-func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, error) {
+// seq as served and refreshes last_seen; with woken it writes nothing
+// when the page holds no wake delivery past read.
+func (s *Store) inboxServe(ctx context.Context, c Caller, limit int, woken bool) (Page, error) {
 	var out Page
 	err := s.update(ctx, func(w *wtx) error {
 		me, err := w.liveAs(c)
@@ -270,6 +288,9 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, erro
 		}
 		if out, err = w.s.page(w.r, &view, limit, w.now); err != nil {
 			return err
+		}
+		if woken && out.Unread.Wake() == 0 {
+			return errUnchanged
 		}
 		if out.Unacked, err = w.s.unacked(w.r, &me, w.now); err != nil {
 			return err

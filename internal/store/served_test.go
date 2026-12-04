@@ -156,11 +156,11 @@ func TestInbox_concurrentFirstReadersCommitOnce(t *testing.T) {
 		}
 	}
 	start := commitCount(t, s)
-	first, err := s.inboxServe(t.Context(), c, defaultInboxLimit)
+	first, err := s.inboxServe(t.Context(), c, defaultInboxLimit, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := s.inboxServe(t.Context(), c, defaultInboxLimit)
+	second, err := s.inboxServe(t.Context(), c, defaultInboxLimit, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,5 +234,58 @@ func TestPending_concurrentFirstPollersCommitOnce(t *testing.T) {
 	}
 	if n := commitCount(t, s) - start; n != 1 {
 		t.Errorf("two pollers due the same last_seen committed %d times, want one", n)
+	}
+}
+
+// wakeThenCard gives bravo a wake delivery and then a quiet join card, and
+// returns bravo's id and the wake's seq.
+func wakeThenCard(t *testing.T, s *Store) (id, seq uint64) {
+	t.Helper()
+	w := envA()
+	w.Checkouts = []Checkout{co(repoSubflux, "c")}
+	regAt(t, s, "alpha", "/workspace/alpha")
+	bravo := mustRegister(t, s, registration(sess("bravo"), "bravo", w, repoSubflux))
+	readAll(t, s, "bravo")
+	seq = directTo(t, s, "alpha", "bravo", bravo.ID)
+	mustRegister(t, s, registration(sess("charlie"), "charlie", w, repoSubflux))
+	if p, err := s.Pending(t.Context(), plain("bravo"), 0); err != nil || p.Wake() != 1 || p.Cards != 1 {
+		t.Fatalf("Pending: %+v %v, want one wake delivery and one card", p, err)
+	}
+	return bravo.ID, seq
+}
+
+func TestWoken_servesNothingOnceTheWakeIsAckedBeforeItsWrite(t *testing.T) {
+	s, _ := openClockStore(t)
+	id, seq := wakeThenCard(t, s)
+	c := Caller{Session: sess("bravo")}
+	if _, write, err := s.inboxRead(t.Context(), c, defaultInboxLimit); err != nil || !write {
+		t.Fatalf("read: write %v err %v, want a write for a new page", write, err)
+	}
+	mustAck(t, s, sess("bravo"), seq)
+	before := getIdentity(t, s, id).Served
+	start := commitCount(t, s)
+	if p, err := s.inboxServe(t.Context(), c, defaultInboxLimit, true); err != nil || p.Unread.Wake() != 0 {
+		t.Fatalf("serve after the wake was acked: %+v %v, want no wake past read", p, err)
+	}
+	if n := commitCount(t, s) - start; n != 0 {
+		t.Errorf("a woken serve with only a card left committed %d times, want none", n)
+	}
+	if got := getIdentity(t, s, id).Served; got != before {
+		t.Errorf("served %d after the woken serve found no wake, want %d", got, before)
+	}
+	if p, woke, err := s.Woken(t.Context(), c, 0); err != nil || woke || len(p.Entries) != 0 {
+		t.Errorf("Woken with only a card left: %+v %v %v, want no page", p, woke, err)
+	}
+}
+
+func TestWoken_servesThePageWhileAWakeIsPastRead(t *testing.T) {
+	s, _ := openClockStore(t)
+	_, seq := wakeThenCard(t, s)
+	p, woke, err := s.Woken(t.Context(), plain("bravo"), 0)
+	if err != nil || !woke || len(p.Entries) != 2 || p.Entries[0].Seq != seq || p.Token == "" {
+		t.Fatalf("Woken: %+v %v %v, want the wake and the card with a token", p, woke, err)
+	}
+	if !mustStatus(t, s, plain("bravo")).Unacked {
+		t.Error("status after Woken served a page does not say it is unacked")
 	}
 }

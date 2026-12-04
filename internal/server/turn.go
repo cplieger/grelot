@@ -120,7 +120,7 @@ func (t turnStart) stale(id *store.Identity) bool {
 }
 
 // inTurnWait is GET /v1/inbox?wait=: it holds until a wake delivery is
-// past read, whatever the nudge state, then answers the page; at wait's
+// past read when its page is served, whatever the nudge state; at wait's
 // end or on Release it answers the page as it stands. Its polls count
 // with Pending, which serves no page, so only the page it answers is
 // recorded as served; a wait cancelled first records none. The wait is
@@ -143,11 +143,18 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 	for {
 		wake, release := s.hub.take(id)
 		n, perr := s.store.Pending(ctx, c, limit)
-		if perr != nil || n.Wake() > 0 || !s.now().Before(deadline) {
+		switch {
+		case perr != nil:
 			release()
-			if perr != nil {
-				return store.Page{}, perr
+			return store.Page{}, perr
+		case n.Wake() > 0:
+			p, woke, werr := s.store.Woken(ctx, c, limit)
+			if werr != nil || woke {
+				release()
+				return p, werr
 			}
+		case !s.now().Before(deadline):
+			release()
 			return s.store.Inbox(ctx, c, limit)
 		}
 		err = s.hold(ctx, wake, nil, deadline)
