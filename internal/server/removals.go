@@ -82,11 +82,14 @@ func (s *Server) removalBindings() []httpwire.Binding {
 func (s *Server) remove(kind store.RemovalKind, announcement bool) func(context.Context, httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
 	return func(ctx context.Context, c httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
 		by := callerOf(ctx).ID
-		m, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, ID: c.Params.ID, By: by, Announcement: announcement})
+		m, first, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, ID: c.Params.ID, By: by, Announcement: announcement})
 		if err != nil {
 			return MessageRow{}, err
 		}
-		slog.InfoContext(ctx, "message removed", "kind", kind, "actor", by, "message", c.Params.ID, "announcement", announcement)
+		if first {
+			s.metrics.Removals.Inc(string(kind))
+			slog.InfoContext(ctx, "message removed", "kind", kind, "actor", by, "message", c.Params.ID, "announcement", announcement)
+		}
 		rows, err := s.messageRows(ctx, []store.Message{m})
 		if err != nil {
 			return MessageRow{}, err
@@ -100,6 +103,7 @@ func (s *Server) deleteThread(ctx context.Context, c httpwire.Call[ThreadParams,
 	if err := s.stores.Messages.DeleteThread(ctx, c.Params.ID, by); err != nil {
 		return httpwire.None{}, err
 	}
+	s.metrics.Removals.Inc(string(store.RemovalDeleted))
 	slog.InfoContext(ctx, "thread removed", "kind", store.RemovalDeleted, "actor", by, "thread", c.Params.ID)
 	return httpwire.None{}, nil
 }

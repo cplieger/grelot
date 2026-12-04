@@ -54,6 +54,7 @@ func TestNew_servesEverySeriesOfTheSeriesList(t *testing.T) {
 		{"grelot_store_started_empty_total", measure.TypeCounter, []string{"reason"}},
 		{"grelot_posts_total", measure.TypeCounter, []string{"thread_kind"}},
 		{"grelot_posts_refused_total", measure.TypeCounter, []string{"reason"}},
+		{"grelot_removals_total", measure.TypeCounter, []string{"kind"}},
 		{"grelot_writes_replayed_total", measure.TypeCounter, nil},
 		{"grelot_push_door_up", measure.TypeGauge, []string{"door"}},
 		{"grelot_push_sends_total", measure.TypeCounter, []string{"door", "outcome"}},
@@ -98,7 +99,7 @@ func TestNew_servesEverySeriesOfTheSeriesList(t *testing.T) {
 	}
 }
 
-func TestNew_seedsEveryRefusalAndStartedEmptyReasonAtZero(t *testing.T) {
+func TestNew_seedsEveryRefusalRemovalAndStartedEmptyReasonAtZero(t *testing.T) {
 	fams := gather(t, New())
 	for _, r := range []string{"corrupt", "format"} {
 		if v := value(t, fams["grelot_store_started_empty_total"], r); v != 0 {
@@ -108,6 +109,11 @@ func TestNew_seedsEveryRefusalAndStartedEmptyReasonAtZero(t *testing.T) {
 	for _, r := range []string{"store_full", "rate_limited", "scope"} {
 		if v := value(t, fams["grelot_posts_refused_total"], r); v != 0 {
 			t.Errorf("refused %s = %v, want 0", r, v)
+		}
+	}
+	for _, k := range []string{"deleted", "retracted"} {
+		if v := value(t, fams["grelot_removals_total"], k); v != 0 {
+			t.Errorf("removals %s = %v, want 0", k, v)
 		}
 	}
 }

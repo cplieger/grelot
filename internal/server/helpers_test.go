@@ -14,6 +14,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -194,31 +195,31 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 
 // Remove tombstones a message of msgs: messages 1 to 5 were posted by ada
 // (2) at second 0 to 4, and a retract is open until RetractWindow after.
-func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message, error) {
+func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removes = append(f.removes, r)
 	ms := f.log()
 	if r.ID < 1 || int(r.ID) > len(ms) {
-		return store.Message{}, store.ErrNotFound
+		return store.Message{}, false, store.ErrNotFound
 	}
 	m := ms[r.ID-1]
 	if m.Removal != nil {
-		return m, nil
+		return m, false, nil
 	}
 	if r.Kind == store.RemovalRetracted {
 		switch {
 		case r.By != m.Sender:
-			return store.Message{}, store.ErrNotSender
+			return store.Message{}, false, store.ErrNotSender
 		case f.now.After(m.At.Add(store.RetractWindow)):
-			return store.Message{}, store.ErrRetractClosed
+			return store.Message{}, false, store.ErrRetractClosed
 		}
 	}
 	if f.removed == nil {
 		f.removed = map[wire.MessageID]*store.Removal{}
 	}
 	f.removed[r.ID] = &store.Removal{Kind: r.Kind, By: r.By, At: f.now}
-	return f.log()[r.ID-1], nil
+	return f.log()[r.ID-1], true, nil
 }
 
 // DeleteThread refuses thread 9, a task's thread.
@@ -415,6 +416,7 @@ type harness struct {
 	res     *fakeReservations
 	agt     *fakeAgents
 	bel     *fakeDoorbell
+	metrics *obs.Metrics
 }
 
 func testOptions(t testing.TB) []httpwire.Option {
@@ -439,7 +441,7 @@ func testOptions(t testing.TB) []httpwire.Option {
 // newServer answers a Server over fresh fakes, and h holding them; tasks
 // is nil outside the fixture build.
 func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
-	h := &harness{ids: newIdentities(), msg: &fakeMessages{now: now}, res: &fakeReservations{}, agt: newAgents(), bel: &fakeDoorbell{}}
+	h := &harness{metrics: obs.New(), ids: newIdentities(), msg: &fakeMessages{now: now}, res: &fakeReservations{}, agt: newAgents(), bel: &fakeDoorbell{}}
 	s := New(&Config{
 		Stores: Stores{
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
@@ -447,6 +449,7 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 		},
 		Principal:   principalOf,
 		Incarnation: func() wire.Incarnation { return testIncarnation },
+		Metrics:     h.metrics,
 		Now:         func() time.Time { return now },
 	})
 	return s, h

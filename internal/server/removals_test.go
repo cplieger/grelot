@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -121,6 +122,27 @@ func TestRetract(t *testing.T) {
 			t.Errorf("answer %d %s, want 409 retract_window_closed", rec.Code, env.Code)
 		}
 	})
+}
+
+func TestRemovalsCounted(t *testing.T) {
+	h := newHarness(t)
+	for _, r := range []*http.Request{
+		req(t, http.MethodDelete, "/v1/posts/2", "session s1", "", nil),
+		req(t, http.MethodDelete, "/v1/posts/2", "session s1", "", nil),
+		req(t, http.MethodPost, "/v1/posts/1/retract", "key k1", "s-ada", nil),
+		req(t, http.MethodPost, "/v1/posts/1/retract", "key k2", "s-bob", nil),
+		req(t, http.MethodDelete, "/v1/threads/7", "session s1", "", nil),
+		req(t, http.MethodDelete, "/v1/threads/9", "session s1", "", nil),
+	} {
+		h.serve(r)
+	}
+	rec := httptest.NewRecorder()
+	h.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+	for _, want := range []string{`grelot_removals_total{kind="deleted"} 2`, `grelot_removals_total{kind="retracted"} 1`} {
+		if !strings.Contains(rec.Body.String(), want+"\n") {
+			t.Errorf("/metrics lacks %s: a removal counts once, a repeat or a refusal never", want)
+		}
+	}
 }
 
 func TestDeleteThread(t *testing.T) {

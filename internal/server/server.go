@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -61,6 +62,8 @@ type Config struct {
 	// Events serves GET /v1/events from the change feed; nil answers
 	// store_unavailable.
 	Events http.Handler
+	// Metrics takes the removal counter; required.
+	Metrics *obs.Metrics
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -71,6 +74,7 @@ type Server struct {
 	principal   func(context.Context) (Principal, bool)
 	incarnation func() wire.Incarnation
 	events      http.Handler
+	metrics     *obs.Metrics
 	now         func() time.Time
 }
 
@@ -80,7 +84,7 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, incarnation: c.Incarnation, events: c.Events, now: now}
+	return &Server{stores: c.Stores, principal: c.Principal, incarnation: c.Incarnation, events: c.Events, metrics: c.Metrics, now: now}
 }
 
 type callerKey struct{}
@@ -108,13 +112,7 @@ func callerOf(ctx context.Context) caller {
 func (s *Server) Options(g httpwire.Guard, catalog *httpwire.Catalog) []httpwire.Option {
 	return []httpwire.Option{
 		httpwire.WithGuard(resolving{Guard: g, s: s, catalog: catalog}),
-		httpwire.WithCredential(func(r *http.Request) string {
-			p, ok := s.principal(r.Context())
-			if !ok {
-				return ""
-			}
-			return p.Credential()
-		}),
+		httpwire.WithCredential(s.Credential),
 		httpwire.WithCursorOwner(func(r *http.Request) string {
 			c := callerOf(r.Context())
 			if c.ID != 0 {
@@ -128,6 +126,23 @@ func (s *Server) Options(g httpwire.Guard, catalog *httpwire.Catalog) []httpwire
 			return ""
 		}),
 	}
+}
+
+// Credential answers the replay and held-request credential r was
+// admitted with, "" for none.
+func (s *Server) Credential(r *http.Request) string {
+	p, ok := s.principal(r.Context())
+	if !ok {
+		return ""
+	}
+	return p.Credential()
+}
+
+// KeyID answers the machine key r was admitted with, the key httpwire's
+// WithKeyRate spends a token of; false for a session or none.
+func (s *Server) KeyID(r *http.Request) (string, bool) {
+	p, ok := s.principal(r.Context())
+	return p.ID, ok && p.Key
 }
 
 // resolving is a guard that, once its inner guard admits a call, resolves

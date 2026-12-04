@@ -29,9 +29,9 @@ type Identities interface {
 // Messages is the message store S3 builds on bolttable.
 type Messages interface {
 	Post(ctx context.Context, p *store.PostWrite) (store.Posted, error)
-	// Remove tombstones a post or an announcement and answers it; a repeat
-	// answers the tombstone unchanged.
-	Remove(ctx context.Context, r store.Remove) (store.Message, error)
+	// Remove tombstones a post or an announcement and answers it, first
+	// true; a repeat answers the tombstone unchanged with first false.
+	Remove(ctx context.Context, r store.Remove) (m store.Message, first bool, err error)
 	// DeleteThread removes a thread with its posts in one write;
 	// store.ErrTaskThread for a task's thread.
 	DeleteThread(ctx context.Context, id wire.ThreadID, by wire.IdentityID) error
@@ -100,7 +100,8 @@ type Agents interface {
 }
 
 // Doorbell is the agents' wake: Wait holds until who has a wake-eligible
-// delivery past its last inbox read, or for at most d.
+// delivery past its last inbox read, or for at most d; a ctx that ends
+// first answers false and no error, so a stopping server answers the wait.
 type Doorbell interface {
 	Wait(ctx context.Context, who wire.IdentityID, d time.Duration) (rung bool, err error)
 }

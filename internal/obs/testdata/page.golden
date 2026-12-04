@@ -11,6 +11,10 @@ grelot_posts_total{thread_kind="path"} 2
 grelot_posts_refused_total{reason="rate_limited"} 0
 grelot_posts_refused_total{reason="scope"} 1
 grelot_posts_refused_total{reason="store_full"} 0
+# HELP grelot_removals_total Posts, announcements and threads removed, by kind: deleted by the owner or retracted by the sender.
+# TYPE grelot_removals_total counter
+grelot_removals_total{kind="deleted"} 0
+grelot_removals_total{kind="retracted"} 1
 # HELP grelot_push_sends_total Push tries, by door and outcome.
 # TYPE grelot_push_sends_total counter
 grelot_push_sends_total{door="provider/door",outcome="accepted"} 1
