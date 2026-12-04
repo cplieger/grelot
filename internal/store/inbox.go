@@ -142,11 +142,9 @@ type Held struct {
 // Refusals: KindInvalid for a limit outside 0 to maxInboxLimit; KindGone
 // for a session with no live identity.
 func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
-	switch {
-	case limit == 0:
-		limit = defaultInboxLimit
-	case limit < 0 || limit > maxInboxLimit:
-		return Page{}, refuse(KindInvalid, fmt.Sprintf("the inbox limit must be 1 to %d", maxInboxLimit))
+	limit, err := inboxLimit(limit)
+	if err != nil {
+		return Page{}, err
 	}
 	out, write, err := s.inboxRead(ctx, c, limit)
 	if err != nil || !write {
@@ -155,13 +153,28 @@ func (s *Store) Inbox(ctx context.Context, c Caller, limit int) (Page, error) {
 	return s.inboxServe(ctx, c, limit)
 }
 
+// inboxLimit is limit as a page size: 0 takes the default, and one
+// outside 0 to maxInboxLimit is KindInvalid.
+func inboxLimit(limit int) (int, error) {
+	switch {
+	case limit == 0:
+		return defaultInboxLimit, nil
+	case limit < 0 || limit > maxInboxLimit:
+		return 0, refuse(KindInvalid, fmt.Sprintf("the inbox limit must be 1 to %d", maxInboxLimit))
+	}
+	return limit, nil
+}
+
 // Pending counts c's deliveries past read and records the request as
 // Inbox does, clearing ended and refreshing last_seen, but serves no page:
-// served does not move. A session with no live identity is KindGone.
-func (s *Store) Pending(ctx context.Context, c Caller) (Counts, error) {
+// served does not move. It refuses what Inbox with limit would.
+func (s *Store) Pending(ctx context.Context, c Caller, limit int) (Counts, error) {
 	var out Counts
+	if _, err := inboxLimit(limit); err != nil {
+		return out, err
+	}
 	write := false
-	err := s.read(ctx, func(r *bolttable.ReadTx) error {
+	rerr := s.read(ctx, func(r *bolttable.ReadTx) error {
 		now := s.now()
 		me, err := s.liveFor(r, c, now)
 		if err != nil {
@@ -174,10 +187,10 @@ func (s *Store) Pending(ctx context.Context, c Caller) (Counts, error) {
 		}
 		return err
 	})
-	if err != nil || !write {
-		return out, err
+	if rerr != nil || !write {
+		return out, rerr
 	}
-	err = s.update(ctx, func(w *wtx) error {
+	err := s.update(ctx, func(w *wtx) error {
 		me, err := w.liveAs(c)
 		if err != nil {
 			return err
@@ -241,13 +254,7 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, erro
 			return err
 		}
 		changed := w.seen(&me)
-		if top := out.top(); top > me.Served {
-			me.Served, changed = top, true
-			if me.PageNonce == "" {
-				me.PageNonce = newPageNonce()
-			}
-		}
-		out.Token = pageToken(&me, &out)
+		changed = serve(&me, &out) || changed
 		if !changed {
 			return errServed
 		}
@@ -257,6 +264,21 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, erro
 		err = nil
 	}
 	return out, err
+}
+
+// serve records out's highest seq as me's served, with the row's page
+// nonce on its first page, and sets out's token; it reports whether served
+// moved.
+func serve(me *identityRow, out *Page) bool {
+	moved := false
+	if top := out.top(); top > me.Served {
+		me.Served, moved = top, true
+		if me.PageNonce == "" {
+			me.PageNonce = newPageNonce()
+		}
+	}
+	out.Token = pageToken(me, out)
+	return moved
 }
 
 // errServed rolls back the write of a page a concurrent reader already

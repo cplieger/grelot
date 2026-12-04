@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,12 +53,18 @@ func entriesOut(es []store.Entry) []entryJSON {
 }
 
 // inboxResponse's Token names the identity the page was read as, for the
-// ack to carry back; it is absent on an empty page.
+// ack to carry back; it is absent on an empty page. unacked is the page's
+// Unacked, which its own status line's noteUnacked follows.
 type inboxResponse struct {
 	Token   string      `json:"token,omitempty"`
 	Entries []entryJSON `json:"entries"`
 	Unread  countsJSON  `json:"unread"`
+	unacked bool
 }
+
+// noteUnacked reports whether the page's own status line may carry
+// noteUnacked: only when an earlier page was still unacked as it was served.
+func (p *inboxResponse) noteUnacked() bool { return p.unacked }
 
 // inbox is GET /v1/inbox: the oldest unread entries, which it marks
 // nothing; the client acks what it printed. With wait it is the in-turn
@@ -75,14 +82,50 @@ func (s *Server) inbox(r *http.Request, c store.Caller) (status int, body any, e
 	if err != nil {
 		return 0, nil, err
 	}
-	return http.StatusOK, inboxResponse{Token: page.Token, Entries: entriesOut(page.Entries), Unread: countsOut(page.Unread)}, nil
+	return http.StatusOK, &inboxResponse{
+		Token: page.Token, Entries: entriesOut(page.Entries), Unread: countsOut(page.Unread), unacked: page.Unacked,
+	}, nil
 }
 
-// ackRequest's Token is the acked page's; an older client sends none.
-// keyOf's fingerprint covers it with the body.
+// inboxHead is HEAD /v1/inbox: GET's status line and refusals with no
+// page, so it records none as served and never waits.
+func (s *Server) inboxHead(r *http.Request, c store.Caller) (status int, body any, err error) {
+	limit, err := intParam(r, "limit")
+	if err != nil {
+		return 0, nil, err
+	}
+	if _, err = waitParam(r); err != nil {
+		return 0, nil, err
+	}
+	if _, err = s.store.Pending(r.Context(), c, limit); err != nil {
+		return 0, nil, err
+	}
+	return http.StatusOK, nil, nil
+}
+
+// ackRequest's Upto is a number, an older client's ack, or a guardedUpto,
+// which an older server's uint64 decoder refuses, so it never acks a
+// guarded page without its token's check.
 type ackRequest struct {
-	Token string `json:"token,omitempty"`
-	Upto  uint64 `json:"upto"`
+	Upto json.RawMessage `json:"upto"`
+}
+
+// guardedUpto is an ack bound to its page: Token is the page's.
+type guardedUpto struct {
+	Token string `json:"token"`
+	Seq   uint64 `json:"seq"`
+}
+
+// upto reads req's sequence and, for a guarded ack, its required token.
+func (req *ackRequest) upto() (seq uint64, token string, err error) {
+	if json.Unmarshal(req.Upto, &seq) == nil {
+		return seq, "", nil
+	}
+	var g guardedUpto
+	if json.Unmarshal(req.Upto, &g) != nil || g.Token == "" {
+		return 0, "", badRequest(`upto must be a seq, or {"seq": <seq>, "token": <the page's token>}`)
+	}
+	return g.Seq, g.Token, nil
 }
 
 type ackResponse struct {
@@ -96,7 +139,11 @@ func (s *Server) ack(r *http.Request, c store.Caller, k store.Keyed) (status int
 	if derr := decode(r, &req); derr != nil {
 		return 0, nil, derr
 	}
-	got, replayed, err := s.store.Ack(r.Context(), k, c, req.Upto, req.Token)
+	upto, token, err := req.upto()
+	if err != nil {
+		return 0, nil, err
+	}
+	got, replayed, err := s.store.Ack(r.Context(), k, c, upto, token)
 	if err != nil {
 		return 0, nil, err
 	}

@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -282,7 +283,7 @@ func TestAck_aRebindBetweenFetchAndAckLeavesTheNewIdentityUnread(t *testing.T) {
 	h.mustRegisterAlone(sessA, "other")
 	msg := h.mustPost(sessB, map[string]any{"agent": "other"}, "for other")
 
-	ack := map[string]any{"upto": 1 << 40, "token": token}
+	ack := map[string]any{"upto": map[string]any{"seq": 1 << 40, "token": token}}
 	headers := map[string]string{headerSession: sessA, headerKey: `"rebind-ack-key-0001"`}
 	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusConflict {
 		t.Fatalf("an ack carrying reader's page token from other: %d %s, want 409", r.status, r.raw)
@@ -297,10 +298,61 @@ func TestAck_aRebindBetweenFetchAndAckLeavesTheNewIdentityUnread(t *testing.T) {
 	}
 	own := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
 	headers[headerKey] = `"rebind-ack-key-0002"`
-	if r := h.request(http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": 1 << 40, "token": own.str("token")}, headers); r.status != http.StatusOK {
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": map[string]any{"seq": 1 << 40, "token": own.str("token")}}, headers); r.status != http.StatusOK {
 		t.Fatalf("other's ack with its own page token: %d %s", r.status, r.raw)
 	}
 	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("the same key with reader's token: %d %s, want 422, not the first ack's replay", r.status, r.raw)
+	}
+}
+
+func TestAck_aGuardedAckIsAShapeAnOlderServerRefuses(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	page := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+	seq := entriesOf(t, page)[0]["seq"]
+	guarded := map[string]any{"upto": map[string]any{"seq": seq, "token": page.str("token")}}
+	raw, err := json.Marshal(guarded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The request an older server decodes: upto is a number.
+	var old struct {
+		Upto uint64 `json:"upto"`
+	}
+	if json.Unmarshal(raw, &old) == nil {
+		t.Errorf("an older server's decoder took the guarded ack %s, want it refused", raw)
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": map[string]any{"seq": seq}}); r.status != http.StatusBadRequest {
+		t.Errorf("a guarded ack with no token: %d %s, want 400", r.status, r.raw)
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", guarded); r.status != http.StatusOK || r.body["read"] != seq {
+		t.Errorf("the guarded ack: %d %s, want 200 read to %v", r.status, r.raw, seq)
+	}
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "second")
+	seq = entriesOf(t, h.as(sessA, http.MethodGet, "/v1/inbox", nil))[0]["seq"]
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": seq}); r.status != http.StatusOK || r.body["read"] != seq {
+		t.Errorf("an older client's numeric ack: %d %s, want 200 read to %v", r.status, r.raw, seq)
+	}
+}
+
+func TestInbox_headServesNoPage(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	head := func(session string) *response {
+		return h.request(http.MethodHead, "/v1/inbox", nil, map[string]string{headerSession: session, headerKey: ""})
+	}
+	if r := head(sessA); r.status != http.StatusOK || r.line() == "" {
+		t.Fatalf("HEAD /v1/inbox: %d %q, want 200 with the status line", r.status, r.line())
+	}
+	if r := h.as(sessA, http.MethodGet, "/v1/me", nil); strings.Contains(r.line(), noteUnacked) {
+		t.Errorf("status %q after a HEAD, want no note: HEAD shows no page", r.line())
+	}
+	if r := head("kiro-cli:nobody"); r.status != http.StatusGone {
+		t.Errorf("HEAD from a session with no identity: %d, want 410 as GET answers", r.status)
 	}
 }

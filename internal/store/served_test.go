@@ -178,7 +178,7 @@ func TestPending_countsWhatIsPastReadAndRecordsNoPage(t *testing.T) {
 	bravo := regAt(t, s, "bravo", "/workspace/bravo")
 	readAll(t, s, "bravo")
 	direct(t, s, "alpha", "bravo", 2)
-	got, err := s.Pending(t.Context(), plain("bravo"))
+	got, err := s.Pending(t.Context(), plain("bravo"), 0)
 	if err != nil || got.Wake() != 2 {
 		t.Fatalf("Pending: %+v %v, want two wake deliveries", got, err)
 	}

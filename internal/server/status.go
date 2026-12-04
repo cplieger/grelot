@@ -15,14 +15,13 @@ import (
 // headerStatus carries the status line on every identity response.
 const headerStatus = "Grelot-Status"
 
-// routeInbox is GET /v1/inbox, whose own status line omits noteUnacked:
-// the page it answers is the one being shown.
+// routeInbox is GET /v1/inbox.
 const routeInbox = "GET /v1/inbox"
 
-// noteUnacked ends the status line of an identity whose last inbox page
-// was served and not acked. It names no command: only the client knows
-// which form of the inbox its reader ran.
-const noteUnacked = "your last inbox page was not marked read: read the inbox again, all of its output, never through head"
+// noteUnacked ends the status line of an identity with messages an inbox
+// page served and no ack covered. It names no command: only the client
+// knows which form of the inbox its reader ran.
+const noteUnacked = "messages from an earlier inbox page are still unread: read the inbox again, all of its output, never through head"
 
 // The wake states a status line names.
 const (
@@ -74,10 +73,19 @@ func (s *Server) wakeState(st *store.Status, now time.Time) string {
 	return wakeDown
 }
 
-// setStatus writes c's status line on w, before the body. It reads past
-// the route deadline, which must not take the line off a committed write.
-func (s *Server) setStatus(w http.ResponseWriter, r *http.Request, c store.Caller) {
-	if line := s.statusLine(context.WithoutCancel(r.Context()), c, r.Pattern != routeInbox); line != "" {
+// unackedNoter is a body whose own status line carries noteUnacked only
+// when it says so: an inbox page, which is the one being shown.
+type unackedNoter interface{ noteUnacked() bool }
+
+// setStatus writes c's status line on w, before body, the route's answer.
+// It reads past the route deadline, which must not take the line off a
+// committed write.
+func (s *Server) setStatus(w http.ResponseWriter, r *http.Request, c store.Caller, body any) {
+	note := true
+	if n, ok := body.(unackedNoter); ok {
+		note = n.noteUnacked()
+	}
+	if line := s.statusLine(context.WithoutCancel(r.Context()), c, note); line != "" {
 		w.Header().Set(headerStatus, line)
 	}
 }

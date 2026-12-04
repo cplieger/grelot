@@ -197,7 +197,7 @@ func TestStatus_aServedPageNotAckedCarriesTheNoteUntilItIsReadOrGone(t *testing.
 			t.Errorf("status %q after a page served and not acked, want the note last", r.line())
 		}
 		entries := entriesOf(t, page)
-		if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": entries[len(entries)-1]["seq"], "token": page.str("token")}); r.status != http.StatusOK || noted(r) {
+		if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": map[string]any{"seq": entries[len(entries)-1]["seq"], "token": page.str("token")}}); r.status != http.StatusOK || noted(r) {
 			t.Errorf("the ack: %d %q, want 200 with no note", r.status, r.line())
 		}
 
@@ -218,5 +218,39 @@ func TestStatus_aServedPageNotAckedCarriesTheNoteUntilItIsReadOrGone(t *testing.
 func TestStatus_theUnackedNoteNamesNoCommand(t *testing.T) {
 	if strings.Contains(noteUnacked, "grelot ") || strings.ContainsAny(noteUnacked, "`@") {
 		t.Errorf("note %q names a command: only the client knows which form of the inbox its reader ran", noteUnacked)
+	}
+}
+
+func TestStatus_aRetryOfAnUnackedPageCarriesTheNoteAndARefusedReadIsOrdinary(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegister(sessB, "writer")
+	noted := func(r *response) bool { return strings.Contains(r.line(), noteUnacked) }
+	for range 3 {
+		h.directPost(sessB, "reader")
+	}
+	if first := h.as(sessA, http.MethodGet, "/v1/inbox", nil); noted(first) {
+		t.Errorf("the first page's own status %q carries the note", first.line())
+	}
+	if retry := h.as(sessA, http.MethodGet, "/v1/inbox", nil); !noted(retry) {
+		t.Errorf("a retry's own status %q, want the note: the first page is still unread", retry.line())
+	}
+	if refused := h.as(sessA, http.MethodGet, "/v1/inbox?limit=101", nil); refused.status != http.StatusBadRequest || !noted(refused) {
+		t.Errorf("a refused read: %d %q, want 400 with the ordinary status and its note", refused.status, refused.line())
+	}
+	small := h.as(sessA, http.MethodGet, "/v1/inbox?limit=1", nil)
+	entries := entriesOf(t, small)
+	if len(entries) != 1 {
+		t.Fatalf("a page of one: %s", small.raw)
+	}
+	ack := map[string]any{"upto": map[string]any{"seq": entries[0]["seq"], "token": small.str("token")}}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", ack); r.status != http.StatusOK || !noted(r) {
+		t.Errorf("the smaller retry's ack: %d %q, want 200 still carrying the note for the earlier page", r.status, r.line())
+	}
+}
+
+func TestStatus_theUnackedNoteSaysAnEarlierPageIsUnread(t *testing.T) {
+	if !strings.HasPrefix(noteUnacked, "messages from an earlier inbox page are still unread") {
+		t.Errorf("note %q, want it to say messages from an earlier inbox page are still unread", noteUnacked)
 	}
 }
