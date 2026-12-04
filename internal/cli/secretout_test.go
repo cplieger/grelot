@@ -1,6 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -37,4 +42,26 @@ func TestOutput_neverCarriesTheTokenFileValue(t *testing.T) {
 		a.vars["GRELOT_TOKEN_FILE"] = mount
 		secretOut(t, a, mount)
 	})
+}
+
+func TestOutput_neverCarriesAReflectedBearer(t *testing.T) {
+	const bearer = "sentinel-bearer-c2d9"
+	for _, code := range []int{http.StatusUnauthorized, http.StatusInternalServerError} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			w.Header().Set("Grelot-Status", "grelot: @a sent "+got)
+			msg, _ := json.Marshal(map[string]string{"error": "refused " + got, "code": got})
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(code)
+			_, _ = w.Write(msg)
+		}))
+		t.Cleanup(srv.Close)
+		a := newAgent(t, &testServer{URL: srv.URL}, "s-1", "")
+		file := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(file, []byte(bearer+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		a.vars["GRELOT_TOKEN_FILE"] = file
+		secretOut(t, a, bearer)
+	}
 }

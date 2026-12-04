@@ -142,7 +142,8 @@ func checkServer(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-		return "", fmt.Errorf("server %q is not an http or https URL with a host and no user, query or fragment", raw)
+		// The raw URL is never quoted: its user or query can hold a credential.
+		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
 	}
 	return strings.TrimRight(raw, "/"), nil
 }
@@ -162,10 +163,11 @@ func (c *Config) normalizeRepos() error {
 			norm, ok = canon.NormalizeRemote("https://" + remote)
 		}
 		if !ok {
-			return fmt.Errorf("repos: %q is not a git remote with a host", remote)
+			// The raw remote is never quoted: its user can hold a credential.
+			return fmt.Errorf("repos: the remote named %q is not a git remote with a host, such as github.com/<owner>/<repo>", name)
 		}
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
-			return fmt.Errorf("repos: %s: %q must be one path component, the repo name", remote, name)
+			return fmt.Errorf("repos: %s: %q must be one path component, the repo name", norm, name)
 		}
 		if prev, dup := out[norm]; dup && prev != name {
 			return fmt.Errorf("repos: two spellings of %s name %q and %q", norm, prev, name)

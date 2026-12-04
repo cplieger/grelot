@@ -150,15 +150,17 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"no server", "token: test-token\n", "server is missing"},
 		{"another scheme", "server: ftp://g.example\ntoken: t\n", "not an http or https URL"},
 		{"no host", "server: https://\ntoken: t\n", "not an http or https URL"},
-		{"a user", "server: https://me:pw@g.example\ntoken: t\n", "not an http or https URL"},
-		{"a query", "server: https://g.example/?a=1\ntoken: t\n", "not an http or https URL"},
+		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
+		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
 		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
 		{"no token", "server: https://g.example\n", "token is missing"},
 		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
 		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "root"},
 		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
 		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
-		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", "/srv/git/docs"},
+		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
+		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
+		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", "github.com/o/docs"},
 		{"an empty repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: ''}\n", "one path component"},
 		{"a dot-dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '..'}\n", "one path component"},
 		{"a dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '.'}\n", "one path component"},
@@ -175,6 +177,9 @@ func TestLoadConfig_refusals(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), ConfigFile(dir)) {
 				t.Errorf("err = %q, want it to name %q and the file", err, c.want)
+			}
+			if strings.Contains(err.Error(), "sentinel-pw-91c") {
+				t.Errorf("err carries the URL's credential: %d bytes", len(err.Error()))
 			}
 		})
 	}

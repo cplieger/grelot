@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -445,5 +446,35 @@ func TestHolders_aRefusalIsAnAPIError(t *testing.T) {
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.HTTP != http.StatusNotFound || got != nil {
 		t.Errorf("Holders = %v, %v; want no entries and the 404 *APIError", got, err)
+	}
+}
+
+func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
+	const bearer = "sentinel bearer/91c+"
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		w.Header().Set("Grelot-Status", "grelot: sent "+got+" and "+url.QueryEscape(got))
+		w.Header().Set("Grelot-Version", got)
+		msg, _ := json.Marshal(map[string]string{"error": "refused " + got + " / " + url.PathEscape(got), "code": got})
+		answerJSON(http.StatusUnauthorized, string(msg))(w, r)
+	})
+	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, "v1.1.0", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewAPI: %v", err)
+	}
+	resp, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, nil)
+	var ae *APIError
+	if !errors.As(err, &ae) {
+		t.Fatalf("err = %v, want an *APIError", err)
+	}
+	for _, field := range []string{ae.Msg, ae.Code, ae.Status, resp.Status, resp.Version} {
+		for _, form := range []string{bearer, url.QueryEscape(bearer), url.PathEscape(bearer)} {
+			if strings.Contains(field, form) {
+				t.Errorf("a response field carries the bearer: %d bytes, at %d", len(field), strings.Index(field, form))
+			}
+		}
+	}
+	if !strings.Contains(ae.Msg, "[redacted]") {
+		t.Errorf("Msg is %d bytes with no [redacted] mark", len(ae.Msg))
 	}
 }
