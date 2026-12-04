@@ -545,7 +545,7 @@ func TestInbox_aPageSmallerThanTheUnreadCountSaysWhatIsLeft(t *testing.T) {
 	if !strings.Contains(out, "message "+first+" ") || strings.Contains(out, "message "+second+" ") {
 		t.Errorf("output = %q, want only the first message", out)
 	}
-	if !strings.Contains(out, "grelot: 1 more unread: run grelot inbox again\n") {
+	if !strings.Contains(out, "grelot: 1 more unread: run grelot inbox\n") {
 		t.Errorf("output = %q, want the remaining count", out)
 	}
 	if out = a.must("inbox"); !strings.Contains(out, "message "+second+" ") || strings.Contains(out, "message "+first+" ") {
@@ -595,6 +595,43 @@ func TestInbox_theAckIsOneKeyedCall(t *testing.T) {
 	}
 }
 
+// rebindOnWrite runs rebind before its first write, after the page it
+// writes was fetched and before its ack.
+type rebindOnWrite struct {
+	rebind func()
+	got    strings.Builder
+}
+
+func (w *rebindOnWrite) Write(p []byte) (int, error) {
+	if w.rebind != nil {
+		w.rebind()
+		w.rebind = nil
+	}
+	return w.got.Write(p)
+}
+
+func TestInbox_anAckRefusedForAnotherIdentitysPageFailsWithTheServersReason(t *testing.T) {
+	ts := newServer(t)
+	a, dir := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	b.mustPost("x", append([]string{"@ant-dev", "Hello"}, keep...)...)
+	out := &rebindOnWrite{rebind: func() {
+		c := newAgent(t, ts, "s-3", "")
+		shareEnvironment(t, a, c)
+		c.must("register", "ant-dev", "--paths", dir, "--desc", "taken over", "--ttl", "1h", "--take-over")
+		registerAt(t, ts, "s-1", "cat-dev")
+	}}
+
+	code, errOut := runInto(a, out, "inbox")
+	if code != exitFailed || !strings.Contains(errOut, "this inbox page was served to another identity, so nothing was marked read") {
+		t.Errorf("inbox whose session was rebound before its ack: exit %d, stderr %q, want 1 with the server's reason", code, errOut)
+	}
+	if strings.Contains(out.got.String(), "may show again") {
+		t.Errorf("output = %q, want no ack-failed line: the page was another identity's", out.got.String())
+	}
+}
+
 // closedPipe takes the first n bytes, then fails every write, as a pipe
 // does once its reader (head -40) has exited.
 type closedPipe struct {
@@ -633,8 +670,8 @@ func inboxAcks(ts *testServer) int {
 	return n
 }
 
-// unackedNote is the server's status note for a page shown and not acked.
-const unackedNote = "your last inbox page was shown but not marked read"
+// unackedNote is the server's status note for a page served and not acked.
+const unackedNote = "your last inbox page was not marked read"
 
 // runInto runs a's args with stdout going to out, and answers its exit
 // code and stderr.
@@ -993,7 +1030,7 @@ func TestInbox_theMoreUnreadLineNamesTheCommandAsRun(t *testing.T) {
 	b, _ := registerAt(t, ts, "s-2", "bee-dev")
 	b.mustPost("x", append([]string{"@ant-dev", "One"}, keep...)...)
 	b.mustPost("y", append([]string{"@ant-dev", "Two"}, keep...)...)
-	if out := shell.must("--self", "inbox", "--limit", "1"); !strings.Contains(out, "grelot: 1 more unread: run grelot --self inbox again\n") {
+	if out := shell.must("--self", "inbox", "--limit", "1"); !strings.Contains(out, "grelot: 1 more unread: run grelot --self inbox\n") {
 		t.Errorf("output = %q, want the more-unread line naming grelot --self inbox", out)
 	}
 }

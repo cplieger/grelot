@@ -286,10 +286,12 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) e
 		return err
 	case refused:
 		fmt.Fprintln(r.Stdout, "grelot: the server refused the ack, so this page shows again and no watcher wakes for it: "+ae.Upgrade)
+	case ae != nil && ae.Code == "page_identity":
+		return err
 	case err != nil:
 		fmt.Fprintln(r.Stdout, "grelot: the ack failed; this page may show again")
 	case acked.Left.Total > 0:
-		fmt.Fprintf(r.Stdout, "grelot: %d more unread: run %s again\n", acked.Left.Total, r.inboxCommand())
+		fmt.Fprintf(r.Stdout, "grelot: %d more unread: run %s\n", acked.Left.Total, r.inboxCommand())
 	}
 	return out.lost()
 }

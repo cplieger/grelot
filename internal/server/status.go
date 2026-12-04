@@ -22,7 +22,7 @@ const routeInbox = "GET /v1/inbox"
 // noteUnacked ends the status line of an identity whose last inbox page
 // was served and not acked. It names no command: only the client knows
 // which form of the inbox its reader ran.
-const noteUnacked = "your last inbox page was shown but not marked read: read all of the inbox's output, never through head"
+const noteUnacked = "your last inbox page was not marked read: read the inbox again, all of its output, never through head"
 
 // The wake states a status line names.
 const (

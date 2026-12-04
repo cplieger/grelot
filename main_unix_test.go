@@ -152,7 +152,7 @@ func TestClientCommand_anInboxIntoAClosedPipeFailsLeavesThePageUnreadAndSaysSo(t
 	if got := s.acks.Load() - before; got != 0 {
 		t.Errorf("%d acks sent for a page cut off by a closed pipe, want none", got)
 	}
-	if got := s.must("s-1", "", "who"); !strings.Contains(got, "your last inbox page was shown but not marked read") {
+	if got := s.must("s-1", "", "who"); !strings.Contains(got, "your last inbox page was not marked read") {
 		t.Errorf("the next status line is %q, want it to say the last page was not marked read", got)
 	}
 }
