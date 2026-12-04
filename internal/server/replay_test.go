@@ -121,7 +121,7 @@ func TestDocumentRowServesTheSchema(t *testing.T) {
 }
 
 func TestTakeNextReplaysItsClaim(t *testing.T) {
-	t.Skip("waits for httpwire's train-1 tag (WG1, plan-gaps W1): the replay store's Holder and Unconfirmed and ReplayRestart; until then take-next answers replay_pending (design 3.3)")
+	t.Skip("waits for httpwire's train-1 tag (WG1, plan-gaps W1): Keyed's restart-safe replay and IdempotencyStore's Holder and Unconfirmed; until then take-next answers replay_pending (design 3.3)")
 	h := newTaskHarness(t)
 	task := h.create(t, map[string]any{"title": "a"})
 	take := func() (int, TaskRow) {
