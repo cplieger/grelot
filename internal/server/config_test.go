@@ -67,6 +67,62 @@ func TestLoadConfig_aBlankTokenFileNamesTheKey(t *testing.T) {
 	}
 }
 
+// TestLoadConfig_aFailedTokenFileSaysWhy proves a selected GRELOT_TOKEN_FILE
+// that cannot answer is refused with envx's reason, naming the file variable,
+// and never with advice to fix GRELOT_TOKEN, which the file overrides.
+func TestLoadConfig_aFailedTokenFileSaysWhy(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, content []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const token = "a-good-token-sentinel"
+	for _, tc := range []struct {
+		name, path, reason string
+	}{
+		{"a directory", dir, "not a regular file"},
+		{"a missing mount", filepath.Join(dir, "absent"), "could not be read"},
+		{"an oversized file", write("big", make([]byte, 1<<20+1)), "1048576 byte limit"},
+		{"a blank file", write("blank", []byte(" \n")), "blank"},
+		{"a non-canonical path", dir + "//token", "must be clean"},
+		{"the token itself as the path", token, "could not be read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearConfigEnv(t)
+			t.Setenv("GRELOT_TOKEN", token)
+			t.Setenv("GRELOT_TOKEN_FILE", tc.path)
+			_, err := LoadConfig()
+			if err == nil {
+				t.Fatal("LoadConfig accepted a failed GRELOT_TOKEN_FILE")
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, "GRELOT_TOKEN_FILE") || !strings.Contains(msg, tc.reason) {
+				t.Errorf("err %q, want GRELOT_TOKEN_FILE and %q named", msg, tc.reason)
+			}
+			if strings.Contains(msg, "must hold the bearer token") {
+				t.Errorf("err %q gives the missing-token advice for a failed file", msg)
+			}
+			if strings.Contains(msg, token) || strings.Contains(msg, dir) {
+				t.Errorf("err %q carries the token or the path", msg)
+			}
+		})
+	}
+}
+
+// TestLoadConfig_aMissingTokenNamesBothChannels proves the refusal for no
+// token at all says where the token or its file's name goes.
+func TestLoadConfig_aMissingTokenNamesBothChannels(t *testing.T) {
+	clearConfigEnv(t)
+	_, err := LoadConfig()
+	want := "GRELOT_TOKEN is not set: put the bearer token every client sends in GRELOT_TOKEN, or the name of a file holding it in GRELOT_TOKEN_FILE"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err %v, want %q", err, want)
+	}
+}
+
 func TestLoadConfig_readsEachKey(t *testing.T) {
 	clearConfigEnv(t)
 	tokenFile := filepath.Join(t.TempDir(), "token")

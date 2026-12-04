@@ -85,11 +85,16 @@ func LoadConfig() (Config, error) {
 	}
 	var errs []error
 	token, err := envx.Secret(keyToken)
+	_, missing := errors.AsType[*envx.MissingError](err)
 	switch {
+	case missing:
+		errs = append(errs, fmt.Errorf("%s is not set: put the bearer token every client sends in %s, or the name of a file holding it in %s_FILE", keyToken, keyToken, keyToken))
 	case errors.Is(err, envx.ErrBlankSecretFilePath):
 		errs = append(errs, fmt.Errorf("%s_FILE is set but blank: unset it or name the token's file", keyToken))
 	case err != nil:
-		errs = append(errs, fmt.Errorf("%s (or %s_FILE) must hold the bearer token every client sends", keyToken, keyToken))
+		// envx's message names GRELOT_TOKEN_FILE and why its file failed, never
+		// the path, which is the token itself when pasted there by mistake.
+		errs = append(errs, err)
 	}
 	c.Token = token
 	if v := envx.String(keyPathRoot); v != "" {

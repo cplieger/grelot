@@ -92,11 +92,14 @@ func (s *ServerDoors) add(p *Provider) *LoadError {
 func resolveSecrets(d *Door) (values []string, problem string) {
 	resolved := map[string]masked.Secret{}
 	for _, name := range d.secretNames() {
-		v, err := envx.Secret(secretKey(name))
+		v, source, _, err := envx.SecretWithSource(secretKey(name))
 		if err != nil {
 			return nil, secretProblem(name, err)
 		}
 		if !headerSafe(v.Reveal()) {
+			if source == envx.SecretSourceFile {
+				return nil, fmt.Sprintf("secret %s: %s_FILE names a file holding a character a header value cannot carry", name, secretKey(name))
+			}
 			return nil, fmt.Sprintf("secret %s: %s holds a character a header value cannot carry", name, secretKey(name))
 		}
 		resolved[name] = v
@@ -118,25 +121,19 @@ func overlaps(a, b Match) bool {
 // [a-z0-9_]+ names, so the key is always a valid name and envx never panics.
 func secretKey(name string) envx.Key { return envx.Key("SECRET_" + strings.ToUpper(name)) }
 
-// secretProblem names why a secret failed by its envx class, with the fix for
-// each.
+// secretProblem names why a secret failed: the unset key, the blank _FILE
+// with its fix, or else envx's own message, which names the _FILE key and the
+// file's failure but never the path.
 func secretProblem(name string, err error) string {
 	key := string(secretKey(name))
-	file := key + "_FILE"
 	_, missing := errors.AsType[*envx.MissingError](err)
 	switch {
 	case missing:
 		return fmt.Sprintf("secret %s: %s is not set", name, key)
 	case errors.Is(err, envx.ErrBlankSecretFilePath):
-		return fmt.Sprintf("secret %s: %s is set but blank: unset it or name the file", name, file)
-	case errors.Is(err, envx.ErrBlankSecretFile):
-		return fmt.Sprintf("secret %s: %s names a blank file", name, file)
-	case errors.Is(err, envx.ErrSecretFilePathRejected):
-		return fmt.Sprintf("secret %s: %s must be a clean path with no .. component", name, file)
-	case errors.Is(err, envx.ErrSecretFileTooLarge), errors.Is(err, envx.ErrSecretFileGrew):
-		return fmt.Sprintf("secret %s: %s names a file over the size limit", name, file)
+		return fmt.Sprintf("secret %s: %s_FILE is set but blank: unset it or name the file", name, key)
 	default:
-		return fmt.Sprintf("secret %s: %s names a file that cannot be read", name, file)
+		return fmt.Sprintf("secret %s: %v", name, err)
 	}
 }
 

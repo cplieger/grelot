@@ -233,11 +233,14 @@ func TestLoadServerDirSecretFile(t *testing.T) {
 		name, path, want string
 	}{
 		{"read from the _FILE path", write("token", "file-value\n"), ""},
-		{"a blank file", write("blank", " \n"), "names a blank file"},
+		{"a blank file", write("blank", " \n"), "secret file is blank"},
 		{"a blank path", "", "is set but blank"},
-		{"a path with a .. component", dir + "/../" + filepath.Base(dir) + "/token", "clean path"},
-		{"a file that is not there", filepath.Join(dir, "absent"), "cannot be read"},
-		{"the secret itself set as the path", "file-value", "cannot be read"},
+		{"a path with a .. component", dir + "/../" + filepath.Base(dir) + "/token", "must be clean"},
+		{"a file that is not there", filepath.Join(dir, "absent"), "could not be read"},
+		{"the secret itself set as the path", "file-value", "could not be read"},
+		{"a directory", dir, "not a regular file"},
+		{"a file over 1 MiB", write("big", "file-value"+strings.Repeat("x", 1<<20)), "1048576 byte limit"},
+		{"a file with a line break inside", write("split", "file-value\r\nX-Injected: 1\n"), "SECRET_DOOR_TOKEN_FILE names a file holding a character a header value cannot carry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

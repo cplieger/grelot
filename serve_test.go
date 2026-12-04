@@ -399,7 +399,7 @@ func TestRun_serveRefusesAMissingToken(t *testing.T) {
 	if code := run([]string{"serve"}, io.Discard, &stderr); code != 1 {
 		t.Errorf("exit %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), "must hold the bearer token") {
-		t.Errorf("stderr %q does not say GRELOT_TOKEN must hold the token", stderr.String())
+	if !strings.Contains(stderr.String(), "GRELOT_TOKEN is not set: put the bearer token") {
+		t.Errorf("stderr %q does not say GRELOT_TOKEN is not set and where the token goes", stderr.String())
 	}
 }
