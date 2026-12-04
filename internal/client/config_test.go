@@ -69,14 +69,65 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 			t.Errorf("LoadConfig = %+v, %v; want token file-token", cfg, err)
 		}
 	})
-	t.Run("missing file", func(t *testing.T) {
+	t.Run("keeps every byte but one line ending", func(t *testing.T) {
+		padded := filepath.Join(t.TempDir(), "padded")
+		if err := os.WriteFile(padded, []byte("  file-token \n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		missing := filepath.Join(t.TempDir(), "none")
-		_, err := LoadConfig(dir, env(EnvTokenFile, missing), noHostname)
-		if err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), EnvTokenFile) {
-			t.Errorf("err = %v, want one naming %s and %s", err, missing, EnvTokenFile)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, padded), noHostname)
+		if err != nil || cfg.Token != "  file-token " {
+			t.Errorf("LoadConfig = %+v, %v; want the file's token as written", cfg, err)
 		}
 	})
+	t.Run("past the config's own limit", func(t *testing.T) {
+		long := filepath.Join(t.TempDir(), "long")
+		if err := os.WriteFile(long, []byte(strings.Repeat("t", 70000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dir := writeConfig(t, "server: https://g.example\n", 0o600)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, long), noHostname)
+		if err != nil || len(cfg.Token) != 70000 {
+			t.Errorf("LoadConfig: %v; want the whole 70000-byte token", err)
+		}
+	})
+}
+
+// A GRELOT_TOKEN_FILE that is set but unusable is refused, whatever the
+// config's token: the error names the variable and why, never its value.
+func TestLoadConfig_tokenFileRefusals(t *testing.T) {
+	const sentinel = "sentinel-bearer-7f3a"
+	tmp := t.TempDir()
+	blank := filepath.Join(tmp, "blank")
+	if err := os.WriteFile(blank, []byte(" \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secretDir := filepath.Join(tmp, sentinel)
+	if err := os.Mkdir(secretDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ name, value, want string }{
+		{"blank", "", EnvTokenFile + " is set but blank"},
+		{"whitespace", "  ", EnvTokenFile + " is set but blank"},
+		{"the token itself", sentinel, "secret file could not be read: open"},
+		{"a missing file", filepath.Join(tmp, sentinel+"-absent"), "secret file could not be read: open"},
+		{"a blank file", blank, "secret file is blank"},
+		{"a directory", secretDir, "not a regular file"},
+		{"a path Clean would rewrite", tmp + "/./" + sentinel, "path rejected"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
+			_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
+			if err == nil {
+				t.Fatal("LoadConfig succeeded, want a refusal")
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, EnvTokenFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
+				t.Errorf("err = %q, want %s and %q named and no path or token", msg, EnvTokenFile, c.want)
+			}
+		})
+	}
 }
 
 func TestLoadConfig_missingFileNamesItAndTheKeys(t *testing.T) {

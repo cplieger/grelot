@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/cplieger/go/envx/v2"
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/internal/canon"
 	"github.com/cplieger/grelot/internal/statefile"
@@ -22,7 +23,10 @@ import (
 // config file's token.
 const EnvTokenFile = "GRELOT_TOKEN_FILE" //nolint:gosec // an environment variable name, not a credential
 
-// maxConfigFile bounds the config and token file reads.
+// tokenKey is the envx secret whose file form is EnvTokenFile.
+const tokenKey envx.Key = "GRELOT_TOKEN"
+
+// maxConfigFile bounds the config file read.
 const maxConfigFile = 64 << 10
 
 // Config is the client config file, config.yaml under <user config
@@ -44,7 +48,8 @@ func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), 
 
 // LoadConfig reads the client config under configDir, takes the token from
 // the file EnvTokenFile names when lookup finds it set, and defaults Host
-// to hostname's answer. Every error is one line naming the file and the fix.
+// to hostname's answer. Every error is one line naming the file and the fix,
+// and none names EnvTokenFile's value.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
 	file := ConfigFile(configDir)
 	info, err := os.Stat(file)
@@ -84,14 +89,15 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		return err
 	}
 	c.Server = server
-	if f, ok := lookup(EnvTokenFile); ok && f != "" {
-		data, err := statefile.Read(f, maxConfigFile)
-		if err != nil || data == nil {
-			return fmt.Errorf("the token file %s that %s names cannot be read", f, EnvTokenFile)
-		}
-		c.Token = string(data)
+	token, err := tokenFromFile(lookup)
+	switch {
+	case err == nil:
+		c.Token = token
+	case errors.As(err, new(*envx.MissingError)):
+		c.Token = strings.TrimSpace(c.Token)
+	default:
+		return err
 	}
-	c.Token = strings.TrimSpace(c.Token)
 	if c.Token == "" {
 		return fmt.Errorf("token is missing: set token: <token>, or %s to a file holding it", EnvTokenFile)
 	}
@@ -102,6 +108,29 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	}
 	c.Provider = strings.TrimSpace(c.Provider)
 	return c.normalizeRepos()
+}
+
+// tokenFromFile reads the token from the file EnvTokenFile names, as envx
+// reads every secret file; lookup is shown only EnvTokenFile, so GRELOT_TOKEN
+// itself is never a channel. An unset EnvTokenFile is a *envx.MissingError.
+func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
+	src := envx.Source{Lookup: func(name string) (string, bool) {
+		if name != EnvTokenFile {
+			return "", false
+		}
+		return lookup(name)
+	}}
+	token, err := src.Secret(tokenKey)
+	switch {
+	case err == nil:
+		return token.Reveal(), nil
+	case errors.As(err, new(*envx.MissingError)):
+		return "", err
+	case errors.Is(err, envx.ErrBlankSecretFilePath):
+		return "", fmt.Errorf("%s is set but blank: unset it or name the token's file", EnvTokenFile)
+	default:
+		return "", fmt.Errorf("%w; set %s to a readable file holding the token, or unset it", err, EnvTokenFile)
+	}
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,

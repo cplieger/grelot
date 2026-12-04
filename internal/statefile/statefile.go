@@ -5,7 +5,6 @@ package statefile
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -33,16 +32,13 @@ func Replace(file string, data []byte) error {
 	return err
 }
 
-// Read returns file's content, at most limit bytes of it, and nil with no
-// error when the file does not exist.
+// Read returns the content of file, an absolute path, and nil with no error
+// when it does not exist. A file over limit bytes, or one that is not a
+// regular file, is an error; a FIFO is refused without blocking.
 func Read(file string, limit int64) ([]byte, error) {
-	f, err := os.Open(file)
+	data, err := filesafe.ReadBounded(context.Background(), file, limit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, limit))
+	return data, err
 }
