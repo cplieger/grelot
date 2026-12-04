@@ -21,14 +21,16 @@ type ThreadParams struct {
 var removalOwner = &httpwire.Owner{
 	Name: "removal",
 	Sentinels: map[string]error{
-		"ErrRetractClosed": store.ErrRetractClosed,
-		"ErrNotSender":     store.ErrNotSender,
-		"ErrTaskThread":    store.ErrTaskThread,
+		"ErrRetractClosed":  store.ErrRetractClosed,
+		"ErrNotSender":      store.ErrNotSender,
+		"ErrTaskThread":     store.ErrTaskThread,
+		"ErrClockUnsettled": store.ErrClockUnsettled,
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: store.ErrRetractClosed, Code: grelotCode(wire.CodeRetractClosed)},
 		{Err: store.ErrNotSender, Code: grelotCode(wire.CodeNotSender)},
 		{Err: store.ErrTaskThread, Code: grelotCode(wire.CodeTaskThread)},
+		{Err: store.ErrClockUnsettled, Code: grelotCode(wire.CodeClockUnsettled)},
 	},
 }
 
@@ -46,7 +48,7 @@ func removalRows() []httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodPost, Path: path, Summary: summary, Description: desc,
 			Params: reflect.TypeFor[MessageParams](), Response: row, Access: accessAgent, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeRetractClosed), grelotCode(wire.CodeNotSender)},
+			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeRetractClosed), grelotCode(wire.CodeNotSender), grelotCode(wire.CodeClockUnsettled)},
 		}
 	}
 	return []httpwire.Endpoint{

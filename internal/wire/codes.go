@@ -29,6 +29,7 @@ const (
 	CodeRetractClosed      errcode.Code = "retract_window_closed"
 	CodeNotSender          errcode.Code = "not_sender"
 	CodeTaskThread         errcode.Code = "task_thread"
+	CodeClockUnsettled     errcode.Code = "clock_unsettled"
 )
 
 // Codes holds each grelot code's status and remediation. Every one refuses
@@ -49,6 +50,7 @@ var Codes = map[errcode.Code]errcode.Spec{
 	CodeRetractClosed:      {Status: http.StatusConflict, NoEffect: true, Remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it."},
 	CodeNotSender:          {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},
 	CodeTaskThread:         {Status: http.StatusConflict, NoEffect: true, Remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task."},
+	CodeClockUnsettled:     {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message."},
 }
 
 // RuleCodes holds the task rules' other refusals (rule.Code beside draft

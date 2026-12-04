@@ -221,9 +221,11 @@ func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.Ide
 
 // fakeMessages records posts, follows and removals. hint and secret are
 // the follow hint and secret rule the next post answers; removed holds
-// the tombstones of msgs; now is the server's clock.
+// the tombstones of msgs; now is the server's clock, and clock the file's
+// clock record a retract's reading must not be behind.
 type fakeMessages struct {
 	now     time.Time
+	clock   time.Time
 	mu      sync.Mutex
 	hint    *store.Target
 	secret  string
@@ -265,9 +267,11 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	}
 	if r.Kind == store.RemovalRetracted {
 		switch {
+		case f.now.Before(f.clock):
+			return store.Message{}, false, store.ErrClockUnsettled
 		case r.By != m.Sender:
 			return store.Message{}, false, store.ErrNotSender
-		case f.now.After(m.At.Add(store.RetractWindow)):
+		case !f.now.Before(m.At.Add(store.RetractWindow)):
 			return store.Message{}, false, store.ErrRetractClosed
 		}
 	}

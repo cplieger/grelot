@@ -114,6 +114,20 @@ func TestRetract(t *testing.T) {
 			t.Errorf("a refused retract removed %v", h.msg.removed)
 		}
 	})
+	t.Run("a clock behind the record", func(t *testing.T) {
+		h := newHarness(t)
+		h.msg.clock = fakeNow.Add(time.Minute)
+		rec := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k1", "s-ada", nil))
+		if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != httpwireCode(string(wire.CodeClockUnsettled)) {
+			t.Errorf("answer %d %s, want 503 clock_unsettled", rec.Code, env.Code)
+		}
+		if len(h.msg.removed) != 0 {
+			t.Errorf("a refused retract removed %v", h.msg.removed)
+		}
+		if rec := h.serve(req(t, http.MethodDelete, "/v1/posts/1", "session s1", "", nil)); rec.Code != http.StatusOK {
+			t.Errorf("the owner's delete answered %d, want 200: it needs no clock", rec.Code)
+		}
+	})
 	t.Run("past the hour", func(t *testing.T) {
 		s, h := newServer(nil, time.Unix(4, 0).UTC().Add(store.RetractWindow+time.Second))
 		h.serving(t, s)

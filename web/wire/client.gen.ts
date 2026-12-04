@@ -40,7 +40,7 @@ export interface AnnouncementsDeleteArgs {
   readonly id: number;
 }
 
-const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
@@ -62,7 +62,7 @@ export const announcementsDeleteEndpoint = {
       operation: "announcements.delete",
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -86,7 +86,7 @@ export interface AnnouncementsRetractArgs {
   readonly id: number;
 }
 
-const announcementsRetractCodes = ["retract_window_closed", "not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsRetractCodes = ["retract_window_closed", "not_sender", "clock_unsettled", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
 
@@ -108,7 +108,7 @@ export const announcementsRetractEndpoint = {
       operation: "announcements.retract",
       answers: { 200: { body: "json" } },
       codes: announcementsRetractCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "clock_unsettled", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -792,7 +792,7 @@ export interface PostsDeleteArgs {
   readonly id: number;
 }
 
-const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
@@ -814,7 +814,7 @@ export const postsDeleteEndpoint = {
       operation: "posts.delete",
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -838,7 +838,7 @@ export interface PostsRetractArgs {
   readonly id: number;
 }
 
-const postsRetractCodes = ["retract_window_closed", "not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsRetractCodes = ["retract_window_closed", "not_sender", "clock_unsettled", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsRetractError = (typeof postsRetractCodes)[number];
 
@@ -860,7 +860,7 @@ export const postsRetractEndpoint = {
       operation: "posts.retract",
       answers: { 200: { body: "json" } },
       codes: postsRetractCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "clock_unsettled", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -2196,7 +2196,7 @@ export interface ThreadsDeleteArgs {
   readonly id: number;
 }
 
-const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
@@ -2218,7 +2218,7 @@ export const threadsDeleteEndpoint = {
       operation: "threads.delete",
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
-      noEffect: ["task_thread", "retract_window_closed", "not_sender", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_thread", "retract_window_closed", "not_sender", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -2296,6 +2296,7 @@ export const ERROR_CODES = {
   "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it." },
   "not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it." },
   "task_thread": { status: 409, remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task." },
+  "clock_unsettled": { status: 503, remediation: "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message." },
   "idempotency_key_unsupported": { status: 400, remediation: "Resend without the Idempotency-Key header; this endpoint does not take one." },
   "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded." },
   "cross_origin_refused": { status: 403, remediation: "Send the request from a page served by this server's own origin." },
@@ -2358,7 +2359,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "7abf4deb0dfc1d3a";
+export const WIRE_VERSION = "e3ba864bd3ca4714";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;
