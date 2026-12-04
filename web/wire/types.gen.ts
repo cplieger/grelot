@@ -2,7 +2,11 @@
 
 export type Column = "drafts" | "closed" | "waiting" | "in_progress" | "queued" | "available";
 
+export type FrameType = "series" | "bins" | "categories" | "boxes" | "points" | "grid" | "calendar" | "tree" | "flow" | "events" | "states" | "value";
+
 export type Level = "mentions" | "tasks" | "all";
+
+export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
 
 export type State = "draft" | "open" | "done" | "dropped";
 
@@ -16,7 +20,9 @@ export type Wake = "none" | "names" | "all";
 
 export const ENUM_VALUES = {
   Column: ["drafts", "closed", "waiting", "in_progress", "queued", "available"],
+  FrameType: ["series", "bins", "categories", "boxes", "points", "grid", "calendar", "tree", "flow", "events", "states", "value"],
   Level: ["mentions", "tasks", "all"],
+  ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
   State: ["draft", "open", "done", "dropped"],
   StateFilter: ["open", "draft", "done", "dropped", "closed"],
   Status: ["opened", "drafted", "promoted", "ready", "taken", "given", "started", "unowned", "draft_due", "done", "dropped"],
@@ -29,11 +35,51 @@ export interface AckBody {
   through: number;
 }
 
+/**
+ * ChangedEvent says which kinds changed at a revision; it carries no row
+ * and no id, so a reader re-reads each kind's view.
+ */
+export interface ChangedEvent {
+  kinds: string[];
+  revision: number;
+}
+
+/** ConfirmBody confirms restored identities, all or none. */
+export interface ConfirmBody {
+  items: ConfirmItem[];
+}
+
+/**
+ * ConfirmItem is one restored identity a person reviewed: its key id and
+ * the tag of the row read.
+ */
+export interface ConfirmItem {
+  key_id: string;
+  tag: string;
+  id: number;
+}
+
 /** ConversationRow is a thread as the caller sees it. */
 export interface ConversationRow {
   thread: Thread;
   last: MessageRow;
   unread: number;
+}
+
+/**
+ * DelegateAnswer is a delegate link, shown once, and the handle its
+ * delegate registers as.
+ */
+export interface DelegateAnswer {
+  expires: string;
+  link: string;
+  handle: string;
+}
+
+/** DelegateBody asks for a delegate link named Label, spendable for TTLMS. */
+export interface DelegateBody {
+  label: string;
+  ttl_ms: number;
 }
 
 /** Envelope is the decoded error body every listener of an app answers. */
@@ -59,6 +105,34 @@ export interface FieldError {
   message: string;
 }
 
+/**
+ * FrameNote is an event at a place on the x axis, such as a deploy or a
+ * restart, drawn as a text mark. At is an instant in Unix milliseconds on a
+ * time axis and a value otherwise.
+ */
+export interface FrameNote {
+  key: string;
+  at: number;
+}
+
+/**
+ * FrameRef is a reference value the server computed, such as a median, a
+ * p95 or a threshold, drawn as a rule. Key is data; the page holds its words.
+ */
+export interface FrameRef {
+  key: string;
+  value: number;
+}
+
+/**
+ * FrameSeries is one series of a frame: its key, a label value or the
+ * declaration's name, and a value per x, null for a gap.
+ */
+export interface FrameSeries {
+  key: string;
+  values: (number | null)[];
+}
+
 /** GiveBody gives the caller's task to To. */
 export interface GiveBody {
   to: string;
@@ -81,6 +155,11 @@ export interface HoldersQuery {
   path: string[];
 }
 
+/** IdentityParams names an identity by its current name. */
+export interface IdentityParams {
+  name: string;
+}
+
 /**
  * IdentityRef names an identity on the wire: its id, and its current name
  * read at answer time. Name is absent for an identity with no row left.
@@ -90,9 +169,33 @@ export interface IdentityRef {
   id: number;
 }
 
+/**
+ * IdentityRow is an identity with its bound key. Tag is what If-Match on a
+ * transfer and a confirmation take.
+ */
+export interface IdentityRow {
+  registered: string;
+  parent?: IdentityRef;
+  name: string;
+  description: string;
+  key_id: string;
+  paths: string[];
+  tag: string;
+  id: number;
+  generation: number;
+}
+
 /** InboxAnswer is the caller's unread messages, in commit order. */
 export interface InboxAnswer {
   messages: MessageRow[];
+}
+
+/**
+ * IncarnationAnswer is the replay incarnation every keyed product write
+ * sends in Grelot-Incarnation.
+ */
+export interface IncarnationAnswer {
+  incarnation: string;
 }
 
 /** LinkBody names the task a task needs. */
@@ -109,6 +212,23 @@ export interface LinkBody {
  */
 export interface List_ConversationRow {
   items: ConversationRow[];
+  next_cursor?: string;
+  prev_cursor?: string;
+  /** Offset is the count of items before this page's first, read with Total. */
+  offset: number;
+  /** Total is the count of items matching the query at this read. */
+  total: number;
+}
+
+/**
+ * List is a List row's Response, or embedded in it beside the app's own
+ * fields. The binder writes a nil Items as [] and answers internal_error,
+ * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
+ * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
+ * 0, and NextCursor is absent exactly when the page ends at Total.
+ */
+export interface List_IdentityRow {
+  items: IdentityRow[];
   next_cursor?: string;
   prev_cursor?: string;
   /** Offset is the count of items before this page's first, read with Total. */
@@ -289,6 +409,23 @@ export interface ProjectRow {
   due: number;
 }
 
+/**
+ * Read is how a read went, on the wire: beside a figure that is not a
+ * count, such as a list's total, and as a frame's read when the read was not
+ * whole. Build it with ReadOf: the zero Read's state is empty, which the
+ * generated decoders refuse.
+ */
+export interface Read {
+  state: ReadState;
+  /**
+   * AsOf is the last whole read's instant, an RFC 3339 string; null
+   * before the first.
+   */
+  as_of: string | null;
+  /** Reason is the app's code for why the read is not whole. */
+  reason?: string;
+}
+
 /** ReceiptRow is one recipient's delivery of a message. */
 export interface ReceiptRow {
   read?: string;
@@ -299,6 +436,17 @@ export interface ReceiptRow {
 /** ReceiptsAnswer is a message's deliveries. */
 export interface ReceiptsAnswer {
   receipts: ReceiptRow[];
+}
+
+/**
+ * RegisterBody registers the identity the caller's session acts as;
+ * Delegate is a delegate link the registration spends.
+ */
+export interface RegisterBody {
+  description?: string;
+  delegate?: string;
+  name: string;
+  paths?: string[];
 }
 
 /** RenewBody moves a reservation's expiry to TTLMS from now. */
@@ -337,6 +485,45 @@ export interface ReserveBody {
 export interface ScopeQuery {
   path?: string;
   project?: number;
+}
+
+/**
+ * SeriesFrame is series of values along x, drawn as a line, an area or a
+ * sparkline. X holds instants in Unix milliseconds or plain numbers, strictly
+ * increasing, and every series holds a value per x.
+ */
+export interface SeriesFrame {
+  type: "series";
+  name: string;
+  unit: string;
+  x: number[];
+  series: FrameSeries[];
+  /**
+   * Domain is the span the x axis covers, from and to, when it is wider
+   * than the data, such as a window whose first hours hold no samples.
+   */
+  domain?: number[];
+  /**
+   * Resets are the instants a restart broke the series at: a line breaks
+   * there instead of joining across them.
+   */
+  resets?: number[];
+  /** Read is how the read behind the frame went, absent when it was whole. */
+  read?: Read;
+  refs?: FrameRef[];
+  notes?: FrameNote[];
+  /** Open says the last column is still filling. */
+  open?: boolean;
+}
+
+/** StatsAnswer is the statistics screen's frames. */
+export interface StatsAnswer {
+  posts: SeriesFrame;
+}
+
+/** StatsQuery names the span; absent is 30 days. */
+export interface StatsQuery {
+  days?: number;
 }
 
 /** SubscriptionBody is one of the caller's voluntary follows. */
@@ -459,6 +646,17 @@ export interface Thread {
 }
 
 /**
+ * TransferBody moves the identity of id and generation from OldKey to
+ * NewKey.
+ */
+export interface TransferBody {
+  old_key: string;
+  new_key: string;
+  id: number;
+  generation: number;
+}
+
+/**
  * Upstream is another service's answer when the app's call to it failed. It
  * is untrusted text: no code or remediation depends on it.
  */
@@ -475,5 +673,18 @@ export interface Upstream {
    * bytes.
    */
   message: string;
+}
+
+/**
+ * WaitAnswer says whether the doorbell rang: a wake-eligible delivery is
+ * past the caller's last inbox read.
+ */
+export interface WaitAnswer {
+  rung: boolean;
+}
+
+/** WaitBody is a held wait: the most it holds before answering unrung. */
+export interface WaitBody {
+  wait_ms: number;
 }
 

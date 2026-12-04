@@ -44,6 +44,9 @@ type Stores struct {
 	Messages     Messages
 	Reservations Reservations
 	Tasks        Tasks
+	Agents       Agents
+	Doorbell     Doorbell
+	Stats        Stats
 }
 
 // Config is what a Server is built from.
@@ -55,6 +58,9 @@ type Config struct {
 	// Incarnation answers the replay incarnation every keyed product
 	// write must carry.
 	Incarnation func() wire.Incarnation
+	// Events serves GET /v1/events from the change feed; nil answers
+	// store_unavailable.
+	Events http.Handler
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -64,6 +70,7 @@ type Server struct {
 	stores      Stores
 	principal   func(context.Context) (Principal, bool)
 	incarnation func() wire.Incarnation
+	events      http.Handler
 	now         func() time.Time
 }
 
@@ -73,15 +80,21 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, incarnation: c.Incarnation, now: now}
+	return &Server{stores: c.Stores, principal: c.Principal, incarnation: c.Incarnation, events: c.Events, now: now}
 }
 
 type callerKey struct{}
 
-// caller is who a call acts as: the identity the guard step resolved.
+// caller is who a call acts as: the identity the guard step resolved, or
+// on a row in unresolved only the session it names.
 type caller struct {
-	ID wire.IdentityID
+	Session string
+	ID      wire.IdentityID
 }
+
+// unresolved are the rows a credential calls before any identity acts for
+// it: register makes the identity its session acts as.
+var unresolved = map[string]bool{"identities.register": true}
 
 // callerOf answers the caller the guard step resolved for ctx.
 func callerOf(ctx context.Context) caller {
@@ -104,10 +117,15 @@ func (s *Server) Options(g httpwire.Guard, catalog *httpwire.Catalog) []httpwire
 		}),
 		httpwire.WithCursorOwner(func(r *http.Request) string {
 			c := callerOf(r.Context())
-			if c.ID == 0 {
-				return ""
+			if c.ID != 0 {
+				return "identity:" + strconv.FormatUint(uint64(c.ID), 10)
 			}
-			return "identity:" + strconv.FormatUint(uint64(c.ID), 10)
+			// An unresolved row lists nothing, but httpwire needs an owner
+			// for every admitted call.
+			if p, ok := s.principal(r.Context()); ok {
+				return "credential:" + p.Credential()
+			}
+			return ""
 		}),
 	}
 }
@@ -136,6 +154,10 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 			return
 		}
 		a := Acting{Session: r.Header.Get(headerSession), As: r.Header.Get(headerAs), Self: r.Header.Get(headerSelf) == "true"}
+		if unresolved[ep.Name] {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Session: a.Session})))
+			return
+		}
 		id, err := g.s.stores.Identities.Act(r.Context(), p, a)
 		if err != nil {
 			code, msg := codeInternal, "the identity could not be resolved"

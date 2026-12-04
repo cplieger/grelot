@@ -26,6 +26,7 @@ const (
 	CodeFileSetMismatch    errcode.Code = "file_set_mismatch"
 	CodeFloorsRequired     errcode.Code = "floors_required"
 	CodeReplayPending      errcode.Code = "replay_pending"
+	CodeNameHeld           errcode.Code = "name_held"
 )
 
 // Codes holds each grelot code's status and remediation. Every one refuses
@@ -43,6 +44,7 @@ var Codes = map[errcode.Code]errcode.Spec{
 	CodeFileSetMismatch:    {Status: http.StatusConflict, NoEffect: true, Remediation: "Restore an archive taken from the same file set, with all three parts."},
 	CodeFloorsRequired:     {Status: http.StatusConflict, NoEffect: true, Remediation: "Pass the trusted floors with --floors, then import again."},
 	CodeReplayPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "Pick a task with GET /v1/tasks and take it by id."},
+	CodeNameHeld:           {Status: http.StatusConflict, NoEffect: true, Remediation: "Pick another name; grelot who lists the names in use."},
 }
 
 // RuleCodes holds the task rules' other refusals (rule.Code beside draft

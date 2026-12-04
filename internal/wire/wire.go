@@ -233,3 +233,39 @@ type StaleMS int64
 
 // Range is the ages the server takes.
 func (StaleMS) Range() (lo, hi int64) { return 1, MaxByMS }
+
+// Generation is an identity's generation, which a revive of its name moves.
+type Generation uint64
+
+// Range is the generations the server takes.
+func (Generation) Range() (lo, hi int64) { return 1, MaxID }
+
+// KeyID is a machine key's id as access answers it.
+type KeyID string
+
+// MaxBytes is the length the server takes.
+func (KeyID) MaxBytes() int { return 20 }
+
+// Link is a delegate link's secret.
+type Link string
+
+// MaxBytes is the length the server takes.
+func (Link) MaxBytes() int { return 128 }
+
+// Paths is a registration's paths.
+type Paths []WorkPath
+
+// Count is the lengths the server takes.
+func (Paths) Count() (lo, hi int) { return 0, 256 }
+
+// The bounds of a held wait.
+const (
+	MinWaitMS = 1000
+	MaxWaitMS = 10 * 60 * 1000
+)
+
+// WaitMS is how long a held wait may hold, in milliseconds.
+type WaitMS int64
+
+// Range is the holds the server takes.
+func (WaitMS) Range() (lo, hi int64) { return MinWaitMS, MaxWaitMS }

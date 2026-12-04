@@ -73,3 +73,30 @@ type Tasks interface {
 	Projects(ctx context.Context, w store.Window) (store.Page[store.Project], error)
 	PatchProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error)
 }
+
+// Agents is the identity and delegate store S3 builds on bolttable.
+type Agents interface {
+	// Delegate mints a delegate link; store.ErrLeasesPending on a build
+	// with no leases.
+	Delegate(ctx context.Context, g *store.Grant) (store.Link, error)
+	// Register spends r.Link, if any, in the write that registers; an
+	// unknown or spent link is store.ErrNotFound, a held name a
+	// *store.NameHeldError.
+	Register(ctx context.Context, r *store.Registration) (store.Registered, error)
+	Identities(ctx context.Context, w store.Window) (store.Page[store.Identity], error)
+	// Confirm confirms every item in one transaction, or none: a tag or key
+	// id that moved is store.ErrStale.
+	Confirm(ctx context.Context, items []store.Confirmation) error
+	Transfer(ctx context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error)
+}
+
+// Doorbell is the agents' wake: Wait holds until who has a wake-eligible
+// delivery past its last inbox read, or for at most d.
+type Doorbell interface {
+	Wait(ctx context.Context, who wire.IdentityID, d time.Duration) (rung bool, err error)
+}
+
+// Stats answers the store scans the statistics read.
+type Stats interface {
+	DailyPosts(ctx context.Context, from time.Time, days int) (store.DailyPosts, error)
+}

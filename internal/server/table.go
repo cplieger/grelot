@@ -24,13 +24,16 @@ func Table() (*httpwire.Table, error) {
 	}
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/v1", ClientHeader: wire.HeaderVersion,
-		Endpoints: slices.Concat(messageRows(), reservationRows(), taskRows(), projectRows()),
+		Endpoints: slices.Concat(messageRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), metaRows()),
+		Sources:   feedSources, Kinds: feedKinds,
 	}, nil
 }
 
-// Bindings answers the handler of every row of Table.
-func (s *Server) Bindings() []httpwire.Binding {
-	return slices.Concat(s.messageBindings(), s.reservationBindings(), s.taskBindings(), s.projectBindings())
+// Bindings answers the handler of every row of Table; c answers the
+// refusals a stream handler writes itself.
+func (s *Server) Bindings(c *httpwire.Catalog) []httpwire.Binding {
+	return slices.Concat(s.messageBindings(), s.reservationBindings(), s.taskBindings(), s.projectBindings(),
+		s.eventBindings(c), s.accessBindings(), s.metaBindings())
 }
 
 // guardSpecs are the refusals of the guard that admits a row, as

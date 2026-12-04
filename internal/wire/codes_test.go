@@ -14,7 +14,7 @@ import (
 func TestCodesAreTheCatalogSet(t *testing.T) {
 	want := []errcode.Code{
 		"agent_only", "already_open", "binding_unconfirmed", "draft", "file_set_mismatch", "floors_required",
-		"incarnation_changed", "leases_pending", "not_whole_minutes", "person_reserved", "replay_pending", "reset_stale",
+		"incarnation_changed", "leases_pending", "name_held", "not_whole_minutes", "person_reserved", "replay_pending", "reset_stale",
 	}
 	if got := slices.Sorted(maps.Keys(Codes)); !slices.Equal(got, want) {
 		t.Fatalf("Codes = %v, want %v", got, want)
@@ -34,6 +34,7 @@ func TestCodeStatuses(t *testing.T) {
 		CodeIncarnationChanged: http.StatusConflict, CodeResetStale: http.StatusConflict,
 		CodeFileSetMismatch: http.StatusConflict, CodeFloorsRequired: http.StatusConflict,
 		CodeLeasesPending: http.StatusServiceUnavailable, CodeReplayPending: http.StatusServiceUnavailable,
+		CodeNameHeld: http.StatusConflict,
 	}
 	for code, status := range want {
 		spec := Codes[code]

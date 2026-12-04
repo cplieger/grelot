@@ -215,3 +215,85 @@ type ProjectPatch struct {
 	Paths   *[]wire.WorkPath
 	Outcome *string
 }
+
+// ErrLeasesPending is a delegate link asked of a build that serves no
+// leases, since a link's deadline is a lease.
+var ErrLeasesPending = errors.New("store: leases are not served by this build")
+
+// NameHeldError is a name another identity holds. Holder is live,
+// dormant, old_name or retired.
+type NameHeldError struct {
+	Holder string
+}
+
+func (e *NameHeldError) Error() string { return "store: the name is held (" + e.Holder + ")" }
+
+// Grant is a delegate link Parent asks for, named Label.
+type Grant struct {
+	Label  wire.Name
+	TTL    time.Duration
+	Parent wire.IdentityID
+}
+
+// Link is a delegate link: its secret, shown once, and its deadline.
+type Link struct {
+	Expires time.Time
+	Secret  string
+	Handle  wire.Handle
+}
+
+// Registration registers the identity a key's session acts as. Link is
+// a delegate link the write spends, "" for none.
+type Registration struct {
+	Name        wire.Name
+	Description string
+	Session     string
+	KeyID       string
+	Link        string
+	Paths       []wire.WorkPath
+}
+
+// Identity is an identity row. Tag is built from the binding revision and
+// the current open; KeyID is the key it is bound to.
+type Identity struct {
+	Registered  time.Time
+	Name        wire.Name
+	Description string
+	KeyID       string
+	Paths       []wire.WorkPath
+	Tag         httpwire.Tag
+	ID          wire.IdentityID
+	Generation  wire.Generation
+	Parent      wire.IdentityID
+}
+
+// Registered is a registration's answer: Existing says the session's live
+// identity was answered unchanged.
+type Registered struct {
+	Identity Identity
+	Existing bool
+}
+
+// Confirmation is one restored identity a person reviewed, with the key id
+// and tag of the row they read.
+type Confirmation struct {
+	KeyID string
+	Tag   httpwire.Tag
+	ID    wire.IdentityID
+}
+
+// Transfer moves identity ID of generation Generation from key OldKey to
+// key NewKey.
+type Transfer struct {
+	OldKey     string
+	NewKey     string
+	ID         wire.IdentityID
+	Generation wire.Generation
+}
+
+// DailyPosts is the posts of each day from Days[0], counted per thread
+// kind, one count per day.
+type DailyPosts struct {
+	ByKind map[rule.ThreadKind][]int64
+	Days   []time.Time
+}

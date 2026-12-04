@@ -36,23 +36,9 @@ type taskHarness struct {
 
 func newTaskHarness(t testing.TB) *taskHarness {
 	t.Helper()
-	ids, msg, res := newIdentities(), &fakeMessages{}, &fakeReservations{}
 	tasks := fixture.New(func() time.Time { return testNow })
-	s := New(&Config{
-		Stores:      Stores{Identities: ids, Messages: msg, Reservations: res, Tasks: tasks},
-		Principal:   principalOf,
-		Incarnation: func() wire.Incarnation { return testIncarnation },
-		Now:         func() time.Time { return testNow },
-	})
-	tb, err := Table()
-	if err != nil {
-		t.Fatal(err)
-	}
-	api, err := s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...)
-	if err != nil {
-		t.Fatalf("API: %v", err)
-	}
-	return &taskHarness{harness: &harness{api: api, ids: ids, msg: msg, res: res}, tasks: tasks}
+	s, h := newServer(tasks, testNow)
+	return &taskHarness{harness: h.serving(t, s), tasks: tasks}
 }
 
 // call serves method target as who (one of the as* callers) with body.

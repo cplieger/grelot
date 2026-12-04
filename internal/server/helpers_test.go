@@ -14,6 +14,7 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -321,9 +322,13 @@ func pageOf[T any](rows []T, w store.Window, key func(T) uint64) store.Page[T] {
 // harness is an API over the fakes.
 type harness struct {
 	api *httpwire.API
-	ids *fakeIdentities
-	msg *fakeMessages
-	res *fakeReservations
+	// handler is api as the composition serves it.
+	handler http.Handler
+	ids     *fakeIdentities
+	msg     *fakeMessages
+	res     *fakeReservations
+	agt     *fakeAgents
+	bel     *fakeDoorbell
 }
 
 func testOptions(t testing.TB) []httpwire.Option {
@@ -345,29 +350,154 @@ func testOptions(t testing.TB) []httpwire.Option {
 	}
 }
 
-func newServer() (*Server, *fakeIdentities, *fakeMessages, *fakeReservations) {
-	ids, msg, res := newIdentities(), &fakeMessages{}, &fakeReservations{}
+// newServer answers a Server over fresh fakes, and h holding them; tasks
+// is nil outside the fixture build.
+func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
+	h := &harness{ids: newIdentities(), msg: &fakeMessages{}, res: &fakeReservations{}, agt: newAgents(), bel: &fakeDoorbell{}}
 	s := New(&Config{
-		Stores:      Stores{Identities: ids, Messages: msg, Reservations: res},
+		Stores: Stores{
+			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
+			Agents: h.agt, Doorbell: h.bel, Stats: fakeStats{},
+		},
 		Principal:   principalOf,
 		Incarnation: func() wire.Incarnation { return testIncarnation },
-		Now:         func() time.Time { return time.Unix(1000, 0).UTC() },
+		Now:         func() time.Time { return now },
 	})
-	return s, ids, msg, res
+	return s, h
 }
 
-func newHarness(t testing.TB) *harness {
+// serving builds h's API over s.
+func (h *harness) serving(t testing.TB, s *Server) *harness {
 	t.Helper()
-	s, ids, msg, res := newServer()
 	tb, err := Table()
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...)
-	if err != nil {
+	if h.api, err = s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...); err != nil {
 		t.Fatalf("API: %v", err)
 	}
-	return &harness{api: api, ids: ids, msg: msg, res: res}
+	h.handler = Handler(h.api)
+	return h
+}
+
+func newHarness(t testing.TB) *harness {
+	t.Helper()
+	s, h := newServer(nil, time.Unix(1000, 0).UTC())
+	return h.serving(t, s)
+}
+
+// testOpen is the open every fake tag is read under.
+var testOpen = httpwire.OpenToken([16]byte{1})
+
+// fakeAgents keeps identities and delegate links in memory: the session
+// s-ada is registered as ada (2); a link is spent once.
+type fakeAgents struct {
+	mu      sync.Mutex
+	links   map[string]bool
+	rows    []store.Identity
+	held    map[wire.Name]string
+	leases  bool
+	confirm [][]store.Confirmation
+}
+
+func newAgents() *fakeAgents {
+	return &fakeAgents{
+		links: map[string]bool{}, leases: true,
+		held: map[wire.Name]string{"bob": holderLive, "cyd": holderDormant, "dee": holderOldName, "eve": holderRetired},
+		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Registered: time.Unix(0, 0).UTC()}},
+	}
+}
+
+func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.leases {
+		return store.Link{}, store.ErrLeasesPending
+	}
+	secret := "link-" + string(g.Label)
+	f.links[secret] = true
+	return store.Link{Secret: secret, Handle: wire.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
+}
+
+func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.Registered, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Session == "s-ada" {
+		return store.Registered{Identity: f.rows[0], Existing: true}, nil
+	}
+	if h, ok := f.held[r.Name]; ok {
+		return store.Registered{}, &store.NameHeldError{Holder: h}
+	}
+	var parent wire.IdentityID
+	if r.Link != "" {
+		if !f.links[r.Link] {
+			return store.Registered{}, store.ErrNotFound
+		}
+		f.links[r.Link], parent = false, 2
+	}
+	id := store.Identity{
+		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
+		Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Paths: r.Paths, Description: r.Description,
+	}
+	f.rows = append(f.rows, id)
+	return store.Registered{Identity: id}, nil
+}
+
+func (f *fakeAgents) Identities(_ context.Context, w store.Window) (store.Page[store.Identity], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return pageOf(slices.Clone(f.rows), w, func(i store.Identity) uint64 { return uint64(i.ID) }), nil
+}
+
+func (f *fakeAgents) Confirm(_ context.Context, items []store.Confirmation) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, it := range items {
+		if it.Tag != f.rows[0].Tag || it.ID != f.rows[0].ID {
+			return store.ErrStale
+		}
+	}
+	f.confirm = append(f.confirm, items)
+	return nil
+}
+
+func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	row := &f.rows[0]
+	if t.ID != row.ID || tag != row.Tag || t.OldKey != row.KeyID {
+		return store.Identity{}, store.ErrStale
+	}
+	row.KeyID, row.Tag.Rev = t.NewKey, row.Tag.Rev+1
+	return *row, nil
+}
+
+// fakeDoorbell rings when rung is set, and records each wait's hold.
+type fakeDoorbell struct {
+	mu    sync.Mutex
+	rung  bool
+	holds []time.Duration
+	who   []wire.IdentityID
+}
+
+func (f *fakeDoorbell) Wait(_ context.Context, who wire.IdentityID, d time.Duration) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.holds, f.who = append(f.holds, d), append(f.who, who)
+	return f.rung, nil
+}
+
+// fakeStats answers posts on each day of the span: day i has i path
+// posts, and only the first day has a direct post.
+type fakeStats struct{}
+
+func (fakeStats) DailyPosts(_ context.Context, from time.Time, days int) (store.DailyPosts, error) {
+	dp := store.DailyPosts{ByKind: map[rule.ThreadKind][]int64{"path": make([]int64, days), "direct": {1}}}
+	for i := range days {
+		dp.Days = append(dp.Days, from.AddDate(0, 0, i))
+		dp.ByKind["path"][i] = int64(i)
+	}
+	return dp, nil
 }
 
 // req builds a request as principal p ("key k1", "session s1" or ""),
@@ -404,7 +534,7 @@ func keyed(r *http.Request, k string) *http.Request {
 // serve answers r through h's API.
 func (h *harness) serve(r *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.api.ServeHTTP(rec, r)
+	h.handler.ServeHTTP(rec, r)
 	return rec
 }
 

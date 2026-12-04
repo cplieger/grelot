@@ -5,7 +5,9 @@
 package wirespec
 
 import (
+	"github.com/cplieger/go/chartdata"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
@@ -49,6 +51,13 @@ var types = []wiregen.Type{
 	wiregen.TypeRef[server.SubscriptionTarget](),
 	wiregen.TypeRef[server.TaskRow](),
 	wiregen.TypeRef[server.ProjectRow](),
+	wiregen.TypeRef[server.ConfirmItem](),
+	wiregen.TypeRef[server.IdentityRow](),
+	wiregen.TypeRef[chartdata.SeriesFrame](),
+	wiregen.TypeRef[chartdata.FrameSeries](),
+	wiregen.TypeRef[chartdata.FrameRef](),
+	wiregen.TypeRef[chartdata.FrameNote](),
+	wiregen.TypeRef[chartdata.Read](),
 }
 
 var enums = []wiregen.EnumRef{
@@ -59,6 +68,8 @@ var enums = []wiregen.EnumRef{
 	wiregen.StringEnum[rule.State](),
 	wiregen.StringEnum[rule.Column](),
 	wiregen.StringEnum[server.StateFilter](),
+	{Type: wiregen.TypeRef[chartdata.FrameType]()},
+	{Type: wiregen.TypeRef[measure.ReadState]()},
 }
 
 // Options are the generator's options, the same for Generate and Check.
