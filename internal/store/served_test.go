@@ -213,3 +213,26 @@ func TestInbox_aPageSaysWhetherAnEarlierPageWasStillUnacked(t *testing.T) {
 		t.Error("a page after every served message was acked reports an earlier unacked page")
 	}
 }
+
+func TestPending_concurrentFirstPollersCommitOnce(t *testing.T) {
+	s, clk := openClockStore(t)
+	regAt(t, s, "alpha", "/workspace/alpha")
+	regAt(t, s, "bravo", "/workspace/bravo")
+	direct(t, s, "alpha", "bravo", 1)
+	clk.advance(lastSeenEvery)
+	c := Caller{Session: sess("bravo")}
+	for range 2 {
+		if _, write, err := s.pendingRead(t.Context(), c); err != nil || !write {
+			t.Fatalf("first read: write %v err %v, want a write for a due last_seen", write, err)
+		}
+	}
+	start := commitCount(t, s)
+	for range 2 {
+		if got, err := s.pendingWrite(t.Context(), c); err != nil || got.Wake() != 1 {
+			t.Fatalf("pendingWrite: %+v %v, want one wake delivery", got, err)
+		}
+	}
+	if n := commitCount(t, s) - start; n != 1 {
+		t.Errorf("two pollers due the same last_seen committed %d times, want one", n)
+	}
+}

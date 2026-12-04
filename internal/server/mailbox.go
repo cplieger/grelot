@@ -53,18 +53,15 @@ func entriesOut(es []store.Entry) []entryJSON {
 }
 
 // inboxResponse's Token names the identity the page was read as, for the
-// ack to carry back; it is absent on an empty page. unacked is the page's
-// Unacked, which its own status line's noteUnacked follows.
+// ack to carry back; it is absent on an empty page. unacked is
+// Page.Unacked, which decides whether its own status line carries
+// noteUnacked.
 type inboxResponse struct {
 	Token   string      `json:"token,omitempty"`
 	Entries []entryJSON `json:"entries"`
 	Unread  countsJSON  `json:"unread"`
 	unacked bool
 }
-
-// noteUnacked reports whether the page's own status line may carry
-// noteUnacked: only when an earlier page was still unacked as it was served.
-func (p *inboxResponse) noteUnacked() bool { return p.unacked }
 
 // inbox is GET /v1/inbox: the oldest unread entries, which it marks
 // nothing; the client acks what it printed. With wait it is the in-turn

@@ -173,8 +173,19 @@ func (s *Store) Pending(ctx context.Context, c Caller, limit int) (Counts, error
 	if _, err := inboxLimit(limit); err != nil {
 		return out, err
 	}
+	out, write, err := s.pendingRead(ctx, c)
+	if err != nil || !write {
+		return out, err
+	}
+	return s.pendingWrite(ctx, c)
+}
+
+// pendingRead counts c's deliveries past read and reports whether
+// recording the request must write: last_seen is due.
+func (s *Store) pendingRead(ctx context.Context, c Caller) (Counts, bool, error) {
+	var out Counts
 	write := false
-	rerr := s.read(ctx, func(r *bolttable.ReadTx) error {
+	err := s.read(ctx, func(r *bolttable.ReadTx) error {
 		now := s.now()
 		me, err := s.liveFor(r, c, now)
 		if err != nil {
@@ -187,22 +198,32 @@ func (s *Store) Pending(ctx context.Context, c Caller, limit int) (Counts, error
 		}
 		return err
 	})
-	if rerr != nil || !write {
-		return out, rerr
-	}
+	return out, write, err
+}
+
+// pendingWrite counts c's deliveries past read again in the write that
+// refreshes last_seen.
+func (s *Store) pendingWrite(ctx context.Context, c Caller) (Counts, error) {
+	var out Counts
 	err := s.update(ctx, func(w *wtx) error {
 		me, err := w.liveAs(c)
 		if err != nil {
 			return err
 		}
-		w.seen(&me)
+		changed := w.seen(&me)
 		u, err := w.s.pastRead(w.r, &me, w.now)
 		if err != nil {
 			return err
 		}
 		out = u.Counts
+		if !changed {
+			return errUnchanged
+		}
 		return w.s.t.identities.table.Put(w.tx, me.ID, &me)
 	})
+	if errors.Is(err, errUnchanged) {
+		err = nil
+	}
 	return out, err
 }
 
@@ -256,11 +277,11 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int) (Page, erro
 		changed := w.seen(&me)
 		changed = serve(&me, &out) || changed
 		if !changed {
-			return errServed
+			return errUnchanged
 		}
 		return w.s.t.identities.table.Put(w.tx, me.ID, &me)
 	})
-	if errors.Is(err, errServed) {
+	if errors.Is(err, errUnchanged) {
 		err = nil
 	}
 	return out, err
@@ -281,9 +302,9 @@ func serve(me *identityRow, out *Page) bool {
 	return moved
 }
 
-// errServed rolls back the write of a page a concurrent reader already
-// served, so it commits nothing.
-var errServed = errors.New("store: page already served")
+// errUnchanged rolls back a write a concurrent request already made, so it
+// commits nothing.
+var errUnchanged = errors.New("store: nothing to write")
 
 // page reads up to limit of me's unexpired deliveries past read.
 func (s *Store) page(r *bolttable.ReadTx, me *identityRow, limit int, now time.Time) (Page, error) {

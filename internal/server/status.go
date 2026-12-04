@@ -15,9 +15,6 @@ import (
 // headerStatus carries the status line on every identity response.
 const headerStatus = "Grelot-Status"
 
-// routeInbox is GET /v1/inbox.
-const routeInbox = "GET /v1/inbox"
-
 // noteUnacked ends the status line of an identity with messages an inbox
 // page served and no ack covered. It names no command: only the client
 // knows which form of the inbox its reader ran.
@@ -73,17 +70,13 @@ func (s *Server) wakeState(st *store.Status, now time.Time) string {
 	return wakeDown
 }
 
-// unackedNoter is a body whose own status line carries noteUnacked only
-// when it says so: an inbox page, which is the one being shown.
-type unackedNoter interface{ noteUnacked() bool }
-
 // setStatus writes c's status line on w, before body, the route's answer.
 // It reads past the route deadline, which must not take the line off a
 // committed write.
 func (s *Server) setStatus(w http.ResponseWriter, r *http.Request, c store.Caller, body any) {
 	note := true
-	if n, ok := body.(unackedNoter); ok {
-		note = n.noteUnacked()
+	if p, ok := body.(*inboxResponse); ok {
+		note = p.unacked
 	}
 	if line := s.statusLine(context.WithoutCancel(r.Context()), c, note); line != "" {
 		w.Header().Set(headerStatus, line)
