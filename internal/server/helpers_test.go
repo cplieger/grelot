@@ -43,7 +43,8 @@ func parsePrincipal(r *http.Request) (testPrincipal, bool) {
 	if len(f) < 2 || len(f) > 3 || (f[0] != "session" && f[0] != "key") {
 		return testPrincipal{}, false
 	}
-	p := testPrincipal{Principal: Principal{ID: f[1], Key: f[0] == "key"}}
+	var p testPrincipal
+	p.ID, p.Key = f[1], f[0] == "key"
 	if len(f) == 3 {
 		p.mark = f[2]
 	}
@@ -232,6 +233,10 @@ type fakeMessages struct {
 	removes []store.Remove
 	deleted []wire.ThreadID
 	notices []store.Notice
+	// extra are messages past the five msgs answers, and threads the
+	// conversations in place of the one default, for paging tests.
+	extra   []store.Message
+	threads []store.Conversation
 	acked   wire.MessageID
 }
 
@@ -286,7 +291,7 @@ func (f *fakeMessages) DeleteThread(_ context.Context, id wire.ThreadID, _ wire.
 
 // log is msgs with the tombstones applied.
 func (f *fakeMessages) log() []store.Message {
-	ms := msgs()
+	ms := append(msgs(), f.extra...)
 	for i := range ms {
 		if r := f.removed[ms[i].ID]; r != nil {
 			ms[i].Removal, ms[i].Subject, ms[i].Body = r, "", ""
@@ -314,7 +319,12 @@ func (f *fakeMessages) History(_ context.Context, q *store.HistoryQuery) (store.
 }
 
 func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w store.Window) (store.Page[store.Conversation], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	cs := []store.Conversation{{Thread: 7, Last: msgs()[4], Target: msgs()[4].Target, Unread: 2}}
+	if f.threads != nil {
+		cs = slices.Clone(f.threads)
+	}
 	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
 }
 

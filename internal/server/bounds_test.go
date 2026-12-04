@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,12 +35,7 @@ type bound struct {
 func (b bound) name() string { return strings.Join(b.path, ".") }
 
 func isBounded(t reflect.Type) bool {
-	for _, i := range []reflect.Type{reflect.TypeFor[ranger](), reflect.TypeFor[byteBound](), reflect.TypeFor[counter](), reflect.TypeFor[itemBound]()} {
-		if t.Implements(i) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc([]reflect.Type{reflect.TypeFor[ranger](), reflect.TypeFor[byteBound](), reflect.TypeFor[counter](), reflect.TypeFor[itemBound]()}, t.Implements)
 }
 
 // bounds walks t's JSON members, embedded structs flattened and nested
@@ -102,7 +98,7 @@ func past(b bound) (any, bool) {
 }
 
 // docSchema follows a schema's $ref and its nullable wrapper.
-func docSchema(doc map[string]any, s map[string]any) map[string]any {
+func docSchema(doc, s map[string]any) map[string]any {
 	for {
 		if ref, ok := s["$ref"].(string); ok {
 			name := strings.TrimPrefix(ref, "#/components/schemas/")

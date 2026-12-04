@@ -40,7 +40,7 @@ export interface AnnouncementsDeleteArgs {
   readonly id: number;
 }
 
-const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
@@ -62,7 +62,7 @@ export const announcementsDeleteEndpoint = {
       operation: "announcements.delete",
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -400,7 +400,7 @@ export interface IdentitiesConfirmArgs {
   readonly body: ConfirmBody;
 }
 
-const identitiesConfirmCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_recent_auth_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const identitiesConfirmCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type IdentitiesConfirmError = (typeof identitiesConfirmCodes)[number];
 
@@ -423,7 +423,7 @@ export const identitiesConfirmEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: identitiesConfirmCodes,
-      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "auth_recent_auth_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_recent_auth_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -552,7 +552,7 @@ export interface IdentitiesTransferArgs {
   readonly ifMatch: string;
 }
 
-const identitiesTransferCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const identitiesTransferCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type IdentitiesTransferError = (typeof identitiesTransferCodes)[number];
 
@@ -585,7 +585,7 @@ export const identitiesTransferEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: identitiesTransferCodes,
-      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): IdentityRow => {
@@ -792,7 +792,7 @@ export interface PostsDeleteArgs {
   readonly id: number;
 }
 
-const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
@@ -814,7 +814,7 @@ export const postsDeleteEndpoint = {
       operation: "posts.delete",
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -2196,7 +2196,7 @@ export interface ThreadsDeleteArgs {
   readonly id: number;
 }
 
-const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
@@ -2218,7 +2218,7 @@ export const threadsDeleteEndpoint = {
       operation: "threads.delete",
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
-      noEffect: ["task_thread", "retract_window_closed", "not_sender", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_thread", "retract_window_closed", "not_sender", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -2304,7 +2304,7 @@ export const ERROR_CODES = {
   "auth_required": { status: 401, remediation: "Send a machine key, or sign in." },
   "auth_key_invalid": { status: 401, remediation: "Create a new machine key; this one is revoked or expired." },
   "auth_session_required": { status: 403, remediation: "Do this from a signed-in session; a machine key cannot." },
-  "auth_forbidden": { status: 403, remediation: "Your account cannot do this." },
+  "person_required": { status: 403, remediation: "Do this from a signed-in session; an API key cannot." },
   "accounts_unavailable": { status: 503, remediation: "Wait for the server's account store to open, then retry." },
   "maintenance": { status: 503, remediation: "Wait for the Retry-After delay, then retry." },
   "host_not_allowed": { status: 403, remediation: "Use one of the server's configured host names." },
@@ -2315,6 +2315,7 @@ export const ERROR_CODES = {
   "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs." },
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request." },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor." },
+  "auth_forbidden": { status: 403, remediation: "Your account cannot do this." },
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link." },
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json." },
   "body_too_large": { status: 413, remediation: "Send a smaller request body." },
@@ -2357,7 +2358,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "43f3e6fcf7b89148";
+export const WIRE_VERSION = "7abf4deb0dfc1d3a";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

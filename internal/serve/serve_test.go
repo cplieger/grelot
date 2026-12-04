@@ -367,3 +367,30 @@ func TestServeAPIFailureStopsBoth(t *testing.T) {
 		t.Errorf("the operations listener answered %d after the API failed", code)
 	}
 }
+
+// PR-21: a rate refusal's Retry-After is the wait rounded up to whole
+// seconds, at least 1 (RFC 9110 section 10.2.3 takes whole seconds).
+func TestRetryAfterRoundsUp(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+		want     string
+	}{
+		{name: "under a second", interval: 100 * time.Millisecond, want: "1"},
+		{name: "a second and a half", interval: 1500 * time.Millisecond, want: "2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: tc.interval}})
+			var rec *httptest.ResponseRecorder
+			for range 2 {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/incarnation", http.NoBody)
+				r.Header.Set("Principal", "key k1")
+				rec = httptest.NewRecorder()
+				a.Handler().ServeHTTP(rec, r)
+			}
+			if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != tc.want {
+				t.Errorf("the second call answered %d, Retry-After %q, want 429 and %s", rec.Code, rec.Header().Get("Retry-After"), tc.want)
+			}
+		})
+	}
+}

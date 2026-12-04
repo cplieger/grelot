@@ -2031,13 +2031,8 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
-              "auth_forbidden": {
-                "no_effect": true,
-                "remediation": "Your account cannot do this.",
-                "status": 403
-              },
               "auth_session_required": {
                 "no_effect": true,
                 "remediation": "Do this from a signed-in session; a machine key cannot.",
@@ -2056,6 +2051,11 @@
               "not_sender": {
                 "no_effect": true,
                 "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
+                "status": 403
+              },
+              "person_required": {
+                "no_effect": false,
+                "remediation": "Do this from a signed-in session; an API key cannot.",
                 "status": 403
               }
             }
@@ -4464,13 +4464,8 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, auth_session_required, auth_forbidden, auth_recent_auth_required, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_session_required, person_required, auth_recent_auth_required, host_not_allowed",
             "x-error-codes": {
-              "auth_forbidden": {
-                "no_effect": true,
-                "remediation": "Your account cannot do this.",
-                "status": 403
-              },
               "auth_recent_auth_required": {
                 "no_effect": true,
                 "remediation": "Sign in again, then retry.",
@@ -4489,6 +4484,11 @@
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              },
+              "person_required": {
+                "no_effect": false,
+                "remediation": "Do this from a signed-in session; an API key cannot.",
                 "status": 403
               }
             }
@@ -4784,13 +4784,8 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, auth_session_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
-              "auth_forbidden": {
-                "no_effect": true,
-                "remediation": "Your account cannot do this.",
-                "status": 403
-              },
               "auth_session_required": {
                 "no_effect": true,
                 "remediation": "Do this from a signed-in session; a machine key cannot.",
@@ -4804,6 +4799,11 @@
               "host_not_allowed": {
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              },
+              "person_required": {
+                "no_effect": false,
+                "remediation": "Do this from a signed-in session; an API key cannot.",
                 "status": 403
               }
             }
@@ -6451,13 +6451,8 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
-              "auth_forbidden": {
-                "no_effect": true,
-                "remediation": "Your account cannot do this.",
-                "status": 403
-              },
               "auth_session_required": {
                 "no_effect": true,
                 "remediation": "Do this from a signed-in session; a machine key cannot.",
@@ -6476,6 +6471,11 @@
               "not_sender": {
                 "no_effect": true,
                 "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
+                "status": 403
+              },
+              "person_required": {
+                "no_effect": false,
+                "remediation": "Do this from a signed-in session; an API key cannot.",
                 "status": 403
               }
             }
@@ -15445,13 +15445,8 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
-              "auth_forbidden": {
-                "no_effect": true,
-                "remediation": "Your account cannot do this.",
-                "status": 403
-              },
               "auth_session_required": {
                 "no_effect": true,
                 "remediation": "Do this from a signed-in session; a machine key cannot.",
@@ -15470,6 +15465,11 @@
               "not_sender": {
                 "no_effect": true,
                 "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
+                "status": 403
+              },
+              "person_required": {
+                "no_effect": false,
+                "remediation": "Do this from a signed-in session; an API key cannot.",
                 "status": 403
               }
             }
