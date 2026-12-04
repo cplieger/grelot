@@ -250,6 +250,10 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	if *limit > 0 {
 		q.Set("limit", strconv.Itoa(*limit))
 	}
+	r.again = r.inboxCommand()
+	if *limit > 0 {
+		r.again += " --limit=" + strconv.Itoa(*limit)
+	}
 	r.catchPipe()
 	out := r.trackOutput()
 	var page client.Inbox
@@ -273,8 +277,17 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) e
 		upto = max(upto, page.Entries[i].Seq)
 	}
 	if out.err != nil {
-		return fmt.Errorf("the inbox page could not be written whole (%w), so nothing was marked read: run %s and read all of its output, never through head", out.err, r.inboxCommand())
+		return fmt.Errorf("the inbox page could not be written whole (%w), so nothing was marked read: run %s and read all of its output, never through head", out.err, r.again)
 	}
+	if err := r.ackPage(ctx, page, upto); err != nil {
+		return err
+	}
+	return out.lost()
+}
+
+// ackPage acks page, written whole, up to upto and prints what is left or
+// why the ack did not hold; it answers an error that fails the command.
+func (r *run) ackPage(ctx context.Context, page *client.Inbox, upto uint64) error {
 	acked, err := r.ack(ctx, upto, page.Token)
 	ae, refused := errors.AsType[*client.APIError](err)
 	refused = refused && ae.Upgrade != ""
@@ -288,12 +301,16 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) e
 		fmt.Fprintln(r.Stdout, "grelot: the server refused the ack, so this page shows again and no watcher wakes for it: "+ae.Upgrade)
 	case ae != nil && ae.Code == "page_identity":
 		return err
+	case ae != nil && ae.HTTP == http.StatusBadRequest && page.Token != "":
+		// A server from before the guarded ack refuses its upto, the
+		// shape that keeps it from acking with no check of the token.
+		return fmt.Errorf("the server refused this page's ack (%s), so nothing was marked read: run %s again for a fresh page", ae.Msg, r.again)
 	case err != nil:
 		fmt.Fprintln(r.Stdout, "grelot: the ack failed; this page may show again")
 	case acked.Left.Total > 0:
 		fmt.Fprintf(r.Stdout, "grelot: %d more unread: run %s\n", acked.Left.Total, r.inboxCommand())
 	}
-	return out.lost()
+	return nil
 }
 
 // firstErr passes writes to w until one fails, then keeps that error and
@@ -322,13 +339,15 @@ func (f *firstErr) lost() error {
 
 // ack sends POST /v1/inbox/ack as one keyed call, so the client's re-send
 // of a failed attempt answers the first result. token is the page's, which
-// the server checks names the identity the ack moves.
+// the server checks names the identity the ack moves; it goes inside upto,
+// which a server from before that check decodes as a number and so
+// refuses. A page with no token, from such a server, sends a numeric upto.
 func (r *run) ack(ctx context.Context, upto uint64, token string) (client.Acked, error) {
 	var got client.Acked
-	body := struct {
-		Token string `json:"token,omitempty"`
-		Upto  uint64 `json:"upto"`
-	}{token, upto}
+	var body any = map[string]uint64{"upto": upto}
+	if token != "" {
+		body = map[string]map[string]any{"upto": {"seq": upto, "token": token}}
+	}
 	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/inbox/ack", Body: body}, &got)
 	return got, err
 }

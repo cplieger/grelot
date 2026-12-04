@@ -632,6 +632,126 @@ func TestInbox_anAckRefusedForAnotherIdentitysPageFailsWithTheServersReason(t *t
 	}
 }
 
+// olderAckServer is a server in front of ts that, once swapped, answers
+// POST /v1/inbox/ack as a server from before the guarded ack: its upto is
+// a uint64, so it refuses an object and acks a number with no token check.
+func olderAckServer(t *testing.T, ts *testServer) (older *testServer, swap func()) {
+	t.Helper()
+	target, err := url.Parse(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	var swapped atomic.Bool
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !swapped.Load() || r.Method != http.MethodPost || r.URL.Path != "/v1/inbox/ack" {
+			proxy.ServeHTTP(w, r)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(strings.NewReader(string(body)))
+		var req struct {
+			Upto uint64 `json:"upto"`
+		}
+		if err := json.Unmarshal(body, &req); err != nil {
+			w.Header().Set("Grelot-Version", "v1.1.0-dev.3")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "the request body must be one JSON object: " + err.Error(), "code": "invalid"})
+			return
+		}
+		t.Errorf("the older server got a numeric upto %d, want the guarded ack's object", req.Upto)
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(hs.Close)
+	return &testServer{clock: ts.clock, URL: hs.URL}, func() { swapped.Store(true) }
+}
+
+func TestInbox_aGuardedAckAnOlderServerRefusesFailsAndAsksForAFreshRead(t *testing.T) {
+	ts := newServer(t)
+	older, swap := olderAckServer(t, ts)
+	a, dir := registerAt(t, older, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	b.mustPost("x", append([]string{"@ant-dev", "Hello"}, keep...)...)
+	var cat *agent
+	out := &rebindOnWrite{rebind: func() {
+		c := newAgent(t, ts, "s-3", "")
+		shareEnvironment(t, a, c)
+		c.must("register", "ant-dev", "--paths", dir, "--desc", "taken over", "--ttl", "1h", "--take-over")
+		cat, _ = registerAt(t, ts, "s-1", "cat-dev")
+		b.mustPost("y", append([]string{"@cat-dev", "Hi"}, keep...)...)
+		swap()
+	}}
+
+	code, errOut := runInto(a, out, "inbox")
+	if code != exitFailed || !strings.Contains(errOut, "nothing was marked read") || !strings.Contains(errOut, "run grelot inbox again for a fresh page") {
+		t.Errorf("inbox whose ack an older server refused: exit %d, stderr %q, want 1 asking for a fresh read", code, errOut)
+	}
+	if strings.Contains(out.got.String(), "may show again") {
+		t.Errorf("output = %q, want no ack-failed line: the command failed", out.got.String())
+	}
+	if got := inboxAcks(ts); got != 0 {
+		t.Errorf("the server behind the older one got %d acks, want none", got)
+	}
+	if got := cat.must("who"); !strings.Contains(got, "· 1 unread") {
+		t.Errorf("the session's new identity says %q, want its message still unread", got)
+	}
+}
+
+func TestInbox_aSmallerRetryReadWholeKeepsTheEarlierPagesNote(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	postLong(b, "@ant-dev")
+	postLong(b, "@ant-dev")
+	cutRun(t, ts, a, &closedPipe{n: 400}, "grelot inbox", "inbox")
+
+	if got := a.must("inbox", "--limit", "1"); !strings.Contains(got, unackedNote) || !strings.Contains(got, "1 more unread") {
+		t.Errorf("the smaller retry printed %q, want the note on its status line and one more unread", got)
+	}
+	if got := a.must("who"); !strings.Contains(got, unackedNote) {
+		t.Errorf("after the smaller retry was read whole the status line is %q, want the note for the earlier page", got)
+	}
+	a.must("inbox")
+	if got := a.must("who"); strings.Contains(got, unackedNote) {
+		t.Errorf("after the rest was read the status line is %q, want no note", got)
+	}
+}
+
+func TestInbox_aCutErrorKeepsTheVerbTheIdentityTheLimitAndTheTimeout(t *testing.T) {
+	for name, tc := range map[string]struct {
+		again string
+		args  []string
+	}{
+		"inbox --limit": {"grelot inbox --limit=1", []string{"inbox", "--limit", "1"}},
+		"wait":          {"grelot wait --timeout=5s", []string{"wait", "--timeout=5s"}},
+		"--self wait":   {"grelot --self wait --timeout=5s", []string{"--self", "wait", "--timeout=5s"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts := newServer(t)
+			a, _ := registerAt(t, ts, "s-1", "ant-dev")
+			b, _ := registerAt(t, ts, "s-2", "bee-dev")
+			a.must("inbox")
+			postLong(b, "@ant-dev")
+			postLong(b, "@ant-dev")
+			cutRun(t, ts, a, &closedPipe{n: 400}, tc.again, tc.args...)
+		})
+	}
+	t.Run("as wait", func(t *testing.T) {
+		ts := newServer(t)
+		parent, _ := registerAt(t, ts, "s-1", "ant-dev")
+		link := linkPattern.FindString(parent.must("delegate", "review", "--ttl", "1h"))
+		sub := newAgent(t, ts, "s-9", "")
+		sub.must("register", "--delegate", link, "--desc", "reviewing section 5")
+		sub.must("inbox")
+		parent.env.Stdin = strings.NewReader(strings.Repeat("a line of a long message\n", 80))
+		parent.must(append([]string{"--self", "post", "@ant-dev/review", "Long"}, keep...)...)
+		cutRun(t, ts, parent, &closedPipe{n: 400}, "grelot as ant-dev/review wait --timeout=5s", "as", "ant-dev/review", "wait", "--timeout=5s")
+	})
+}
+
 // closedPipe takes the first n bytes, then fails every write, as a pipe
 // does once its reader (head -40) has exited.
 type closedPipe struct {
@@ -671,7 +791,7 @@ func inboxAcks(ts *testServer) int {
 }
 
 // unackedNote is the server's status note for a page served and not acked.
-const unackedNote = "your last inbox page was not marked read"
+const unackedNote = "messages from an earlier inbox page are still unread"
 
 // runInto runs a's args with stdout going to out, and answers its exit
 // code and stderr.
@@ -688,6 +808,11 @@ func runInto(a *agent, out io.Writer, args ...string) (int, string) {
 func cutRun(t *testing.T, ts *testServer, a *agent, out io.Writer, again string, args ...string) {
 	t.Helper()
 	before := inboxAcks(ts)
+	for _, w := range shellWords(again) {
+		if why := unsafeWord(w); why != "" {
+			t.Errorf("the command to run again, %q, holds %q: %s", again, w, why)
+		}
+	}
 	code, errOut := runInto(a, out, args...)
 	if code != exitFailed || !strings.Contains(errOut, "nothing was marked read: run "+again+" and read all of its output") {
 		t.Errorf("%q into a failing stdout exited %d with stderr %q, want 1 saying nothing was marked read and to run %s again", args, code, errOut, again)
@@ -756,10 +881,13 @@ func TestInbox_theAckCarriesThePagesToken(t *testing.T) {
 	b.mustPost("x", append([]string{"@ant-dev", "Hello"}, keep...)...)
 	a.must("inbox")
 	var ack struct {
-		Token string `json:"token"`
+		Upto struct {
+			Token string `json:"token"`
+			Seq   uint64 `json:"seq"`
+		} `json:"upto"`
 	}
-	if err := json.Unmarshal([]byte(ts.last(t, http.MethodPost, "/v1/inbox/ack").Body), &ack); err != nil || ack.Token == "" {
-		t.Errorf("the ack carried token %q (%v), want the page's", ack.Token, err)
+	if err := json.Unmarshal([]byte(ts.last(t, http.MethodPost, "/v1/inbox/ack").Body), &ack); err != nil || ack.Upto.Token == "" || ack.Upto.Seq == 0 {
+		t.Errorf("the ack carried upto %+v (%v), want the page's seq and token", ack.Upto, err)
 	}
 	if got := a.must("who"); !strings.Contains(got, "· 0 unread") {
 		t.Errorf("after the tokened ack the status line is %q, want nothing unread", got)
@@ -838,7 +966,7 @@ func TestWait_aPageItCouldNotWriteWholeStaysUnread(t *testing.T) {
 	b, _ := registerAt(t, ts, "s-2", "bee-dev")
 	a.must("inbox")
 	postLong(b, "@ant-dev")
-	cutRun(t, ts, a, &closedPipe{n: 400}, "grelot --self inbox", "wait", "--timeout=5s")
+	cutRun(t, ts, a, &closedPipe{n: 400}, "grelot wait --timeout=5s", "wait", "--timeout=5s")
 	if got := a.must("who"); !strings.Contains(got, unackedNote) {
 		t.Errorf("status line = %q, want the note", got)
 	}

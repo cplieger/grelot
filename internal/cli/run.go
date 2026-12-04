@@ -19,12 +19,15 @@ import (
 // so a command pays only for what it uses.
 type run struct {
 	*Env
-	cfg          *client.Config
-	prov         *provider.Provider
-	api          *client.API
-	resolver     *canon.Resolver
-	place        *client.Where
-	released     func()
+	cfg      *client.Config
+	prov     *provider.Provider
+	api      *client.API
+	resolver *canon.Resolver
+	place    *client.Where
+	released func()
+	// again is inbox's or wait's command as parsed, which a page it could
+	// not write whole asks to run again: a wider read could ack more.
+	again        string
 	verb         string
 	providerFlag string
 	// handle is the delegate a grelot as command acts as.
@@ -179,18 +182,22 @@ func (r *run) statusLine(server string) string {
 
 // inboxCommand is the inbox that reads the identity this command read, with
 // the --provider it was given.
-func (r *run) inboxCommand() string {
+func (r *run) inboxCommand() string { return r.command("inbox", r.self) }
+
+// command is grelot verb with the --provider this command was given, then
+// as <handle>, or --self when self.
+func (r *run) command(verb string, self bool) string {
 	cmd := "grelot"
 	if r.providerFlag != "" {
 		cmd += " --provider " + r.providerFlag
 	}
 	switch {
 	case r.handle != "":
-		return cmd + " as " + r.handle + " inbox"
-	case r.self:
-		return cmd + " --self inbox"
+		return cmd + " as " + r.handle + " " + verb
+	case self:
+		return cmd + " --self " + verb
 	}
-	return cmd + " inbox"
+	return cmd + " " + verb
 }
 
 // catchPipe turns a closed stdout or stderr into a write error until the
