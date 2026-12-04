@@ -306,6 +306,9 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removes = append(f.removes, r)
+	if r.Incarnation != testIncarnation {
+		return store.Message{}, false, store.ErrIncarnationChanged
+	}
 	ms := f.log()
 	if r.Ref.Kind == wire.MessageAnnouncement {
 		ms = f.applied(announcements())
@@ -335,14 +338,20 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	return m, true, nil
 }
 
-// DeleteThread refuses thread 9, a task's thread.
-func (f *fakeMessages) DeleteThread(_ context.Context, id wire.ThreadID, _ wire.IdentityID) error {
+// DeleteThread refuses thread 9, a task's thread, and answers a deleted
+// one store.ErrNotFound.
+func (f *fakeMessages) DeleteThread(_ context.Context, d store.ThreadDelete) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if id == 9 {
+	switch {
+	case d.Incarnation != testIncarnation:
+		return store.ErrIncarnationChanged
+	case d.ID == 9:
 		return store.ErrTaskThread
+	case slices.Contains(f.deleted, d.ID):
+		return store.ErrNotFound
 	}
-	f.deleted = append(f.deleted, id)
+	f.deleted = append(f.deleted, d.ID)
 	return nil
 }
 
@@ -423,6 +432,9 @@ func (f *fakeMessages) Receipts(_ context.Context, id wire.MessageID) ([]store.R
 func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if fl.Incarnation != testIncarnation {
+		return store.ErrIncarnationChanged
+	}
 	f.follows = append(f.follows, fl)
 	return nil
 }
@@ -430,6 +442,9 @@ func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
 func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if fl.Incarnation != testIncarnation {
+		return store.ErrIncarnationChanged
+	}
 	f.follows = slices.DeleteFunc(f.follows, func(g store.Follow) bool { return g.Target == fl.Target && g.Who == fl.Who })
 	return nil
 }
@@ -752,6 +767,7 @@ func req(t testing.TB, method, target, p, session string, body any) *http.Reques
 	if session != "" {
 		r.Header.Set(headerSession, session)
 	}
+	r.Header.Set(wire.HeaderIncarnation, string(testIncarnation))
 	return r
 }
 

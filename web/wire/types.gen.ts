@@ -207,7 +207,8 @@ export interface InboxAnswer {
 
 /**
  * IncarnationAnswer is the replay incarnation every keyed product write
- * sends in Grelot-Incarnation.
+ * and every write naming an existing object by id sends in
+ * Grelot-Incarnation.
  */
 export interface IncarnationAnswer {
   incarnation: string;

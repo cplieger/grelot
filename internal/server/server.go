@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -56,8 +57,8 @@ type Config struct {
 	// Principal answers the credential the guard admitted for a request's
 	// context; false for none.
 	Principal func(context.Context) (Principal, bool)
-	// Incarnation answers the replay incarnation every keyed product
-	// write must carry.
+	// Incarnation answers the replay incarnation every keyed product write
+	// must carry.
 	Incarnation func() wire.Incarnation
 	// Events serves GET /v1/events from the change feed; nil answers
 	// store_unavailable.
@@ -90,10 +91,12 @@ func New(c *Config) *Server {
 type callerKey struct{}
 
 // caller is who a call acts as: the identity the guard step resolved, or
-// on a row in unresolved only the session it names.
+// on a row in unresolved only the session it names, and the incarnation
+// its request carried.
 type caller struct {
-	Session string
-	ID      wire.IdentityID
+	Session     string
+	Incarnation wire.Incarnation
+	ID          wire.IdentityID
 }
 
 // unresolved are the rows a credential calls before any identity acts for
@@ -153,6 +156,20 @@ type resolving struct {
 	catalog *httpwire.Catalog
 }
 
+// incarnationRefusal answers why a call to ep carrying inc is refused
+// incarnation_changed, "" when it is not.
+func (g resolving) incarnationRefusal(ep *httpwire.Endpoint, inc wire.Incarnation) string {
+	if ep.Keyed && inc != g.s.incarnation() {
+		return "the server's replay incarnation changed since this write was prepared"
+	}
+	// A history-bound row's store compares only the history half, in its
+	// write's transaction; the guard refuses the header's absence.
+	if inc == "" && slices.Contains(ep.Owners, historyOwner) {
+		return "this write names an object by id and carries no " + wire.HeaderIncarnation + ": read GET /v1/incarnation"
+	}
+	return ""
+}
+
 // Wrap guards ep with the inner guard, then resolves the caller.
 func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 	if ep.Access.Class == httpwire.Public {
@@ -164,8 +181,9 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: codeInternal, Message: "admitted with no principal"})
 			return
 		}
-		if ep.Keyed && wire.Incarnation(r.Header.Get(wire.HeaderIncarnation)) != g.s.incarnation() {
-			g.catalog.WriteError(w, r, &httpwire.Error{Code: httpserver.ErrorCode(wire.CodeIncarnationChanged), Message: "the server's replay incarnation changed since this write was prepared"})
+		inc := wire.Incarnation(r.Header.Get(wire.HeaderIncarnation))
+		if refusal := g.incarnationRefusal(ep, inc); refusal != "" {
+			g.catalog.WriteError(w, r, &httpwire.Error{Code: httpserver.ErrorCode(wire.CodeIncarnationChanged), Message: refusal})
 			return
 		}
 		a := Acting{Session: r.Header.Get(headerSession), As: r.Header.Get(headerAs), Self: r.Header.Get(headerSelf) == "true"}
@@ -182,7 +200,7 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: msg})
 			return
 		}
-		ctx := context.WithValue(r.Context(), callerKey{}, caller{ID: id})
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{Incarnation: inc, ID: id})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	}))
 }

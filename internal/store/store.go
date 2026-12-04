@@ -22,6 +22,11 @@ var ErrNotFound = errors.New("store: not found")
 // another write moved it, or the tag was read under an earlier open.
 var ErrStale = errors.New("store: stale version")
 
+// ErrIncarnationChanged answers a write naming an existing object by id
+// whose incarnation is not the current history's: after a restore the id
+// may name another object.
+var ErrIncarnationChanged = errors.New("store: the incarnation is not the current history's")
+
 // ErrNotDraft is a revisit set on a task that is not a draft.
 var ErrNotDraft = errors.New("store: revisit on a task that is not a draft")
 
@@ -157,9 +162,17 @@ var (
 // owner's, any message at any time; Kind retracted is the sender's within
 // RetractWindow.
 type Remove struct {
-	Kind RemovalKind
-	Ref  wire.MessageRef
-	By   wire.IdentityID
+	Kind        RemovalKind
+	Incarnation wire.Incarnation
+	Ref         wire.MessageRef
+	By          wire.IdentityID
+}
+
+// ThreadDelete is the owner By's delete of thread ID.
+type ThreadDelete struct {
+	Incarnation wire.Incarnation
+	ID          wire.ThreadID
+	By          wire.IdentityID
 }
 
 // Notice tells a reader that a post or a whole thread it had read was
@@ -204,9 +217,10 @@ type Receipt struct {
 
 // Follow is a voluntary subscription of Who.
 type Follow struct {
-	Target rule.Target
-	Level  rule.Level
-	Who    wire.IdentityID
+	Target      rule.Target
+	Incarnation wire.Incarnation
+	Level       rule.Level
+	Who         wire.IdentityID
 }
 
 // Reservation is a notice that Holder works on Path.

@@ -254,7 +254,7 @@ func TestIDBound(t *testing.T) {
 func TestSubscriptions(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodPut, "/v1/subscriptions", "key k1", "s-ada", map[string]any{"target": map[string]any{"task": 9}, "level": "all"}))
-	want := store.Follow{Target: rule.Target{Kind: rule.TargetTask, Key: "9"}, Level: rule.LevelAll, Who: 2}
+	want := store.Follow{Target: rule.Target{Kind: rule.TargetTask, Key: "9"}, Incarnation: testIncarnation, Level: rule.LevelAll, Who: 2}
 	if rec.Code != http.StatusNoContent || !slices.Equal(h.msg.follows, []store.Follow{want}) {
 		t.Fatalf("answer %d %s, follows %+v", rec.Code, rec.Body, h.msg.follows)
 	}

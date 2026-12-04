@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -25,20 +26,20 @@ func TestRemovalRowsAccess(t *testing.T) {
 	}{
 		{
 			method: http.MethodDelete, target: "/v1/posts/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 1},
+			remove: &store.Remove{Kind: store.RemovalDeleted, Incarnation: testIncarnation, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 1},
 		},
 		{
 			method: http.MethodDelete, target: "/v1/announcements/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 1},
+			remove: &store.Remove{Kind: store.RemovalDeleted, Incarnation: testIncarnation, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 1},
 		},
 		{method: http.MethodDelete, target: "/v1/threads/7", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusNoContent},
 		{
 			method: http.MethodPost, target: "/v1/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 2},
+			remove: &store.Remove{Kind: store.RemovalRetracted, Incarnation: testIncarnation, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 2},
 		},
 		{
 			method: http.MethodPost, target: "/v1/announcements/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 2},
+			remove: &store.Remove{Kind: store.RemovalRetracted, Incarnation: testIncarnation, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 2},
 		},
 	} {
 		t.Run(tc.method+" "+strings.ReplaceAll(tc.target, "/", " "), func(t *testing.T) {
@@ -174,6 +175,78 @@ func TestDeleteThread(t *testing.T) {
 	}
 	if rec := h.serve(req(t, http.MethodDelete, "/v1/threads/7", "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.deleted, []wire.ThreadID{7}) {
 		t.Errorf("answer %d, deleted %v, want 204 and thread 7", rec.Code, h.msg.deleted)
+	}
+	rec = h.serve(req(t, http.MethodDelete, "/v1/threads/7", "session s1", "", nil))
+	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
+		t.Errorf("a repeat answered %d %s, want 404 not_found", rec.Code, env.Code)
+	}
+	m := httptest.NewRecorder()
+	h.metrics.Handler().ServeHTTP(m, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
+	if want := `grelot_removals_total{kind="deleted"} 1`; !strings.Contains(m.Body.String(), want+"\n") {
+		t.Errorf("/metrics lacks %s: a repeated thread delete is never counted", want)
+	}
+}
+
+// historyBoundCase is one unkeyed row naming an existing object by id.
+type historyBoundCase struct {
+	name, method, target, p, session string
+	body                             any
+}
+
+var historyBoundCases = []historyBoundCase{
+	{name: "delete", method: http.MethodDelete, target: "/v1/posts/1", p: "session s1"},
+	{name: "thread delete", method: http.MethodDelete, target: "/v1/threads/7", p: "session s1"},
+	{name: "retract", method: http.MethodPost, target: "/v1/posts/1/retract", p: "key k1", session: "s-ada"},
+	{name: "follow", method: http.MethodPut, target: "/v1/subscriptions", p: "key k1", session: "s-ada", body: map[string]any{"target": map[string]any{"task": 9}, "level": "all"}},
+	{name: "unfollow", method: http.MethodDelete, target: "/v1/subscriptions?task=9", p: "key k1", session: "s-ada"},
+}
+
+// An unkeyed row naming an existing object by id, sent without
+// Grelot-Incarnation or with another history's, answers 409
+// incarnation_changed and changes nothing (design 5 "History-bound
+// targets").
+func TestHistoryBoundRowsRefuseAnotherHistory(t *testing.T) {
+	for _, tc := range historyBoundCases {
+		for _, inc := range []string{"", "inc-0"} {
+			t.Run(tc.name+" "+inc, func(t *testing.T) {
+				h := newHarness(t)
+				h.msg.follows = []store.Follow{{Target: rule.Target{Kind: rule.TargetTask, Key: "9"}, Incarnation: testIncarnation, Level: rule.LevelAll, Who: 2}}
+				r := req(t, tc.method, tc.target, tc.p, tc.session, tc.body)
+				r.Header.Set(wire.HeaderIncarnation, inc)
+				rec := h.serve(r)
+				if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(wire.CodeIncarnationChanged)) {
+					t.Errorf("answer %d %s, want 409 incarnation_changed", rec.Code, env.Code)
+				}
+				if len(h.msg.removed)+len(h.msg.deleted) != 0 || len(h.msg.follows) != 1 {
+					t.Errorf("a refused call wrote: removed %v, deleted %v, follows %+v", h.msg.removed, h.msg.deleted, h.msg.follows)
+				}
+			})
+		}
+	}
+}
+
+func TestHistoryBoundRowsDeclareIncarnation(t *testing.T) {
+	tb, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"posts.delete", "announcements.delete", "threads.delete", "posts.retract", "announcements.retract",
+		"subscriptions.put", "subscriptions.delete",
+		"tasks.take", "tasks.give", "tasks.release", "tasks.start", "tasks.link", "tasks.unlink",
+		"tasks.wait", "tasks.done", "tasks.drop", "tasks.open",
+	}
+	var got []string
+	for i := range tb.Endpoints {
+		ep := &tb.Endpoints[i]
+		if slices.Contains(ep.Owners, historyOwner) {
+			got = append(got, ep.Name)
+		}
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("history-bound rows %v, want %v", got, want)
 	}
 }
 

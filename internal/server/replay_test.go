@@ -91,16 +91,23 @@ func TestKeyedRowsPublishTheirWindow(t *testing.T) {
 
 func TestKeyedWriteWithoutIncarnationRefusedAtDecode(t *testing.T) {
 	t.Skip("waits for the first wiregen v3 tag that writes row Headers (plan-gaps W5); until then the guard step answers incarnation_changed")
-	h := newHarness(t)
-	r := keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1")
-	r.Header.Del(wire.HeaderIncarnation)
-	rec := h.serve(r)
-	env := envelope(t, rec)
-	if rec.Code != http.StatusBadRequest || env.Code != "bad_header" || !hasField(env, wire.HeaderIncarnation, wire.FieldRequired) {
-		t.Errorf("answer %d %s %+v, want 400 bad_header with a required %s field", rec.Code, env.Code, env.Fields, wire.HeaderIncarnation)
+	h := newTaskHarness(t)
+	task := h.create(t, map[string]any{"title": "a"})
+	rs := []*http.Request{keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1")}
+	for _, tc := range historyBoundCases {
+		rs = append(rs, req(t, tc.method, tc.target, tc.p, tc.session, tc.body))
 	}
-	if len(h.msg.posts) != 0 {
-		t.Errorf("%d posts stored, want none", len(h.msg.posts))
+	rs = append(rs, req(t, http.MethodPost, taskURL(task.ID, "take"), "key k1", "s-ada", map[string]any{}))
+	for _, r := range rs {
+		r.Header.Del(wire.HeaderIncarnation)
+		rec := h.serve(r)
+		env := envelope(t, rec)
+		if rec.Code != http.StatusBadRequest || env.Code != "bad_header" || !hasField(env, wire.HeaderIncarnation, wire.FieldRequired) {
+			t.Errorf("%s %s: answer %d %s %+v, want 400 bad_header with a required %s field", r.Method, r.URL, rec.Code, env.Code, env.Fields, wire.HeaderIncarnation)
+		}
+	}
+	if len(h.msg.posts)+len(h.msg.removed)+len(h.msg.deleted)+len(h.msg.follows) != 0 {
+		t.Errorf("a refused call wrote: posts %d, removed %v, deleted %v, follows %v", len(h.msg.posts), h.msg.removed, h.msg.deleted, h.msg.follows)
 	}
 }
 

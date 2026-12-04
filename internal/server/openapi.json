@@ -2121,8 +2121,13 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch",
+            "description": "Conflict: incarnation_changed, retract_window_closed, task_thread, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
@@ -2398,8 +2403,13 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch",
+            "description": "Conflict: retract_window_closed, incarnation_changed, task_thread, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
@@ -5553,7 +5563,7 @@
     },
     "/v1/incarnation": {
       "get": {
-        "description": "Answers the value every keyed write sends in Grelot-Incarnation; never cached, and changes nothing.",
+        "description": "Answers the value every keyed write and every write naming an object by id sends in Grelot-Incarnation; never cached, and changes nothing.",
         "operationId": "incarnation.get",
         "parameters": [
           {
@@ -6203,7 +6213,7 @@
               },
               "incarnation_changed": {
                 "no_effect": true,
-                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -6551,8 +6561,13 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch",
+            "description": "Conflict: incarnation_changed, retract_window_closed, task_thread, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
@@ -6828,8 +6843,13 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch",
+            "description": "Conflict: retract_window_closed, incarnation_changed, task_thread, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
@@ -8664,7 +8684,7 @@
               },
               "incarnation_changed": {
                 "no_effect": true,
-                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -9027,7 +9047,7 @@
               },
               "incarnation_changed": {
                 "no_effect": true,
-                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -9376,7 +9396,7 @@
               },
               "incarnation_changed": {
                 "no_effect": true,
-                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -9981,8 +10001,13 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch",
+            "description": "Conflict: incarnation_changed, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "wire_mismatch": {
                 "no_effect": false,
                 "remediation": "Reload the client: the server's API changed since it loaded.",
@@ -10247,8 +10272,13 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch",
+            "description": "Conflict: incarnation_changed, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "wire_mismatch": {
                 "no_effect": false,
                 "remediation": "Reload the client: the server's API changed since it loaded.",
@@ -11530,7 +11560,7 @@
               },
               "incarnation_changed": {
                 "no_effect": true,
-                "remediation": "Read GET /v1/incarnation again, then send the write once under a new Idempotency-Key.",
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -12492,11 +12522,16 @@
                 }
               }
             },
-            "description": "Conflict: draft, transition, wire_mismatch",
+            "description": "Conflict: draft, transition, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "transition": {
@@ -12777,8 +12812,13 @@
                 }
               }
             },
-            "description": "Conflict: transition, wire_mismatch",
+            "description": "Conflict: transition, incarnation_changed, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "transition": {
                 "no_effect": true,
                 "remediation": "The task's state cannot move that way; read it again.",
@@ -13067,7 +13107,7 @@
                 }
               }
             },
-            "description": "Conflict: draft, not_owner, closed, wire_mismatch",
+            "description": "Conflict: draft, not_owner, closed, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "closed": {
                 "no_effect": true,
@@ -13077,6 +13117,11 @@
               "draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "not_owner": {
@@ -13401,11 +13446,16 @@
                 }
               }
             },
-            "description": "Conflict: cycle, wire_mismatch",
+            "description": "Conflict: cycle, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "cycle": {
                 "no_effect": true,
                 "remediation": "The link would make the task need itself; link another task.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -13725,11 +13775,16 @@
                 }
               }
             },
-            "description": "Conflict: already_open, transition, wire_mismatch",
+            "description": "Conflict: already_open, transition, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "already_open": {
                 "no_effect": true,
                 "remediation": "The task is already open; use take to own it.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "transition": {
@@ -14044,7 +14099,7 @@
                 }
               }
             },
-            "description": "Conflict: draft, not_owner, closed, wire_mismatch",
+            "description": "Conflict: draft, not_owner, closed, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "closed": {
                 "no_effect": true,
@@ -14054,6 +14109,11 @@
               "draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "not_owner": {
@@ -14334,7 +14394,7 @@
                 }
               }
             },
-            "description": "Conflict: draft, not_owner, closed, wire_mismatch",
+            "description": "Conflict: draft, not_owner, closed, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "closed": {
                 "no_effect": true,
@@ -14344,6 +14404,11 @@
               "draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "not_owner": {
@@ -14634,7 +14699,7 @@
                 }
               }
             },
-            "description": "Conflict: draft, taken, closed, wire_mismatch",
+            "description": "Conflict: draft, taken, closed, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "closed": {
                 "no_effect": true,
@@ -14644,6 +14709,11 @@
               "draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "taken": {
@@ -14968,8 +15038,13 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch",
+            "description": "Conflict: incarnation_changed, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "wire_mismatch": {
                 "no_effect": false,
                 "remediation": "Reload the client: the server's API changed since it loaded.",
@@ -15277,11 +15352,16 @@
                 }
               }
             },
-            "description": "Conflict: closed, wire_mismatch",
+            "description": "Conflict: closed, incarnation_changed, wire_mismatch",
             "x-error-codes": {
               "closed": {
                 "no_effect": true,
                 "remediation": "The task is done or dropped; open a new task instead.",
+                "status": 409
+              },
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -15389,7 +15469,7 @@
     },
     "/v1/threads/{id}": {
       "delete": {
-        "description": "The owner deletes a thread with its messages; a task's thread is refused.",
+        "description": "The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.",
         "operationId": "threads.delete",
         "parameters": [
           {
@@ -15555,8 +15635,13 @@
                 }
               }
             },
-            "description": "Conflict: task_thread, retract_window_closed, wire_mismatch",
+            "description": "Conflict: task_thread, incarnation_changed, retract_window_closed, wire_mismatch",
             "x-error-codes": {
+              "incarnation_changed": {
+                "no_effect": true,
+                "remediation": "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key.",
+                "status": 409
+              },
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",

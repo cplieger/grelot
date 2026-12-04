@@ -17,7 +17,8 @@ import (
 )
 
 // IncarnationAnswer is the replay incarnation every keyed product write
-// sends in Grelot-Incarnation.
+// and every write naming an existing object by id sends in
+// Grelot-Incarnation.
 type IncarnationAnswer struct {
 	Incarnation wire.Incarnation `json:"incarnation"`
 }
@@ -53,7 +54,7 @@ func metaRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "incarnation.get", Method: http.MethodGet, Path: "/incarnation", Summary: "Read the replay incarnation",
-			Description: "Answers the value every keyed write sends in Grelot-Incarnation; never cached, and changes nothing.",
+			Description: "Answers the value every keyed write and every write naming an object by id sends in Grelot-Incarnation; never cached, and changes nothing.",
 			Response:    reflect.TypeFor[IncarnationAnswer](), Access: accessAgentOrOwner,
 		},
 		{

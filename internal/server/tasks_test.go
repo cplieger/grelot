@@ -40,7 +40,7 @@ func newTaskHarness(t testing.TB) *taskHarness {
 	tasks := fixture.New(func() time.Time { return testNow }, func(n wire.Name, current bool) (wire.IdentityID, bool) {
 		id, _, ok := ids.resolve(n, current)
 		return id, ok
-	})
+	}, testIncarnation)
 	s, h := newServer(tasks, testNow)
 	ids = h.ids
 	return &taskHarness{harness: h.serving(t, s), tasks: tasks}
@@ -478,4 +478,24 @@ func TestProjects(t *testing.T) {
 	}
 	wantCode(t, h.patch(t, asAda, url, p.Tag, map[string]any{"name": "x"}), http.StatusPreconditionFailed, "stale_version")
 	wantCode(t, h.call(t, asAda, http.MethodPost, "/v1/projects", map[string]any{"name": "x", "paths": []string{}}), http.StatusBadRequest, "bad_body")
+}
+
+func TestTaskActionsRefuseAnotherHistory(t *testing.T) {
+	for _, verb := range []string{"take", "release", "start", "wait", "done", "drop", "open"} {
+		for _, inc := range []string{"", "inc-0"} {
+			t.Run(verb+" "+inc, func(t *testing.T) {
+				h := newTaskHarness(t)
+				task := h.create(t, map[string]any{"title": "a"})
+				r := req(t, http.MethodPost, taskURL(task.ID, verb), "key k1", "s-ada", map[string]any{})
+				r.Header.Set(wire.HeaderIncarnation, inc)
+				rec := h.serve(r)
+				if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(wire.CodeIncarnationChanged)) {
+					t.Errorf("answer %d %s, want 409 incarnation_changed", rec.Code, env.Code)
+				}
+				if got := decode[TaskRow](t, h.call(t, asAda, http.MethodGet, taskURL(task.ID, ""), nil)); got.Tag != task.Tag {
+					t.Errorf("task tag %v after the refusal, want %v unchanged", got.Tag, task.Tag)
+				}
+			})
+		}
+	}
 }

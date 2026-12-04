@@ -23,7 +23,10 @@ type Identities interface {
 	Act(ctx context.Context, p Principal, a Acting) (wire.IdentityID, error)
 }
 
-// Messages is the message store S3 builds on bolttable.
+// Messages is the message store S3 builds on bolttable. Remove,
+// DeleteThread, Follow and Unfollow compare their input's incarnation's
+// history half with the current one in the write's transaction and answer
+// store.ErrIncarnationChanged, changing nothing, on a mismatch.
 type Messages interface {
 	// Post resolves p's names and commits the post in one transaction.
 	Post(ctx context.Context, p *store.PostWrite) (store.Posted, error)
@@ -31,8 +34,9 @@ type Messages interface {
 	// true; a repeat answers the tombstone unchanged with first false.
 	Remove(ctx context.Context, r store.Remove) (m store.Message, first bool, err error)
 	// DeleteThread removes a thread with its posts in one write;
-	// store.ErrTaskThread for a task's thread.
-	DeleteThread(ctx context.Context, id wire.ThreadID, by wire.IdentityID) error
+	// store.ErrTaskThread for a task's thread, store.ErrNotFound for a
+	// missing or already deleted one, so a repeat is never counted again.
+	DeleteThread(ctx context.Context, d store.ThreadDelete) error
 	History(ctx context.Context, q *store.HistoryQuery) (store.Page[store.Message], error)
 	Conversations(ctx context.Context, who wire.IdentityID, w store.Window) (store.Page[store.Conversation], error)
 	// Inbox answers who's unread deliveries in commit order and its removal
@@ -60,8 +64,10 @@ type Reservations interface {
 // before S4 only the fixture under the fixture build tag fills it. Every
 // write runs the rule package's checks in its own transaction and answers
 // a *rule.RefusalError for a refused call, store.ErrNotFound for a missing
-// row, store.ErrStale for a tag that no longer matches and a
-// *store.UnknownNameError for a name that matches no identity.
+// row, store.ErrStale for a tag that no longer matches, a
+// *store.UnknownNameError for a name that matches no identity and
+// store.ErrIncarnationChanged when an action's inc names another history
+// than the current one.
 type Tasks interface {
 	CreateTask(ctx context.Context, c *store.TaskCreate) (store.Task, error)
 	Task(ctx context.Context, id wire.TaskID) (store.Task, error)
@@ -71,15 +77,15 @@ type Tasks interface {
 	PatchTask(ctx context.Context, id wire.TaskID, tag httpwire.Tag, p *store.TaskPatch) (store.Task, error)
 	// Act applies c to the task; start also makes it the caller's current
 	// task in the same write, moving the pointer off the previous one.
-	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
+	Act(ctx context.Context, id wire.TaskID, inc wire.Incarnation, c rule.Call, start bool) (store.Task, error)
 	// Give hands by's task to the identity to names, resolved in the
 	// write; a name that matches nobody is a *store.UnknownNameError.
-	Give(ctx context.Context, id wire.TaskID, by wire.IdentityID, to wire.Name) (store.Task, error)
+	Give(ctx context.Context, id wire.TaskID, inc wire.Incarnation, by wire.IdentityID, to wire.Name) (store.Task, error)
 	// Wait records who's wait on the task, which wakes it only when the
 	// task is done or dropped; a repeat changes nothing.
-	Wait(ctx context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error)
-	Link(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
-	Unlink(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
+	Wait(ctx context.Context, id wire.TaskID, inc wire.Incarnation, who wire.IdentityID) (store.Task, error)
+	Link(ctx context.Context, id wire.TaskID, inc wire.Incarnation, needs wire.TaskID) (store.Task, error)
+	Unlink(ctx context.Context, id wire.TaskID, inc wire.Incarnation, needs wire.TaskID) (store.Task, error)
 	CreateProject(ctx context.Context, p *store.Project) (store.Project, error)
 	Projects(ctx context.Context, w store.Window) (store.Page[store.Project], error)
 	PatchProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error)

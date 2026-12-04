@@ -175,12 +175,13 @@ func ruleCodes(cs ...rule.Code) []httpserver.ErrorCode {
 
 func taskRows() []httpwire.Endpoint {
 	owners := []*httpwire.Owner{storeOwner}
+	bound := []*httpwire.Owner{storeOwner, historyOwner}
 	row := reflect.TypeFor[TaskRow]()
 	action := func(verb, summary, desc string, body reflect.Type, codes ...rule.Code) httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: "tasks." + verb, Method: http.MethodPost, Path: "/tasks/{id}/" + verb, Summary: summary, Description: desc,
 			Params: reflect.TypeFor[TaskParams](), Request: body, Response: row,
-			Access: accessAgentOrOwner, Owners: owners, Codes: ruleCodes(codes...),
+			Access: accessAgentOrOwner, Owners: bound, Codes: ruleCodes(codes...),
 		}
 	}
 	return []httpwire.Endpoint{
@@ -450,18 +451,18 @@ func (s *Server) patchTask(ctx context.Context, c httpwire.Call[TaskParams, http
 // act answers the handler of an action row with no body.
 func (s *Server) act(a rule.Action) func(context.Context, httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
 	return func(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
-		t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
+		t, err := s.stores.Tasks.Act(ctx, c.Params.ID, callerOf(ctx).Incarnation, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
 		return s.taskAnswer(ctx, &t, err)
 	}
 }
 
 func (s *Server) take(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, TakeBody, httpwire.None]) (TaskRow, error) {
-	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(callerOf(ctx).ID)}, c.Body.Start)
+	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, callerOf(ctx).Incarnation, rule.Call{Action: rule.ActionTake, Caller: uint64(callerOf(ctx).ID)}, c.Body.Start)
 	return s.taskAnswer(ctx, &t, err)
 }
 
 func (s *Server) give(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, GiveBody, httpwire.None]) (TaskRow, error) {
-	t, err := s.stores.Tasks.Give(ctx, c.Params.ID, callerOf(ctx).ID, c.Body.To)
+	t, err := s.stores.Tasks.Give(ctx, c.Params.ID, callerOf(ctx).Incarnation, callerOf(ctx).ID, c.Body.To)
 	return s.taskAnswer(ctx, &t, err)
 }
 
@@ -470,22 +471,22 @@ func (s *Server) open(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 	if c.Body.Own {
 		a = rule.ActionOpenOwn
 	}
-	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
+	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, callerOf(ctx).Incarnation, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
 	return s.taskAnswer(ctx, &t, err)
 }
 
 func (s *Server) link(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, LinkBody, httpwire.None]) (TaskRow, error) {
-	t, err := s.stores.Tasks.Link(ctx, c.Params.ID, c.Body.Needs)
+	t, err := s.stores.Tasks.Link(ctx, c.Params.ID, callerOf(ctx).Incarnation, c.Body.Needs)
 	return s.taskAnswer(ctx, &t, err)
 }
 
 func (s *Server) unlink(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, LinkBody, httpwire.None]) (TaskRow, error) {
-	t, err := s.stores.Tasks.Unlink(ctx, c.Params.ID, c.Body.Needs)
+	t, err := s.stores.Tasks.Unlink(ctx, c.Params.ID, callerOf(ctx).Incarnation, c.Body.Needs)
 	return s.taskAnswer(ctx, &t, err)
 }
 
 func (s *Server) wait(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
-	t, err := s.stores.Tasks.Wait(ctx, c.Params.ID, callerOf(ctx).ID)
+	t, err := s.stores.Tasks.Wait(ctx, c.Params.ID, callerOf(ctx).Incarnation, callerOf(ctx).ID)
 	return s.taskAnswer(ctx, &t, err)
 }
 
