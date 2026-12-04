@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,12 +104,15 @@ func TestDoors_aBadOrUnsetSecretMakesTheFileInvalid(t *testing.T) {
 		name, secretName, value, wantProblem string
 	}{
 		{"a name outside the secret alphabet", "Door-Token", doorSecret, "secret"},
-		{"an unset secret", "door_token", "", "SECRET_DOOR_TOKEN"},
+		{"an unset secret", "door_token", "", "SECRET_DOOR_TOKEN is not set"},
 		{"a value no header can carry", "door_token", doorSecret + "\r\nX-Injected: 1", "SECRET_DOOR_TOKEN"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("SECRET_DOOR_TOKEN", tc.value)
 			t.Setenv("SECRET_DOOR_TOKEN_FILE", "")
+			if err := os.Unsetenv("SECRET_DOOR_TOKEN_FILE"); err != nil {
+				t.Fatal(err)
+			}
 			h := newHarnessWith(t, store.Options{}, withProviders(providers(
 				"testhost", doorFile("testhost", tc.secretName, ""),
 			)))

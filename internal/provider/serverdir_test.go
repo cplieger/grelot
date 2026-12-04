@@ -234,6 +234,7 @@ func TestLoadServerDirSecretFile(t *testing.T) {
 	}{
 		{"read from the _FILE path", write("token", "file-value\n"), ""},
 		{"a blank file", write("blank", " \n"), "names a blank file"},
+		{"a blank path", "", "is set but blank"},
 		{"a path with a .. component", dir + "/../" + filepath.Base(dir) + "/token", "clean path"},
 		{"a file that is not there", filepath.Join(dir, "absent"), "cannot be read"},
 		{"the secret itself set as the path", "file-value", "cannot be read"},

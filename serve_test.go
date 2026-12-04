@@ -390,13 +390,16 @@ func TestServe_listenError(t *testing.T) {
 func TestRun_serveRefusesAMissingToken(t *testing.T) {
 	t.Setenv("GRELOT_TOKEN", "")
 	t.Setenv("GRELOT_TOKEN_FILE", "")
+	if err := os.Unsetenv("GRELOT_TOKEN_FILE"); err != nil {
+		t.Fatal(err)
+	}
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	var stderr bytes.Buffer
 	if code := run([]string{"serve"}, io.Discard, &stderr); code != 1 {
 		t.Errorf("exit %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), "GRELOT_TOKEN") {
-		t.Errorf("stderr %q does not name GRELOT_TOKEN", stderr.String())
+	if !strings.Contains(stderr.String(), "must hold the bearer token") {
+		t.Errorf("stderr %q does not say GRELOT_TOKEN must hold the token", stderr.String())
 	}
 }

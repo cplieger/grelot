@@ -118,9 +118,8 @@ func overlaps(a, b Match) bool {
 // [a-z0-9_]+ names, so the key is always a valid name and envx never panics.
 func secretKey(name string) envx.Key { return envx.Key("SECRET_" + strings.ToUpper(name)) }
 
-// secretProblem names why a secret failed by its envx class, never with the
-// error's own text: a _FILE error carries the path, which a misconfigured
-// deployment may have set to the secret itself.
+// secretProblem names why a secret failed by its envx class, with the fix for
+// each.
 func secretProblem(name string, err error) string {
 	key := string(secretKey(name))
 	file := key + "_FILE"
@@ -128,6 +127,8 @@ func secretProblem(name string, err error) string {
 	switch {
 	case missing:
 		return fmt.Sprintf("secret %s: %s is not set", name, key)
+	case errors.Is(err, envx.ErrBlankSecretFilePath):
+		return fmt.Sprintf("secret %s: %s is set but blank: unset it or name the file", name, file)
 	case errors.Is(err, envx.ErrBlankSecretFile):
 		return fmt.Sprintf("secret %s: %s names a blank file", name, file)
 	case errors.Is(err, envx.ErrSecretFilePathRejected):

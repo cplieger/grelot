@@ -16,7 +16,8 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// clearConfigEnv unsets every key LoadConfig reads.
+// clearConfigEnv unsets every key LoadConfig reads. Unset, not blank: a
+// blank GRELOT_TOKEN_FILE is a refusal of its own.
 func clearConfigEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
@@ -24,6 +25,9 @@ func clearConfigEnv(t *testing.T) {
 		"STORE_MAX_BYTES", "THREAD_TTL", "DORMANT_TTL", "RESERVATION_MAX_TTL", "PROVIDERS_DIR",
 	} {
 		t.Setenv(k, "")
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -50,6 +54,16 @@ func TestLoadConfig_defaults(t *testing.T) {
 	}
 	if want.MaxBytes != store.DefaultMaxBytes {
 		t.Errorf("the default ceiling is not the store's")
+	}
+}
+
+func TestLoadConfig_aBlankTokenFileNamesTheKey(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("GRELOT_TOKEN", "a-good-token")
+	t.Setenv("GRELOT_TOKEN_FILE", "")
+	_, err := LoadConfig()
+	if err == nil || !strings.Contains(err.Error(), "GRELOT_TOKEN_FILE is set but blank") || strings.Contains(err.Error(), "a-good-token") {
+		t.Errorf("LoadConfig with a blank GRELOT_TOKEN_FILE: %v, want the key named as blank and no token", err)
 	}
 }
 

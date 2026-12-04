@@ -85,7 +85,10 @@ func LoadConfig() (Config, error) {
 	}
 	var errs []error
 	token, err := envx.Secret(keyToken)
-	if err != nil {
+	switch {
+	case errors.Is(err, envx.ErrBlankSecretFilePath):
+		errs = append(errs, fmt.Errorf("%s_FILE is set but blank: unset it or name the token's file", keyToken))
+	case err != nil:
 		errs = append(errs, fmt.Errorf("%s (or %s_FILE) must hold the bearer token every client sends", keyToken, keyToken))
 	}
 	c.Token = token
