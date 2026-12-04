@@ -24,14 +24,14 @@ func TestRemovalRowsAccess(t *testing.T) {
 		want           int
 	}{
 		{
-			method: http.MethodDelete, target: "/v1/posts/1", admitted: "session s1", refused: "key k1", refusal: "auth_session_required", want: http.StatusOK,
+			method: http.MethodDelete, target: "/v1/posts/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalDeleted, ID: 1, By: 1},
 		},
 		{
-			method: http.MethodDelete, target: "/v1/announcements/1", admitted: "session s1", refused: "key k1", refusal: "auth_session_required", want: http.StatusOK,
+			method: http.MethodDelete, target: "/v1/announcements/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalDeleted, ID: 1, By: 1, Announcement: true},
 		},
-		{method: http.MethodDelete, target: "/v1/threads/7", admitted: "session s1", refused: "key k1", refusal: "auth_session_required", want: http.StatusNoContent},
+		{method: http.MethodDelete, target: "/v1/threads/7", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusNoContent},
 		{
 			method: http.MethodPost, target: "/v1/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalRetracted, ID: 1, By: 2},

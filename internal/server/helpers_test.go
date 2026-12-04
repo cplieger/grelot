@@ -25,36 +25,81 @@ const testIncarnation wire.Incarnation = "inc-1"
 // principalKey carries the test guard's admitted principal.
 type principalKey struct{}
 
-// testGuard admits the Principal header "session <id>" or "key <id>"
-// (every test key holds the agent scope) by the rows' classes.
+// The test guard's principal header is "session <id> [stale]" or
+// "key <id> [revoked|all]": a session holds the agent scope through the
+// person's role and is recent unless stale; a key holds the agent scope, or
+// every scope with all (scopeOther standing in for a scope another
+// library registers), and a revoked key is refused.
+const scopeOther = "other"
+
+// testPrincipal is a parsed principal header.
+type testPrincipal struct {
+	Principal
+	mark string
+}
+
+func parsePrincipal(r *http.Request) (testPrincipal, bool) {
+	f := strings.Fields(r.Header.Get("Principal"))
+	if len(f) < 2 || len(f) > 3 || (f[0] != "session" && f[0] != "key") {
+		return testPrincipal{}, false
+	}
+	p := testPrincipal{Principal: Principal{ID: f[1], Key: f[0] == "key"}}
+	if len(f) == 3 {
+		p.mark = f[2]
+	}
+	return p, true
+}
+
+func (p testPrincipal) scopes() []string {
+	if p.mark == "all" {
+		return []string{scopeAgent, scopeOther}
+	}
+	return []string{scopeAgent}
+}
+
+// testGuard admits a row by its Access as httpwiretest.AccessMatrix's rules
+// (docs/testing.md) give the principal header's credential.
 type testGuard struct{ catalog *httpwire.Catalog }
 
-func parsePrincipal(r *http.Request) (Principal, bool) {
-	f := strings.Fields(r.Header.Get("Principal"))
-	if len(f) != 2 || (f[0] != "session" && f[0] != "key") {
-		return Principal{}, false
+func (g testGuard) refusal(ep *httpwire.Endpoint, r *http.Request) (httpserver.ErrorCode, bool) {
+	a := ep.Access
+	p, ok := parsePrincipal(r)
+	switch {
+	case a.Class == httpwire.Public:
+		return "", ok && p.mark != "revoked"
+	case !ok:
+		return "auth_required", false
+	case p.Key && p.mark == "revoked":
+		return "auth_key_invalid", false
+	case p.Key && a.PersonOnly:
+		return "person_required", false
+	case p.Key && a.Class == httpwire.Session:
+		return "auth_session_required", false
+	case p.Key && a.Scope != "" && !slices.Contains(p.scopes(), a.Scope):
+		return "auth_scope_required", false
+	case !p.Key && a.Class == httpwire.Key:
+		return "auth_key_required", false
+	case !p.Key && a.RecentAuth && p.mark == "stale":
+		return "auth_recent_auth_required", false
 	}
-	return Principal{ID: f[1], Key: f[0] == "key"}, true
+	return "", true
 }
 
 func (g testGuard) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, ok := parsePrincipal(r)
-		var code httpserver.ErrorCode
-		switch {
-		case ep.Access.Class == httpwire.Public:
-		case !ok:
-			code = "auth_required"
-		case ep.Access.Class == httpwire.Session && p.Key:
-			code = "auth_session_required"
-		case ep.Access.Class == httpwire.Key && !p.Key:
-			code = "auth_key_required"
+		code, admitted := g.refusal(ep, r)
+		switch code {
+		case "auth_required", "auth_key_invalid":
+			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot"`)
+		case "auth_scope_required":
+			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot", error="insufficient_scope"`)
 		}
 		if code != "" {
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: "refused"})
 			return
 		}
-		if ok {
+		if admitted {
+			p, _ := parsePrincipal(r)
 			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
 		}
 		next.ServeHTTP(w, r)
@@ -66,39 +111,45 @@ func (testGuard) Codes(a httpwire.Access) []httpserver.ErrorCode { return GuardC
 func (testGuard) Shape(r *http.Request) httpwire.Shape {
 	p, ok := parsePrincipal(r)
 	switch {
-	case !ok:
+	case !ok || p.mark == "revoked":
 		return httpwire.Shape{Principal: httpwire.ShapeAnonymous}
 	case p.Key:
-		return httpwire.Shape{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent}}
+		return httpwire.Shape{Principal: httpwire.ShapeKey, Scopes: p.scopes()}
 	}
-	return httpwire.Shape{Principal: httpwire.ShapeSession}
+	return httpwire.Shape{Principal: httpwire.ShapeSession, Scopes: p.scopes()}
 }
 
 func (testGuard) Shapes() []httpwire.Shape {
 	return []httpwire.Shape{
 		{Principal: httpwire.ShapeAnonymous},
-		{Principal: httpwire.ShapeSession},
+		{Principal: httpwire.ShapeSession, Scopes: []string{scopeAgent}},
 		{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent}},
+		{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent, scopeOther}},
 	}
 }
 
 func (testGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
-	switch a.Class {
-	case httpwire.Public:
+	switch {
+	case a.Class == httpwire.Public:
 		return true
-	case httpwire.Session:
-		return s.Principal == httpwire.ShapeSession
-	case httpwire.Key:
-		return s.Principal == httpwire.ShapeKey
+	case s.Principal == httpwire.ShapeAnonymous, a.RecentAuth:
+		return false
+	case s.Principal == httpwire.ShapeKey:
+		return a.Class != httpwire.Session && !a.PersonOnly && (a.Scope == "" || slices.Contains(s.Scopes, a.Scope))
 	}
-	return s.Principal != httpwire.ShapeAnonymous
+	return a.Class != httpwire.Key
 }
 
-func (testGuard) Person(context.Context) error { return nil }
+func (testGuard) Person(ctx context.Context) error {
+	if p, ok := ctx.Value(principalKey{}).(testPrincipal); ok && !p.Key && p.mark != "stale" {
+		return nil
+	}
+	return &httpwire.Error{Code: "person_required", Message: "refused"}
+}
 
 func principalOf(ctx context.Context) (Principal, bool) {
-	p, ok := ctx.Value(principalKey{}).(Principal)
-	return p, ok
+	p, ok := ctx.Value(principalKey{}).(testPrincipal)
+	return p.Principal, ok
 }
 
 // fakeIdentities names identities in memory: a key "key:<id>" acts as the

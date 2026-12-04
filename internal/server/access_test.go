@@ -116,7 +116,7 @@ func TestConfirmIdentities(t *testing.T) {
 		{name: "current tag", p: "session s1", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": tag.String()}}},
 		{name: "moved tag", p: "session s1", code: "stale_version", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": httpwire.Tag{Open: testOpen, Rev: 2}.String()}}},
 		{name: "no items", p: "session s1", code: "bad_body", items: []map[string]any{}},
-		{name: "a key", p: "key k1", code: "auth_session_required", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": tag.String()}}},
+		{name: "a key", p: "key k1", code: "person_required", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": tag.String()}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)

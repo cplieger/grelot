@@ -57,13 +57,13 @@ func GuardCodes(a httpwire.Access) []httpserver.ErrorCode {
 	switch a.Class {
 	case httpwire.Session:
 		codes = append(codes, "auth_session_required")
-		if a.PersonOnly {
-			codes = append(codes, "auth_forbidden")
-		}
 	case httpwire.Key:
 		codes = append(codes, "auth_key_required", "auth_scope_required")
 	case httpwire.Scoped:
 		codes = append(codes, "auth_scope_required", "auth_forbidden")
+	}
+	if a.PersonOnly {
+		codes = append(codes, "person_required")
 	}
 	if a.RecentAuth {
 		codes = append(codes, "auth_recent_auth_required")
