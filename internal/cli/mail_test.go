@@ -635,7 +635,9 @@ func TestInbox_anAckRefusedForAnotherIdentitysPageFailsWithTheServersReason(t *t
 // olderAckServer is a server in front of ts that, once swapped, answers
 // POST /v1/inbox/ack as a server from before the guarded ack: its upto is
 // a uint64, so it refuses an object and acks a number with no token check.
-func olderAckServer(t *testing.T, ts *testServer) (older *testServer, swap func()) {
+// With commitFirst, ts commits the first ack, whose answer is lost as the
+// server swaps.
+func olderAckServer(t *testing.T, ts *testServer, commitFirst bool) (older *testServer, swap func()) {
 	t.Helper()
 	target, err := url.Parse(ts.URL)
 	if err != nil {
@@ -644,9 +646,18 @@ func olderAckServer(t *testing.T, ts *testServer) (older *testServer, swap func(
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	var swapped atomic.Bool
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !swapped.Load() || r.Method != http.MethodPost || r.URL.Path != "/v1/inbox/ack" {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/inbox/ack" {
 			proxy.ServeHTTP(w, r)
 			return
+		}
+		if !swapped.Load() {
+			if !commitFirst {
+				proxy.ServeHTTP(w, r)
+				return
+			}
+			proxy.ServeHTTP(httptest.NewRecorder(), r)
+			swapped.Store(true)
+			panic(http.ErrAbortHandler)
 		}
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(strings.NewReader(string(body)))
@@ -669,7 +680,7 @@ func olderAckServer(t *testing.T, ts *testServer) (older *testServer, swap func(
 
 func TestInbox_aGuardedAckAnOlderServerRefusesFailsAndAsksForAFreshRead(t *testing.T) {
 	ts := newServer(t)
-	older, swap := olderAckServer(t, ts)
+	older, swap := olderAckServer(t, ts, false)
 	a, dir := registerAt(t, older, "s-1", "ant-dev")
 	b, _ := registerAt(t, ts, "s-2", "bee-dev")
 	a.must("inbox")
@@ -685,7 +696,7 @@ func TestInbox_aGuardedAckAnOlderServerRefusesFailsAndAsksForAFreshRead(t *testi
 	}}
 
 	code, errOut := runInto(a, out, "inbox")
-	if code != exitFailed || !strings.Contains(errOut, "nothing was marked read") || !strings.Contains(errOut, "run grelot inbox again for a fresh page") {
+	if code != exitFailed || !strings.Contains(errOut, freshRead) {
 		t.Errorf("inbox whose ack an older server refused: exit %d, stderr %q, want 1 asking for a fresh read", code, errOut)
 	}
 	if strings.Contains(out.got.String(), "may show again") {
@@ -696,6 +707,50 @@ func TestInbox_aGuardedAckAnOlderServerRefusesFailsAndAsksForAFreshRead(t *testi
 	}
 	if got := cat.must("who"); !strings.Contains(got, "· 1 unread") {
 		t.Errorf("the session's new identity says %q, want its message still unread", got)
+	}
+}
+
+// freshRead is the end of an inbox whose ack the server refused.
+const freshRead = "grelot: the server refused this attempt. Read a fresh page to see what remains: run grelot inbox\n"
+
+func TestInbox_anAckRefusedAfterItsFirstAttemptCommittedClaimsNothingWasLeftUnread(t *testing.T) {
+	ts := newServer(t)
+	older, _ := olderAckServer(t, ts, true)
+	a, _ := registerAt(t, older, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	b.mustPost("x", append([]string{"@ant-dev", "Hello"}, keep...)...)
+
+	code, _, errOut := a.run("inbox")
+	if code != exitFailed || !strings.HasSuffix(errOut, freshRead) || strings.Contains(errOut, "nothing was marked read") {
+		t.Errorf("inbox whose committed ack's retry was refused: exit %d, stderr %q, want 1 asking for a fresh read and no claim nothing was marked read", code, errOut)
+	}
+	if got := inboxAcks(ts); got != 1 {
+		t.Errorf("the server behind the older one got %d acks, want the first attempt's one", got)
+	}
+	if got := a.must("inbox"); !strings.Contains(got, "grelot: no new messages") {
+		t.Errorf("the fresh read printed %q, want nothing left: the first attempt marked the page read", got)
+	}
+}
+
+func TestInbox_anAckTheDelegateGateRefusesFailsWithTheServersReason(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	a.must("inbox")
+	b.mustPost("x", append([]string{"@ant-dev", "Hello"}, keep...)...)
+	out := &rebindOnWrite{rebind: func() {
+		c := newAgent(t, ts, "s-1", "")
+		shareEnvironment(t, a, c)
+		c.must("delegate", "review", "--ttl", "1h")
+	}}
+
+	code, errOut := runInto(a, out, "inbox")
+	if code != exitFailed || !strings.Contains(errOut, "this session has delegates (@ant-dev/review)") || !strings.HasSuffix(errOut, freshRead) {
+		t.Errorf("inbox whose ack the delegate gate refused: exit %d, stderr %q, want 1 with the server's reason and a fresh read", code, errOut)
+	}
+	if strings.Contains(out.got.String(), "may show again") {
+		t.Errorf("output = %q, want no ack-failed line: the command failed", out.got.String())
 	}
 }
 

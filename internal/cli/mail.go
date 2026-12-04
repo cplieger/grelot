@@ -297,20 +297,29 @@ func (r *run) ackPage(ctx context.Context, page *client.Inbox, upto uint64) erro
 	switch {
 	case err != nil && ctx.Err() != nil:
 		return err
-	case refused:
-		fmt.Fprintln(r.Stdout, "grelot: the server refused the ack, so this page shows again and no watcher wakes for it: "+ae.Upgrade)
 	case ae != nil && ae.Code == "page_identity":
 		return err
-	case ae != nil && ae.HTTP == http.StatusBadRequest && page.Token != "":
-		// A server from before the guarded ack refuses its upto, the
-		// shape that keeps it from acking with no check of the token.
-		return fmt.Errorf("the server refused this page's ack (%s), so nothing was marked read: run %s again for a fresh page", ae.Msg, r.again)
+	case ae != nil && page.Token != "" && ae.HTTP >= 400 && ae.HTTP < 500:
+		return r.refusedAck(ae)
+	case refused:
+		fmt.Fprintln(r.Stdout, "grelot: the server refused the ack, so this page shows again and no watcher wakes for it: "+ae.Upgrade)
 	case err != nil:
 		fmt.Fprintln(r.Stdout, "grelot: the ack failed; this page may show again")
 	case acked.Left.Total > 0:
 		fmt.Fprintf(r.Stdout, "grelot: %d more unread: run %s\n", acked.Left.Total, r.inboxCommand())
 	}
 	return nil
+}
+
+// refusedAck is the command's error for a guarded ack the server refused:
+// its reason, the upgrade it names, then a fresh read. A retried attempt
+// may follow one that committed, so it never says nothing was marked read.
+func (r *run) refusedAck(ae *client.APIError) error {
+	msg := "grelot: " + ae.Msg + "\n"
+	if ae.Upgrade != "" {
+		msg += "grelot: the server is newer than this client, which may be why it refused: " + ae.Upgrade + "\n"
+	}
+	return errors.New(msg + "grelot: the server refused this attempt. Read a fresh page to see what remains: run " + r.again)
 }
 
 // firstErr passes writes to w until one fails, then keeps that error and

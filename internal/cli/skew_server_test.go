@@ -51,11 +51,15 @@ func TestRefusal_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 func TestInbox_aRefusedAckNamesTheUpgrade(t *testing.T) {
 	reader, writer := skewPair(t)
 	writer.postTo("@reader-dev", "hello")
-	out := reader.must("inbox")
-	if want := "grelot: the server refused the ack, so this page shows again and no watcher wakes for it: " + upgrade + "\n"; !strings.Contains(out, "hello") || !strings.HasSuffix(out, want) {
-		t.Errorf("stdout %q, want the page then %q", out, want)
+	code, out, errOut := reader.run("inbox")
+	want := "grelot: this route requires an Idempotency-Key: send a new quoted random key with each request\ngrelot: the server is newer than this client, which may be why it refused: " + upgrade + "\n" + freshRead
+	if code != exitFailed || !strings.Contains(out, "hello") || errOut != want {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 1, the page, then %q", code, out, errOut, want)
 	}
-	if out := reader.must("inbox"); !strings.Contains(out, "hello") {
+	if got := client.LoadFacts(reader.env.ConfigDir).AckRefused; got != reader.env.Version {
+		t.Errorf("the facts' refused ack is %q, want this client %q", got, reader.env.Version)
+	}
+	if _, out, _ := reader.run("inbox"); !strings.Contains(out, "hello") {
 		t.Errorf("second inbox %q, want the unacked page again", out)
 	}
 }
@@ -65,7 +69,7 @@ func TestWatch_stopsOnceTheServerRefusesItsAck(t *testing.T) {
 	t.Run("started after the refusal", func(t *testing.T) {
 		reader, writer := skewPair(t)
 		writer.postTo("@reader-dev", "hello")
-		reader.must("inbox")
+		reader.run("inbox")
 		w := reader.start("watch", "--door", "poll")
 		if code := w.exit(t); code != 0 {
 			t.Errorf("exit %d, want the door's end_exit 0", code)
@@ -84,7 +88,7 @@ func TestWatch_stopsOnceTheServerRefusesItsAck(t *testing.T) {
 		w := reader.start("watch")
 		writer.postTo("@reader-dev", "first")
 		w.waitFor(t, signal(1, 1)+"\n")
-		reader.must("inbox")
+		reader.run("inbox")
 		if code := w.exit(t); code != 1 {
 			t.Errorf("exit %d, want the default end_exit 1", code)
 		}
@@ -100,7 +104,7 @@ func TestHookStop_aClientThatCannotAckHoldsNoTurn(t *testing.T) {
 	b, _ := registerAt(t, ts, "s-2", "bee-dev")
 	b.postTo("@toolbelt-dev", "a question")
 	a.prompt("x")
-	a.must("inbox")
+	a.run("inbox")
 	ts.clock.advance(time.Second)
 	before := len(ts.requests())
 	code, out := a.stopHook()
