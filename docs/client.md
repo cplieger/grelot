@@ -113,7 +113,7 @@ Then, on Linux and macOS, `chmod 600` the file, because the client refuses a con
 | `provider` | no | The name of the provider file for this host, for a tool that cannot be told apart from the environment it starts in. Each host page says when it needs one |
 | `repos` | no | Aliases for repositories, below |
 
-`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending. Once the variable is set, a blank value, a file that cannot be read or a blank file stops every command rather than falling back to `token:`.
+`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command rather than falling back to `token:`.
 
 Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command with one line that names the file, the key and the fix.
 

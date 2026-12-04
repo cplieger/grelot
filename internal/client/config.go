@@ -92,9 +92,15 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	token, err := tokenFromFile(lookup)
 	switch {
 	case err == nil:
+		if !headerSafe(token) {
+			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
+		}
 		c.Token = token
 	case errors.As(err, new(*envx.MissingError)):
 		c.Token = strings.TrimSpace(c.Token)
+		if !headerSafe(c.Token) {
+			return errors.New("token holds a character a header value cannot carry; write the token on one line")
+		}
 	default:
 		return err
 	}
@@ -131,6 +137,14 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 	default:
 		return "", fmt.Errorf("%w; set %s to a readable file holding the token, or unset it", err, EnvTokenFile)
 	}
+}
+
+// headerSafe reports whether net/http sends s as a header value: no control
+// byte but tab (httpguts.ValidHeaderFieldValue, RFC 9110 section 5.5). A token
+// it refuses fails every request before a byte leaves, which net/http reports
+// as a transport error, so load refuses it and names the channel instead.
+func headerSafe(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return (r < ' ' && r != '\t') || r == 0x7f })
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,

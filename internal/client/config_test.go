@@ -102,6 +102,14 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 	if err := os.WriteFile(blank, []byte(" \n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	twoEndings := filepath.Join(tmp, "two-endings")
+	if err := os.WriteFile(twoEndings, []byte(sentinel+"\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	interior := filepath.Join(tmp, "interior")
+	if err := os.WriteFile(interior, []byte(sentinel+"\nX-Injected: 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	secretDir := filepath.Join(tmp, sentinel)
 	if err := os.Mkdir(secretDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -114,6 +122,8 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 		{"a blank file", blank, "secret file is blank"},
 		{"a directory", secretDir, "not a regular file"},
 		{"a path Clean would rewrite", tmp + "/./" + sentinel, "path rejected"},
+		{"a second line ending", twoEndings, "names a file holding a character a header value cannot carry"},
+		{"an interior line feed", interior, "names a file holding a character a header value cannot carry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -155,6 +165,8 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
 		{"no token", "server: https://g.example\n", "token is missing"},
 		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
+		{"a token a header cannot carry", "server: https://g.example\ntoken: \"sentinel-pw-91c\\nX-Injected: 1\"\n", "token holds a character a header value cannot carry"},
+		{"a token with a DEL byte", "server: https://g.example\ntoken: \"sentinel-pw-91c\\x7f\"\n", "token holds a character a header value cannot carry"},
 		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "root"},
 		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
 		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
