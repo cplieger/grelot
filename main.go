@@ -78,5 +78,16 @@ func clientCommand(args []string, stdout, stderr io.Writer) int {
 		Machine: where.Machine, InContainer: where.InContainer,
 		Providers: set, Processes: proctree.System(),
 		ConfigDir: configDir, Version: buildver.Wire(reported), Build: reported, PID: os.Getpid(),
+		CatchPipe: catchPipe,
 	}, args)
+}
+
+// catchPipe notifies SIGPIPE, so a write to a closed stdout or stderr fails
+// with EPIPE instead of killing the process (os/signal, "SIGPIPE"), until
+// release stops it. Notify, unlike Ignore, does not pass an ignored SIGPIPE
+// on to the commands grelot starts.
+func catchPipe() (release func()) {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGPIPE)
+	return func() { signal.Stop(c) }
 }

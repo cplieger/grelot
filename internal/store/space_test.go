@@ -236,7 +236,7 @@ func TestStoreFull_takesEveryWriteThatAddsNothing(t *testing.T) {
 		write func() error
 		name  string
 	}{
-		{name: "an ack", write: func() error { _, _, err := s.Ack(ctx, Keyed{}, bravo, seq); return err }},
+		{name: "an ack", write: func() error { _, _, err := s.Ack(ctx, Keyed{}, bravo, seq, ""); return err }},
 		{name: "an unfollow", write: func() error { _, err := s.Unfollow(ctx, Keyed{}, bravo, "/workspace/bolttable"); return err }},
 		{name: "a follow already reached", write: func() error { _, err := s.Follow(ctx, Keyed{}, bravo, repoSubflux+"/internal"); return err }},
 		{name: "a repeated register", write: func() error {

@@ -174,7 +174,7 @@ func TestWoke_reportsARequestThatClearsEnded(t *testing.T) {
 			return err
 		},
 		"Ack": func(t *testing.T, s *Store) error {
-			_, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 0)
+			_, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 0, "")
 			return err
 		},
 		"Register again": func(t *testing.T, s *Store) error {

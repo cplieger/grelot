@@ -98,7 +98,7 @@ func summaryStep(t *testing.T, s *Store, clk *clock, r *rand.Rand) string {
 		_, _, err = s.Post(t.Context(), Keyed{}, new(posting(c.Session, Target{Announce: true})))
 	case k < 9:
 		op = "ack"
-		_, _, err = s.Ack(t.Context(), Keyed{}, c, r.Uint64N(60))
+		_, _, err = s.Ack(t.Context(), Keyed{}, c, r.Uint64N(60), "")
 	case k == 9:
 		op = "clock"
 		clk.advance(time.Duration(1+r.IntN(9)) * time.Minute)

@@ -366,8 +366,12 @@ type sendResult struct {
 // async sends the request from its own goroutine; answer or now collects
 // its response on the test's goroutine.
 func (h *harness) async(method, path string, body any, headers map[string]string) *pending {
+	return h.asyncCtx(h.t.Context(), method, path, body, headers)
+}
+
+// asyncCtx is async under ctx, so a test can cancel the request.
+func (h *harness) asyncCtx(ctx context.Context, method, path string, body any, headers map[string]string) *pending {
 	p := &pending{h: h, answers: make(chan sendResult, 1)}
-	ctx := h.t.Context()
 	go func() {
 		r, err := h.send(ctx, method, path, body, headers)
 		p.answers <- sendResult{r: r, err: err}

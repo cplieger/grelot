@@ -32,7 +32,7 @@ func mustInbox(t *testing.T, s *Store, session string, limit int) Page {
 
 func mustAck(t *testing.T, s *Store, session string, upto uint64) Acked {
 	t.Helper()
-	a, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: session}, upto)
+	a, _, err := s.Ack(t.Context(), Keyed{}, Caller{Session: session}, upto, "")
 	if err != nil {
 		t.Fatalf("Ack(%s, %d): %v", session, upto, err)
 	}
@@ -344,7 +344,7 @@ func TestReads_neverMoveTheLease(t *testing.T) {
 		call func() error
 	}{
 		{"inbox", func() error { _, err := s.Inbox(ctx, Caller{Session: me}, 0); return err }},
-		{"ack", func() error { _, _, err := s.Ack(ctx, Keyed{}, Caller{Session: me}, 1); return err }},
+		{"ack", func() error { _, _, err := s.Ack(ctx, Keyed{}, Caller{Session: me}, 1, ""); return err }},
 		{"hold", func() error { _, err := s.Hold(ctx, Caller{Session: me}); return err }},
 		{"history", func() error { _, err := s.History(ctx, Caller{Session: me}, &HistoryQuery{}); return err }},
 		{"follow", func() error { _, err := s.Follow(ctx, Keyed{}, Caller{Session: me}, "/workspace/alpha"); return err }},
@@ -374,7 +374,7 @@ func TestInbox_aDormantSessionGetsTheReviveOffer(t *testing.T) {
 
 	_, err := s.Inbox(t.Context(), Caller{Session: sess("bravo")}, 0)
 	wantRefusal(t, err, KindGone, "dormant", want)
-	_, _, err = s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 1)
+	_, _, err = s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 1, "")
 	wantRefusal(t, err, KindGone, "dormant", want)
 	_, err = s.Hold(t.Context(), Caller{Session: sess("bravo")})
 	wantRefusal(t, err, KindGone, "dormant", want)
@@ -394,7 +394,7 @@ func TestInbox_clearsEnded(t *testing.T) {
 		case "inbox":
 			_, err = s.Inbox(t.Context(), Caller{Session: sess("bravo")}, 0)
 		case "ack":
-			_, _, err = s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 0)
+			_, _, err = s.Ack(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, 0, "")
 		case "hold":
 			_, err = s.Hold(t.Context(), Caller{Session: sess("bravo")})
 		}

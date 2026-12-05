@@ -19,11 +19,15 @@ import (
 // so a command pays only for what it uses.
 type run struct {
 	*Env
-	cfg          *client.Config
-	prov         *provider.Provider
-	api          *client.API
-	resolver     *canon.Resolver
-	place        *client.Where
+	cfg      *client.Config
+	prov     *provider.Provider
+	api      *client.API
+	resolver *canon.Resolver
+	place    *client.Where
+	released func()
+	// again is inbox's or wait's command as parsed, which a page it could
+	// not write whole asks to run again: a wider read could ack more.
+	again        string
 	verb         string
 	providerFlag string
 	// handle is the delegate a grelot as command acts as.
@@ -174,6 +178,63 @@ func (r *run) statusLine(server string) string {
 		s.HooksLost = r.hooksLost()
 	}
 	return s.Line()
+}
+
+// inboxCommand is the inbox that reads the identity this command read, with
+// the --provider it was given.
+func (r *run) inboxCommand() string { return r.command("inbox", r.self) }
+
+// command is grelot verb with the --provider this command was given, then
+// as <handle>, or --self when self. A digit-leading word is joined or
+// quoted: a PowerShell command check refuses it bare (parsesafe_test.go).
+func (r *run) command(verb string, self bool) string {
+	cmd := "grelot"
+	if r.providerFlag != "" {
+		cmd += " --provider"
+		if digitLeading(r.providerFlag) {
+			cmd += "="
+		} else {
+			cmd += " "
+		}
+		cmd += r.providerFlag
+	}
+	switch {
+	case r.handle != "" && digitLeading(r.handle):
+		return cmd + " as '" + r.handle + "' " + verb
+	case r.handle != "":
+		return cmd + " as " + r.handle + " " + verb
+	case self:
+		return cmd + " --self " + verb
+	}
+	return cmd + " " + verb
+}
+
+func digitLeading(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
+
+// catchPipe turns a closed stdout or stderr into a write error until the
+// command's diagnostic is printed, so inbox and wait can leave a page they
+// could not print unread and say so. Other verbs keep the platform default.
+// r.released ends it.
+func (r *run) catchPipe() {
+	if r.CatchPipe != nil && r.released == nil {
+		r.released = r.CatchPipe()
+	}
+}
+
+func (r *run) releasePipe() {
+	if r.released != nil {
+		r.released()
+	}
+}
+
+// trackOutput sends this command's stdout through a firstErr from here on,
+// so a write it loses fails the command; it answers that firstErr.
+func (r *run) trackOutput() *firstErr {
+	w := &firstErr{w: r.Stdout}
+	env := *r.Env
+	env.Stdout = w
+	r.Env = &env
+	return w
 }
 
 // hooksLost is the provider's fix for hooks it stopped running, for a

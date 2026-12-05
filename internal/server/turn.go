@@ -120,11 +120,13 @@ func (t turnStart) stale(id *store.Identity) bool {
 }
 
 // inTurnWait is GET /v1/inbox?wait=: it holds until a wake delivery is
-// past read, whatever the nudge state, then answers the page; at wait's
-// end or on Release it answers the page as it stands. The wait is counted
-// open before its first Inbox, whose Seen wakes an ended session's
-// identity at its commit: a first nudge that wake finds uncovered goes out
-// for the mail this wait returns.
+// past read when its page is served, whatever the nudge state; at wait's
+// end or on Release it answers the page as it stands. Its polls count
+// with Pending, which serves no page, so only the page it answers is
+// recorded as served; a wait cancelled first records none. The wait is
+// counted open before its first Pending, whose Seen wakes an ended
+// session's identity at its commit: a first nudge that wake finds
+// uncovered goes out for the mail this wait returns.
 func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait time.Duration) (page store.Page, err error) {
 	if wait == 0 {
 		return s.store.Inbox(ctx, c, limit)
@@ -140,18 +142,28 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 	deadline := s.now().Add(wait)
 	for {
 		wake, release := s.hub.take(id)
-		page, err = s.store.Inbox(ctx, c, limit)
-		if err != nil || page.Unread.Wake() > 0 || !s.now().Before(deadline) {
+		n, perr := s.store.Pending(ctx, c, limit)
+		switch {
+		case perr != nil:
 			release()
-			return page, err
+			return store.Page{}, perr
+		case n.Wake() > 0:
+			p, woke, werr := s.store.Woken(ctx, c, limit)
+			if werr != nil || woke {
+				release()
+				return p, werr
+			}
+		case !s.now().Before(deadline):
+			release()
+			return s.store.Inbox(ctx, c, limit)
 		}
 		err = s.hold(ctx, wake, nil, deadline)
 		release()
 		switch {
 		case errors.Is(err, errShuttingDown):
-			return page, nil
+			return s.store.Inbox(ctx, c, limit)
 		case err != nil:
-			return page, err
+			return store.Page{}, err
 		}
 	}
 }
