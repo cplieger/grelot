@@ -301,8 +301,6 @@ func (r *run) ackPage(ctx context.Context, page *client.Inbox, upto uint64) erro
 		return err
 	case ae != nil && page.Token != "" && ae.HTTP >= 400 && ae.HTTP < 500:
 		return r.refusedAck(ae)
-	case refused:
-		fmt.Fprintln(r.Stdout, "grelot: the server refused the ack, so this page shows again and no watcher wakes for it: "+ae.Upgrade)
 	case err != nil:
 		fmt.Fprintln(r.Stdout, "grelot: the ack failed; this page may show again")
 	case acked.Left.Total > 0:

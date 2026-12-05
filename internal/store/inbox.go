@@ -277,7 +277,7 @@ func (s *Store) inboxRead(ctx context.Context, c Caller, limit int) (Page, bool,
 
 // inboxServe reads c's page again in the write that records its highest
 // seq as served and refreshes last_seen; with woken it writes nothing
-// when the page holds no wake delivery past read.
+// when no wake delivery is past read.
 func (s *Store) inboxServe(ctx context.Context, c Caller, limit int, woken bool) (Page, error) {
 	var out Page
 	err := s.update(ctx, func(w *wtx) error {
