@@ -13,8 +13,8 @@ import (
 
 func TestCodesAreTheCatalogSet(t *testing.T) {
 	want := []errcode.Code{
-		"agent_only", "already_open", "clock_unsettled", "draft", "file_set_mismatch",
-		"leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending", "reset_stale",
+		"agent_only", "already_open", "draft",
+		"leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending",
 		"retract_window_closed", "task_thread",
 	}
 	if got := slices.Sorted(maps.Keys(Codes)); !slices.Equal(got, want) {
@@ -31,13 +31,10 @@ func TestCodeStatuses(t *testing.T) {
 	want := map[errcode.Code]int{
 		CodeDraft: http.StatusConflict, CodeAlreadyOpen: http.StatusConflict,
 		CodeNotWholeMinutes: http.StatusBadRequest, CodeAgentOnly: http.StatusBadRequest,
-		CodePersonReserved:  http.StatusForbidden,
-		CodeResetStale:      http.StatusConflict,
-		CodeFileSetMismatch: http.StatusConflict,
-		CodeLeasesPending:   http.StatusServiceUnavailable, CodeReplayPending: http.StatusServiceUnavailable,
+		CodePersonReserved: http.StatusForbidden,
+		CodeLeasesPending:  http.StatusServiceUnavailable, CodeReplayPending: http.StatusServiceUnavailable,
 		CodeNameHeld: http.StatusConflict, CodeRetractClosed: http.StatusConflict,
 		CodeNotSender: http.StatusForbidden, CodeTaskThread: http.StatusConflict,
-		CodeClockUnsettled: http.StatusServiceUnavailable,
 	}
 	for code, status := range want {
 		spec := Codes[code]

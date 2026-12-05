@@ -2128,16 +2128,11 @@
                 }
               }
             },
-            "description": "Service Unavailable: clock_unsettled, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
             "x-error-codes": {
               "accounts_unavailable": {
                 "no_effect": true,
                 "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "clock_unsettled": {
-                "no_effect": true,
-                "remediation": "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message.",
                 "status": 503
               },
               "maintenance": {
@@ -2664,16 +2659,11 @@
                 }
               }
             },
-            "description": "Service Unavailable: clock_unsettled, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
             "x-error-codes": {
               "accounts_unavailable": {
                 "no_effect": true,
                 "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "clock_unsettled": {
-                "no_effect": true,
-                "remediation": "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message.",
                 "status": 503
               },
               "maintenance": {
@@ -6059,16 +6049,11 @@
                 }
               }
             },
-            "description": "Service Unavailable: clock_unsettled, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
             "x-error-codes": {
               "accounts_unavailable": {
                 "no_effect": true,
                 "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "clock_unsettled": {
-                "no_effect": true,
-                "remediation": "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message.",
                 "status": 503
               },
               "maintenance": {
@@ -6595,16 +6580,11 @@
                 }
               }
             },
-            "description": "Service Unavailable: clock_unsettled, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
             "x-error-codes": {
               "accounts_unavailable": {
                 "no_effect": true,
                 "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "clock_unsettled": {
-                "no_effect": true,
-                "remediation": "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message.",
                 "status": 503
               },
               "maintenance": {
@@ -15285,16 +15265,11 @@
                 }
               }
             },
-            "description": "Service Unavailable: clock_unsettled, store_unavailable, accounts_unavailable, maintenance",
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
             "x-error-codes": {
               "accounts_unavailable": {
                 "no_effect": true,
                 "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "clock_unsettled": {
-                "no_effect": true,
-                "remediation": "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message.",
                 "status": 503
               },
               "maintenance": {

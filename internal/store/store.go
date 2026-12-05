@@ -144,13 +144,11 @@ type Posted struct {
 }
 
 // Removal answers: a retract past RetractWindow, a retract by anyone but
-// the sender or its delegate's parent, a delete of a task's thread, and a
-// retract whose clock reading is behind the file's clock record.
+// the sender or its delegate's parent, and a delete of a task's thread.
 var (
-	ErrClockUnsettled = errors.New("store: the clock is behind the clock record")
-	ErrRetractClosed  = errors.New("store: the retract window has closed")
-	ErrNotSender      = errors.New("store: not the message's sender")
-	ErrTaskThread     = errors.New("store: a task's thread is not deleted")
+	ErrRetractClosed = errors.New("store: the retract window has closed")
+	ErrNotSender     = errors.New("store: not the message's sender")
+	ErrTaskThread    = errors.New("store: a task's thread is not deleted")
 )
 
 // Remove is a removal of the message Ref names by By: Kind deleted is the

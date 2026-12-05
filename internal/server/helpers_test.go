@@ -242,11 +242,9 @@ type routedPost struct {
 // fakeMessages records posts, follows and removals. hint and secret are
 // the follow hint and secret rule the next post answers; beforeWrite runs
 // inside a post's write before its names resolve; removed holds the
-// tombstones of msgs and announcements; now is the server's clock, and
-// clock the file's clock record a retract's reading must not be behind.
+// tombstones of msgs and announcements; now is the server's clock.
 type fakeMessages struct {
 	now         time.Time
-	clock       time.Time
 	mu          sync.Mutex
 	ids         *fakeIdentities
 	beforeWrite func()
@@ -317,8 +315,6 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	}
 	if r.Kind == store.RemovalRetracted {
 		switch {
-		case f.now.Before(f.clock):
-			return store.Message{}, false, store.ErrClockUnsettled
 		case r.By != m.Sender:
 			return store.Message{}, false, store.ErrNotSender
 		case !f.now.Before(m.At.Add(store.RetractWindow)):
