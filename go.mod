@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/cplieger/bolttable v1.1.1
 	github.com/cplieger/go/envx v1.1.0
-	github.com/cplieger/go/filesafe v1.1.0
+	github.com/cplieger/go/filesafe v1.2.0
 	github.com/cplieger/go/health v1.1.0
 	github.com/cplieger/go/httpclient v1.2.0
 	github.com/cplieger/go/httpserver v1.5.0
