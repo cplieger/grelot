@@ -284,7 +284,7 @@ func TestAck_aRebindBetweenFetchAndAckLeavesTheNewIdentityUnread(t *testing.T) {
 	msg := h.mustPost(sessB, map[string]any{"agent": "other"}, "for other")
 
 	ack := map[string]any{"upto": map[string]any{"seq": 1 << 40, "token": token}}
-	headers := map[string]string{headerSession: sessA, headerKey: `"rebind-ack-key-0001"`}
+	headers := keyHeader(sessA, "rebind-ack-retry-1")
 	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusConflict {
 		t.Fatalf("an ack carrying reader's page token from other: %d %s, want 409", r.status, r.raw)
 	}
