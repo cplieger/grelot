@@ -416,11 +416,11 @@ func TestNotifyRead_aCopyIsNotWatched(t *testing.T) {
 			t.Errorf("parent's copy %+v carries the watch", dl)
 		}
 	}
-	if _, _, err := s.Ack(t.Context(), Keyed{}, self("subflux-dev"), getIdentity(t, s, parent.ID).Seq); err != nil {
+	if _, _, err := s.Ack(t.Context(), Keyed{}, self("subflux-dev"), getIdentity(t, s, parent.ID).Seq, ""); err != nil {
 		t.Fatal(err)
 	}
 	wantEvents(t, s, sender.ID, kindReceiptsComplete)
-	if _, _, err := s.Ack(t.Context(), Keyed{}, as(sess("subflux-dev"), d.Name), getIdentity(t, s, d.ID).Seq); err != nil {
+	if _, _, err := s.Ack(t.Context(), Keyed{}, as(sess("subflux-dev"), d.Name), getIdentity(t, s, d.ID).Seq, ""); err != nil {
 		t.Fatal(err)
 	}
 	wantEvents(t, s, sender.ID, kindReceiptsComplete, fmt.Sprintf("message %d: all 1 have read %s", msg, subject))

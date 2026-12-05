@@ -176,7 +176,7 @@ func (s *Server) identityFor(fn identityFunc, mode callerMode) http.Handler {
 		httpserver.LimitBody(w, r, maxBody)
 		status, body, err := fn(r, c)
 		if c.Session != "" {
-			s.setStatus(w, r, c)
+			s.setStatus(w, r, c, body)
 		}
 		switch {
 		case err != nil:

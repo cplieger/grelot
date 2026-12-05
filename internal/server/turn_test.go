@@ -3,9 +3,12 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -502,4 +505,35 @@ func TestInTurnWait_refusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestInTurnWait_aQuietWaitServesNoPageUntilItReturnsOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newBubbleHarness(t)
+		h.mustRegister(sessA, "reader")
+		h.mustRegister(sessB, "joiner")
+		noted := func() bool {
+			return strings.Contains(h.as(sessA, http.MethodGet, "/v1/me", nil).line(), noteUnacked)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		wait := h.asyncCtx(ctx, http.MethodGet, "/v1/inbox?wait=55s", nil, map[string]string{headerSession: sessA})
+		synctest.Wait()
+		if noted() {
+			t.Error("status during a quiet wait holding a join card carries the note, though no page was returned")
+		}
+		cancel()
+		if res := <-wait.answers; !errors.Is(res.err, context.Canceled) && res.err != nil {
+			t.Fatalf("the cancelled wait: %v", res.err)
+		}
+		synctest.Wait()
+		if noted() {
+			t.Error("status after a cancelled wait carries the note, though no page was returned")
+		}
+		if page := entriesOf(t, h.inTurn(sessA, time.Second).answer()); len(page) != 1 {
+			t.Fatalf("the wait's page at its end = %v, want the join card", page)
+		}
+		if !noted() {
+			t.Error("status after a wait returned a page it was not acked for, want the note")
+		}
+	})
 }

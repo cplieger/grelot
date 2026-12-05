@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -51,9 +52,14 @@ func entriesOut(es []store.Entry) []entryJSON {
 	return out
 }
 
+// inboxResponse's Token names the identity the page was read as, for the
+// ack to carry back; it is absent on an empty page. status is the page's
+// snapshot, which its own status line reports.
 type inboxResponse struct {
+	Token   string      `json:"token,omitempty"`
 	Entries []entryJSON `json:"entries"`
-	Unread  countsJSON  `json:"unread"`
+	status  store.Status
+	Unread  countsJSON `json:"unread"`
 }
 
 // inbox is GET /v1/inbox: the oldest unread entries, which it marks
@@ -72,11 +78,42 @@ func (s *Server) inbox(r *http.Request, c store.Caller) (status int, body any, e
 	if err != nil {
 		return 0, nil, err
 	}
-	return http.StatusOK, inboxResponse{Entries: entriesOut(page.Entries), Unread: countsOut(page.Unread)}, nil
+	return http.StatusOK, pageResponse(&page), nil
 }
 
+func pageResponse(page *store.Page) *inboxResponse {
+	return &inboxResponse{
+		Token: page.Token, Entries: entriesOut(page.Entries), Unread: countsOut(page.Unread),
+		status: store.Status{Identity: page.Identity, Unread: page.Unread, Parent: page.Parent, Unacked: page.Unacked},
+	}
+}
+
+// ackRequest's Upto is a number, an older client's ack, or a guardedUpto,
+// which an older server's uint64 decoder refuses, so it never acks a
+// guarded page without its token's check.
 type ackRequest struct {
-	Upto uint64 `json:"upto"`
+	Upto json.RawMessage `json:"upto"`
+}
+
+// guardedUpto is an ack bound to its page: Token is the page's.
+type guardedUpto struct {
+	Seq   *uint64 `json:"seq"`
+	Token string  `json:"token"`
+}
+
+// upto reads req's sequence and, for a guarded ack, its required token. A
+// null or missing seq is refused: decoded as zero it would ack nothing and
+// answer 200.
+func (req *ackRequest) upto() (seq uint64, token string, err error) {
+	var n *uint64
+	if json.Unmarshal(req.Upto, &n) == nil && n != nil {
+		return *n, "", nil
+	}
+	var g guardedUpto
+	if json.Unmarshal(req.Upto, &g) != nil || g.Seq == nil || g.Token == "" {
+		return 0, "", badRequest(`upto must be a seq, or {"seq": <seq>, "token": <the page's token>}`)
+	}
+	return *g.Seq, g.Token, nil
 }
 
 type ackResponse struct {
@@ -90,7 +127,11 @@ func (s *Server) ack(r *http.Request, c store.Caller, k store.Keyed) (status int
 	if derr := decode(r, &req); derr != nil {
 		return 0, nil, derr
 	}
-	got, replayed, err := s.store.Ack(r.Context(), k, c, req.Upto)
+	upto, token, err := req.upto()
+	if err != nil {
+		return 0, nil, err
+	}
+	got, replayed, err := s.store.Ack(r.Context(), k, c, upto, token)
 	if err != nil {
 		return 0, nil, err
 	}

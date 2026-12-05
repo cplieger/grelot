@@ -224,6 +224,8 @@ type Entry struct {
 
 // Inbox is GET /v1/inbox's answer: the oldest deliveries past read.
 type Inbox struct {
+	// Token names the identity the page was read as; its ack carries it.
+	Token   string  `json:"token,omitempty"`
 	Entries []Entry `json:"entries"`
 }
 

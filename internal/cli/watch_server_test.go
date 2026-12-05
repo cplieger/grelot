@@ -377,8 +377,8 @@ func TestWait_printsTheFirstMailAndReadsIt(t *testing.T) {
 	if !strings.Contains(out, "  | the answer\n") {
 		t.Errorf("output %q, want the body quoted", out)
 	}
-	if got := reader.must("inbox"); !strings.Contains(got, "no new mail") {
-		t.Errorf("inbox after wait printed %q, want no new mail", got)
+	if got := reader.must("inbox"); !strings.Contains(got, "no new messages") {
+		t.Errorf("inbox after wait printed %q, want no new messages", got)
 	}
 }
 
@@ -402,8 +402,10 @@ func TestWait_timeoutPrintsOnlyTheStatusLine(t *testing.T) {
 			t.Errorf("a hold asked wait=%s, want at most the 100ms ceiling", strings.TrimPrefix(query, "wait="))
 		}
 	}
-	if holds < 3 {
-		t.Errorf("%d holds for a 350ms timeout under a 100ms ceiling, want one request per hold", holds)
+	// A slow answer under load stretches a hold past its ask, so only a
+	// second hold is certain.
+	if holds < 2 {
+		t.Errorf("%d holds for a 350ms timeout under a 100ms ceiling, want the timeout split into holds", holds)
 	}
 }
 

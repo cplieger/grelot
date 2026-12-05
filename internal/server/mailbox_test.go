@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -261,5 +262,101 @@ func TestFollows_followAndUnfollowALiveThread(t *testing.T) {
 	}
 	if r := h.as(sessA, http.MethodDelete, "/v1/follows?path="+repoGrelot, nil); r.status != http.StatusConflict {
 		t.Errorf("unfollow under a work path: %d %s, want 409", r.status, r.raw)
+	}
+}
+
+func TestAck_aRebindBetweenFetchAndAckLeavesTheNewIdentityUnread(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "for reader")
+	page := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+	token := page.str("token")
+	if token == "" {
+		t.Fatalf("an inbox page with entries carries no token: %s", page.raw)
+	}
+	body := registerBody("reader", "6h")
+	body["take_over"] = true
+	if r := h.as(sessC, http.MethodPost, "/v1/register", body); r.status != http.StatusCreated {
+		t.Fatalf("take-over: %d %s", r.status, r.raw)
+	}
+	h.mustRegisterAlone(sessA, "other")
+	msg := h.mustPost(sessB, map[string]any{"agent": "other"}, "for other")
+
+	ack := map[string]any{"upto": map[string]any{"seq": 1 << 40, "token": token}}
+	headers := map[string]string{headerSession: sessA, headerKey: `"rebind-ack-key-0001"`}
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusConflict {
+		t.Fatalf("an ack carrying reader's page token from other: %d %s, want 409", r.status, r.raw)
+	}
+	if got := h.as(sessA, http.MethodGet, "/v1/me", nil).line(); !strings.Contains(got, "· 1 unread") {
+		t.Errorf("other's status %q after the refused ack, want 1 unread", got)
+	}
+	rc := h.as(sessB, http.MethodGet, fmt.Sprintf("/v1/messages/%d/receipts", int(msg)), nil)
+	recipients, _ := rc.body["recipients"].([]any)
+	if len(recipients) != 1 || recipients[0].(map[string]any)["state"] != "unread" {
+		t.Errorf("receipts after the refused ack: %d %s, want other unread", rc.status, rc.raw)
+	}
+	own := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+	headers[headerKey] = `"rebind-ack-key-0002"`
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": map[string]any{"seq": 1 << 40, "token": own.str("token")}}, headers); r.status != http.StatusOK {
+		t.Fatalf("other's ack with its own page token: %d %s", r.status, r.raw)
+	}
+	if r := h.request(http.MethodPost, "/v1/inbox/ack", ack, headers); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("the same key with reader's token: %d %s, want 422, not the first ack's replay", r.status, r.raw)
+	}
+}
+
+func TestAck_aGuardedAckIsAShapeAnOlderServerRefuses(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	page := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+	seq := entriesOf(t, page)[0]["seq"]
+	guarded := map[string]any{"upto": map[string]any{"seq": seq, "token": page.str("token")}}
+	raw, err := json.Marshal(guarded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The request an older server decodes: upto is a number.
+	var old struct {
+		Upto uint64 `json:"upto"`
+	}
+	if json.Unmarshal(raw, &old) == nil {
+		t.Errorf("an older server's decoder took the guarded ack %s, want it refused", raw)
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": map[string]any{"seq": seq}}); r.status != http.StatusBadRequest {
+		t.Errorf("a guarded ack with no token: %d %s, want 400", r.status, r.raw)
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", guarded); r.status != http.StatusOK || r.body["read"] != seq {
+		t.Errorf("the guarded ack: %d %s, want 200 read to %v", r.status, r.raw, seq)
+	}
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "second")
+	seq = entriesOf(t, h.as(sessA, http.MethodGet, "/v1/inbox", nil))[0]["seq"]
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": seq}); r.status != http.StatusOK || r.body["read"] != seq {
+		t.Errorf("an older client's numeric ack: %d %s, want 200 read to %v", r.status, r.raw, seq)
+	}
+}
+
+func TestAck_aNullOrMissingSeqIsRefused(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	token := h.as(sessA, http.MethodGet, "/v1/inbox", nil).str("token")
+	for name, upto := range map[string]any{
+		"a null upto":           nil,
+		"a guarded null seq":    map[string]any{"seq": nil, "token": token},
+		"a guarded missing seq": map[string]any{"token": token},
+	} {
+		if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": upto}); r.status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", name, r.status, r.raw)
+		}
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{}); r.status != http.StatusBadRequest {
+		t.Errorf("a missing upto: %d %s, want 400", r.status, r.raw)
+	}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": 0}); r.status != http.StatusOK || r.body["read"] != float64(0) {
+		t.Errorf("an explicit numeric zero: %d %s, want 200 read 0", r.status, r.raw)
 	}
 }

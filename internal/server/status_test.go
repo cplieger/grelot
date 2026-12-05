@@ -4,8 +4,10 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/grelot/internal/store"
@@ -175,4 +177,103 @@ func TestCaller_headers(t *testing.T) {
 			t.Errorf("got %d %s, want 200 as grelot-dev", r.status, r.raw)
 		}
 	})
+}
+
+func TestStatus_aServedPageNotAckedCarriesTheNoteUntilItIsReadOrGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := buildHarness(t, store.Options{ThreadTTL: 10 * time.Minute}, time.Now)
+		h.mustRegister(sessA, "reader")
+		h.mustRegister(sessB, "writer")
+		noted := func(r *response) bool { return strings.Contains(r.line(), noteUnacked) }
+		me := func() *response { return h.as(sessA, http.MethodGet, "/v1/me", nil) }
+		h.directPost(sessB, "reader")
+		if noted(me()) {
+			t.Fatal("the note before any inbox served the message")
+		}
+		page := h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+		if noted(page) {
+			t.Errorf("the inbox's own answer %q carries the note on the page it serves", page.line())
+		}
+		if r := me(); !strings.HasSuffix(r.line(), " · "+noteUnacked) {
+			t.Errorf("status %q after a page served and not acked, want the note last", r.line())
+		}
+		entries := entriesOf(t, page)
+		if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", map[string]any{"upto": map[string]any{"seq": entries[len(entries)-1]["seq"], "token": page.str("token")}}); r.status != http.StatusOK || noted(r) {
+			t.Errorf("the ack: %d %q, want 200 with no note", r.status, r.line())
+		}
+
+		for _, path := range []string{"/v1/inbox", "/v1/inbox?wait=1s"} {
+			h.directPost(sessB, "reader")
+			h.as(sessA, http.MethodGet, "/v1/inbox", nil)
+			time.Sleep(11 * time.Minute)
+			if r := h.as(sessA, http.MethodGet, path, nil); len(entriesOf(t, r)) != 0 {
+				t.Fatalf("%s once the served message expired: %s, want an empty page", path, r.raw)
+			}
+			if r := me(); noted(r) {
+				t.Errorf("status %q after an empty %s, want no note: nothing was shown", r.line(), path)
+			}
+		}
+	})
+}
+
+func TestStatus_theUnackedNoteNamesNoCommand(t *testing.T) {
+	if strings.Contains(noteUnacked, "grelot ") || strings.ContainsAny(noteUnacked, "`@") {
+		t.Errorf("note %q names a command: only the client knows which form of the inbox its reader ran", noteUnacked)
+	}
+}
+
+func TestStatus_aRetryOfAnUnackedPageCarriesTheNoteAndARefusedReadIsOrdinary(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegister(sessB, "writer")
+	noted := func(r *response) bool { return strings.Contains(r.line(), noteUnacked) }
+	for range 3 {
+		h.directPost(sessB, "reader")
+	}
+	if first := h.as(sessA, http.MethodGet, "/v1/inbox", nil); noted(first) {
+		t.Errorf("the first page's own status %q carries the note", first.line())
+	}
+	if retry := h.as(sessA, http.MethodGet, "/v1/inbox", nil); !noted(retry) {
+		t.Errorf("a retry's own status %q, want the note: the first page is still unread", retry.line())
+	}
+	if refused := h.as(sessA, http.MethodGet, "/v1/inbox?limit=101", nil); refused.status != http.StatusBadRequest || !noted(refused) {
+		t.Errorf("a refused read: %d %q, want 400 with the ordinary status and its note", refused.status, refused.line())
+	}
+	small := h.as(sessA, http.MethodGet, "/v1/inbox?limit=1", nil)
+	entries := entriesOf(t, small)
+	if len(entries) != 1 {
+		t.Fatalf("a page of one: %s", small.raw)
+	}
+	ack := map[string]any{"upto": map[string]any{"seq": entries[0]["seq"], "token": small.str("token")}}
+	if r := h.as(sessA, http.MethodPost, "/v1/inbox/ack", ack); r.status != http.StatusOK || !noted(r) {
+		t.Errorf("the smaller retry's ack: %d %q, want 200 still carrying the note for the earlier page", r.status, r.line())
+	}
+}
+
+func TestStatus_theUnackedNoteSaysAnEarlierPageIsUnread(t *testing.T) {
+	if !strings.HasPrefix(noteUnacked, "messages from an earlier inbox page are still unread") {
+		t.Errorf("note %q, want it to say messages from an earlier inbox page are still unread", noteUnacked)
+	}
+}
+
+func TestInbox_aPagesStatusLineIsItsOwnSnapshot(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegister(sessA, "reader")
+	h.mustRegisterAlone(sessB, "writer")
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
+	entriesOf(t, h.as(sessA, http.MethodGet, "/v1/inbox", nil))
+	h.mustPost(sessB, map[string]any{"agent": "reader"}, "second")
+	c := store.Caller{Session: sessA}
+	page, err := h.store.Inbox(t.Context(), c, 0)
+	if err != nil || len(page.Entries) != 2 {
+		t.Fatalf("Inbox: %d entries, %v, want both", len(page.Entries), err)
+	}
+	if _, _, err := h.store.Ack(t.Context(), store.Keyed{}, c, page.Entries[0].Seq, page.Token); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.srv.setStatus(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/inbox", http.NoBody), c, pageResponse(&page))
+	if got := w.Header().Get(headerStatus); !strings.Contains(got, "@reader · 2 unread") || !strings.Contains(got, noteUnacked) {
+		t.Errorf("the page's status line is %q, want its own two unread and the note for the earlier page", got)
+	}
 }

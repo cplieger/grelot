@@ -36,6 +36,9 @@ type Env struct {
 	Providers   *provider.Set
 	// Processes is read for this process's ancestors; nil reads none.
 	Processes proctree.Table
+	// CatchPipe makes a write to a closed pipe fail instead of killing the
+	// process until the func it answers runs; nil leaves the default.
+	CatchPipe func() (release func())
 	// ConfigDir is the user config dir; grelot's files are under its grelot
 	// folder.
 	ConfigDir string
@@ -109,6 +112,7 @@ func Run(ctx context.Context, env *Env, args []string) int {
 		return r.fail(usagef("", "unknown command %q: grelot help lists the commands", args[0]))
 	}
 	r.verb = args[0]
+	defer r.releasePipe()
 	if err := fn(r, ctx, args[1:]); err != nil {
 		if ee, ok := errors.AsType[*exitError](err); ok {
 			return ee.code

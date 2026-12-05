@@ -349,11 +349,14 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	}
 	// A session waits on a reply right after granting, when the delegate gate
 	// would refuse an unnamed request; as <handle> wait keeps the handle.
+	r.again = r.command("wait", r.self) + " --timeout=" + timeout.String()
 	r.self = r.handle == ""
+	r.catchPipe()
 	a, err := r.client(true)
 	if err != nil {
 		return err
 	}
+	out := r.trackOutput()
 	deadline := time.Now().Add(*timeout)
 	for {
 		hold := max(min(maxHold, time.Until(deadline)), 0).Round(time.Millisecond)
@@ -368,11 +371,11 @@ func (r *run) wait(ctx context.Context, args []string) error {
 		}
 		if len(page.Entries) > 0 {
 			r.printStatus(resp.Status)
-			return r.showPage(ctx, &page)
+			return r.showPage(ctx, &page, out)
 		}
 		if !time.Now().Before(deadline) {
 			r.printStatus(resp.Status)
-			return nil
+			return out.lost()
 		}
 	}
 }

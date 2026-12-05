@@ -334,7 +334,7 @@ func TestScope_aDelegateIsShownWithItsParentsWhere(t *testing.T) {
 	known("register", d)
 	posted := mustPost(t, s, asPost("subflux-dev", d.Name, Target{Agent: "subflux-dev"}))
 	known("post", posted.Identity)
-	acked, _, err := s.Ack(t.Context(), Keyed{}, as(sess("subflux-dev"), d.Name), 0)
+	acked, _, err := s.Ack(t.Context(), Keyed{}, as(sess("subflux-dev"), d.Name), 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
