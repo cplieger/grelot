@@ -20,8 +20,6 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-const testIncarnation wire.Incarnation = "inc-1"
-
 // principalKey carries the test guard's admitted principal.
 type principalKey struct{}
 
@@ -306,9 +304,6 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removes = append(f.removes, r)
-	if r.Incarnation != testIncarnation {
-		return store.Message{}, false, store.ErrIncarnationChanged
-	}
 	ms := f.log()
 	if r.Ref.Kind == wire.MessageAnnouncement {
 		ms = f.applied(announcements())
@@ -344,8 +339,6 @@ func (f *fakeMessages) DeleteThread(_ context.Context, d store.ThreadDelete) err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch {
-	case d.Incarnation != testIncarnation:
-		return store.ErrIncarnationChanged
 	case d.ID == 9:
 		return store.ErrTaskThread
 	case slices.Contains(f.deleted, d.ID):
@@ -438,9 +431,6 @@ func (f *fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store
 func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if fl.Incarnation != testIncarnation {
-		return store.ErrIncarnationChanged
-	}
 	f.follows = append(f.follows, fl)
 	return nil
 }
@@ -448,9 +438,6 @@ func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
 func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if fl.Incarnation != testIncarnation {
-		return store.ErrIncarnationChanged
-	}
 	f.follows = slices.DeleteFunc(f.follows, func(g store.Follow) bool { return g.Target == fl.Target && g.Who == fl.Who })
 	return nil
 }
@@ -602,10 +589,9 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
 			Agents: h.agt, Doorbell: h.bel, Stats: fakeStats{},
 		},
-		Principal:   principalOf,
-		Incarnation: func() wire.Incarnation { return testIncarnation },
-		Metrics:     h.metrics,
-		Now:         func() time.Time { return now },
+		Principal: principalOf,
+		Metrics:   h.metrics,
+		Now:       func() time.Time { return now },
 	})
 	return s, h
 }
@@ -620,7 +606,7 @@ func (h *harness) serving(t testing.TB, s *Server) *harness {
 	if h.api, err = s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...); err != nil {
 		t.Fatalf("API: %v", err)
 	}
-	h.handler = Handler(h.api)
+	h.handler = h.api
 	return h
 }
 
@@ -773,14 +759,12 @@ func req(t testing.TB, method, target, p, session string, body any) *http.Reques
 	if session != "" {
 		r.Header.Set(headerSession, session)
 	}
-	r.Header.Set(wire.HeaderIncarnation, string(testIncarnation))
 	return r
 }
 
-// keyed marks r a keyed write under key k and the current incarnation.
+// keyed marks r a keyed write under key k.
 func keyed(r *http.Request, k string) *http.Request {
 	r.Header.Set("Idempotency-Key", `"`+k+`"`)
-	r.Header.Set(wire.HeaderIncarnation, string(testIncarnation))
 	return r
 }
 

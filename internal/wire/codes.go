@@ -19,7 +19,6 @@ const (
 	CodeNotWholeMinutes    errcode.Code = "not_whole_minutes"
 	CodePersonReserved     errcode.Code = "person_reserved"
 	CodeAgentOnly          errcode.Code = "agent_only"
-	CodeIncarnationChanged errcode.Code = "incarnation_changed"
 	CodeResetStale         errcode.Code = "reset_stale"
 	CodeLeasesPending      errcode.Code = "leases_pending"
 	CodeBindingUnconfirmed errcode.Code = "binding_unconfirmed"
@@ -40,7 +39,6 @@ var Codes = map[errcode.Code]errcode.Spec{
 	CodeNotWholeMinutes:    {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Send the duration as a whole number of minutes."},
 	CodePersonReserved:     {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only a signed-in person can send the fields named; leave them out."},
 	CodeAgentOnly:          {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Only an agent identity can send the fields named; leave them out."},
-	CodeIncarnationChanged: {Status: http.StatusConflict, NoEffect: true, Remediation: "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key."},
 	CodeResetStale:         {Status: http.StatusConflict, NoEffect: true, Remediation: "Read the messages again: the reset was applied or they changed since."},
 	CodeLeasesPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "This build cannot end delegate links yet; register without a link."},
 	CodeBindingUnconfirmed: {Status: http.StatusForbidden, NoEffect: true, Remediation: "Ask the owner to confirm or transfer this restored identity."},

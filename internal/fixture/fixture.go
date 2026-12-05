@@ -50,7 +50,6 @@ type Tasks struct {
 	tasks    map[wire.TaskID]*task
 	projects map[wire.ProjectID]*project
 	waits    map[wire.TaskID][]wire.IdentityID
-	history  wire.Incarnation
 	lastTask wire.TaskID
 	lastProj wire.ProjectID
 	mu       sync.Mutex
@@ -59,17 +58,16 @@ type Tasks struct {
 
 // New answers an empty store whose clock is now, time.Now when nil, whose
 // names resolve through names under the store's lock, as S4's store
-// resolves them in its transaction, and whose actions refuse any
-// incarnation but history. Each store is its own open, so a tag read from
-// another store is stale.
-func New(now func() time.Time, names Names, history wire.Incarnation) *Tasks {
+// resolves them in its transaction. Each store is its own open, so a tag
+// read from another store is stale.
+func New(now func() time.Time, names Names) *Tasks {
 	if now == nil {
 		now = time.Now
 	}
 	var epoch [16]byte
 	_, _ = rand.Read(epoch[:]) // crypto/rand.Read never fails (Go 1.24).
 	return &Tasks{
-		now: now, names: names, history: history, open: httpwire.OpenToken(epoch),
+		now: now, names: names, open: httpwire.OpenToken(epoch),
 		tasks: map[wire.TaskID]*task{}, projects: map[wire.ProjectID]*project{},
 		waits: map[wire.TaskID][]wire.IdentityID{},
 	}
@@ -275,12 +273,9 @@ func moveAction(to rule.State) rule.Action {
 }
 
 // Give hands by's task to the identity to names.
-func (f *Tasks) Give(_ context.Context, id wire.TaskID, inc wire.Incarnation, by wire.IdentityID, to wire.Name) (store.Task, error) {
+func (f *Tasks) Give(_ context.Context, id wire.TaskID, by wire.IdentityID, to wire.Name) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.bound(inc); err != nil {
-		return store.Task{}, err
-	}
 	who, err := f.resolve(to, false)
 	if err != nil {
 		return store.Task{}, err
@@ -289,21 +284,10 @@ func (f *Tasks) Give(_ context.Context, id wire.TaskID, inc wire.Incarnation, by
 }
 
 // Act applies c, and with start makes the task the caller's current one.
-func (f *Tasks) Act(_ context.Context, id wire.TaskID, inc wire.Incarnation, c rule.Call, start bool) (store.Task, error) {
+func (f *Tasks) Act(_ context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.bound(inc); err != nil {
-		return store.Task{}, err
-	}
 	return f.act(id, c, start)
-}
-
-// bound refuses an action prepared under another history than f's.
-func (f *Tasks) bound(inc wire.Incarnation) error {
-	if inc != f.history {
-		return store.ErrIncarnationChanged
-	}
-	return nil
 }
 
 // act is Act under f.mu.
@@ -339,12 +323,9 @@ func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool) (store.Task, error)
 }
 
 // Wait records who's wait on an open or draft task.
-func (f *Tasks) Wait(_ context.Context, id wire.TaskID, inc wire.Incarnation, who wire.IdentityID) (store.Task, error) {
+func (f *Tasks) Wait(_ context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.bound(inc); err != nil {
-		return store.Task{}, err
-	}
 	t, ok := f.tasks[id]
 	if !ok {
 		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
@@ -359,12 +340,9 @@ func (f *Tasks) Wait(_ context.Context, id wire.TaskID, inc wire.Incarnation, wh
 }
 
 // Link records that id needs needs, refusing a link that closes a loop.
-func (f *Tasks) Link(_ context.Context, id wire.TaskID, inc wire.Incarnation, needs wire.TaskID) (store.Task, error) {
+func (f *Tasks) Link(_ context.Context, id wire.TaskID, needs wire.TaskID) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.bound(inc); err != nil {
-		return store.Task{}, err
-	}
 	t, n := f.tasks[id], f.tasks[needs]
 	if t == nil || n == nil {
 		return store.Task{}, fmt.Errorf("link %d to %d: %w", id, needs, store.ErrNotFound)
@@ -382,12 +360,9 @@ func (f *Tasks) Link(_ context.Context, id wire.TaskID, inc wire.Incarnation, ne
 }
 
 // Unlink removes the link id needs needs, if there is one.
-func (f *Tasks) Unlink(_ context.Context, id wire.TaskID, inc wire.Incarnation, needs wire.TaskID) (store.Task, error) {
+func (f *Tasks) Unlink(_ context.Context, id wire.TaskID, needs wire.TaskID) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.bound(inc); err != nil {
-		return store.Task{}, err
-	}
 	t := f.tasks[id]
 	if t == nil {
 		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)

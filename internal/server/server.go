@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/store"
@@ -57,9 +55,6 @@ type Config struct {
 	// Principal answers the credential the guard admitted for a request's
 	// context; false for none.
 	Principal func(context.Context) (Principal, bool)
-	// Incarnation answers the replay incarnation every keyed product write
-	// must carry.
-	Incarnation func() wire.Incarnation
 	// Events serves GET /v1/events from the change feed; nil answers
 	// store_unavailable.
 	Events http.Handler
@@ -71,12 +66,11 @@ type Config struct {
 
 // Server holds the stores behind grelot's API.
 type Server struct {
-	stores      Stores
-	principal   func(context.Context) (Principal, bool)
-	incarnation func() wire.Incarnation
-	events      http.Handler
-	metrics     *obs.Metrics
-	now         func() time.Time
+	stores    Stores
+	principal func(context.Context) (Principal, bool)
+	events    http.Handler
+	metrics   *obs.Metrics
+	now       func() time.Time
 }
 
 // New answers a Server over c.
@@ -85,18 +79,16 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, incarnation: c.Incarnation, events: c.Events, metrics: c.Metrics, now: now}
+	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, metrics: c.Metrics, now: now}
 }
 
 type callerKey struct{}
 
 // caller is who a call acts as: the identity the guard step resolved, or
-// on a row in unresolved only the session it names, and the incarnation
-// its request carried.
+// on a row in unresolved only the session it names.
 type caller struct {
-	Session     string
-	Incarnation wire.Incarnation
-	ID          wire.IdentityID
+	Session string
+	ID      wire.IdentityID
 }
 
 // unresolved are the rows a credential calls before any identity acts for
@@ -156,20 +148,6 @@ type resolving struct {
 	catalog *httpwire.Catalog
 }
 
-// incarnationRefusal answers why a call to ep carrying inc is refused
-// incarnation_changed, "" when it is not.
-func (g resolving) incarnationRefusal(ep *httpwire.Endpoint, inc wire.Incarnation) string {
-	if ep.Keyed && inc != g.s.incarnation() {
-		return "the server's replay incarnation changed since this write was prepared"
-	}
-	// A history-bound row's store compares only the history half, in its
-	// write's transaction; the guard refuses the header's absence.
-	if inc == "" && slices.Contains(ep.Owners, historyOwner) {
-		return "this write names an object by id and carries no " + wire.HeaderIncarnation + ": read GET /v1/incarnation"
-	}
-	return ""
-}
-
 // Wrap guards ep with the inner guard, then resolves the caller.
 func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 	if ep.Access.Class == httpwire.Public {
@@ -179,11 +157,6 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 		p, ok := g.s.principal(r.Context())
 		if !ok {
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: codeInternal, Message: "admitted with no principal"})
-			return
-		}
-		inc := wire.Incarnation(r.Header.Get(wire.HeaderIncarnation))
-		if refusal := g.incarnationRefusal(ep, inc); refusal != "" {
-			g.catalog.WriteError(w, r, &httpwire.Error{Code: httpserver.ErrorCode(wire.CodeIncarnationChanged), Message: refusal})
 			return
 		}
 		a := Acting{Session: r.Header.Get(headerSession), As: r.Header.Get(headerAs), Self: r.Header.Get(headerSelf) == "true"}
@@ -200,7 +173,7 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: msg})
 			return
 		}
-		ctx := context.WithValue(r.Context(), callerKey{}, caller{Incarnation: inc, ID: id})
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{ID: id})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	}))
 }

@@ -33,7 +33,7 @@ func TestEveryRouteIsUnderV1(t *testing.T) {
 
 func TestNoAPIRoute(t *testing.T) {
 	h := newHarness(t)
-	for _, target := range []string{"/api/messages", "/api/v1/inbox", "/api/incarnation"} {
+	for _, target := range []string{"/api/messages", "/api/v1/inbox", "/api/stats"} {
 		if rec := h.serve(req(t, http.MethodGet, target, "key k1", "s-ada", nil)); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s answered %d, want 404", target, rec.Code)
 		}

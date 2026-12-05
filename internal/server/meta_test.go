@@ -7,46 +7,6 @@ import (
 	"time"
 )
 
-func TestIncarnation(t *testing.T) {
-	h := newHarness(t)
-	var bodies [][]byte
-	for _, p := range []string{"key k1", "session s1"} {
-		rec := h.serve(req(t, http.MethodGet, "/v1/incarnation", p, "s-ada", nil))
-		got := decode[IncarnationAnswer](t, rec)
-		if rec.Code != http.StatusOK || got.Incarnation != testIncarnation {
-			t.Errorf("%s: answer %d %+v, want 200 %q", p, rec.Code, got, testIncarnation)
-		}
-		bodies = append(bodies, rec.Body.Bytes())
-	}
-	if !bytes.Equal(bodies[0], bodies[1]) {
-		t.Errorf("a key read %s and a session %s, want the same answer", bodies[0], bodies[1])
-	}
-	if len(h.msg.posts) != 0 || len(h.msg.follows) != 0 || len(h.res.rows) != 0 || len(h.agt.rows) != 1 {
-		t.Errorf("an incarnation read changed the stores")
-	}
-}
-
-func TestIncarnationIsNeverCached(t *testing.T) {
-	h := newHarness(t)
-	floor := req(t, http.MethodGet, "/v1/incarnation", "key k1", "s-ada", nil)
-	floor.Header.Set("Grelot-Version", "1.0.0")
-	for name, r := range map[string]*http.Request{
-		"read":           req(t, http.MethodGet, "/v1/incarnation", "key k1", "s-ada", nil),
-		"head":           req(t, http.MethodHead, "/v1/incarnation", "session s1", "", nil),
-		"guard refusal":  req(t, http.MethodGet, "/v1/incarnation", "", "", nil),
-		"floor refusal":  floor,
-		"unknown caller": req(t, http.MethodGet, "/v1/incarnation", "key k1", "s-nobody", nil),
-	} {
-		rec := h.serve(r)
-		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
-			t.Errorf("%s: answer %d with Cache-Control %q, want no-store", name, rec.Code, got)
-		}
-	}
-	if rec := h.serve(req(t, http.MethodGet, "/v1/stats", "key k1", "s-ada", nil)); rec.Header().Get("Cache-Control") != "" {
-		t.Errorf("stats answer carries Cache-Control %q, want none", rec.Header().Get("Cache-Control"))
-	}
-}
-
 func TestStatsFrames(t *testing.T) {
 	h := newHarness(t)
 	var bodies [][]byte

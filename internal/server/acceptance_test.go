@@ -138,7 +138,6 @@ func TestContract(t *testing.T) {
 		{Row: "identities.list", Request: user(http.MethodGet, "/v1/identities", nil)},
 		{Row: "identities.confirm", Request: user(http.MethodPost, "/v1/identities/confirm", map[string]any{"items": []map[string]any{{"id": ident.ID, "key_id": ident.KeyID, "tag": ident.Tag.String()}}})},
 		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/v1/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
-		{Row: "incarnation.get", Request: ada(http.MethodGet, "/v1/incarnation", nil)},
 		{Row: "stats.get", Request: user(http.MethodGet, "/v1/stats?days=3", nil)},
 	}
 	// Every row but the Stream row, which Contract does not serve, has a

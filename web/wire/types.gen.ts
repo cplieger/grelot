@@ -208,15 +208,6 @@ export interface InboxAnswer {
   notices: NoticeRow[];
 }
 
-/**
- * IncarnationAnswer is the replay incarnation every keyed product write
- * and every write naming an existing object by id sends in
- * Grelot-Incarnation.
- */
-export interface IncarnationAnswer {
-  incarnation: string;
-}
-
 /** LinkBody names the task a task needs. */
 export interface LinkBody {
   needs: number;

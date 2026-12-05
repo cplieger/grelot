@@ -45,17 +45,6 @@ var storeOwner = &httpwire.Owner{
 	},
 }
 
-// historyOwner is on every unkeyed row that names an existing object by
-// id and takes no If-Match: the guard step refuses its call without
-// Grelot-Incarnation, and the store compares the value's history half
-// with the current one in the write's transaction (design 5
-// "History-bound targets").
-var historyOwner = &httpwire.Owner{
-	Name:      "history",
-	Sentinels: map[string]error{"ErrIncarnationChanged": store.ErrIncarnationChanged},
-	Codes:     []httpwire.OwnerCode{{Err: store.ErrIncarnationChanged, Code: grelotCode(wire.CodeIncarnationChanged)}},
-}
-
 // grelotCode is c as httpwire's slots hold it.
 func grelotCode(c errcode.Code) httpserver.ErrorCode { return httpserver.ErrorCode(c) }
 

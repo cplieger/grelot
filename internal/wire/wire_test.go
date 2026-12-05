@@ -31,7 +31,6 @@ func TestTextBounds(t *testing.T) {
 	}{
 		{Name(""), MaxNameBytes},
 		{Handle(""), MaxHandleBytes},
-		{Incarnation(""), MaxIncarnationBytes},
 		{WorkPath(""), MaxPathBytes},
 	}
 	for _, c := range cases {

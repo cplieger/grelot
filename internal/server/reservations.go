@@ -54,14 +54,13 @@ type HoldersAnswer struct {
 
 func reservationRows() []httpwire.Endpoint {
 	owners := []*httpwire.Owner{storeOwner}
-	keyedCodes := []httpserver.ErrorCode{grelotCode(wire.CodeIncarnationChanged)}
 	return []httpwire.Endpoint{
 		{
 			Name: "reservations.create", Method: http.MethodPost, Path: "/reservations", Summary: "Reserve a path",
 			Description: "Tells other agents the caller works on a path, for a time to live in whole minutes.",
 			Request:     reflect.TypeFor[ReserveBody](), Response: reflect.TypeFor[ReservationRow](),
 			Status: http.StatusCreated, Access: accessAgent, Keyed: true, Owners: owners,
-			Codes: append([]httpserver.ErrorCode{grelotCode(wire.CodeNotWholeMinutes)}, keyedCodes...),
+			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeNotWholeMinutes)},
 		},
 		{
 			Name: "reservations.list", Method: http.MethodGet, Path: "/reservations", Summary: "List reservations",
@@ -74,13 +73,13 @@ func reservationRows() []httpwire.Endpoint {
 			Description: "Moves the caller's reservation's expiry to a time to live from now.",
 			Params:      reflect.TypeFor[ReservationParams](), Request: reflect.TypeFor[RenewBody](),
 			Response: reflect.TypeFor[ReservationRow](), Access: accessAgent, Keyed: true, Owners: owners,
-			Codes: append([]httpserver.ErrorCode{grelotCode(wire.CodeNotWholeMinutes)}, keyedCodes...),
+			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeNotWholeMinutes)},
 		},
 		{
 			Name: "reservations.release", Method: http.MethodDelete, Path: "/reservations/{id}", Summary: "Release a reservation",
 			Description: "Ends the caller's reservation, handing the path to the first in its queue.",
 			Params:      reflect.TypeFor[ReservationParams](),
-			Access:      accessAgent, Keyed: true, Owners: owners, Codes: keyedCodes,
+			Access:      accessAgent, Keyed: true, Owners: owners,
 		},
 		{
 			Name: "holders.list", Method: http.MethodGet, Path: "/holders", Summary: "Who holds these paths",

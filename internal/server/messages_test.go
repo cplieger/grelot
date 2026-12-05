@@ -136,26 +136,6 @@ func TestPostDirect(t *testing.T) {
 	})
 }
 
-func TestKeyedWriteChecksIncarnation(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		inc  string
-	}{{name: "missing", inc: ""}, {name: "another", inc: "inc-0"}} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t)
-			r := keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1")
-			r.Header.Set(wire.HeaderIncarnation, tc.inc)
-			rec := h.serve(r)
-			if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(wire.CodeIncarnationChanged)) {
-				t.Errorf("answer %d %s, want 409 incarnation_changed", rec.Code, env.Code)
-			}
-			if len(h.msg.posts) != 0 {
-				t.Errorf("%d posts stored, want none", len(h.msg.posts))
-			}
-		})
-	}
-}
-
 func TestCallerResolution(t *testing.T) {
 	t.Run("key acting for no identity", func(t *testing.T) {
 		h := newHarness(t)
@@ -294,7 +274,7 @@ func TestIDBound(t *testing.T) {
 func TestSubscriptions(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodPut, "/v1/subscriptions", "key k1", "s-ada", map[string]any{"target": map[string]any{"task": 9}, "level": "all"}))
-	want := store.Follow{Target: rule.Target{Kind: rule.TargetTask, Key: "9"}, Incarnation: testIncarnation, Level: rule.LevelAll, Who: 2}
+	want := store.Follow{Target: rule.Target{Kind: rule.TargetTask, Key: "9"}, Level: rule.LevelAll, Who: 2}
 	if rec.Code != http.StatusNoContent || !slices.Equal(h.msg.follows, []store.Follow{want}) {
 		t.Fatalf("answer %d %s, follows %+v", rec.Code, rec.Body, h.msg.follows)
 	}

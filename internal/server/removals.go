@@ -35,7 +35,7 @@ var removalOwner = &httpwire.Owner{
 }
 
 func removalRows() []httpwire.Endpoint {
-	owners := []*httpwire.Owner{storeOwner, historyOwner, removalOwner}
+	owners := []*httpwire.Owner{storeOwner, removalOwner}
 	personOnly := httpwire.Access{Class: httpwire.Session, PersonOnly: true}
 	row := reflect.TypeFor[MessageRow]()
 	del := func(name, path, summary, desc string) httpwire.Endpoint {
@@ -85,7 +85,7 @@ func (s *Server) remove(kind store.RemovalKind, msgKind wire.MessageKind) func(c
 		cl := callerOf(ctx)
 		by := cl.ID
 		ref := wire.MessageRef{Kind: msgKind, ID: c.Params.ID}
-		m, first, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, Incarnation: cl.Incarnation, Ref: ref, By: by})
+		m, first, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, Ref: ref, By: by})
 		if err != nil {
 			return MessageRow{}, err
 		}
@@ -104,7 +104,7 @@ func (s *Server) remove(kind store.RemovalKind, msgKind wire.MessageKind) func(c
 func (s *Server) deleteThread(ctx context.Context, c httpwire.Call[ThreadParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
 	cl := callerOf(ctx)
 	by := cl.ID
-	if err := s.stores.Messages.DeleteThread(ctx, store.ThreadDelete{Incarnation: cl.Incarnation, ID: c.Params.ID, By: by}); err != nil {
+	if err := s.stores.Messages.DeleteThread(ctx, store.ThreadDelete{ID: c.Params.ID, By: by}); err != nil {
 		return httpwire.None{}, err
 	}
 	s.metrics.Removals.Inc(string(store.RemovalDeleted))

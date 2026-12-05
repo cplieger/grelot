@@ -17,7 +17,9 @@ import (
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/obs"
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -81,6 +83,17 @@ func (everyone) Act(context.Context, server.Principal, server.Acting) (wire.Iden
 	return 1, nil
 }
 
+// noStats answers a statistics read with no days counted.
+type noStats struct{}
+
+func (noStats) DailyPosts(context.Context, time.Time, int) (store.Daily[rule.ThreadKind], error) {
+	return store.Daily[rule.ThreadKind]{}, nil
+}
+
+func (noStats) DailyRemovals(context.Context, time.Time, int) (store.Daily[store.RemovalKind], error) {
+	return store.Daily[store.RemovalKind]{}, nil
+}
+
 // doorbell holds every wait until its context ends, sending on held once
 // each wait is held.
 type doorbell struct{ held chan struct{} }
@@ -95,10 +108,9 @@ func newAPI(t *testing.T, l Limits) (*API, doorbell) {
 	t.Helper()
 	bell := doorbell{held: make(chan struct{}, 16)}
 	s := server.New(&server.Config{
-		Stores:      server.Stores{Identities: everyone{}, Doorbell: bell},
-		Principal:   principalOf,
-		Incarnation: func() wire.Incarnation { return "inc-1" },
-		Metrics:     obs.New(),
+		Stores:    server.Stores{Identities: everyone{}, Doorbell: bell, Stats: noStats{}},
+		Principal: principalOf,
+		Metrics:   obs.New(),
 	})
 	a, err := NewAPI(s, guard{}, httpwire.ClientFloor{
 		Below: func(string) bool { return false }, Message: func(string) string { return "" },
@@ -225,7 +237,7 @@ func TestHeldCaps(t *testing.T) {
 func TestKeyRate(t *testing.T) {
 	a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: time.Hour}})
 	get := func(principal string) *httptest.ResponseRecorder {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/incarnation", http.NoBody)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stats", http.NoBody)
 		r.Header.Set("Principal", principal)
 		rec := httptest.NewRecorder()
 		a.Handler().ServeHTTP(rec, r)
@@ -288,7 +300,7 @@ func TestServe(t *testing.T) {
 	served := make(chan error, 1)
 	go func() { served <- l.Serve(ctx) }()
 
-	if code, body := get(t, api+"/v1/incarnation"); code != http.StatusOK || !strings.Contains(body, `"inc-1"`) {
+	if code, body := get(t, api+"/v1/stats"); code != http.StatusOK || !strings.Contains(body, `"posts"`) {
 		t.Errorf("the API answered %d %s", code, body)
 	}
 	if code, _ := get(t, api+"/healthz"); code != http.StatusNotFound {
@@ -300,7 +312,7 @@ func TestServe(t *testing.T) {
 	if code, body := get(t, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_removals_total") {
 		t.Errorf("/metrics answered %d", code)
 	}
-	if code, _ := get(t, ops+"/v1/incarnation"); code != http.StatusNotFound {
+	if code, _ := get(t, ops+"/v1/stats"); code != http.StatusNotFound {
 		t.Errorf("the API on the operations port answered %d, want 404", code)
 	}
 
@@ -383,7 +395,7 @@ func TestRetryAfterRoundsUp(t *testing.T) {
 			a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: tc.interval}})
 			var rec *httptest.ResponseRecorder
 			for range 2 {
-				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/incarnation", http.NoBody)
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stats", http.NoBody)
 				r.Header.Set("Principal", "key k1")
 				rec = httptest.NewRecorder()
 				a.Handler().ServeHTTP(rec, r)

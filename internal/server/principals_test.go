@@ -32,7 +32,6 @@ func TestOneRowPerQuestion(t *testing.T) {
 		"tasks.get":              taskURL(task.ID, ""),
 		"projects.list":          "/v1/projects",
 		"identities.list":        "/v1/identities",
-		"incarnation.get":        "/v1/incarnation",
 		"stats.get":              "/v1/stats",
 	}
 	tb := h.api.Table()

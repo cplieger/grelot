@@ -11,8 +11,7 @@ import (
 
 // The headers grelot's client sends beside httpwire's own.
 const (
-	HeaderVersion     = "Grelot-Version"
-	HeaderIncarnation = "Grelot-Incarnation"
+	HeaderVersion = "Grelot-Version"
 )
 
 // MaxID is the largest id grelot issues, the largest integer a JSON number
@@ -96,9 +95,8 @@ const (
 	// MaxNameBytes is a name's 48 characters, all ASCII.
 	MaxNameBytes = 48
 	// MaxHandleBytes is a delegate's handle, <name>/<label>.
-	MaxHandleBytes      = 2*MaxNameBytes + 1
-	MaxIncarnationBytes = 64
-	MaxPathBytes        = 1024
+	MaxHandleBytes = 2*MaxNameBytes + 1
+	MaxPathBytes   = 1024
 )
 
 // Name is an identity's name.
@@ -112,13 +110,6 @@ type Handle string
 
 // MaxBytes is the length the server takes.
 func (Handle) MaxBytes() int { return MaxHandleBytes }
-
-// Incarnation is the replay incarnation GET /v1/incarnation answers, opaque
-// to the client.
-type Incarnation string
-
-// MaxBytes is the length the server takes.
-func (Incarnation) MaxBytes() int { return MaxIncarnationBytes }
 
 // WorkPath is a canonical path: absolute, clean, with no "..".
 type WorkPath string

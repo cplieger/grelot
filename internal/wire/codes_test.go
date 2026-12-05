@@ -14,7 +14,7 @@ import (
 func TestCodesAreTheCatalogSet(t *testing.T) {
 	want := []errcode.Code{
 		"agent_only", "already_open", "binding_unconfirmed", "clock_unsettled", "draft", "file_set_mismatch",
-		"incarnation_changed", "leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending", "reset_stale",
+		"leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending", "reset_stale",
 		"retract_window_closed", "task_thread",
 	}
 	if got := slices.Sorted(maps.Keys(Codes)); !slices.Equal(got, want) {
@@ -32,7 +32,7 @@ func TestCodeStatuses(t *testing.T) {
 		CodeDraft: http.StatusConflict, CodeAlreadyOpen: http.StatusConflict,
 		CodeNotWholeMinutes: http.StatusBadRequest, CodeAgentOnly: http.StatusBadRequest,
 		CodePersonReserved: http.StatusForbidden, CodeBindingUnconfirmed: http.StatusForbidden,
-		CodeIncarnationChanged: http.StatusConflict, CodeResetStale: http.StatusConflict,
+		CodeResetStale:      http.StatusConflict,
 		CodeFileSetMismatch: http.StatusConflict,
 		CodeLeasesPending:   http.StatusServiceUnavailable, CodeReplayPending: http.StatusServiceUnavailable,
 		CodeNameHeld: http.StatusConflict, CodeRetractClosed: http.StatusConflict,

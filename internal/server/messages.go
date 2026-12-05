@@ -168,7 +168,6 @@ const readLimit = 200
 
 func messageRows() []httpwire.Endpoint {
 	storeOwners := []*httpwire.Owner{storeOwner}
-	bound := []*httpwire.Owner{storeOwner, historyOwner}
 	receipts := func(name, path, summary, desc string) httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodGet, Path: path, Summary: summary, Description: desc,
@@ -182,7 +181,6 @@ func messageRows() []httpwire.Endpoint {
 			Description: "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
 			Status: http.StatusCreated, Access: accessAgentOrOwner, Keyed: true, Owners: storeOwners,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeIncarnationChanged)},
 		},
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Summary: "Read history",
@@ -214,13 +212,13 @@ func messageRows() []httpwire.Endpoint {
 			Name: "subscriptions.put", Method: http.MethodPut, Path: "/subscriptions", Summary: "Follow",
 			Description: "Sets the caller's follow of a path, a task or a thread at a wake level.",
 			Request:     reflect.TypeFor[SubscriptionBody](),
-			Access:      accessAgentOrOwner, Owners: bound,
+			Access:      accessAgentOrOwner, Owners: storeOwners,
 		},
 		{
 			Name: "subscriptions.delete", Method: http.MethodDelete, Path: "/subscriptions", Summary: "Unfollow",
 			Description: "Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.",
 			Query:       reflect.TypeFor[SubscriptionTarget](),
-			Access:      accessAgentOrOwner, Owners: bound,
+			Access:      accessAgentOrOwner, Owners: storeOwners,
 		},
 	}
 }
@@ -450,7 +448,7 @@ func (s *Server) subscribe(ctx context.Context, c httpwire.Call[httpwire.None, h
 	if err != nil {
 		return httpwire.None{}, err
 	}
-	return httpwire.None{}, s.stores.Messages.Follow(ctx, store.Follow{Target: t, Incarnation: callerOf(ctx).Incarnation, Level: c.Body.Level, Who: callerOf(ctx).ID})
+	return httpwire.None{}, s.stores.Messages.Follow(ctx, store.Follow{Target: t, Level: c.Body.Level, Who: callerOf(ctx).ID})
 }
 
 func (s *Server) unsubscribe(ctx context.Context, c httpwire.Call[httpwire.None, SubscriptionTarget, httpwire.None, httpwire.None]) (httpwire.None, error) {
@@ -458,7 +456,7 @@ func (s *Server) unsubscribe(ctx context.Context, c httpwire.Call[httpwire.None,
 	if err != nil {
 		return httpwire.None{}, err
 	}
-	return httpwire.None{}, s.stores.Messages.Unfollow(ctx, store.Follow{Target: t, Incarnation: callerOf(ctx).Incarnation, Who: callerOf(ctx).ID})
+	return httpwire.None{}, s.stores.Messages.Unfollow(ctx, store.Follow{Target: t, Who: callerOf(ctx).ID})
 }
 
 // subscriptionTarget answers t as the rule package keys it, refusing

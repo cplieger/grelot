@@ -11,7 +11,6 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // A key and a session whose raw IDs are equal hold two replay slots and
@@ -29,7 +28,7 @@ func TestCredentialSlots(t *testing.T) {
 	if h.api, err = s.API(testGuard{catalog: tb.Catalog}, opts...); err != nil {
 		t.Fatal(err)
 	}
-	h.handler = Handler(h.api)
+	h.handler = h.api
 	post := func(p, session, key string) (int, []byte) {
 		rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", p, session, postBody(rule.WakeNone)), key))
 		return rec.Code, rec.Body.Bytes()
@@ -86,28 +85,6 @@ func TestKeyedRowsPublishTheirWindow(t *testing.T) {
 	}
 	if keyed != 5 {
 		t.Errorf("%d keyed rows publish their window, want the 5 keyed rows", keyed)
-	}
-}
-
-func TestKeyedWriteWithoutIncarnationRefusedAtDecode(t *testing.T) {
-	t.Skip("waits for the first wiregen v3 tag that writes row Headers (plan-gaps W5); until then the guard step answers incarnation_changed")
-	h := newTaskHarness(t)
-	task := h.create(t, map[string]any{"title": "a"})
-	rs := []*http.Request{keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1")}
-	for _, tc := range historyBoundCases {
-		rs = append(rs, req(t, tc.method, tc.target, tc.p, tc.session, tc.body))
-	}
-	rs = append(rs, req(t, http.MethodPost, taskURL(task.ID, "take"), "key k1", "s-ada", map[string]any{}))
-	for _, r := range rs {
-		r.Header.Del(wire.HeaderIncarnation)
-		rec := h.serve(r)
-		env := envelope(t, rec)
-		if rec.Code != http.StatusBadRequest || env.Code != "bad_header" || !hasField(env, wire.HeaderIncarnation, wire.FieldRequired) {
-			t.Errorf("%s %s: answer %d %s %+v, want 400 bad_header with a required %s field", r.Method, r.URL, rec.Code, env.Code, env.Fields, wire.HeaderIncarnation)
-		}
-	}
-	if len(h.msg.posts)+len(h.msg.removed)+len(h.msg.deleted)+len(h.msg.follows) != 0 {
-		t.Errorf("a refused call wrote: posts %d, removed %v, deleted %v, follows %v", len(h.msg.posts), h.msg.removed, h.msg.deleted, h.msg.follows)
 	}
 }
 

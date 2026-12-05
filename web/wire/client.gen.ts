@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
-import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeIncarnationAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, ConfirmBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, IncarnationAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
+import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
+import type { AckBody, ConfirmBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -40,7 +40,7 @@ export interface AnnouncementsDeleteArgs {
   readonly id: number;
 }
 
-const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "incarnation_changed", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
@@ -62,7 +62,7 @@ export const announcementsDeleteEndpoint = {
       operation: "announcements.delete",
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
-      noEffect: ["incarnation_changed", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -132,7 +132,7 @@ export interface AnnouncementsRetractArgs {
   readonly id: number;
 }
 
-const announcementsRetractCodes = ["retract_window_closed", "not_sender", "clock_unsettled", "not_found", "stale_version", "bad_body", "incarnation_changed", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsRetractCodes = ["retract_window_closed", "not_sender", "clock_unsettled", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
 
@@ -154,7 +154,7 @@ export const announcementsRetractEndpoint = {
       operation: "announcements.retract",
       answers: { 200: { body: "json" } },
       codes: announcementsRetractCodes,
-      noEffect: ["retract_window_closed", "not_sender", "clock_unsettled", "incarnation_changed", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "clock_unsettled", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -744,53 +744,11 @@ export function inboxRead(opts?: ClientOpts): globalThis.Promise<ClientResult<In
   return clientRequest<InboxAnswer, InboxReadError, 200>(inboxReadEndpoint.request(), inboxReadEndpoint.decode, opts);
 }
 
-const incarnationGetCodes = ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "not_found", "method_not_allowed"] as const;
-
-export type IncarnationGetError = (typeof incarnationGetCodes)[number];
-
-/**
- * Read the replay incarnation
- *
- * Answers the value every keyed write and every write naming an object by id sends in Grelot-Incarnation; never cached, and changes nothing.
- */
-export const incarnationGetEndpoint = {
-  name: "incarnation.get",
-  method: "GET",
-  path: "/v1/incarnation",
-  codes: incarnationGetCodes,
-  statuses: [200],
-  request(): EndpointSpec {
-    return {
-      method: "GET",
-      path: "/v1/incarnation",
-      operation: "incarnation.get",
-      answers: { 200: { body: "json" } },
-      codes: incarnationGetCodes,
-      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
-    };
-  },
-  decode: (v: unknown, status: number): IncarnationAnswer => {
-    if (status !== 200) {
-      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
-    }
-    return decodeIncarnationAnswer(v);
-  },
-} as const;
-
-/**
- * Read the replay incarnation
- *
- * Answers the value every keyed write and every write naming an object by id sends in Grelot-Incarnation; never cached, and changes nothing.
- */
-export function incarnationGet(opts?: ClientOpts): globalThis.Promise<ClientResult<IncarnationAnswer, IncarnationGetError, 200>> {
-  return clientRequest<IncarnationAnswer, IncarnationGetError, 200>(incarnationGetEndpoint.request(), incarnationGetEndpoint.decode, opts);
-}
-
 export interface PostsCreateArgs {
   readonly body: PostBody;
 }
 
-const postsCreateCodes = ["incarnation_changed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsCreateCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsCreateError = (typeof postsCreateCodes)[number];
 
@@ -814,7 +772,7 @@ export const postsCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: postsCreateCodes,
-      noEffect: ["incarnation_changed", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): PostAnswer => {
@@ -838,7 +796,7 @@ export interface PostsDeleteArgs {
   readonly id: number;
 }
 
-const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "incarnation_changed", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
@@ -860,7 +818,7 @@ export const postsDeleteEndpoint = {
       operation: "posts.delete",
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
-      noEffect: ["incarnation_changed", "retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "task_thread", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -930,7 +888,7 @@ export interface PostsRetractArgs {
   readonly id: number;
 }
 
-const postsRetractCodes = ["retract_window_closed", "not_sender", "clock_unsettled", "not_found", "stale_version", "bad_body", "incarnation_changed", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsRetractCodes = ["retract_window_closed", "not_sender", "clock_unsettled", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsRetractError = (typeof postsRetractCodes)[number];
 
@@ -952,7 +910,7 @@ export const postsRetractEndpoint = {
       operation: "posts.retract",
       answers: { 200: { body: "json" } },
       codes: postsRetractCodes,
-      noEffect: ["retract_window_closed", "not_sender", "clock_unsettled", "incarnation_changed", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "not_sender", "clock_unsettled", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -1131,7 +1089,7 @@ export interface ReservationsCreateArgs {
   readonly body: ReserveBody;
 }
 
-const reservationsCreateCodes = ["not_whole_minutes", "incarnation_changed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const reservationsCreateCodes = ["not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ReservationsCreateError = (typeof reservationsCreateCodes)[number];
 
@@ -1155,7 +1113,7 @@ export const reservationsCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: reservationsCreateCodes,
-      noEffect: ["not_whole_minutes", "incarnation_changed", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["not_whole_minutes", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): ReservationRow => {
@@ -1226,7 +1184,7 @@ export interface ReservationsReleaseArgs {
   readonly id: number;
 }
 
-const reservationsReleaseCodes = ["incarnation_changed", "not_found", "stale_version", "bad_body", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const reservationsReleaseCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ReservationsReleaseError = (typeof reservationsReleaseCodes)[number];
 
@@ -1249,7 +1207,7 @@ export const reservationsReleaseEndpoint = {
       operation: "reservations.release",
       answers: { 204: { body: "none" } },
       codes: reservationsReleaseCodes,
-      noEffect: ["incarnation_changed", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -1274,7 +1232,7 @@ export interface ReservationsRenewArgs {
   readonly body: RenewBody;
 }
 
-const reservationsRenewCodes = ["not_whole_minutes", "incarnation_changed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const reservationsRenewCodes = ["not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ReservationsRenewError = (typeof reservationsRenewCodes)[number];
 
@@ -1298,7 +1256,7 @@ export const reservationsRenewEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: reservationsRenewCodes,
-      noEffect: ["not_whole_minutes", "incarnation_changed", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["not_whole_minutes", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): ReservationRow => {
@@ -1370,7 +1328,7 @@ export interface SubscriptionsDeleteArgs {
   readonly thread?: number;
 }
 
-const subscriptionsDeleteCodes = ["not_found", "stale_version", "bad_body", "incarnation_changed", "bad_query", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const subscriptionsDeleteCodes = ["not_found", "stale_version", "bad_body", "bad_query", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type SubscriptionsDeleteError = (typeof subscriptionsDeleteCodes)[number];
 
@@ -1392,7 +1350,7 @@ export const subscriptionsDeleteEndpoint = {
       operation: "subscriptions.delete",
       answers: { 204: { body: "none" } },
       codes: subscriptionsDeleteCodes,
-      noEffect: ["incarnation_changed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -1416,7 +1374,7 @@ export interface SubscriptionsPutArgs {
   readonly body: SubscriptionBody;
 }
 
-const subscriptionsPutCodes = ["not_found", "stale_version", "bad_body", "incarnation_changed", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const subscriptionsPutCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type SubscriptionsPutError = (typeof subscriptionsPutCodes)[number];
 
@@ -1439,7 +1397,7 @@ export const subscriptionsPutEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: subscriptionsPutCodes,
-      noEffect: ["incarnation_changed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -1510,7 +1468,7 @@ export interface TasksDoneArgs {
   readonly id: number;
 }
 
-const tasksDoneCodes = ["draft", "transition", "not_found", "stale_version", "bad_body", "incarnation_changed", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksDoneCodes = ["draft", "transition", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksDoneError = (typeof tasksDoneCodes)[number];
 
@@ -1532,7 +1490,7 @@ export const tasksDoneEndpoint = {
       operation: "tasks.done",
       answers: { 200: { body: "json" } },
       codes: tasksDoneCodes,
-      noEffect: ["draft", "transition", "incarnation_changed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["draft", "transition", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1556,7 +1514,7 @@ export interface TasksDropArgs {
   readonly id: number;
 }
 
-const tasksDropCodes = ["transition", "not_found", "stale_version", "bad_body", "incarnation_changed", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksDropCodes = ["transition", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksDropError = (typeof tasksDropCodes)[number];
 
@@ -1578,7 +1536,7 @@ export const tasksDropEndpoint = {
       operation: "tasks.drop",
       answers: { 200: { body: "json" } },
       codes: tasksDropCodes,
-      noEffect: ["transition", "incarnation_changed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["transition", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1649,7 +1607,7 @@ export interface TasksGiveArgs {
   readonly body: GiveBody;
 }
 
-const tasksGiveCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "incarnation_changed", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksGiveCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksGiveError = (typeof tasksGiveCodes)[number];
 
@@ -1672,7 +1630,7 @@ export const tasksGiveEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksGiveCodes,
-      noEffect: ["draft", "not_owner", "closed", "incarnation_changed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["draft", "not_owner", "closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1697,7 +1655,7 @@ export interface TasksLinkArgs {
   readonly body: LinkBody;
 }
 
-const tasksLinkCodes = ["cycle", "not_found", "stale_version", "bad_body", "incarnation_changed", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksLinkCodes = ["cycle", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksLinkError = (typeof tasksLinkCodes)[number];
 
@@ -1720,7 +1678,7 @@ export const tasksLinkEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksLinkCodes,
-      noEffect: ["cycle", "incarnation_changed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["cycle", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1805,7 +1763,7 @@ export interface TasksOpenArgs {
   readonly body: OpenBody;
 }
 
-const tasksOpenCodes = ["already_open", "transition", "not_found", "stale_version", "bad_body", "incarnation_changed", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksOpenCodes = ["already_open", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksOpenError = (typeof tasksOpenCodes)[number];
 
@@ -1828,7 +1786,7 @@ export const tasksOpenEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksOpenCodes,
-      noEffect: ["already_open", "transition", "incarnation_changed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["already_open", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1960,7 +1918,7 @@ export interface TasksReleaseArgs {
   readonly id: number;
 }
 
-const tasksReleaseCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "incarnation_changed", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksReleaseCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksReleaseError = (typeof tasksReleaseCodes)[number];
 
@@ -1982,7 +1940,7 @@ export const tasksReleaseEndpoint = {
       operation: "tasks.release",
       answers: { 200: { body: "json" } },
       codes: tasksReleaseCodes,
-      noEffect: ["draft", "not_owner", "closed", "incarnation_changed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["draft", "not_owner", "closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2006,7 +1964,7 @@ export interface TasksStartArgs {
   readonly id: number;
 }
 
-const tasksStartCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "incarnation_changed", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksStartCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksStartError = (typeof tasksStartCodes)[number];
 
@@ -2028,7 +1986,7 @@ export const tasksStartEndpoint = {
       operation: "tasks.start",
       answers: { 200: { body: "json" } },
       codes: tasksStartCodes,
-      noEffect: ["draft", "not_owner", "closed", "incarnation_changed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["draft", "not_owner", "closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2053,7 +2011,7 @@ export interface TasksTakeArgs {
   readonly body: TakeBody;
 }
 
-const tasksTakeCodes = ["draft", "taken", "closed", "not_found", "stale_version", "bad_body", "incarnation_changed", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksTakeCodes = ["draft", "taken", "closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksTakeError = (typeof tasksTakeCodes)[number];
 
@@ -2076,7 +2034,7 @@ export const tasksTakeEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksTakeCodes,
-      noEffect: ["draft", "taken", "closed", "incarnation_changed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["draft", "taken", "closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2100,7 +2058,7 @@ export interface TasksTakenextArgs {
   readonly body: TakeNextBody;
 }
 
-const tasksTakenextCodes = ["incarnation_changed", "replay_pending", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksTakenextCodes = ["replay_pending", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksTakenextError = (typeof tasksTakenextCodes)[number];
 
@@ -2124,7 +2082,7 @@ export const tasksTakenextEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksTakenextCodes,
-      noEffect: ["incarnation_changed", "replay_pending", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["replay_pending", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2149,7 +2107,7 @@ export interface TasksUnlinkArgs {
   readonly body: LinkBody;
 }
 
-const tasksUnlinkCodes = ["not_found", "stale_version", "bad_body", "incarnation_changed", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksUnlinkCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksUnlinkError = (typeof tasksUnlinkCodes)[number];
 
@@ -2172,7 +2130,7 @@ export const tasksUnlinkEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksUnlinkCodes,
-      noEffect: ["incarnation_changed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2196,7 +2154,7 @@ export interface TasksWaitArgs {
   readonly id: number;
 }
 
-const tasksWaitCodes = ["closed", "not_found", "stale_version", "bad_body", "incarnation_changed", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksWaitCodes = ["closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksWaitError = (typeof tasksWaitCodes)[number];
 
@@ -2218,7 +2176,7 @@ export const tasksWaitEndpoint = {
       operation: "tasks.wait",
       answers: { 200: { body: "json" } },
       codes: tasksWaitCodes,
-      noEffect: ["closed", "incarnation_changed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2242,7 +2200,7 @@ export interface ThreadsDeleteArgs {
   readonly id: number;
 }
 
-const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "incarnation_changed", "retract_window_closed", "not_sender", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "clock_unsettled", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
@@ -2264,7 +2222,7 @@ export const threadsDeleteEndpoint = {
       operation: "threads.delete",
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
-      noEffect: ["task_thread", "incarnation_changed", "retract_window_closed", "not_sender", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_thread", "retract_window_closed", "not_sender", "clock_unsettled", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -2301,7 +2259,6 @@ export const ENDPOINTS = {
   "identities.transfer": identitiesTransferEndpoint,
   "inbox.ack": inboxAckEndpoint,
   "inbox.read": inboxReadEndpoint,
-  "incarnation.get": incarnationGetEndpoint,
   "posts.create": postsCreateEndpoint,
   "posts.delete": postsDeleteEndpoint,
   "posts.receipts": postsReceiptsEndpoint,
@@ -2340,7 +2297,6 @@ export const ERROR_CODES = {
   "not_found": { status: 404, remediation: "Check the path; nothing is served at it." },
   "stale_version": { status: 412, remediation: "Read the row again, reapply the change, and resend with the new tag." },
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it." },
-  "incarnation_changed": { status: 409, remediation: "Read GET /v1/incarnation and the object again, choose its id from that read, and send the write once more, a keyed one under a new Idempotency-Key." },
   "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it." },
   "not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it." },
   "task_thread": { status: 409, remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task." },
@@ -2406,7 +2362,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "f917e7bdec1babe2";
+export const WIRE_VERSION = "425f7419f4c83ce6";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

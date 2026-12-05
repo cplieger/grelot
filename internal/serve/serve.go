@@ -71,7 +71,7 @@ func NewAPI(s *server.Server, g httpwire.Guard, floor httpwire.ClientFloor, l Li
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: server.Handler(api), errs: api.Table().Catalog.Responder(), holds: h}, nil
+	return &API{handler: api, errs: api.Table().Catalog.Responder(), holds: h}, nil
 }
 
 // Handler is the API as its listener serves it, without the access log.
