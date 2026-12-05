@@ -56,21 +56,6 @@ export interface ChangedEvent {
   revision: number;
 }
 
-/** ConfirmBody confirms restored identities, all or none. */
-export interface ConfirmBody {
-  items: ConfirmItem[];
-}
-
-/**
- * ConfirmItem is one restored identity a person reviewed: its key id and
- * the tag of the row read.
- */
-export interface ConfirmItem {
-  key_id: string;
-  tag: string;
-  id: number;
-}
-
 /** ConversationRow is a thread as the caller sees it. */
 export interface ConversationRow {
   thread: Thread;
@@ -185,7 +170,7 @@ export interface IdentityRef {
 
 /**
  * IdentityRow is an identity with its bound key. Tag is what If-Match on a
- * transfer and a confirmation take.
+ * transfer takes.
  */
 export interface IdentityRow {
   created: string;

@@ -53,7 +53,6 @@ var types = []wiregen.Type{
 	wiregen.TypeRef[server.SubscriptionTarget](),
 	wiregen.TypeRef[server.TaskRow](),
 	wiregen.TypeRef[server.ProjectRow](),
-	wiregen.TypeRef[server.ConfirmItem](),
 	wiregen.TypeRef[server.IdentityRow](),
 	wiregen.TypeRef[server.RenamedName](),
 	wiregen.TypeRef[server.SecretWarning](),

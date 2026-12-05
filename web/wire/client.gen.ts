@@ -4,7 +4,7 @@ import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
 import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, ConfirmBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
+import type { AckBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -442,53 +442,6 @@ export function holdersList(args: HoldersListArgs, opts?: ClientOpts): globalThi
   return clientRequest<HoldersAnswer, HoldersListError, 200>(holdersListEndpoint.request(args), holdersListEndpoint.decode, opts);
 }
 
-export interface IdentitiesConfirmArgs {
-  readonly body: ConfirmBody;
-}
-
-const identitiesConfirmCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
-
-export type IdentitiesConfirmError = (typeof identitiesConfirmCodes)[number];
-
-/**
- * Confirm restored identities
- *
- * Confirms each reviewed identity's binding, all or none; one whose tag or key moved answers stale_version.
- */
-export const identitiesConfirmEndpoint = {
-  name: "identities.confirm",
-  method: "POST",
-  path: "/v1/identities/confirm",
-  codes: identitiesConfirmCodes,
-  statuses: [204],
-  request(args: IdentitiesConfirmArgs): EndpointSpec {
-    return {
-      method: "POST",
-      path: "/v1/identities/confirm",
-      operation: "identities.confirm",
-      body: { kind: "json", value: args.body },
-      answers: { 204: { body: "none" } },
-      codes: identitiesConfirmCodes,
-      noEffect: ["unsupported_media_type", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "auth_recent_auth_required", "accounts_unavailable", "maintenance"],
-    };
-  },
-  decode: (_v: unknown, status: number): undefined => {
-    if (status !== 204) {
-      throw new globalThis.TypeError(`$: expected status 204, got ${status}`);
-    }
-    return undefined;
-  },
-} as const;
-
-/**
- * Confirm restored identities
- *
- * Confirms each reviewed identity's binding, all or none; one whose tag or key moved answers stale_version.
- */
-export function identitiesConfirm(args: IdentitiesConfirmArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, IdentitiesConfirmError, 204>> {
-  return clientRequest<undefined, IdentitiesConfirmError, 204>(identitiesConfirmEndpoint.request(args), identitiesConfirmEndpoint.decode, opts);
-}
-
 export interface IdentitiesListArgs {
   readonly cursor?: string;
   readonly limit?: number;
@@ -501,7 +454,7 @@ export type IdentitiesListError = (typeof identitiesListCodes)[number];
 /**
  * List identities
  *
- * Lists every identity with its bound key id and the tag a transfer or a confirmation takes.
+ * Lists every identity with its bound key id and the tag a transfer takes.
  */
 export const identitiesListEndpoint = {
   name: "identities.list",
@@ -530,7 +483,7 @@ export const identitiesListEndpoint = {
 /**
  * List identities
  *
- * Lists every identity with its bound key id and the tag a transfer or a confirmation takes.
+ * Lists every identity with its bound key id and the tag a transfer takes.
  */
 export function identitiesList(args: IdentitiesListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_IdentityRow, IdentitiesListError, 200>> {
   return clientRequest<List_IdentityRow, IdentitiesListError, 200>(identitiesListEndpoint.request(args), identitiesListEndpoint.decode, opts);
@@ -2253,7 +2206,6 @@ export const ENDPOINTS = {
   "events.wait": eventsWaitEndpoint,
   "history.list": historyListEndpoint,
   "holders.list": holdersListEndpoint,
-  "identities.confirm": identitiesConfirmEndpoint,
   "identities.list": identitiesListEndpoint,
   "identities.register": identitiesRegisterEndpoint,
   "identities.transfer": identitiesTransferEndpoint,
@@ -2325,10 +2277,10 @@ export const ERROR_CODES = {
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json." },
   "body_too_large": { status: 413, remediation: "Send a smaller request body." },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry." },
-  "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry." },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use." },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned." },
   "if_match_invalid": { status: 400, remediation: "Send If-Match as the quoted tag a read of the row returned." },
+  "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry." },
   "idempotency_key_invalid": { status: 400, remediation: "Send the key as a quoted string: Idempotency-Key: \"<key>\"." },
   "idempotency_key_required": { status: 400, remediation: "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\"." },
   "idempotency_key_reused": { status: 422, remediation: "Use a new Idempotency-Key for a different request." },
@@ -2362,7 +2314,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "425f7419f4c83ce6";
+export const WIRE_VERSION = "c47143eb35824a5c";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

@@ -382,14 +382,6 @@ type Registered struct {
 	Existing bool
 }
 
-// Confirmation is one restored identity a person reviewed, with the key id
-// and tag of the row they read.
-type Confirmation struct {
-	KeyID string
-	Tag   httpwire.Tag
-	ID    wire.IdentityID
-}
-
 // ErrNameMismatch is a transfer whose name does not currently name its id.
 var ErrNameMismatch = errors.New("store: the name does not name the identity")
 

@@ -136,7 +136,6 @@ func TestContract(t *testing.T) {
 		{Row: "delegates.create", Request: ada(http.MethodPost, "/v1/delegates", map[string]any{"label": "other", "ttl_ms": 600_000})},
 		{Row: "identities.register", Request: req(t, http.MethodPost, "/v1/register", "key k2", "s-sub", registerBody("sub", link))},
 		{Row: "identities.list", Request: user(http.MethodGet, "/v1/identities", nil)},
-		{Row: "identities.confirm", Request: user(http.MethodPost, "/v1/identities/confirm", map[string]any{"items": []map[string]any{{"id": ident.ID, "key_id": ident.KeyID, "tag": ident.Tag.String()}}})},
 		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/v1/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
 		{Row: "stats.get", Request: user(http.MethodGet, "/v1/stats?days=3", nil)},
 	}

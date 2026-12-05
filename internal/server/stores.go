@@ -98,9 +98,6 @@ type Agents interface {
 	// *store.NameHeldError.
 	Register(ctx context.Context, r *store.Registration) (store.Registered, error)
 	Identities(ctx context.Context, w store.Window) (store.Page[store.Identity], error)
-	// Confirm confirms every item in one transaction, or none: a tag or key
-	// id that moved is store.ErrStale.
-	Confirm(ctx context.Context, items []store.Confirmation) error
 	// Transfer resolves t.Name as a current name in its transaction:
 	// a *store.UnknownNameError when it names nobody, store.ErrNameMismatch
 	// when it names another identity than t.ID.

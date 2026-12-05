@@ -622,13 +622,12 @@ var testOpen = httpwire.OpenToken([16]byte{1})
 // fakeAgents keeps identities and delegate links in memory: the session
 // s-ada is registered as ada (2); a link is spent once.
 type fakeAgents struct {
-	mu      sync.Mutex
-	ids     *fakeIdentities
-	links   map[string]bool
-	rows    []store.Identity
-	held    map[wire.Name]string
-	leases  bool
-	confirm [][]store.Confirmation
+	mu     sync.Mutex
+	ids    *fakeIdentities
+	links  map[string]bool
+	rows   []store.Identity
+	held   map[wire.Name]string
+	leases bool
 }
 
 func newAgents() *fakeAgents {
@@ -678,18 +677,6 @@ func (f *fakeAgents) Identities(_ context.Context, w store.Window) (store.Page[s
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return pageOf(slices.Clone(f.rows), w, func(i store.Identity) uint64 { return uint64(i.ID) }), nil
-}
-
-func (f *fakeAgents) Confirm(_ context.Context, items []store.Confirmation) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, it := range items {
-		if it.Tag != f.rows[0].Tag || it.ID != f.rows[0].ID {
-			return store.ErrStale
-		}
-	}
-	f.confirm = append(f.confirm, items)
-	return nil
 }
 
 func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error) {

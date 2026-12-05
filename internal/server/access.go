@@ -45,7 +45,7 @@ type RegisterBody struct {
 }
 
 // IdentityRow is an identity with its bound key. Tag is what If-Match on a
-// transfer and a confirmation take.
+// transfer takes.
 type IdentityRow struct {
 	Created     time.Time       `json:"created"`
 	Parent      *IdentityRef    `json:"parent,omitempty"`
@@ -56,25 +56,6 @@ type IdentityRow struct {
 	Tag         httpwire.Tag    `json:"tag"`
 	ID          wire.IdentityID `json:"id"`
 	Generation  wire.Generation `json:"generation"`
-}
-
-// ConfirmItem is one restored identity a person reviewed: its key id and
-// the tag of the row read.
-type ConfirmItem struct {
-	KeyID wire.KeyID      `json:"key_id"`
-	Tag   httpwire.Tag    `json:"tag"`
-	ID    wire.IdentityID `json:"id"`
-}
-
-// ConfirmItems is a confirmation's identities, one or more.
-type ConfirmItems []ConfirmItem
-
-// Count is the lengths the server takes.
-func (ConfirmItems) Count() (lo, hi int) { return 1, 100 }
-
-// ConfirmBody confirms restored identities, all or none.
-type ConfirmBody struct {
-	Items ConfirmItems `json:"items"`
 }
 
 // IdentityParams names an identity by its current name.
@@ -120,15 +101,9 @@ func accessRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "identities.list", Method: http.MethodGet, Path: "/identities", Summary: "List identities",
-			Description: "Lists every identity with its bound key id and the tag a transfer or a confirmation takes.",
+			Description: "Lists every identity with its bound key id and the tag a transfer takes.",
 			Query:       reflect.TypeFor[PageQuery](), Response: reflect.TypeFor[httpwire.List[IdentityRow]](),
 			List: true, Access: accessAgentOrOwner, Owners: owners,
-		},
-		{
-			Name: "identities.confirm", Method: http.MethodPost, Path: "/identities/confirm", Summary: "Confirm restored identities",
-			Description: "Confirms each reviewed identity's binding, all or none; one whose tag or key moved answers stale_version.",
-			Request:     reflect.TypeFor[ConfirmBody](),
-			Access:      recentPerson, Owners: owners,
 		},
 		{
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
@@ -144,7 +119,6 @@ func (s *Server) accessBindings() []httpwire.Binding {
 		httpwire.Bind("delegates.create", s.delegate),
 		httpwire.Bind("identities.register", s.register),
 		httpwire.Bind("identities.list", s.identities),
-		httpwire.Bind("identities.confirm", s.confirm),
 		httpwire.Bind("identities.transfer", s.transfer),
 	}
 }
@@ -202,14 +176,6 @@ func (s *Server) identities(ctx context.Context, c httpwire.Call[httpwire.None, 
 		return httpwire.List[IdentityRow]{}, err
 	}
 	return listOf(c.SealNext, c.SealPrev, rows, &p)
-}
-
-func (s *Server) confirm(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, ConfirmBody, httpwire.None]) (httpwire.None, error) {
-	items := make([]store.Confirmation, len(c.Body.Items))
-	for i, it := range c.Body.Items {
-		items[i] = store.Confirmation{ID: it.ID, KeyID: string(it.KeyID), Tag: it.Tag}
-	}
-	return httpwire.None{}, s.stores.Agents.Confirm(ctx, items)
 }
 
 func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, httpwire.None, TransferBody, httpwire.None]) (IdentityRow, error) {

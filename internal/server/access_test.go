@@ -105,35 +105,6 @@ func TestIdentitiesList(t *testing.T) {
 	}
 }
 
-func TestConfirmIdentities(t *testing.T) {
-	tag := httpwire.Tag{Open: testOpen, Rev: 1}
-	for _, tc := range []struct {
-		name  string
-		p     string
-		code  string
-		items []map[string]any
-	}{
-		{name: "current tag", p: "session s1", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": tag.String()}}},
-		{name: "moved tag", p: "session s1", code: "stale_version", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": httpwire.Tag{Open: testOpen, Rev: 2}.String()}}},
-		{name: "no items", p: "session s1", code: "bad_body", items: []map[string]any{}},
-		{name: "a key", p: "key k1", code: "person_required", items: []map[string]any{{"id": 2, "key_id": "k1", "tag": tag.String()}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/v1/identities/confirm", tc.p, "s-ada", map[string]any{"items": tc.items}))
-			if tc.code == "" {
-				if rec.Code != http.StatusNoContent || len(h.agt.confirm) != 1 {
-					t.Errorf("answer %d %s, want 204 and one confirmation", rec.Code, rec.Body)
-				}
-				return
-			}
-			if env := envelope(t, rec); env.Code != httpwireCode(tc.code) || len(h.agt.confirm) != 0 {
-				t.Errorf("answer %d %s with %d confirmations, want %s and none", rec.Code, env.Code, len(h.agt.confirm), tc.code)
-			}
-		})
-	}
-}
-
 func TestTransferIdentity(t *testing.T) {
 	body := map[string]any{"id": 2, "generation": 1, "old_key": "k1", "new_key": "k9"}
 	for _, tc := range []struct {

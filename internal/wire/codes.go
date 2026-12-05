@@ -14,41 +14,39 @@ import (
 
 // grelot's own wire codes, beside httpwire's and httpserver's.
 const (
-	CodeDraft              errcode.Code = "draft"
-	CodeAlreadyOpen        errcode.Code = "already_open"
-	CodeNotWholeMinutes    errcode.Code = "not_whole_minutes"
-	CodePersonReserved     errcode.Code = "person_reserved"
-	CodeAgentOnly          errcode.Code = "agent_only"
-	CodeResetStale         errcode.Code = "reset_stale"
-	CodeLeasesPending      errcode.Code = "leases_pending"
-	CodeBindingUnconfirmed errcode.Code = "binding_unconfirmed"
-	CodeFileSetMismatch    errcode.Code = "file_set_mismatch"
-	CodeReplayPending      errcode.Code = "replay_pending"
-	CodeNameHeld           errcode.Code = "name_held"
-	CodeRetractClosed      errcode.Code = "retract_window_closed"
-	CodeNotSender          errcode.Code = "not_sender"
-	CodeTaskThread         errcode.Code = "task_thread"
-	CodeClockUnsettled     errcode.Code = "clock_unsettled"
+	CodeDraft           errcode.Code = "draft"
+	CodeAlreadyOpen     errcode.Code = "already_open"
+	CodeNotWholeMinutes errcode.Code = "not_whole_minutes"
+	CodePersonReserved  errcode.Code = "person_reserved"
+	CodeAgentOnly       errcode.Code = "agent_only"
+	CodeResetStale      errcode.Code = "reset_stale"
+	CodeLeasesPending   errcode.Code = "leases_pending"
+	CodeFileSetMismatch errcode.Code = "file_set_mismatch"
+	CodeReplayPending   errcode.Code = "replay_pending"
+	CodeNameHeld        errcode.Code = "name_held"
+	CodeRetractClosed   errcode.Code = "retract_window_closed"
+	CodeNotSender       errcode.Code = "not_sender"
+	CodeTaskThread      errcode.Code = "task_thread"
+	CodeClockUnsettled  errcode.Code = "clock_unsettled"
 )
 
 // Codes holds each grelot code's status and remediation. Every one refuses
 // before any write, so none is kept as a keyed row's answer.
 var Codes = map[errcode.Code]errcode.Spec{
-	CodeDraft:              {Status: http.StatusConflict, NoEffect: true, Remediation: "Promote the draft with open first; a draft has no owner."},
-	CodeAlreadyOpen:        {Status: http.StatusConflict, NoEffect: true, Remediation: "The task is already open; use take to own it."},
-	CodeNotWholeMinutes:    {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Send the duration as a whole number of minutes."},
-	CodePersonReserved:     {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only a signed-in person can send the fields named; leave them out."},
-	CodeAgentOnly:          {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Only an agent identity can send the fields named; leave them out."},
-	CodeResetStale:         {Status: http.StatusConflict, NoEffect: true, Remediation: "Read the messages again: the reset was applied or they changed since."},
-	CodeLeasesPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "This build cannot end delegate links yet; register without a link."},
-	CodeBindingUnconfirmed: {Status: http.StatusForbidden, NoEffect: true, Remediation: "Ask the owner to confirm or transfer this restored identity."},
-	CodeFileSetMismatch:    {Status: http.StatusConflict, NoEffect: true, Remediation: "Restore an archive taken from the same file set, with all three parts."},
-	CodeReplayPending:      {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "Pick a task with GET /v1/tasks and take it by id."},
-	CodeNameHeld:           {Status: http.StatusConflict, NoEffect: true, Remediation: "Pick another name; grelot who lists the names in use."},
-	CodeRetractClosed:      {Status: http.StatusConflict, NoEffect: true, Remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it."},
-	CodeNotSender:          {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},
-	CodeTaskThread:         {Status: http.StatusConflict, NoEffect: true, Remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task."},
-	CodeClockUnsettled:     {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message."},
+	CodeDraft:           {Status: http.StatusConflict, NoEffect: true, Remediation: "Promote the draft with open first; a draft has no owner."},
+	CodeAlreadyOpen:     {Status: http.StatusConflict, NoEffect: true, Remediation: "The task is already open; use take to own it."},
+	CodeNotWholeMinutes: {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Send the duration as a whole number of minutes."},
+	CodePersonReserved:  {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only a signed-in person can send the fields named; leave them out."},
+	CodeAgentOnly:       {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Only an agent identity can send the fields named; leave them out."},
+	CodeResetStale:      {Status: http.StatusConflict, NoEffect: true, Remediation: "Read the messages again: the reset was applied or they changed since."},
+	CodeLeasesPending:   {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "This build cannot end delegate links yet; register without a link."},
+	CodeFileSetMismatch: {Status: http.StatusConflict, NoEffect: true, Remediation: "Restore an archive taken from the same file set, with all three parts."},
+	CodeReplayPending:   {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "Pick a task with GET /v1/tasks and take it by id."},
+	CodeNameHeld:        {Status: http.StatusConflict, NoEffect: true, Remediation: "Pick another name; grelot who lists the names in use."},
+	CodeRetractClosed:   {Status: http.StatusConflict, NoEffect: true, Remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it."},
+	CodeNotSender:       {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},
+	CodeTaskThread:      {Status: http.StatusConflict, NoEffect: true, Remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task."},
+	CodeClockUnsettled:  {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "The host clock is behind the last write's; retry once it passes, or ask the owner to delete the message."},
 }
 
 // RuleCodes holds the task rules' other refusals (rule.Code beside draft

@@ -13,7 +13,7 @@ import (
 
 func TestCodesAreTheCatalogSet(t *testing.T) {
 	want := []errcode.Code{
-		"agent_only", "already_open", "binding_unconfirmed", "clock_unsettled", "draft", "file_set_mismatch",
+		"agent_only", "already_open", "clock_unsettled", "draft", "file_set_mismatch",
 		"leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending", "reset_stale",
 		"retract_window_closed", "task_thread",
 	}
@@ -31,7 +31,7 @@ func TestCodeStatuses(t *testing.T) {
 	want := map[errcode.Code]int{
 		CodeDraft: http.StatusConflict, CodeAlreadyOpen: http.StatusConflict,
 		CodeNotWholeMinutes: http.StatusBadRequest, CodeAgentOnly: http.StatusBadRequest,
-		CodePersonReserved: http.StatusForbidden, CodeBindingUnconfirmed: http.StatusForbidden,
+		CodePersonReserved:  http.StatusForbidden,
 		CodeResetStale:      http.StatusConflict,
 		CodeFileSetMismatch: http.StatusConflict,
 		CodeLeasesPending:   http.StatusServiceUnavailable, CodeReplayPending: http.StatusServiceUnavailable,
