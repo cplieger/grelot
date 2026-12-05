@@ -570,13 +570,9 @@ export interface SeriesFrame {
   open?: boolean;
 }
 
-/**
- * StatsAnswer is the statistics screen's frames: posts by thread kind,
- * and removals by removal kind.
- */
+/** StatsAnswer is the statistics screen's frames: posts by thread kind. */
 export interface StatsAnswer {
   posts: SeriesFrame;
-  removals: SeriesFrame;
 }
 
 /** StatsQuery names the span; absent is 30 days. */

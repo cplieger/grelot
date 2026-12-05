@@ -394,7 +394,7 @@ type Transfer struct {
 }
 
 // Daily is a count per day from Days[0], one series per key: DailyPosts
-// keys thread kinds, DailyRemovals removal kinds.
+// keys thread kinds.
 type Daily[K comparable] struct {
 	ByKind map[K][]int64
 	Days   []time.Time

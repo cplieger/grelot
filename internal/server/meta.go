@@ -26,21 +26,16 @@ type StatsQuery struct {
 	Days *StatsDays `json:"days,omitempty"`
 }
 
-// StatsAnswer is the statistics screen's frames: posts by thread kind,
-// and removals by removal kind.
+// StatsAnswer is the statistics screen's frames: posts by thread kind.
 type StatsAnswer struct {
-	Posts    chartdata.SeriesFrame `json:"posts"`
-	Removals chartdata.SeriesFrame `json:"removals"`
+	Posts chartdata.SeriesFrame `json:"posts"`
 }
 
 // defaultStatsDays is a statistics read's span when the query names none.
 const defaultStatsDays = 30
 
-// The frames' names and units.
-var (
-	postsDaily    = measure.NewGaugeDesc("grelot_posts_daily", "Posts per day, by thread kind.", measure.UnitCount, []string{"kind"})
-	removalsDaily = measure.NewGaugeDesc("grelot_removals_daily", "Messages removed per day, by removal kind.", measure.UnitCount, []string{"kind"})
-)
+// postsDaily is the posts frame's name and unit.
+var postsDaily = measure.NewGaugeDesc("grelot_posts_daily", "Posts per day, by thread kind.", measure.UnitCount, []string{"kind"})
 
 func metaRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
@@ -70,19 +65,11 @@ func (s *Server) stats(ctx context.Context, c httpwire.Call[httpwire.None, Stats
 	if err != nil {
 		return StatsAnswer{}, err
 	}
-	dr, err := s.stores.Stats.DailyRemovals(ctx, from, days)
-	if err != nil {
-		return StatsAnswer{}, err
-	}
 	posts, err := dailyFrame(postsDaily, dp)
 	if err != nil {
 		return StatsAnswer{}, err
 	}
-	removals, err := dailyFrame(removalsDaily, dr)
-	if err != nil {
-		return StatsAnswer{}, err
-	}
-	return StatsAnswer{Posts: posts, Removals: removals}, nil
+	return StatsAnswer{Posts: posts}, nil
 }
 
 // dailyFrame answers d as desc's frame, one series per key in key order;

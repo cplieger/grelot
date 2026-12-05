@@ -88,7 +88,6 @@ func (s *Server) remove(kind store.RemovalKind, msgKind wire.MessageKind) func(c
 			return MessageRow{}, err
 		}
 		if first {
-			s.metrics.Removals.Inc(string(kind))
 			slog.InfoContext(ctx, "message removed", "kind", kind, "actor", by, "ref", ref.String())
 		}
 		rows, err := s.messageRows(ctx, []store.Message{m})
@@ -105,7 +104,6 @@ func (s *Server) deleteThread(ctx context.Context, c httpwire.Call[ThreadParams,
 	if err := s.stores.Messages.DeleteThread(ctx, store.ThreadDelete{ID: c.Params.ID, By: by}); err != nil {
 		return httpwire.None{}, err
 	}
-	s.metrics.Removals.Inc(string(store.RemovalDeleted))
 	slog.InfoContext(ctx, "thread removed", "kind", store.RemovalDeleted, "actor", by, "thread", c.Params.ID)
 	return httpwire.None{}, nil
 }

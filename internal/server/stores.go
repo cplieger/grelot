@@ -114,5 +114,4 @@ type Doorbell interface {
 // Stats answers the store scans the statistics read.
 type Stats interface {
 	DailyPosts(ctx context.Context, from time.Time, days int) (store.Daily[rule.ThreadKind], error)
-	DailyRemovals(ctx context.Context, from time.Time, days int) (store.Daily[store.RemovalKind], error)
 }

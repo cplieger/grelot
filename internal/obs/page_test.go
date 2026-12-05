@@ -35,7 +35,6 @@ func TestHandler_servesTheGoldenPage(t *testing.T) {
 	m.Posts.Inc("announce")
 	m.Posts.Add(2, "path")
 	m.PostsRefused.Inc(RefusedScope)
-	m.Removals.Inc(RemovedRetracted)
 	m.WritesReplayed.Inc()
 	m.PushDoorUp.Set(1, "provider/door")
 	m.PushDoorUp.Set(0, "provider/off")

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -58,8 +57,6 @@ type Config struct {
 	// Events serves GET /v1/events from the change feed; nil answers
 	// store_unavailable.
 	Events http.Handler
-	// Metrics takes the removal counter; required.
-	Metrics *obs.Metrics
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -69,7 +66,6 @@ type Server struct {
 	stores    Stores
 	principal func(context.Context) (Principal, bool)
 	events    http.Handler
-	metrics   *obs.Metrics
 	now       func() time.Time
 }
 
@@ -79,7 +75,7 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, metrics: c.Metrics, now: now}
+	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now}
 }
 
 type callerKey struct{}

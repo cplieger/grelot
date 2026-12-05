@@ -90,10 +90,6 @@ func (noStats) DailyPosts(context.Context, time.Time, int) (store.Daily[rule.Thr
 	return store.Daily[rule.ThreadKind]{}, nil
 }
 
-func (noStats) DailyRemovals(context.Context, time.Time, int) (store.Daily[store.RemovalKind], error) {
-	return store.Daily[store.RemovalKind]{}, nil
-}
-
 // doorbell holds every wait until its context ends, sending on held once
 // each wait is held.
 type doorbell struct{ held chan struct{} }
@@ -110,7 +106,6 @@ func newAPI(t *testing.T, l Limits) (*API, doorbell) {
 	s := server.New(&server.Config{
 		Stores:    server.Stores{Identities: everyone{}, Doorbell: bell, Stats: noStats{}},
 		Principal: principalOf,
-		Metrics:   obs.New(),
 	})
 	a, err := NewAPI(s, guard{}, httpwire.ClientFloor{
 		Below: func(string) bool { return false }, Message: func(string) string { return "" },
@@ -227,7 +222,7 @@ func TestHeldCaps(t *testing.T) {
 		answered(t, hold(t, a, bell, "key k1"))
 	})
 	t.Run("negative", func(t *testing.T) {
-		s := server.New(&server.Config{Principal: principalOf, Metrics: obs.New()})
+		s := server.New(&server.Config{Principal: principalOf})
 		if _, err := NewAPI(s, guard{}, httpwire.ClientFloor{}, Limits{HeldTotal: -1}); err == nil {
 			t.Error("a negative cap built an API")
 		}
@@ -309,7 +304,7 @@ func TestServe(t *testing.T) {
 	if code, body := get(t, ops+"/healthz"); code != http.StatusOK || body != "ok\n" {
 		t.Errorf("/healthz answered %d %q", code, body)
 	}
-	if code, body := get(t, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_removals_total") {
+	if code, body := get(t, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_posts_refused_total") {
 		t.Errorf("/metrics answered %d", code)
 	}
 	if code, _ := get(t, ops+"/v1/stats"); code != http.StatusNotFound {

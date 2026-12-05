@@ -470,7 +470,7 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 		"RemovalRow":    {"kind", "by", "at"},
 		"IdentityRef":   {"id", "name", "registered"},
 		"InboxAnswer":   {"notices"},
-		"StatsAnswer":   {"posts", "removals"},
+		"StatsAnswer":   {"posts"},
 	} {
 		for _, f := range fields {
 			if _, ok := sc[schema].Properties[f]; !ok {

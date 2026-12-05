@@ -14,7 +14,6 @@ import (
 
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -551,7 +550,6 @@ type harness struct {
 	res     *fakeReservations
 	agt     *fakeAgents
 	bel     *fakeDoorbell
-	metrics *obs.Metrics
 }
 
 func testOptions(t testing.TB) []httpwire.Option {
@@ -579,14 +577,13 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 	ids := newIdentities()
 	agt := newAgents()
 	agt.ids = ids
-	h := &harness{metrics: obs.New(), ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{}, agt: agt, bel: &fakeDoorbell{}}
+	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{}, agt: agt, bel: &fakeDoorbell{}}
 	s := New(&Config{
 		Stores: Stores{
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
 			Agents: h.agt, Doorbell: h.bel, Stats: fakeStats{},
 		},
 		Principal: principalOf,
-		Metrics:   h.metrics,
 		Now:       func() time.Time { return now },
 	})
 	return s, h
@@ -779,13 +776,3 @@ func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
 }
 
 func httpwireCode(s string) httpserver.ErrorCode { return httpserver.ErrorCode(s) }
-
-// DailyRemovals answers one retract on the last day of the span.
-func (fakeStats) DailyRemovals(_ context.Context, from time.Time, days int) (store.Daily[store.RemovalKind], error) {
-	d := store.Daily[store.RemovalKind]{ByKind: map[store.RemovalKind][]int64{store.RemovalRetracted: make([]int64, days)}}
-	for i := range days {
-		d.Days = append(d.Days, from.AddDate(0, 0, i))
-	}
-	d.ByKind[store.RemovalRetracted][days-1] = 1
-	return d, nil
-}

@@ -1388,14 +1388,10 @@
         "properties": {
           "posts": {
             "$ref": "#/components/schemas/SeriesFrame"
-          },
-          "removals": {
-            "$ref": "#/components/schemas/SeriesFrame"
           }
         },
         "required": [
-          "posts",
-          "removals"
+          "posts"
         ],
         "type": "object"
       },

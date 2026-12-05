@@ -30,9 +30,6 @@ const (
 
 	AttemptFirst  = "first"
 	AttemptRepeat = "repeat"
-
-	RemovedDeleted   = "deleted"
-	RemovedRetracted = "retracted"
 )
 
 // Metrics holds every family on the page. Build it with New.
@@ -48,8 +45,6 @@ type Metrics struct {
 	Posts *measure.LabeledCounter
 	// PostsRefused counts refused posts by reason.
 	PostsRefused *measure.LabeledCounter
-	// Removals counts removed posts and threads by kind.
-	Removals *measure.LabeledCounter
 	// WritesReplayed counts keyed writes that answered their stored first
 	// result.
 	WritesReplayed *measure.Counter
@@ -68,9 +63,8 @@ type Metrics struct {
 	httpDuration *measure.LabeledHistogram
 }
 
-// New builds the page with every family registered and the refusal,
-// removal and started-empty reasons seeded at 0, so a first one shows in
-// increase().
+// New builds the page with every family registered and the refusal and
+// started-empty reasons seeded at 0, so a first one shows in increase().
 func New() *Metrics {
 	m := &Metrics{
 		reg:               measure.NewRegistry("grelot"),
@@ -79,7 +73,6 @@ func New() *Metrics {
 		StoreStartedEmpty: measure.NewLabeledCounter("store_started_empty_total", "Store opens that started with no rows: a corrupt file moved aside, or a namespace of another format reset.", measure.UnitCount, []string{"reason"}, measure.WithSeed([]string{StartedEmptyCorrupt}, []string{StartedEmptyFormat})),
 		Posts:             measure.NewLabeledCounter("posts_total", "Posts stored, by thread kind.", measure.UnitCount, []string{"thread_kind"}),
 		PostsRefused:      measure.NewLabeledCounter("posts_refused_total", "Posts refused, by reason.", measure.UnitCount, []string{"reason"}, measure.WithSeed([]string{RefusedStoreFull}, []string{RefusedRateLimited}, []string{RefusedScope})),
-		Removals:          measure.NewLabeledCounter("removals_total", "Posts, announcements and threads removed, by kind: deleted by the owner or retracted by the sender.", measure.UnitCount, []string{"kind"}, measure.WithSeed([]string{RemovedDeleted}, []string{RemovedRetracted})),
 		WritesReplayed:    measure.NewCounter("writes_replayed_total", "Writes sent again with their Idempotency-Key and answered their first result, changing nothing.", measure.UnitCount),
 		PushDoorUp:        measure.NewLabeledGauge("push_door_up", "1 while a push door sends, 0 once a refused credential turned it off.", measure.UnitNone, []string{"door"}),
 		PushSends:         measure.NewLabeledCounter("push_sends_total", "Push tries, by door and outcome.", measure.UnitCount, []string{"door", "outcome"}),
@@ -89,7 +82,7 @@ func New() *Metrics {
 		httpRequests:      measure.NewLabeledCounter("http_requests_total", "HTTP requests, by route and status code.", measure.UnitCount, []string{"route", "code"}),
 		httpDuration:      measure.NewLabeledHistogram("http_request_duration_seconds", "HTTP request latency, by route.", measure.UnitSeconds, []string{"route"}),
 	}
-	m.reg.MustRegister(m.SweepLastSuccess, m.SweepFailures, m.StoreStartedEmpty, m.Posts, m.PostsRefused, m.Removals, m.WritesReplayed,
+	m.reg.MustRegister(m.SweepLastSuccess, m.SweepFailures, m.StoreStartedEmpty, m.Posts, m.PostsRefused, m.WritesReplayed,
 		m.PushDoorUp, m.PushSends, m.ProvidersInvalid, m.Nudges, m.NudgeDelay, m.httpRequests, m.httpDuration)
 	return m
 }

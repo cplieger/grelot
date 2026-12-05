@@ -735,7 +735,6 @@ export const decodeStatsAnswer: Decoder<StatsAnswer> = (v) => {
   const o = asObject(v, "$.stats_answer");
   const out: StatsAnswer = {
     posts: decodeSeriesFrame(reqRaw(o, "posts", "$.stats_answer")),
-    removals: decodeSeriesFrame(reqRaw(o, "removals", "$.stats_answer")),
   };
   return out;
 };

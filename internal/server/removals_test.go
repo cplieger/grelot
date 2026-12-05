@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -131,27 +130,6 @@ func TestRetract(t *testing.T) {
 	})
 }
 
-func TestRemovalsCounted(t *testing.T) {
-	h := newHarness(t)
-	for _, r := range []*http.Request{
-		req(t, http.MethodDelete, "/v1/posts/2", "session s1", "", nil),
-		req(t, http.MethodDelete, "/v1/posts/2", "session s1", "", nil),
-		req(t, http.MethodPost, "/v1/posts/1/retract", "key k1", "s-ada", nil),
-		req(t, http.MethodPost, "/v1/posts/1/retract", "key k2", "s-bob", nil),
-		req(t, http.MethodDelete, "/v1/threads/7", "session s1", "", nil),
-		req(t, http.MethodDelete, "/v1/threads/9", "session s1", "", nil),
-	} {
-		h.serve(r)
-	}
-	rec := httptest.NewRecorder()
-	h.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
-	for _, want := range []string{`grelot_removals_total{kind="deleted"} 2`, `grelot_removals_total{kind="retracted"} 1`} {
-		if !strings.Contains(rec.Body.String(), want+"\n") {
-			t.Errorf("/metrics lacks %s: a removal counts once, a repeat or a refusal never", want)
-		}
-	}
-}
-
 func TestDeleteThread(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodDelete, "/v1/threads/9", "session s1", "", nil))
@@ -164,11 +142,6 @@ func TestDeleteThread(t *testing.T) {
 	rec = h.serve(req(t, http.MethodDelete, "/v1/threads/7", "session s1", "", nil))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
 		t.Errorf("a repeat answered %d %s, want 404 not_found", rec.Code, env.Code)
-	}
-	m := httptest.NewRecorder()
-	h.metrics.Handler().ServeHTTP(m, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
-	if want := `grelot_removals_total{kind="deleted"} 1`; !strings.Contains(m.Body.String(), want+"\n") {
-		t.Errorf("/metrics lacks %s: a repeated thread delete is never counted", want)
 	}
 }
 
@@ -201,16 +174,5 @@ func TestInboxNotices(t *testing.T) {
 	}
 	if again := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil))); len(again.Notices) != 0 {
 		t.Errorf("a second read answered %+v, want each notice once", again.Notices)
-	}
-}
-
-func TestStatsRemovalsFrame(t *testing.T) {
-	h := newHarness(t)
-	got := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/stats?days=3", "key k1", "s-ada", nil))).Removals
-	if got.Name != "grelot_removals_daily" || len(got.X) != 3 || len(got.Series) != 1 || got.Series[0].Key != string(store.RemovalRetracted) {
-		t.Fatalf("frame %s x %v series %+v, want grelot_removals_daily over 3 days by retracted", got.Name, got.X, got.Series)
-	}
-	if v := got.Series[0].Values; v[2] == nil || *v[2] != 1 || v[0] == nil || *v[0] != 0 {
-		t.Errorf("values %v, want 0, 0, 1", v)
 	}
 }
