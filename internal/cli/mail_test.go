@@ -713,7 +713,7 @@ func TestInbox_aGuardedAckAnOlderServerRefusesFailsAndAsksForAFreshRead(t *testi
 // freshRead is the end of an inbox whose ack the server refused.
 const freshRead = "grelot: the server refused this attempt. Read a fresh page to see what remains: run grelot inbox\n"
 
-func TestInbox_anAckRefusedAfterItsFirstAttemptCommittedClaimsNothingWasLeftUnread(t *testing.T) {
+func TestInbox_anAckRefusedAfterItsFirstAttemptCommittedNeverSaysNothingWasMarkedRead(t *testing.T) {
 	ts := newServer(t)
 	older, _ := olderAckServer(t, ts, true)
 	a, _ := registerAt(t, older, "s-1", "ant-dev")

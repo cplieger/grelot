@@ -186,7 +186,7 @@ func (r *run) inboxCommand() string { return r.command("inbox", r.self) }
 
 // command is grelot verb with the --provider this command was given, then
 // as <handle>, or --self when self. A digit-leading word is joined or
-// quoted: Codex's PowerShell check refuses it bare (parsesafe_test.go).
+// quoted: a PowerShell command check refuses it bare (parsesafe_test.go).
 func (r *run) command(verb string, self bool) string {
 	cmd := "grelot"
 	if r.providerFlag != "" {

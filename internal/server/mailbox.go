@@ -58,8 +58,8 @@ func entriesOut(es []store.Entry) []entryJSON {
 type inboxResponse struct {
 	Token   string      `json:"token,omitempty"`
 	Entries []entryJSON `json:"entries"`
-	Unread  countsJSON  `json:"unread"`
 	status  store.Status
+	Unread  countsJSON `json:"unread"`
 }
 
 // inbox is GET /v1/inbox: the oldest unread entries, which it marks
