@@ -88,22 +88,6 @@ func pageResponse(page *store.Page) *inboxResponse {
 	}
 }
 
-// inboxHead is HEAD /v1/inbox: GET's status line and refusals with no
-// page, so it records none as served and never waits.
-func (s *Server) inboxHead(r *http.Request, c store.Caller) (status int, body any, err error) {
-	limit, err := intParam(r, "limit")
-	if err != nil {
-		return 0, nil, err
-	}
-	if _, err = waitParam(r); err != nil {
-		return 0, nil, err
-	}
-	if _, err = s.store.Pending(r.Context(), c, limit); err != nil {
-		return 0, nil, err
-	}
-	return http.StatusOK, nil, nil
-}
-
 // ackRequest's Upto is a number, an older client's ack, or a guardedUpto,
 // which an older server's uint64 decoder refuses, so it never acks a
 // guarded page without its token's check.

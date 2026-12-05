@@ -360,24 +360,3 @@ func TestAck_aNullOrMissingSeqIsRefused(t *testing.T) {
 		t.Errorf("an explicit numeric zero: %d %s, want 200 read 0", r.status, r.raw)
 	}
 }
-
-func TestInbox_headServesNoPage(t *testing.T) {
-	h := newHarness(t)
-	h.mustRegister(sessA, "reader")
-	h.mustRegisterAlone(sessB, "writer")
-	h.mustPost(sessB, map[string]any{"agent": "reader"}, "first")
-	head := func(session string) *response {
-		return h.request(http.MethodHead, "/v1/inbox", nil, map[string]string{headerSession: session, headerKey: ""})
-	}
-	if r := head(sessA); r.status != http.StatusOK || r.line() == "" {
-		t.Fatalf("HEAD /v1/inbox: %d %q, want 200 with the status line", r.status, r.line())
-	} else if n := r.header.Get("Content-Length"); n != "" {
-		t.Errorf("HEAD /v1/inbox has Content-Length %s, want none: GET's page has its own length", n)
-	}
-	if r := h.as(sessA, http.MethodGet, "/v1/me", nil); strings.Contains(r.line(), noteUnacked) {
-		t.Errorf("status %q after a HEAD, want no note: HEAD shows no page", r.line())
-	}
-	if r := head("kiro-cli:nobody"); r.status != http.StatusGone {
-		t.Errorf("HEAD from a session with no identity: %d, want 410 as GET answers", r.status)
-	}
-}
