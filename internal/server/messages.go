@@ -248,11 +248,7 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 	if err != nil {
 		return PostAnswer{}, unknownName(err)
 	}
-	renamed, err := s.renamedOf(ctx, p.Renamed)
-	if err != nil {
-		return PostAnswer{}, err
-	}
-	a := PostAnswer{Ref: p.Message.Ref(), Thread: p.Message.Thread, Unmatched: union(nil, p.Unmatched), Renamed: renamed}
+	a := PostAnswer{Ref: p.Message.Ref(), Thread: p.Message.Thread, Unmatched: union(nil, p.Unmatched), Renamed: renamedOf(p.Names, p.Renamed)}
 	if h := p.FollowHint; h != nil {
 		a.FollowHint = &SubscriptionTarget{}
 		switch h.Kind {
@@ -310,23 +306,15 @@ func postWrite(b *PostBody) (*store.PostWrite, error) {
 
 // renamedOf renders each old name the post resolved once, in order, its
 // identity under the current name.
-func (s *Server) renamedOf(ctx context.Context, rs []store.Renamed) ([]RenamedName, error) {
-	ids := make([]wire.IdentityID, len(rs))
-	for i := range rs {
-		ids[i] = rs[i].Now
-	}
-	now, err := s.refs(ctx, ids...)
-	if err != nil {
-		return nil, err
-	}
+func renamedOf(names map[wire.IdentityID]store.Named, rs []store.Renamed) []RenamedName {
 	out := []RenamedName{}
 	for i := range rs {
-		n := RenamedName{Name: rs[i].Name, Now: now[i]}
+		n := RenamedName{Name: rs[i].Name, Now: refOf(names, rs[i].Now)}
 		if !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func fieldOrNone(f string) string {
@@ -388,22 +376,11 @@ func (s *Server) inbox(ctx context.Context, _ httpwire.Call[httpwire.None, httpw
 	if err != nil {
 		return InboxAnswer{}, err
 	}
-	rows, err := s.messageRows(ctx, in.Messages)
-	if err != nil {
-		return InboxAnswer{}, err
-	}
-	ids := make([]wire.IdentityID, len(in.Notices))
-	for i := range in.Notices {
-		ids[i] = in.Notices[i].By
-	}
-	by, err := s.refs(ctx, ids...)
-	if err != nil {
-		return InboxAnswer{}, err
-	}
+	rows := messageRowsOf(in.Names, in.Messages)
 	notices := make([]NoticeRow, len(in.Notices))
 	for i := range in.Notices {
 		n := &in.Notices[i]
-		notices[i] = NoticeRow{At: n.At, Kind: n.Kind, By: by[i], Thread: n.Thread}
+		notices[i] = NoticeRow{At: n.At, Kind: n.Kind, By: refOf(in.Names, n.By), Thread: n.Thread}
 		if n.Ref.Kind != "" {
 			notices[i].Ref = new(n.Ref)
 		}
@@ -478,8 +455,7 @@ func subscriptionTarget(t *SubscriptionTarget, c httpserver.ErrorCode, at string
 	return out[0], nil
 }
 
-// messageRows renders ms with every identity under its current name, a
-// removed message as its tombstone.
+// messageRows renders ms with every identity under its current name.
 func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]MessageRow, error) {
 	ids := make([]wire.IdentityID, 0, 2*len(ms))
 	for i := range ms {
@@ -495,6 +471,12 @@ func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]Message
 	if err != nil {
 		return nil, err
 	}
+	return messageRowsOf(names, ms), nil
+}
+
+// messageRowsOf renders ms under the names names holds, a removed message
+// as its tombstone.
+func messageRowsOf(names map[wire.IdentityID]store.Named, ms []store.Message) []MessageRow {
 	ref := func(id wire.IdentityID) IdentityRef { return refOf(names, id) }
 	rows := make([]MessageRow, len(ms))
 	for i := range ms {
@@ -509,7 +491,7 @@ func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]Message
 			rows[i].Status = new(m.Status)
 		}
 	}
-	return rows, nil
+	return rows
 }
 
 func threadOf(id wire.ThreadID, t store.Target, ref func(wire.IdentityID) IdentityRef) Thread {

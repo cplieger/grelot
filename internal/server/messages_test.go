@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"reflect"
 	"slices"
@@ -517,4 +518,43 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 	if got := sc["RemovalKind"].Enum; !slices.Equal(got, []string{"deleted", "retracted"}) {
 		t.Errorf("removal kinds %v, want deleted and retracted", got)
 	}
+}
+
+// TestWritesReadNoNamesAfterTheCommit fails every Names read: a keyed
+// write that committed, and an inbox read that consumed its notices,
+// still answer, so a resend never repeats the write.
+func TestWritesReadNoNamesAfterTheCommit(t *testing.T) {
+	closed := errors.New("store: request ended")
+	t.Run("post", func(t *testing.T) {
+		h := newHarness(t)
+		h.ids.namesErr = closed
+		rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k2", "s-bob", postBody(rule.WakeNames, "amy")), "p1"))
+		got := decode[PostAnswer](t, rec)
+		if rec.Code != http.StatusCreated || !slices.Equal(got.Renamed, []RenamedName{{Name: "amy", Now: IdentityRef{ID: 2, Name: "ada", Registered: true}}}) {
+			t.Errorf("answer %d %s, want 201 with amy now ada", rec.Code, rec.Body)
+		}
+	})
+	t.Run("reserve and renew", func(t *testing.T) {
+		h := newHarness(t)
+		h.ids.namesErr = closed
+		ada := IdentityRef{ID: 2, Name: "ada", Registered: true}
+		rec := h.serve(keyed(req(t, http.MethodPost, "/v1/reservations", "key k1", "s-ada", reserveBody(60_000)), "r1"))
+		if got := decode[ReservationRow](t, rec); rec.Code != http.StatusCreated || got.Holder != ada {
+			t.Fatalf("reserve answered %d %s, want 201 held by ada", rec.Code, rec.Body)
+		}
+		rec = h.serve(keyed(req(t, http.MethodPatch, "/v1/reservations/1", "key k1", "s-ada", map[string]any{"ttl_ms": 120_000}), "r2"))
+		if got := decode[ReservationRow](t, rec); rec.Code != http.StatusOK || got.Holder != ada {
+			t.Errorf("renew answered %d %s, want 200 held by ada", rec.Code, rec.Body)
+		}
+	})
+	t.Run("inbox", func(t *testing.T) {
+		h := newHarness(t)
+		h.ids.namesErr = closed
+		h.msg.notices = []store.Notice{{Kind: store.RemovalRetracted, Thread: 8, By: 3, At: fakeNow}}
+		rec := h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil))
+		in := decode[InboxAnswer](t, rec)
+		if rec.Code != http.StatusOK || len(in.Notices) != 1 || in.Notices[0].By.Name != "bob" || len(in.Messages) != 2 || in.Messages[0].Sender.Name != "ada" {
+			t.Errorf("inbox answered %d %s, want both messages from ada and bob's notice", rec.Code, rec.Body)
+		}
+	})
 }

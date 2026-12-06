@@ -162,6 +162,9 @@ type fakeIdentities struct {
 	old     map[wire.Name]wire.IdentityID
 	retired map[wire.IdentityID]bool
 	acts    map[binding]wire.IdentityID
+	// namesErr fails every Names read, as a store whose request ended
+	// after its write committed does; the writes' own resolution still runs.
+	namesErr error
 }
 
 func newIdentities() *fakeIdentities {
@@ -214,13 +217,21 @@ func (f *fakeIdentities) resolveAll(ns []wire.Name, p *store.Posted) []wire.Iden
 }
 
 func (f *fakeIdentities) Names(_ context.Context, ids []wire.IdentityID) (map[wire.IdentityID]store.Named, error) {
+	if f.namesErr != nil {
+		return nil, f.namesErr
+	}
+	return f.named(ids...), nil
+}
+
+// named answers ids' names as a store resolves them inside its transaction.
+func (f *fakeIdentities) named(ids ...wire.IdentityID) map[wire.IdentityID]store.Named {
 	out := map[wire.IdentityID]store.Named{}
 	for _, id := range ids {
 		if n, ok := f.names[id]; ok {
 			out[id] = store.Named{Name: n, Registered: !f.retired[id]}
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.IdentityID, error) {
@@ -276,6 +287,7 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 		f.beforeWrite()
 	}
 	out := store.Posted{FollowHint: f.hint, SecretRule: f.secret}
+	var ids []wire.IdentityID
 	r := routedPost{PostWrite: *p}
 	if p.Target.Kind == rule.ThreadDirect {
 		id, old, ok := f.ids.resolve(p.To, false)
@@ -297,6 +309,10 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 		out.RetractBy = at.Add(store.RetractWindow)
 	}
 	f.extra = append(f.extra, out.Message)
+	for _, r := range out.Renamed {
+		ids = append(ids, r.Now)
+	}
+	out.Names = f.ids.named(ids...)
 	return out, nil
 }
 
@@ -409,6 +425,18 @@ func (f *fakeMessages) Inbox(context.Context, wire.IdentityID, int) (store.Inbox
 	defer f.mu.Unlock()
 	in := store.Inbox{Messages: f.log()[3:], Notices: f.notices}
 	f.notices = nil
+	var ids []wire.IdentityID
+	for i := range in.Messages {
+		m := &in.Messages[i]
+		ids = append(ids, m.Sender, m.Target.Direct)
+		if m.Removal != nil {
+			ids = append(ids, m.Removal.By)
+		}
+	}
+	for i := range in.Notices {
+		ids = append(ids, in.Notices[i].By)
+	}
+	in.Names = f.ids.named(ids...)
 	return in, nil
 }
 
@@ -448,17 +476,24 @@ func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
 
 // fakeReservations keeps reservations in memory.
 type fakeReservations struct {
-	mu   sync.Mutex
+	ids  *fakeIdentities
 	rows []store.Reservation
+	mu   sync.Mutex
 }
 
-func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (store.Reservation, error) {
+// reserved answers r with its names, as a write reads them in its
+// transaction.
+func (f *fakeReservations) reserved(r store.Reservation) store.Reserved {
+	return store.Reserved{Reservation: r, Names: f.ids.named(append([]wire.IdentityID{r.Holder}, r.Queue...)...)}
+}
+
+func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (store.Reserved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	got := *r
 	got.ID = wire.ReservationID(len(f.rows) + 1)
 	f.rows = append(f.rows, got)
-	return got, nil
+	return f.reserved(got), nil
 }
 
 func (f *fakeReservations) find(id wire.ReservationID, by wire.IdentityID) (int, error) {
@@ -470,15 +505,15 @@ func (f *fakeReservations) find(id wire.ReservationID, by wire.IdentityID) (int,
 	return 0, store.ErrNotFound
 }
 
-func (f *fakeReservations) Renew(_ context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reservation, error) {
+func (f *fakeReservations) Renew(_ context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reserved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	i, err := f.find(id, by)
 	if err != nil {
-		return store.Reservation{}, err
+		return store.Reserved{}, err
 	}
 	f.rows[i].Expires = until
-	return f.rows[i], nil
+	return f.reserved(f.rows[i]), nil
 }
 
 func (f *fakeReservations) Release(_ context.Context, id wire.ReservationID, by wire.IdentityID) error {
@@ -586,7 +621,7 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 	ids := newIdentities()
 	agt := newAgents()
 	agt.ids = ids
-	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{}, agt: agt, bel: &fakeDoorbell{}}
+	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{ids: ids}, agt: agt, bel: &fakeDoorbell{}}
 	s := New(&Config{
 		Stores: Stores{
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,

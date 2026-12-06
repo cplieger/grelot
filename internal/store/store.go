@@ -133,10 +133,12 @@ type Removal struct {
 // the sender's retract window closes, zero on a post by @user, which no
 // agent retracts. Unmatched are the request's names that matched nobody
 // and Renamed its old names, in request order, as resolved in the post's
-// transaction.
+// transaction; Names holds the current name of each Renamed id, read in
+// that transaction too.
 type Posted struct {
 	RetractBy  time.Time
 	FollowHint *Target
+	Names      map[wire.IdentityID]Named
 	SecretRule string
 	Unmatched  []wire.Name
 	Renamed    []Renamed
@@ -177,8 +179,10 @@ type Notice struct {
 }
 
 // Inbox is an inbox read: the unread messages in commit order, and the
-// removal notices, each listed once.
+// removal notices, each listed once. Names holds the current name of every
+// identity they name, read in the transaction that consumed the notices.
 type Inbox struct {
+	Names    map[wire.IdentityID]Named
 	Messages []Message
 	Notices  []Notice
 }
@@ -223,6 +227,14 @@ type Reservation struct {
 	ID     wire.ReservationID
 	Holder wire.IdentityID
 	Task   wire.TaskID
+}
+
+// Reserved is a reservation write's answer: the row, and the current name
+// of its holder and of each queued identity, read in the write's
+// transaction.
+type Reserved struct {
+	Names       map[wire.IdentityID]Named
+	Reservation Reservation
 }
 
 // Task is a task row. Tag is built from the row's logical revision and

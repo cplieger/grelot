@@ -48,11 +48,13 @@ type Messages interface {
 	Unfollow(ctx context.Context, f store.Follow) error
 }
 
-// Reservations is the reservation store S3 builds on bolttable.
+// Reservations is the reservation store S3 builds on bolttable. A write
+// answers its names with its row, so a committed keyed write reads nothing
+// after the commit that could fail it.
 type Reservations interface {
-	Reserve(ctx context.Context, r *store.Reservation) (store.Reservation, error)
+	Reserve(ctx context.Context, r *store.Reservation) (store.Reserved, error)
 	// Renew moves the reservation's expiry to until.
-	Renew(ctx context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reservation, error)
+	Renew(ctx context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reserved, error)
 	Release(ctx context.Context, id wire.ReservationID, by wire.IdentityID) error
 	Reservations(ctx context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error)
 	// Holders answers the reservations on each path or above it.

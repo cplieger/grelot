@@ -121,11 +121,7 @@ func (s *Server) reserve(ctx context.Context, c httpwire.Call[httpwire.None, htt
 	if err != nil {
 		return ReservationRow{}, err
 	}
-	rows, err := s.reservationRows(ctx, []store.Reservation{got})
-	if err != nil {
-		return ReservationRow{}, err
-	}
-	return rows[0], nil
+	return reservationRowsOf(got.Names, []store.Reservation{got.Reservation})[0], nil
 }
 
 func (s *Server) reservations(ctx context.Context, c httpwire.Call[httpwire.None, PageQuery, httpwire.None, httpwire.None]) (httpwire.List[ReservationRow], error) {
@@ -149,11 +145,7 @@ func (s *Server) renew(ctx context.Context, c httpwire.Call[ReservationParams, h
 	if err != nil {
 		return ReservationRow{}, err
 	}
-	rows, err := s.reservationRows(ctx, []store.Reservation{got})
-	if err != nil {
-		return ReservationRow{}, err
-	}
-	return rows[0], nil
+	return reservationRowsOf(got.Names, []store.Reservation{got.Reservation})[0], nil
 }
 
 func (s *Server) release(ctx context.Context, c httpwire.Call[ReservationParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
@@ -179,6 +171,11 @@ func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([
 	if err != nil {
 		return nil, err
 	}
+	return reservationRowsOf(names, rs), nil
+}
+
+// reservationRowsOf renders rs under the names names holds.
+func reservationRowsOf(names map[wire.IdentityID]store.Named, rs []store.Reservation) []ReservationRow {
 	ref := func(id wire.IdentityID) IdentityRef { return refOf(names, id) }
 	rows := make([]ReservationRow, len(rs))
 	for i := range rs {
@@ -192,5 +189,5 @@ func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([
 			rows[i].Task = &t
 		}
 	}
-	return rows, nil
+	return rows
 }
