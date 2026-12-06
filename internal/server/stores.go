@@ -81,8 +81,8 @@ type Tasks interface {
 	// Wait records who's wait on the task, which wakes it only when the
 	// task is done or dropped; a repeat changes nothing.
 	Wait(ctx context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error)
-	Link(ctx context.Context, id wire.TaskID, needs wire.TaskID) (store.Task, error)
-	Unlink(ctx context.Context, id wire.TaskID, needs wire.TaskID) (store.Task, error)
+	Link(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
+	Unlink(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
 	CreateProject(ctx context.Context, p *store.Project) (store.Project, error)
 	Projects(ctx context.Context, w store.Window) (store.Page[store.Project], error)
 	PatchProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error)

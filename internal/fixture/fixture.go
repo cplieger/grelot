@@ -340,7 +340,7 @@ func (f *Tasks) Wait(_ context.Context, id wire.TaskID, who wire.IdentityID) (st
 }
 
 // Link records that id needs needs, refusing a link that closes a loop.
-func (f *Tasks) Link(_ context.Context, id wire.TaskID, needs wire.TaskID) (store.Task, error) {
+func (f *Tasks) Link(_ context.Context, id, needs wire.TaskID) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, n := f.tasks[id], f.tasks[needs]
@@ -360,7 +360,7 @@ func (f *Tasks) Link(_ context.Context, id wire.TaskID, needs wire.TaskID) (stor
 }
 
 // Unlink removes the link id needs needs, if there is one.
-func (f *Tasks) Unlink(_ context.Context, id wire.TaskID, needs wire.TaskID) (store.Task, error) {
+func (f *Tasks) Unlink(_ context.Context, id, needs wire.TaskID) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t := f.tasks[id]
