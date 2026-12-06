@@ -219,7 +219,7 @@ func TestMetrics_postsAreCountedByThreadKindAndRefusalsByReason(t *testing.T) {
 }
 
 func TestMetrics_providersInvalidCountsTheFilesSkippedAtLoad(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, tc := range []struct {
 		fsys fs.FS
 		name string
@@ -241,7 +241,7 @@ func TestMetrics_providersInvalidCountsTheFilesSkippedAtLoad(t *testing.T) {
 }
 
 func TestMetrics_eachPushTryIsCountedByDoorAndOutcome(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	const door = `door="testhost/push"`
 	for _, tc := range []struct {
 		name    string
@@ -330,7 +330,7 @@ func TestMetrics_noLabelValueNamesAnAgentPathSubjectOrSession(t *testing.T) {
 const seriesBudget = 1000
 
 func TestMetrics_seriesStayBoundedAtTheWorstCase(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	// Eight doors stands for the largest folder an operator runs: two per
 	// shipped coding tool.
 	const doors = 8

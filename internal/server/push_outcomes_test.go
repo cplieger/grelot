@@ -53,7 +53,7 @@ func pathsOf(reqs []pushRequest) []string {
 }
 
 func TestPush_a401Or403TurnsTheDoorOffForEveryIdentityItServesUntilRestart(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		t.Run(http.StatusText(code), func(t *testing.T) {
 			rcv := newPushReceiver(t, pushReply{status: code}, pushReply{status: http.StatusAccepted})
@@ -117,7 +117,7 @@ func TestPush_a401Or403TurnsTheDoorOffForEveryIdentityItServesUntilRestart(t *te
 }
 
 func TestPush_a400TurnsPushOffForThatIdentityAloneUntilItIsClear(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, tc := range []struct {
 		clear func(h *harness) (writer string)
 		name  string
@@ -190,7 +190,7 @@ func TestPush_a400TurnsPushOffForThatIdentityAloneUntilItIsClear(t *testing.T) {
 }
 
 func TestPush_aGoneStatusTurnsPushOffForThatIdentityAtInfo(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusNotFound})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -223,7 +223,7 @@ func TestPush_aGoneStatusTurnsPushOffForThatIdentityAtInfo(t *testing.T) {
 }
 
 func TestPush_aRetryLaterStatusRetriesTheSameKeyAfterRetryAfter(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, tc := range []struct {
 		header map[string]string
 		name   string
@@ -274,7 +274,7 @@ func TestPush_aRetryLaterStatusRetriesTheSameKeyAfterRetryAfter(t *testing.T) {
 }
 
 func TestPush_registeringAgainKeepsAPendingRetryToItsRetryAfter(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}}, pushReply{status: http.StatusAccepted})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -304,7 +304,7 @@ func TestPush_registeringAgainKeepsAPendingRetryToItsRetryAfter(t *testing.T) {
 }
 
 func TestPush_aTakeOverOnTheSameDoorCarriesNoPendingRetry(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}}, pushReply{status: http.StatusAccepted})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -326,7 +326,7 @@ func TestPush_aTakeOverOnTheSameDoorCarriesNoPendingRetry(t *testing.T) {
 }
 
 func TestPush_aStandingWaitSendsANudgeWhosePushFailedAndTheRetryStops(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -360,7 +360,7 @@ func TestPush_aStandingWaitSendsANudgeWhosePushFailedAndTheRetryStops(t *testing
 }
 
 func TestPush_aNetworkErrorIsRetriedAt15sWithStatus0(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	door := droppingDoor(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, door...)
@@ -393,7 +393,7 @@ func TestPush_aNetworkErrorIsRetriedAt15sWithStatus0(t *testing.T) {
 }
 
 func TestPush_aDoorThatDoesNotRenderForOneIdentityTurnsItOff(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	// The store refuses a control character in a session id or a name, so
 	// a template that fails on a short session id stands for any door that

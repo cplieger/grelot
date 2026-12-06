@@ -18,6 +18,22 @@ func pushFile(name, match string) string {
 		"    headers: {Authorization: 'Bearer {{secret \"door_token\"}}'}\n" + match
 }
 
+// setSecret sets key to value, unset for "", and unsets key_FILE, which
+// envx reads in key's place: an inherited one would swap in its credential.
+func setSecret(t *testing.T, key, value string) {
+	t.Helper()
+	t.Setenv(key+"_FILE", "")
+	if err := os.Unsetenv(key + "_FILE"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(key, value)
+	if value == "" {
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func loadServer(t *testing.T, fsys fstest.MapFS) (*ServerDoors, []*LoadError) {
 	t.Helper()
 	doors, skipped, err := LoadServerDir(fsys)
@@ -44,7 +60,7 @@ func doorFiles(doors *ServerDoors) []string {
 }
 
 func TestLoadServerDir(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", "tok-value-1")
+	setSecret(t, "SECRET_DOOR_TOKEN", "tok-value-1")
 	t.Run("only http doors, the full schema decoded, extends unresolved", func(t *testing.T) {
 		watcherOnly := "name: watcher\ndetect: {env: [W_ID]}\nsession: {env: W_ID}\n" +
 			"doors:\n  - {name: out, layer: 2, transport: stdout}\nhooks:\n  stop: {event: Stop, outputs: {block: {text: '{{.Reason}}', exit: 2}}}\n"
@@ -68,11 +84,11 @@ func TestLoadServerDir(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RenderRequest: %v", err)
 		}
-		if got := req.Header["Authorization"]; got != "Bearer tok-value-1" {
-			t.Errorf("Authorization = %q, want the SECRET_DOOR_TOKEN value", got)
+		if req.Header["Authorization"] != "Bearer tok-value-1" {
+			t.Error("Authorization is not Bearer and the SECRET_DOOR_TOKEN value")
 		}
 		if got := doors.Secrets(); !slices.Equal(got, []string{"tok-value-1"}) {
-			t.Errorf("Secrets = %v, want the one resolved value", got)
+			t.Errorf("Secrets holds %d values, want the one resolved value", len(got))
 		}
 	})
 	t.Run("a symlinked file is loaded", func(t *testing.T) {
@@ -99,7 +115,7 @@ func TestLoadServerDir(t *testing.T) {
 }
 
 func TestLoadServerDirMatch(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", "tok")
+	setSecret(t, "SECRET_DOOR_TOKEN", "tok")
 	doors, skipped := loadServer(t, files(
 		"own", pushFile("own", ""),
 		"shared", pushFile("shared", "    match: {provider: inner-cli, host: container-label}\n"),
@@ -127,7 +143,7 @@ func TestLoadServerDirMatch(t *testing.T) {
 }
 
 func TestLoadServerDirConflict(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", "tok")
+	setSecret(t, "SECRET_DOOR_TOKEN", "tok")
 	cases := []struct {
 		name         string
 		first, later string
@@ -185,13 +201,14 @@ func TestLoadServerDirConflict(t *testing.T) {
 }
 
 func TestLoadServerDirSkips(t *testing.T) {
-	t.Setenv("SECRET_DOOR_TOKEN", "tok-value-1")
+	setSecret(t, "SECRET_DOOR_TOKEN", "tok-value-1")
+	setSecret(t, "SECRET_UNSET_TOKEN", "")
 	const value = "tok-value-1"
 	badName := strings.Replace(pushFile("bad-name", ""), "door_token", "door-token", 1)
 	unset := strings.Replace(pushFile("unset", ""), "door_token", "unset_token", 1)
-	t.Setenv("SECRET_SPLIT_TOKEN", value+"\r\nX-Injected: 1")
+	setSecret(t, "SECRET_SPLIT_TOKEN", value+"\r\nX-Injected: 1")
 	split := strings.Replace(pushFile("split", ""), "door_token", "split_token", 1)
-	t.Setenv("SECRET_DEL_TOKEN", value+"\x7f")
+	setSecret(t, "SECRET_DEL_TOKEN", value+"\x7f")
 	del := strings.Replace(pushFile("del", ""), "door_token", "del_token", 1)
 	cases := []struct {
 		name, file, want string
@@ -233,10 +250,14 @@ func TestLoadServerDirSecretFile(t *testing.T) {
 		name, path, want string
 	}{
 		{"read from the _FILE path", write("token", "file-value\n"), ""},
-		{"a blank file", write("blank", " \n"), "names a blank file"},
-		{"a path with a .. component", dir + "/../" + filepath.Base(dir) + "/token", "clean path"},
-		{"a file that is not there", filepath.Join(dir, "absent"), "cannot be read"},
-		{"the secret itself set as the path", "file-value", "cannot be read"},
+		{"a blank file", write("blank", " \n"), "secret file is blank"},
+		{"a blank path", "", "is set but blank"},
+		{"a path with a .. component", dir + "/../" + filepath.Base(dir) + "/token", "must be clean"},
+		{"a file that is not there", filepath.Join(dir, "absent"), "could not be read"},
+		{"the secret itself set as the path", "file-value", "could not be read"},
+		{"a directory", dir, "not a regular file"},
+		{"a file over 1 MiB", write("big", "file-value"+strings.Repeat("x", 1<<20)), "1048576 byte limit"},
+		{"a file with a line break inside", write("split", "file-value\r\nX-Injected: 1\n"), "SECRET_DOOR_TOKEN_FILE names a file holding a character a header value cannot carry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -245,7 +266,7 @@ func TestLoadServerDirSecretFile(t *testing.T) {
 			doors, skipped := loadServer(t, files("host", pushFile("host", "")))
 			if c.want == "" {
 				if len(skipped) != 0 || !slices.Equal(doors.Secrets(), []string{"file-value"}) {
-					t.Errorf("secrets %v, skipped %v; want the file's value", doors.Secrets(), skipped)
+					t.Errorf("%d secrets, skipped %v; want the file's value", len(doors.Secrets()), skipped)
 				}
 				return
 			}

@@ -71,7 +71,7 @@ func waitForRequests(t *testing.T, rcv *pushReceiver, n int, limit time.Duration
 }
 
 func TestPush_aFailingSendStillReadsHostPushForTwoMinutes(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -107,7 +107,7 @@ func TestPush_aFailingSendStillReadsHostPushForTwoMinutes(t *testing.T) {
 // The stop hook shows the mail, which ends the pending retry, and with it
 // the failing run, so push is ok again with no accepted send.
 func TestPush_theStopHookReadsTheGracedWake(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -129,7 +129,7 @@ func TestPush_theStopHookReadsTheGracedWake(t *testing.T) {
 }
 
 func TestPush_aReadThatEndsTheRetryEndsTheFailingRun(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "600"}})
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -169,7 +169,7 @@ func TestPush_aReadThatEndsTheRetryEndsTheFailingRun(t *testing.T) {
 }
 
 func TestPush_anAcceptedSendEndsTheFailingRun(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t,
 		pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}},
 		pushReply{status: http.StatusAccepted},
@@ -202,7 +202,7 @@ func TestPush_anAcceptedSendEndsTheFailingRun(t *testing.T) {
 }
 
 func TestPush_aGoneOrRefusedDoorIsNotGraced(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, code := range []int{http.StatusNotFound, http.StatusUnauthorized} {
 		t.Run(http.StatusText(code), func(t *testing.T) {
 			rcv := newPushReceiver(t, pushReply{status: code})
@@ -281,7 +281,7 @@ func (d *heldDoor) kiroDoor() []string {
 }
 
 func TestPush_aRetryInFlightPastTheGraceReadsDown(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	// The first send fails at 0 s and its retries at 20 s steps, so the
 	// seventh send is the retry at the grace.
 	door := heldPushes(t, 7, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}})
@@ -306,7 +306,7 @@ func TestPush_aRetryInFlightPastTheGraceReadsDown(t *testing.T) {
 // A turn open when the retry is due holds the nudge for the hooks
 // (Server.deferred), so no send carries the failing run on.
 func TestPush_aRetryHeldForAnOpenTurnEndsTheFailingRun(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t,
 		pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}},
 		pushReply{status: http.StatusAccepted},
@@ -341,7 +341,7 @@ func TestPush_aRetryHeldForAnOpenTurnEndsTheFailingRun(t *testing.T) {
 // 20 s. An open run reads host push for the grace from its first failed
 // send and down after; an ended one reads host push again.
 func TestPush_theFailingRunStartsAtTheFirstFailureAndEndsWithItsRetry(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	retry := func(after string) pushReply {
 		return pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": after}}
 	}
@@ -455,7 +455,7 @@ func (h *harness) forgetNow(session string) {
 // identityOff run only on the sender goroutine, one send at a time, so
 // they never interleave with another send's answer.
 func TestPush_anAnswerAppliesOnlyToTheReceiverItsSendWentTo(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	accepted := pushReply{status: http.StatusAccepted}
 	retry := pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}}
 	gone := pushReply{status: http.StatusNotFound}
@@ -592,7 +592,7 @@ func (h *harness) watchUntilEnd(t *testing.T, session string, n int) (*response,
 }
 
 func TestWait_aPushIdentitysWatcherEndsOnceHostPushHasWorkedForTwoMinutes(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 
 	t.Run("push ok from the watcher's start", func(t *testing.T) {
 		rcv := newPushReceiver(t)
@@ -752,7 +752,7 @@ func TestWait_aPushIdentitysWatcherEndsOnceHostPushHasWorkedForTwoMinutes(t *tes
 }
 
 func TestWait_aWatcherNeverEndsAsRestoredWithoutWorkingPush(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, tc := range []struct {
 		name  string
 		reply pushReply
@@ -818,7 +818,7 @@ func TestWait_aWatcherNeverEndsAsRestoredWithoutWorkingPush(t *testing.T) {
 // down at once, while a watcher's ordinary end still reads watcher for
 // onlineFor, the bridge to its restart.
 func TestPush_aDoorGoneAfterARestoredEndReadsDown(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	for _, tc := range []struct {
 		end  func(t *testing.T, h *harness)
 		name string
