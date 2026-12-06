@@ -98,7 +98,7 @@ func TestNew_servesEverySeriesOfTheSeriesList(t *testing.T) {
 	}
 }
 
-func TestNew_seedsEveryRefusalRemovalAndStartedEmptyReasonAtZero(t *testing.T) {
+func TestNew_seedsEveryRefusalAndStartedEmptyReasonAtZero(t *testing.T) {
 	fams := gather(t, New())
 	for _, r := range []string{"corrupt", "format"} {
 		if v := value(t, fams["grelot_store_started_empty_total"], r); v != 0 {

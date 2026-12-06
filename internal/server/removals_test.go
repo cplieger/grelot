@@ -145,20 +145,6 @@ func TestDeleteThread(t *testing.T) {
 	}
 }
 
-// historyBoundCase is one unkeyed row naming an existing object by id.
-type historyBoundCase struct {
-	name, method, target, p, session string
-	body                             any
-}
-
-var historyBoundCases = []historyBoundCase{
-	{name: "delete", method: http.MethodDelete, target: "/v1/posts/1", p: "session s1"},
-	{name: "thread delete", method: http.MethodDelete, target: "/v1/threads/7", p: "session s1"},
-	{name: "retract", method: http.MethodPost, target: "/v1/posts/1/retract", p: "key k1", session: "s-ada"},
-	{name: "follow", method: http.MethodPut, target: "/v1/subscriptions", p: "key k1", session: "s-ada", body: map[string]any{"target": map[string]any{"task": 9}, "level": "all"}},
-	{name: "unfollow", method: http.MethodDelete, target: "/v1/subscriptions?task=9", p: "key k1", session: "s-ada"},
-}
-
 func TestInboxNotices(t *testing.T) {
 	h := newHarness(t)
 	h.msg.notices = []store.Notice{
