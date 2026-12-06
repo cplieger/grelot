@@ -412,7 +412,7 @@ func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 
 func TestHolders_sendsOneGetWithEveryPath(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{"holders":[{`+
-		`"held":{"id":3,"holder":"other-dev","path":"/workspace/tool","state":"held","reason":"editing","expires_at":"2026-11-05T10:00:00Z"}}]}`))
+		`"held":{"id":3,"holder":"other-dev","path":"/workspace/tool","reason":"editing","expires_at":"2026-11-05T10:00:00Z"}}]}`))
 	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
 	a.Session, a.Self = "alpha:s-1", true
 	got, err := a.Holders(t.Context(), []string{"/workspace/tool/a.go", "/workspace/tool/b c.go"})
@@ -425,7 +425,7 @@ func TestHolders_sendsOneGetWithEveryPath(t *testing.T) {
 	}
 	want := Holding{
 		Held: Reservation{
-			ID: 3, Holder: "other-dev", Path: "/workspace/tool", State: "held", Reason: "editing",
+			ID: 3, Holder: "other-dev", Path: "/workspace/tool", Reason: "editing",
 			Expires: time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC),
 		},
 	}

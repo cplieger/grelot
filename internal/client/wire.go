@@ -87,7 +87,6 @@ type Reservation struct {
 	Expires  time.Time `json:"expires_at"`
 	Path     string    `json:"path"`
 	Reason   string    `json:"reason"`
-	State    string    `json:"state"`
 	Holder   string    `json:"holder"`
 	Host     string    `json:"host"`
 	Relation string    `json:"relation"`

@@ -1045,7 +1045,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum(grelot_reservations{state=\"held\"})",
+                        "expr": "sum(grelot_reservations)",
                         "legendFormat": ""
                       }
                     },
@@ -1593,7 +1593,7 @@
         "spec": {
           "id": 32,
           "title": "Posts refused per minute by reason",
-          "description": "Posts grelot turned away: store_full when the store is over 90% of its ceiling, rate_limited past 30 posts a minute from one identity and its delegates, and scope for a delegate posting outside its paths. Any store_full means mail is being lost.",
+          "description": "Posts grelot turned away: store_full when the store is over 90% of its ceiling, and rate_limited past 30 posts a minute from one identity and its delegates. Any store_full means messages are being lost.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1858,8 +1858,8 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "sum by (state) (grelot_reservations)",
-                        "legendFormat": "reservations {{state}}"
+                        "expr": "sum(grelot_reservations)",
+                        "legendFormat": "reservations"
                       }
                     },
                     "refId": "B",

@@ -84,8 +84,8 @@ func (r *run) reservations(ctx context.Context, args []string) error {
 	}
 	for i := range got.Reservations {
 		v := &got.Reservations[i]
-		fmt.Fprintf(r.Stdout, "reservation %d · %s · %s · @%s%s · until %s · reason: %s%s\n",
-			v.ID, safe(v.State), safe(v.Path), safe(v.Holder), origin(v.Host, v.Relation), stamp(v.Expires), safe(v.Reason), labelFor(v.Relation))
+		fmt.Fprintf(r.Stdout, "reservation %d · %s · @%s%s · until %s · reason: %s%s\n",
+			v.ID, safe(v.Path), safe(v.Holder), origin(v.Host, v.Relation), stamp(v.Expires), safe(v.Reason), labelFor(v.Relation))
 	}
 	return nil
 }

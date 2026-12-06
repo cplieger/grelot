@@ -104,7 +104,7 @@ grelot_threads{kind="direct"} 5
 grelot_threads{kind="path"} 4
 # HELP grelot_reservations Reservations held.
 # TYPE grelot_reservations gauge
-grelot_reservations{state="held"} 7
+grelot_reservations 7
 # HELP grelot_unread_backlog Unread wake deliveries of live identities.
 # TYPE grelot_unread_backlog gauge
 grelot_unread_backlog 9

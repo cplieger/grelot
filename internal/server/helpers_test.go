@@ -663,7 +663,7 @@ var testOpen = httpwire.OpenToken([16]byte{1})
 type fakeAgents struct {
 	mu     sync.Mutex
 	ids    *fakeIdentities
-	links  map[store.LinkHash]bool
+	links  map[store.LinkHash]wire.IdentityID
 	grants []store.Grant
 	regs   []store.Registration
 	rows   []store.Identity
@@ -673,7 +673,7 @@ type fakeAgents struct {
 
 func newAgents() *fakeAgents {
 	return &fakeAgents{
-		links: map[store.LinkHash]bool{}, leases: true,
+		links: map[store.LinkHash]wire.IdentityID{}, leases: true,
 		held: map[wire.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
 		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Created: time.Unix(0, 0).UTC()}},
 	}
@@ -686,7 +686,7 @@ func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, er
 		return store.Link{}, store.ErrLeasesPending
 	}
 	f.grants = append(f.grants, *g)
-	f.links[g.Link] = true
+	f.links[g.Link] = g.Parent
 	return store.Link{Handle: wire.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
 }
 
@@ -702,10 +702,12 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 	}
 	var parent wire.IdentityID
 	if r.Link != nil {
-		if !f.links[*r.Link] || r.KeyID != f.rows[0].KeyID {
+		p, ok := f.links[*r.Link]
+		if !ok || r.KeyID != f.keyOf(p) {
 			return store.Registered{}, store.ErrNotFound
 		}
-		f.links[*r.Link], parent = false, f.rows[0].ID
+		delete(f.links, *r.Link)
+		parent = p
 	}
 	id := store.Identity{
 		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
@@ -714,6 +716,15 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 	f.rows = append(f.rows, id)
 	f.ids.acts[binding{r.KeyID, r.Session}] = id.ID
 	return store.Registered{Identity: id}, nil
+}
+
+func (f *fakeAgents) keyOf(id wire.IdentityID) string {
+	for i := range f.rows {
+		if f.rows[i].ID == id {
+			return f.rows[i].KeyID
+		}
+	}
+	return ""
 }
 
 func (f *fakeAgents) Identities(_ context.Context, w store.Window) (store.Page[store.Identity], error) {

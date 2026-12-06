@@ -112,7 +112,7 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 	if rec := h.serve(cross); rec.Code != http.StatusForbidden || envelope(t, rec).Code != "cross_origin_refused" {
 		t.Errorf("cross-origin claim answered %d %s, want 403 cross_origin_refused", rec.Code, rec.Body)
 	}
-	if !h.agt.links[store.HashLink(link)] {
+	if _, ok := h.agt.links[store.HashLink(link)]; !ok {
 		t.Fatalf("the link was spent before the claim")
 	}
 	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("sub", link)))

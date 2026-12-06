@@ -119,7 +119,7 @@ func (m *Metrics) ServeState(read func(context.Context) (State, bool), now func(
 	identities := measure.NewGaugeDesc("identities", "Identities, live or dormant.", measure.UnitCount, []string{"state"})
 	online := measure.NewGaugeDesc("identities_online", "Live identities online now.", measure.UnitCount, nil)
 	threads := measure.NewGaugeDesc("threads", "Live threads, by kind.", measure.UnitCount, []string{"kind"})
-	reservations := measure.NewGaugeDesc("reservations", "Reservations held.", measure.UnitCount, []string{"state"})
+	reservations := measure.NewGaugeDesc("reservations", "Reservations held.", measure.UnitCount, nil)
 	unread := measure.NewGaugeDesc("unread_backlog", "Unread wake deliveries of live identities.", measure.UnitCount, nil)
 	oldest := measure.NewGaugeDesc("unread_oldest_seconds", "Age of the oldest unread wake delivery, 0 with none.", measure.UnitSeconds, nil)
 	inUse := measure.NewGaugeDesc("store_in_use_bytes", "Store bytes holding data: the pages written, less the free ones.", measure.UnitBytes, nil)
@@ -138,7 +138,7 @@ func (m *Metrics) ServeState(read func(context.Context) (State, bool), now func(
 		e.Emit(threads, float64(st.Path), "path")
 		e.Emit(threads, float64(st.Direct), "direct")
 		e.Emit(threads, float64(st.Cards), "cards")
-		e.Emit(reservations, float64(st.Held), "held")
+		e.Emit(reservations, float64(st.Held))
 		e.Emit(unread, float64(st.Unread))
 		var age float64
 		if !st.Oldest.IsZero() {
