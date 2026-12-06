@@ -98,9 +98,9 @@ func LoadConfig() (Config, error) {
 		// the path, which is the token itself when pasted there by mistake.
 		errs = append(errs, err)
 	case !httpguts.ValidHeaderFieldValue(token.Reveal()) || textproto.TrimString(token.Reveal()) != token.Reveal():
-		// A client's header carries no control byte and drops the spaces and
-		// tabs around the token, so this one could never match: every client
-		// would get a 401 telling it to fix its own token.
+		// grelot clients send the token trimmed and with no control byte, so a
+		// token that differs could never match: every client would get a 401
+		// telling it to fix its own token.
 		if source == envx.SecretSourceFile {
 			errs = append(errs, fmt.Errorf("%s_FILE names a file whose token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken))
 		} else {

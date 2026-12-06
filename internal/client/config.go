@@ -99,12 +99,12 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		if !httpguts.ValidHeaderFieldValue(token) {
 			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
 		}
-		// net/http trims the spaces and tabs around every header value it
-		// sends, so the token kept is the one the server receives and can
-		// echo, which every redaction needle is built from.
+		// A header drops the token's trailing spaces and tabs, and the server
+		// refuses a padded token, so the token kept, and every redaction
+		// needle, is the trimmed form.
 		c.Token = textproto.TrimString(token)
 	case errors.As(err, new(*envx.MissingError)):
-		c.Token = strings.TrimSpace(c.Token)
+		c.Token = textproto.TrimString(c.Token)
 		if !httpguts.ValidHeaderFieldValue(c.Token) {
 			return errors.New("token holds a character a header value cannot carry; write the token on one line")
 		}

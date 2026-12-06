@@ -36,6 +36,16 @@ repos:
 	}
 }
 
+// The server trims only ASCII spaces and tabs from its token, so a config
+// token ending in another space must reach the header with it.
+func TestLoadConfig_tokenKeepsANonASCIISpace(t *testing.T) {
+	dir := writeConfig(t, "server: https://g.example\ntoken: \"test-token\\u00a0\"\n", 0o600)
+	cfg, err := LoadConfig(dir, env(), noHostname)
+	if err != nil || cfg.Token != "test-token\u00a0" {
+		t.Errorf("LoadConfig = %+v, %v; want token test-token followed by U+00A0", cfg, err)
+	}
+}
+
 func TestLoadConfig_hostDefaultsToHostname(t *testing.T) {
 	dir := writeConfig(t, "server: http://127.0.0.1:9737\ntoken: test-token\n", 0o600)
 	cfg, err := LoadConfig(dir, env(), func() (string, error) { return "box", nil })
