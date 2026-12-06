@@ -151,6 +151,34 @@ func TestCallerResolution(t *testing.T) {
 			t.Errorf("answer %d %s, posts %+v; want 201 sent by id 1", rec.Code, rec.Body, h.msg.posts)
 		}
 	})
+	t.Run("another key presenting ada's session", func(t *testing.T) {
+		h := newHarness(t)
+		rec := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k2", "s-ada", nil))
+		if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" || len(h.msg.removes) != 0 {
+			t.Errorf("answer %d %s with removes %v, want 404 not_found and none", rec.Code, env.Code, h.msg.removes)
+		}
+	})
+	t.Run("a session presenting ada's session posts as @user", func(t *testing.T) {
+		h := newHarness(t)
+		rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "session s1", "s-ada", postBody(rule.WakeNone)), "p1"))
+		if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || h.msg.posts[0].Sender != 1 {
+			t.Errorf("answer %d %s, posts %+v; want 201 sent by id 1", rec.Code, rec.Body, h.msg.posts)
+		}
+	})
+	t.Run("a transfer moves the binding", func(t *testing.T) {
+		h := newHarness(t)
+		r := req(t, http.MethodPost, "/v1/identities/ada/transfer", "session s1", "", map[string]any{"id": 2, "generation": 1, "old_key": "k1", "new_key": "k9"})
+		r.Header.Set("If-Match", `"`+httpwire.Tag{Open: testOpen, Rev: 1}.String()+`"`)
+		if rec := h.serve(r); rec.Code != http.StatusOK {
+			t.Fatalf("transfer: %d %s", rec.Code, rec.Body)
+		}
+		if rec := h.serve(req(t, http.MethodGet, "/v1/inbox", "key k9", "s-ada", nil)); rec.Code != http.StatusOK {
+			t.Errorf("the new key answered %d %s, want 200", rec.Code, rec.Body)
+		}
+		if rec := h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil)); rec.Code != http.StatusNotFound {
+			t.Errorf("the old key answered %d %s, want 404", rec.Code, rec.Body)
+		}
+	})
 	t.Run("anonymous", func(t *testing.T) {
 		h := newHarness(t)
 		if env := envelope(t, h.serve(req(t, http.MethodGet, "/v1/inbox", "", "", nil))); env.Code != "auth_required" {
@@ -430,14 +458,13 @@ func TestPostSecretWarning(t *testing.T) {
 	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
 		t.Fatalf("answer %d with %d posts, want 201 and the post kept", rec.Code, len(h.msg.posts))
 	}
-	ref := wire.MessageRef{Kind: wire.MessagePost, ID: 1}
-	if w := got.SecretWarning; w == nil || w.Rule != "aws-access-token" || w.Ref != ref || got.Ref != ref ||
+	if w := got.SecretWarning; w == nil || w.Rule != "aws-access-token" || w.Ref != got.Ref ||
 		w.RetractBy == nil || !w.RetractBy.Equal(time.Unix(0, 0).Add(time.Hour)) {
-		t.Errorf("answer %+v, want aws-access-token on post:1 until an hour after the post", got)
+		t.Errorf("answer %+v, want aws-access-token on the post until an hour after it", got)
 	}
 	owner := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "session s1", "", postBody(rule.WakeNone)), "p3"))
-	if w := decode[PostAnswer](t, owner).SecretWarning; w == nil || w.Ref.ID != 2 || strings.Contains(owner.Body.String(), "retract_by") {
-		t.Errorf("the owner's post answered %s, want a warning on post:2 with no retract_by", owner.Body)
+	if o := decode[PostAnswer](t, owner); o.SecretWarning == nil || o.SecretWarning.Ref != o.Ref || strings.Contains(owner.Body.String(), "retract_by") {
+		t.Errorf("the owner's post answered %s, want a warning on it with no retract_by", owner.Body)
 	}
 	h.msg.secret = ""
 	if rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p2")); strings.Contains(rec.Body.String(), "secret_warning") {

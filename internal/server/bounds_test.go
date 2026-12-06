@@ -235,6 +235,7 @@ func TestStaticBounds(t *testing.T) {
 					if part == "path" || !ok {
 						return
 					}
+					h.ids.acts[binding{"b" + strconv.Itoa(seen), "s-ada"}] = 2
 					rec := h.serve(boundRequest(t, ep, part, b, value, seen))
 					env := envelope(t, rec)
 					if ep.List && b.name() == "cursor" {

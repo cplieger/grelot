@@ -150,14 +150,18 @@ func principalOf(ctx context.Context) (Principal, bool) {
 	return p.Principal, ok
 }
 
-// fakeIdentities names identities in memory: a key "key:<id>" acts as the
-// identity its Acting.Session names; a session as @user, id 1. old holds
-// old names in their window, retired the ids of retired identities.
+// binding is the (key id, agent session) pair an identity is bound to.
+type binding struct{ key, session string }
+
+// fakeIdentities names identities in memory: a key acts as the identity
+// bound to it and its Acting.Session; a person session always as @user,
+// id 1. old holds old names in their window, retired the ids of retired
+// identities.
 type fakeIdentities struct {
 	names   map[wire.IdentityID]wire.Name
 	old     map[wire.Name]wire.IdentityID
 	retired map[wire.IdentityID]bool
-	acts    map[string]wire.IdentityID
+	acts    map[binding]wire.IdentityID
 }
 
 func newIdentities() *fakeIdentities {
@@ -165,7 +169,7 @@ func newIdentities() *fakeIdentities {
 		names:   map[wire.IdentityID]wire.Name{1: "user", 2: "ada", 3: "bob", 4: "zed"},
 		old:     map[wire.Name]wire.IdentityID{"amy": 2},
 		retired: map[wire.IdentityID]bool{4: true},
-		acts:    map[string]wire.IdentityID{"s-ada": 2, "s-bob": 3},
+		acts:    map[binding]wire.IdentityID{{"k1", "s-ada"}: 2, {"k2", "s-bob"}: 3},
 	}
 }
 
@@ -220,10 +224,10 @@ func (f *fakeIdentities) Names(_ context.Context, ids []wire.IdentityID) (map[wi
 }
 
 func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.IdentityID, error) {
-	if !p.Key && a.Session == "" {
+	if !p.Key {
 		return 1, nil
 	}
-	id, ok := f.acts[a.Session]
+	id, ok := f.acts[binding{p.ID, a.Session}]
 	if !ok {
 		return 0, store.ErrNotFound
 	}
@@ -287,14 +291,16 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 	r.Readers = f.ids.resolveAll(p.NotifyRead, &out)
 	f.posts = append(f.posts, r)
 	at := time.Unix(0, 0).UTC()
-	out.Message = store.Message{ID: wire.MessageID(len(f.posts)), Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: at}
+	log := f.log()
+	out.Message = store.Message{ID: log[len(log)-1].ID + 1, Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: at}
 	if p.Sender != 1 {
 		out.RetractBy = at.Add(store.RetractWindow)
 	}
+	f.extra = append(f.extra, out.Message)
 	return out, nil
 }
 
-// Remove tombstones a message of msgs or announcements: posts and
+// Remove tombstones a message of the log or announcements: posts and
 // announcements 1 to 5 were posted by ada (2) at second 0 to 4, and a
 // retract is open until RetractWindow after.
 func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message, bool, error) {
@@ -305,20 +311,19 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	if r.Ref.Kind == wire.MessageAnnouncement {
 		ms = f.applied(announcements())
 	}
-	if r.Ref.ID < 1 || int(r.Ref.ID) > len(ms) {
+	i := slices.IndexFunc(ms, func(m store.Message) bool { return m.Ref() == r.Ref })
+	if i < 0 {
 		return store.Message{}, false, store.ErrNotFound
 	}
-	m := ms[r.Ref.ID-1]
-	if m.Removal != nil {
+	m := ms[i]
+	retract := r.Kind == store.RemovalRetracted
+	switch {
+	case retract && r.By != m.Sender:
+		return store.Message{}, false, store.ErrNotSender
+	case m.Removal != nil:
 		return m, false, nil
-	}
-	if r.Kind == store.RemovalRetracted {
-		switch {
-		case r.By != m.Sender:
-			return store.Message{}, false, store.ErrNotSender
-		case !f.now.Before(m.At.Add(store.RetractWindow)):
-			return store.Message{}, false, store.ErrRetractClosed
-		}
+	case retract && !f.now.Before(m.At.Add(store.RetractWindow)):
+		return store.Message{}, false, store.ErrRetractClosed
 	}
 	if f.removed == nil {
 		f.removed = map[wire.MessageRef]*store.Removal{}
@@ -343,7 +348,8 @@ func (f *fakeMessages) DeleteThread(_ context.Context, d store.ThreadDelete) err
 	return nil
 }
 
-// log is msgs with the tombstones applied.
+// log is msgs, then extra and the posts in commit order, with the
+// tombstones applied.
 func (f *fakeMessages) log() []store.Message {
 	return f.applied(append(msgs(), f.extra...))
 }
@@ -391,6 +397,9 @@ func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w sto
 	cs := []store.Conversation{{Thread: 7, Last: msgs()[4], Target: msgs()[4].Target, Unread: 2}}
 	if f.threads != nil {
 		cs = slices.Clone(f.threads)
+	}
+	for i := range cs {
+		cs[i].Last = f.applied([]store.Message{cs[i].Last})[0]
 	}
 	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
 }
@@ -663,6 +672,7 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 		Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Paths: r.Paths, Description: r.Description,
 	}
 	f.rows = append(f.rows, id)
+	f.ids.acts[binding{r.KeyID, r.Session}] = id.ID
 	return store.Registered{Identity: id}, nil
 }
 
@@ -683,8 +693,14 @@ func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Tran
 		return store.Identity{}, store.ErrNameMismatch
 	}
 	row := &f.rows[0]
-	if t.ID != row.ID || tag != row.Tag || t.OldKey != row.KeyID {
+	if t.ID != row.ID || tag != row.Tag || t.Generation != row.Generation || t.OldKey != row.KeyID {
 		return store.Identity{}, store.ErrStale
+	}
+	for b, id := range f.ids.acts {
+		if id == t.ID && b.key == t.OldKey {
+			delete(f.ids.acts, b)
+			f.ids.acts[binding{t.NewKey, b.session}] = id
+		}
 	}
 	row.KeyID, row.Tag.Rev = t.NewKey, row.Tag.Rev+1
 	return *row, nil

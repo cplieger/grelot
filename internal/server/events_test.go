@@ -77,7 +77,7 @@ func TestEventsWait(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
 			h.bel.rung = tc.rung
-			rec := h.serve(req(t, http.MethodPost, "/v1/events/wait", "key k1", "s-bob", map[string]any{"wait_ms": tc.waitMS}))
+			rec := h.serve(req(t, http.MethodPost, "/v1/events/wait", "key k2", "s-bob", map[string]any{"wait_ms": tc.waitMS}))
 			if tc.code != "" {
 				if env := envelope(t, rec); env.Code != httpwireCode(tc.code) || !hasField(env, "wait_ms", "range") {
 					t.Errorf("answer %d %s %+v, want %s with a wait_ms range field", rec.Code, env.Code, env.Fields, tc.code)

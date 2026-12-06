@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -160,5 +163,47 @@ func TestInboxNotices(t *testing.T) {
 	}
 	if again := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil))); len(again.Notices) != 0 {
 		t.Errorf("a second read answered %+v, want each notice once", again.Notices)
+	}
+}
+
+func TestRetractAReturnedRef(t *testing.T) {
+	h := newHarness(t)
+	posted := decode[PostAnswer](t, h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k2", "s-bob", postBody(rule.WakeNone)), "p1")))
+	rec := h.serve(req(t, http.MethodPost, "/v1/posts/"+strconv.FormatUint(uint64(posted.Ref.ID), 10)+"/retract", "key k2", "s-bob", nil))
+	got := decode[MessageRow](t, rec)
+	if rec.Code != http.StatusOK || got.Ref != posted.Ref || got.Removed == nil || got.Removed.By.ID != 3 {
+		t.Fatalf("retracting %s answered %d %s, want bob's tombstone of it", posted.Ref, rec.Code, rec.Body)
+	}
+	l := h.serve(req(t, http.MethodGet, "/v1/history", "key k1", "s-ada", nil))
+	var page struct{ Items []MessageRow }
+	if err := json.Unmarshal(l.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range page.Items {
+		if (m.Ref == posted.Ref) != (m.Removed != nil) {
+			t.Errorf("history row %s removed %v, want only %s removed", m.Ref, m.Removed != nil, posted.Ref)
+		}
+	}
+}
+
+func TestRetractRepeatChecksTheSender(t *testing.T) {
+	h := newHarness(t)
+	if rec := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k1", "s-ada", nil)); rec.Code != http.StatusOK {
+		t.Fatalf("ada's retract answered %d %s", rec.Code, rec.Body)
+	}
+	rec := h.serve(req(t, http.MethodPost, "/v1/posts/1/retract", "key k2", "s-bob", nil))
+	if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != httpwireCode(string(wire.CodeNotSender)) {
+		t.Errorf("bob's repeat answered %d %s, want 403 not_sender", rec.Code, env.Code)
+	}
+}
+
+func TestConversationPreviewIsRedacted(t *testing.T) {
+	h := newHarness(t)
+	if rec := h.serve(req(t, http.MethodDelete, "/v1/posts/5", "session s1", "", nil)); rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	got := decode[httpwire.List[ConversationRow]](t, h.serve(req(t, http.MethodGet, "/v1/conversations", "key k1", "s-ada", nil)))
+	if len(got.Items) != 1 || got.Items[0].Last.Removed == nil || got.Items[0].Last.Subject != nil || got.Items[0].Last.Body != nil {
+		t.Errorf("conversations %+v, want thread 7's preview as post:5's tombstone", got.Items)
 	}
 }

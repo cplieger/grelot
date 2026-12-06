@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,8 +27,17 @@ import (
 type principalKey struct{}
 
 // guard admits the Principal header "key <id>" or "session <id>" on every
-// row that is not Public.
+// row that is not Public, refusing a key on a session or person row and a
+// session on a key row.
 type guard struct{}
+
+// refusedClass reports whether a's class refuses p.
+func refusedClass(p server.Principal, a httpwire.Access) bool {
+	if p.Key {
+		return a.Class == httpwire.Session || a.PersonOnly
+	}
+	return a.Class == httpwire.Key
+}
 
 func parse(r *http.Request) (server.Principal, bool) {
 	f := strings.Fields(r.Header.Get("Principal"))
@@ -40,8 +50,13 @@ func parse(r *http.Request) (server.Principal, bool) {
 func (guard) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := parse(r)
-		if ep.Access.Class != httpwire.Public && !ok {
+		switch {
+		case ep.Access.Class == httpwire.Public:
+		case !ok:
 			http.Error(w, "refused", http.StatusUnauthorized)
+			return
+		case refusedClass(p, ep.Access):
+			http.Error(w, "refused", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
@@ -66,7 +81,13 @@ func (guard) Shapes() []httpwire.Shape {
 }
 
 func (guard) Admits(s httpwire.Shape, a httpwire.Access) bool {
-	return a.Class == httpwire.Public || s.Principal != httpwire.ShapeAnonymous
+	switch {
+	case a.Class == httpwire.Public:
+		return true
+	case s.Principal == httpwire.ShapeAnonymous:
+		return false
+	}
+	return !refusedClass(server.Principal{Key: s.Principal == httpwire.ShapeKey}, a)
 }
 
 func (guard) Person(context.Context) error { return nil }
@@ -399,5 +420,48 @@ func TestRetryAfterRoundsUp(t *testing.T) {
 				t.Errorf("the second call answered %d, Retry-After %q, want 429 and %s", rec.Code, rec.Header().Get("Retry-After"), tc.want)
 			}
 		})
+	}
+}
+
+// removals counts the removals that reach the store.
+type removals struct {
+	server.Messages
+	calls *atomic.Int32
+}
+
+func (m removals) Remove(context.Context, store.Remove) (store.Message, bool, error) {
+	m.calls.Add(1)
+	return store.Message{}, false, store.ErrNotFound
+}
+
+func (m removals) DeleteThread(context.Context, store.ThreadDelete) error {
+	m.calls.Add(1)
+	return store.ErrNotFound
+}
+
+func TestGuardRefusesByClass(t *testing.T) {
+	var calls atomic.Int32
+	s := server.New(&server.Config{
+		Stores:    server.Stores{Identities: everyone{}, Messages: removals{calls: &calls}, Stats: noStats{}},
+		Principal: principalOf,
+	})
+	a, err := NewAPI(s, guard{}, httpwire.ClientFloor{
+		Below: func(string) bool { return false }, Message: func(string) string { return "" },
+	}, Limits{})
+	if err != nil {
+		t.Fatalf("NewAPI: %v", err)
+	}
+	for _, tc := range []struct{ principal, method, target string }{
+		{"key k1", http.MethodDelete, "/v1/threads/7"},
+		{"session s1", http.MethodPost, "/v1/posts/1/retract"},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, http.NoBody)
+		r.Header.Set("Principal", tc.principal)
+		if got := record(a.Handler(), r); got.status != http.StatusForbidden {
+			t.Errorf("%s %s as %s answered %d %s, want 403", tc.method, tc.target, tc.principal, got.status, got.body)
+		}
+	}
+	if n := calls.Load(); n != 0 {
+		t.Errorf("%d refused calls reached the store, want none", n)
 	}
 }

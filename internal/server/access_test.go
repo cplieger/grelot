@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 	"testing"
 
@@ -114,9 +115,11 @@ func TestTransferIdentity(t *testing.T) {
 		code   string
 		rev    uint64
 		id     int
+		gen    int
 	}{
 		{name: "current tag", target: "/v1/identities/ada/transfer", rev: 1, id: 2},
 		{name: "moved tag", target: "/v1/identities/ada/transfer", rev: 2, id: 2, code: "stale_version"},
+		{name: "another generation", target: "/v1/identities/ada/transfer", rev: 1, id: 2, gen: 2, code: "stale_version"},
 		{name: "another identity's id", target: "/v1/identities/bob/transfer", rev: 1, id: 2, code: "bad_body"},
 		{name: "a stale sign-in", p: "session s1 stale", target: "/v1/identities/ada/transfer", rev: 1, id: 2, code: "auth_recent_auth_required"},
 		{name: "a key", p: "key k1", target: "/v1/identities/ada/transfer", rev: 1, id: 2, code: "person_required"},
@@ -127,7 +130,11 @@ func TestTransferIdentity(t *testing.T) {
 			if p == "" {
 				p = "session s1"
 			}
-			r := req(t, http.MethodPost, tc.target, p, "", body)
+			b := maps.Clone(body)
+			if tc.gen != 0 {
+				b["generation"] = tc.gen
+			}
+			r := req(t, http.MethodPost, tc.target, p, "", b)
 			r.Header.Set("If-Match", `"`+httpwire.Tag{Open: testOpen, Rev: tc.rev}.String()+`"`)
 			rec := h.serve(r)
 			if tc.code != "" {
