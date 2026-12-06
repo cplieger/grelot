@@ -1148,7 +1148,7 @@ export type ReservationsReleaseError = (typeof reservationsReleaseCodes)[number]
 /**
  * Release a reservation
  *
- * Ends the caller's reservation, handing the path to the first in its queue.
+ * Ends the caller's reservation, freeing the path.
  */
 export const reservationsReleaseEndpoint = {
   name: "reservations.release",
@@ -1178,7 +1178,7 @@ export const reservationsReleaseEndpoint = {
 /**
  * Release a reservation
  *
- * Ends the caller's reservation, handing the path to the first in its queue.
+ * Ends the caller's reservation, freeing the path.
  */
 export function reservationsRelease(args: ReservationsReleaseArgs, opts: KeyedOpts): globalThis.Promise<KeyedResult<undefined, ReservationsReleaseError, 204>> {
   return clientRequest<undefined, ReservationsReleaseError, 204>(reservationsReleaseEndpoint.request(args), reservationsReleaseEndpoint.decode, opts);
@@ -2321,7 +2321,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "cef002684ba3b0bd";
+export const WIRE_VERSION = "2978ee4db7f46880";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

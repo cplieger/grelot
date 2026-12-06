@@ -30,14 +30,12 @@ type ReservationParams struct {
 	ID wire.ReservationID `json:"id"`
 }
 
-// ReservationRow is a reservation, its holder and queue under their
-// current names.
+// ReservationRow is a reservation with its holder under its current name.
 type ReservationRow struct {
 	Expires time.Time          `json:"expires"`
 	Task    *wire.TaskID       `json:"task,omitempty"`
 	Path    wire.WorkPath      `json:"path"`
 	Reason  string             `json:"reason"`
-	Queue   []IdentityRef      `json:"queue"`
 	Holder  IdentityRef        `json:"holder"`
 	ID      wire.ReservationID `json:"id"`
 }
@@ -77,7 +75,7 @@ func reservationRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "reservations.release", Method: http.MethodDelete, Path: "/reservations/{id}", Summary: "Release a reservation",
-			Description: "Ends the caller's reservation, handing the path to the first in its queue.",
+			Description: "Ends the caller's reservation, freeing the path.",
 			Params:      reflect.TypeFor[ReservationParams](),
 			Access:      accessAgent, Keyed: true, Owners: owners,
 		},
@@ -161,11 +159,11 @@ func (s *Server) holders(ctx context.Context, c httpwire.Call[httpwire.None, Hol
 	return HoldersAnswer{Holders: rows}, err
 }
 
-// reservationRows renders rs with every identity under its current name.
+// reservationRows renders rs with each holder under its current name.
 func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([]ReservationRow, error) {
-	var ids []wire.IdentityID
+	ids := make([]wire.IdentityID, len(rs))
 	for i := range rs {
-		ids = append(append(ids, rs[i].Holder), rs[i].Queue...)
+		ids[i] = rs[i].Holder
 	}
 	names, err := s.stores.Identities.Names(ctx, ids)
 	if err != nil {
@@ -176,14 +174,10 @@ func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([
 
 // reservationRowsOf renders rs under the names names holds.
 func reservationRowsOf(names map[wire.IdentityID]store.Named, rs []store.Reservation) []ReservationRow {
-	ref := func(id wire.IdentityID) IdentityRef { return refOf(names, id) }
 	rows := make([]ReservationRow, len(rs))
 	for i := range rs {
 		r := &rs[i]
-		rows[i] = ReservationRow{Expires: r.Expires, Holder: ref(r.Holder), Path: r.Path, Reason: r.Reason, ID: r.ID, Queue: make([]IdentityRef, len(r.Queue))}
-		for j, q := range r.Queue {
-			rows[i].Queue[j] = ref(q)
-		}
+		rows[i] = ReservationRow{Expires: r.Expires, Holder: refOf(names, r.Holder), Path: r.Path, Reason: r.Reason, ID: r.ID}
 		if r.Task != 0 {
 			t := r.Task
 			rows[i].Task = &t

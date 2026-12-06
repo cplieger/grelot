@@ -664,7 +664,6 @@ export const decodeReservationRow: Decoder<ReservationRow> = (v) => {
     expires: reqStr(o, "expires", "$.reservation_row"),
     path: checkBytes(reqStr(o, "path", "$.reservation_row"), 1024, "$.reservation_row.path"),
     reason: reqStr(o, "reason", "$.reservation_row"),
-    queue: own(o, "queue") === null ? [] : decodeArray(own(o, "queue"), decodeIdentityRef, "$.reservation_row.queue"),
     holder: decodeIdentityRef(reqRaw(o, "holder", "$.reservation_row")),
     id: checkRange(reqNum(o, "id", "$.reservation_row"), 1, 9007199254740991, "$.reservation_row.id"),
   };

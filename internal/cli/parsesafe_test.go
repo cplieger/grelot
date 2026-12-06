@@ -276,7 +276,7 @@ func TestManual_everyCommandIsParseSafe(t *testing.T) {
 // bareForm is a refused word in plain prose, outside a backtick span: a
 // bare duration after its flag, or an unquoted @name after a flag or post.
 // A format verb counts as a duration: the value it prints is one.
-var bareForm = regexp.MustCompile(`--(ttl|timeout|by|since|until) [<0-9%]|(post|--from|--with|--notify-read|--allow-agent|--deny-agent) @`)
+var bareForm = regexp.MustCompile(`--(ttl|timeout|by|since|until) [<0-9%]|(post|--from|--with|--notify-read) @`)
 
 // TestHints_everyCommandIsParseSafe holds the commands the client's lines,
 // the provider files and the docs print to the same forms as the manual.

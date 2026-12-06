@@ -7,6 +7,7 @@
 package store
 
 import (
+	"crypto/sha256"
 	"errors"
 	"time"
 
@@ -222,16 +223,13 @@ type Reservation struct {
 	Expires time.Time
 	Path    wire.WorkPath
 	Reason  string
-	// Queue is who waits for the path, first come first.
-	Queue  []wire.IdentityID
-	ID     wire.ReservationID
-	Holder wire.IdentityID
-	Task   wire.TaskID
+	ID      wire.ReservationID
+	Holder  wire.IdentityID
+	Task    wire.TaskID
 }
 
 // Reserved is a reservation write's answer: the row, and the current name
-// of its holder and of each queued identity, read in the write's
-// transaction.
+// of its holder, read in the write's transaction.
 type Reserved struct {
 	Names       map[wire.IdentityID]Named
 	Reservation Reservation
@@ -339,36 +337,44 @@ type ProjectPatch struct {
 // leases, since a link's deadline is a lease.
 var ErrLeasesPending = errors.New("store: leases are not served by this build")
 
-// NameHeldError is a name another identity holds. Holder is live,
-// dormant, old_name or retired.
+// NameHeldError is a name another identity holds. Reason, the name_held
+// answer's reason, is live, dormant, old_name or retired.
 type NameHeldError struct {
-	Holder string
+	Reason string
 }
 
-func (e *NameHeldError) Error() string { return "store: the name is held (" + e.Holder + ")" }
+func (e *NameHeldError) Error() string { return "store: the name is held (" + e.Reason + ")" }
 
-// Grant is a delegate link Parent asks for, named Label.
+// LinkHash is a delegate link's SHA-256, the only form a store keeps.
+type LinkHash [sha256.Size]byte
+
+// HashLink is the stored form of the link secret.
+func HashLink(secret string) LinkHash { return sha256.Sum256([]byte(secret)) }
+
+// Grant is a delegate link Parent asks for, named Label; Link is the
+// hash of the secret shown once to Parent.
 type Grant struct {
 	Label  wire.Name
 	TTL    time.Duration
+	Link   LinkHash
 	Parent wire.IdentityID
 }
 
-// Link is a delegate link: its secret, shown once, and its deadline.
+// Link is a minted delegate link's deadline and the handle its delegate
+// registers as.
 type Link struct {
 	Expires time.Time
-	Secret  string
 	Handle  wire.Handle
 }
 
 // Registration registers the identity a key's session acts as. Link is
-// a delegate link the write spends, "" for none.
+// the hash of a delegate link the write spends, nil for none.
 type Registration struct {
+	Link        *LinkHash
 	Name        wire.Name
 	Description string
 	Session     string
 	KeyID       string
-	Link        string
 	Paths       []wire.WorkPath
 }
 

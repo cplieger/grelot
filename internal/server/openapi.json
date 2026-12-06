@@ -1064,8 +1064,7 @@
           "follow",
           "owner",
           "wait",
-          "hold",
-          "scope"
+          "hold"
         ],
         "type": "string"
       },
@@ -1223,15 +1222,6 @@
             "type": "string",
             "x-max-bytes": 1024
           },
-          "queue": {
-            "items": {
-              "$ref": "#/components/schemas/IdentityRef"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "reason": {
             "type": "string"
           },
@@ -1245,7 +1235,6 @@
           "expires",
           "path",
           "reason",
-          "queue",
           "holder",
           "id"
         ],
@@ -8524,7 +8513,7 @@
     },
     "/v1/reservations/{id}": {
       "delete": {
-        "description": "Ends the caller's reservation, handing the path to the first in its queue.",
+        "description": "Ends the caller's reservation, freeing the path.",
         "operationId": "reservations.release",
         "parameters": [
           {

@@ -105,7 +105,7 @@ func TestNew_seedsEveryRefusalAndStartedEmptyReasonAtZero(t *testing.T) {
 			t.Errorf("started empty %s = %v, want 0", r, v)
 		}
 	}
-	for _, r := range []string{"store_full", "rate_limited", "scope"} {
+	for _, r := range []string{"store_full", "rate_limited"} {
 		if v := value(t, fams["grelot_posts_refused_total"], r); v != 0 {
 			t.Errorf("refused %s = %v, want 0", r, v)
 		}
@@ -116,7 +116,7 @@ func TestServeState_readsTheStoreAtEachScrape(t *testing.T) {
 	m := New()
 	st := State{
 		Oldest: testNow.Add(-90 * time.Second), Live: 3, Dormant: 2, Online: 1,
-		Announce: 1, Path: 4, Direct: 5, Cards: 6, Held: 7, Queued: 8, Unread: 9,
+		Announce: 1, Path: 4, Direct: 5, Cards: 6, Held: 7, Unread: 9,
 		FileBytes: 4096, FreeBytes: 1024, InUse: 3072, MaxBytes: 512 << 20,
 	}
 	m.ServeState(func(context.Context) (State, bool) { return st, true }, func() time.Time { return testNow })
@@ -134,7 +134,6 @@ func TestServeState_readsTheStoreAtEachScrape(t *testing.T) {
 		{"grelot_threads", []string{"direct"}, 5},
 		{"grelot_threads", []string{"cards"}, 6},
 		{"grelot_reservations", []string{"held"}, 7},
-		{"grelot_reservations", []string{"queued"}, 8},
 		{"grelot_unread_backlog", nil, 9},
 		{"grelot_unread_oldest_seconds", nil, 90},
 		{"grelot_store_file_bytes", nil, 4096},

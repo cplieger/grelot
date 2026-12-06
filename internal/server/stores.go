@@ -99,7 +99,8 @@ type Agents interface {
 	// with no leases.
 	Delegate(ctx context.Context, g *store.Grant) (store.Link, error)
 	// Register spends r.Link, if any, in the write that registers; an
-	// unknown or spent link is store.ErrNotFound, a held name a
+	// unknown or spent link, or one presented by a key other than its
+	// parent's bound key, is store.ErrNotFound, a held name a
 	// *store.NameHeldError.
 	Register(ctx context.Context, r *store.Registration) (store.Registered, error)
 	Identities(ctx context.Context, w store.Window) (store.Page[store.Identity], error)

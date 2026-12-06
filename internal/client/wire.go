@@ -81,7 +81,7 @@ type Counts struct {
 	Total       int `json:"total"`
 }
 
-// Reservation is a held grant or a queue entry; Relation is its holder's
+// Reservation is a held grant; Relation is its holder's
 // relation to the caller at Path.
 type Reservation struct {
 	Expires  time.Time `json:"expires_at"`
@@ -95,12 +95,9 @@ type Reservation struct {
 	ID       uint64    `json:"id"`
 }
 
-// Holding is one grant another agent holds over the queried paths; Queued
-// is the caller's own oldest queue entry overlapping both the grant and a
-// queried path, nil for none.
+// Holding is one grant another agent holds over the queried paths.
 type Holding struct {
-	Queued *Reservation `json:"queued"`
-	Held   Reservation  `json:"held"`
+	Held Reservation `json:"held"`
 }
 
 // Delegate is one of the identity's delegates.
@@ -170,22 +167,14 @@ type Peer struct {
 	Paths        []string          `json:"paths"`
 	Follows      []string          `json:"follows"`
 	Reservations []PeerReservation `json:"reservations"`
-	Queued       []PeerQueued      `json:"queued"`
 	Delegates    []PeerDelegate    `json:"delegates"`
 	Online       bool              `json:"online"`
 }
 
-// PeerReservation is a grant a peer holds and how many wait behind it.
+// PeerReservation is a grant a peer holds.
 type PeerReservation struct {
 	Expires time.Time `json:"expires_at"`
 	Path    string    `json:"path"`
-	Queue   int       `json:"queue"`
-}
-
-// PeerQueued is a path a peer waits on, Place 1 next.
-type PeerQueued struct {
-	Path  string `json:"path"`
-	Place int    `json:"place"`
 }
 
 // PeerDelegate is a delegate listed under its parent.
@@ -307,14 +296,9 @@ type Thread struct {
 	ID      uint64    `json:"id"`
 }
 
-// ReservationQueued is the state of a queue entry, as against a grant.
-const ReservationQueued = "queued"
-
-// Reserved is POST /v1/reservations's answer; Behind is the grant a queue
-// entry waits on.
+// Reserved is POST /v1/reservations's answer.
 type Reserved struct {
-	Behind      *Reservation `json:"behind"`
-	Reservation Reservation  `json:"reservation"`
+	Reservation Reservation `json:"reservation"`
 }
 
 // Reservations is GET /v1/reservations's answer.

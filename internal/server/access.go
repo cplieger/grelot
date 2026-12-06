@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"reflect"
@@ -13,12 +14,12 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// The name-held reasons: who holds the name a register asked for.
+// The name_held reasons: who holds the name a register asked for.
 const (
-	holderLive    = "live"
-	holderDormant = "dormant"
-	holderOldName = "old_name"
-	holderRetired = "retired"
+	reasonLive    = "live"
+	reasonDormant = "dormant"
+	reasonOldName = "old_name"
+	reasonRetired = "retired"
 )
 
 // DelegateBody asks for a delegate link named Label, spendable for TTLMS.
@@ -97,7 +98,7 @@ func accessRows() []httpwire.Endpoint {
 			Status: http.StatusCreated, Successes: []httpwire.Success{{Status: http.StatusOK, Response: row}},
 			Access: accessAgent, Owners: []*httpwire.Owner{storeOwner, agentsOwner},
 			Codes:   []httpserver.ErrorCode{grelotCode(wire.CodeNameHeld)},
-			Reasons: map[httpserver.ErrorCode]httpwire.ReasonSet{grelotCode(wire.CodeNameHeld): {Listed: []string{holderLive, holderDormant, holderOldName, holderRetired}}},
+			Reasons: map[httpserver.ErrorCode]httpwire.ReasonSet{grelotCode(wire.CodeNameHeld): {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
 			Name: "identities.list", Method: http.MethodGet, Path: "/identities", Summary: "List identities",
@@ -124,13 +125,15 @@ func (s *Server) accessBindings() []httpwire.Binding {
 }
 
 func (s *Server) delegate(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, DelegateBody, httpwire.None]) (DelegateAnswer, error) {
+	secret := rand.Text()
 	l, err := s.stores.Agents.Delegate(ctx, &store.Grant{
-		Label: c.Body.Label, TTL: time.Duration(c.Body.TTLMS) * time.Millisecond, Parent: callerOf(ctx).ID,
+		Label: c.Body.Label, TTL: time.Duration(c.Body.TTLMS) * time.Millisecond,
+		Link: store.HashLink(secret), Parent: callerOf(ctx).ID,
 	})
 	if err != nil {
 		return DelegateAnswer{}, err
 	}
-	return DelegateAnswer{Expires: l.Expires, Link: l.Secret, Handle: l.Handle}, nil
+	return DelegateAnswer{Expires: l.Expires, Link: secret, Handle: l.Handle}, nil
 }
 
 // register runs before any identity is resolved (server.go unresolved):
@@ -143,12 +146,12 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 		r.Description = string(*b.Description)
 	}
 	if b.Delegate != nil {
-		r.Link = string(*b.Delegate)
+		r.Link = new(store.HashLink(string(*b.Delegate)))
 	}
 	got, err := s.stores.Agents.Register(ctx, r)
 	if held, ok := errors.AsType[*store.NameHeldError](err); ok {
 		return httpwire.Status[IdentityRow]{}, &httpwire.Error{
-			Code: grelotCode(wire.CodeNameHeld), Reason: held.Holder,
+			Code: grelotCode(wire.CodeNameHeld), Reason: held.Reason,
 			Message: "@" + string(b.Name) + " is held by another identity: pick another name",
 		}
 	}

@@ -1104,87 +1104,6 @@
           }
         }
       },
-      "panel-5": {
-        "kind": "Panel",
-        "spec": {
-          "id": 5,
-          "title": "Queued for a path",
-          "description": "Agents waiting for a path another agent holds. A queue that stays above 0 means a holder keeps renewing, and grelot who names the holder.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "${datasource}"
-                      },
-                      "spec": {
-                        "expr": "sum(grelot_reservations{state=\"queued\"})",
-                        "legendFormat": ""
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "stat",
-            "version": "",
-            "spec": {
-              "options": {
-                "colorMode": "none",
-                "graphMode": "area",
-                "justifyMode": "center",
-                "reduceOptions": {
-                  "calcs": [
-                    "lastNotNull"
-                  ],
-                  "values": false
-                },
-                "textMode": "value",
-                "text": {
-                  "titleSize": 14,
-                  "valueSize": 28
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "short",
-                  "decimals": 0,
-                  "min": 0,
-                  "noValue": "No data from grelot",
-                  "color": {
-                    "mode": "thresholds"
-                  },
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": null,
-                        "color": "text"
-                      }
-                    ]
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
       "panel-6": {
         "kind": "Panel",
         "spec": {
@@ -1903,7 +1822,7 @@
         "spec": {
           "id": 35,
           "title": "Threads and reservations",
-          "description": "Threads with unexpired messages by kind, and reservations held and queued. Threads expire with their last message, so a count that only grows means posts keep arriving faster than they expire.",
+          "description": "Threads with unexpired messages by kind, and reservations held. Threads expire with their last message, so a count that only grows means posts keep arriving faster than they expire.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -3080,15 +2999,6 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-4"
-                                  }
-                                }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-5"
                                   }
                                 }
                               },

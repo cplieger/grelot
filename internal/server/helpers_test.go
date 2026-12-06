@@ -485,7 +485,7 @@ type fakeReservations struct {
 // reserved answers r with its names, as a write reads them in its
 // transaction.
 func (f *fakeReservations) reserved(r store.Reservation) store.Reserved {
-	return store.Reserved{Reservation: r, Names: f.ids.named(append([]wire.IdentityID{r.Holder}, r.Queue...)...)}
+	return store.Reserved{Reservation: r, Names: f.ids.named(r.Holder)}
 }
 
 func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (store.Reserved, error) {
@@ -658,11 +658,14 @@ func newHarness(t testing.TB) *harness {
 var testOpen = httpwire.OpenToken([16]byte{1})
 
 // fakeAgents keeps identities and delegate links in memory: the session
-// s-ada is registered as ada (2); a link is spent once.
+// s-ada is registered as ada (2); a link is spent once, by its parent's
+// bound key.
 type fakeAgents struct {
 	mu     sync.Mutex
 	ids    *fakeIdentities
-	links  map[string]bool
+	links  map[store.LinkHash]bool
+	grants []store.Grant
+	regs   []store.Registration
 	rows   []store.Identity
 	held   map[wire.Name]string
 	leases bool
@@ -670,8 +673,8 @@ type fakeAgents struct {
 
 func newAgents() *fakeAgents {
 	return &fakeAgents{
-		links: map[string]bool{}, leases: true,
-		held: map[wire.Name]string{"bob": holderLive, "cyd": holderDormant, "dee": holderOldName, "eve": holderRetired},
+		links: map[store.LinkHash]bool{}, leases: true,
+		held: map[wire.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
 		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Created: time.Unix(0, 0).UTC()}},
 	}
 }
@@ -682,26 +685,27 @@ func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, er
 	if !f.leases {
 		return store.Link{}, store.ErrLeasesPending
 	}
-	secret := "link-" + string(g.Label)
-	f.links[secret] = true
-	return store.Link{Secret: secret, Handle: wire.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
+	f.grants = append(f.grants, *g)
+	f.links[g.Link] = true
+	return store.Link{Handle: wire.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
 }
 
 func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.Registered, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.regs = append(f.regs, *r)
 	if r.Session == "s-ada" {
 		return store.Registered{Identity: f.rows[0], Existing: true}, nil
 	}
 	if h, ok := f.held[r.Name]; ok {
-		return store.Registered{}, &store.NameHeldError{Holder: h}
+		return store.Registered{}, &store.NameHeldError{Reason: h}
 	}
 	var parent wire.IdentityID
-	if r.Link != "" {
-		if !f.links[r.Link] {
+	if r.Link != nil {
+		if !f.links[*r.Link] || r.KeyID != f.rows[0].KeyID {
 			return store.Registered{}, store.ErrNotFound
 		}
-		f.links[r.Link], parent = false, 2
+		f.links[*r.Link], parent = false, f.rows[0].ID
 	}
 	id := store.Identity{
 		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,

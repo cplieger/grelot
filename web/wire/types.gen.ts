@@ -10,7 +10,7 @@ export type MessageKind = "post" | "announcement";
 
 export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
 
-export type Reason = "work" | "follow" | "owner" | "wait" | "hold" | "scope";
+export type Reason = "work" | "follow" | "owner" | "wait" | "hold";
 
 export type RemovalKind = "deleted" | "retracted";
 
@@ -30,7 +30,7 @@ export const ENUM_VALUES = {
   Level: ["mentions", "tasks", "all"],
   MessageKind: ["post", "announcement"],
   ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
-  Reason: ["work", "follow", "owner", "wait", "hold", "scope"],
+  Reason: ["work", "follow", "owner", "wait", "hold"],
   RemovalKind: ["deleted", "retracted"],
   State: ["draft", "open", "done", "dropped"],
   StateFilter: ["open", "draft", "done", "dropped", "closed"],
@@ -512,16 +512,12 @@ export interface ReservationParams {
   id: number;
 }
 
-/**
- * ReservationRow is a reservation, its holder and queue under their
- * current names.
- */
+/** ReservationRow is a reservation with its holder under its current name. */
 export interface ReservationRow {
   expires: string;
   task?: number;
   path: string;
   reason: string;
-  queue: IdentityRef[];
   holder: IdentityRef;
   id: number;
 }

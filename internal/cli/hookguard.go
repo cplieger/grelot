@@ -20,7 +20,6 @@ import (
 // they read true before and after it.
 const (
 	lineGuardHeld   = "grelot: @%s holds %s until %s (%s); your write goes ahead. Coordinate with grelot post '@%s' or reserve it after them."
-	lineGuardQueued = "grelot: @%s holds %s until %s (%s); your write goes ahead. You are queued for %s (reservation %d): coordinate with grelot post '@%s' or wait for the grant, which reaches you as mail."
 	lineGuardMore   = "grelot: other agents hold more reservations over files in this write, %d not shown; grelot reservations lists them."
 	lineGuardCount  = "grelot: other agents hold reservations over files in this write, %d not shown; grelot reservations lists them."
 	lineGuardCapped = "grelot: files after the first %d in this write were not checked for other agents' reservations."
@@ -142,8 +141,5 @@ func guardText(held []client.Holding, capped bool, limit int, out *provider.Outp
 func guardLine(e *client.Holding) string {
 	g := e.Held
 	holder, path, until, reason := safe(g.Holder), safe(g.Path), stamp(g.Expires), safe(g.Reason)
-	if q := e.Queued; q != nil {
-		return fmt.Sprintf(lineGuardQueued, holder, path, until, reason, safe(q.Path), q.ID, holder)
-	}
 	return fmt.Sprintf(lineGuardHeld, holder, path, until, reason, holder)
 }

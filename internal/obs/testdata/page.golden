@@ -8,8 +8,7 @@ grelot_posts_total{thread_kind="announce"} 1
 grelot_posts_total{thread_kind="path"} 2
 # HELP grelot_posts_refused_total Posts refused, by reason.
 # TYPE grelot_posts_refused_total counter
-grelot_posts_refused_total{reason="rate_limited"} 0
-grelot_posts_refused_total{reason="scope"} 1
+grelot_posts_refused_total{reason="rate_limited"} 1
 grelot_posts_refused_total{reason="store_full"} 0
 # HELP grelot_push_sends_total Push tries, by door and outcome.
 # TYPE grelot_push_sends_total counter
@@ -103,10 +102,9 @@ grelot_threads{kind="announce"} 1
 grelot_threads{kind="cards"} 6
 grelot_threads{kind="direct"} 5
 grelot_threads{kind="path"} 4
-# HELP grelot_reservations Reservations held, and queue entries waiting.
+# HELP grelot_reservations Reservations held.
 # TYPE grelot_reservations gauge
 grelot_reservations{state="held"} 7
-grelot_reservations{state="queued"} 8
 # HELP grelot_unread_backlog Unread wake deliveries of live identities.
 # TYPE grelot_unread_backlog gauge
 grelot_unread_backlog 9

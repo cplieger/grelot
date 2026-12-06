@@ -50,7 +50,6 @@ const (
 	ReasonOwner  Reason = "owner"
 	ReasonWait   Reason = "wait"
 	ReasonHold   Reason = "hold"
-	ReasonScope  Reason = "scope"
 )
 
 // TargetKind is what a subscription points at.
@@ -154,8 +153,8 @@ func (r *recipient) level() int {
 	return l
 }
 
-// audience is every identity a post reaches, before scope and the sender
-// are taken out.
+// audience is every identity a post reaches, before the sender is taken
+// out.
 type audience map[uint64]*recipient
 
 func (a audience) at(who uint64) *recipient {
@@ -185,13 +184,11 @@ func (a audience) add(s *Subscription, rank int) {
 	}
 }
 
-// Audience computes p's deliveries by design section 2.1's five steps over
-// the subscription rows the caller read for it; a row whose target p does
-// not match is ignored. allowed applies delegate scope to every recipient,
-// denies included, and nil allows everyone. The answer holds one delivery
-// per recipient in id order, never the sender's. A malformed post or row
-// is ErrBadCall.
-func Audience(p *Post, subs []Subscription, allowed func(uint64) bool) ([]Delivery, error) {
+// Audience computes p's deliveries by design section 2.1's steps over the
+// subscription rows the caller read for it; a row whose target p does not
+// match is ignored. The answer holds one delivery per recipient in id
+// order, never the sender's. A malformed post or row is ErrBadCall.
+func Audience(p *Post, subs []Subscription) ([]Delivery, error) {
 	if err := p.check(); err != nil {
 		return nil, err
 	}
@@ -213,7 +210,7 @@ func Audience(p *Post, subs []Subscription, allowed func(uint64) bool) ([]Delive
 	}
 	out := make([]Delivery, 0, len(routes))
 	for _, who := range slices.Sorted(maps.Keys(routes)) {
-		if who == p.Sender || (allowed != nil && !allowed(who)) {
+		if who == p.Sender {
 			continue
 		}
 		out = append(out, Delivery{Who: who, Woken: p.wakes(routes[who])})
@@ -311,7 +308,7 @@ func (s *Subscription) check() error {
 		return fmt.Errorf("%w: %s target with no key", ErrBadCall, s.Target.Kind)
 	}
 	switch s.Reason {
-	case ReasonWork, ReasonFollow, ReasonOwner, ReasonWait, ReasonHold, ReasonScope:
+	case ReasonWork, ReasonFollow, ReasonOwner, ReasonWait, ReasonHold:
 		return nil
 	}
 	return fmt.Errorf("%w: reason %q", ErrBadCall, s.Reason)

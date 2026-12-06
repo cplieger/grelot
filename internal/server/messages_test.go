@@ -522,8 +522,8 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 			}
 		}
 	}
-	if got := sc["Reason"].Enum; !slices.Equal(got, []string{"work", "follow", "owner", "wait", "hold", "scope"}) {
-		t.Errorf("subscription reasons %v, want work, follow, owner, wait, hold and scope", got)
+	if got := sc["Reason"].Enum; !slices.Equal(got, []string{"work", "follow", "owner", "wait", "hold"}) {
+		t.Errorf("subscription reasons %v, want work, follow, owner, wait and hold", got)
 	}
 	if p := sc["NoticeRow"].Properties; p["message"] != nil {
 		t.Error("NoticeRow names its message by a bare id; a notice names it by ref")
