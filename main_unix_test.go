@@ -96,7 +96,7 @@ func (s *pipeShell) run(session string, stdin io.Reader, stdout io.Writer, args 
 	}
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(s.t.Context(), os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), clientArgsEnv+"="+string(full), "PIPETEST_ID="+session, "GRELOT_TOKEN_FILE=")
+	cmd.Env = append(os.Environ(), clientArgsEnv+"="+string(full), "PIPETEST_ID="+session)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, &stderr
 	err = cmd.Run()
 	return stderr.String(), err
