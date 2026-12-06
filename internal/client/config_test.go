@@ -69,15 +69,15 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 			t.Errorf("LoadConfig = %+v, %v; want token file-token", cfg, err)
 		}
 	})
-	t.Run("keeps every byte but one line ending", func(t *testing.T) {
+	t.Run("drops the spaces and tabs net/http drops", func(t *testing.T) {
 		padded := filepath.Join(t.TempDir(), "padded")
 		if err := os.WriteFile(padded, []byte("  file-token \n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		dir := writeConfig(t, "server: https://g.example\n", 0o600)
 		cfg, err := LoadConfig(dir, env(EnvTokenFile, padded), noHostname)
-		if err != nil || cfg.Token != "  file-token " {
-			t.Errorf("LoadConfig = %+v, %v; want the file's token as written", cfg, err)
+		if err != nil || cfg.Token != "file-token" {
+			t.Errorf("LoadConfig = %+v, %v; want file-token, the form the header carries", cfg, err)
 		}
 	})
 	t.Run("past the config's own limit", func(t *testing.T) {

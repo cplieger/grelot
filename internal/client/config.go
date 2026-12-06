@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -95,7 +96,10 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		if !headerSafe(token) {
 			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
 		}
-		c.Token = token
+		// net/http trims the spaces and tabs around every header value it
+		// sends, so the token kept is the one the server receives and can
+		// echo, which every redaction needle is built from.
+		c.Token = textproto.TrimString(token)
 	case errors.As(err, new(*envx.MissingError)):
 		c.Token = strings.TrimSpace(c.Token)
 		if !headerSafe(c.Token) {

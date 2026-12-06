@@ -86,12 +86,17 @@ func TestOutput_neverCarriesAReflectedBearer(t *testing.T) {
 			_, _ = w.Write(msg)
 		}))
 		t.Cleanup(srv.Close)
-		a := newAgent(t, &testServer{URL: srv.URL}, "s-1", "")
-		file := filepath.Join(t.TempDir(), "token")
-		if err := os.WriteFile(file, []byte(bearer+"\n"), 0o600); err != nil {
-			t.Fatal(err)
+		// net/http trims the spaces and tabs around a header value, so the
+		// padded file's bearer reaches the server, and its echo, bare.
+		for _, content := range []string{bearer + "\n", bearer + " \t\n"} {
+			reached.Store(0)
+			a := newAgent(t, &testServer{URL: srv.URL}, "s-1", "")
+			file := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a.vars["GRELOT_TOKEN_FILE"] = file
+			secretOut(t, a, bearer, &reached)
 		}
-		a.vars["GRELOT_TOKEN_FILE"] = file
-		secretOut(t, a, bearer, &reached)
 	}
 }
