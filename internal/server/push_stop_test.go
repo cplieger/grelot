@@ -15,7 +15,7 @@ import (
 )
 
 func TestPush_aNudgeDueAtRestartIsPushedByTheStartupScan(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
 		h := newPushHarness(t, rcv.kiroDoor()...)
@@ -35,7 +35,7 @@ func TestPush_aNudgeDueAtRestartIsPushedByTheStartupScan(t *testing.T) {
 }
 
 func TestPush_releaseCancelsASendInFlightWithNoErrorLine(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	entered, hung := make(chan struct{}, 1), make(chan struct{})
 	cancelled := make(chan struct{}, 1)
 	rcv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

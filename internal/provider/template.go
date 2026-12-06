@@ -14,6 +14,7 @@ import (
 	"text/template/parse"
 
 	"github.com/cplieger/go/masked"
+	"golang.org/x/net/http/httpguts"
 )
 
 // Data is what a door or hook output template reads. Every value is made by
@@ -147,17 +148,10 @@ func parseTemplate(text string, sc scope) (*compiled, error) {
 	if err != nil {
 		return nil, errors.New("fails when rendered against sample data")
 	}
-	if sc == scopeHeader && !headerSafe(rendered) {
+	if sc == scopeHeader && !httpguts.ValidHeaderFieldValue(rendered) {
 		return nil, errors.New("renders a character a header value cannot carry; put a field through json")
 	}
 	return out, nil
-}
-
-// headerSafe reports whether net/http sends s as a header value: no control
-// byte but tab (httpguts.ValidHeaderFieldValue, RFC 9110 section 5.5). A value
-// it refuses fails every send before a byte leaves, so load refuses it.
-func headerSafe(s string) bool {
-	return !strings.ContainsFunc(s, func(r rune) bool { return (r < ' ' && r != '\t') || r == 0x7f })
 }
 
 // globData is what session.record.glob reads, and nothing else does.
@@ -446,7 +440,7 @@ func (d *Door) RenderRequest(data *Data) (Request, error) {
 		if err != nil {
 			return Request{}, err
 		}
-		if !headerSafe(v) {
+		if !httpguts.ValidHeaderFieldValue(v) {
 			return Request{}, fmt.Errorf("provider: header %s renders a character a header value cannot carry", name)
 		}
 		req.Header[name] = v

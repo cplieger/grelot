@@ -1,9 +1,12 @@
 package statefile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/cplieger/go/filesafe"
 )
 
 func TestReplace_createsDirectoryAndReplacesWhole(t *testing.T) {
@@ -57,14 +60,23 @@ func TestRead(t *testing.T) {
 			t.Errorf("Read(missing) = %q, %v; want nil, nil", got, err)
 		}
 	})
-	t.Run("capped", func(t *testing.T) {
-		file := filepath.Join(dir, "long")
-		if err := os.WriteFile(file, []byte("0123456789"), 0o600); err != nil {
+	t.Run("at the limit", func(t *testing.T) {
+		file := filepath.Join(dir, "four")
+		if err := os.WriteFile(file, []byte("0123"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		got, err := Read(file, 4)
 		if string(got) != "0123" || err != nil {
 			t.Errorf("Read(cap 4) = %q, %v; want %q", got, err, "0123")
+		}
+	})
+	t.Run("past the limit is refused, not cut", func(t *testing.T) {
+		file := filepath.Join(dir, "long")
+		if err := os.WriteFile(file, []byte("0123456789"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Read(file, 4); got != nil || !errors.Is(err, filesafe.ErrFileTooLarge) {
+			t.Errorf("Read(cap 4) = %q, %v; want nil and filesafe.ErrFileTooLarge", got, err)
 		}
 	})
 	t.Run("directory", func(t *testing.T) {

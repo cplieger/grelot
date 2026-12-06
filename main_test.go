@@ -23,9 +23,14 @@ func TestRun_unknownCommand(t *testing.T) {
 }
 
 // isolateConfig points os.UserConfigDir at a temporary folder on every
-// system: HOME covers macOS, XDG_CONFIG_HOME Linux and AppData Windows.
+// system, HOME covering macOS, XDG_CONFIG_HOME Linux and AppData Windows,
+// and unsets GRELOT_TOKEN_FILE, whose blank value is a refusal of its own.
 func isolateConfig(t *testing.T) {
 	t.Helper()
+	t.Setenv("GRELOT_TOKEN_FILE", "")
+	if err := os.Unsetenv("GRELOT_TOKEN_FILE"); err != nil {
+		t.Fatal(err)
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
@@ -42,7 +47,6 @@ func isolateConfig(t *testing.T) {
 func TestRun_clientLoadsTheShippedProvidersUnderTheUsersOwn(t *testing.T) {
 	isolateConfig(t)
 	t.Setenv("KIRO_SESSION_ID", "")
-	t.Setenv("GRELOT_TOKEN_FILE", "")
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +95,6 @@ func stamp(t *testing.T, v string) {
 // sends the server the development version instead.
 func TestRun_versionSendsTheWireVersion(t *testing.T) {
 	isolateConfig(t)
-	t.Setenv("GRELOT_TOKEN_FILE", "")
 	const pseudo = "v1.2.4-0.20261105101010-0123456789ab"
 	stamp(t, pseudo)
 	sent := make(chan string, 1)

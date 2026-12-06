@@ -10,7 +10,7 @@ import (
 )
 
 func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMailAndNewForAReNudge(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}},
 		pushReply{status: http.StatusAccepted})
 	synctest.Test(t, func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMailAndNewForAReNudge(t *testi
 }
 
 func TestPush_theDedupeKeyOfARetryIsUnchangedAcrossARestart(t *testing.T) {
-	t.Setenv(doorTokenEnv, doorSecret)
+	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}},
 		pushReply{status: http.StatusAccepted})
 	synctest.Test(t, func(t *testing.T) {

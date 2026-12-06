@@ -36,6 +36,16 @@ repos:
 	}
 }
 
+// The server trims only ASCII spaces and tabs from its token, so a config
+// token ending in another space must reach the header with it.
+func TestLoadConfig_tokenKeepsANonASCIISpace(t *testing.T) {
+	dir := writeConfig(t, "server: https://g.example\ntoken: \"test-token\\u00a0\"\n", 0o600)
+	cfg, err := LoadConfig(dir, env(), noHostname)
+	if err != nil || cfg.Token != "test-token\u00a0" {
+		t.Errorf("LoadConfig = %+v, %v; want token test-token followed by U+00A0", cfg, err)
+	}
+}
+
 func TestLoadConfig_hostDefaultsToHostname(t *testing.T) {
 	dir := writeConfig(t, "server: http://127.0.0.1:9737\ntoken: test-token\n", 0o600)
 	cfg, err := LoadConfig(dir, env(), func() (string, error) { return "box", nil })
@@ -69,14 +79,75 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 			t.Errorf("LoadConfig = %+v, %v; want token file-token", cfg, err)
 		}
 	})
-	t.Run("missing file", func(t *testing.T) {
+	t.Run("drops the spaces and tabs net/http drops", func(t *testing.T) {
+		padded := filepath.Join(t.TempDir(), "padded")
+		if err := os.WriteFile(padded, []byte("  file-token \n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		missing := filepath.Join(t.TempDir(), "none")
-		_, err := LoadConfig(dir, env(EnvTokenFile, missing), noHostname)
-		if err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), EnvTokenFile) {
-			t.Errorf("err = %v, want one naming %s and %s", err, missing, EnvTokenFile)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, padded), noHostname)
+		if err != nil || cfg.Token != "file-token" {
+			t.Errorf("LoadConfig = %+v, %v; want file-token, the form the header carries", cfg, err)
 		}
 	})
+	t.Run("past the config's own limit", func(t *testing.T) {
+		long := filepath.Join(t.TempDir(), "long")
+		if err := os.WriteFile(long, []byte(strings.Repeat("t", 70000)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dir := writeConfig(t, "server: https://g.example\n", 0o600)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, long), noHostname)
+		if err != nil || len(cfg.Token) != 70000 {
+			t.Errorf("LoadConfig: %v; want the whole 70000-byte token", err)
+		}
+	})
+}
+
+// A GRELOT_TOKEN_FILE that is set but unusable is refused, whatever the
+// config's token: the error names the variable and why, never its value.
+func TestLoadConfig_tokenFileRefusals(t *testing.T) {
+	const sentinel = "sentinel-bearer-7f3a"
+	tmp := t.TempDir()
+	blank := filepath.Join(tmp, "blank")
+	if err := os.WriteFile(blank, []byte(" \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	twoEndings := filepath.Join(tmp, "two-endings")
+	if err := os.WriteFile(twoEndings, []byte(sentinel+"\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	interior := filepath.Join(tmp, "interior")
+	if err := os.WriteFile(interior, []byte(sentinel+"\nX-Injected: 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	secretDir := filepath.Join(tmp, sentinel)
+	if err := os.Mkdir(secretDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ name, value, want string }{
+		{"blank", "", EnvTokenFile + " is set but blank"},
+		{"whitespace", "  ", EnvTokenFile + " is set but blank"},
+		{"the token itself", sentinel, "secret file could not be read: open"},
+		{"a missing file", filepath.Join(tmp, sentinel+"-absent"), "secret file could not be read: open"},
+		{"a blank file", blank, "secret file is blank"},
+		{"a directory", secretDir, "not a regular file"},
+		{"a path Clean would rewrite", tmp + "/./" + sentinel, "path rejected"},
+		{"a second line ending", twoEndings, "names a file holding a character a header value cannot carry"},
+		{"an interior line feed", interior, "names a file holding a character a header value cannot carry"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
+			_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
+			if err == nil {
+				t.Fatal("LoadConfig succeeded, want a refusal")
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, EnvTokenFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
+				t.Errorf("err = %q, want %s and %q named and no path or token", msg, EnvTokenFile, c.want)
+			}
+		})
+	}
 }
 
 func TestLoadConfig_missingFileNamesItAndTheKeys(t *testing.T) {
@@ -99,21 +170,27 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"no server", "token: test-token\n", "server is missing"},
 		{"another scheme", "server: ftp://g.example\ntoken: t\n", "not an http or https URL"},
 		{"no host", "server: https://\ntoken: t\n", "not an http or https URL"},
-		{"a user", "server: https://me:pw@g.example\ntoken: t\n", "not an http or https URL"},
-		{"a query", "server: https://g.example/?a=1\ntoken: t\n", "not an http or https URL"},
+		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
+		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
 		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
 		{"no token", "server: https://g.example\n", "token is missing"},
 		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
+		{"a token a header cannot carry", "server: https://g.example\ntoken: \"sentinel-pw-91c\\nX-Injected: 1\"\n", "token holds a character a header value cannot carry"},
+		{"a token with a DEL byte", "server: https://g.example\ntoken: \"sentinel-pw-91c\\x7f\"\n", "token holds a character a header value cannot carry"},
 		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "root"},
 		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
 		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
-		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", "/srv/git/docs"},
+		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
+		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
+		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
+		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
 		{"an empty repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: ''}\n", "one path component"},
 		{"a dot-dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '..'}\n", "one path component"},
 		{"a dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '.'}\n", "one path component"},
 		{"a repo name with a slash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: team/docs}\n", "one path component"},
 		{"a repo name with a backslash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: 'team\\docs'}\n", "one path component"},
 		{"two spellings with two names", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: a, 'git@github.com:o/docs.git': b}\n", "two spellings"},
+		{"two spellings of a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': a, 'me:sentinel-pw-91c@github.com/o/docs.git': b}\n", "two spellings"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,6 +201,9 @@ func TestLoadConfig_refusals(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), ConfigFile(dir)) {
 				t.Errorf("err = %q, want it to name %q and the file", err, c.want)
+			}
+			if strings.Contains(err.Error(), "sentinel-pw-91c") {
+				t.Errorf("err carries the URL's credential: %d bytes", len(err.Error()))
 			}
 		})
 	}
