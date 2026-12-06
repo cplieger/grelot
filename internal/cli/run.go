@@ -7,12 +7,12 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/hook"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/hook"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 // run is one command's state. Each piece is read once, when first needed,

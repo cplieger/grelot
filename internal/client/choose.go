@@ -3,7 +3,7 @@ package client
 import (
 	"fmt"
 
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // Shell is what provider detection reads of the shell a command runs in.

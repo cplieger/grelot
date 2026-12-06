@@ -162,7 +162,7 @@ func (p *Provider) check(name string, doorSets []map[string]bool) error {
 		return err
 	}
 	switch p.Evidence {
-	case "", EvidenceMeasured, EvidenceDocumented, EvidenceUnverified:
+	case "", EvidenceMeasured, EvidenceDocumented, evidenceUnverified:
 	default:
 		return &LoadError{Key: "evidence", Problem: "must be measured, documented or unverified"}
 	}

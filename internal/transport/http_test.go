@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/masked"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // httpFile is a provider file with one http door posting to base; extra is

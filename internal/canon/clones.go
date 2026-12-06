@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/statefile"
-	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/v2/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 // ErrNoClone answers Local for a repository with no known clone here.

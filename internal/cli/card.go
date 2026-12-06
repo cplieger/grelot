@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // dataLabel ends the first line of each block that carries another

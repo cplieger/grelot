@@ -1,5 +1,5 @@
-// Command grelot is the grelot server, which coordinates coding agents
-// through one HTTP API, its healthcheck, and the client every agent runs.
+// Command grelot is the client every coding agent runs to coordinate
+// through a grelot server.
 package main
 
 import (
@@ -12,13 +12,13 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"github.com/cplieger/grelot/internal/cli"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
-	buildver "github.com/cplieger/grelot/internal/version"
-	"github.com/cplieger/grelot/internal/where"
-	"github.com/cplieger/grelot/providers"
+	"github.com/cplieger/grelot/v2/internal/cli"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	buildver "github.com/cplieger/grelot/v2/internal/version"
+	"github.com/cplieger/grelot/v2/internal/where"
+	"github.com/cplieger/grelot/v2/providers"
 )
 
 // version is set at build time with -ldflags "-X main.version=<tag>".
@@ -28,13 +28,6 @@ var version = "dev"
 // which.
 func buildVersion() string { return buildver.Build(version, debug.ReadBuildInfo) }
 
-// The server's two commands; serve is also what grelot runs with no
-// arguments.
-const (
-	cmdServe  = "serve"
-	cmdHealth = "health"
-)
-
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -42,18 +35,10 @@ func main() {
 // run dispatches one subcommand and returns the process exit code: 0 on
 // success, 1 on a runtime failure, 2 on a usage error.
 func run(args []string, stdout, stderr io.Writer) int {
-	cmd := cmdServe
-	if len(args) > 0 {
-		cmd = args[0]
-	}
-	switch cmd {
-	case cmdServe, cmdHealth:
-		return serverCommand(cmd, stderr)
-	case "provider":
+	if len(args) > 0 && args[0] == "provider" {
 		return providerCommand(args[1:], stderr)
-	default:
-		return clientCommand(args, stdout, stderr)
 	}
+	return clientCommand(args, stdout, stderr)
 }
 
 // clientCommand runs one of the client's verbs in this process's

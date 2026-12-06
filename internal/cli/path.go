@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cplieger/grelot/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/canon"
 )
 
 func (r *run) path(ctx context.Context, args []string) error {

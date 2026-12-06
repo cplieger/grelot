@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/cplieger/go/yamlenv"
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 )
 
 // EnvTokenFile names a file holding the bearer token, which wins over the

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/hook"
-	"github.com/cplieger/grelot/internal/protopath"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/hook"
+	"github.com/cplieger/grelot/v2/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // The guard's lines, each naming one grant another agent holds over a

@@ -8,9 +8,9 @@ import (
 	"strings"
 )
 
-// Dev is the version of a build that carries no release version. Every
+// devVersion is the version of a build that carries no release version. Every
 // server speaks it, and no skew line compares it.
-const Dev = "dev"
+const devVersion = "dev"
 
 // devel is debug.BuildInfo's main module version for a build that is not
 // of a module version and has no VCS stamp.
@@ -24,7 +24,7 @@ type V struct {
 }
 
 // Parse reads s as vX.Y.Z or vX.Y.Z-dev.N, each number of at most 9
-// digits with no leading zero. Anything else, Dev and a pseudo-version
+// digits with no leading zero. Anything else, devVersion and a pseudo-version
 // included, is not a version.
 func Parse(s string) (V, bool) {
 	out := V{Dev: -1}
@@ -54,8 +54,14 @@ func Parse(s string) (V, bool) {
 // at its tag, and for a release also its release page, which carries the
 // client binaries. A dev build's tag has no release, so the page is left out.
 func Install(v string) string {
-	line := "install grelot " + v + " with go install github.com/cplieger/grelot@" + v
-	if p, ok := Parse(v); ok && p.Dev < 0 {
+	p, parsed := Parse(v)
+	module := "github.com/cplieger/grelot"
+	// go.dev/ref/mod#major-version-suffixes: from v2 the path ends in /vN.
+	if parsed && p.Release[0] >= 2 {
+		module += "/v" + strconv.Itoa(p.Release[0])
+	}
+	line := "install grelot " + v + " with go install " + module + "@" + v
+	if parsed && p.Dev < 0 {
 		line += " or from https://github.com/cplieger/grelot/releases/tag/" + v
 	}
 	return line + ", then check both with grelot version"
@@ -69,25 +75,25 @@ func isNumber(s string) bool {
 }
 
 // Build is the version a binary reports: stamp, the -X main.version a
-// release build carries, unless it is empty or Dev; else the main module's
+// release build carries, unless it is empty or devVersion; else the main module's
 // version from read, as go version -m shows it (a tag, a -dev.N tag, a
-// pseudo-version, a +dirty checkout); else Dev.
+// pseudo-version, a +dirty checkout); else devVersion.
 func Build(stamp string, read func() (*debug.BuildInfo, bool)) string {
-	if stamp != "" && stamp != Dev {
+	if stamp != "" && stamp != devVersion {
 		return stamp
 	}
 	if info, ok := read(); ok && info.Main.Version != "" && info.Main.Version != devel {
 		return info.Main.Version
 	}
-	return Dev
+	return devVersion
 }
 
 // Wire is the Grelot-Version of a build of version build: build when Parse
-// reads it, else Dev, since a server answers any other client version with
+// reads it, else devVersion, since a server answers any other client version with
 // a 426.
 func Wire(build string) string {
 	if _, ok := Parse(build); ok {
 		return build
 	}
-	return Dev
+	return devVersion
 }

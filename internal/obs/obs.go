@@ -25,8 +25,6 @@ const (
 
 	SendAccepted = "accepted"
 	SendRetry    = "retry"
-	SendGaveUp   = "gave_up"
-	SendGone     = "gone"
 
 	AttemptFirst  = "first"
 	AttemptRepeat = "repeat"

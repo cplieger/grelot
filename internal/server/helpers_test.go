@@ -1,483 +1,830 @@
-//go:build !windows
-
 package server
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/masked"
-	"github.com/cplieger/grelot/internal/obs"
-	"github.com/cplieger/grelot/internal/protopath"
-	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-const (
-	testToken   = "test-token"
-	testVersion = "v1.1.0-dev.4"
-	sessA       = "kiro-cli:session-a"
-	sessB       = "kiro-cli:session-b"
-	sessC       = "kiro-cli:session-c"
-	repoGrelot  = "/workspace/grelot"
-)
+// principalKey carries the test guard's admitted principal.
+type principalKey struct{}
 
-// testNow is the fixed instant every server test starts from.
-var testNow = time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
+// The test guard's principal header is "session <id> [stale]" or
+// "key <id> [revoked|all]": a session holds the agent scope through the
+// person's role and is recent unless stale; a key holds the agent scope, or
+// every scope with all (scopeOther standing in for a scope another
+// library registers), and a revoked key is refused.
+const scopeOther = "other"
 
-// clock is a settable test clock, safe across goroutines.
-type clock struct {
-	t  time.Time
-	mu sync.Mutex
+// testPrincipal is a parsed principal header.
+type testPrincipal struct {
+	Principal
+	mark string
 }
 
-func (c *clock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
+func parsePrincipal(r *http.Request) (testPrincipal, bool) {
+	f := strings.Fields(r.Header.Get("Principal"))
+	if len(f) < 2 || len(f) > 3 || (f[0] != "session" && f[0] != "key") {
+		return testPrincipal{}, false
+	}
+	var p testPrincipal
+	p.ID, p.Key = f[1], f[0] == "key"
+	if len(f) == 3 {
+		p.mark = f[2]
+	}
+	return p, true
 }
 
-func (c *clock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.t = c.t.Add(d)
+func (p testPrincipal) scopes() []string {
+	if p.mark == "all" {
+		return []string{scopeAgent, scopeOther}
+	}
+	return []string{scopeAgent}
 }
 
-// logSink keeps every record a test's server and store wrote.
-type logSink struct {
-	mu      *sync.Mutex
-	records *[]slog.Record
+// testGuard admits a row by its Access as httpwiretest.AccessMatrix's rules
+// (docs/testing.md) give the principal header's credential.
+type testGuard struct{ catalog *httpwire.Catalog }
+
+func (testGuard) refusal(ep *httpwire.Endpoint, r *http.Request) (httpserver.ErrorCode, bool) {
+	a := ep.Access
+	p, ok := parsePrincipal(r)
+	switch {
+	case a.Class == httpwire.Public:
+		return "", ok && p.mark != "revoked"
+	case !ok:
+		return "auth_required", false
+	case p.Key && p.mark == "revoked":
+		return "auth_key_invalid", false
+	case p.Key && a.PersonOnly:
+		return "person_required", false
+	case p.Key && a.Class == httpwire.Session:
+		return "auth_session_required", false
+	case p.Key && a.Scope != "" && !slices.Contains(p.scopes(), a.Scope):
+		return "auth_scope_required", false
+	case !p.Key && a.Class == httpwire.Key:
+		return "auth_key_required", false
+	case !p.Key && a.RecentAuth && p.mark == "stale":
+		return "auth_recent_auth_required", false
+	}
+	return "", true
 }
 
-func newLogSink() logSink { return logSink{mu: &sync.Mutex{}, records: &[]slog.Record{}} }
+func (g testGuard) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		code, admitted := g.refusal(ep, r)
+		switch code {
+		case "auth_required", "auth_key_invalid":
+			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot"`)
+		case "auth_scope_required":
+			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot", error="insufficient_scope"`)
+		}
+		if code != "" {
+			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: "refused"})
+			return
+		}
+		if admitted {
+			p, _ := parsePrincipal(r)
+			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
-func (logSink) Enabled(context.Context, slog.Level) bool { return true }
+func (testGuard) Codes(a httpwire.Access) []httpserver.ErrorCode { return GuardCodes(a) }
 
-func (l logSink) Handle(_ context.Context, r slog.Record) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	*l.records = append(*l.records, r.Clone())
+func (testGuard) Shape(r *http.Request) httpwire.Shape {
+	p, ok := parsePrincipal(r)
+	switch {
+	case !ok || p.mark == "revoked":
+		return httpwire.Shape{Principal: httpwire.ShapeAnonymous}
+	case p.Key:
+		return httpwire.Shape{Principal: httpwire.ShapeKey, Scopes: p.scopes()}
+	}
+	return httpwire.Shape{Principal: httpwire.ShapeSession, Scopes: p.scopes()}
+}
+
+func (testGuard) Shapes() []httpwire.Shape {
+	return []httpwire.Shape{
+		{Principal: httpwire.ShapeAnonymous},
+		{Principal: httpwire.ShapeSession, Scopes: []string{scopeAgent}},
+		{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent}},
+		{Principal: httpwire.ShapeKey, Scopes: []string{scopeAgent, scopeOther}},
+	}
+}
+
+func (testGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
+	switch {
+	case a.Class == httpwire.Public:
+		return true
+	case s.Principal == httpwire.ShapeAnonymous, a.RecentAuth:
+		return false
+	case s.Principal == httpwire.ShapeKey:
+		return a.Class != httpwire.Session && !a.PersonOnly && (a.Scope == "" || slices.Contains(s.Scopes, a.Scope))
+	}
+	return a.Class != httpwire.Key
+}
+
+func (testGuard) Person(ctx context.Context) error {
+	if p, ok := ctx.Value(principalKey{}).(testPrincipal); ok && !p.Key && p.mark != "stale" {
+		return nil
+	}
+	return &httpwire.Error{Code: "person_required", Message: "refused"}
+}
+
+func principalOf(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(testPrincipal)
+	return p.Principal, ok
+}
+
+// binding is the (key id, agent session) pair an identity is bound to.
+type binding struct{ key, session string }
+
+// fakeIdentities names identities in memory: a key acts as the identity
+// bound to it and its Acting.Session; a person session always as @user,
+// id 1. old holds old names in their window, retired the ids of retired
+// identities.
+type fakeIdentities struct {
+	names   map[wire.IdentityID]wire.Name
+	old     map[wire.Name]wire.IdentityID
+	retired map[wire.IdentityID]bool
+	acts    map[binding]wire.IdentityID
+	// namesErr fails every Names read, as a store whose request ended
+	// after its write committed does; the writes' own resolution still runs.
+	namesErr error
+}
+
+func newIdentities() *fakeIdentities {
+	return &fakeIdentities{
+		names:   map[wire.IdentityID]wire.Name{1: "user", 2: "ada", 3: "bob", 4: "zed"},
+		old:     map[wire.Name]wire.IdentityID{"amy": 2},
+		retired: map[wire.IdentityID]bool{4: true},
+		acts:    map[binding]wire.IdentityID{{"k1", "s-ada"}: 2, {"k2", "s-bob"}: 3},
+	}
+}
+
+// rename gives id the name to, keeping its old name in the window.
+func (f *fakeIdentities) rename(id wire.IdentityID, to wire.Name) {
+	f.old[f.names[id]] = id
+	f.names[id] = to
+}
+
+// resolve answers the live identity holding n, or with current false the
+// one n names in its old-name window, old set; the stores call it inside
+// their writes and reads.
+func (f *fakeIdentities) resolve(n wire.Name, current bool) (id wire.IdentityID, old, ok bool) {
+	for id, m := range f.names {
+		if m == n && !f.retired[id] {
+			return id, false, true
+		}
+	}
+	if id, ok := f.old[n]; ok && !current {
+		return id, true, true
+	}
+	return 0, false, false
+}
+
+// resolveAll answers ns resolved as a post's lists resolve them, filling
+// p's unmatched and renamed names.
+func (f *fakeIdentities) resolveAll(ns []wire.Name, p *store.Posted) []wire.IdentityID {
+	var ids []wire.IdentityID
+	for _, n := range ns {
+		id, old, ok := f.resolve(n, false)
+		switch {
+		case !ok:
+			p.Unmatched = append(p.Unmatched, n)
+		case old:
+			p.Renamed = append(p.Renamed, store.Renamed{Name: n, Now: id})
+			fallthrough
+		default:
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (f *fakeIdentities) Names(_ context.Context, ids []wire.IdentityID) (map[wire.IdentityID]store.Named, error) {
+	if f.namesErr != nil {
+		return nil, f.namesErr
+	}
+	return f.named(ids...), nil
+}
+
+// named answers ids' names as a store resolves them inside its transaction.
+func (f *fakeIdentities) named(ids ...wire.IdentityID) map[wire.IdentityID]store.Named {
+	out := map[wire.IdentityID]store.Named{}
+	for _, id := range ids {
+		if n, ok := f.names[id]; ok {
+			out[id] = store.Named{Name: n, Registered: !f.retired[id]}
+		}
+	}
+	return out
+}
+
+func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.IdentityID, error) {
+	if !p.Key {
+		return 1, nil
+	}
+	id, ok := f.acts[binding{p.ID, a.Session}]
+	if !ok {
+		return 0, store.ErrNotFound
+	}
+	return id, nil
+}
+
+// routedPost is a post as the fake store routed it: the ids its names
+// resolved to in the write, and its direct target's id.
+type routedPost struct {
+	store.PostWrite
+	Routed  []wire.IdentityID
+	Readers []wire.IdentityID
+}
+
+// fakeMessages records posts, follows and removals. hint and secret are
+// the follow hint and secret rule the next post answers; beforeWrite runs
+// inside a post's write before its names resolve; removed holds the
+// tombstones of msgs and announcements; now is the server's clock.
+type fakeMessages struct {
+	now         time.Time
+	mu          sync.Mutex
+	ids         *fakeIdentities
+	beforeWrite func()
+	hint        *store.Target
+	secret      string
+	posts       []routedPost
+	follows     []store.Follow
+	removed     map[wire.MessageRef]*store.Removal
+	removes     []store.Remove
+	deleted     []wire.ThreadID
+	notices     []store.Notice
+	// extra are messages past the five msgs answers, and threads the
+	// conversations in place of the one default, for paging tests.
+	extra   []store.Message
+	threads []store.Conversation
+	acked   wire.MessageRef
+}
+
+// Post resolves p's names after beforeWrite, as the store does inside its
+// write transaction; a post by an agent (not @user, 1) gets a retract
+// deadline an hour after it.
+func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.beforeWrite != nil {
+		f.beforeWrite()
+	}
+	out := store.Posted{FollowHint: f.hint, SecretRule: f.secret}
+	var ids []wire.IdentityID
+	r := routedPost{PostWrite: *p}
+	if p.Target.Kind == rule.ThreadDirect {
+		id, old, ok := f.ids.resolve(p.To, false)
+		if !ok {
+			return store.Posted{}, &store.UnknownNameError{Name: p.To}
+		}
+		if old {
+			out.Renamed = append(out.Renamed, store.Renamed{Name: p.To, Now: id})
+		}
+		r.Target.Direct = id
+	}
+	r.Routed = f.ids.resolveAll(p.Names, &out)
+	r.Readers = f.ids.resolveAll(p.NotifyRead, &out)
+	f.posts = append(f.posts, r)
+	at := time.Unix(0, 0).UTC()
+	log := f.log()
+	out.Message = store.Message{ID: log[len(log)-1].ID + 1, Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: at}
+	if p.Sender != 1 {
+		out.RetractBy = at.Add(store.RetractWindow)
+	}
+	f.extra = append(f.extra, out.Message)
+	for _, r := range out.Renamed {
+		ids = append(ids, r.Now)
+	}
+	out.Names = f.ids.named(ids...)
+	return out, nil
+}
+
+// Remove tombstones a message of the log or announcements: posts and
+// announcements 1 to 5 were posted by ada (2) at second 0 to 4, and a
+// retract is open until RetractWindow after.
+func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removes = append(f.removes, r)
+	ms := f.log()
+	if r.Ref.Kind == wire.MessageAnnouncement {
+		ms = f.applied(announcements())
+	}
+	i := slices.IndexFunc(ms, func(m store.Message) bool { return m.Ref() == r.Ref })
+	if i < 0 {
+		return store.Message{}, false, store.ErrNotFound
+	}
+	m := ms[i]
+	retract := r.Kind == store.RemovalRetracted
+	switch {
+	case retract && r.By != m.Sender:
+		return store.Message{}, false, store.ErrNotSender
+	case m.Removal != nil:
+		return m, false, nil
+	case retract && !f.now.Before(m.At.Add(store.RetractWindow)):
+		return store.Message{}, false, store.ErrRetractClosed
+	}
+	if f.removed == nil {
+		f.removed = map[wire.MessageRef]*store.Removal{}
+	}
+	f.removed[r.Ref] = &store.Removal{Kind: r.Kind, By: r.By, At: f.now}
+	m.Removal, m.Subject, m.Body = f.removed[r.Ref], "", ""
+	return m, true, nil
+}
+
+// DeleteThread refuses thread 9, a task's thread, and answers a deleted
+// one store.ErrNotFound.
+func (f *fakeMessages) DeleteThread(_ context.Context, d store.ThreadDelete) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case d.ID == 9:
+		return store.ErrTaskThread
+	case slices.Contains(f.deleted, d.ID):
+		return store.ErrNotFound
+	}
+	f.deleted = append(f.deleted, d.ID)
 	return nil
 }
 
-func (l logSink) WithAttrs([]slog.Attr) slog.Handler { return l }
-
-func (l logSink) WithGroup(string) slog.Handler { return l }
-
-// text renders every record with its attributes, one per line.
-func (l logSink) text() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var b strings.Builder
-	h := slog.NewTextHandler(&b, nil)
-	for _, r := range *l.records {
-		_ = h.Handle(context.Background(), r)
-	}
-	return b.String()
+// log is msgs, then extra and the posts in commit order, with the
+// tombstones applied.
+func (f *fakeMessages) log() []store.Message {
+	return f.applied(append(msgs(), f.extra...))
 }
 
-// lines returns the records at level with message msg.
-func (l logSink) lines(level slog.Level, msg string) []slog.Record {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var out []slog.Record
-	for _, r := range *l.records {
-		if r.Level == level && r.Message == msg {
-			out = append(out, r)
+// applied is ms with the tombstones applied.
+func (f *fakeMessages) applied(ms []store.Message) []store.Message {
+	for i := range ms {
+		if r := f.removed[ms[i].Ref()]; r != nil {
+			ms[i].Removal, ms[i].Subject, ms[i].Body = r, "", ""
 		}
+	}
+	return ms
+}
+
+// announcements is msgs as announcements, ids 1 to 5.
+func announcements() []store.Message {
+	out := msgs()
+	for i := range out {
+		out[i].Target = store.Target{Kind: rule.ThreadAnnounce}
 	}
 	return out
 }
 
-// atLeast returns the records at level or above.
-func (l logSink) atLeast(level slog.Level) []slog.Record {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var out []slog.Record
-	for _, r := range *l.records {
-		if r.Level >= level {
-			out = append(out, r)
-		}
+// fakeNow is newHarness's clock.
+var fakeNow = time.Unix(1000, 0).UTC()
+
+// msgs is the fixed message log the reads page over, ids 1 to 5.
+func msgs() []store.Message {
+	out := make([]store.Message, 5)
+	for i := range out {
+		out[i] = store.Message{ID: wire.MessageID(i + 1), Thread: 7, Sender: 2, Subject: "s", Body: "b", Wake: "none", Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(i), 0).UTC()}
 	}
 	return out
 }
 
-// harness is one server over a fresh store on a test clock.
-type harness struct {
-	t     *testing.T
-	store *store.Store
-	srv   *Server
-	http  *httptest.Server
-	clk   *clock
-	push  *fakePush
-	// metrics is the page the store and server record into.
-	metrics *obs.Metrics
-	// open opens the store at dbPath with storeOpts and builds the server
-	// over it.
-	open      func()
-	logs      logSink
-	dbPath    string
-	storeOpts store.Options
+func (f *fakeMessages) History(_ context.Context, q *store.HistoryQuery) (store.Page[store.Message], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return pageOf(f.log(), q.Window, func(m store.Message) uint64 { return uint64(m.ID) }), nil
 }
 
-func newHarness(t *testing.T) *harness {
-	t.Helper()
-	return newHarnessWith(t, store.Options{})
+func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w store.Window) (store.Page[store.Conversation], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cs := []store.Conversation{{Thread: 7, Last: msgs()[4], Target: msgs()[4].Target, Unread: 2}}
+	if f.threads != nil {
+		cs = slices.Clone(f.threads)
+	}
+	for i := range cs {
+		cs[i].Last = f.applied([]store.Message{cs[i].Last})[0]
+	}
+	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
 }
 
-// newHarnessWith is newHarness over a store opened with o, its logger,
-// clock and path root set by the harness; o.Woke runs before the hub's.
-func newHarnessWith(t *testing.T, o store.Options, edits ...func(*Options)) *harness {
-	t.Helper()
-	clk := &clock{t: testNow}
-	h := buildHarness(t, o, clk.now, edits...)
-	h.clk = clk
-	h.http = httptest.NewServer(h.srv.Handler())
-	t.Cleanup(h.http.Close)
-	return h
+func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, limit int) (store.Inbox, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	unread := f.log()[3:]
+	in := store.Inbox{Messages: unread[:min(limit, len(unread))], Notices: f.notices}
+	f.notices = nil
+	var ids []wire.IdentityID
+	for i := range in.Messages {
+		m := &in.Messages[i]
+		ids = append(ids, m.Sender, m.Target.Direct)
+		if m.Removal != nil {
+			ids = append(ids, m.Removal.By)
+		}
+	}
+	for i := range in.Notices {
+		ids = append(ids, in.Notices[i].By)
+	}
+	in.Names = f.ids.named(ids...)
+	return in, nil
 }
 
-// newBubbleHarness is a harness on the clock of the synctest bubble it is
-// called in. It serves each request in process: a goroutine blocked on a
-// socket is not durably blocked, so the bubble's clock would never move.
-func newBubbleHarness(t *testing.T, edits ...func(*Options)) *harness {
-	t.Helper()
-	return buildHarness(t, store.Options{}, time.Now, edits...)
+func (f *fakeMessages) Ack(_ context.Context, _ wire.IdentityID, through wire.MessageRef) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.acked = through
+	return nil
 }
 
-// buildHarness applies edits to the server's Options before New.
-func buildHarness(t *testing.T, o store.Options, now func() time.Time, edits ...func(*Options)) *harness {
-	t.Helper()
-	h := &harness{t: t, logs: newLogSink(), dbPath: filepath.Join(t.TempDir(), "grelot.db"), storeOpts: o}
-	h.open = func() {
-		so := h.storeOpts
-		logger := slog.New(h.logs)
-		hub := NewHub()
-		m := obs.New()
-		so.Logger, so.Now, so.PathRoot, so.Woke, so.Metrics = logger, now, protopath.DefaultRoot, hub.Woke, m
-		if before := h.storeOpts.Woke; before != nil {
-			so.Woke = func(ids []uint64) {
-				before(ids)
-				hub.Woke(ids)
+// Receipts answers posts 1 to 5 as read by bob and unread by ada, and
+// announcements 1 to 5 as read by ada alone, so post:N and announcement:N
+// answer apart.
+func (*fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store.Receipt, error) {
+	switch {
+	case ref.ID > 5:
+		return nil, store.ErrNotFound
+	case ref.Kind == wire.MessageAnnouncement:
+		return []store.Receipt{{Who: 2, Read: time.Unix(8, 0).UTC()}}, nil
+	}
+	return []store.Receipt{{Who: 3, Woken: true, Read: time.Unix(9, 0).UTC()}, {Who: 2}}, nil
+}
+
+func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.follows = append(f.follows, fl)
+	return nil
+}
+
+func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.follows = slices.DeleteFunc(f.follows, func(g store.Follow) bool { return g.Target == fl.Target && g.Who == fl.Who })
+	return nil
+}
+
+// fakeReservations keeps reservations in memory.
+type fakeReservations struct {
+	ids  *fakeIdentities
+	rows []store.Reservation
+	mu   sync.Mutex
+}
+
+// reserved answers r with its names, as a write reads them in its
+// transaction.
+func (f *fakeReservations) reserved(r store.Reservation) store.Reserved {
+	return store.Reserved{Reservation: r, Names: f.ids.named(append([]wire.IdentityID{r.Holder}, r.Queue...)...)}
+}
+
+func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (store.Reserved, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	got := *r
+	got.ID = wire.ReservationID(len(f.rows) + 1)
+	f.rows = append(f.rows, got)
+	return f.reserved(got), nil
+}
+
+func (f *fakeReservations) find(id wire.ReservationID, by wire.IdentityID) (int, error) {
+	for i := range f.rows {
+		if f.rows[i].ID == id && f.rows[i].Holder == by {
+			return i, nil
+		}
+	}
+	return 0, store.ErrNotFound
+}
+
+func (f *fakeReservations) Renew(_ context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reserved, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i, err := f.find(id, by)
+	if err != nil {
+		return store.Reserved{}, err
+	}
+	f.rows[i].Expires = until
+	return f.reserved(f.rows[i]), nil
+}
+
+func (f *fakeReservations) Release(_ context.Context, id wire.ReservationID, by wire.IdentityID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i, err := f.find(id, by)
+	if err != nil {
+		return err
+	}
+	f.rows = slices.Delete(f.rows, i, i+1)
+	return nil
+}
+
+func (f *fakeReservations) Reservations(_ context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var mine []store.Reservation
+	for _, r := range f.rows {
+		if r.Holder == holder {
+			mine = append(mine, r)
+		}
+	}
+	return pageOf(mine, w, func(r store.Reservation) uint64 { return uint64(r.ID) }), nil
+}
+
+func (f *fakeReservations) Holders(_ context.Context, paths []wire.WorkPath) ([]store.Reservation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []store.Reservation
+	for _, r := range f.rows {
+		for _, p := range paths {
+			if p == r.Path || strings.HasPrefix(string(p), string(r.Path)+"/") {
+				out = append(out, r)
+				break
 			}
 		}
-		st, err := store.Open(h.dbPath, &so)
-		if err != nil {
-			t.Fatalf("store.Open: %v", err)
-		}
-		t.Cleanup(func() { _ = st.Close() })
-		h.push = &fakePush{states: map[uint64]pushReading{}}
-		opts := &Options{
-			Store: st, Logger: logger, Now: now, Version: testVersion, Push: h.push, Hub: hub, Metrics: m,
-			Config: Config{Token: masked.NewSecret(testToken), PathRoot: protopath.DefaultRoot},
-		}
-		for _, edit := range edits {
-			edit(opts)
-		}
-		h.store, h.srv, h.metrics = st, New(opts), m
-		t.Cleanup(h.srv.Release)
 	}
-	h.open()
+	return out, nil
+}
+
+// pageOf answers the page of rows, ascending by key, that w selects; a
+// position is the key as decimal text.
+func pageOf[T any](rows []T, w store.Window, key func(T) uint64) store.Page[T] {
+	lo, hi := 0, len(rows)
+	if w.After != nil {
+		var at uint64
+		_ = json.Unmarshal(w.After, &at)
+		i := slices.IndexFunc(rows, func(r T) bool { return key(r) == at })
+		if w.Back {
+			hi = i
+		} else {
+			lo = i + 1
+		}
+	}
+	if w.Back {
+		lo = max(lo, hi-w.Limit)
+	} else {
+		hi = min(hi, lo+w.Limit)
+	}
+	p := store.Page[T]{Rows: rows[lo:hi], Offset: int64(lo), Total: int64(len(rows))}
+	pos := func(r T) []byte { b, _ := json.Marshal(key(r)); return b }
+	if hi < len(rows) && hi > lo {
+		p.Next = pos(rows[hi-1])
+	}
+	if lo > 0 && hi > lo {
+		p.Prev = pos(rows[lo])
+	}
+	return p
+}
+
+// harness is an API over the fakes.
+type harness struct {
+	api *httpwire.API
+	// handler is api as the composition serves it.
+	handler http.Handler
+	ids     *fakeIdentities
+	msg     *fakeMessages
+	res     *fakeReservations
+	agt     *fakeAgents
+	bel     *fakeDoorbell
+}
+
+func testOptions(t testing.TB) []httpwire.Option {
+	t.Helper()
+	l, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []httpwire.Option{
+		httpwire.WithKeyRate(l, func(r *http.Request) (string, bool) {
+			p, ok := principalOf(r.Context())
+			return p.ID, ok && p.Key
+		}),
+		httpwire.WithHold(func(next http.Handler) http.Handler { return next }),
+		httpwire.WithClientFloor(httpwire.ClientFloor{
+			Below:   func(v string) bool { return v == "1.0.0" },
+			Message: func(string) string { return "install grelot 2" },
+		}),
+	}
+}
+
+// newServer answers a Server over fresh fakes, and h holding them; tasks
+// is nil outside the fixture build.
+func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
+	ids := newIdentities()
+	agt := newAgents()
+	agt.ids = ids
+	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{ids: ids}, agt: agt, bel: &fakeDoorbell{}}
+	s := New(&Config{
+		Stores: Stores{
+			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
+			Agents: h.agt, Doorbell: h.bel, Stats: fakeStats{},
+		},
+		Principal: principalOf,
+		Now:       func() time.Time { return now },
+	})
+	return s, h
+}
+
+// serving builds h's API over s.
+func (h *harness) serving(t testing.TB, s *Server) *harness {
+	t.Helper()
+	tb, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.api, err = s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...); err != nil {
+		t.Fatalf("API: %v", err)
+	}
+	h.handler = h.api
 	return h
 }
 
-// restart stops the server and closes its store, then opens a new store
-// over the same file and a new server with the same options, keeping the
-// log. Only a bubble harness restarts: a network one's listener serves the
-// old server's handler.
-func (h *harness) restart() {
-	h.t.Helper()
-	h.restartAfter(0)
+func newHarness(t testing.TB) *harness {
+	t.Helper()
+	s, h := newServer(nil, fakeNow)
+	return h.serving(t, s)
 }
 
-// restartAfter is restart with the server down for down, on the bubble's
-// clock.
-func (h *harness) restartAfter(down time.Duration) {
-	h.t.Helper()
-	if h.http != nil {
-		h.t.Fatal("restart needs a bubble harness")
-	}
-	h.srv.Release()
-	if err := h.store.Close(); err != nil {
-		h.t.Fatalf("store.Close: %v", err)
-	}
-	time.Sleep(down)
-	h.open()
-}
+// testOpen is the open every fake tag is read under.
+var testOpen = httpwire.OpenToken([16]byte{1})
 
-// fill reopens the store over the same file with a ceiling it is already
-// past, and serves a new server over it, so every write that adds rows
-// answers 507 from then on.
-func (h *harness) fill() {
-	h.t.Helper()
-	h.srv.Release()
-	if err := h.store.Close(); err != nil {
-		h.t.Fatalf("store.Close: %v", err)
-	}
-	h.storeOpts.MaxBytes = 1
-	h.open()
-	if h.http != nil {
-		h.http.Close()
-		h.http = httptest.NewServer(h.srv.Handler())
-		h.t.Cleanup(h.http.Close)
-	}
-}
-
-// fakePush serves the identities a test gives a push reading.
-type fakePush struct {
-	states map[uint64]pushReading
+// fakeAgents keeps identities and delegate links in memory: the session
+// s-ada is registered as ada (2); a link is spent once.
+type fakeAgents struct {
 	mu     sync.Mutex
+	ids    *fakeIdentities
+	links  map[string]bool
+	rows   []store.Identity
+	held   map[wire.Name]string
+	leases bool
 }
 
-var _ Pusher = (*fakePush)(nil)
+func newAgents() *fakeAgents {
+	return &fakeAgents{
+		links: map[string]bool{}, leases: true,
+		held: map[wire.Name]string{"bob": holderLive, "cyd": holderDormant, "dee": holderOldName, "eve": holderRetired},
+		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Created: time.Unix(0, 0).UTC()}},
+	}
+}
 
-func (f *fakePush) Reading(id uint64) pushReading {
+func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if r, ok := f.states[id]; ok {
-		return r
+	if !f.leases {
+		return store.Link{}, store.ErrLeasesPending
 	}
-	return pushReading{state: pushNone}
+	secret := "link-" + string(g.Label)
+	f.links[secret] = true
+	return store.Link{Secret: secret, Handle: wire.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
 }
 
-func (*fakePush) registered(uint64, string, string, bool) {}
-
-func (*fakePush) beat(context.Context) {}
-
-func (*fakePush) stop() {}
-
-// set gives id push state st with no failing run, healthy since ever.
-func (f *fakePush) set(id uint64, st pushState) { f.setReading(id, pushReading{state: st}) }
-
-func (f *fakePush) setReading(id uint64, r pushReading) {
+func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.Registered, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.states[id] = r
-}
-
-// idOf is the store id of the identity session acts as.
-func (h *harness) idOf(session string) uint64 {
-	h.t.Helper()
-	st, err := h.store.Status(h.t.Context(), store.Caller{Session: session})
-	if err != nil {
-		h.t.Fatalf("Status(%s): %v", session, err)
+	if r.Session == "s-ada" {
+		return store.Registered{Identity: f.rows[0], Existing: true}, nil
 	}
-	return st.Identity.ID
+	if h, ok := f.held[r.Name]; ok {
+		return store.Registered{}, &store.NameHeldError{Holder: h}
+	}
+	var parent wire.IdentityID
+	if r.Link != "" {
+		if !f.links[r.Link] {
+			return store.Registered{}, store.ErrNotFound
+		}
+		f.links[r.Link], parent = false, 2
+	}
+	id := store.Identity{
+		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
+		Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Paths: r.Paths, Description: r.Description,
+	}
+	f.rows = append(f.rows, id)
+	f.ids.acts[binding{r.KeyID, r.Session}] = id.ID
+	return store.Registered{Identity: id}, nil
 }
 
-// response is one answer, its body kept raw and decoded.
-type response struct {
-	header http.Header
-	body   map[string]any
-	raw    string
-	status int
+func (f *fakeAgents) Identities(_ context.Context, w store.Window) (store.Page[store.Identity], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return pageOf(slices.Clone(f.rows), w, func(i store.Identity) uint64 { return uint64(i.ID) }), nil
 }
 
-func (r *response) line() string { return r.header.Get(headerStatus) }
-
-func (r *response) str(key string) string {
-	v, _ := r.body[key].(string)
-	return v
+func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id, _, ok := f.ids.resolve(t.Name, true)
+	switch {
+	case !ok:
+		return store.Identity{}, &store.UnknownNameError{Name: t.Name}
+	case id != t.ID:
+		return store.Identity{}, store.ErrNameMismatch
+	}
+	row := &f.rows[0]
+	if t.ID != row.ID || tag != row.Tag || t.Generation != row.Generation || t.OldKey != row.KeyID {
+		return store.Identity{}, store.ErrStale
+	}
+	for b, id := range f.ids.acts {
+		if id == t.ID && b.key == t.OldKey {
+			delete(f.ids.acts, b)
+			f.ids.acts[binding{t.NewKey, b.session}] = id
+		}
+	}
+	row.KeyID, row.Tag.Rev = t.NewKey, row.Tag.Rev+1
+	return *row, nil
 }
 
-// request sends method path with the bearer, the version and headers,
-// body encoded as JSON when it is not nil.
-func (h *harness) request(method, path string, body any, headers map[string]string) *response {
-	h.t.Helper()
-	return h.requestCtx(h.t.Context(), method, path, body, headers)
+// fakeDoorbell rings when rung is set, and records each wait's hold.
+type fakeDoorbell struct {
+	mu    sync.Mutex
+	rung  bool
+	holds []time.Duration
+	who   []wire.IdentityID
 }
 
-// requestCtx is request under ctx, whose deadline the route's own sits
-// under only when the harness serves in process.
-func (h *harness) requestCtx(ctx context.Context, method, path string, body any, headers map[string]string) *response {
-	h.t.Helper()
-	r, err := h.send(ctx, method, path, body, headers)
-	if err != nil {
-		h.t.Fatal(err)
+func (f *fakeDoorbell) Wait(_ context.Context, who wire.IdentityID, d time.Duration) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.holds, f.who = append(f.holds, d), append(f.who, who)
+	return f.rung, nil
+}
+
+// fakeStats answers posts on each day of the span: day i has i path
+// posts, and only the first day has a direct post.
+type fakeStats struct{}
+
+func (fakeStats) DailyPosts(_ context.Context, from time.Time, days int) (store.Daily[rule.ThreadKind], error) {
+	dp := store.Daily[rule.ThreadKind]{ByKind: map[rule.ThreadKind][]int64{"path": make([]int64, days), "direct": {1}}}
+	for i := range days {
+		dp.Days = append(dp.Days, from.AddDate(0, 0, i))
+		dp.ByKind["path"][i] = int64(i)
+	}
+	return dp, nil
+}
+
+// req builds a request as principal p ("key k1", "session s1" or ""),
+// acting as session, with a JSON body when body is not nil.
+func req(t testing.TB, method, target, p, session string, body any) *http.Request {
+	t.Helper()
+	var r *http.Request
+	if body == nil {
+		r = httptest.NewRequestWithContext(t.Context(), method, target, http.NoBody)
+	} else {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = httptest.NewRequestWithContext(t.Context(), method, target, bytes.NewReader(b))
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if p != "" {
+		r.Header.Set("Principal", p)
+	}
+	if session != "" {
+		r.Header.Set(headerSession, session)
 	}
 	return r
 }
 
-// send is requestCtx returning its error instead of failing the test, so
-// a goroutine other than the test's may call it: t.Fatal must run on the
-// test's goroutine.
-func (h *harness) send(ctx context.Context, method, path string, body any, headers map[string]string) (*response, error) {
-	var rd io.Reader = http.NoBody
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return nil, err
-		}
-		rd = bytes.NewReader(b)
-	}
-	base := ""
-	if h.http != nil {
-		base = h.http.URL
-	}
-	req, err := http.NewRequestWithContext(ctx, method, base+path, rd)
+// keyed marks r a keyed write under key k.
+func keyed(r *http.Request, k string) *http.Request {
+	r.Header.Set("Idempotency-Key", `"`+k+`"`)
+	return r
+}
+
+// serve answers r through h's API.
+func (h *harness) serve(r *http.Request) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, r)
+	return rec
+}
+
+// envelope decodes a refusal's body.
+func envelope(t testing.TB, rec *httptest.ResponseRecorder) httpwire.Envelope {
+	t.Helper()
+	env, err := httpwire.DecodeEnvelope(rec.Body.Bytes())
 	if err != nil {
-		return nil, err
+		t.Fatalf("envelope of %d %s: %v", rec.Code, rec.Body, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set(headerVersion, testVersion)
-	if route, _, _ := strings.Cut(path, "?"); method != http.MethodGet && !sentOnce[route] {
-		req.Header.Set(headerKey, newTestKey())
+	return env
+}
+
+// decode decodes a success body into a T.
+func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %d %s: %v", rec.Code, rec.Body, err)
 	}
-	for k, v := range headers {
-		if v == "" {
-			req.Header.Del(k)
-		} else {
-			req.Header.Set(k, v)
-		}
-	}
-	resp, err := h.roundTrip(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	out := &response{status: resp.StatusCode, header: resp.Header, raw: string(raw)}
-	_ = json.Unmarshal(raw, &out.body)
-	return out, nil
+	return v
 }
 
-// pending is a request sent from its own goroutine.
-type pending struct {
-	h       *harness
-	answers chan sendResult
-}
-
-type sendResult struct {
-	r   *response
-	err error
-}
-
-// async sends the request from its own goroutine; answer or now collects
-// its response on the test's goroutine.
-func (h *harness) async(method, path string, body any, headers map[string]string) *pending {
-	return h.asyncCtx(h.t.Context(), method, path, body, headers)
-}
-
-// asyncCtx is async under ctx, so a test can cancel the request.
-func (h *harness) asyncCtx(ctx context.Context, method, path string, body any, headers map[string]string) *pending {
-	p := &pending{h: h, answers: make(chan sendResult, 1)}
-	go func() {
-		r, err := h.send(ctx, method, path, body, headers)
-		p.answers <- sendResult{r: r, err: err}
-	}()
-	return p
-}
-
-// answer waits for p's response.
-func (p *pending) answer() *response {
-	p.h.t.Helper()
-	return p.got(<-p.answers)
-}
-
-// now is p's response if it has answered, or nil while it still holds.
-func (p *pending) now() *response {
-	p.h.t.Helper()
-	select {
-	case res := <-p.answers:
-		return p.got(res)
-	default:
-		return nil
-	}
-}
-
-// got is res's response, failing the test on its send error.
-func (p *pending) got(res sendResult) *response {
-	p.h.t.Helper()
-	if res.err != nil {
-		p.h.t.Fatal(res.err)
-	}
-	return res.r
-}
-
-// sentOnce are the write routes that take no Idempotency-Key; request
-// keys every other write with a new key unless headers name one.
-var sentOnce = map[string]bool{"/v1/lifecycle": true, "/v1/events/hold": true, "/v1/events/wait": true}
-
-var testKeys atomic.Uint64
-
-// newTestKey is a key no other request of the test binary sends.
-func newTestKey() string { return fmt.Sprintf(`"test-key-%016d"`, testKeys.Add(1)) }
-
-// do sends req over the network, or in process for a bubble harness.
-func (h *harness) do(req *http.Request) *http.Response {
-	h.t.Helper()
-	resp, err := h.roundTrip(req)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	return resp
-}
-
-// roundTrip is do returning its error instead of failing the test.
-func (h *harness) roundTrip(req *http.Request) (*http.Response, error) {
-	if h.http == nil {
-		rec := httptest.NewRecorder()
-		h.srv.Handler().ServeHTTP(rec, req)
-		return rec.Result(), nil
-	}
-	return h.http.Client().Do(req)
-}
-
-// as sends a request from session.
-func (h *harness) as(session, method, path string, body any) *response {
-	h.t.Helper()
-	return h.request(method, path, body, map[string]string{headerSession: session})
-}
-
-// where is a valid where report: one machine, one environment, no
-// checkout.
-func where(env string) map[string]any {
-	return map[string]any{
-		"machine":     "dmi:" + strings.Repeat("1", 32),
-		"environment": strings.Repeat(env, 32),
-		"checkouts":   []any{},
-	}
-}
-
-func registerBody(name, ttl string, paths ...string) map[string]any {
-	if len(paths) == 0 {
-		paths = []string{repoGrelot}
-	}
-	return map[string]any{
-		"name": name, "paths": paths, "description": "building the HTTP API",
-		"host": "host-a/app", "os": "linux", "arch": "amd64",
-		"where": where("a"), "ttl": ttl,
-	}
-}
-
-// mustRegister registers name from session for 6 hours.
-func (h *harness) mustRegister(session, name string) {
-	h.t.Helper()
-	if r := h.as(session, http.MethodPost, "/v1/register", registerBody(name, "6h")); r.status != http.StatusCreated {
-		h.t.Fatalf("register %s: %d %s", name, r.status, r.raw)
-	}
-}
-
-// directPost posts a direct message from session's identity to @to,
-// straight through the store.
-func (h *harness) directPost(session, to string) {
-	h.t.Helper()
-	nc := store.Fields{Name: store.NoChange, Description: store.NoChange, Paths: []string{store.NoChange}}
-	if _, _, err := h.store.Post(h.t.Context(), store.Keyed{}, &store.Posting{
-		Caller: store.Caller{Session: session}, Subject: "hello", Body: "a body",
-		To: store.Target{Agent: to}, Fields: nc,
-	}); err != nil {
-		h.t.Fatalf("Post to %s: %v", to, err)
-	}
-}
+func httpwireCode(s string) httpserver.ErrorCode { return httpserver.ErrorCode(s) }
