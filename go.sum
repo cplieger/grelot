@@ -1,5 +1,5 @@
-github.com/cplieger/bolttable v1.2.0-dev.19 h1:2HUk8i9fILpN7KgjAm8aLabGdSA8L4rVdi1RqjmsShY=
-github.com/cplieger/bolttable v1.2.0-dev.19/go.mod h1:rAorttxThK04m7jXA7mEr5V3x+zUs2UeH1DOE8LxkyQ=
+github.com/cplieger/bolttable v1.2.0-dev.20 h1:oMbe4is2XZ9EYfaavQPaASivBYRRgrLgpSNWvnK/34Q=
+github.com/cplieger/bolttable v1.2.0-dev.20/go.mod h1:apFAaQyv0QFEG8LEq5NQN//Qf1inuzALqk/qsBouLfo=
 github.com/cplieger/go/envx/v2 v2.0.0 h1:3u4AyD8v4OdBNhij9iJeqmFQu6pCEnWs3fAIiUxsyXo=
 github.com/cplieger/go/envx/v2 v2.0.0/go.mod h1:VL7XZP8Y+O+iyDfsHnpZ5qxauwbGXJl/4LFxXqd0iYc=
 github.com/cplieger/go/filesafe v1.2.0 h1:gSl9nLKDhrWee2SvBX2CD8CJKVlrpG1OJ4Sz0veLN2c=
