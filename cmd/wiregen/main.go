@@ -14,10 +14,16 @@ import (
 func main() {
 	r, err := wirespec.Registry()
 	if err == nil {
-		err = r.Generate(context.Background(), wiregen.WithTSDir(wirespec.TSDir), wiregen.WithOpenAPIFiles(wirespec.DocumentFile))
+		err = r.Generate(context.Background(), options()...)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wiregen:", err)
 		os.Exit(1)
 	}
+}
+
+// options are the generator's options, the same for Generate and the
+// freshness test's Check.
+func options() []wiregen.Option {
+	return []wiregen.Option{wiregen.WithTSDir(wirespec.TSDir), wiregen.WithOpenAPIFiles(wirespec.DocumentFile)}
 }

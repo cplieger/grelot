@@ -1,9 +1,8 @@
-package wirespec_test
+package main
 
 import (
 	"testing"
 
-	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/v2/internal/wirespec"
 )
 
@@ -15,7 +14,7 @@ func TestGeneratedFilesFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	drift, err := r.Check(t.Context(), wiregen.WithTSDir(wirespec.TSDir), wiregen.WithOpenAPIFiles(wirespec.DocumentFile))
+	drift, err := r.Check(t.Context(), options()...)
 	if err != nil {
 		t.Fatal(err)
 	}

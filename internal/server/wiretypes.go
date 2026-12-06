@@ -20,7 +20,7 @@ type IdentityRef struct {
 }
 
 // The access classes of design 5, as httpwire's classes: agent is a key
-// with the agent scope, owner a person's session, agent-or-owner either.
+// with the agent scope, agent-or-owner that or a person's session.
 var (
 	accessAgent        = httpwire.Access{Class: httpwire.Key, Scope: scopeAgent}
 	accessAgentOrOwner = httpwire.Access{Class: httpwire.Scoped, Scope: scopeAgent}

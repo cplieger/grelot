@@ -67,8 +67,8 @@ func AddCodes(c *httpwire.Catalog) error {
 }
 
 // The field codes a grelot handler writes in a refusal's fields: httpwire's
-// map, where grelot's too_long and out_of_range are range, one_of is enum
-// and wrong_type and invalid UTF-8 are malformed, then grelot's own three.
+// map, where grelot's too_long and out_of_range are range and one_of is
+// enum, then grelot's own three.
 const (
 	FieldRequired        = "required"
 	FieldRange           = "range"
