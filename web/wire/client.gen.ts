@@ -2311,11 +2311,11 @@ export const KINDS = {
   "tasks": "product",
   "projects": "product",
   "agents": "product",
-  "settings": "settings",
+  "settings": "product",
 } as const;
 
 /** The feed sources a store log stands behind, so a reader can catch up. */
-export const LOGGED_SOURCES = ["product", "settings"] as const;
+export const LOGGED_SOURCES = ["product"] as const;
 
 /** The change kinds each read row serves, by row name. */
 export const CHANGES = {} as const;

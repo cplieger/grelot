@@ -47,6 +47,14 @@ func TestEventsTableDeclaresTheFeed(t *testing.T) {
 	if want := []string{"conversations", "tasks", "projects", "agents", "settings"}; !slices.Equal(kinds, want) {
 		t.Errorf("kinds %v, want %v", kinds, want)
 	}
+	for _, k := range tb.Kinds {
+		if k.Source != sourceProduct {
+			t.Errorf("kind %s reads source %q, want %q", k.Name, k.Source, sourceProduct)
+		}
+	}
+	if len(tb.Sources) != 1 || tb.Sources[0].Name != sourceProduct {
+		t.Errorf("sources %+v, want the product source only", tb.Sources)
+	}
 	for i := range tb.Endpoints {
 		ep := &tb.Endpoints[i]
 		switch ep.Name {

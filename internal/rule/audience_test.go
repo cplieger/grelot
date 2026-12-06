@@ -452,6 +452,7 @@ func TestAudience_badCalls(t *testing.T) {
 		{name: "unknown level", row: func(s *Subscription) { s.Level = "loud" }},
 		{name: "unknown target kind", row: func(s *Subscription) { s.Target.Kind = "repo" }},
 		{name: "unknown reason", row: func(s *Subscription) { s.Reason = "like" }},
+		{name: "the cut poster reason", row: func(s *Subscription) { s.Reason = "poster" }},
 		{name: "a row with no target key", row: func(s *Subscription) { s.Target.Key = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

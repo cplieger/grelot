@@ -10,15 +10,12 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// The change feed's sources and the kinds each serves. The accounts
+// sourceProduct is the product file's change-feed source. The accounts
 // source's kinds are access's, registered with its rows.
-const (
-	sourceProduct  = "product"
-	sourceSettings = "settings"
-)
+const sourceProduct = "product"
 
 // feedSources are the sources of GET /v1/events.
-var feedSources = []httpwire.FeedSource{{Name: sourceProduct, Log: true}, {Name: sourceSettings, Log: true}}
+var feedSources = []httpwire.FeedSource{{Name: sourceProduct, Log: true}}
 
 // feedKinds are grelot's change kinds.
 var feedKinds = []httpwire.FeedKind{
@@ -26,7 +23,7 @@ var feedKinds = []httpwire.FeedKind{
 	{Name: "tasks", Source: sourceProduct},
 	{Name: "projects", Source: sourceProduct},
 	{Name: "agents", Source: sourceProduct},
-	{Name: "settings", Source: sourceSettings},
+	{Name: "settings", Source: sourceProduct},
 }
 
 // ChangedEvent says which kinds changed at a revision; it carries no row
