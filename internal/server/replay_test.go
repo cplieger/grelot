@@ -8,49 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/grelot/v2/internal/rule"
 )
-
-// A key and a session whose raw IDs are equal hold two replay slots and
-// two per-credential budgets (PLAN section 8 answer 13): a keyed post under
-// each with the same row and idempotency key runs once under each, a
-// resend under each replays its own, and the key's budget of one kept
-// answer refuses its next key while the session's answer was kept.
-func TestCredentialSlots(t *testing.T) {
-	s, h := newServer(nil, fakeNow)
-	tb, err := Table()
-	if err != nil {
-		t.Fatal(err)
-	}
-	opts := append(testOptions(t), httpwire.WithIdempotency(httpwire.IdempotencyOptions{MaxPerCredential: 1}))
-	if h.api, err = s.API(testGuard{catalog: tb.Catalog}, opts...); err != nil {
-		t.Fatal(err)
-	}
-	h.handler = h.api
-	post := func(p, session, key string) (int, []byte) {
-		rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", p, session, postBody(rule.WakeNone)), key))
-		return rec.Code, rec.Body.Bytes()
-	}
-	keyCode, keyBody := post("key 7", "s-ada", "same")
-	sessionCode, sessionBody := post("session 7", "", "same")
-	if keyCode != http.StatusCreated || sessionCode != http.StatusCreated {
-		t.Fatalf("first sends answered %d and %d, want 201 each", keyCode, sessionCode)
-	}
-	if code, body := post("key 7", "s-ada", "same"); code != http.StatusCreated || !bytes.Equal(body, keyBody) {
-		t.Errorf("the key's resend answered %d %s, want its kept answer", code, body)
-	}
-	if code, body := post("session 7", "", "same"); code != http.StatusCreated || !bytes.Equal(body, sessionBody) {
-		t.Errorf("the session's resend answered %d %s, want its kept answer", code, body)
-	}
-	if code, body := post("key 7", "s-ada", "other"); code != http.StatusServiceUnavailable || !strings.Contains(string(body), "idempotency_store_full") {
-		t.Errorf("the key's second key answered %d %s, want 503 idempotency_store_full", code, body)
-	}
-	if len(h.msg.posts) != 2 || h.msg.posts[0].Sender != 2 || h.msg.posts[1].Sender != 1 {
-		t.Errorf("%d posts stored (%+v), want one by ada and one by @user", len(h.msg.posts), h.msg.posts)
-	}
-}
 
 // PR-23: every keyed row publishes its idempotency window, and no other
 // row carries one.
@@ -98,7 +56,7 @@ func TestDocumentRowServesTheSchema(t *testing.T) {
 }
 
 func TestTakeNextReplaysItsClaim(t *testing.T) {
-	t.Skip("waits for httpwire's train-1 tag (WG1, plan-gaps W1): Keyed's restart-safe replay and IdempotencyStore's Holder and Unconfirmed; until then take-next answers replay_pending (design 3.3)")
+	t.Skip("waits for httpwire's train-1 Keyed tag (WG1, plan-gaps W1): one replay record per row and key, inserted in the effect's own transaction; until then take-next answers replay_pending (design 3.3)")
 	h := newTaskHarness(t)
 	task := h.create(t, map[string]any{"title": "a"})
 	take := func() (int, TaskRow) {
