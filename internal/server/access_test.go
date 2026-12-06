@@ -29,6 +29,31 @@ func TestDelegateLink(t *testing.T) {
 	}
 }
 
+func TestDelegateLinkTTL(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ttl  int64
+		code int
+	}{
+		{name: "a day", ttl: 24 * 60 * 60_000, code: http.StatusCreated},
+		{name: "past a day", ttl: 24*60*60_000 + 60_000, code: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			rec := h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": tc.ttl}))
+			if rec.Code != tc.code {
+				t.Fatalf("answer %d %s, want %d", rec.Code, rec.Body, tc.code)
+			}
+			if tc.code == http.StatusCreated {
+				return
+			}
+			if env := envelope(t, rec); !hasField(env, "ttl_ms", wire.FieldRange) {
+				t.Errorf("fields %+v, want a ttl_ms %s field", env.Fields, wire.FieldRange)
+			}
+		})
+	}
+}
+
 func TestDelegateLinkWithNoLeases(t *testing.T) {
 	h := newHarness(t)
 	h.agt.leases = false

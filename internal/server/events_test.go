@@ -26,11 +26,14 @@ func TestEventsStreamServesTheFeed(t *testing.T) {
 		_, _ = w.Write([]byte("event: changed\ndata: {\"kinds\":[\"tasks\"],\"revision\":1}\n\n"))
 	})
 	h.serving(t, s)
-	rec := h.serve(req(t, http.MethodGet, "/v1/events", "key k1", "s-ada", nil))
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" {
-		t.Errorf("answer %d %q, want 200 text/event-stream", rec.Code, rec.Header().Get("Content-Type"))
+	for _, session := range []string{"s-ada", "s-nobody"} {
+		rec := h.serve(req(t, http.MethodGet, "/v1/events", "key k1", session, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" {
+			t.Errorf("%s: answer %d %q, want 200 text/event-stream", session, rec.Code, rec.Header().Get("Content-Type"))
+		}
 	}
-	if rec = h.serve(req(t, http.MethodGet, "/v1/events", "", "", nil)); envelope(t, rec).Code != "auth_required" {
+	rec := h.serve(req(t, http.MethodGet, "/v1/events", "", "", nil))
+	if envelope(t, rec).Code != "auth_required" {
 		t.Errorf("anonymous answer %d, want auth_required", rec.Code)
 	}
 }

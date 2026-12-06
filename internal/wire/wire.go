@@ -157,14 +157,15 @@ type Text string
 // MaxBytes is the length the server takes.
 func (Text) MaxBytes() int { return MaxTextBytes }
 
-// The bounds of a reservation's time to live. The upper one is an
-// identity's longest lease, since a reservation ends with its holder's.
+// The bounds of a reservation's or a delegate link's time to live. The
+// upper one is an identity's longest lease: a reservation ends with its
+// holder's, and a link's deadline is a lease.
 const (
 	MinTTLMS = 60 * 1000
 	MaxTTLMS = 24 * 60 * 60 * 1000
 )
 
-// TTLMS is a reservation's time to live, in whole minutes.
+// TTLMS is a reservation's or a delegate link's time to live in milliseconds.
 type TTLMS int64
 
 // Range is the times to live the server takes.

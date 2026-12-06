@@ -99,7 +99,7 @@ const msgNoIdentity = "no identity acts for this credential and session: run gre
 // caller, which a key whose pair matches no identity still reads; such a
 // call's caller has no ID.
 func shared(ep *httpwire.Endpoint) bool {
-	return ep.Method == http.MethodGet && !ep.Personal && ep.Kind != httpwire.Stream
+	return ep.Method == http.MethodGet && !ep.Personal
 }
 
 // callerOf answers the caller the guard step resolved for ctx.
