@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net/textproto"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/store"
+	"golang.org/x/net/http/httpguts"
 )
 
 // Config is the server's configuration, read from the environment once at
@@ -84,7 +86,7 @@ func LoadConfig() (Config, error) {
 		ProvidersDir:      defaultProvidersDir,
 	}
 	var errs []error
-	token, err := envx.Secret(keyToken)
+	token, source, _, err := envx.SecretWithSource(keyToken)
 	_, missing := errors.AsType[*envx.MissingError](err)
 	switch {
 	case missing:
@@ -95,6 +97,15 @@ func LoadConfig() (Config, error) {
 		// envx's message names GRELOT_TOKEN_FILE and why its file failed, never
 		// the path, which is the token itself when pasted there by mistake.
 		errs = append(errs, err)
+	case !httpguts.ValidHeaderFieldValue(token.Reveal()) || textproto.TrimString(token.Reveal()) != token.Reveal():
+		// A client's header carries no control byte and drops the spaces and
+		// tabs around the token, so this one could never match: every client
+		// would get a 401 telling it to fix its own token.
+		if source == envx.SecretSourceFile {
+			errs = append(errs, fmt.Errorf("%s_FILE names a file whose token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken))
+		} else {
+			errs = append(errs, fmt.Errorf("%s holds a token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken))
+		}
 	}
 	c.Token = token
 	if v := envx.String(keyPathRoot); v != "" {

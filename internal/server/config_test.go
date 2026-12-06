@@ -112,6 +112,42 @@ func TestLoadConfig_aFailedTokenFileSaysWhy(t *testing.T) {
 	}
 }
 
+// TestLoadConfig_aTokenNoClientCanSendIsRefused proves a token a client's
+// header cannot carry as written is refused naming its channel, never the
+// token, rather than starting a server that answers every client 401.
+func TestLoadConfig_aTokenNoClientCanSendIsRefused(t *testing.T) {
+	const token = "a-good-token-sentinel"
+	for _, tc := range []struct {
+		name, env, file, channel string
+	}{
+		{"a padded file", "", token + " \n", "GRELOT_TOKEN_FILE names a file"},
+		{"a file with a second line ending", "", token + "\n\n", "GRELOT_TOKEN_FILE names a file"},
+		{"a file with a control byte", "", "a-good\x01token-sentinel\n", "GRELOT_TOKEN_FILE names a file"},
+		{"a padded variable", "\t" + token, "", "GRELOT_TOKEN holds"},
+		{"a variable with a line ending", token + "\n", "", "GRELOT_TOKEN holds"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearConfigEnv(t)
+			if tc.file != "" {
+				p := filepath.Join(t.TempDir(), "token")
+				if err := os.WriteFile(p, []byte(tc.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("GRELOT_TOKEN_FILE", p)
+			} else {
+				t.Setenv("GRELOT_TOKEN", tc.env)
+			}
+			_, err := LoadConfig()
+			if err == nil || !strings.Contains(err.Error(), tc.channel) || !strings.Contains(err.Error(), "cannot send") {
+				t.Fatalf("err %v, want %q and the reason named", err, tc.channel)
+			}
+			if strings.Contains(err.Error(), token) {
+				t.Errorf("err %q carries the token", err)
+			}
+		})
+	}
+}
+
 // TestLoadConfig_aMissingTokenNamesBothChannels proves the refusal for no
 // token at all says where the token or its file's name goes.
 func TestLoadConfig_aMissingTokenNamesBothChannels(t *testing.T) {

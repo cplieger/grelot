@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/internal/canon"
 	"github.com/cplieger/grelot/internal/statefile"
+	"golang.org/x/net/http/httpguts"
 )
 
 // EnvTokenFile names a file holding the bearer token, which wins over the
@@ -93,7 +94,9 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	token, err := tokenFromFile(lookup)
 	switch {
 	case err == nil:
-		if !headerSafe(token) {
+		// net/http refuses to send a value httpguts refuses, as a transport
+		// error naming no channel, so load refuses it here instead.
+		if !httpguts.ValidHeaderFieldValue(token) {
 			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
 		}
 		// net/http trims the spaces and tabs around every header value it
@@ -102,7 +105,7 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		c.Token = textproto.TrimString(token)
 	case errors.As(err, new(*envx.MissingError)):
 		c.Token = strings.TrimSpace(c.Token)
-		if !headerSafe(c.Token) {
+		if !httpguts.ValidHeaderFieldValue(c.Token) {
 			return errors.New("token holds a character a header value cannot carry; write the token on one line")
 		}
 	default:
@@ -141,14 +144,6 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 	default:
 		return "", fmt.Errorf("%w; set %s to a readable file holding the token, or unset it", err, EnvTokenFile)
 	}
-}
-
-// headerSafe reports whether net/http sends s as a header value: no control
-// byte but tab (httpguts.ValidHeaderFieldValue, RFC 9110 section 5.5). A token
-// it refuses fails every request before a byte leaves, which net/http reports
-// as a transport error, so load refuses it and names the channel instead.
-func headerSafe(s string) bool {
-	return !strings.ContainsFunc(s, func(r rune) bool { return (r < ' ' && r != '\t') || r == 0x7f })
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,

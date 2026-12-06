@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/go/envx/v2"
 	"github.com/cplieger/go/masked"
+	"golang.org/x/net/http/httpguts"
 )
 
 // ServerDoor is one http door the server pushes through, with the file it
@@ -96,7 +97,7 @@ func resolveSecrets(d *Door) (values []string, problem string) {
 		if err != nil {
 			return nil, secretProblem(name, err)
 		}
-		if !headerSafe(v.Reveal()) {
+		if !httpguts.ValidHeaderFieldValue(v.Reveal()) {
 			if source == envx.SecretSourceFile {
 				return nil, fmt.Sprintf("secret %s: %s_FILE names a file holding a character a header value cannot carry", name, secretKey(name))
 			}
