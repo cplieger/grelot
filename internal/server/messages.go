@@ -127,7 +127,7 @@ type InboxAnswer struct {
 	Notices  []NoticeRow  `json:"notices"`
 }
 
-// InboxQuery bounds an inbox read; absent Limit is readLimit.
+// InboxQuery bounds an inbox read; absent Limit reads Limit's most.
 type InboxQuery struct {
 	Limit httpwire.Limit `json:"limit,omitempty"`
 }
@@ -167,9 +167,6 @@ type SubscriptionBody struct {
 	Target SubscriptionTarget `json:"target"`
 	Level  rule.Level         `json:"level"`
 }
-
-// readLimit is an inbox read's most messages.
-const readLimit = 200
 
 func messageRows() []httpwire.Endpoint {
 	storeOwners := []*httpwire.Owner{storeOwner}
@@ -377,11 +374,11 @@ func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.Non
 }
 
 func (s *Server) inbox(ctx context.Context, c httpwire.Call[httpwire.None, InboxQuery, httpwire.None, httpwire.None]) (InboxAnswer, error) {
-	limit := readLimit
+	_, limit := c.Query.Limit.Range()
 	if c.Query.Limit > 0 {
-		limit = int(c.Query.Limit)
+		limit = int64(c.Query.Limit)
 	}
-	in, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, limit)
+	in, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, int(limit))
 	if err != nil {
 		return InboxAnswer{}, err
 	}

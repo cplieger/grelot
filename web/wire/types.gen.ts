@@ -198,7 +198,7 @@ export interface InboxAnswer {
   notices: NoticeRow[];
 }
 
-/** InboxQuery bounds an inbox read; absent Limit is readLimit. */
+/** InboxQuery bounds an inbox read; absent Limit reads Limit's most. */
 export interface InboxQuery {
   limit?: number;
 }
