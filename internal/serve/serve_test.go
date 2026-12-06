@@ -283,14 +283,14 @@ func TestListenRefusesOneSocketForBoth(t *testing.T) {
 	}
 }
 
-func listen(t *testing.T) (*Listeners, *API, doorbell) {
+func listen(t *testing.T) (*Listeners, doorbell) {
 	t.Helper()
 	a, bell := newAPI(t, Limits{})
 	l, err := Listen(t.Context(), &Config{Metrics: obs.New(), Logger: slog.New(slog.DiscardHandler), Addr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0"}, a)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
 	}
-	return l, a, bell
+	return l, bell
 }
 
 func get(t *testing.T, url string) (int, string) {
@@ -310,7 +310,7 @@ func get(t *testing.T, url string) (int, string) {
 }
 
 func TestServe(t *testing.T) {
-	l, _, bell := listen(t)
+	l, bell := listen(t)
 	api, ops := "http://"+l.Addr().String(), "http://"+l.OpsAddr().String()
 	ctx, stop := context.WithCancel(t.Context())
 	served := make(chan error, 1)
@@ -384,7 +384,7 @@ func (b *broken) Accept() (net.Conn, error) {
 }
 
 func TestServeAPIFailureStopsBoth(t *testing.T) {
-	l, _, _ := listen(t)
+	l, _ := listen(t)
 	ops := "http://" + l.OpsAddr().String()
 	l.api = &broken{Listener: l.api}
 	err := l.Serve(t.Context())

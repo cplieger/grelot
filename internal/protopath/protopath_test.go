@@ -26,30 +26,6 @@ func TestIsCanonical(t *testing.T) {
 	}
 }
 
-func TestUnder(t *testing.T) {
-	tests := []struct {
-		p, root string
-		want    bool
-	}{
-		{"/workspace/a", "/workspace", true},
-		{"/workspace", "/workspace", true},
-		{"/workspace/a/b", "/workspace/a", true},
-		{"/workspace/ab", "/workspace/a", false},
-		{"/workspace", "/workspace/a", false},
-		{"/other", "/workspace", false},
-		{"/anything", "/", true},
-		{"/workspace/a/../b", "/workspace/a", false},
-		{"workspace/a", "/workspace", false},
-		{"/workspace/a", "", false},
-		{`/workspace\a`, "/workspace", false},
-	}
-	for _, tt := range tests {
-		if got := Under(tt.p, tt.root); got != tt.want {
-			t.Errorf("Under(%q, %q) = %v, want %v", tt.p, tt.root, got, tt.want)
-		}
-	}
-}
-
 func TestWord(t *testing.T) {
 	for p, want := range map[string]string{
 		"/workspace/bolttable":     "'/workspace/bolttable'",

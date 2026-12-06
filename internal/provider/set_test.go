@@ -169,7 +169,7 @@ hooks:
 		if p.Hooks.Prompt != nil || p.Hooks.Stop == nil || p.Hooks.Stop.Event != "Halt" {
 			t.Errorf("hooks = prompt %+v, stop %+v; want only the child's stop", p.Hooks.Prompt, p.Hooks.Stop)
 		}
-		if p.Evidence != EvidenceUnverified {
+		if p.Evidence != evidenceUnverified {
 			t.Errorf("evidence = %q", p.Evidence)
 		}
 	})

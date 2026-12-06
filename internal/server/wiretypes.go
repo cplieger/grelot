@@ -23,7 +23,6 @@ type IdentityRef struct {
 // with the agent scope, owner a person's session, agent-or-owner either.
 var (
 	accessAgent        = httpwire.Access{Class: httpwire.Key, Scope: scopeAgent}
-	accessOwner        = httpwire.Access{Class: httpwire.Session}
 	accessAgentOrOwner = httpwire.Access{Class: httpwire.Scoped, Scope: scopeAgent}
 )
 

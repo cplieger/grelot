@@ -34,17 +34,12 @@ const hookTurnFile = hookAlphaFile + `  prompt:
   subagent_stop: {event: SubStop, stdin: {agent_id: agent_id}}
 `
 
-const (
-	registerStart  = "grelot: not registered. Register so other agents can find and message you: run `grelot help`, then `grelot register` as it says. If registering is refused, blocked or against the user's instructions (a sandbox, an approval reviewer, an instruction not to run commands), finish the user's task and tell the user; grelot holds one turn end for it, never more."
-	registerPrompt = "grelot: not registered. Run `grelot help`, then `grelot register`. If refused, blocked or against the user's instructions, finish the task and tell the user."
-	registerHold   = "grelot: not registered. Register now if you can: run `grelot help`, then `grelot register` as it says. If registering is refused, blocked or against the user's instructions (a sandbox, an approval reviewer, an instruction not to run commands), finish the user's task and tell the user; grelot will not hold this session for it again."
-	blockPrefix    = `{"decision":"block","reason":`
-)
+const blockPrefix = `{"decision":"block","reason":`
 
 // prompt runs the prompt hook of session s-1 with text as the prompt.
 func (a *agent) prompt(text string) (code int, stdout string) {
 	in, _ := json.Marshal(map[string]string{"session_id": "s-1", "prompt": text})
-	code, stdout, _ = a.hook("prompt", string(in))
+	code, stdout = a.hook("prompt", string(in))
 	return code, stdout
 }
 
@@ -142,7 +137,7 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 		t.Run(r.role, func(t *testing.T) {
 			check := func(t *testing.T, a *agent, names string) {
 				t.Helper()
-				code, out, _ := a.hook(r.role, `{"session_id":"s-1","prompt":"x"}`)
+				code, out := a.hook(r.role, `{"session_id":"s-1","prompt":"x"}`)
 				line := strings.TrimSuffix(out, "\n")
 				if r.notice {
 					var n struct {
@@ -185,7 +180,7 @@ func TestHookSessionEnd_givesUpAtItsBudget(t *testing.T) {
 	file := strings.Replace(hookTurnFile, "session_end: {event: End,", "session_end: {event: End, budget: 200ms,", 1)
 	a := hooked(t, newAgent(t, &testServer{URL: slow.URL}, "s-1", ""), "alpha", file)
 	start := time.Now()
-	code, out, _ := a.hook("session_end", `{"session_id":"s-1","reason":"delete"}`)
+	code, out := a.hook("session_end", `{"session_id":"s-1","reason":"delete"}`)
 	if d := time.Since(start); code != 0 || out != "" || d > 2*time.Second {
 		t.Errorf("exit %d, stdout %q after %s; want 0 and nothing within the 200ms budget", code, out, d)
 	}

@@ -59,7 +59,7 @@ func (p testPrincipal) scopes() []string {
 // (docs/testing.md) give the principal header's credential.
 type testGuard struct{ catalog *httpwire.Catalog }
 
-func (g testGuard) refusal(ep *httpwire.Endpoint, r *http.Request) (httpserver.ErrorCode, bool) {
+func (testGuard) refusal(ep *httpwire.Endpoint, r *http.Request) (httpserver.ErrorCode, bool) {
 	a := ep.Access
 	p, ok := parsePrincipal(r)
 	switch {
@@ -451,7 +451,7 @@ func (f *fakeMessages) Ack(_ context.Context, _ wire.IdentityID, through wire.Me
 // Receipts answers posts 1 to 5 as read by bob and unread by ada, and
 // announcements 1 to 5 as read by ada alone, so post:N and announcement:N
 // answer apart.
-func (f *fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store.Receipt, error) {
+func (*fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store.Receipt, error) {
 	switch {
 	case ref.ID > 5:
 		return nil, store.ErrNotFound

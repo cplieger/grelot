@@ -12,10 +12,8 @@ import (
 
 // The threads of the recorded Codex payloads.
 const (
-	// codexTUI is the Windows TUI thread, codexAfterNew the one /new started
-	// in that TUI.
-	codexTUI      = "01a19ef0-6415-7941-87f6-9ca8f875c78c"
-	codexAfterNew = "01a19ef9-83eb-7c22-9080-cf19bea068a2"
+	// codexTUI is the Windows TUI thread.
+	codexTUI = "01a19ef0-6415-7941-87f6-9ca8f875c78c"
 )
 
 // codexStart is the queue door's start line.

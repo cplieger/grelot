@@ -17,10 +17,10 @@ func TestCodesAreTheCatalogSet(t *testing.T) {
 		"leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending",
 		"retract_window_closed", "task_thread",
 	}
-	if got := slices.Sorted(maps.Keys(Codes)); !slices.Equal(got, want) {
-		t.Fatalf("Codes = %v, want %v", got, want)
+	if got := slices.Sorted(maps.Keys(codes)); !slices.Equal(got, want) {
+		t.Fatalf("codes = %v, want %v", got, want)
 	}
-	for code := range Codes {
+	for code := range codes {
 		if !code.Valid() {
 			t.Errorf("code %q is outside errcode's grammar", code)
 		}
@@ -29,15 +29,15 @@ func TestCodesAreTheCatalogSet(t *testing.T) {
 
 func TestCodeStatuses(t *testing.T) {
 	want := map[errcode.Code]int{
-		CodeDraft: http.StatusConflict, CodeAlreadyOpen: http.StatusConflict,
-		CodeNotWholeMinutes: http.StatusBadRequest, CodeAgentOnly: http.StatusBadRequest,
-		CodePersonReserved: http.StatusForbidden,
+		codeDraft: http.StatusConflict, codeAlreadyOpen: http.StatusConflict,
+		CodeNotWholeMinutes: http.StatusBadRequest, codeAgentOnly: http.StatusBadRequest,
+		codePersonReserved: http.StatusForbidden,
 		CodeLeasesPending:  http.StatusServiceUnavailable, CodeReplayPending: http.StatusServiceUnavailable,
 		CodeNameHeld: http.StatusConflict, CodeRetractClosed: http.StatusConflict,
 		CodeNotSender: http.StatusForbidden, CodeTaskThread: http.StatusConflict,
 	}
 	for code, status := range want {
-		spec := Codes[code]
+		spec := codes[code]
 		if spec.Status != status {
 			t.Errorf("%s: status %d, want %d", code, spec.Status, status)
 		}
@@ -52,12 +52,12 @@ func TestAddCodesFillsTheCatalog(t *testing.T) {
 	if err := AddCodes(c); err != nil {
 		t.Fatalf("AddCodes: %v", err)
 	}
-	for code := range RuleCodes {
+	for code := range ruleCodes {
 		if got, ok := c.Lookup(httpserver.ErrorCode(code)); !ok || got.Status != http.StatusConflict {
 			t.Errorf("catalog %s = %+v, %v; want a 409", code, got, ok)
 		}
 	}
-	for code, spec := range Codes {
+	for code, spec := range codes {
 		got, ok := c.Lookup(httpserver.ErrorCode(code))
 		if !ok || got != (httpserver.CodeSpec{Remediation: spec.Remediation, Status: spec.Status, NoEffect: spec.NoEffect}) {
 			t.Errorf("catalog %s = %+v, %v; want %+v", code, got, ok, spec)
@@ -70,11 +70,11 @@ func TestAddCodesFillsTheCatalog(t *testing.T) {
 
 func TestRuleCodesAreTheRuleRefusals(t *testing.T) {
 	want := []errcode.Code{"closed", "cycle", "not_owner", "taken", "transition"}
-	if got := slices.Sorted(maps.Keys(RuleCodes)); !slices.Equal(got, want) {
-		t.Fatalf("RuleCodes = %v, want %v", got, want)
+	if got := slices.Sorted(maps.Keys(ruleCodes)); !slices.Equal(got, want) {
+		t.Fatalf("ruleCodes = %v, want %v", got, want)
 	}
-	for code, spec := range RuleCodes {
-		if _, dup := Codes[code]; dup || !code.Valid() || !spec.NoEffect {
+	for code, spec := range ruleCodes {
+		if _, dup := codes[code]; dup || !code.Valid() || !spec.NoEffect {
 			t.Errorf("rule code %q: duplicated, outside the grammar or not NoEffect", code)
 		}
 	}
@@ -82,7 +82,7 @@ func TestRuleCodesAreTheRuleRefusals(t *testing.T) {
 
 func TestGrelotFieldCodesHaveCatalogCodes(t *testing.T) {
 	for _, code := range []string{FieldNotWholeMinutes, FieldPersonReserved, FieldAgentOnly} {
-		if _, ok := Codes[errcode.Code(code)]; !ok {
+		if _, ok := codes[errcode.Code(code)]; !ok {
 			t.Errorf("field code %q has no catalog code of the same name", code)
 		}
 	}
