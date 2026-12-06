@@ -315,7 +315,9 @@ func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQ
 		q.Project = *lq.Project
 	}
 	if lq.Mine {
-		q.Owner = callerOf(ctx).ID
+		if q.Owner = callerOf(ctx).ID; q.Owner == 0 {
+			return nil, &httpwire.Error{Code: codeNotFound, Message: msgNoIdentity}
+		}
 	}
 	for on, col := range map[*bool]rule.Column{
 		&lq.Ready: rule.ColumnAvailable, &lq.Waiting: rule.ColumnWaiting,

@@ -193,6 +193,11 @@ export interface InboxAnswer {
   notices: NoticeRow[];
 }
 
+/** InboxQuery bounds an inbox read; absent Limit is readLimit. */
+export interface InboxQuery {
+  limit?: number;
+}
+
 /** LinkBody names the task a task needs. */
 export interface LinkBody {
   needs: number;

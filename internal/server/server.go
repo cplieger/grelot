@@ -91,6 +91,17 @@ type caller struct {
 // it: register makes the identity its session acts as.
 var unresolved = map[string]bool{"identities.register": true}
 
+// msgNoIdentity answers a row that needs an identity when none acts for the
+// call.
+const msgNoIdentity = "no identity acts for this credential and session: run grelot register"
+
+// shared reports whether ep is a read whose answer is the same for every
+// caller, which a key whose pair matches no identity still reads; such a
+// call's caller has no ID.
+func shared(ep *httpwire.Endpoint) bool {
+	return ep.Method == http.MethodGet && !ep.Personal && ep.Kind != httpwire.Stream
+}
+
 // callerOf answers the caller the guard step resolved for ctx.
 func callerOf(ctx context.Context) caller {
 	c, _ := ctx.Value(callerKey{}).(caller)
@@ -109,8 +120,8 @@ func (s *Server) Options(g httpwire.Guard, catalog *httpwire.Catalog) []httpwire
 			if c.ID != 0 {
 				return "identity:" + strconv.FormatUint(uint64(c.ID), 10)
 			}
-			// An unresolved row lists nothing, but httpwire needs an owner
-			// for every admitted call.
+			// A shared read by an unregistered key pages under its
+			// credential; httpwire needs an owner for every admitted call.
 			if p, ok := s.principal(r.Context()); ok {
 				return "credential:" + p.Credential()
 			}
@@ -161,10 +172,14 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 			return
 		}
 		id, err := g.s.stores.Identities.Act(r.Context(), p, a)
+		if errors.Is(err, store.ErrNotFound) && shared(ep) {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Session: a.Session})))
+			return
+		}
 		if err != nil {
 			code, msg := codeInternal, "the identity could not be resolved"
 			if errors.Is(err, store.ErrNotFound) {
-				code, msg = codeNotFound, "no identity acts for this credential and session: run grelot register"
+				code, msg = codeNotFound, msgNoIdentity
 			}
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: msg})
 			return

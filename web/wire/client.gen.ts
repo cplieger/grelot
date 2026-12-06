@@ -655,7 +655,11 @@ export function inboxAck(args: InboxAckArgs, opts?: ClientOpts): globalThis.Prom
   return clientRequest<undefined, InboxAckError, 204>(inboxAckEndpoint.request(args), inboxAckEndpoint.decode, opts);
 }
 
-const inboxReadCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+export interface InboxReadArgs {
+  readonly limit?: number;
+}
+
+const inboxReadCodes = ["not_found", "stale_version", "bad_body", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type InboxReadError = (typeof inboxReadCodes)[number];
 
@@ -670,10 +674,10 @@ export const inboxReadEndpoint = {
   path: "/v1/inbox",
   codes: inboxReadCodes,
   statuses: [200],
-  request(): EndpointSpec {
+  request(args: InboxReadArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/inbox",
+      path: "/v1/inbox" + qs([["limit", args.limit]]),
       operation: "inbox.read",
       answers: { 200: { body: "json" } },
       codes: inboxReadCodes,
@@ -693,8 +697,8 @@ export const inboxReadEndpoint = {
  *
  * Answers the caller's unread messages in commit order, quiet ones included.
  */
-export function inboxRead(opts?: ClientOpts): globalThis.Promise<ClientResult<InboxAnswer, InboxReadError, 200>> {
-  return clientRequest<InboxAnswer, InboxReadError, 200>(inboxReadEndpoint.request(), inboxReadEndpoint.decode, opts);
+export function inboxRead(args: InboxReadArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<InboxAnswer, InboxReadError, 200>> {
+  return clientRequest<InboxAnswer, InboxReadError, 200>(inboxReadEndpoint.request(args), inboxReadEndpoint.decode, opts);
 }
 
 export interface PostsCreateArgs {
@@ -2313,7 +2317,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "28905f0be72aa595";
+export const WIRE_VERSION = "efe0d19108cd4341";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

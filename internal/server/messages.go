@@ -127,6 +127,11 @@ type InboxAnswer struct {
 	Notices  []NoticeRow  `json:"notices"`
 }
 
+// InboxQuery bounds an inbox read; absent Limit is readLimit.
+type InboxQuery struct {
+	Limit httpwire.Limit `json:"limit,omitempty"`
+}
+
 // AckBody marks read every delivery of the caller's committed at or before
 // the message Through names.
 type AckBody struct {
@@ -197,8 +202,8 @@ func messageRows() []httpwire.Endpoint {
 		{
 			Name: "inbox.read", Method: http.MethodGet, Path: "/inbox", Summary: "Read the inbox",
 			Description: "Answers the caller's unread messages in commit order, quiet ones included.",
-			Response:    reflect.TypeFor[InboxAnswer](),
-			Personal:    true, Access: accessAgentOrOwner, Owners: storeOwners,
+			Query:       reflect.TypeFor[InboxQuery](), Response: reflect.TypeFor[InboxAnswer](),
+			Personal: true, Access: accessAgentOrOwner, Owners: storeOwners,
 		},
 		{
 			Name: "inbox.ack", Method: http.MethodPost, Path: "/inbox/ack", Summary: "Mark messages read",
@@ -371,8 +376,12 @@ func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.Non
 	return listOf(c.SealNext, c.SealPrev, rows, &p)
 }
 
-func (s *Server) inbox(ctx context.Context, _ httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (InboxAnswer, error) {
-	in, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, readLimit)
+func (s *Server) inbox(ctx context.Context, c httpwire.Call[httpwire.None, InboxQuery, httpwire.None, httpwire.None]) (InboxAnswer, error) {
+	limit := readLimit
+	if c.Query.Limit > 0 {
+		limit = int(c.Query.Limit)
+	}
+	in, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, limit)
 	if err != nil {
 		return InboxAnswer{}, err
 	}

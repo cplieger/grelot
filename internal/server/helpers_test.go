@@ -420,10 +420,11 @@ func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w sto
 	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
 }
 
-func (f *fakeMessages) Inbox(context.Context, wire.IdentityID, int) (store.Inbox, error) {
+func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, limit int) (store.Inbox, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	in := store.Inbox{Messages: f.log()[3:], Notices: f.notices}
+	unread := f.log()[3:]
+	in := store.Inbox{Messages: unread[:min(limit, len(unread))], Notices: f.notices}
 	f.notices = nil
 	var ids []wire.IdentityID
 	for i := range in.Messages {

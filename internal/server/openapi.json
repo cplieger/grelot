@@ -4913,6 +4913,16 @@
         "operationId": "inbox.read",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "Grelot-Version",
             "required": false,
@@ -4941,11 +4951,16 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, bad_query, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_query": {
+                "no_effect": false,
+                "remediation": "Fix the query parameters as the fields describe, then resend the request.",
                 "status": 400
               },
               "idempotency_key_unsupported": {

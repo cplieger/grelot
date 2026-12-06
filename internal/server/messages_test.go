@@ -180,6 +180,14 @@ func TestCallerResolution(t *testing.T) {
 			t.Errorf("the old key answered %d %s, want 404", rec.Code, rec.Body)
 		}
 	})
+	t.Run("an unregistered key reads shared rows", func(t *testing.T) {
+		h := newHarness(t)
+		for _, target := range []string{"/v1/identities", "/v1/stats", "/v1/history", "/v1/holders?path=/workspace/x"} {
+			if rec := h.serve(req(t, http.MethodGet, target, "key k1", "s-nobody", nil)); rec.Code != http.StatusOK {
+				t.Errorf("%s answered %d %s, want 200", target, rec.Code, rec.Body)
+			}
+		}
+	})
 	t.Run("anonymous", func(t *testing.T) {
 		h := newHarness(t)
 		if env := envelope(t, h.serve(req(t, http.MethodGet, "/v1/inbox", "", "", nil))); env.Code != "auth_required" {
@@ -329,6 +337,14 @@ func TestInboxAndConversations(t *testing.T) {
 	in := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox", "key k1", "s-ada", nil)))
 	if len(in.Messages) != 2 || in.Messages[0].Ref != (wire.MessageRef{Kind: wire.MessagePost, ID: 4}) {
 		t.Errorf("inbox %+v, want messages 4 and 5", in.Messages)
+	}
+	if one := decode[InboxAnswer](t, h.serve(req(t, http.MethodGet, "/v1/inbox?limit=1", "key k1", "s-ada", nil))); len(one.Messages) != 1 {
+		t.Errorf("inbox with limit 1 answered %d messages, want 1", len(one.Messages))
+	}
+	for _, q := range []string{"limit=0", "limit=201"} {
+		if env := envelope(t, h.serve(req(t, http.MethodGet, "/v1/inbox?"+q, "key k1", "s-ada", nil))); env.Code != "bad_query" || !hasField(env, "limit", "range") {
+			t.Errorf("%s: %s %+v, want bad_query with a limit range field", q, env.Code, env.Fields)
+		}
 	}
 	cs := decode[httpwire.List[ConversationRow]](t, h.serve(req(t, http.MethodGet, "/v1/conversations", "key k1", "s-ada", nil)))
 	if len(cs.Items) != 1 || cs.Items[0].Unread != 2 || cs.Items[0].Thread.Path == nil || *cs.Items[0].Thread.Path != "/workspace/x" {

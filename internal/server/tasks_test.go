@@ -366,6 +366,18 @@ func TestTaskListFilters(t *testing.T) {
 	})
 }
 
+func TestUnregisteredTaskList(t *testing.T) {
+	h := newTaskHarness(t)
+	h.create(t, map[string]any{"title": "a"})
+	if rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/v1/tasks", nil); rec.Code != http.StatusOK {
+		t.Errorf("list: %d %s, want 200", rec.Code, rec.Body)
+	}
+	rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/v1/tasks?mine=true", nil)
+	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
+		t.Errorf("mine: %d %s, want 404 not_found", rec.Code, env.Code)
+	}
+}
+
 func TestTaskListPages(t *testing.T) {
 	h := newTaskHarness(t)
 	var want []wire.TaskID
