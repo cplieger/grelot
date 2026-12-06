@@ -80,8 +80,3 @@ var enums = []wiregen.EnumRef{
 	{Type: wiregen.TypeRef[chartdata.FrameType]()},
 	{Type: wiregen.TypeRef[measure.ReadState]()},
 }
-
-// Options are the generator's options, the same for Generate and Check.
-func Options() []wiregen.Option {
-	return []wiregen.Option{wiregen.WithTSDir(TSDir), wiregen.WithOpenAPIFiles(DocumentFile)}
-}

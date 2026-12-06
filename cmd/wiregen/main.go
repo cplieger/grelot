@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/v2/internal/wirespec"
 )
 
 func main() {
 	r, err := wirespec.Registry()
 	if err == nil {
-		err = r.Generate(context.Background(), wirespec.Options()...)
+		err = r.Generate(context.Background(), wiregen.WithTSDir(wirespec.TSDir), wiregen.WithOpenAPIFiles(wirespec.DocumentFile))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wiregen:", err)
