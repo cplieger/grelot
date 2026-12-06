@@ -77,6 +77,9 @@ type Tasks interface {
 	// Act applies c to the task; start also makes it the caller's current
 	// task in the same write, moving the pointer off the previous one.
 	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
+	// Close applies c, a done or a drop, and records note on the task in
+	// the same write; an empty note records none.
+	Close(ctx context.Context, id wire.TaskID, c rule.Call, note string) (store.Task, error)
 	// Give hands by's task to the identity to names, resolved in the
 	// write; a name that matches nobody is a *store.UnknownNameError.
 	Give(ctx context.Context, id wire.TaskID, by wire.IdentityID, to wire.Name) (store.Task, error)

@@ -280,18 +280,25 @@ func (f *Tasks) Give(_ context.Context, id wire.TaskID, by wire.IdentityID, to w
 	if err != nil {
 		return store.Task{}, err
 	}
-	return f.act(id, rule.Call{Action: rule.ActionGive, Caller: uint64(by), To: uint64(who)}, false)
+	return f.act(id, rule.Call{Action: rule.ActionGive, Caller: uint64(by), To: uint64(who)}, false, "")
 }
 
 // Act applies c, and with start makes the task the caller's current one.
 func (f *Tasks) Act(_ context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.act(id, c, start)
+	return f.act(id, c, start, "")
 }
 
-// act is Act under f.mu.
-func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
+// Close applies c, a done or a drop, and records a non-empty note.
+func (f *Tasks) Close(_ context.Context, id wire.TaskID, c rule.Call, note string) (store.Task, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.act(id, c, false, note)
+}
+
+// act is Act under f.mu, recording note when the call changes the task.
+func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool, note string) (store.Task, error) {
 	t, ok := f.tasks[id]
 	if !ok {
 		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
@@ -318,6 +325,9 @@ func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool) (store.Task, error)
 		}
 	}
 	t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
+	if note != "" {
+		t.Note = note
+	}
 	f.touch(t, now)
 	return f.view(t), nil
 }

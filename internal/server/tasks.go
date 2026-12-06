@@ -61,6 +61,7 @@ type TaskRow struct {
 	Path       wire.WorkPath   `json:"path"`
 	Title      string          `json:"title"`
 	Body       string          `json:"body"`
+	Note       string          `json:"note,omitempty"`
 	Refs       []string        `json:"refs"`
 	Needs      []wire.TaskID   `json:"needs"`
 	NeededBy   []wire.TaskID   `json:"needed_by"`
@@ -150,6 +151,11 @@ type LinkBody struct {
 	Needs wire.TaskID `json:"needs"`
 }
 
+// CloseBody completes or drops a task with an optional Note.
+type CloseBody struct {
+	Note wire.Note `json:"note,omitempty"`
+}
+
 // OpenBody promotes a draft, owned by the caller with Own.
 type OpenBody struct {
 	Own bool `json:"own,omitempty"`
@@ -162,7 +168,7 @@ type TakeNextBody struct {
 	Start   bool            `json:"start,omitempty"`
 }
 
-// overviewLimit is the most rows each overview group holds.
+// overviewLimit is the rows one page of an overview group reads.
 const overviewLimit = 50
 
 func ruleCodes(cs ...rule.Code) []httpserver.ErrorCode {
@@ -222,8 +228,8 @@ func taskRows() []httpwire.Endpoint {
 		action("link", "Link a task", "Records that the task needs another; a link that closes a loop is refused.", reflect.TypeFor[LinkBody](), rule.CodeCycle),
 		action("unlink", "Unlink a task", "Removes a need of the task; a missing one changes nothing.", reflect.TypeFor[LinkBody]()),
 		action("wait", "Wait on a task", "Wakes the caller when the task is done or dropped.", nil, rule.CodeClosed),
-		action("done", "Complete a task", "Marks the task done.", nil, rule.CodeDraft, rule.CodeTransition),
-		action("drop", "Drop a task", "Marks the task dropped.", nil, rule.CodeTransition),
+		action("done", "Complete a task", "Marks the task done, keeping the note if one is given.", reflect.TypeFor[CloseBody](), rule.CodeDraft, rule.CodeTransition),
+		action("drop", "Drop a task", "Marks the task dropped, keeping the note if one is given.", reflect.TypeFor[CloseBody](), rule.CodeTransition),
 		action("open", "Promote a draft", "Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.", reflect.TypeFor[OpenBody](), rule.CodeAlreadyOpen, rule.CodeTransition),
 		{
 			Name: "tasks.takenext", Method: http.MethodPost, Path: "/tasks/take-next", Summary: "Take the next ready task",
@@ -249,8 +255,8 @@ func (s *Server) taskBindings() []httpwire.Binding {
 		httpwire.Bind("tasks.link", s.link),
 		httpwire.Bind("tasks.unlink", s.unlink),
 		httpwire.Bind("tasks.wait", s.wait),
-		httpwire.Bind("tasks.done", s.act(rule.ActionDone)),
-		httpwire.Bind("tasks.drop", s.act(rule.ActionDrop)),
+		httpwire.Bind("tasks.done", s.close(rule.ActionDone)),
+		httpwire.Bind("tasks.drop", s.close(rule.ActionDrop)),
 		httpwire.Bind("tasks.open", s.open),
 		httpwire.Bind("tasks.takenext", s.takeNext),
 	}
@@ -372,11 +378,10 @@ func (s *Server) overview(ctx context.Context, c httpwire.Call[httpwire.None, Sc
 	due.States, due.Due = []rule.State{rule.Draft}, true
 	var groups [3][]store.Task
 	for i, q := range []*store.TaskQuery{&mine, &ready, &due} {
-		p, err := s.stores.Tasks.Tasks(ctx, q)
-		if err != nil {
+		var err error
+		if groups[i], err = s.everyTask(ctx, q); err != nil {
 			return OverviewAnswer{}, err
 		}
-		groups[i] = p.Rows
 	}
 	blockers, err := s.blockers(ctx, groups[0])
 	if err != nil {
@@ -392,6 +397,22 @@ func (s *Server) overview(ctx context.Context, c httpwire.Call[httpwire.None, Sc
 		}
 	}
 	return out, nil
+}
+
+// everyTask answers every page of q.
+func (s *Server) everyTask(ctx context.Context, q *store.TaskQuery) ([]store.Task, error) {
+	var out []store.Task
+	for {
+		p, err := s.stores.Tasks.Tasks(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p.Rows...)
+		if p.Next == nil {
+			return out, nil
+		}
+		q.Window.After = p.Next
+	}
 }
 
 // blockers answers the unfinished needs of the waiting tasks among mine,
@@ -453,6 +474,13 @@ func (s *Server) patchTask(ctx context.Context, c httpwire.Call[TaskParams, http
 func (s *Server) act(a rule.Action) func(context.Context, httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
 	return func(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
 		t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
+		return s.taskAnswer(ctx, &t, err)
+	}
+}
+
+func (s *Server) close(a rule.Action) func(context.Context, httpwire.Call[TaskParams, httpwire.None, CloseBody, httpwire.None]) (TaskRow, error) {
+	return func(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, CloseBody, httpwire.None]) (TaskRow, error) {
+		t, err := s.stores.Tasks.Close(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, string(c.Body.Note))
 		return s.taskAnswer(ctx, &t, err)
 	}
 }
@@ -561,7 +589,7 @@ func (s *Server) taskRows(ctx context.Context, ts []store.Task) ([]TaskRow, erro
 		t := &ts[i]
 		r := TaskRow{
 			Created: t.Created, Updated: t.Updated, Tag: t.Tag, State: t.State, Column: t.Rule().Column(),
-			Path: t.Path, Title: t.Title, Body: t.Body, ID: t.ID, NeedsDone: t.NeedsDone, Current: t.Current,
+			Path: t.Path, Title: t.Title, Body: t.Body, Note: t.Note, ID: t.ID, NeedsDone: t.NeedsDone, Current: t.Current,
 			Refs: nonNil(t.Refs), Needs: nonNil(t.Needs), NeededBy: nonNil(t.NeededBy),
 			ReadySince: instant(t.ReadySince), Closed: instant(t.Closed), Revisit: instant(t.Revisit),
 		}

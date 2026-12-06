@@ -4,7 +4,7 @@ import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
 import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
+import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -1423,16 +1423,17 @@ export function tasksCreate(args: TasksCreateArgs, opts?: ClientOpts): globalThi
 
 export interface TasksDoneArgs {
   readonly id: number;
+  readonly body: CloseBody;
 }
 
-const tasksDoneCodes = ["draft", "transition", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksDoneCodes = ["draft", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksDoneError = (typeof tasksDoneCodes)[number];
 
 /**
  * Complete a task
  *
- * Marks the task done.
+ * Marks the task done, keeping the note if one is given.
  */
 export const tasksDoneEndpoint = {
   name: "tasks.done",
@@ -1445,9 +1446,10 @@ export const tasksDoneEndpoint = {
       method: "POST",
       path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/done`,
       operation: "tasks.done",
+      body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksDoneCodes,
-      noEffect: ["draft", "transition", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["draft", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1461,7 +1463,7 @@ export const tasksDoneEndpoint = {
 /**
  * Complete a task
  *
- * Marks the task done.
+ * Marks the task done, keeping the note if one is given.
  */
 export function tasksDone(args: TasksDoneArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksDoneError, 200>> {
   return clientRequest<TaskRow, TasksDoneError, 200>(tasksDoneEndpoint.request(args), tasksDoneEndpoint.decode, opts);
@@ -1469,16 +1471,17 @@ export function tasksDone(args: TasksDoneArgs, opts?: ClientOpts): globalThis.Pr
 
 export interface TasksDropArgs {
   readonly id: number;
+  readonly body: CloseBody;
 }
 
-const tasksDropCodes = ["transition", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksDropCodes = ["transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksDropError = (typeof tasksDropCodes)[number];
 
 /**
  * Drop a task
  *
- * Marks the task dropped.
+ * Marks the task dropped, keeping the note if one is given.
  */
 export const tasksDropEndpoint = {
   name: "tasks.drop",
@@ -1491,9 +1494,10 @@ export const tasksDropEndpoint = {
       method: "POST",
       path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/drop`,
       operation: "tasks.drop",
+      body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksDropCodes,
-      noEffect: ["transition", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1507,7 +1511,7 @@ export const tasksDropEndpoint = {
 /**
  * Drop a task
  *
- * Marks the task dropped.
+ * Marks the task dropped, keeping the note if one is given.
  */
 export function tasksDrop(args: TasksDropArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksDropError, 200>> {
   return clientRequest<TaskRow, TasksDropError, 200>(tasksDropEndpoint.request(args), tasksDropEndpoint.decode, opts);
@@ -2317,7 +2321,7 @@ export const LOGGED_SOURCES = ["product", "settings"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "efe0d19108cd4341";
+export const WIRE_VERSION = "cef002684ba3b0bd";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

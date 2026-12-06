@@ -25,7 +25,8 @@ func TestReserveTTL(t *testing.T) {
 		{name: "whole minutes", ttl: 5 * 60_000},
 		{name: "not whole minutes", ttl: 90_000, code: string(wire.CodeNotWholeMinutes), field: wire.FieldNotWholeMinutes},
 		{name: "below a minute", ttl: 59_000, code: "bad_body", field: wire.FieldRange},
-		{name: "past a week", ttl: wire.MaxTTLMS + 60_000, code: "bad_body", field: wire.FieldRange},
+		{name: "a day", ttl: 24 * 60 * 60_000},
+		{name: "past a day", ttl: 24*60*60_000 + 60_000, code: "bad_body", field: wire.FieldRange},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)

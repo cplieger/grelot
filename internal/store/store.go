@@ -249,6 +249,7 @@ type Task struct {
 	Path       wire.WorkPath
 	Title      string
 	Body       string
+	Note       string
 	Refs       []string
 	NeededBy   []wire.TaskID
 	Needs      []wire.TaskID

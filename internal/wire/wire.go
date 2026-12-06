@@ -122,6 +122,7 @@ func (WorkPath) MaxBytes() int { return MaxPathBytes }
 const (
 	MaxSubjectBytes = 120 * 4
 	MaxReasonBytes  = 280 * 4
+	MaxNoteBytes    = 280 * 4
 	MaxTitleBytes   = 200 * 4
 	MaxTextBytes    = 48 << 10
 )
@@ -138,6 +139,12 @@ type Reason string
 // MaxBytes is the length the server takes.
 func (Reason) MaxBytes() int { return MaxReasonBytes }
 
+// Note is a closed task's one-line note.
+type Note string
+
+// MaxBytes is the length the server takes.
+func (Note) MaxBytes() int { return MaxNoteBytes }
+
 // Title is a task's or a project's one-line title.
 type Title string
 
@@ -150,10 +157,11 @@ type Text string
 // MaxBytes is the length the server takes.
 func (Text) MaxBytes() int { return MaxTextBytes }
 
-// The bounds of a reservation's time to live.
+// The bounds of a reservation's time to live. The upper one is an
+// identity's longest lease, since a reservation ends with its holder's.
 const (
 	MinTTLMS = 60 * 1000
-	MaxTTLMS = 7 * 24 * 60 * 60 * 1000
+	MaxTTLMS = 24 * 60 * 60 * 1000
 )
 
 // TTLMS is a reservation's time to live, in whole minutes.

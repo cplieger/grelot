@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/fixture"
 	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -154,7 +155,7 @@ func TestDraftNeverOwnedOnEveryWritePath(t *testing.T) {
 		{"give", "give", map[string]any{"to": "bob"}},
 		{"release", "release", nil},
 		{"start", "start", nil},
-		{"done", "done", nil},
+		{"done", "done", map[string]any{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(d.ID, tc.verb), tc.body), http.StatusConflict, "draft")
@@ -283,7 +284,7 @@ func TestTaskRefusalsNameTheRule(t *testing.T) {
 		wantCode(t, h.call(t, asAda, http.MethodGet, taskURL(99, ""), nil), http.StatusNotFound, "not_found")
 	})
 	t.Run("closed", func(t *testing.T) {
-		h.call(t, asAda, http.MethodPost, taskURL(b.ID, "drop"), nil)
+		h.call(t, asAda, http.MethodPost, taskURL(b.ID, "drop"), map[string]any{})
 		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(b.ID, "wait"), nil), http.StatusConflict, "closed")
 	})
 }
@@ -307,7 +308,7 @@ func TestTaskActionsByIdentityID(t *testing.T) {
 	if got = decode[TaskRow](t, h.call(t, asUser, http.MethodPost, taskURL(a.ID, "wait"), nil)); got.Tag != read.Tag {
 		t.Errorf("wait changed the task: %+v", got)
 	}
-	got = decode[TaskRow](t, h.call(t, asBob, http.MethodPost, taskURL(a.ID, "done"), nil))
+	got = decode[TaskRow](t, h.call(t, asBob, http.MethodPost, taskURL(a.ID, "done"), map[string]any{}))
 	if got.State != rule.Done || got.Closed == nil || got.Column != rule.ColumnClosed {
 		t.Errorf("done = %+v, want done, closed, in the closed column", got)
 	}
@@ -321,7 +322,7 @@ func TestTaskListFilters(t *testing.T) {
 	draft := h.create(t, map[string]any{"title": "idea", "state": "draft", "revisit": testNow.Add(-time.Minute).Format(time.RFC3339)})
 	dropped := h.create(t, map[string]any{"title": "gone"})
 	h.call(t, asAda, http.MethodPost, taskURL(waiting.ID, "link"), map[string]any{"needs": need.ID})
-	h.call(t, asAda, http.MethodPost, taskURL(dropped.ID, "drop"), nil)
+	h.call(t, asAda, http.MethodPost, taskURL(dropped.ID, "drop"), map[string]any{})
 	for _, tc := range []struct {
 		name, query string
 		want        []wire.TaskID
@@ -411,7 +412,7 @@ func TestOverview(t *testing.T) {
 	free := h.create(t, map[string]any{"title": "free"})
 	due := h.create(t, map[string]any{"title": "idea", "state": "draft", "revisit": testNow.Add(-time.Minute).Format(time.RFC3339)})
 	finished := h.create(t, map[string]any{"title": "finished", "own": true})
-	h.call(t, asAda, http.MethodPost, taskURL(finished.ID, "done"), nil)
+	h.call(t, asAda, http.MethodPost, taskURL(finished.ID, "done"), map[string]any{})
 	for _, n := range []wire.TaskID{need.ID, finished.ID} {
 		h.call(t, asAda, http.MethodPost, taskURL(mine.ID, "link"), map[string]any{"needs": n})
 	}
@@ -490,4 +491,42 @@ func TestProjects(t *testing.T) {
 	}
 	wantCode(t, h.patch(t, asAda, url, p.Tag, map[string]any{"name": "x"}), http.StatusPreconditionFailed, "stale_version")
 	wantCode(t, h.call(t, asAda, http.MethodPost, "/v1/projects", map[string]any{"name": "x", "paths": []string{}}), http.StatusBadRequest, "bad_body")
+}
+
+func TestOverviewReadsEveryPage(t *testing.T) {
+	h := newTaskHarness(t)
+	need := h.create(t, map[string]any{"title": "need"})
+	var last store.Task
+	for range overviewLimit + 1 {
+		var err error
+		if last, err = h.tasks.CreateTask(t.Context(), &store.TaskCreate{Path: "/workspace/grelot", Title: "mine", State: rule.Open, By: 2, Own: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.tasks.Link(t.Context(), last.ID, need.ID); err != nil {
+		t.Fatal(err)
+	}
+	o := decode[OverviewAnswer](t, h.call(t, asAda, http.MethodGet, "/v1/tasks/overview?path=/workspace/grelot", nil))
+	if len(o.Mine) != overviewLimit+1 || len(o.Blockers) != 1 || o.Blockers[0].ID != need.ID {
+		t.Errorf("mine %d, blockers %d, want %d mine and need %d blocking", len(o.Mine), len(o.Blockers), overviewLimit+1, need.ID)
+	}
+}
+
+func TestCloseKeepsTheNote(t *testing.T) {
+	h := newTaskHarness(t)
+	for _, verb := range []string{"done", "drop"} {
+		t.Run(verb, func(t *testing.T) {
+			a := h.create(t, map[string]any{"title": "a"})
+			got := decode[TaskRow](t, h.call(t, asAda, http.MethodPost, taskURL(a.ID, verb), map[string]any{"note": "merged in #12"}))
+			read := decode[TaskRow](t, h.call(t, asAda, http.MethodGet, taskURL(a.ID, ""), nil))
+			if got.Note != "merged in #12" || read.Note != got.Note || got.Closed == nil {
+				t.Errorf("%s answered note %q, read %q, want the note kept on the closed task", verb, got.Note, read.Note)
+			}
+			b := h.create(t, map[string]any{"title": "b"})
+			rec := h.call(t, asAda, http.MethodPost, taskURL(b.ID, verb), map[string]any{})
+			if bare := decode[TaskRow](t, rec); bare.Closed == nil || bare.Note != "" {
+				t.Errorf("a bare %s = %d %s, want closed with no note", verb, rec.Code, rec.Body)
+			}
+		})
+	}
 }

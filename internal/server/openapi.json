@@ -35,6 +35,16 @@
         ],
         "type": "object"
       },
+      "CloseBody": {
+        "properties": {
+          "note": {
+            "maxLength": 1120,
+            "type": "string",
+            "x-max-bytes": 1120
+          }
+        },
+        "type": "object"
+      },
       "Column": {
         "enum": [
           "drafts",
@@ -97,7 +107,7 @@
             "x-max-bytes": 48
           },
           "ttl_ms": {
-            "maximum": 604800000,
+            "maximum": 86400000,
             "minimum": 60000,
             "type": "integer"
           }
@@ -1184,7 +1194,7 @@
       "RenewBody": {
         "properties": {
           "ttl_ms": {
-            "maximum": 604800000,
+            "maximum": 86400000,
             "minimum": 60000,
             "type": "integer"
           }
@@ -1262,7 +1272,7 @@
             ]
           },
           "ttl_ms": {
-            "maximum": 604800000,
+            "maximum": 86400000,
             "minimum": 60000,
             "type": "integer"
           }
@@ -1675,6 +1685,9 @@
           },
           "needs_done": {
             "type": "boolean"
+          },
+          "note": {
+            "type": "string"
           },
           "owner": {
             "$ref": "#/components/schemas/IdentityRef"
@@ -11984,7 +11997,7 @@
     },
     "/v1/tasks/{id}/done": {
       "post": {
-        "description": "Marks the task done.",
+        "description": "Marks the task done, keeping the note if one is given.",
         "operationId": "tasks.done",
         "parameters": [
           {
@@ -12018,6 +12031,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -12188,6 +12211,40 @@
               }
             }
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
           "429": {
             "content": {
               "application/json": {
@@ -12269,7 +12326,7 @@
     },
     "/v1/tasks/{id}/drop": {
       "post": {
-        "description": "Marks the task dropped.",
+        "description": "Marks the task dropped, keeping the note if one is given.",
         "operationId": "tasks.drop",
         "parameters": [
           {
@@ -12303,6 +12360,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -12465,6 +12532,40 @@
                 "no_effect": false,
                 "remediation": "Read the row again, reapply the change, and resend with the new tag.",
                 "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
               }
             }
           },

@@ -56,6 +56,11 @@ export interface ChangedEvent {
   revision: number;
 }
 
+/** CloseBody completes or drops a task with an optional Note. */
+export interface CloseBody {
+  note?: string;
+}
+
 /** ConversationRow is a thread as the caller sees it. */
 export interface ConversationRow {
   thread: Thread;
@@ -686,6 +691,7 @@ export interface TaskRow {
   path: string;
   title: string;
   body: string;
+  note?: string;
   refs: string[];
   needs: number[];
   needed_by: number[];
