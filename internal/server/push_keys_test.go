@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMailAndNewForAReNudge(t *testing.T) {
+func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMessagesAndNewForAReNudge(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}},
 		pushReply{status: http.StatusAccepted})

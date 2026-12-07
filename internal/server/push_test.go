@@ -342,7 +342,7 @@ func TestPush_aServedIdentitysStandingWaitOnlyHolds(t *testing.T) {
 	})
 }
 
-func TestPush_aHoldThatShowsTheMailLeavesNothingToPush(t *testing.T) {
+func TestPush_aHoldThatShowsTheMessagesLeavesNothingToPush(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
@@ -394,7 +394,7 @@ func TestPush_noFirstPushInsideATurnUntilItLapses(t *testing.T) {
 	})
 }
 
-func TestPush_noFirstPushForMailAnInTurnWaitReturnedUntilTheAckGraceEnds(t *testing.T) {
+func TestPush_noFirstPushForMessagesAnInTurnWaitReturnedUntilTheAckGraceEnds(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
@@ -503,7 +503,7 @@ func TestPush_neverForADormantIdentityAnEndedSessionOrADelegate(t *testing.T) {
 	})
 }
 
-func TestPush_aResumedSessionIsPushedTheMailThatWaited(t *testing.T) {
+func TestPush_aResumedSessionIsPushedTheMessagesThatWaited(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	for name, resume := range map[string]func(h *harness) *response{
 		"GET /v1/me": func(h *harness) *response { return h.self(sessA, http.MethodGet, "/v1/me", nil) },
@@ -535,7 +535,7 @@ func TestPush_aResumedSessionIsPushedTheMailThatWaited(t *testing.T) {
 	}
 }
 
-func TestPush_aResumedSessionsPromptDefersTheMailThatWaitedToItsTurnEnd(t *testing.T) {
+func TestPush_aResumedSessionsPromptDefersTheMessagesThatWaitedToItsTurnEnd(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	for name, tc := range map[string]struct {
 		end              func(h *harness)
@@ -625,7 +625,7 @@ func (h *harness) firstNudgeHeld(id uint64) bool {
 	return held
 }
 
-func TestPush_aResumedSessionsInTurnWaitHoldsTheMailItReturnsForItsAck(t *testing.T) {
+func TestPush_aResumedSessionsInTurnWaitHoldsTheMessagesItReturnsForTheirAck(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {
@@ -683,7 +683,7 @@ func TestPush_aPromptTheDelegateGateRefusesOpensNoTurn(t *testing.T) {
 	})
 }
 
-func TestPush_aRevivalWithMailWaitingIsPushedAtOnce(t *testing.T) {
+func TestPush_aRevivalWithMessagesWaitingIsPushedAtOnce(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t)
 	synctest.Test(t, func(t *testing.T) {

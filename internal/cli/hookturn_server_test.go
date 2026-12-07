@@ -549,7 +549,7 @@ func lifecycleEvents(ts *testServer) []string {
 	return out
 }
 
-func TestHookStop_holdsOnceForUnreadMail(t *testing.T) {
+func TestHookStop_holdsOnceForUnreadMessages(t *testing.T) {
 	ts := newServer(t)
 	a := turnAgent(t, ts, hookTurnFile)
 	a.prompt("x")

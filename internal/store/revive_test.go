@@ -87,7 +87,7 @@ func TestRevive_sameSessionWithNoEnvironment(t *testing.T) {
 	}
 }
 
-func TestRevive_unreadCountsOnlyUnexpiredMail(t *testing.T) {
+func TestRevive_unreadCountsOnlyUnexpiredMessages(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	old := expireToDormant(t, s, clk, "subflux-dev")
 	deliverEvents(t, s, old.ID, 1)

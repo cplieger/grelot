@@ -355,7 +355,7 @@ func TestWatch_aSentenceAsTheLastPathComponentNeverReachesTheLine(t *testing.T) 
 	}
 }
 
-func TestWait_printsTheFirstMailAndReadsIt(t *testing.T) {
+func TestWait_printsTheFirstMessageAndReadsIt(t *testing.T) {
 	ts, reader, writer := watchPair(t)
 	done := make(chan struct{})
 	var code int

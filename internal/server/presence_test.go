@@ -253,7 +253,7 @@ func TestPresence_countsInTurnWaits(t *testing.T) {
 	}
 }
 
-func TestPresence_mailAnInTurnWaitReturnedWaitsForItsAck(t *testing.T) {
+func TestPresence_messagesAnInTurnWaitReturnedWaitForTheirAck(t *testing.T) {
 	p := newPresence()
 	const id = 7
 	p.inTurnOpened(id)

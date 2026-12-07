@@ -47,7 +47,7 @@ func keepAlive(t *testing.T, s *Store, ids ...uint64) {
 	}
 }
 
-func TestHistory_readAndUnreadMailWithOwnPostsInTimeOrder(t *testing.T) {
+func TestHistory_readAndUnreadMessagesWithOwnPostsInTimeOrder(t *testing.T) {
 	s, clk := openClockStore(t)
 	regAt(t, s, "alpha", "/workspace/alpha")
 	regAt(t, s, "bravo", "/workspace/bravo")

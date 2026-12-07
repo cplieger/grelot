@@ -230,7 +230,7 @@ func TestNudge_identityExpiringTakesPartInAFirstNudgeButIsNeverReNudged(t *testi
 	})
 }
 
-func TestNudge_mailBehindTheWarningKeepsTheReNudgeTime(t *testing.T) {
+func TestNudge_messagesBehindTheWarningKeepTheReNudgeTime(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	regAt(t, s, "alpha")
 	r := registration(sess("bravo"), "bravo", envA())
@@ -504,7 +504,7 @@ func TestNudge_theStateOutlivesARestart(t *testing.T) {
 	})
 }
 
-func TestNudge_aRevivalGivesUnreadWakeMailAFirstNudge(t *testing.T) {
+func TestNudge_aRevivalGivesUnreadWakeMessagesAFirstNudge(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	regAt(t, s, "alpha")
 	old := expireToDormant(t, s, clk, "subflux-dev")

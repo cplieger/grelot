@@ -291,7 +291,7 @@ func TestWait_anInTurnWaitDefersOnlyTheFirstNudge(t *testing.T) {
 	})
 }
 
-func TestWait_aHoldThatShowsTheMailLeavesTheWaitHolding(t *testing.T) {
+func TestWait_aHoldThatShowsTheMessagesLeavesTheWaitHolding(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newBubbleHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
