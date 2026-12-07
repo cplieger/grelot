@@ -258,13 +258,13 @@ func TestKiroCLIStop(t *testing.T) {
 			t.Errorf("hold body %v, want for stop and last true: the agent server runs one Stop per turn", body)
 		}
 	})
-	t.Run("unread mail", func(t *testing.T) {
+	t.Run("unread messages", func(t *testing.T) {
 		srv := newServer(t)
 		sh := kiroShell(t, srv, "kiro-cli", kiroSession)
 		sh.register("kiro-dev")
 		sh.hook("prompt", sh.fixture("prompt"))
 		if got := sh.hook("stop", sh.fixture("stop")); got.Code != 0 || got.Stdout != "" {
-			t.Errorf("no mail: exit %d, stdout %q; want 0 and nothing", got.Code, got.Stdout)
+			t.Errorf("no messages: exit %d, stdout %q; want 0 and nothing", got.Code, got.Stdout)
 		}
 		writer := kiroShell(t, srv, "kiro-cli", "sess_writer")
 		writer.register("writer-dev")
@@ -472,7 +472,7 @@ func TestKiroIDE(t *testing.T) {
 
 // The workflow's command watch fails the whole run on an exit 0 whose
 // stdout is not one result, so every way a poll ends prints one: a poll cut
-// short has no mail, and an error waiting again would not pass ends the run.
+// short has no messages, and an error waiting again would not pass ends the run.
 func TestKiroCLIWorkflowDoor_aPollThatDoesNotLapse(t *testing.T) {
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

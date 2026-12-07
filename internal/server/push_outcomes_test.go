@@ -182,7 +182,7 @@ func TestPush_a400TurnsPushOffForThatIdentityAloneUntilItIsClear(t *testing.T) {
 				h.mustPost(writer, map[string]any{"agent": "reader"}, "again")
 				synctest.Wait()
 				if got := pathsOf(rcv.requests()[before:]); !equalStrings(got, []string{"/notify/session-a"}) {
-					t.Errorf("pushes for new mail once %s = %v, want one to session-a", tc.name, got)
+					t.Errorf("pushes for new messages once %s = %v, want one to session-a", tc.name, got)
 				}
 			})
 		})

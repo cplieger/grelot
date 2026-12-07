@@ -293,7 +293,7 @@
         "spec": {
           "id": 50,
           "title": "Agents by activity",
-          "description": "Each agent's posts, the messages it read and the longest any of them waited before it read them, over the selected range. Turns held for mail counts the times its turn-end hook kept a turn open because mail that should wake it was still unread, so it read the mail before going idle. A wait that is yellow past 10 minutes or red past an hour means mail is not waking that agent: check its watcher or its host's push.",
+          "description": "Each agent's posts, the messages it read and the longest any of them waited before it read them, over the selected range. Turns held for messages counts the times its turn-end hook kept a turn open because messages that should wake it were still unread, so it read them before going idle. A wait that is yellow past 10 minutes or red past an hour means messages are not waking that agent: check its watcher or its host's push.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -439,7 +439,7 @@
               },
               "fieldConfig": {
                 "defaults": {
-                  "noValue": "No agent posted or read mail in the selected range",
+                  "noValue": "No agent posted or read messages in the selected range",
                   "min": 0,
                   "custom": {
                     "align": "auto",
@@ -564,7 +564,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "Turns held for mail"
+                        "value": "Turns held for messages"
                       },
                       {
                         "id": "custom.width",

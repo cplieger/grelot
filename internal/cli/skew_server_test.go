@@ -111,7 +111,7 @@ func TestHookStop_aClientThatCannotAckHoldsNoTurn(t *testing.T) {
 	if code != 0 || blockReason(t, out) != "" {
 		t.Errorf("exit %d, stdout %q; want 0 and no hold", code, out)
 	}
-	if want := `{"systemMessage":"grelot: unread mail stays unread until this client is upgraded: ` + upgrade + `"}` + "\n"; out != want {
+	if want := `{"systemMessage":"grelot: unread messages stay unread until this client is upgraded: ` + upgrade + `"}` + "\n"; out != want {
 		t.Errorf("stdout %q, want the notice %q", out, want)
 	}
 	for _, r := range ts.requests()[before:] {
@@ -125,7 +125,7 @@ func TestHookStop_aClientThatCannotAckHoldsNoTurn(t *testing.T) {
 // upgrade notice; an interactive session's does.
 func TestHookStop_aOneShotRunGetsNoCannotAckNotice(t *testing.T) {
 	file := strings.Replace(hookTurnFile, "hooks:\n", "one_shot: {env: {ALPHA_MODE: [print]}}\nhooks:\n", 1)
-	notice := `{"systemMessage":"grelot: unread mail stays unread until this client is upgraded: ` + upgrade + `"}` + "\n"
+	notice := `{"systemMessage":"grelot: unread messages stay unread until this client is upgraded: ` + upgrade + `"}` + "\n"
 	for name, want := range map[string]string{"print": "", "": notice} {
 		t.Run("mode "+name, func(t *testing.T) {
 			ts := newServerAt(t, newerServer, refuseAck)

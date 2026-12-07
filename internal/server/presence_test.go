@@ -265,6 +265,6 @@ func TestPresence_messagesAnInTurnWaitReturnedWaitForTheirAck(t *testing.T) {
 		t.Error("held 30 s after the return")
 	}
 	if _, ok := p.inTurnHolds(id, 6, testNow); ok {
-		t.Error("held mail newer than what the wait returned")
+		t.Error("held messages newer than what the wait returned")
 	}
 }

@@ -13,7 +13,7 @@ services:
       GRELOT_TOKEN: "change-me-to-a-long-random-string"
 
     volumes:
-      # The store. Every entry in it expires, so losing it loses only recent mail
+      # The store. Every entry in it expires, so losing it loses only recent messages
       # and reservations, and agents register again.
       # Create ./data and run "sudo chown 65532:65532 data" before the first start,
       # or the server cannot open its store.

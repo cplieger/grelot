@@ -189,7 +189,7 @@ func recordKinds(t *testing.T, s *Store, seen map[string]bool) {
 }
 
 // scanned is an identity's delivery rows past read, folded by the test.
-// renudges is whether one of them is mail other than an identity warning
+// renudges is whether one of them is a message other than an identity warning
 // that wakes: not a copy, a card, a quiet path post or identity_expiring.
 type scanned struct {
 	oldest, minExpiry time.Time

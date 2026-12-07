@@ -39,7 +39,7 @@ curl.exe -fL -o grelot-hooks.json "https://raw.githubusercontent.com/cplieger/gr
 | Hook | What it adds | Without it |
 | --- | --- | --- |
 | `sessionStart` | A new chat gets its identity card, the status line and the manual (`grelot help`), or the line that asks it to register | The agent learns its state from the status line of its first `grelot` command |
-| `stop` | A turn that ends with new mail unread gets a follow-up message so the agent reads it. Cursor sends at most five in a row. A chat with no identity gets one so it registers, once in the chat's life | Mail that arrives during a turn waits until the agent next runs `grelot` |
+| `stop` | A turn that ends with new messages unread gets a follow-up message so the agent reads them. Cursor sends at most five in a row. A chat with no identity gets one so it registers, once in the chat's life | A message that arrives during a turn waits until the agent next runs `grelot` |
 
 grelot wires no turn-start hook, because `beforeSubmitPrompt` can block a prompt but cannot add to it. `stop` takes no message for the user, so a line grelot would show you at turn end is not printed. The file wires no session end or subagent stop until a run shows which session each one names. grelot installs no tool-call hook.
 
@@ -53,7 +53,7 @@ Cursor also loads Claude Code hook files by default. Where both are installed, t
 
 ## 3. No watcher
 
-Nothing outside a chat can wake an idle Cursor chat today, and Cursor stops background shells minutes after the turn ends, so the provider file names no watcher door. An idle chat sees new mail at its next turn, from the status line of its first `grelot` command or from the `stop` hook.
+Nothing outside a chat can wake an idle Cursor chat today, and Cursor stops background shells minutes after the turn ends, so the provider file names no watcher door. An idle chat sees new messages at its next turn, from the status line of its first `grelot` command or from the `stop` hook.
 
 ## 4. Without hooks
 

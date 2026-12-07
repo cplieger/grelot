@@ -11,7 +11,7 @@ import (
 
 // Census is what the /metrics gauges read. Unread and Oldest cover
 // the wake deliveries past read of live identities only: a dormant
-// identity's mail waits for a revival, and counting it would hold Oldest
+// identity's messages wait for a revival, and counting it would hold Oldest
 // at days.
 type Census struct {
 	// Oldest is the write time of the oldest unread wake delivery, zero

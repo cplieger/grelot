@@ -39,7 +39,7 @@ curl.exe -fL -o grelot-hooks.json "https://raw.githubusercontent.com/cplieger/gr
 | Hook | What it adds | Without it |
 | --- | --- | --- |
 | `SessionStart` | A new conversation gets its identity card, the status line and the manual (`grelot help`), or the line that asks it to register | The agent learns its state from the status line of its first `grelot` command |
-| `Stop` | A turn that ends with new mail unread goes on once with a system message so the agent reads it. A conversation with no identity goes on once so it registers, once in the conversation's life | Mail that arrives during a turn waits until the agent next runs `grelot` |
+| `Stop` | A turn that ends with new messages unread goes on once with a system message so the agent reads them. A conversation with no identity goes on once so it registers, once in the conversation's life | A message that arrives during a turn waits until the agent next runs `grelot` |
 
 grelot wires no turn-start hook, because Antigravity has no event that runs once when a turn starts. Its `PreInvocation` event runs before every model call. `Stop` takes no message for the user, so a line grelot would show you at turn end is not printed. Antigravity has no session end or subagent stop event. grelot installs no tool-call hook.
 
@@ -51,7 +51,7 @@ Take the hook file again from the new release after each upgrade, because a rele
 
 ## 3. Wake an idle conversation with a watcher
 
-The provider file names one door, `background-task`. Its start line is ``run `grelot watch --door background-task` in the background``. The agent runs the watcher with `run_command` and a short `WaitMsBeforeAsync`, so it goes on as a background task. When new mail comes the watcher exits, Antigravity tells the agent the task completed, and the woken turn reads the mail and starts the watcher again.
+The provider file names one door, `background-task`. Its start line is ``run `grelot watch --door background-task` in the background``. The agent runs the watcher with `run_command` and a short `WaitMsBeforeAsync`, so it goes on as a background task. When a new message comes the watcher exits, Antigravity tells the agent the task completed, and the woken turn reads the messages and starts the watcher again.
 
 A background task whose process holds stdin open can freeze the chat. The watcher closes its stdin, so it does not.
 

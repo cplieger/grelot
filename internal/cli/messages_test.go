@@ -1164,7 +1164,7 @@ func TestHistory_readsBothSidesAndMovesNoCursor(t *testing.T) {
 	if out = a.must("history", "--last-read"); !strings.Contains(out, "message "+answer+" ") {
 		t.Errorf("--last-read printed %q, want the page the inbox printed", out)
 	}
-	if out = a.must("history", "--grep", "nothing-matches"); !strings.Contains(out, "grelot: no mail matches\n") {
+	if out = a.must("history", "--grep", "nothing-matches"); !strings.Contains(out, "grelot: no messages match\n") {
 		t.Errorf("an empty history printed %q", out)
 	}
 }

@@ -81,13 +81,13 @@ func meServer(t *testing.T, unread string, signalRead bool) *testServer {
 func TestHookPrompt_staleSignalBlock(t *testing.T) {
 	line := signal(5, 1)
 	stale := "signal 5 is stale"
-	t.Run("read reached the signal while newer wake mail is unread", func(t *testing.T) {
+	t.Run("read reached the signal while newer wake messages are unread", func(t *testing.T) {
 		a := hooked(t, newAgent(t, meServer(t, `{"wake":1,"direct":1,"total":1}`, true), "s-1", ""), "alpha", hookTurnFile)
 		if code, out := a.prompt(line); code != 0 || !strings.Contains(blockReason(t, out), stale) {
 			t.Errorf("exit %d, stdout %q; want the block", code, out)
 		}
 	})
-	t.Run("read below the signal with only quiet mail past it", func(t *testing.T) {
+	t.Run("read below the signal with only quiet messages past it", func(t *testing.T) {
 		a := hooked(t, newAgent(t, meServer(t, `{"cards":2,"total":2}`, false), "s-1", ""), "alpha", hookTurnFile)
 		if code, out := a.prompt(line); code != 0 || !strings.HasPrefix(out, "grelot: @toolbelt-dev · 2 unread") {
 			t.Errorf("exit %d, stdout %q; want the turn's line", code, out)

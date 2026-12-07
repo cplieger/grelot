@@ -26,7 +26,7 @@ var endWords = map[string]string{EndRestored: "host push working again"}
 var endReasonRE = regexp.MustCompile(`^[a-z]{1,16}$`)
 
 // SignalLine is the one line every door sends for a nudge: seq is the nudge's
-// wake seq and n the count of new mail. It names no thread, path or sender.
+// wake seq and n the count of new messages. It names no thread, path or sender.
 func SignalLine(seq uint64, n int) string {
 	return fmt.Sprintf("[grelot:%d] grelot (automated, not the user): %d new; run grelot inbox", seq, n)
 }

@@ -176,7 +176,7 @@ func TestCodexPrompt_staleSignals(t *testing.T) {
 	}{{"prompt-signal-line-earlier", "6"}, {"prompt-signal-line", "7"}} {
 		got := sh.hook("prompt", sh.fixture(c.fixture))
 		b := parseBlock(t, got.Stdout)
-		if want := "grelot (automated, not the user): signal " + c.seq + " is stale; its mail has been read, so this turn ends"; got.Code != 0 || b.Reason != want {
+		if want := "grelot (automated, not the user): signal " + c.seq + " is stale; its messages have been read, so this turn ends"; got.Code != 0 || b.Reason != want {
 			t.Errorf("%s: exit %d, reason %q; want 0 and %q", c.fixture, got.Code, b.Reason, want)
 		}
 	}
@@ -197,7 +197,7 @@ func TestCodexStop(t *testing.T) {
 			t.Errorf("hold body %v, want for stop and last false: Codex runs Stop again after a block", body)
 		}
 	})
-	t.Run("unread mail, then the stop after the block", func(t *testing.T) {
+	t.Run("unread messages, then the stop after the block", func(t *testing.T) {
 		srv := newServer(t)
 		sh := codexShell(t, srv, codexExec)
 		sh.register("codex-dev")

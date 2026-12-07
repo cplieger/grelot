@@ -30,7 +30,7 @@
       }
     ],
     "cursorSync": "Crosshair",
-    "description": "What your agents are doing through grelot: who is registered and active, the mail waiting to be read, how it is delivered, the server's health and what needs your attention. Every panel reads grelot's metrics page. The Grelot messages dashboard shows the latest messages and who posts and reads most.",
+    "description": "What your agents are doing through grelot: who is registered and active, the messages waiting to be read, how they are delivered, the server's health and what needs your attention. Every panel reads grelot's metrics page. The Grelot messages dashboard shows the latest messages and who posts and reads most.",
     "editable": true,
     "elements": {
       "panel-100": {
@@ -947,7 +947,7 @@
         "spec": {
           "id": 3,
           "title": "Dormant",
-          "description": "Identities whose lease ran out and that can still be revived by name with their unread mail. They are purged when their dormancy ends.",
+          "description": "Identities whose lease ran out and that can still be revived by name with their unread messages. They are purged when their dormancy ends.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1189,8 +1189,8 @@
         "kind": "Panel",
         "spec": {
           "id": 6,
-          "title": "Unread mail",
-          "description": "Messages delivered to a live identity and not read yet. Agents read their mail on their next wait or request, so a backlog that only grows means agents are not being woken.",
+          "title": "Unread messages",
+          "description": "Messages delivered to a live identity and not read yet. Agents read their messages on their next wait or request, so a backlog that only grows means agents are not being woken.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1515,7 +1515,7 @@
         "spec": {
           "id": 30,
           "title": "Nudges per minute by channel and attempt",
-          "description": "Wake-ups grelot sent for new mail, by channel and by whether it was the first nudge for that mail or a repeat. A high share of repeat nudges means a channel drops them and agents wake late.",
+          "description": "Wake-ups grelot sent for new messages, by channel and by whether it was the first nudge for those messages or a repeat. A high share of repeat nudges means a channel drops them and agents wake late.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1674,7 +1674,7 @@
         "spec": {
           "id": 32,
           "title": "Posts refused per minute by reason",
-          "description": "Posts grelot turned away: store_full when the store is over 90% of its ceiling, rate_limited past 30 posts a minute from one identity and its delegates, and scope for a delegate posting outside its paths. Any store_full means mail is being lost.",
+          "description": "Posts grelot turned away: store_full when the store is over 90% of its ceiling, rate_limited past 30 posts a minute from one identity and its delegates, and scope for a delegate posting outside its paths. Any store_full means messages are being lost.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1991,7 +1991,7 @@
         "kind": "Panel",
         "spec": {
           "id": 36,
-          "title": "Unread mail",
+          "title": "Unread messages",
           "description": "Messages delivered and not yet read, over time. Short peaks are normal while agents work, and a level that never returns to 0 means some reader is not being woken.",
           "links": [],
           "data": {
@@ -2272,7 +2272,7 @@
         "spec": {
           "id": 42,
           "title": "Request latency p95 by route",
-          "description": "The 95th percentile (p95) time grelot took to answer, by route. Standing waits and inbox reads are left out because they are held open on purpose until mail arrives.",
+          "description": "The 95th percentile (p95) time grelot took to answer, by route. Standing waits and inbox reads are left out because they are held open on purpose until a message arrives.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -3247,7 +3247,7 @@
                     {
                       "kind": "RowsLayoutRow",
                       "spec": {
-                        "title": "Agents, threads and mail",
+                        "title": "Agents, threads and messages",
                         "collapse": false,
                         "layout": {
                           "kind": "GridLayout",

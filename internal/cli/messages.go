@@ -369,7 +369,7 @@ func (r *run) history(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(got.Entries) == 0 {
-		fmt.Fprintln(r.Stdout, "grelot: no mail matches")
+		fmt.Fprintln(r.Stdout, "grelot: no messages match")
 		return nil
 	}
 	for i := range got.Entries {

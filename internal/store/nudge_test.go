@@ -96,7 +96,7 @@ func TestNudge_firstNudgeCoversTheNewestWakeSeq(t *testing.T) {
 	t.Run("the first send covers the newest", func(t *testing.T) {
 		wantDue(t, st, 1, second)
 	})
-	t.Run("it counts the wake mail past read, not the card", func(t *testing.T) {
+	t.Run("it counts the wake messages past read, not the card", func(t *testing.T) {
 		if st.Due != nil && (st.Due.Count != 2 || st.Due.Read != 0 || st.Due.Identity != bravo.ID) {
 			t.Errorf("due count %d read %d identity %d, want 2, 0, %d", st.Due.Count, st.Due.Read, st.Due.Identity, bravo.ID)
 		}
@@ -159,7 +159,7 @@ func TestNudge_reNudgesAt3_15And60MinutesCoveringTheNewestThenStops(t *testing.T
 			t.Errorf("next %v outstanding %+v %v, want no re-nudge after attempt 4", st.Next, n, ok)
 		}
 	})
-	t.Run("a read past nudged ends it, and new mail starts at one", func(t *testing.T) {
+	t.Run("a read past nudged ends it, and new messages start at one", func(t *testing.T) {
 		readAll(t, s, "bravo")
 		st := nudgeOf(t, s, bravo.ID)
 		if n, ok := outstanding(t, s, bravo.ID); st.Due != nil || ok {
@@ -224,7 +224,7 @@ func TestNudge_identityExpiringTakesPartInAFirstNudgeButIsNeverReNudged(t *testi
 			t.Errorf("next %v, want none", st.Next)
 		}
 	})
-	t.Run("other unread wake mail is re-nudged, covering the newest", func(t *testing.T) {
+	t.Run("other unread wake messages are re-nudged, covering the newest", func(t *testing.T) {
 		seq := directTo(t, s, "alpha", "bravo", bravo.ID)
 		wantDue(t, nudgeOf(t, s, bravo.ID), 2, seq)
 	})
@@ -245,7 +245,7 @@ func TestNudge_messagesBehindTheWarningKeepTheReNudgeTime(t *testing.T) {
 	st := nudgeOf(t, s, bravo.ID)
 	wantNoNudge(t, st)
 	if want := sentAt.Add(3 * time.Minute); !st.Next.Equal(want) {
-		t.Errorf("next %v, want %v: unread mail behind the warning owes a re-nudge", st.Next, want)
+		t.Errorf("next %v, want %v: unread messages behind the warning owes a re-nudge", st.Next, want)
 	}
 }
 

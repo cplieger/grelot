@@ -280,7 +280,7 @@ func TestOneShot_delegate(t *testing.T) {
 }
 
 // An identity registered from a one-shot run's session keeps its card and
-// its hold for unread mail.
+// its hold for unread messages.
 func TestOneShot_registered(t *testing.T) {
 	runs := map[string]oneShotRun{
 		"claude -p":  claudeRun(claudePrintEnv, claudePrintChain, true),
@@ -311,7 +311,7 @@ func TestOneShot_registered(t *testing.T) {
 // A codex started from a registered thread's shell inherits that thread's
 // CODEX_THREAD_ID into its hooks, which still act as their own stdin
 // session: an exec run stays quiet and a TUI is asked to register, neither
-// shown the parent's card nor held for its mail.
+// shown the parent's card nor held for its messages.
 func TestOneShot_inheritedThread(t *testing.T) {
 	runs := map[string]oneShotRun{
 		"codex exec":    codexRun("session_start-startup-exec", nil, codexExecChain, true),

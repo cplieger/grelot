@@ -354,12 +354,12 @@ func TestPush_aHoldThatShowsTheMessagesLeavesNothingToPush(t *testing.T) {
 		h.mustPost(sessB, map[string]any{"agent": "reader"}, "hello")
 		synctest.Wait()
 		if r := h.stopHold(sessA, false); r.body["block"] != true {
-			t.Fatalf("hold = %s, want it to block on the mail", r.raw)
+			t.Fatalf("hold = %s, want it to block on the messages", r.raw)
 		}
 		synctest.Wait()
 
 		if n := len(rcv.requests()); n != 0 {
-			t.Errorf("%d pushes, want none for mail the hold showed", n)
+			t.Errorf("%d pushes, want none for messages the hold showed", n)
 		}
 		if n := h.nudgesVia("hook"); n != 1 {
 			t.Errorf("%d nudges via hook, want 1", n)
@@ -409,7 +409,7 @@ func TestPush_noFirstPushForMessagesAnInTurnWaitReturnedUntilTheAckGraceEnds(t *
 		}
 		synctest.Wait()
 		if n := len(rcv.requests()); n != 0 {
-			t.Fatalf("%d pushes while the in-turn wait held the mail, want none", n)
+			t.Fatalf("%d pushes while the in-turn wait held the messages, want none", n)
 		}
 		time.Sleep(ackGrace - time.Second)
 		synctest.Wait()
@@ -543,7 +543,7 @@ func TestPush_aResumedSessionsPromptDefersTheMessagesThatWaitedToItsTurnEnd(t *t
 	}{
 		"stop hold": {end: func(h *harness) {
 			if r := h.stopHold(sessA, false); r.body["block"] != true {
-				t.Fatalf("hold = %s, want it to block on the mail", r.raw)
+				t.Fatalf("hold = %s, want it to block on the messages", r.raw)
 			}
 		}, hookNudges: 1},
 		"lapse": {end: func(*harness) { time.Sleep(turnLapse) }, push: 1},
@@ -643,20 +643,20 @@ func TestPush_aResumedSessionsInTurnWaitHoldsTheMessagesItReturnsForTheirAck(t *
 		held := h.atEachWake(sessA, h.firstNudgeHeld, func() { got = h.inTurn(sessA, 55*time.Second).answer() })
 		page := entriesOf(t, got)
 		if len(page) != 1 || time.Since(start) != 0 {
-			t.Fatalf("the in-turn wait = %v after %v, want the waiting mail at once", page, time.Since(start))
+			t.Fatalf("the in-turn wait = %v after %v, want the waiting messages at once", page, time.Since(start))
 		}
 		if len(held) == 0 || slices.Contains(held, false) {
 			t.Fatalf("first nudge held at each wake of the reader during the wait = %v, want at least one, all true", held)
 		}
 		synctest.Wait()
 		if n := len(rcv.requests()); n != 0 {
-			t.Fatalf("%d pushes for the mail the in-turn wait returned, before its ack, want none", n)
+			t.Fatalf("%d pushes for the messages the in-turn wait returned, before its ack, want none", n)
 		}
 		h.ack(sessA, page[0]["seq"].(float64))
 		time.Sleep(ackGrace)
 		synctest.Wait()
 		if n := len(rcv.requests()); n != 0 {
-			t.Errorf("%d pushes once the mail was acked, want none", n)
+			t.Errorf("%d pushes once the messages were acked, want none", n)
 		}
 	})
 }
@@ -678,7 +678,7 @@ func TestPush_aPromptTheDelegateGateRefusesOpensNoTurn(t *testing.T) {
 		h.directPost(sessB, "reader")
 		synctest.Wait()
 		if got, want := rcv.keys(t), []string{pushKey(h.idOf(sessA), 0, 1)}; !equalStrings(got, want) {
-			t.Errorf("keys after the refused prompt and new mail = %v, want %v at once", got, want)
+			t.Errorf("keys after the refused prompt and new messages = %v, want %v at once", got, want)
 		}
 	})
 }

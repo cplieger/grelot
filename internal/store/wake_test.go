@@ -96,7 +96,7 @@ func TestWoke_reportsAHoldThatRecordsTheNudge(t *testing.T) {
 		t.Fatalf("Hold: %v", err)
 	}
 	if got := wl.take(); !slices.Equal(got, []uint64{bravo.ID}) {
-		t.Errorf("a hold showing mail woke %v, want [%d]", got, bravo.ID)
+		t.Errorf("a hold showing messages woke %v, want [%d]", got, bravo.ID)
 	}
 	t.Run("a second hold with nothing new reports nothing", func(t *testing.T) {
 		if _, err := s.Hold(t.Context(), Caller{Session: sess("bravo")}); err != nil {

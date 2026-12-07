@@ -147,7 +147,7 @@ func TestEventHold_committedAsItsDeadlinePassesIs200(t *testing.T) {
 		t.Fatal("the request's deadline had not passed when it was answered: the fixture did not hold the commit")
 	}
 	if r.status != http.StatusOK || r.body["block"] != true {
-		t.Errorf("hold committed past its deadline: %d %s, want 200 blocking for the wake mail", r.status, r.raw)
+		t.Errorf("hold committed past its deadline: %d %s, want 200 blocking for the wake messages", r.status, r.raw)
 	}
 }
 

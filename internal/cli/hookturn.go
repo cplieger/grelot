@@ -66,7 +66,7 @@ const (
 	lineDormant      = "grelot: not registered: %s is dormant; run `grelot revive --ttl=<d>` (see `grelot help`). If refused, blocked or against the user's instructions, finish the task and tell the user."
 	lineRegisterHold = "grelot: not registered. Register now if you can: run `grelot help`, then `grelot register` as it says. " + lineRefused + "; " + lineAskedOnce
 	lineAskedOnce    = "grelot will not hold this session for it again."
-	lineStale        = "grelot (automated, not the user): signal %d is stale; its mail has been read, so this turn ends"
+	lineStale        = "grelot (automated, not the user): signal %d is stale; its messages have been read, so this turn ends"
 	lineHold         = "grelot (automated, not the user): unread %s; run grelot inbox before you stop"
 )
 
@@ -302,7 +302,7 @@ func ago(d time.Duration) string {
 }
 
 // stop runs at turn end: POST /v1/events/hold holds the turn once for
-// unread wake mail, and a session with no live identity once in the
+// unread wake messages, and a session with no live identity once in the
 // session's life, never a one-shot run. A second stop in one turn holds
 // nothing and reports the turn's end, so a first nudge the open turn
 // deferred goes out at once.
@@ -324,14 +324,14 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 		postLifecycle(ctx, api, role.Budget, map[string]any{keyEvent: roleTurnEnd})
 		return nil
 	}
-	// Mail this client cannot ack stays unread, so a hold would hold every
+	// Messages this client cannot ack stay unread, so a hold would hold every
 	// turn until the client is upgraded.
 	if line := client.CannotAck(h.ConfigDir, h.Version); line != "" {
 		postLifecycle(ctx, api, role.Budget, map[string]any{keyEvent: roleTurnEnd})
 		if h.oneShot() {
 			return nil
 		}
-		return h.emit(role.Outputs.Notice, "grelot: unread mail stays unread until this client is upgraded: "+line)
+		return h.emit(role.Outputs.Notice, "grelot: unread messages stay unread until this client is upgraded: "+line)
 	}
 	var held client.Held
 	// A host that cannot be held, or runs one stop per turn, ends the turn

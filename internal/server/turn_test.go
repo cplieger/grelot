@@ -85,7 +85,7 @@ func TestHold_showsEachWakeEventOnceAndAdvancesShown(t *testing.T) {
 	}
 	h.mustPost(sessB, map[string]any{"agent": "reader"}, "third")
 	if third := h.stopHold(sessA, false); third.body["block"] != true || countOf(third, "wake") != 1 {
-		t.Errorf("a hold after new mail = %s, want a block for the one new post", third.raw)
+		t.Errorf("a hold after new messages = %s, want a block for the one new post", third.raw)
 	}
 	if left := entriesOf(t, h.as(sessA, http.MethodGet, "/v1/inbox", nil)); len(left) != 3 {
 		t.Errorf("the inbox after the holds has %d entries, want all 3 still unread", len(left))
@@ -108,7 +108,7 @@ func TestHold_cardsAloneHoldNothing(t *testing.T) {
 	}
 	h.mustPost(sessB, map[string]any{"agent": "reader"}, "hello")
 	if held := h.stopHold(sessA, false); held.body["block"] != true || countOf(held, "cards") != 1 || countOf(held, "direct") != 1 {
-		t.Errorf("the next hold with mail = %s, want a block counting the post and the card", held.raw)
+		t.Errorf("the next hold with messages = %s, want a block counting the post and the card", held.raw)
 	}
 }
 
@@ -165,7 +165,7 @@ func TestHold_closesTheTurnUnlessItBlocksWithoutLast(t *testing.T) {
 				h.mustPost(sessB, map[string]any{"agent": "reader"}, "after the stop")
 				r := h.watch(sessA, 55*time.Second)
 				if got := r.status == http.StatusNoContent; got != tc.deferred {
-					t.Errorf("a standing wait for mail after the hold = %d %s, want deferred %v", r.status, r.raw, tc.deferred)
+					t.Errorf("a standing wait for messages after the hold = %d %s, want deferred %v", r.status, r.raw, tc.deferred)
 				}
 			})
 		})
@@ -251,7 +251,7 @@ func TestPrompt_signalOpensNoTurnOnceReadReachedIt(t *testing.T) {
 }
 
 func TestPrompt_signalReadSaysWhetherReadReachedTheSignal(t *testing.T) {
-	t.Run("read at the signal with newer wake mail unread", func(t *testing.T) {
+	t.Run("read at the signal with newer wake messages unread", func(t *testing.T) {
 		h := newHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
 		h.mustRegisterAlone(sessB, "writer")
@@ -473,7 +473,7 @@ func TestInTurnWait_holdsTheFirstNudgeForItsAck(t *testing.T) {
 			t.Errorf("the standing wait beside the in-turn wait = %d %s, want 204", r.status, r.raw)
 		}
 		if n := h.sentByWatcher(); n != 0 {
-			t.Errorf("%d nudge sent lines via watcher for mail the in-turn wait returned, want none", n)
+			t.Errorf("%d nudge sent lines via watcher for messages the in-turn wait returned, want none", n)
 		}
 	})
 }

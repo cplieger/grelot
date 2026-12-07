@@ -32,7 +32,7 @@ func TestStatus_onEveryIdentityResponse(t *testing.T) {
 
 	h.mustRegister(sessB, "store-dev")
 	h.directPost(sessB, "grelot-dev")
-	t.Run("unread mail with its wake count, a quiet join card counted unread only", func(t *testing.T) {
+	t.Run("unread messages with their wake count, a quiet join card counted unread only", func(t *testing.T) {
 		if got, want := h.as(sessA, http.MethodGet, "/v1/me", nil).line(), "grelot: @grelot-dev · 2 unread (1 wake) · wake: down"; got != want {
 			t.Errorf("status %q, want %q", got, want)
 		}

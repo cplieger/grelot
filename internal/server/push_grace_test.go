@@ -22,7 +22,7 @@ const grace = 2 * time.Minute
 // status line on GET /v1/me and on GET /v1/inbox, GET /v1/me's wake field,
 // the turn-start read's and, when stop, the stop hook's. The turn-start
 // read opens a turn once a stop hook was seen; when stop, the stop hook
-// shows the mail, which ends a pending retry, and closes that turn.
+// shows the messages, which ends a pending retry, and closes that turn.
 func (h *harness) wakes(session string, stop bool) map[string]string {
 	h.t.Helper()
 	fromLine := func(r *response) string {
@@ -104,7 +104,7 @@ func TestPush_aFailingSendStillReadsHostPushForTwoMinutes(t *testing.T) {
 	})
 }
 
-// The stop hook shows the mail, which ends the pending retry, and with it
+// The stop hook shows the messages, which ends the pending retry, and with it
 // the failing run, so push is ok again with no accepted send.
 func TestPush_theStopHookReadsTheGracedWake(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
@@ -123,7 +123,7 @@ func TestPush_theStopHookReadsTheGracedWake(t *testing.T) {
 		synctest.Wait()
 		h.mustWakeAll(t, "a grace after the first failure, no retry pending", sessA, wakePush, true)
 		if got := h.pushState(sessA); got != string(pushOK) {
-			t.Errorf("push = %q, want ok once the stop hook read the mail", got)
+			t.Errorf("push = %q, want ok once the stop hook read the messages", got)
 		}
 	})
 }
@@ -140,7 +140,7 @@ func TestPush_aReadThatEndsTheRetryEndsTheFailingRun(t *testing.T) {
 		if got := h.pushState(sessA); got != string(pushFailing) {
 			t.Fatalf("push = %q, want failing", got)
 		}
-		h.mustWakeAll(t, "after one failed send, the stop hook reading the mail", sessA, wakePush, true)
+		h.mustWakeAll(t, "after one failed send, the stop hook reading the messages", sessA, wakePush, true)
 		synctest.Wait()
 		if got := h.pushState(sessA); got != string(pushOK) {
 			t.Fatalf("push after the read = %q, want ok", got)
@@ -156,7 +156,7 @@ func TestPush_aReadThatEndsTheRetryEndsTheFailingRun(t *testing.T) {
 		synctest.Wait()
 		waitForRequests(t, rcv, 2, 5*time.Minute)
 		if got := h.pushState(sessA); got != string(pushFailing) {
-			t.Fatalf("push after the new mail's send = %q, want failing", got)
+			t.Fatalf("push after the new message's send = %q, want failing", got)
 		}
 		h.mustWake(t, "a new single failure", sessA, wakePush)
 		time.Sleep(grace - time.Second)
@@ -230,7 +230,7 @@ func (h *harness) mustAcceptOnePush(t *testing.T, writer, to, name string, rcv *
 	h.mustPost(writer, map[string]any{"agent": name}, "first")
 	synctest.Wait()
 	if n := len(rcv.requests()) - before; n != 1 {
-		t.Fatalf("%d pushes for the first mail, want 1", n)
+		t.Fatalf("%d pushes for the first message, want 1", n)
 	}
 	h.ack(to, h.newestWake(to))
 	synctest.Wait()
@@ -373,7 +373,7 @@ func TestPush_theFailingRunStartsAtTheFirstFailureAndEndsWithItsRetry(t *testing
 			before: wakePush, after: wakePush, push: pushOK,
 		},
 		{
-			name: "a read of the mail ends the run", replies: []pushReply{retry("600")},
+			name: "a read of the messages ends the run", replies: []pushReply{retry("600")},
 			at:     stopSeen,
 			before: wakePush, after: wakePush, push: pushOK,
 		},
@@ -382,7 +382,7 @@ func TestPush_theFailingRunStartsAtTheFirstFailureAndEndsWithItsRetry(t *testing
 			at:     func(h *harness) { h.ack(sessA, h.newestWake(sessA)) },
 			before: wakePush, after: wakePush, push: pushOK,
 		},
-		// The ack moves the read past the first mail, so the nudge still
+		// The ack moves the read past the first message, so the nudge still
 		// due for the second is a new send, whose failure starts a new run.
 		{
 			name: "a new send of the nudge ends the run", replies: []pushReply{retry("600")},
@@ -497,7 +497,7 @@ func TestPush_anAnswerAppliesOnlyToTheReceiverItsSendWentTo(t *testing.T) {
 		{"same-session register, gave up", sameSession, gaveUp, pushOff, [3]int{}, 0},
 		{"same-session register, refused", sameSession, refused, pushOff, [3]int{}, 0},
 		// The old chat's 2xx still records the nudge as pushed, so the new
-		// chat is pushed the mail at the re-nudge.
+		// chat is pushed the messages at the re-nudge.
 		{"take-over on the same door, accepted", takeOver, accepted, pushOK, [3]int{}, reNudged},
 		// A dropped answer leaves the nudge due, which the new receiver is
 		// pushed at once.
@@ -615,7 +615,7 @@ func TestWait_aPushIdentitysWatcherEndsOnceHostPushHasWorkedForTwoMinutes(t *tes
 			h.mustPost(sessB, map[string]any{"agent": "reader"}, "hello")
 			synctest.Wait()
 			if n := len(rcv.requests()); n != 2 {
-				t.Errorf("%d pushes after the watcher ended, want its mail pushed once more", n)
+				t.Errorf("%d pushes after the watcher ended, want its messages pushed once more", n)
 			}
 			if n := h.nudgesVia("push"); n != 2 {
 				t.Errorf("%d nudges via push, want 2", n)
@@ -636,7 +636,7 @@ func TestWait_aPushIdentitysWatcherEndsOnceHostPushHasWorkedForTwoMinutes(t *tes
 			synctest.Wait()
 			posted := time.Now()
 			if n := len(rcv.requests()); n != 1 {
-				t.Fatalf("%d pushes, want the mail's", n)
+				t.Fatalf("%d pushes, want the messages'", n)
 			}
 			if r := first.answer(); r.status != http.StatusNoContent {
 				t.Fatalf("the first wait = %d %s, want 204 while push sends", r.status, r.raw)
@@ -709,7 +709,7 @@ func TestWait_aPushIdentitysWatcherEndsOnceHostPushHasWorkedForTwoMinutes(t *tes
 			time.Sleep(3 * time.Minute)
 			synctest.Wait()
 			if n, w := h.nudgesVia("push"), h.sentByWatcher(); n != 3 || w != 0 {
-				t.Errorf("%d nudges via push and %d via watcher, want the first mail's, then the nudge and its re-nudge, by push", n, w)
+				t.Errorf("%d nudges via push and %d via watcher, want the first message's, then the nudge and its re-nudge, by push", n, w)
 			}
 		})
 	})

@@ -52,7 +52,7 @@ func TestReserve_holdsQueuesAndHandsOff(t *testing.T) {
 	}
 
 	queued, out := b.mustReserve(adir, "--ttl", "30m", "--reason", "renaming", "--queue")
-	if want := "grelot: reservation " + queued + " queued for " + adir + " behind @ant-dev (box · same machine, other environment) until 2026-11-05 10:00 UTC; the grant reaches you as mail; cancel with grelot release " + queued + label + "\n"; !strings.Contains(out, want) {
+	if want := "grelot: reservation " + queued + " queued for " + adir + " behind @ant-dev (box · same machine, other environment) until 2026-11-05 10:00 UTC; the grant reaches you as a message; cancel with grelot release " + queued + label + "\n"; !strings.Contains(out, want) {
 		t.Errorf("a queued reserve printed %q, want %q", out, want)
 	}
 
