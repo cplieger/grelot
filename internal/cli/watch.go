@@ -243,7 +243,7 @@ func (ws *watcher) stopForUpgrade() bool {
 // is tried again with backoff, with one WARN line per outage. Once the
 // server refuses this client's ack, poll answers the upgrade end before
 // its next wait: the nudged messages stay unread, so every restarted watcher
-// would wake for it again.
+// would wake for them again.
 func (ws *watcher) poll(ctx context.Context, until time.Time) (polled, error) {
 	backoff, failing := watchRetry, false
 	for {

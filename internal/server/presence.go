@@ -20,7 +20,7 @@ const (
 	turnLapse = 5 * time.Minute
 	// ackGrace is how long messages an in-turn wait returned wait for the
 	// client's ack, which follows the printed page at once, before a first
-	// nudge covers it.
+	// nudge covers them.
 	ackGrace = 30 * time.Second
 )
 
