@@ -6,6 +6,7 @@ package canon
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"os"
 	"path"
@@ -107,6 +108,35 @@ func (r *Resolver) Path(ctx context.Context, local string) (Location, error) {
 	}
 	r.clones.record(c.Remote, c.Toplevel)
 	return Location{Canonical: path.Join(r.root, c.Repo, wt.Prefix, tail), Clone: &c}, nil
+}
+
+// ErrStray answers Target for an empty path, or a relative one that names no
+// existing file or folder in a clone with a remote.
+var ErrStray = errors.New("a relative path that names nothing in a clone")
+
+// Target is Path for a path that names a thread or a reservation. An empty
+// local, or a relative one naming no existing file or folder in a clone with
+// a remote, answers ErrStray: the working directory alone would pick the
+// path.
+func (r *Resolver) Target(ctx context.Context, local string) (Location, error) {
+	if local == "" {
+		return Location{}, ErrStray
+	}
+	if p := r.slash(local); r.isAbs(p) || strings.HasPrefix(p, "/") {
+		return r.Path(ctx, local)
+	}
+	abs, err := r.absolute(local)
+	if err != nil {
+		return Location{}, err
+	}
+	if !r.exists(abs) {
+		return Location{}, ErrStray
+	}
+	loc, err := r.Path(ctx, local)
+	if err == nil && (loc.Clone == nil || loc.Clone.Repo == "") {
+		return Location{}, ErrStray
+	}
+	return loc, err
 }
 
 // Paths yields Path of each local in order, a failing one's error in its

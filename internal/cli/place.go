@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -38,6 +39,42 @@ func (r *run) canonical(ctx context.Context, locals []string) ([]string, []canon
 	}
 	return out, locs, nil
 }
+
+// pathTarget is a thread or path argument in grelot form. A number is an id,
+// and an empty or relative path naming nothing in a clone is named by the
+// working directory alone, so both are refused before anything is sent with
+// a message ending on hint of the id, or <n> for a path.
+func (r *run) pathTarget(ctx context.Context, p string, hint func(id string) string) (string, error) {
+	res, err := r.paths()
+	if err != nil {
+		return "", err
+	}
+	why, id := safe(p)+" is an id, not a path", p
+	if !isID(p) {
+		loc, err := res.Target(ctx, p)
+		if !errors.Is(err, canon.ErrStray) {
+			if err != nil {
+				return "", fmt.Errorf("grelot cannot name the path %s: %w", p, err)
+			}
+			return loc.Canonical, nil
+		}
+		why, id = safe(p)+" is relative and names nothing in a clone here", "<n>"
+		if p == "" {
+			why = "an empty argument names no path"
+		}
+	}
+	return "", usagef(r.verb, "%s: name the path in full, %s/<repo>/...%s", why, r.root, hint(id))
+}
+
+// threadHint, postHint and fileHint end pathTarget's refusal for a thread, a
+// post's target and a reserved file.
+func threadHint(id string) string {
+	return fmt.Sprintf("; run grelot history --thread %s to see a thread's path", id)
+}
+
+func postHint(id string) string { return " or post to '@name'" + threadHint(id) }
+
+func fileHint(string) string { return "; run grelot path <local path> to convert a local path" }
 
 // placeOf is this session's where with one checkout per repo the
 // locations lie in, the first location's working tree winning.

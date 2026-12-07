@@ -204,11 +204,11 @@ func (r *run) target(ctx context.Context, to string) (any, error) {
 	case strings.HasPrefix(to, "@"):
 		return &postTo{Agent: strings.TrimPrefix(to, "@")}, nil
 	}
-	canonical, _, err := r.canonical(ctx, []string{to})
+	p, err := r.pathTarget(ctx, to, postHint)
 	if err != nil {
 		return nil, err
 	}
-	return &postTo{Path: canonical[0]}, nil
+	return &postTo{Path: p}, nil
 }
 
 // everyone is the --notify-read word for every recipient.
@@ -537,11 +537,11 @@ func (r *run) threads(ctx context.Context, args []string) error {
 	}
 	q := url.Values{}
 	if len(rest) == 1 {
-		canonical, _, cerr := r.canonical(ctx, rest)
-		if cerr != nil {
-			return cerr
+		p, perr := r.pathTarget(ctx, rest[0], threadHint)
+		if perr != nil {
+			return perr
 		}
-		q.Set(pathParam, canonical[0])
+		q.Set(pathParam, p)
 	}
 	var got client.Threads
 	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/threads", Query: q}, &got); err != nil {
@@ -573,12 +573,12 @@ func (r *run) following(ctx context.Context, args []string, method, done string)
 	if len(rest) != 1 {
 		return usagef(r.verb, "name one path: grelot %s <path>", r.verb)
 	}
-	canonical, _, err := r.canonical(ctx, rest)
+	p, err := r.pathTarget(ctx, rest[0], threadHint)
 	if err != nil {
 		return err
 	}
 	var got client.IdentityAnswer
-	req := &client.Request{Method: method, Path: "/v1/follows", Query: url.Values{pathParam: {canonical[0]}}}
+	req := &client.Request{Method: method, Path: "/v1/follows", Query: url.Values{pathParam: {p}}}
 	if err := r.call(ctx, req, &got); err != nil {
 		return err
 	}
@@ -586,7 +586,7 @@ func (r *run) following(ctx context.Context, args []string, method, done string)
 	if len(got.Identity.Follows) > 0 {
 		follows = joined(got.Identity.Follows)
 	}
-	fmt.Fprintf(r.Stdout, "grelot: %s %s; @%s follows %s\n", done, canonical[0], safe(got.Identity.Name), follows)
+	fmt.Fprintf(r.Stdout, "grelot: %s %s; @%s follows %s\n", done, p, safe(got.Identity.Name), follows)
 	for _, line := range got.Notices {
 		fmt.Fprintln(r.Stdout, "grelot: "+safe(line))
 	}
