@@ -7,22 +7,28 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"github.com/cplieger/go/envx/v2"
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/v2/internal/canon"
 	"github.com/cplieger/grelot/v2/internal/statefile"
+	"golang.org/x/net/http/httpguts"
 )
 
 // EnvTokenFile names a file holding the bearer token, which wins over the
 // config file's token.
 const EnvTokenFile = "GRELOT_TOKEN_FILE" //nolint:gosec // an environment variable name, not a credential
 
-// maxConfigFile bounds the config and token file reads.
+// tokenKey is the envx secret whose file form is EnvTokenFile.
+const tokenKey envx.Key = "GRELOT_TOKEN" //nolint:gosec // an environment variable name, not a credential
+
+// maxConfigFile bounds the config file read.
 const maxConfigFile = 64 << 10
 
 // Config is the client config file, config.yaml under <user config
@@ -44,7 +50,8 @@ func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), 
 
 // LoadConfig reads the client config under configDir, takes the token from
 // the file EnvTokenFile names when lookup finds it set, and defaults Host
-// to hostname's answer. Every error is one line naming the file and the fix.
+// to hostname's answer. Every error is one line naming the file and the fix,
+// and none names EnvTokenFile's value.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
 	file := ConfigFile(configDir)
 	info, err := os.Stat(file)
@@ -84,14 +91,26 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		return err
 	}
 	c.Server = server
-	if f, ok := lookup(EnvTokenFile); ok && f != "" {
-		data, err := statefile.Read(f, maxConfigFile)
-		if err != nil || data == nil {
-			return fmt.Errorf("the token file %s that %s names cannot be read", f, EnvTokenFile)
+	token, err := tokenFromFile(lookup)
+	switch {
+	case err == nil:
+		// net/http refuses to send a value httpguts refuses, as a transport
+		// error naming no channel, so load refuses it here instead.
+		if !httpguts.ValidHeaderFieldValue(token) {
+			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
 		}
-		c.Token = string(data)
+		// A header drops the token's trailing spaces and tabs, and the server
+		// refuses a padded token, so the token kept, and every redaction
+		// needle, is the trimmed form.
+		c.Token = textproto.TrimString(token)
+	case errors.As(err, new(*envx.MissingError)):
+		c.Token = textproto.TrimString(c.Token)
+		if !httpguts.ValidHeaderFieldValue(c.Token) {
+			return errors.New("token holds a character a header value cannot carry; write the token on one line")
+		}
+	default:
+		return err
 	}
-	c.Token = strings.TrimSpace(c.Token)
 	if c.Token == "" {
 		return fmt.Errorf("token is missing: set token: <token>, or %s to a file holding it", EnvTokenFile)
 	}
@@ -104,6 +123,29 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	return c.normalizeRepos()
 }
 
+// tokenFromFile reads the token from the file EnvTokenFile names, as envx
+// reads every secret file; lookup is shown only EnvTokenFile, so GRELOT_TOKEN
+// itself is never a channel. An unset EnvTokenFile is a *envx.MissingError.
+func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
+	src := envx.Source{Lookup: func(name string) (string, bool) {
+		if name != EnvTokenFile {
+			return "", false
+		}
+		return lookup(name)
+	}}
+	token, err := src.Secret(tokenKey)
+	switch {
+	case err == nil:
+		return token.Reveal(), nil
+	case errors.As(err, new(*envx.MissingError)):
+		return "", err
+	case errors.Is(err, envx.ErrBlankSecretFilePath):
+		return "", fmt.Errorf("%s is set but blank: unset it or name the token's file", EnvTokenFile)
+	default:
+		return "", fmt.Errorf("%w; set %s to a readable file holding the token, or unset it", err, EnvTokenFile)
+	}
+}
+
 // checkServer answers the server URL with no trailing slash: http or https,
 // a host, and no user, query or fragment.
 func checkServer(raw string) (string, error) {
@@ -113,7 +155,8 @@ func checkServer(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-		return "", fmt.Errorf("server %q is not an http or https URL with a host and no user, query or fragment", raw)
+		// The raw URL is never quoted: its user or query can hold a credential.
+		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
 	}
 	return strings.TrimRight(raw, "/"), nil
 }
@@ -132,14 +175,16 @@ func (c *Config) normalizeRepos() error {
 			// The normalized form, host/owner/name, carries no scheme.
 			norm, ok = canon.NormalizeRemote("https://" + remote)
 		}
+		// No refusal quotes the remote, raw or normalized: its user can hold
+		// a credential, which git's scp form keeps in the normalized path.
 		if !ok {
-			return fmt.Errorf("repos: %q is not a git remote with a host", remote)
+			return fmt.Errorf("repos: the remote named %q is not a git remote with a host, such as github.com/<owner>/<repo>", name)
 		}
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
-			return fmt.Errorf("repos: %s: %q must be one path component, the repo name", remote, name)
+			return fmt.Errorf("repos: the remote named %q: the name must be one path component, the repo name", name)
 		}
 		if prev, dup := out[norm]; dup && prev != name {
-			return fmt.Errorf("repos: two spellings of %s name %q and %q", norm, prev, name)
+			return fmt.Errorf("repos: the remotes named %q and %q are two spellings of one remote", prev, name)
 		}
 		out[norm] = name
 	}

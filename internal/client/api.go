@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"time"
@@ -187,8 +188,8 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
 	}
 	got := Response{
-		Status:  textsafe.SanitizeSingleLine(resp.Header.Get(headerStatus)),
-		Version: textsafe.SanitizeSingleLine(resp.Header.Get(headerVersion)),
+		Status:  a.oneLine(resp.Header.Get(headerStatus)),
+		Version: a.oneLine(resp.Header.Get(headerVersion)),
 		Body:    body, Code: resp.StatusCode,
 	}
 	server := a.noteVersion(resp.Header.Get(headerVersion))
@@ -259,6 +260,13 @@ type errorBody struct {
 	PathRoot string `json:"path_root"`
 }
 
+// oneLine is s on one line with the bearer redacted, raw or percent-encoded:
+// a server or proxy can reflect the Authorization it was sent.
+func (a *API) oneLine(s string) string {
+	t, _ := textsafe.RedactSingleLineCapped(s, math.MaxInt, "", a.token, url.QueryEscape(a.token), url.PathEscape(a.token))
+	return t
+}
+
 // noteVersion caches the server version an answer names and answers it,
 // or the cached one when the answer names none.
 func (a *API) noteVersion(v string) string {
@@ -293,8 +301,8 @@ func (a *API) refusal(r *Response, server string) error {
 	}
 	ae := &APIError{
 		Status: r.Status, HTTP: r.Code,
-		Msg:  textsafe.SanitizeSingleLine(eb.Error),
-		Code: textsafe.SanitizeSingleLine(eb.Code),
+		Msg:  a.oneLine(eb.Error),
+		Code: a.oneLine(eb.Code),
 	}
 	if skewStatus[r.Code] && older(a.version, server) {
 		ae.Upgrade = upgradeLine(a.version, server)

@@ -96,7 +96,7 @@ Settings live in the compose file's `environment:` section and are read once at 
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `GRELOT_TOKEN` | The bearer token every client sends. `GRELOT_TOKEN_FILE` names a file that holds it instead | required |
+| `GRELOT_TOKEN` | The bearer token every client sends. `GRELOT_TOKEN_FILE` names a file that holds it instead. A token with spaces or tabs around it, or a control character in it, stops the server, because no client could send it as written | required |
 | `GRELOT_PATH_ROOT` | The prefix agents give each repository file's path, `<root>/<repo>/<file>`, wherever the clone sits. No folder of that name needs to exist | `/workspace` |
 | `STORE_PATH` | The store file. A path that ends in a separator, `.` or `..` names no file and is refused | `/data/grelot.db` |
 | `STORE_MAX_BYTES` | The ceiling on the bytes the store uses. Past 90 % of it, new posts, identities, follows, work paths, reservations and delegate links are refused | `536870912` (512 MiB) |

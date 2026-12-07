@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestReplace_mode0600UnderOpenUmask(t *testing.T) {
@@ -29,5 +30,25 @@ func TestReplace_mode0600UnderOpenUmask(t *testing.T) {
 	}
 	if got := dirInfo.Mode().Perm(); got != 0o700 {
 		t.Errorf("directory mode = %o, want 700", got)
+	}
+}
+
+func TestRead_aFIFOIsRefusedWithoutBlocking(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "state")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := Read(fifo, 64)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("Read(FIFO) succeeded, want a refusal")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Read blocked opening a FIFO")
 	}
 }
