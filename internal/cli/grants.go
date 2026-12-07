@@ -29,12 +29,12 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 	if len(rest) != 1 {
 		return usagef(r.verb, "name one path: grelot reserve <path> --ttl=<d> --reason <why> [--queue]")
 	}
-	canonical, _, err := r.canonical(ctx, rest)
+	p, err := r.pathTarget(ctx, rest[0], fileHint)
 	if err != nil {
 		return err
 	}
 	var got client.Reserved
-	body := reserveBody{Path: canonical[0], Reason: *reason, TTL: *ttl, Queue: *queue}
+	body := reserveBody{Path: p, Reason: *reason, TTL: *ttl, Queue: *queue}
 	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/reservations", Body: body}, &got); err != nil {
 		return unknownOutcome(err)
 	}
@@ -84,11 +84,11 @@ func (r *run) reservations(ctx context.Context, args []string) error {
 	}
 	q := url.Values{}
 	if len(rest) == 1 {
-		canonical, _, cerr := r.canonical(ctx, rest)
-		if cerr != nil {
-			return cerr
+		p, perr := r.pathTarget(ctx, rest[0], fileHint)
+		if perr != nil {
+			return perr
 		}
-		q.Set(pathParam, canonical[0])
+		q.Set(pathParam, p)
 	}
 	var got client.Reservations
 	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/reservations", Query: q}, &got); err != nil {
@@ -165,11 +165,11 @@ func (r *run) threadScope(ctx context.Context, threads list) ([]string, error) {
 			out = append(out, t)
 			continue
 		}
-		canonical, _, err := r.canonical(ctx, []string{t})
+		p, err := r.pathTarget(ctx, t, threadHint)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, canonical[0])
+		out = append(out, p)
 	}
 	return out, nil
 }

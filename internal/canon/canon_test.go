@@ -77,6 +77,41 @@ func TestPath_cloneWithNoRemoteIsLocal(t *testing.T) {
 	}
 }
 
+func TestTarget_relativeNeedsAnExistingPathInAClone(t *testing.T) {
+	isolateGit(t)
+	base := tempDir(t)
+	clone := filepath.Join(base, "toolbelt")
+	gitRepo(t, clone, "origin", "https://github.com/cplieger/toolbelt.git")
+	writeFile(t, filepath.Join(clone, "internal", "a.go"))
+	writeFile(t, filepath.Join(base, "notes", "todo.md"))
+	gitRepo(t, filepath.Join(base, "local"))
+	writeFile(t, filepath.Join(base, "local", "x.md"))
+	r := New("/workspace", nil, nil)
+
+	t.Chdir(clone)
+	for local, want := range map[string]string{".": "/workspace/toolbelt", "internal/a.go": "/workspace/toolbelt/internal/a.go"} {
+		if loc, err := r.Target(t.Context(), local); err != nil || loc.Canonical != want {
+			t.Errorf("%q in the clone: got %q, %v; want %q", local, loc.Canonical, err, want)
+		}
+	}
+	for _, local := range []string{"", "904", "internal/b.go", "../notes/todo.md", "../local/x.md"} {
+		if _, err := r.Target(t.Context(), local); !errors.Is(err, ErrStray) {
+			t.Errorf("%q: got %v; want ErrStray", local, err)
+		}
+	}
+	absent := filepath.Join(base, "notes", "new.md")
+	if loc, err := r.Target(t.Context(), absent); err != nil || loc.Canonical != outsideForm(absent) {
+		t.Errorf("an absolute path: got %q, %v; want it as Path names it", loc.Canonical, err)
+	}
+
+	win := windowsResolver("/workspace", fakeGit{}, nil, nil)
+	for _, local := range []string{"/workspace/tool/x.go", `\workspace\tool`} {
+		if _, err := win.Target(t.Context(), local); err != nil {
+			t.Errorf("Windows grelot form %q: got %v; want it taken", local, err)
+		}
+	}
+}
+
 func TestPath_remoteChoice(t *testing.T) {
 	isolateGit(t)
 	tests := []struct {

@@ -115,6 +115,118 @@ func TestPost_sendsTheTargetFieldsAndBody(t *testing.T) {
 	}
 }
 
+// posts counts the POST /v1/posts requests the server received.
+func (ts *testServer) posts() int {
+	n := 0
+	for _, req := range ts.requests() {
+		if req.Method == http.MethodPost && req.URL == "/v1/posts" {
+			n++
+		}
+	}
+	return n
+}
+
+// A number or a relative path naming nothing in a clone is refused before
+// anything is sent, since the working directory alone would name its thread.
+func TestPost_refusesATargetThatNamesNoPath(t *testing.T) {
+	isolateGit(t)
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	away := t.TempDir()
+	if err := os.WriteFile(filepath.Join(away, "notes.md"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clone := gitClone(t, filepath.Join(t.TempDir(), "src", "toolbelt"), toolbeltRemote)
+	cases := []struct{ name, dir, target, want string }{
+		{"a thread id", away, "904", "run grelot history --thread 904 to see a thread's path"},
+		{"a relative path outside a clone", away, "notes.md", "notes.md is relative and names nothing in a clone here"},
+		{"a missing relative path in a clone", clone, "internal/a.go", "internal/a.go is relative and names nothing in a clone here"},
+		{"an empty target in a clone", clone, "", "an empty argument names no path"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Chdir(c.dir)
+			before := ts.posts()
+			code, out, errOut := a.postIn("@bee-dev: body", append([]string{c.target, "Question: shape"}, keep...)...)
+			if code != exitUsage || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "or post to '@name'") {
+				t.Errorf("exit %d, stdout %q, stderr %q; want exit %d naming %q and '@name'", code, out, errOut, exitUsage, c.want)
+			}
+			if n := ts.posts() - before; n != 0 {
+				t.Errorf("%d posts sent, want none", n)
+			}
+		})
+	}
+}
+
+func TestPost_takesARelativePathInAClone(t *testing.T) {
+	isolateGit(t)
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	clone := gitClone(t, filepath.Join(t.TempDir(), "src", "toolbelt"), toolbeltRemote)
+	if err := os.MkdirAll(filepath.Join(clone, "internal"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "internal", "a.go"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(clone)
+	for target, want := range map[string]string{".": "/workspace/toolbelt", "internal/a.go": "/workspace/toolbelt/internal/a.go"} {
+		a.mustPost("body", append([]string{target, "News: shape"}, keep...)...)
+		var got struct{ To postTo }
+		if err := json.Unmarshal([]byte(ts.last(t, http.MethodPost, "/v1/posts").Body), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.To.Path != want {
+			t.Errorf("%s: posted to %q, want %q", target, got.To.Path, want)
+		}
+	}
+}
+
+// Every command taking a thread or path target refuses the targets post
+// does, before it sends anything, with the hint its argument calls for. An
+// empty flag is no filter, so only an argument is tried empty.
+func TestPathTargets_refuseWhatNamesNoPath(t *testing.T) {
+	isolateGit(t)
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	t.Chdir(gitClone(t, filepath.Join(t.TempDir(), "src", "toolbelt"), toolbeltRemote))
+	const thread, file = "to see a thread's path", "run grelot path <local path>"
+	commands := map[string]struct {
+		args       func(target string) []string
+		hint       string
+		takesEmpty bool
+	}{
+		"follow":                {func(p string) []string { return []string{"follow", p} }, thread, true},
+		"unfollow":              {func(p string) []string { return []string{"unfollow", p} }, thread, true},
+		"reserve":               {func(p string) []string { return []string{"reserve", p, "--ttl=1h", "--reason", "x"} }, file, true},
+		"threads":               {func(p string) []string { return []string{"threads", p} }, thread, true},
+		"reservations":          {func(p string) []string { return []string{"reservations", p} }, file, true},
+		"history --path":        {func(p string) []string { return []string{"history", "--path", p} }, thread, false},
+		"who --path":            {func(p string) []string { return []string{"who", "--path", p} }, thread, false},
+		"who --holds":           {func(p string) []string { return []string{"who", "--holds", p} }, file, false},
+		"who --queued":          {func(p string) []string { return []string{"who", "--queued", p} }, file, false},
+		"delegate allow-thread": {func(p string) []string { return []string{"delegate", "sub", "--ttl=1h", "--allow-thread", p} }, thread, false},
+		"delegate deny-thread":  {func(p string) []string { return []string{"delegate", "sub", "--ttl=1h", "--deny-thread", p} }, thread, false},
+	}
+	for name, c := range commands {
+		for _, target := range []string{"904", "notes", ""} {
+			if target == "" && !c.takesEmpty {
+				continue
+			}
+			t.Run(name+" "+target, func(t *testing.T) {
+				before := len(ts.requests())
+				code, out, errOut := a.run(c.args(target)...)
+				if code != exitUsage || !strings.Contains(errOut, c.hint) {
+					t.Errorf("exit %d, stdout %q, stderr %q; want exit %d naming %q", code, out, errOut, exitUsage, c.hint)
+				}
+				if n := len(ts.requests()) - before; n != 0 {
+					t.Errorf("%d requests sent, want none", n)
+				}
+			})
+		}
+	}
+}
+
 func TestPost_newPathsSendWhere(t *testing.T) {
 	isolateGit(t)
 	ts := newServer(t)
