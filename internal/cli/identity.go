@@ -9,11 +9,11 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/hook"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/hook"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 // registerBody is POST /v1/register's body for an identity.
@@ -70,7 +70,7 @@ func (r *run) register(ctx context.Context, args []string) error {
 	}
 	if *link != "" {
 		if len(rest) > 0 || len(paths) > 0 || *ttl != "" || *takeOver {
-			return usagef(r.verb, "a delegate registers with --delegate <link> --desc <your task> alone: its name is its handle, its scope replaces paths, and its lease comes from the grant")
+			return usagef(r.verb, "a delegate registers with --delegate <link> --desc <your task> alone: its name is its handle, it declares no paths, and its lease comes from the grant")
 		}
 		var got client.Registered
 		body := delegateBody{Delegate: *link, Description: *desc}
@@ -401,6 +401,6 @@ func (r *run) bye(ctx context.Context, args []string) error {
 	if err := r.peek(ctx, &client.Request{Method: http.MethodDelete, Path: "/v1/me"}, nil); err != nil {
 		return err
 	}
-	fmt.Fprintln(r.Stdout, "grelot: identity retired: its reservations went to their queues and its delegates ended")
+	fmt.Fprintln(r.Stdout, "grelot: identity retired: its reservations were released and its delegates ended")
 	return nil
 }

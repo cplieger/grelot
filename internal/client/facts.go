@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 
-	"github.com/cplieger/grelot/internal/protopath"
-	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 )
 
 // Facts is what the client keeps from the server's last answer that named
@@ -37,7 +37,7 @@ func NoteAck(configDir, client string, refused bool) {
 	if refused {
 		f.AckRefused = client
 	}
-	SaveFacts(configDir, f)
+	saveFacts(configDir, f)
 }
 
 // maxFactsFile bounds the facts file read.
@@ -64,9 +64,9 @@ func LoadFacts(configDir string) Facts {
 	return got
 }
 
-// SaveFacts records f when it differs from the cached facts. It is best
+// saveFacts records f when it differs from the cached facts. It is best
 // effort: a lost write costs only a refresh at the next answer.
-func SaveFacts(configDir string, f Facts) {
+func saveFacts(configDir string, f Facts) {
 	if !protopath.IsCanonical(f.PathRoot) || LoadFacts(configDir) == f {
 		return
 	}

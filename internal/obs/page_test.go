@@ -25,7 +25,7 @@ func TestHandler_servesTheGoldenPage(t *testing.T) {
 	m.ServeState(func(context.Context) (State, bool) {
 		return State{
 			Oldest: testNow.Add(-90 * time.Second), Live: 3, Dormant: 2, Online: 1,
-			Announce: 1, Path: 4, Direct: 5, Cards: 6, Held: 7, Queued: 8, Unread: 9,
+			Announce: 1, Path: 4, Direct: 5, Cards: 6, Held: 7, Unread: 9,
 			FileBytes: 4096, FreeBytes: 1024, InUse: 3072, MaxBytes: 512 << 20,
 		}, true
 	}, func() time.Time { return testNow })
@@ -34,7 +34,7 @@ func TestHandler_servesTheGoldenPage(t *testing.T) {
 	m.StoreStartedEmpty.Inc(StartedEmptyCorrupt)
 	m.Posts.Inc("announce")
 	m.Posts.Add(2, "path")
-	m.PostsRefused.Inc(RefusedScope)
+	m.PostsRefused.Inc(RefusedRateLimited)
 	m.WritesReplayed.Inc()
 	m.PushDoorUp.Set(1, "provider/door")
 	m.PushDoorUp.Set(0, "provider/off")

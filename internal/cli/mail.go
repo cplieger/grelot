@@ -10,16 +10,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/protopath"
 )
 
 // maxBody is the largest message body the server takes.
 const maxBody = 64 << 10
 
-// announce is the target word of an announcement, and the scope word of a
-// delegate allowed to post one.
+// announce is the target word of an announcement.
 const announce = "announce"
 
 // postBody is POST /v1/posts's body; To is announce or a *postTo.
@@ -165,8 +164,8 @@ func recipients(n int) string {
 }
 
 // requireFields refuses a post missing an identity field before it is
-// sent. A delegate's name is its handle and its scope replaces paths, so
-// it declares only its description.
+// sent. A delegate's name is its handle and it declares no paths, so it
+// declares only its description.
 func (r *run) requireFields(name, desc string, paths list) error {
 	missing := []string{}
 	if name == "" && r.handle == "" {

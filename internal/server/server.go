@@ -1,238 +1,190 @@
-//go:build !windows
-
-// Package server is grelot's HTTP API: the routes of every client verb and
-// hook, the standing and in-turn waits, and the in-memory state behind
-// them (presence, open turns, push state). It does not build on Windows,
-// where its store does not run.
 package server
 
 import (
 	"context"
-	"io/fs"
-	"log/slog"
+	"errors"
 	"net/http"
-	"slices"
-	"sync"
+	"strconv"
 	"time"
 
-	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v2"
-	"github.com/cplieger/grelot/internal/obs"
-	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// Options are what New needs.
-type Options struct {
-	Store  *store.Store
-	Logger *slog.Logger
-	Now    func() time.Time
-	// Push defaults to host push through the doors of the providers folder,
-	// started here and stopped by Release, or to none when it has none.
-	Push Pusher
-	// Hub must be the one whose Woke the store's Options.Woke calls; nil
-	// gives a hub no commit reaches, whose waits wake only at their timeout.
-	Hub *Hub
-	// Providers is the providers folder; nil reads Config.ProvidersDir.
-	Providers fs.FS
-	// Metrics is the /metrics page the store records into too; nil gives
-	// the server a page of its own.
-	Metrics *obs.Metrics
-	Version string
-	Config  Config
+// Principal is the credential a request was admitted with: a machine key
+// or a person's session, named by its ID, never by a secret.
+type Principal struct {
+	ID  string
+	Key bool
 }
 
-// Server serves the API over one open store.
+// Credential is p as httpwire's WithCredential takes it, qualified by its
+// kind, so a key and a session whose IDs are equal never share a replay
+// slot or a per-credential budget (PLAN section 8 answer 13).
+func (p Principal) Credential() string {
+	if p.Key {
+		return "key:" + p.ID
+	}
+	return "session:" + p.ID
+}
+
+// Acting is the identity headers a request names, read raw in the guard
+// step: wiregen v3 writes no row's Headers yet, so no row declares them.
+type Acting struct {
+	Session string
+	As      string
+	Self    bool
+}
+
+// Stores is every store the handlers read and write.
+type Stores struct {
+	Identities   Identities
+	Messages     Messages
+	Reservations Reservations
+	Tasks        Tasks
+	Agents       Agents
+	Doorbell     Doorbell
+	Stats        Stats
+}
+
+// Config is what a Server is built from.
+type Config struct {
+	Stores Stores
+	// Principal answers the credential the guard admitted for a request's
+	// context; false for none.
+	Principal func(context.Context) (Principal, bool)
+	// Events serves GET /v1/events from the change feed; nil answers
+	// store_unavailable.
+	Events http.Handler
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+}
+
+// Server holds the stores behind grelot's API.
 type Server struct {
-	store    *store.Store
-	log      *slog.Logger
-	now      func() time.Time
-	presence *presence
-	posts    *postLimit
-	hub      *Hub
-	push     Pusher
-	metrics  *obs.Metrics
-	health   *health.Status
-	stopping chan struct{}
-	// needles are the bearer and every door secret, cut from logged text.
-	needles  []string
-	version  string
-	cfg      Config
-	bearer   httpserver.StaticTokenVerifier
-	stopOnce sync.Once
+	stores    Stores
+	principal func(context.Context) (Principal, bool)
+	events    http.Handler
+	now       func() time.Time
 }
 
-// New builds the server. Options.Now defaults to time.Now and must be the
-// store's clock.
-func New(o *Options) *Server {
-	now := o.Now
+// New answers a Server over c.
+func New(c *Config) *Server {
+	now := c.Now
 	if now == nil {
 		now = time.Now
 	}
-	hub := o.Hub
-	if hub == nil {
-		hub = NewHub()
-	}
-	m := o.Metrics
-	if m == nil {
-		m = obs.New()
-	}
-	doors := loadDoors(o, o.Logger, m)
-	s := &Server{
-		store: o.Store, log: o.Logger, now: now, version: o.Version, cfg: o.Config,
-		presence: newPresence(), posts: newPostLimit(), hub: hub, push: o.Push, metrics: m,
-		health:   health.NewStatus(health.WithLogger(o.Logger)),
-		needles:  append([]string{o.Config.Token.Reveal()}, doors.Secrets()...),
-		bearer:   httpserver.NewStaticTokenVerifier(o.Config.Token.Reveal()),
-		stopping: make(chan struct{}),
-	}
-	m.ServeState(s.state, now)
-	switch {
-	case s.push != nil:
-	case len(doors.All()) > 0:
-		s.push = startHostPush(s, doors)
-	default:
-		s.push = noPush{}
-	}
-	return s
+	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now}
 }
 
-// Release turns /healthz unhealthy for good, then answers every held
-// standing and in-turn wait at once, and every one opened after it, so a
-// graceful stop's drain need not outlast their deadlines. It does not wait
-// for them: http.Server.Shutdown does. It stops host push and waits for
-// it, cancelling a send in flight.
-func (s *Server) Release() {
-	s.stopOnce.Do(func() {
-		// BeginDrain first, so no /healthz answers 200 once a held wait is
-		// told the server is stopping.
-		s.health.BeginDrain()
-		close(s.stopping)
-		s.push.stop()
-	})
+type callerKey struct{}
+
+// caller is who a call acts as: the identity the guard step resolved, or
+// on a row in unresolved only the session it names.
+type caller struct {
+	Session string
+	ID      wire.IdentityID
 }
 
-// Beat records a sweeper pass that committed, which /healthz reads, and
-// forgets the in-memory state of every identity no longer live.
-func (s *Server) Beat(ctx context.Context) {
-	s.health.Set(true)
-	s.posts.prune(s.now())
-	s.push.beat(ctx)
-	ids := s.presence.ids()
-	live, err := s.store.Live(ctx, ids)
-	if err != nil {
-		s.log.Warn(msgPruneFailed, "error", err.Error())
-		return
+// unresolved are the rows a credential calls before any identity acts for
+// it: register makes the identity its session acts as.
+var unresolved = map[string]bool{"identities.register": true}
+
+// msgNoIdentity answers a row that needs an identity when none acts for the
+// call.
+const msgNoIdentity = "no identity acts for this credential and session: run grelot register"
+
+// shared reports whether ep is a read whose answer is the same for every
+// caller, which a key whose pair matches no identity still reads; such a
+// call's caller has no ID.
+func shared(ep *httpwire.Endpoint) bool {
+	return ep.Method == http.MethodGet && !ep.Personal
+}
+
+// callerOf answers the caller the guard step resolved for ctx.
+func callerOf(ctx context.Context) caller {
+	c, _ := ctx.Value(callerKey{}).(caller)
+	return c
+}
+
+// Options are the httpwire options that tie the API to s: the guard,
+// wrapped so every admitted call resolves its identity before decoding,
+// the credential and the cursor owner.
+func (s *Server) Options(g httpwire.Guard, catalog *httpwire.Catalog) []httpwire.Option {
+	return []httpwire.Option{
+		httpwire.WithGuard(resolving{Guard: g, s: s, catalog: catalog}),
+		httpwire.WithCredential(s.Credential),
+		httpwire.WithCursorOwner(func(r *http.Request) string {
+			c := callerOf(r.Context())
+			if c.ID != 0 {
+				return "identity:" + strconv.FormatUint(uint64(c.ID), 10)
+			}
+			// A shared read by an unregistered key pages under its
+			// credential; httpwire needs an owner for every admitted call.
+			if p, ok := s.principal(r.Context()); ok {
+				return "credential:" + p.Credential()
+			}
+			return ""
+		}),
 	}
-	s.presence.forget(slices.DeleteFunc(ids, func(id uint64) bool { return slices.Contains(live, id) }))
 }
 
-const msgPruneFailed = "memory prune failed"
-
-// healthyFor is four sweep periods, so one slow pass does not mark the
-// server down. reasonStale states it in words: change both together.
-const (
-	healthyFor     = 4 * store.SweepEvery
-	reasonStale    = "the store sweep has not committed for over a minute"
-	reasonStopping = "grelot is starting or shutting down"
-)
-
-// Route deadlines, which end a request's store calls before they commit,
-// never after (fail answers a passed one with errTimeout).
-const (
-	// routeDeadline sits below the client's 15 s call budget, so the
-	// server's answer, success or timeout, reaches the client before it
-	// gives up.
-	routeDeadline = 10 * time.Second
-	// waitRouteDeadline sits above maxWait, so a held wait answers itself
-	// and the deadline only ends one whose store calls stall.
-	waitRouteDeadline = maxWait + 10*time.Second
-	// maxWait is the longest a standing or in-turn wait holds.
-	maxWait = 55 * time.Second
-)
-
-// readTimeout bounds a slow request body. net/http keeps this deadline on
-// the connection while the handler runs and cancels the request's context
-// when its background read hits it (net/http connReader.backgroundRead),
-// so it must outlast the longest route, a held wait.
-const readTimeout = waitRouteDeadline + 10*time.Second
-
-// HTTPServer is the http.Server for Handler. It sets no write timeout, so
-// a held wait can answer at maxWait.
-func (s *Server) HTTPServer() *http.Server {
-	srv := httpserver.New(s.Handler(), httpserver.WithSlogErrorLog(slog.LevelWarn))
-	srv.ReadTimeout = readTimeout
-	return srv
-}
-
-// Handler is the whole API: /healthz and /metrics with no headers, and
-// every /v1 route behind the bearer and the version check.
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("GET /healthz", health.CheckHandler(
-		health.Check{Signal: s.health, Reason: reasonStopping},
-		health.Check{Signal: s.health.Fresh(healthyFor), Reason: reasonStale},
-	))
-	mux.Handle("GET /metrics", s.metrics.Handler())
-	s.routes(mux)
-	return s.middleware(mux)
-}
-
-// middleware wraps h in the access log and the panic recoverer.
-func (s *Server) middleware(h http.Handler) http.Handler {
-	return httpserver.Chain(h,
-		httpserver.Logging(httpserver.WithLogger(s.log), httpserver.WithProbeLogLevel("/healthz", "/metrics"),
-			httpserver.WithRecordRouteMetric(s.metrics.RecordHTTP)),
-		httpserver.Recoverer(httpserver.WithRecoverLogger(s.log), httpserver.WithRecoverResponder(s.panicked)))
-}
-
-// routes registers every /v1 route on the one mux the access log reads
-// its route label from: a nested mux would label every route /v1/.
-func (s *Server) routes(mux *http.ServeMux) {
-	handleFor := func(pattern string, h http.Handler, d time.Duration) {
-		mux.Handle(pattern, s.authorize(httpserver.RouteDeadline(h, d)))
+// Credential answers the replay and held-request credential r was
+// admitted with, "" for none.
+func (s *Server) Credential(r *http.Request) string {
+	p, ok := s.principal(r.Context())
+	if !ok {
+		return ""
 	}
-	handle := func(pattern string, h http.Handler) { handleFor(pattern, h, routeDeadline) }
-	handle("POST /v1/register", s.keyed(s.register))
-	handle("POST /v1/revive", s.keyed(s.revive))
-	handle("GET /v1/me", s.identity(s.me))
-	handle("PATCH /v1/me", s.renewable(s.patchMe))
-	handle("DELETE /v1/me", s.keyed(s.deleteMe))
-	handle("GET /v1/identities", s.anyone(s.who))
-	handle("GET /v1/version", s.anyone(s.serverVersion))
-	handle("POST /v1/posts", s.keyed(s.post))
-	handle("GET /v1/threads", s.identity(s.threads))
-	handle("GET /v1/messages/{id}/receipts", s.identity(s.receipts))
-	handle("GET /v1/history", s.identity(s.history))
-	handle("PUT /v1/follows", s.keyed(s.follow))
-	handle("DELETE /v1/follows", s.keyed(s.unfollow))
-	handle("POST /v1/inbox/ack", s.keyed(s.ack))
-	handle("POST /v1/reservations", s.keyed(s.reserve))
-	handle("GET /v1/reservations", s.identity(s.reservations))
-	handle("GET /v1/holders", s.identity(s.holders))
-	handle("PATCH /v1/reservations/{id}", s.keyed(s.renewReservation))
-	handle("DELETE /v1/reservations/{id}", s.keyed(s.release))
-	handle("POST /v1/delegates", s.keyed(s.grant))
-	handle("DELETE /v1/delegates/{label}", s.keyed(s.revoke))
-	handle("POST /v1/lifecycle", s.identity(s.lifecycle))
-	handle("POST /v1/events/hold", s.identity(s.eventHold))
-	handleFor("POST /v1/events/wait", s.identity(s.standingWait), waitRouteDeadline)
-	handleFor("GET /v1/inbox", s.identity(s.inbox), waitRouteDeadline)
-	mux.Handle("/v1/", s.authorize(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.fail(w, r, &apiError{status: http.StatusNotFound, code: "not_found", msg: "no such route: " + r.Method + " " + r.URL.Path})
-	})))
+	return p.Credential()
 }
 
-// state is the census the /metrics gauges read; false when the store
-// cannot count, which leaves them off that scrape.
-func (s *Server) state(ctx context.Context) (obs.State, bool) {
-	c, err := s.store.Census(ctx, s.onlineAt(s.now()))
-	if err != nil {
-		return obs.State{}, false
+// KeyID answers the machine key r was admitted with, the key httpwire's
+// WithKeyRate spends a token of; false for a session or none.
+func (s *Server) KeyID(r *http.Request) (string, bool) {
+	p, ok := s.principal(r.Context())
+	return p.ID, ok && p.Key
+}
+
+// resolving is a guard that, once its inner guard admits a call, resolves
+// the identity the call acts as and keeps it in the request's context.
+type resolving struct {
+	httpwire.Guard
+	s       *Server
+	catalog *httpwire.Catalog
+}
+
+// Wrap guards ep with the inner guard, then resolves the caller.
+func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
+	if ep.Access.Class == httpwire.Public {
+		return g.Guard.Wrap(ep, next)
 	}
-	return obs.State{
-		Oldest: c.Oldest, Live: c.Live, Dormant: c.Dormant, Online: c.Online,
-		Announce: c.Threads.Announce, Path: c.Threads.Path, Direct: c.Threads.Direct, Cards: c.Threads.Cards,
-		Held: c.Held, Queued: c.Queued, Unread: c.Unread,
-		FileBytes: c.Space.FileBytes, FreeBytes: c.Space.FreeBytes, InUse: c.Space.InUseBytes, MaxBytes: c.MaxBytes,
-	}, true
+	return g.Guard.Wrap(ep, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, ok := g.s.principal(r.Context())
+		if !ok {
+			g.catalog.WriteError(w, r, &httpwire.Error{Code: codeInternal, Message: "admitted with no principal"})
+			return
+		}
+		a := Acting{Session: r.Header.Get(headerSession), As: r.Header.Get(headerAs), Self: r.Header.Get(headerSelf) == "true"}
+		if unresolved[ep.Name] {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Session: a.Session})))
+			return
+		}
+		id, err := g.s.stores.Identities.Act(r.Context(), p, a)
+		if errors.Is(err, store.ErrNotFound) && shared(ep) {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Session: a.Session})))
+			return
+		}
+		if err != nil {
+			code, msg := codeInternal, "the identity could not be resolved"
+			if errors.Is(err, store.ErrNotFound) {
+				code, msg = codeNotFound, msgNoIdentity
+			}
+			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: msg})
+			return
+		}
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{ID: id})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	}))
 }

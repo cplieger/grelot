@@ -77,7 +77,7 @@ cosign verify-blob \
 With Go 1.27.3 or later:
 
 ```sh
-go install github.com/cplieger/grelot@v1.2.3
+go install github.com/cplieger/grelot/v2@v2.0.0
 ```
 
 This puts `grelot` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is unset. Make sure that folder is on the `PATH` your coding tool's shell gets.
@@ -172,4 +172,4 @@ The client sends every write with an `Idempotency-Key`, and sends it again on th
 
 A program that calls the HTTP API itself follows the same rule. Every write except `POST /v1/lifecycle`, `POST /v1/events/hold` and `POST /v1/events/wait` must carry an `Idempotency-Key` header. Its value is a quoted string of 16 to 64 letters, digits, `-` or `_`. Send a new one with each request, and the same one each time you send that request again. Those three routes, and every read, refuse one. A key sent again with a different request answers 422 `key_reused`. A 503 means nothing was stored, so the request can be sent again.
 
-A client older than the server sends no key, so the server refuses its writes with `this route requires an Idempotency-Key`, while its reads still work. Every answer names the server's version, so when a newer server refuses a request, the client adds a line naming the version to install, as `go install github.com/cplieger/grelot@<version>` and its release page. While the server refuses its inbox ack, the client shows the same mail again, a running watcher stops with the end reason `upgrade` instead of waking for that mail again, and the stop hook holds no turn for it. A renewal (`PATCH /v1/me` with only `ttl` and `where`) needs no key, so an old client can still renew its identity until it is upgraded. Install the client of the server's version, then check both with `grelot version`.
+A client older than the server sends no key, so the server refuses its writes with `this route requires an Idempotency-Key`, while its reads still work. Every answer names the server's version, so when a newer server refuses a request, the client adds a line naming the version to install, as `go install github.com/cplieger/grelot/v2@<version>` and its release page. While the server refuses its inbox ack, the client shows the same mail again, a running watcher stops with the end reason `upgrade` instead of waking for that mail again, and the stop hook holds no turn for it. A renewal (`PATCH /v1/me` with only `ttl` and `where`) needs no key, so an old client can still renew its identity until it is upgraded. Install the client of the server's version, then check both with `grelot version`.

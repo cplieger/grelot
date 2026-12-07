@@ -2,11 +2,16 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/scanner"
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -264,4 +269,196 @@ func plantTree(t *testing.T, files map[string]string) string {
 		}
 	}
 	return root
+}
+
+// The shipped code imports no code generator, no generator registration and
+// no fixture: PR-19's import half and PD3. Only the generator's own command
+// and its registration package may.
+var (
+	generatorPackages = []string{"github.com/cplieger/grelot/v2/cmd/wiregen", "github.com/cplieger/grelot/v2/internal/wirespec"}
+	forbiddenImports  = []string{"github.com/cplieger/go/wiregen/", "github.com/cplieger/grelot/v2/internal/wirespec", "github.com/cplieger/grelot/v2/internal/fixture"}
+)
+
+func TestShippedCodeImportsNoGeneratorOrFixture(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-f", "{{.ImportPath}}{{range .Deps}} {{.}}{{end}}", "./...")
+	cmd.Env = append(os.Environ(), "GOFLAGS=")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, stderr.String())
+	}
+	listed := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(listed) < 2 || !strings.HasPrefix(listed[0], "github.com/cplieger/grelot/v2") {
+		t.Fatalf("go list answered %q, want the module's packages", listed)
+	}
+	for _, h := range forbiddenDeps(listed) {
+		t.Errorf("%s: shipped code imports a generator or the fixture", h)
+	}
+}
+
+// forbiddenDeps reports "package imports dep" for each forbidden dep of a
+// listed package outside generatorPackages; each line is a package's path
+// followed by its dependencies, space separated.
+func forbiddenDeps(listed []string) []string {
+	var hits []string
+	for _, line := range listed {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || slices.Contains(generatorPackages, fields[0]) {
+			continue
+		}
+		for _, dep := range fields[1:] {
+			for _, f := range forbiddenImports {
+				if dep == f || strings.HasPrefix(dep, f) {
+					hits = append(hits, fields[0]+" imports "+dep)
+				}
+			}
+		}
+	}
+	return hits
+}
+
+func TestForbiddenDeps(t *testing.T) {
+	cases := []struct {
+		name   string
+		listed []string
+		want   []string
+	}{
+		{name: "shipped package over libraries", listed: []string{"github.com/cplieger/grelot/v2/internal/server github.com/cplieger/go/httpwire net/http"}},
+		{
+			name:   "generator packages may import the generator",
+			listed: []string{"github.com/cplieger/grelot/v2/cmd/wiregen github.com/cplieger/grelot/v2/internal/wirespec github.com/cplieger/go/wiregen/v3"},
+		},
+		{
+			name: "shipped package importing each forbidden package",
+			listed: []string{"github.com/cplieger/grelot/v2 github.com/cplieger/go/wiregen/v3/ts " +
+				"github.com/cplieger/grelot/v2/internal/wirespec github.com/cplieger/grelot/v2/internal/fixture"},
+			want: []string{
+				"github.com/cplieger/grelot/v2 imports github.com/cplieger/go/wiregen/v3/ts",
+				"github.com/cplieger/grelot/v2 imports github.com/cplieger/grelot/v2/internal/wirespec",
+				"github.com/cplieger/grelot/v2 imports github.com/cplieger/grelot/v2/internal/fixture",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := forbiddenDeps(tc.listed); !slices.Equal(got, tc.want) {
+				t.Errorf("hits %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// sharedPiece matches a type name of a piece httpwire owns (API-B2): a route
+// table or router, a binder, an envelope, a cursor, a field error.
+var sharedPiece = regexp.MustCompile(`(?i)route|binder|envelope|cursor|fielderr`)
+
+func TestNoCopyOfASharedPiece(t *testing.T) {
+	hits, err := sharedPieceHits(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hits {
+		t.Errorf("%s: a copy of a piece httpwire owns; use httpwire's", h)
+	}
+}
+
+// sharedPieceHits parses every non-test Go file under root, skipping what
+// toolNameHits skips, and reports each type whose name is a shared piece and
+// each http.NewServeMux call (a route table of its own) as "path:line: what".
+func sharedPieceHits(root string) ([]string, error) {
+	var hits []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if path != root && (name == "testdata" || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || strings.HasPrefix(name, ".") {
+			return nil
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.TypeSpec:
+				if sharedPiece.MatchString(n.Name.Name) {
+					hits = append(hits, fmt.Sprintf("%s: type %s", fset.Position(n.Pos()), n.Name.Name))
+				}
+			case *ast.SelectorExpr:
+				if x, ok := n.X.(*ast.Ident); ok && x.Name == "http" && n.Sel.Name == "NewServeMux" {
+					hits = append(hits, fmt.Sprintf("%s: http.NewServeMux", fset.Position(n.Pos())))
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	return hits, err
+}
+
+func TestSharedPieceHitsPlantedTree(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{
+			name: "each shared piece as a type",
+			files: map[string]string{"a.go": "package a\n\ntype routeTable map[string]int\ntype Binder struct{}\n" +
+				"type envelope struct{}\ntype PageCursor string\ntype FieldError struct{}\n"},
+			want: []string{
+				"a.go:3:6: type routeTable", "a.go:4:6: type Binder", "a.go:5:6: type envelope",
+				"a.go:6:6: type PageCursor", "a.go:7:6: type FieldError",
+			},
+		},
+		{
+			name:  "a mux of its own",
+			files: map[string]string{"a.go": "package a\n\nimport \"net/http\"\n\nvar m = http.NewServeMux()\n"},
+			want:  []string{"a.go:5:9: http.NewServeMux"},
+		},
+		{
+			name:  "a type inside a function",
+			files: map[string]string{"a.go": "package a\n\nfunc f() {\n\ttype cursor int\n\t_ = cursor(1)\n}\n"},
+			want:  []string{"a.go:4:7: type cursor"},
+		},
+		{
+			name: "names and files the rule leaves alone",
+			files: map[string]string{
+				"a.go":          "package a\n\n// a route table and a cursor.\ntype PageQuery struct{}\nvar routeCount = 1\n",
+				"a_test.go":     "package a\n\ntype fieldError struct{}\n",
+				"testdata/b.go": "package b\n\ntype Binder struct{}\n",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := plantTree(t, tc.files)
+			got, err := sharedPieceHits(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := make([]string, len(tc.want))
+			for i, w := range tc.want {
+				want[i] = filepath.Join(root, w)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("hits:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+	t.Run("file that does not parse", func(t *testing.T) {
+		root := plantTree(t, map[string]string{"a.go": "package a\n\nfunc {\n"})
+		if _, err := sharedPieceHits(root); err == nil {
+			t.Error("sharedPieceHits answered no error for a file that does not parse")
+		}
+	})
 }

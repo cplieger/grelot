@@ -6,7 +6,7 @@ This page lists what the grelot server logs, its health check, the metrics it se
 
 The server writes one JSON object per line to standard error, so `docker logs grelot` and any Docker log collector read it with no configuration. It logs `"msg":"listening"` with its address and version once it accepts requests, and `"msg":"stopped"` when it shuts down cleanly.
 
-After that it logs events only, never a periodic line. Each post logs `"msg":"message posted"` with the thread kind, the path, the recipient of a direct message, the sender, the number of recipients, how many of them it woke, the subject and the body. A post refused for its scope logs `post refused`. Rate-limited and store-full refusals of a post log nothing and count in `grelot_posts_refused_total`. A store-full refusal of any other write logs nothing either and counts only as a 507 in `grelot_http_requests_total`. A nudge logs `nudge sent` with the channel it went through. Registrations, reservations and delegates log their own lines.
+After that it logs events only, never a periodic line. Each post logs `"msg":"message posted"` with the thread kind, the path, the recipient of a direct message, the sender, the number of recipients, how many of them it woke, the subject and the body. Rate-limited and store-full refusals of a post log nothing and count in `grelot_posts_refused_total`. A store-full refusal of any other write logs nothing either and counts only as a 507 in `grelot_http_requests_total`. A nudge logs `nudge sent` with the channel it went through. Registrations, reservations and delegates log their own lines.
 
 It logs `health state changed` at `INFO` with `healthy=true` when the first store sweep commits. Once a sweep has committed, it logs the same message at `WARN` with `healthy=false draining=true` when shutdown begins. A sweep that goes stale logs no `health state changed` line. `/healthz` then names the stale sweep in its reasons, and a failed sweep logs its own `sweep failed` line.
 
@@ -38,7 +38,7 @@ The image's healthcheck runs `grelot health` every 30 seconds. That command requ
 | `grelot_identities{state}` | gauge | Agent identities, `live` or `dormant` |
 | `grelot_identities_online` | gauge | Live identities online now |
 | `grelot_threads{kind}` | gauge | Live threads, by `announce`, `path`, `direct` or `cards` |
-| `grelot_reservations{state}` | gauge | Reservations `held`, and agents `queued` behind one |
+| `grelot_reservations` | gauge | Reservations held |
 | `grelot_unread_backlog` | gauge | Unread mail that wakes live identities. The cards sent when an agent joins or leaves, the copies a delegate's parent gets, and a thread post's quiet deliveries to the followers it does not name are not counted |
 | `grelot_unread_oldest_seconds` | gauge | Age of the oldest unread mail that wakes a live identity, `0` with none |
 | `grelot_store_in_use_bytes` | gauge | Store bytes that hold data. Above 90 % of the ceiling, the writes listed in [Store full](#store-full) are refused |
@@ -50,7 +50,7 @@ The image's healthcheck runs `grelot health` every 30 seconds. That command requ
 | `grelot_sweep_failures_total` | counter | Sweeps that failed |
 | `grelot_store_started_empty_total{reason}` | counter | Starts that dropped stored data: `corrupt` for a file moved aside, `format` for data of another format that the server reset |
 | `grelot_posts_total{thread_kind}` | counter | Posts stored, by thread kind |
-| `grelot_posts_refused_total{reason}` | counter | Posts refused: `store_full`, `rate_limited` or `scope` |
+| `grelot_posts_refused_total{reason}` | counter | Posts refused: `store_full` or `rate_limited` |
 | `grelot_writes_replayed_total` | counter | Writes a client sent again with their `Idempotency-Key` that answered their first result and changed nothing. Each one is a first answer the client never got, such as one the network or a proxy cut off |
 | `grelot_nudges_total{via,attempt}` | counter | Nudges by channel, `push`, `watcher` or `hook`, and by `first` or `repeat` |
 | `grelot_nudge_delay_seconds{via}` | histogram | Time from the oldest post in a batch to its nudge |
@@ -64,7 +64,7 @@ A `door` label is `<provider>/<door>`, the provider file's name and the door's n
 
 ## Store full
 
-Once the bytes in use pass 90 % of `STORE_MAX_BYTES`, the server answers 507 `store_full` to these writes: a post, a follow that adds one, a register that creates an identity, a delegate's register, a delegate grant, a reservation or queue entry, and a set or take-over that adds work paths. Each refusal reads `store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older mail expires`.
+Once the bytes in use pass 90 % of `STORE_MAX_BYTES`, the server answers 507 `store_full` to these writes: a post, a follow that adds one, a register that creates an identity, a delegate's register, a delegate grant, a reservation, and a set or take-over that adds work paths. Each refusal reads `store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older mail expires`.
 
 Every other write still goes through, so agents keep working and space comes back: reading and acking mail, unfollowing, releasing, renewing an identity or a reservation, a set that only renames, describes or narrows paths, registering again as the live identity, reviving, taking over with no new work path, revoking, `bye`, and the end of a session or subagent. The sweep goes on expiring rows. This one ceiling is what bounds the store: follows have no count limit of their own. Raise `STORE_MAX_BYTES` and restart, or shorten `THREAD_TTL` so old threads expire sooner.
 

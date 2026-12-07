@@ -52,13 +52,13 @@ func TestBuild(t *testing.T) {
 		want  string
 	}{
 		{"a stamp wins", "v1.2.0", module("v1.1.0"), "v1.2.0"},
-		{"a dev stamp reads the module", Dev, module("v1.2.0-dev.31"), "v1.2.0-dev.31"},
+		{"a dev stamp reads the module", devVersion, module("v1.2.0-dev.31"), "v1.2.0-dev.31"},
 		{"no stamp reads the module", "", module("v1.2.0"), "v1.2.0"},
 		{"a pseudo-version as go version -m shows it", "", module("v1.2.0-dev.31.0.20261105101010-0123456789ab"), "v1.2.0-dev.31.0.20261105101010-0123456789ab"},
 		{"a dirty checkout", "", module("v1.2.0-dev.31+dirty"), "v1.2.0-dev.31+dirty"},
-		{"a devel build", "", module("(devel)"), Dev},
-		{"an empty module version", "", module(""), Dev},
-		{"no build info", Dev, none, Dev},
+		{"a devel build", "", module("(devel)"), devVersion},
+		{"an empty module version", "", module(""), devVersion},
+		{"no build info", devVersion, none, devVersion},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Build(tc.stamp, tc.read); got != tc.want {
@@ -72,9 +72,9 @@ func TestWire(t *testing.T) {
 	for _, tc := range []struct{ build, want string }{
 		{"v1.2.0", "v1.2.0"},
 		{"v1.2.0-dev.31", "v1.2.0-dev.31"},
-		{"v1.2.0-dev.31.0.20261105101010-0123456789ab", Dev},
-		{"v1.2.0-dev.31+dirty", Dev},
-		{Dev, Dev},
+		{"v1.2.0-dev.31.0.20261105101010-0123456789ab", devVersion},
+		{"v1.2.0-dev.31+dirty", devVersion},
+		{devVersion, devVersion},
 	} {
 		t.Run(tc.build, func(t *testing.T) {
 			if got := Wire(tc.build); got != tc.want {
@@ -90,6 +90,11 @@ func TestInstall(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"v1.2.0", "install grelot v1.2.0 with go install github.com/cplieger/grelot@v1.2.0 or from https://github.com/cplieger/grelot/releases/tag/v1.2.0, then check both with grelot version"},
 		{"v1.2.0-dev.3", "install grelot v1.2.0-dev.3 with go install github.com/cplieger/grelot@v1.2.0-dev.3, then check both with grelot version"},
+		// From major 2 the module path carries the /vN suffix
+		// (go.dev/ref/mod#major-version-suffixes).
+		{"v2.0.0", "install grelot v2.0.0 with go install github.com/cplieger/grelot/v2@v2.0.0 or from https://github.com/cplieger/grelot/releases/tag/v2.0.0, then check both with grelot version"},
+		{"v2.1.0-dev.4", "install grelot v2.1.0-dev.4 with go install github.com/cplieger/grelot/v2@v2.1.0-dev.4, then check both with grelot version"},
+		{"v3.0.0", "install grelot v3.0.0 with go install github.com/cplieger/grelot/v3@v3.0.0 or from https://github.com/cplieger/grelot/releases/tag/v3.0.0, then check both with grelot version"},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
 			if got := Install(tc.in); got != tc.want {

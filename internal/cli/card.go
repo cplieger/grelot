@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // dataLabel ends the first line of each block that carries another
@@ -83,7 +83,7 @@ func writeMe(w io.Writer, me *client.Me, envFile string) {
 	fmt.Fprintf(w, "  machine: %s · environment: %s, keyed by %s\n", machine, env, envFile)
 	for i := range me.Reservations {
 		v := &me.Reservations[i]
-		fmt.Fprintf(w, "  reservation %d: %s %s, until %s\n", v.ID, safe(v.State), safe(v.Path), stamp(v.Expires))
+		fmt.Fprintf(w, "  reservation %d: %s, until %s\n", v.ID, safe(v.Path), stamp(v.Expires))
 	}
 	for i := range me.Delegates {
 		d := &me.Delegates[i]

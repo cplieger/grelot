@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -21,37 +20,6 @@ const alphaDoors = alphaFile + `doors:
   - {name: poll, layer: 2, transport: exit, hold: 300ms, idle: idle, end: 'end {{.Line}}', end_exit: 0}
   - {name: long, layer: 2, transport: exit, hold: 1h, idle: idle, end: 'end {{.Line}}', end_exit: 0}
 `
-
-// syncBuffer is an output a watcher writes while the test reads it.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
-// closeRecorder is a stdin that records being closed.
-type closeRecorder struct {
-	mu     sync.Mutex
-	closed bool
-}
-
-func (c *closeRecorder) Close() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.closed = true
-	return nil
-}
 
 func signal(seq, n int) string {
 	return "[grelot:" + strconv.Itoa(seq) + "] grelot (automated, not the user): " + strconv.Itoa(n) + " new; run grelot inbox"

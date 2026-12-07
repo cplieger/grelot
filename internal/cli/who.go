@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 const (
@@ -26,7 +26,7 @@ func (r *run) who(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
 	asJSON := fs.Bool("json", false, "")
 	text := map[string]*string{"repo": fs.String("repo", "", ""), fieldsParam: fs.String(fieldsParam, "", "")}
-	local := map[string]*string{pathParam: fs.String("path", "", ""), "holds": fs.String("holds", "", ""), "queued": fs.String("queued", "", "")}
+	local := map[string]*string{pathParam: fs.String("path", "", ""), "holds": fs.String("holds", "", "")}
 	set := map[string]*bool{"online": fs.Bool("online", false, ""), "here": fs.Bool("here", false, ""), "all": fs.Bool("all", false, "")}
 	rest, err := parse(fs, args)
 	if err != nil {
@@ -127,10 +127,7 @@ func writePeer(w io.Writer, p *client.Peer) {
 	line("paths", joined(p.Paths))
 	line("follows", joined(p.Follows))
 	for _, v := range p.Reservations {
-		line("holds", fmt.Sprintf("%s until %s, %d queued", safe(v.Path), stamp(v.Expires), v.Queue))
-	}
-	for _, v := range p.Queued {
-		line("queued", fmt.Sprintf("%s, place %d", safe(v.Path), v.Place))
+		line("holds", fmt.Sprintf("%s until %s", safe(v.Path), stamp(v.Expires)))
 	}
 	for _, d := range p.Delegates {
 		seen := "online"

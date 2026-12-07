@@ -15,7 +15,7 @@ import (
 
 	"github.com/cplieger/go/httpclient"
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // The headers the API reads and writes.
@@ -275,7 +275,7 @@ func (a *API) noteVersion(v string) string {
 		return f.Version
 	}
 	f.Version = v
-	SaveFacts(a.configDir, f)
+	saveFacts(a.configDir, f)
 	return v
 }
 
@@ -297,7 +297,7 @@ func (a *API) refusal(r *Response, server string) error {
 	if eb.PathRoot != "" {
 		f := LoadFacts(a.configDir)
 		f.PathRoot = eb.PathRoot
-		SaveFacts(a.configDir, f)
+		saveFacts(a.configDir, f)
 	}
 	ae := &APIError{
 		Status: r.Status, HTTP: r.Code,
@@ -320,7 +320,7 @@ func (a *API) Me(ctx context.Context, q url.Values, header http.Header) (*Me, Re
 	}
 	f := LoadFacts(a.configDir)
 	f.PathRoot, f.Version = me.PathRoot, me.Version
-	SaveFacts(a.configDir, f)
+	saveFacts(a.configDir, f)
 	return &me, resp, nil
 }
 

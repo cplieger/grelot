@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // hookAlphaFile is alpha with a session_start hook: its stdin carries
@@ -48,10 +48,11 @@ func hooked(t *testing.T, a *agent, files ...string) *agent {
 }
 
 // hook runs grelot hook alpha <role> with stdin.
-func (a *agent) hook(role, stdin string) (code int, stdout, stderr string) {
+func (a *agent) hook(role, stdin string) (code int, stdout string) {
 	a.env.Stdin = strings.NewReader(stdin)
 	defer func() { a.env.Stdin = strings.NewReader("") }()
-	return a.run("hook", "alpha", role)
+	code, stdout, _ = a.run("hook", "alpha", role)
+	return code, stdout
 }
 
 // The hook fails open: when the server cannot say whether the session has
@@ -84,7 +85,7 @@ func TestHookSessionStart_failsOpen(t *testing.T) {
 		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
 			a := hooked(t, newAgent(t, &testServer{URL: c.url}, "s-1", ""), "alpha", budgeted)
 			start := time.Now()
-			code, out, _ := a.hook("session_start", `{"session_id":"s-1"}`)
+			code, out := a.hook("session_start", `{"session_id":"s-1"}`)
 			want := "grelot: could not check this session's identity (" + c.why + "); nothing is held\n"
 			if code != 0 || out != want {
 				t.Errorf("exit %d, stdout %q; want 0 and %q", code, out, want)
@@ -114,7 +115,7 @@ func TestHookSessionStart_aSubagentFailsOpen(t *testing.T) {
 	check := func(t *testing.T, a *agent, why string) {
 		t.Helper()
 		start := time.Now()
-		code, out, _ := a.hook("session_start", subagent)
+		code, out := a.hook("session_start", subagent)
 		want := "grelot: could not check this session's identity (" + why + "); nothing is held\n"
 		if code != 0 || out != want {
 			t.Errorf("exit %d, stdout %q; want 0 and %q", code, out, want)
@@ -135,7 +136,7 @@ func TestHookSessionStart_aSubagentFailsOpen(t *testing.T) {
 		if err := os.Remove(file); err != nil {
 			t.Fatal(err)
 		}
-		code, out, _ := a.hook("session_start", subagent)
+		code, out := a.hook("session_start", subagent)
 		if code != 0 || strings.Count(out, "\n") != 1 || !strings.HasPrefix(out, "grelot: could not check this session's identity (") ||
 			!strings.Contains(out, file) || !strings.HasSuffix(out, "); nothing is held\n") {
 			t.Errorf("exit %d, stdout %q; want 0 and one could-not-check line naming %s", code, out, file)

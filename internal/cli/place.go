@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 // noChange is the field value that keeps the identity's current one.

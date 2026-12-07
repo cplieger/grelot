@@ -16,8 +16,8 @@ import (
 
 	"github.com/cplieger/go/envx/v2"
 	"github.com/cplieger/go/yamlenv"
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 	"golang.org/x/net/http/httpguts"
 )
 

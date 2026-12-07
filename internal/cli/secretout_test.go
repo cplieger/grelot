@@ -42,7 +42,10 @@ func secretOut(t *testing.T, a *agent, leak string, reached *atomic.Int64) {
 	}
 	for _, role := range []string{"session_start", "prompt", "stop"} {
 		before = load(reached)
-		if _, out, errOut = a.hook(role, `{"session_id":"s-1","prompt":"x"}`); strings.Contains(out+errOut, leak) {
+		a.env.Stdin = strings.NewReader(`{"session_id":"s-1","prompt":"x"}`)
+		_, out, errOut = a.run("hook", "alpha", role)
+		a.env.Stdin = strings.NewReader("")
+		if strings.Contains(out+errOut, leak) {
 			t.Errorf("hook %s printed the secret: stdout %d bytes, stderr %d bytes", role, len(out), len(errOut))
 		}
 		sent("hook "+role, out, errOut, before)

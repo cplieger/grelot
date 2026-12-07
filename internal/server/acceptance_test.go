@@ -1,0 +1,155 @@
+//go:build fixture
+
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
+)
+
+// principal answers a matrix credential's Apply for the principal header p.
+func principal(p string) func(*http.Request) *http.Request {
+	return func(r *http.Request) *http.Request {
+		r = r.Clone(r.Context())
+		if p != "" {
+			r.Header.Set("Principal", p)
+		}
+		return r
+	}
+}
+
+// matrixCredentials are the principals every row is served as (PR-4): no
+// credential, a recent and a stale session, an agent key, a key holding
+// every scope, and a revoked key.
+var matrixCredentials = []httpwiretest.Credential{
+	{Name: "none", Kind: httpwiretest.None, Apply: principal("")},
+	{Name: "session", Kind: httpwiretest.SessionRecent, Scopes: []string{scopeAgent}, Apply: principal("session s1")},
+	{Name: "stale session", Kind: httpwiretest.Session, Scopes: []string{scopeAgent}, Apply: principal("session s1 stale")},
+	{Name: "agent key", Kind: httpwiretest.Key, Scopes: []string{scopeAgent}, Apply: principal("key k1")},
+	{Name: "all-scopes key", Kind: httpwiretest.Key, Scopes: []string{scopeAgent, scopeOther}, Apply: principal("key k1 all")},
+	{Name: "revoked key", Kind: httpwiretest.KeyInvalid, Apply: principal("key k1 revoked")},
+}
+
+func TestAccessMatrix(t *testing.T) {
+	s, _ := newServer(nil, fakeNow)
+	tb, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := testGuard{catalog: tb.Catalog}
+	opts := append(s.Options(g, tb.Catalog), httpwire.WithSchema(Document))
+	httpwiretest.AccessMatrix(t, tb, g, matrixCredentials, append(opts, testOptions(t)...)...)
+}
+
+// The rows whose access MSG-R2 fixes: every delete row admits only a
+// session, every retract row an agent key.
+func TestRemovalRowsAdmitTheirPrincipals(t *testing.T) {
+	tb, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]httpwire.Access{
+		"posts.delete":          {Class: httpwire.Session, PersonOnly: true},
+		"announcements.delete":  {Class: httpwire.Session, PersonOnly: true},
+		"threads.delete":        {Class: httpwire.Session, PersonOnly: true},
+		"posts.retract":         {Class: httpwire.Key, Scope: scopeAgent},
+		"announcements.retract": {Class: httpwire.Key, Scope: scopeAgent},
+	}
+	for i := range tb.Endpoints {
+		ep := &tb.Endpoints[i]
+		if a, ok := want[ep.Name]; ok {
+			if ep.Access.Class != a.Class || ep.Access.Scope != a.Scope || ep.Access.PersonOnly != a.PersonOnly {
+				t.Errorf("%s: access %+v, want %+v", ep.Name, ep.Access, a)
+			}
+			delete(want, ep.Name)
+		}
+	}
+	for name := range want {
+		t.Errorf("no row %s", name)
+	}
+}
+
+func TestContract(t *testing.T) {
+	h := newTaskHarness(t)
+	a := h.create(t, map[string]any{"title": "a"})
+	b := h.create(t, map[string]any{"title": "b"})
+	c := h.create(t, map[string]any{"title": "c"})
+	d := h.create(t, map[string]any{"title": "d", "state": "draft", "revisit": testNow.Add(time.Hour).Format(time.RFC3339)})
+	pr := h.call(t, asAda, http.MethodPost, "/v1/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}})
+	if pr.Code != http.StatusCreated {
+		t.Fatalf("project: %d %s", pr.Code, pr.Body)
+	}
+	project := decode[ProjectRow](t, pr)
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	ada := func(m, target string, body any) *http.Request { return req(t, m, target, "key k1", "s-ada", body) }
+	user := func(m, target string, body any) *http.Request { return req(t, m, target, "session s1", "", body) }
+	tagged := func(r *http.Request, tag httpwire.Tag) *http.Request {
+		r.Header.Set("If-Match", `"`+tag.String()+`"`)
+		return r
+	}
+	ident := h.agt.rows[0]
+	cases := []httpwiretest.Case{
+		{Row: "posts.create", Request: keyed(ada(http.MethodPost, "/v1/posts", postBody("names", "bob", "nobody")), "c1")},
+		{Row: "history.list", Request: ada(http.MethodGet, "/v1/history?limit=2", nil)},
+		{Row: "conversations.list", Request: ada(http.MethodGet, "/v1/conversations", nil)},
+		{Row: "inbox.read", Request: ada(http.MethodGet, "/v1/inbox", nil)},
+		{Row: "inbox.ack", Request: ada(http.MethodPost, "/v1/inbox/ack", map[string]any{"through": map[string]any{"kind": "post", "id": 2}})},
+		{Row: "posts.receipts", Request: ada(http.MethodGet, "/v1/posts/1/receipts", nil)},
+		{Row: "announcements.receipts", Request: ada(http.MethodGet, "/v1/announcements/1/receipts", nil)},
+		{Row: "subscriptions.put", Request: ada(http.MethodPut, "/v1/subscriptions", map[string]any{"target": map[string]any{"task": a.ID}, "level": "all"})},
+		{Row: "subscriptions.delete", Request: ada(http.MethodDelete, fmt.Sprintf("/v1/subscriptions?task=%d", a.ID), nil)},
+		{Row: "posts.retract", Request: ada(http.MethodPost, "/v1/posts/1/retract", nil)},
+		{Row: "announcements.retract", Request: ada(http.MethodPost, "/v1/announcements/5/retract", nil)},
+		{Row: "posts.delete", Request: user(http.MethodDelete, "/v1/posts/2", nil)},
+		{Row: "announcements.delete", Request: user(http.MethodDelete, "/v1/announcements/1", nil)},
+		{Row: "threads.delete", Request: user(http.MethodDelete, "/v1/threads/7", nil)},
+		{Row: "reservations.create", Request: keyed(ada(http.MethodPost, "/v1/reservations", reserveBody(600_000)), "r1")},
+		{Row: "reservations.list", Request: ada(http.MethodGet, "/v1/reservations", nil)},
+		{Row: "reservations.renew", Request: keyed(ada(http.MethodPatch, "/v1/reservations/1", map[string]any{"ttl_ms": 600_000}), "r2")},
+		{Row: "holders.list", Request: ada(http.MethodGet, "/v1/holders?path=/workspace/grelot", nil)},
+		{Row: "reservations.release", Request: keyed(ada(http.MethodDelete, "/v1/reservations/1", nil), "r3")},
+		{Row: "tasks.create", Request: ada(http.MethodPost, "/v1/tasks", map[string]any{"title": "e", "path": "/workspace/grelot"})},
+		{Row: "tasks.list", Request: ada(http.MethodGet, "/v1/tasks?limit=2", nil)},
+		{Row: "tasks.overview", Request: ada(http.MethodGet, "/v1/tasks/overview", nil)},
+		{Row: "tasks.get", Request: ada(http.MethodGet, taskURL(a.ID, ""), nil)},
+		{Row: "tasks.patch", Request: tagged(ada(http.MethodPatch, taskURL(a.ID, ""), map[string]any{"title": "a2"}), a.Tag)},
+		{Row: "tasks.take", Request: ada(http.MethodPost, taskURL(a.ID, "take"), map[string]any{})},
+		{Row: "tasks.give", Request: ada(http.MethodPost, taskURL(a.ID, "give"), map[string]any{"to": "bob"})},
+		{Row: "tasks.release", Request: req(t, http.MethodPost, taskURL(a.ID, "release"), "key k2", "s-bob", nil)},
+		{Row: "tasks.start", Request: ada(http.MethodPost, taskURL(b.ID, "start"), nil)},
+		{Row: "tasks.link", Request: ada(http.MethodPost, taskURL(c.ID, "link"), map[string]any{"needs": b.ID})},
+		{Row: "tasks.unlink", Request: ada(http.MethodPost, taskURL(c.ID, "unlink"), map[string]any{"needs": b.ID})},
+		{Row: "tasks.wait", Request: ada(http.MethodPost, taskURL(c.ID, "wait"), nil)},
+		{Row: "tasks.done", Request: ada(http.MethodPost, taskURL(b.ID, "done"), map[string]any{})},
+		{Row: "tasks.drop", Request: ada(http.MethodPost, taskURL(c.ID, "drop"), map[string]any{})},
+		{Row: "tasks.open", Request: ada(http.MethodPost, taskURL(d.ID, "open"), nil)},
+		{Row: "tasks.takenext", Request: keyed(ada(http.MethodPost, "/v1/tasks/take-next", map[string]any{"path": "/workspace/grelot"}), "t1")},
+		{Row: "projects.create", Request: ada(http.MethodPost, "/v1/projects", map[string]any{"name": "q", "paths": []string{"/workspace/grelot"}})},
+		{Row: "projects.list", Request: ada(http.MethodGet, "/v1/projects", nil)},
+		{Row: "projects.patch", Request: tagged(ada(http.MethodPatch, fmt.Sprintf("/v1/projects/%d", project.ID), map[string]any{"outcome": "shipped"}), project.Tag)},
+		{Row: "events.wait", Request: ada(http.MethodPost, "/v1/events/wait", map[string]any{"wait_ms": 1000})},
+		{Row: "delegates.create", Request: ada(http.MethodPost, "/v1/delegates", map[string]any{"label": "other", "ttl_ms": 600_000})},
+		{Row: "identities.register", Request: req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("sub", link))},
+		{Row: "identities.list", Request: user(http.MethodGet, "/v1/identities", nil)},
+		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/v1/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
+		{Row: "stats.get", Request: user(http.MethodGet, "/v1/stats?days=3", nil)},
+	}
+	// Every row but the Stream row, which Contract does not serve, has a
+	// case (PR-3 on train 1; every-row coverage is AL6 on train 2).
+	named := map[string]bool{}
+	for _, c := range cases {
+		named[c.Row] = true
+	}
+	tb := h.api.Table()
+	for i := range tb.Endpoints {
+		if ep := &tb.Endpoints[i]; ep.Kind != httpwire.Stream && !named[ep.Name] {
+			t.Errorf("row %s has no Contract case", ep.Name)
+		}
+	}
+	httpwiretest.Contract(t, h.api, cases)
+}
