@@ -238,9 +238,13 @@ func TestHeldCaps(t *testing.T) {
 		answered(t, next)
 	})
 	t.Run("after a stop", func(t *testing.T) {
-		a, bell := newAPI(t, Limits{})
+		a, _ := newAPI(t, Limits{})
 		a.holds.stop(t.Context())
-		answered(t, hold(t, a, bell, "key k1"))
+		done := make(chan answer, 1)
+		go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", "key k1")) }()
+		if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"rung":false`) {
+			t.Errorf("a wait after stop answered %d %s, want 200 rung false", got.status, got.body)
+		}
 	})
 	t.Run("negative", func(t *testing.T) {
 		s := server.New(&server.Config{Principal: principalOf})
