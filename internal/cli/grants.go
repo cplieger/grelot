@@ -44,7 +44,7 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 		if b := got.Behind; b != nil {
 			behind = fmt.Sprintf(" behind @%s%s until %s", safe(b.Holder), origin(b.Host, b.Relation), stamp(b.Expires))
 		}
-		fmt.Fprintf(r.Stdout, "grelot: reservation %d queued for %s%s; the grant reaches you as mail; cancel with grelot release %d%s\n",
+		fmt.Fprintf(r.Stdout, "grelot: reservation %d queued for %s%s; the grant reaches you as a message; cancel with grelot release %d%s\n",
 			v.ID, safe(v.Path), behind, v.ID, dataLabel)
 		return nil
 	}

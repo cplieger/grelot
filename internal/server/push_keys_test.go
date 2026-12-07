@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMailAndNewForAReNudge(t *testing.T) {
+func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMessagesAndNewForAReNudge(t *testing.T) {
 	setSecret(t, doorTokenEnv, doorSecret)
 	rcv := newPushReceiver(t, pushReply{status: http.StatusServiceUnavailable, header: map[string]string{"Retry-After": "20"}},
 		pushReply{status: http.StatusAccepted})
@@ -24,7 +24,7 @@ func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMailAndNewForAReNudge(t *testi
 		h.mustPost(sessB, map[string]any{"agent": "reader"}, "more")
 		synctest.Wait()
 		if n := len(rcv.requests()); n != 1 {
-			t.Fatalf("%d pushes after new mail, want the retry to wait for its Retry-After", n)
+			t.Fatalf("%d pushes after new messages, want the retry to wait for its Retry-After", n)
 		}
 		time.Sleep(15 * time.Second)
 		synctest.Wait()
@@ -34,7 +34,7 @@ func TestPush_theDedupeKeyOfARetryIsUnchangedByNewMailAndNewForAReNudge(t *testi
 		id := h.idOf(sessA)
 		want := []string{pushKey(id, 0, 1), pushKey(id, 0, 1), pushKey(id, 0, 2)}
 		if got := rcv.keys(t); !equalStrings(got, want) {
-			t.Errorf("keys = %v, want the retry's unchanged by new mail and the re-nudge's new: %v", got, want)
+			t.Errorf("keys = %v, want the retry's unchanged by new messages and the re-nudge's new: %v", got, want)
 		}
 	})
 }

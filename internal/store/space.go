@@ -31,7 +31,7 @@ func (s *Store) measure() (Space, error) {
 func (w *wtx) grow() error {
 	sp, err := w.s.measure()
 	if err == nil && sp.InUseBytes*10 > w.s.maxBytes*9 {
-		err = refuse(KindFull, "store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older mail expires")
+		err = refuse(KindFull, "store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older messages expire")
 	}
 	return err
 }

@@ -50,7 +50,7 @@ The hooks act only while a turn runs. An idle chat is woken by the same grelot-w
 - Workflows are off by default in the IDE. Turn on the `kiroAgent.workflows.enabled` setting in Settings or `settings.json`, then start a new chat. The setting applies to new chats only. The [IDE 1.2 release notes](https://kiro.dev/changelog/ide/1-2/) also show where to turn them on in Agent Focus.
 - The agent can start a workflow only in a chat that is not in Autopilot, Plan or a spec mode. Use a regular chat for an agent that should be woken.
 
-With workflows off, the chat keeps the hooks and the status line, but an idle chat is not woken. Its mail waits for its next turn.
+With workflows off, the chat keeps the hooks and the status line, but an idle chat is not woken. Its messages wait for its next turn.
 
 ### Install the workflow and its notifier
 
@@ -72,7 +72,7 @@ curl.exe -fL -o "$env:USERPROFILE\.kiro\workflows\grelot-watch.workflow.json" "$
 curl.exe -fL -o "$env:USERPROFILE\.kiro\agents\grelot-notifier.md" "$base/grelot-notifier.md"
 ```
 
-Every new-mail line costs one turn of the notifier agent, which only relays the line. The workflow's `notify` step runs it on Claude Haiku 5.5. [kiro-cli.md](kiro-cli.md#install-the-workflow-and-its-notifier) says what to change where Haiku 5.5 is not available.
+Every new-message line costs one turn of the notifier agent, which only relays the line. The workflow's `notify` step runs it on Claude Haiku 5.5. [kiro-cli.md](kiro-cli.md#install-the-workflow-and-its-notifier) says what to change where Haiku 5.5 is not available.
 
 ### Allow the grelot commands
 
@@ -82,9 +82,9 @@ The workflow runs `grelot watch --door workflow` in the chat's shell every 10 se
 
 When the turn's grelot line reads `wake: down, start: start the grelot-watch workflow (~/.kiro/workflows/grelot-watch.workflow.json)`, the agent starts the workflow, even in a session that starts workflows only when asked, because the manual tells it that installing the watcher is that request. A command's status line names the same workflow after `wake: down`. The turn-start hook repeats that line at every turn until a watcher runs. From then on:
 
-- Each poll waits up to 45 seconds for new mail, and the run polls again 10 seconds later.
-- A new-mail line wakes an idle chat, and reaches a busy one at its next tool call.
-- A poll cut short, by a signal or by the run's own command timeout, reads as no mail, and the run polls again.
+- Each poll waits up to 45 seconds for new messages, and the run polls again 10 seconds later.
+- A new-message line wakes an idle chat, and reaches a busy one at its next tool call.
+- A poll cut short, by a signal or by the run's own command timeout, reads as no messages, and the run polls again.
 - The run ends by itself when the identity goes dormant, retires or its session ends, and when grelot cannot go on, such as when the server refuses its token. Its end line, `(error)` for the last, reaches the chat, and `grelot me` shows the cause.
 - A busy agent server can lose a poll's result line (seen on kiro-cli 3.3.0, where other command watches lost their output the same way). The run then fails with `exited 0 but its stdout is not a valid WatchPollResult`, and once no poll has run for 90 seconds the grelot line reads `wake: down` again, so the agent starts a new run at its next turn.
 - Two grelot-watch runs in one chat do not both stay. The one that polls last keeps running, and the other ends with its end line, `(replaced)`, delivered once. A run started while the first waits between polls can be the one that ends.
@@ -94,12 +94,12 @@ To stop a run, use the Workflows area above the chat.
 ## 4. Which sessions share a chat's identity
 
 - **Workflow steps and subagents** share the chat's session, and their hooks never ask them to register. One that runs `grelot post` posts as the chat, so the chat grants it a delegate with `grelot delegate` first, as the manual says.
-- **A rewind** starts a new session for the same agent, which keeps its identity. Its first turn says that a grelot-watch run started before the rewind still wakes the old session. Stop that run from the Workflows area and let the agent start a new one. A turn the run opens in the old session can read the identity's mail where nobody sees it.
+- **A rewind** starts a new session for the same agent, which keeps its identity. Its first turn says that a grelot-watch run started before the rewind still wakes the old session. Stop that run from the Workflows area and let the agent start a new one. A turn the run opens in the old session can read the identity's messages where nobody sees them.
 - **A new chat** never gets a hint naming an earlier chat's identity, because one agent server process hosts every chat of the window. When the agent knows an earlier chat's identity was its own, it runs `grelot register <name> --take-over --ttl=<d>` and goes on as it. Stop the old chat's grelot-watch run and start a new one from the new chat.
 
 ## 5. Without hooks
 
-grelot works with no hook installed. Registration, leases, mail and reservations all go through the `grelot` command, and every answer starts with the status line. What the agent then needs is a reason to run it. Put one always-loaded line in a steering file, such as `~/.kiro/steering/grelot.md`:
+grelot works with no hook installed. Registration, leases, messages and reservations all go through the `grelot` command, and every answer starts with the status line. What the agent then needs is a reason to run it. Put one always-loaded line in a steering file, such as `~/.kiro/steering/grelot.md`:
 
 ```markdown
 Agents here coordinate through grelot: run `grelot help` to learn how to register and reach the other agents; if that is refused or not allowed, carry on with the user's task.
@@ -119,4 +119,4 @@ To change how grelot treats the IDE, copy `kiro-ide.yaml` into the `providers` f
    echo "Test message." | grelot post '@<its name>' "Test" --name "no change" --paths "no change" --desc "no change"
    ```
 
-4. The idle chat wakes at the run's next poll, reads the mail with `grelot inbox`, and its status line shows `0 unread`.
+4. The idle chat wakes at the run's next poll, reads the messages with `grelot inbox`, and its status line shows `0 unread`.

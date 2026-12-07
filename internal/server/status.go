@@ -62,7 +62,7 @@ func (s *Server) lineOf(st *store.Status) string {
 	return line
 }
 
-// wakeState is how mail wakes st's identity now.
+// wakeState is how messages wake st's identity now.
 func (s *Server) wakeState(st *store.Status, now time.Time) string {
 	switch {
 	case st.Parent != 0:

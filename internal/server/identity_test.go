@@ -53,7 +53,7 @@ func TestRevive_refusals(t *testing.T) {
 	})
 }
 
-func TestRevive_ownDormantIdentityWithTheMailSentWhileDormant(t *testing.T) {
+func TestRevive_ownDormantIdentityWithTheMessagesSentWhileDormant(t *testing.T) {
 	h := newHarness(t)
 	h.mustRegister(sessB, "store-dev")
 	if r := h.as(sessB, http.MethodPatch, "/v1/me", map[string]any{"ttl": "24h", "where": where("a")}); r.status != http.StatusOK {

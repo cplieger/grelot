@@ -137,7 +137,7 @@ func TestHookGuard_namesAQueueOnALaterFileOfTheGrant(t *testing.T) {
 		t.Fatalf("reserve --queue printed no queued id:\n%s", out)
 	}
 	want := "grelot: @holder-dev holds /workspace/toolbelt/internal until 2026-11-05 10:00 UTC (splitting internal); your write goes ahead. " +
-		"You are queued for /workspace/toolbelt/internal/b.go (reservation " + m[1] + "): coordinate with grelot post '@holder-dev' or wait for the grant, which reaches you as mail.\n"
+		"You are queued for /workspace/toolbelt/internal/b.go (reservation " + m[1] + "): coordinate with grelot post '@holder-dev' or wait for the grant, which reaches you as a message.\n"
 	patch := patchOf("*** Update File: internal/a.go", "@@", "-a", "+b", "*** Update File: internal/b.go", "@@", "-a", "+b")
 	if code, got, _, _ := g.guard(t, map[string]any{"patch": patch}, g.clone); code != 0 || got != want {
 		t.Errorf("exit %d, stdout %q; want %q", code, got, want)

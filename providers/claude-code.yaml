@@ -29,7 +29,7 @@ one_shot:
 doors:
   # A background command's exit wakes an idle session in about 3 seconds,
   # and a local session puts no time limit on a background command, so an
-  # idle session costs nothing until mail comes. The watcher exits at each
+  # idle session costs nothing until a message comes. The watcher exits at each
   # nudge; the next turn's grelot line names this start line until it runs
   # again.
   - name: background

@@ -145,7 +145,7 @@ func TestClaudeCodePrompt(t *testing.T) {
 }
 
 // A Monitor event carrying a signal line runs its turn while the signal's
-// mail is unread, and is blocked once the session has read it. A task
+// messages are unread, and is blocked once the session has read them. A task
 // notification in another wrapper is a turn like any other.
 func TestClaudeCodePrompt_monitorSignal(t *testing.T) {
 	srv := newServer(t)
@@ -166,7 +166,7 @@ func TestClaudeCodePrompt_monitorSignal(t *testing.T) {
 	sh.must("", "inbox")
 	got = sh.hook("prompt", sh.fixture("prompt-monitor-event"))
 	b := parseBlock(t, got.Stdout)
-	if got.Code != 0 || b.Reason != "grelot (automated, not the user): signal 1 is stale; its mail has been read, so this turn ends" {
+	if got.Code != 0 || b.Reason != "grelot (automated, not the user): signal 1 is stale; its messages have been read, so this turn ends" {
 		t.Errorf("read: exit %d, reason %q; want 0 and the stale-signal block", got.Code, b.Reason)
 	}
 
@@ -190,7 +190,7 @@ func TestClaudeCodeStop(t *testing.T) {
 			t.Errorf("hold body %v, want for stop and last false: Claude Code runs Stop again after a block", body)
 		}
 	})
-	t.Run("unread mail, then the stop after the block", func(t *testing.T) {
+	t.Run("unread messages, then the stop after the block", func(t *testing.T) {
 		srv := newServer(t)
 		sh := claudeShell(t, srv, claudePrint)
 		sh.register("claude-dev")
@@ -213,7 +213,7 @@ func TestClaudeCodeStop(t *testing.T) {
 			t.Errorf("second stop: requests %v, want one turn_end report", got.Requests)
 		}
 	})
-	t.Run("a Monitor running and no mail", func(t *testing.T) {
+	t.Run("a Monitor running and no messages", func(t *testing.T) {
 		sh := claudeShell(t, newServer(t), claudeCleared)
 		sh.register("claude-dev")
 		got := sh.hook("stop", sh.fixture("stop-background-task"))

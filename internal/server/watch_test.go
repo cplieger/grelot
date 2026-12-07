@@ -291,7 +291,7 @@ func TestWait_anInTurnWaitDefersOnlyTheFirstNudge(t *testing.T) {
 	})
 }
 
-func TestWait_aHoldThatShowsTheMailLeavesTheWaitHolding(t *testing.T) {
+func TestWait_aHoldThatShowsTheMessagesLeavesTheWaitHolding(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newBubbleHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
@@ -308,7 +308,7 @@ func TestWait_aHoldThatShowsTheMailLeavesTheWaitHolding(t *testing.T) {
 			t.Fatalf("Hold: %v", err)
 		}
 		if r := wait.answer(); r.status != http.StatusNoContent {
-			t.Errorf("the wait after a hold showed the mail = %d %s, want 204", r.status, r.raw)
+			t.Errorf("the wait after a hold showed the messages = %d %s, want 204", r.status, r.raw)
 		}
 		if n := h.sentByWatcher(); n != 0 {
 			t.Errorf("%d nudge sent lines via watcher, want none", n)

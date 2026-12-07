@@ -52,7 +52,7 @@ func subjects(es []Entry) []string {
 	return out
 }
 
-func TestInbox_showsUnreadMailOnceItIsAcked(t *testing.T) {
+func TestInbox_showsUnreadMessagesUntilTheyAreAcked(t *testing.T) {
 	s, clk := openClockStore(t)
 	regAt(t, s, "alpha", "/workspace/alpha")
 	bravo := regAt(t, s, "bravo", "/workspace/bravo")
@@ -407,7 +407,7 @@ func TestInbox_clearsEnded(t *testing.T) {
 	}
 }
 
-func TestAck_pastOnlyExpiredMailRecordsTheRangeFromRead(t *testing.T) {
+func TestAck_pastOnlyExpiredMessagesRecordsTheRangeFromRead(t *testing.T) {
 	clk := &clock{t: testNow}
 	s, err := Open(filepath.Join(t.TempDir(), "grelot.db"), &Options{
 		Logger: slog.New(newLogSink()), Now: clk.now, ThreadTTL: 10 * time.Minute,

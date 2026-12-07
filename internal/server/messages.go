@@ -142,7 +142,7 @@ func (s *Server) ack(r *http.Request, c store.Caller, k store.Keyed) (status int
 	return http.StatusOK, ackResponse{Left: countsOut(got.Left), Read: got.Read}, nil
 }
 
-// history is GET /v1/history, which reads the mailbox and moves nothing.
+// history is GET /v1/history, which reads the caller's messages and moves nothing.
 func (s *Server) history(r *http.Request, c store.Caller) (status int, body any, err error) {
 	q := r.URL.Query()
 	hq := store.HistoryQuery{Path: q.Get("path"), With: strings.TrimPrefix(q.Get("with"), "@"), Grep: q.Get("grep")}

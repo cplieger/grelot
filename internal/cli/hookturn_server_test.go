@@ -68,7 +68,7 @@ func TestHookPrompt_theLineOfARegisteredSession(t *testing.T) {
 			t.Errorf("headers = %v, want Grelot-Self and the session", got.Header)
 		}
 	})
-	t.Run("it counts unread mail", func(t *testing.T) {
+	t.Run("it counts unread messages", func(t *testing.T) {
 		b, _ := registerAt(t, ts, "s-2", "bee-dev")
 		b.postTo("@toolbelt-dev", "a question")
 		if _, out := a.prompt("go on"); !strings.HasPrefix(out, "grelot: @toolbelt-dev · 1 unread · ") {
@@ -350,7 +350,7 @@ func TestHookPrompt_staleSignalBlockAgainstTheServer(t *testing.T) {
 		}
 	})
 	ackUpto(sig)
-	t.Run("read at the signal with newer mail unread blocks it", func(t *testing.T) {
+	t.Run("read at the signal with newer messages unread blocks it", func(t *testing.T) {
 		if code, out := a.prompt(line); code != 0 || !strings.Contains(blockReason(t, out), stale) {
 			t.Errorf("exit %d, stdout %q; want the block naming %q", code, out, stale)
 		}
@@ -372,10 +372,10 @@ func TestHookPrompt_signalPattern(t *testing.T) {
 		t.Errorf("a match: URL = %q, want signal=%d", got.URL, seq)
 	}
 	cases := map[string]string{
-		"a near-miss wrapper":           "<note>\n<event>" + line + "</event>\n</note>\nmore",
-		"the bare line":                 line,
-		"captured text not a signal":    "<note>\n<event>[grelot:" + strconv.FormatUint(seq, 10) + "] hello</event>\n</note>",
-		"a captured end line, not mail": "<note>\n<event>[grelot:end] grelot (automated, not the user): this watcher stopped (none); run grelot me</event>\n</note>",
+		"a near-miss wrapper":                "<note>\n<event>" + line + "</event>\n</note>\nmore",
+		"the bare line":                      line,
+		"captured text not a signal":         "<note>\n<event>[grelot:" + strconv.FormatUint(seq, 10) + "] hello</event>\n</note>",
+		"a captured end line, not a message": "<note>\n<event>[grelot:end] grelot (automated, not the user): this watcher stopped (none); run grelot me</event>\n</note>",
 	}
 	for name, p := range cases {
 		t.Run(strings.ReplaceAll(name, " ", "_"), func(t *testing.T) {
@@ -549,12 +549,12 @@ func lifecycleEvents(ts *testServer) []string {
 	return out
 }
 
-func TestHookStop_holdsOnceForUnreadMail(t *testing.T) {
+func TestHookStop_holdsOnceForUnreadMessages(t *testing.T) {
 	ts := newServer(t)
 	a := turnAgent(t, ts, hookTurnFile)
 	a.prompt("x")
 	if code, out := a.stopHook(); code != 0 || out != "" {
-		t.Errorf("no mail: exit %d, stdout %q; want nothing", code, out)
+		t.Errorf("no messages: exit %d, stdout %q; want nothing", code, out)
 	}
 	if got := holdBody(t, ts); got["for"] != "stop" || got["last"] != false {
 		t.Errorf("hold body %v, want for stop and last false", got)
@@ -566,7 +566,7 @@ func TestHookStop_holdsOnceForUnreadMail(t *testing.T) {
 	a.prompt("x")
 	_, out := a.stopHook()
 	if got := blockReason(t, out); got != "grelot (automated, not the user): unread 1 (1 direct; 1 wake); run grelot inbox before you stop" {
-		t.Errorf("mail: stdout %q, want the block naming the count and grelot inbox", out)
+		t.Errorf("messages: stdout %q, want the block naming the count and grelot inbox", out)
 	}
 	if strings.Contains(out, "a question") {
 		t.Errorf("stdout %q carries the message body", out)
@@ -586,7 +586,7 @@ func TestHookStop_holdsOnceForUnreadMail(t *testing.T) {
 		ts.clock.advance(time.Second)
 		a.prompt("x")
 		if _, out := a.stopHook(); blockReason(t, out) == "" {
-			t.Errorf("stdout %q, want the block for the new mail", out)
+			t.Errorf("stdout %q, want the block for the new messages", out)
 		}
 	})
 }
@@ -620,7 +620,7 @@ func TestHookStop_holdsAnUnregisteredSessionOnce(t *testing.T) {
 			t.Errorf("stdout %q, want the block with %q", out, registerHold)
 		}
 	})
-	t.Run("registered later, unread mail still holds", func(t *testing.T) {
+	t.Run("registered later, unread messages still hold", func(t *testing.T) {
 		a.must("register", "toolbelt-dev", "--paths", filepath.ToSlash(t.TempDir()), "--desc", "testing the client", "--ttl", "2h")
 		b, _ := registerAt(t, ts, "s-3", "bee-dev")
 		b.postTo("@toolbelt-dev", "a question")
@@ -905,7 +905,7 @@ func pushDoors(url string) fstest.MapFS {
 
 // A push that waits on its retry still wakes the session, so the turn line
 // names no start line until one nudge's retries have failed for 2 minutes.
-// Reading the mail ends the retries, and with them the failing run.
+// Reading the messages ends the retries, and with them the failing run.
 func TestHookPrompt_aFailingPushNamesNoStartLineForTwoMinutes(t *testing.T) {
 	var tries atomic.Int32
 	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

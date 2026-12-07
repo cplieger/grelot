@@ -374,7 +374,7 @@ func TestPost_directThreadIsOneForBothDirections(t *testing.T) {
 	wantRefusal(t, err, KindInvalid, "", "yourself")
 }
 
-func TestPost_dormantRecipientGetsItsMailAndTheSenderIsTold(t *testing.T) {
+func TestPost_dormantRecipientGetsItsMessagesAndTheSenderIsTold(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	regAt(t, s, "alpha", repoGrelot)
 	rb := registration(sessB, "bravo", envA(), "/workspace/marotte")

@@ -253,7 +253,7 @@ func TestOpen_compactsAFileMostlyFreeAndKeepsItsRows(t *testing.T) {
 	}
 	regAt(t, s, "alpha", "/workspace/alpha")
 	regAt(t, s, "bravo", "/workspace/bravo")
-	// About 40 MiB of mail: bbolt grows the file in 16 MiB steps whose
+	// About 40 MiB of messages: bbolt grows the file in 16 MiB steps whose
 	// unwritten tail is not free, so the burst must be well past one step
 	// for its expiry to free half the file.
 	p := posting(sess("alpha"), Target{Agent: "bravo"})

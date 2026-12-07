@@ -35,7 +35,7 @@ type Revived struct {
 }
 
 // Revive makes a dormant identity live again under a new lease, keeping
-// its id, follows, cursors and mail, and resetting its nudge state.
+// its id, follows, cursors and messages, and resetting its nudge state.
 // Refusals: KindInvalid for a bad ttl, label or where; KindConflict for a
 // session with a live identity, an empty environment on a revive by name,
 // or another provider; KindNotFound for no dormant identity to revive, in

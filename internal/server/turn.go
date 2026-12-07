@@ -21,8 +21,8 @@ type holdRequest struct {
 
 // holdResponse is a stop hold's answer. Counts are the deliveries past
 // read and the shown cursor as it stood; Block says the hook holds the
-// turn for the wake mail counted; Down is set once per down episode, with
-// no wake mail to show.
+// turn for the wake messages counted; Down is set once per down episode,
+// with no wake messages to show.
 type holdResponse struct {
 	Wake   string     `json:"wake"`
 	Counts countsJSON `json:"counts"`
@@ -126,7 +126,7 @@ func (t turnStart) stale(id *store.Identity) bool {
 // recorded as served; a wait cancelled first records none. The wait is
 // counted open before its first Pending, whose Seen wakes an ended
 // session's identity at its commit: a first nudge that wake finds
-// uncovered goes out for the mail this wait returns.
+// uncovered goes out for the messages this wait returns.
 func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait time.Duration) (page store.Page, err error) {
 	if wait == 0 {
 		return s.store.Inbox(ctx, c, limit)
@@ -169,7 +169,7 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 }
 
 // inTurnEnded records an in-turn wait of id ending, having returned wake
-// mail up to served (0 for none), and wakes id's standing waits: one that
+// messages up to served (0 for none), and wakes id's standing waits: one that
 // looked while the wait was open deferred its first nudge with no end.
 func (s *Server) inTurnEnded(id, served uint64) {
 	s.presence.inTurnClosed(id, served, s.now())

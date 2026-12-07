@@ -49,7 +49,7 @@ type History struct {
 	Entries []Entry
 }
 
-// History reads c's own mailbox, its deliveries read and unread and,
+// History reads the messages delivered to c, read and unread, and,
 // unless From names another identity or LastRead is set, its own posts in
 // the same threads, merged in time order; with Path and no LastRead, also
 // every post of the live path threads under Path, from before c followed

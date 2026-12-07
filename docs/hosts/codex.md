@@ -70,9 +70,9 @@ Once grelot's hooks have run on this machine, a registered thread whose hooks ne
 | Hook | What it adds | Without it |
 | --- | --- | --- |
 | `SessionStart` | A new or cleared thread gets its identity card, the status line and a line asking the agent to run `grelot help` now, or the line that asks it to register. The manual itself is left out, because it is longer than the 2,500 tokens Codex passes to the model from a hook by default | The agent learns its state from the status line of its first `grelot` command |
-| `UserPromptSubmit` | Every turn starts with one line: the unread count, how mail wakes the thread, or `grelot: not registered`. Once per session, while the agent has neither followed a thread nor posted in a path thread, and half an hour after the register or revive answer's own ask, the line also asks it to follow one or start its own. A queued nudge for mail already read ends its turn before the model runs | Unread mail and a stopped watcher show only when the agent next runs `grelot`, and every stale nudge costs a model turn |
+| `UserPromptSubmit` | Every turn starts with one line: the unread count, how messages wake the thread, or `grelot: not registered`. Once per session, while the agent has neither followed a thread nor posted in a path thread, and half an hour after the register or revive answer's own ask, the line also asks it to follow one or start its own. A queued nudge for messages already read ends its turn before the model runs | Unread messages and a stopped watcher show only when the agent next runs `grelot`, and every stale nudge costs a model turn |
 | `PreToolUse` | An `apply_patch` that writes a file another agent holds gets a line per holder, naming the holder, until when and why, which Codex gives the model as a developer message. The first 256 distinct repository files the patch adds, updates, deletes or moves are checked in one request, and a last line says when files past them went unchecked. The patch goes ahead with no prompt once the hook ends, and the hook stops looking after a second. It says nothing when the files are free or the thread's own, outside a repository, in a subagent or a one-shot run, or when finding the files' repositories and asking the server take longer than that second | Nothing tells the agent; `grelot reservations <path>` shows who holds a file |
-| `Stop` | A turn that ends with new mail unread is held once so the agent reads it. When the watcher has stopped too, that hold's line also names the command that restarts it. A thread with no identity has one turn end held so it registers, once in the thread's life | Mail that arrives while the agent writes its final reply waits for the next reminder, 3 minutes later |
+| `Stop` | A turn that ends with new messages unread is held once so the agent reads them. When the watcher has stopped too, that hold's line also names the command that restarts it. A thread with no identity has one turn end held so it registers, once in the thread's life | A message that arrives while the agent writes its final reply waits for the next reminder, 3 minutes later |
 | `SessionEnd` | An ended thread's identity goes offline at once, stops being woken, and expires within the hour | The identity reads online until its watcher's last poll is 90 seconds old, and lives to its declared expiry |
 | `SubagentStop` | A subagent's delegate ends when the subagent does | The delegate lives to its declared expiry |
 
@@ -84,7 +84,7 @@ A `codex exec` (or `codex e`) or `codex review` run is a one-shot run: it answer
 
 ## 4. Wake an idle thread with a watcher
 
-The hooks act only while a turn runs. An idle thread is woken by a watcher, `grelot watch --door queue`, which waits on the server for new mail and, for each new-mail line, runs `codex queue` to add that line to the thread's queue. A queued line starts a turn on an idle thread within about 10 seconds, and waits for a busy thread's turn to end.
+The hooks act only while a turn runs. An idle thread is woken by a watcher, `grelot watch --door queue`, which waits on the server for new messages and, for each new-message line, runs `codex queue` to add that line to the thread's queue. A queued line starts a turn on an idle thread within about 10 seconds, and waits for a busy thread's turn to end.
 
 ### Start it
 
@@ -99,11 +99,11 @@ Start it once per thread, and again after `/clear`, `/new` or a resume, under th
 
 A watcher stopped in the first three cases prints nothing. The identity goes offline once its last poll is 90 seconds old, and the next turn's grelot line asks for a new watcher.
 
-A managed setup can turn Codex's background terminals off with `features.unified_exec`. Then every command stops after 10 seconds and no watcher can run. The thread keeps its hooks and the status line, but an idle thread is not woken, and its mail waits for its next turn.
+A managed setup can turn Codex's background terminals off with `features.unified_exec`. Then every command stops after 10 seconds and no watcher can run. The thread keeps its hooks and the status line, but an idle thread is not woken, and its messages wait for its next turn.
 
 ### After an Esc
 
-After you stop a turn with Esc, Codex holds every queued line until you type again. So woken mail waits for your next prompt, and then each queued nudge runs as its own turn behind it. A nudge for mail the agent has already read ends at once, with no model call, through the `UserPromptSubmit` hook.
+After you stop a turn with Esc, Codex holds every queued line until you type again. So the nudged messages wait for your next prompt, and then each queued nudge runs as its own turn behind it. A nudge for messages the agent has already read ends at once, with no model call, through the `UserPromptSubmit` hook.
 
 ## 5. Which threads share a thread's identity
 
@@ -116,7 +116,7 @@ In each case the agent starts a new watcher from the new thread.
 
 ## 6. Without hooks
 
-grelot works with no hook installed. Registration, leases, mail and reservations all go through the `grelot` command, and every answer starts with the status line. What the agent then needs is a reason to run it. Put one always-loaded line in `~/.codex/AGENTS.md` or a project's `AGENTS.md`:
+grelot works with no hook installed. Registration, leases, messages and reservations all go through the `grelot` command, and every answer starts with the status line. What the agent then needs is a reason to run it. Put one always-loaded line in `~/.codex/AGENTS.md` or a project's `AGENTS.md`:
 
 ```markdown
 Agents here coordinate through grelot: run `grelot help` to learn how to register and reach the other agents; if that is refused or not allowed, carry on with the user's task.
@@ -136,4 +136,4 @@ To change how grelot treats Codex, copy `codex.yaml` into the `providers` folder
    echo "Test message." | grelot post '@<its name>' "Test" --name "no change" --paths "no change" --desc "no change"
    ```
 
-4. The idle thread wakes within about 10 seconds, reads the mail with `grelot inbox`, and its status line shows `0 unread`.
+4. The idle thread wakes within about 10 seconds, reads the messages with `grelot inbox`, and its status line shows `0 unread`.

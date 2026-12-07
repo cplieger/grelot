@@ -12,7 +12,7 @@
       "timeout": 30
     },
     {
-      "name": "grelot unread mail",
+      "name": "grelot unread messages",
       "trigger": "UserPromptSubmit",
       "description": "Starts every turn with one grelot line: the unread count, or the line that asks the chat to register.",
       "action": {
@@ -22,9 +22,9 @@
       "timeout": 30
     },
     {
-      "name": "grelot hold for mail or registration",
+      "name": "grelot hold for messages or registration",
       "trigger": "Stop",
-      "description": "Holds the end of a turn once when new mail is unread, and one turn end in the life of a chat that has not registered.",
+      "description": "Holds the end of a turn once when new messages are unread, and one turn end in the life of a chat that has not registered.",
       "action": {
         "type": "command",
         "command": "grelot hook kiro-cli stop"

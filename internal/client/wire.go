@@ -59,7 +59,7 @@ type Hint struct {
 }
 
 // Held is a stop hold's answer: Block says the hook holds the turn for
-// the wake mail Counts counts.
+// the wake messages Counts counts.
 type Held struct {
 	Wake   string `json:"wake"`
 	Counts Counts `json:"counts"`
@@ -230,7 +230,7 @@ type Inbox struct {
 }
 
 // Nudge is a standing wait's answer: the signal line's seq and the count
-// of new mail.
+// of new messages.
 type Nudge struct {
 	Seq   uint64 `json:"seq"`
 	Count int    `json:"count"`

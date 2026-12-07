@@ -26,7 +26,7 @@ func TestDelivery_outlivesTheReadAndExpiresWithItsMessage(t *testing.T) {
 	if len(ds) != 2 || ds[0].ReadAt.IsZero() || ds[1].ReadAt.IsZero() {
 		t.Fatalf("deliveries %+v, want both kept, read, until their message expires", ds)
 	}
-	wantSubjects(t, "history of read mail", historySubjects(t, s, sess("bravo"), HistoryQuery{Since: testNow}), "first", "second")
+	wantSubjects(t, "history of read messages", historySubjects(t, s, sess("bravo"), HistoryQuery{Since: testNow}), "first", "second")
 
 	clk.set(testNow.Add(DefaultThreadTTL))
 	mustSweep(t, s)

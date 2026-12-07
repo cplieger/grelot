@@ -18,9 +18,9 @@ const (
 	onlineFor = 90 * time.Second
 	// turnLapse bounds an open turn whose end no hook reports.
 	turnLapse = 5 * time.Minute
-	// ackGrace is how long mail an in-turn wait returned waits for the
+	// ackGrace is how long messages an in-turn wait returned wait for the
 	// client's ack, which follows the printed page at once, before a first
-	// nudge covers it.
+	// nudge covers them.
 	ackGrace = 30 * time.Second
 )
 
@@ -64,7 +64,7 @@ type mark struct {
 	// watched is when the identity's online stretch began: its first
 	// standing wait while it was offline.
 	watched time.Time
-	// servedAt is when an in-turn wait last returned wake mail, up to seq
+	// servedAt is when an in-turn wait last returned wake messages, up to seq
 	// served, which its ack is still to mark read.
 	servedAt time.Time
 	served   uint64
@@ -230,7 +230,7 @@ func (p *presence) inTurnClosed(id, served uint64, now time.Time) {
 }
 
 // inTurnHolds reports whether an in-turn wait of id covers a first nudge
-// up to seq at now: one is open, or one returned that mail under ackGrace
+// up to seq at now: one is open, or one returned those messages under ackGrace
 // ago, until is then when that ends. One lock reads both, so a wait that
 // closes in between is never missed.
 func (p *presence) inTurnHolds(id, seq uint64, now time.Time) (until time.Time, ok bool) {
@@ -248,8 +248,8 @@ func (p *presence) sawStop(id uint64) { p.update(id, func(m *mark) { m.stopSeen 
 // turnSet opens id's turn, or extends it, until turnLapse after now.
 func (p *presence) turnSet(id uint64, now time.Time) { p.update(id, func(m *mark) { m.turnAt = now }) }
 
-// turnClosed ends id's turn and the ack grace of mail an in-turn wait
-// returned in it, so a first nudge for that mail is due at once.
+// turnClosed ends id's turn and the ack grace of messages an in-turn wait
+// returned in it, so a first nudge for them is due at once.
 func (p *presence) turnClosed(id uint64) {
 	p.update(id, func(m *mark) { m.turnAt, m.served, m.servedAt = time.Time{}, 0, time.Time{} })
 }

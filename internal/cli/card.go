@@ -58,7 +58,7 @@ func writeCard(w io.Writer, id *client.Identity) {
 	fmt.Fprintf(w, "  lease: %s, until %s\n", safe(id.TTL), stamp(id.Expires))
 }
 
-// writeMe prints what grelot me adds to the card: unread mail, presence,
+// writeMe prints what grelot me adds to the card: unread messages, presence,
 // what is known of where the session runs, and its grants. It names the
 // environment file and never an id.
 func writeMe(w io.Writer, me *client.Me, envFile string) {

@@ -85,7 +85,7 @@ func TestHold_showsEachWakeEventOnceAndAdvancesShown(t *testing.T) {
 	}
 	h.mustPost(sessB, map[string]any{"agent": "reader"}, "third")
 	if third := h.stopHold(sessA, false); third.body["block"] != true || countOf(third, "wake") != 1 {
-		t.Errorf("a hold after new mail = %s, want a block for the one new post", third.raw)
+		t.Errorf("a hold after new messages = %s, want a block for the one new post", third.raw)
 	}
 	if left := entriesOf(t, h.as(sessA, http.MethodGet, "/v1/inbox", nil)); len(left) != 3 {
 		t.Errorf("the inbox after the holds has %d entries, want all 3 still unread", len(left))
@@ -107,12 +107,12 @@ func TestHold_cardsAloneHoldNothing(t *testing.T) {
 		t.Errorf("%d hook shown lines for a card, want none", len(lines))
 	}
 	h.mustPost(sessB, map[string]any{"agent": "reader"}, "hello")
-	if mail := h.stopHold(sessA, false); mail.body["block"] != true || countOf(mail, "cards") != 1 || countOf(mail, "direct") != 1 {
-		t.Errorf("the next hold with mail = %s, want a block counting the post and the card", mail.raw)
+	if held := h.stopHold(sessA, false); held.body["block"] != true || countOf(held, "cards") != 1 || countOf(held, "direct") != 1 {
+		t.Errorf("the next hold with messages = %s, want a block counting the post and the card", held.raw)
 	}
 }
 
-func TestHold_thatShowsMailRecordsTheNudgeAndNoWatcherLineFollows(t *testing.T) {
+func TestHold_thatShowsMessagesRecordsTheNudgeAndNoWatcherLineFollows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newBubbleHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
@@ -137,13 +137,13 @@ func TestHold_thatShowsMailRecordsTheNudgeAndNoWatcherLineFollows(t *testing.T) 
 func TestHold_closesTheTurnUnlessItBlocksWithoutLast(t *testing.T) {
 	cases := []struct {
 		name     string
-		mail     bool
+		unread   bool
 		last     bool
 		deferred bool
 	}{
-		{name: "a hold that does not block", mail: false, last: false, deferred: false},
-		{name: "a blocking hold", mail: true, last: false, deferred: true},
-		{name: "a blocking last hold", mail: true, last: true, deferred: false},
+		{name: "a hold that does not block", unread: false, last: false, deferred: false},
+		{name: "a blocking hold", unread: true, last: false, deferred: true},
+		{name: "a blocking last hold", unread: true, last: true, deferred: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -153,19 +153,19 @@ func TestHold_closesTheTurnUnlessItBlocksWithoutLast(t *testing.T) {
 				h.mustRegisterAlone(sessB, "writer")
 				h.stopHold(sessA, false)
 				h.prompt(sessA, "turn=start")
-				if tc.mail {
+				if tc.unread {
 					h.mustPost(sessB, map[string]any{"agent": "reader"}, "shown at stop")
 				}
-				if r := h.stopHold(sessA, tc.last); r.body["block"] != tc.mail {
-					t.Fatalf("hold = %s, want block %v", r.raw, tc.mail)
+				if r := h.stopHold(sessA, tc.last); r.body["block"] != tc.unread {
+					t.Fatalf("hold = %s, want block %v", r.raw, tc.unread)
 				}
-				if tc.mail {
+				if tc.unread {
 					h.ack(sessA, h.newestWake(sessA))
 				}
 				h.mustPost(sessB, map[string]any{"agent": "reader"}, "after the stop")
 				r := h.watch(sessA, 55*time.Second)
 				if got := r.status == http.StatusNoContent; got != tc.deferred {
-					t.Errorf("a standing wait for mail after the hold = %d %s, want deferred %v", r.status, r.raw, tc.deferred)
+					t.Errorf("a standing wait for messages after the hold = %d %s, want deferred %v", r.status, r.raw, tc.deferred)
 				}
 			})
 		})
@@ -251,7 +251,7 @@ func TestPrompt_signalOpensNoTurnOnceReadReachedIt(t *testing.T) {
 }
 
 func TestPrompt_signalReadSaysWhetherReadReachedTheSignal(t *testing.T) {
-	t.Run("read at the signal with newer wake mail unread", func(t *testing.T) {
+	t.Run("read at the signal with newer wake messages unread", func(t *testing.T) {
 		h := newHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
 		h.mustRegisterAlone(sessB, "writer")
@@ -382,7 +382,7 @@ func TestLifecycle_turnEndInsideTheAckGraceSendsTheNudgeAtOnce(t *testing.T) {
 	})
 }
 
-func TestInTurnWait_closingWithNoMailWakesAStandingWaitItDeferred(t *testing.T) {
+func TestInTurnWait_closingWithNoMessagesWakesAStandingWaitItDeferred(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newBubbleHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
@@ -413,7 +413,7 @@ func (h *harness) inTurn(session string, wait time.Duration) *pending {
 	return h.async(http.MethodGet, "/v1/inbox?wait="+wait.String(), nil, map[string]string{headerSession: session})
 }
 
-func TestInTurnWait_returnsMailPastReadWhateverTheNudgeState(t *testing.T) {
+func TestInTurnWait_returnsMessagesPastReadWhateverTheNudgeState(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newBubbleHarness(t)
 		h.mustRegisterAlone(sessA, "reader")
@@ -473,12 +473,12 @@ func TestInTurnWait_holdsTheFirstNudgeForItsAck(t *testing.T) {
 			t.Errorf("the standing wait beside the in-turn wait = %d %s, want 204", r.status, r.raw)
 		}
 		if n := h.sentByWatcher(); n != 0 {
-			t.Errorf("%d nudge sent lines via watcher for mail the in-turn wait returned, want none", n)
+			t.Errorf("%d nudge sent lines via watcher for messages the in-turn wait returned, want none", n)
 		}
 	})
 }
 
-func TestInTurnWait_mailLeftUnackedIsNudgedAfterTheGrace(t *testing.T) {
+func TestInTurnWait_messagesLeftUnackedAreNudgedAfterTheGrace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newBubbleHarness(t)
 		h.mustRegisterAlone(sessA, "reader")

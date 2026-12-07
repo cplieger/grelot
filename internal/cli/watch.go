@@ -179,7 +179,7 @@ func watchDoor(p *provider.Provider, name, byHand string, argv []string) (*provi
 
 // watcher is one grelot watch process. cannotAck is the upgrade line once
 // the server refuses this client's ack, which would leave each nudge's
-// mail unread to wake it again.
+// messages unread to wake it again.
 type watcher struct {
 	api       *client.API
 	door      *provider.Door
@@ -233,7 +233,7 @@ func (ws *watcher) run(ctx context.Context, data *provider.Data) error {
 func (ws *watcher) stopForUpgrade() bool {
 	line := ws.cannotAck()
 	if line != "" {
-		ws.log.Warn("this client cannot mark mail read on this server; this watcher stops", "fix", line)
+		ws.log.Warn("this client cannot mark messages read on this server; this watcher stops", "fix", line)
 	}
 	return line != ""
 }
@@ -242,8 +242,8 @@ func (ws *watcher) stopForUpgrade() bool {
 // passes (never when zero). A server that cannot be reached or answers 5xx
 // is tried again with backoff, with one WARN line per outage. Once the
 // server refuses this client's ack, poll answers the upgrade end before
-// its next wait: the nudged mail stays unread, so every restarted watcher
-// would wake for it again.
+// its next wait: the nudged messages stay unread, so every restarted watcher
+// would wake for them again.
 func (ws *watcher) poll(ctx context.Context, until time.Time) (polled, error) {
 	backoff, failing := watchRetry, false
 	for {
@@ -333,7 +333,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 }
 
 // wait is grelot wait --timeout: the in-turn wait, one request per hold of
-// at most maxHold. The first page with mail is printed and read; at the
+// at most maxHold. The first page with messages is printed and read; at the
 // timeout only the status line is.
 func (r *run) wait(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
