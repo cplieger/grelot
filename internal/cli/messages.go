@@ -315,7 +315,7 @@ func (r *run) ackPage(ctx context.Context, page *client.Inbox, upto uint64) erro
 func (r *run) refusedAck(ae *client.APIError) error {
 	msg := "grelot: " + ae.Msg + "\n"
 	if ae.Upgrade != "" {
-		msg += "grelot: the server is newer than this client, which may be why it refused: " + ae.Upgrade + "\n"
+		msg += "grelot: if that refusal names something you did not send, this client may be out of date: " + ae.Upgrade + "\n"
 	}
 	return errors.New(msg + "grelot: the server refused this attempt. Read a fresh page to see what remains: run " + r.again)
 }

@@ -43,7 +43,7 @@ func TestRefusal_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 	if code != exitFailed {
 		t.Errorf("exit %d, want %d", code, exitFailed)
 	}
-	if want := "grelot: the server is newer than this client, which may be why it refused: " + upgrade + "\n"; !strings.HasSuffix(stderr, want) {
+	if want := "grelot: if that refusal names something you did not send, this client may be out of date: " + upgrade + "\n"; !strings.HasSuffix(stderr, want) {
 		t.Errorf("stderr %q, want it to end with %q", stderr, want)
 	}
 }
@@ -52,7 +52,7 @@ func TestInbox_aRefusedAckNamesTheUpgrade(t *testing.T) {
 	reader, writer := skewPair(t)
 	writer.postTo("@reader-dev", "hello")
 	code, out, errOut := reader.run("inbox")
-	want := "grelot: this route requires an Idempotency-Key: send a new quoted random key with each request\ngrelot: the server is newer than this client, which may be why it refused: " + upgrade + "\n" + freshRead
+	want := "grelot: this route requires an Idempotency-Key: send a new quoted random key with each request\ngrelot: if that refusal names something you did not send, this client may be out of date: " + upgrade + "\n" + freshRead
 	if code != exitFailed || !strings.Contains(out, "hello") || errOut != want {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 1, the page, then %q", code, out, errOut, want)
 	}
