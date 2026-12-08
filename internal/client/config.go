@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/cplieger/go/envx/v2"
+	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/internal/canon"
 	"github.com/cplieger/grelot/internal/statefile"
