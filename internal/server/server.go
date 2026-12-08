@@ -59,6 +59,8 @@ type Config struct {
 	Events http.Handler
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Version is the server's build version, which GET /v1/version answers.
+	Version string
 }
 
 // Server holds the stores behind grelot's API.
@@ -67,6 +69,7 @@ type Server struct {
 	principal func(context.Context) (Principal, bool)
 	events    http.Handler
 	now       func() time.Time
+	version   string
 }
 
 // New answers a Server over c.
@@ -75,7 +78,7 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now}
+	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now, version: c.Version}
 }
 
 type callerKey struct{}

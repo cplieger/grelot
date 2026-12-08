@@ -150,6 +150,10 @@ type Hooks struct {
 	// hooks the host stops running with no sign to the agent; "" for a
 	// host that never loses them that way.
 	LostFix string `yaml:"lost_fix"`
+	// Version is the hook-file version this client needs: each command
+	// in the host's hook file passes --hooks=<n>, and an older file gets
+	// a notice to install it again. 0 states no need.
+	Version int `yaml:"version"`
 }
 
 // DefaultBudget is how long a hook role waits on the server when its role

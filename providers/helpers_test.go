@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -183,7 +184,7 @@ func sameWiring(got, want []wire) bool {
 }
 
 // wantWiring is what a provider's hook file must run: grelot hook
-// <provider> <role> under each role's event, for every role the provider
+// <provider> <role> --hooks=<hooks.version> under each role's event, for every role the provider
 // spells and no other, with the timeout timeouts names for the event, or
 // 30 s. Only the guard's group has a matcher: its when.tool_name joined
 // with "|", which both hosts read as those tool names.
@@ -199,7 +200,7 @@ func wantWiring(t *testing.T, name string, timeouts map[string]int) []wire {
 	}
 	var want []wire
 	add := func(role, event string) {
-		want = append(want, wire{Event: event, Command: "grelot hook " + name + " " + role, Timeout: cmp.Or(timeouts[event], 30)})
+		want = append(want, wire{Event: event, Command: "grelot hook " + name + " " + role + " --hooks=" + strconv.Itoa(p.Hooks.Version), Timeout: cmp.Or(timeouts[event], 30)})
 	}
 	hs := &p.Hooks
 	if hs.SessionStart != nil {

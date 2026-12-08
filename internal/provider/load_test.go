@@ -62,6 +62,7 @@ doors:
     argv: [example, queue, --thread, '{{.Session}}', --message, '{{.Line}}']
 hooks:
   lost_fix: re-trust the hooks in /hooks
+  version: 2
   session_start:
     event: SessionStart
     stdin: {agent_id: agent_id}
@@ -157,6 +158,9 @@ func TestLoadFull(t *testing.T) {
 		}
 		if h.LostFix != "re-trust the hooks in /hooks" {
 			t.Errorf("lost_fix = %q", h.LostFix)
+		}
+		if h.Version != 2 {
+			t.Errorf("version = %d, want 2", h.Version)
 		}
 	})
 	t.Run("one_shot", func(t *testing.T) {
@@ -271,6 +275,8 @@ func TestLoadRefuses(t *testing.T) {
 		{"lost_fix of blanks", "name: example\nhooks: {lost_fix: '  '}\n", []string{"hooks.lost_fix", "one line"}},
 		{"lost_fix of two lines", "name: example\nhooks: {lost_fix: \"open /hooks\\nthen trust\"}\n", []string{"hooks.lost_fix", "one line"}},
 		{"lost_fix with an escape", "name: example\nhooks: {lost_fix: \"open \\e[31m/hooks\"}\n", []string{"hooks.lost_fix", "one line"}},
+		{"hooks version below 0", "name: example\nhooks: {version: -1}\n", []string{"hooks.version", "whole number"}},
+		{"hooks version not a whole number", "name: example\nhooks: {version: 1.5}\n", []string{"line 2", "into int"}},
 		{"one_shot unknown key", "name: example\none_shot: {argv: [x]}\n", []string{`"argv"`}},
 		{"one_shot env name", "name: example\none_shot: {env: {BAD-NAME: [x]}}\n", []string{"one_shot.env", `"BAD-NAME"`, "not an environment variable name"}},
 		{"one_shot env without values", "name: example\none_shot: {env: {EXAMPLE_MODE: []}}\n", []string{"one_shot.env.EXAMPLE_MODE", "at least one value"}},

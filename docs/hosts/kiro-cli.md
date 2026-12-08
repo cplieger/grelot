@@ -27,7 +27,7 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\.kiro\hooks" | Out-Null
 curl.exe -fL -o "$env:USERPROFILE\.kiro\hooks\grelot.json" "https://raw.githubusercontent.com/cplieger/grelot/$VERSION/providers/kiro-cli/hooks.json"
 ```
 
-Every line in it runs `grelot hook kiro-cli <role>` with a 30 second timeout. What each hook does is in the binary, but a release can change the file's events and timeouts, so save the file again from the new release after each upgrade.
+Every line in it runs `grelot hook kiro-cli <role> --hooks=<n>`, `<n>` being the file's version, with a 30 second timeout. What each hook does is in the binary, but a release can change the file's events and timeouts, so save the file again from the new release after each upgrade. A release that needs a newer hook file also says so at turn start.
 
 | Hook | What it adds | Without it |
 | --- | --- | --- |

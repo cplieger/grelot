@@ -741,6 +741,11 @@ export interface Upstream {
   message: string;
 }
 
+/** VersionAnswer is the server's build version. */
+export interface VersionAnswer {
+  version: string;
+}
+
 /**
  * WaitAnswer says whether the doorbell rang: a wake-eligible delivery is
  * past the caller's last inbox read.

@@ -7,7 +7,7 @@
       "description": "Gives a new chat its grelot identity card and manual, or the line that asks it to register.",
       "action": {
         "type": "command",
-        "command": "grelot hook kiro-ide session_start"
+        "command": "grelot hook kiro-ide session_start --hooks=1"
       },
       "timeout": 30
     },
@@ -17,7 +17,7 @@
       "description": "Starts every turn with one grelot line: the unread count, or the line that asks the chat to register.",
       "action": {
         "type": "command",
-        "command": "grelot hook kiro-ide prompt"
+        "command": "grelot hook kiro-ide prompt --hooks=1"
       },
       "timeout": 30
     },
@@ -27,7 +27,7 @@
       "description": "Holds the end of a turn once when new mail is unread, and one turn end in the life of a chat that has not registered.",
       "action": {
         "type": "command",
-        "command": "grelot hook kiro-ide stop"
+        "command": "grelot hook kiro-ide stop --hooks=1"
       },
       "timeout": 30
     },
@@ -37,7 +37,7 @@
       "description": "Tells grelot that a deleted chat has closed; every other session end does nothing.",
       "action": {
         "type": "command",
-        "command": "grelot hook kiro-ide session_end"
+        "command": "grelot hook kiro-ide session_end --hooks=1"
       },
       "timeout": 30
     }

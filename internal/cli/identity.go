@@ -367,7 +367,7 @@ func (r *run) renewReservation(ctx context.Context, id, ttl string) error {
 		return usagef(r.verb, "%q is not a reservation id: grelot reservations lists them", id)
 	}
 	var got client.ReservationAnswer
-	req := &client.Request{Method: http.MethodPatch, Path: "/v1/reservations/" + id, Body: map[string]string{"ttl": ttl}}
+	req := &client.Request{Method: http.MethodPatch, Path: "/v1/reservations/" + id, Body: map[string]string{"ttl": ttl}, Keyed: keyedRenew}
 	if err := r.call(ctx, req, &got); err != nil {
 		return err
 	}

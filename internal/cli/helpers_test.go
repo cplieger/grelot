@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -138,4 +139,13 @@ func (p processes) Lookup(pid int) (proctree.Process, error) {
 		return v, nil
 	}
 	return proctree.Process{}, os.ErrNotExist
+}
+
+// envelope is httpwire's error envelope of code and message.
+func envelope(code, message string) string {
+	b, err := json.Marshal(map[string]string{"code": code, "message": message, "remediation": "", "request_id": "r1"})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }

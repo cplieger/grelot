@@ -47,7 +47,7 @@ The hooks need none of this, because Codex runs trusted hooks outside the sandbo
 
 ## 3. Install the hooks
 
-The hook file is [`providers/codex/hooks.json`](../../providers/codex/hooks.json). Every line in it runs `grelot hook codex <role>` with a 30 second timeout, and 3 seconds for `SessionEnd`, the most Codex allows there whatever the file says. A slow Windows machine can spend those 3 seconds starting PowerShell alone. When `SessionEnd` does not finish, the identity goes offline once its last watcher poll is 90 seconds old and ends at its declared expiry, as with no hook. What each hook does is in the binary, but a release can change the file's events and timeouts, so take the file from the release you installed, and again after each upgrade.
+The hook file is [`providers/codex/hooks.json`](../../providers/codex/hooks.json). Every line in it runs `grelot hook codex <role> --hooks=<n>`, `<n>` being the file's version, with a 30 second timeout, and 3 seconds for `SessionEnd`, the most Codex allows there whatever the file says. A slow Windows machine can spend those 3 seconds starting PowerShell alone. When `SessionEnd` does not finish, the identity goes offline once its last watcher poll is 90 seconds old and ends at its declared expiry, as with no hook. What each hook does is in the binary, but a release can change the file's events and timeouts, so take the file from the release you installed, and again after each upgrade. A grelot release that needs a newer hook file says so at turn start; save the file again from that release.
 
 With no `~/.codex/hooks.json` yet, save the file as that file:
 

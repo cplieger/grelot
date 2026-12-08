@@ -49,3 +49,25 @@ func TestStatsSpanBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionAnswersEveryCaller(t *testing.T) {
+	h := newHarness(t)
+	for _, p := range []string{"", "key k1", "session s1"} {
+		rec := h.serve(req(t, http.MethodGet, "/v1/version", p, "", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%q: answer %d %s, want 200", p, rec.Code, rec.Body)
+		}
+		if got := decode[VersionAnswer](t, rec).Version; got != testVersion {
+			t.Errorf("%q: version %q, want %q", p, got, testVersion)
+		}
+	}
+}
+
+func TestVersionBelowTheFloorIsRefused(t *testing.T) {
+	h := newHarness(t)
+	r := req(t, http.MethodGet, "/v1/version", "", "", nil)
+	r.Header.Set("Grelot-Version", "1.0.0")
+	if env := envelope(t, h.serve(r)); env.Code != "upgrade_required" || env.Message != "install grelot 2" {
+		t.Errorf("below the floor: %s %q, want upgrade_required naming the install line", env.Code, env.Message)
+	}
+}

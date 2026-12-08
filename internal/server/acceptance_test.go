@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // principal answers a matrix credential's Apply for the principal header p.
@@ -42,7 +43,7 @@ func TestAccessMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := testGuard{catalog: tb.Catalog}
-	opts := append(s.Options(g, tb.Catalog), httpwire.WithSchema(Document))
+	opts := append(s.Options(g, tb.Catalog), httpwire.WithSchema(wire.Document))
 	httpwiretest.AccessMatrix(t, tb, g, matrixCredentials, append(opts, testOptions(t)...)...)
 }
 
@@ -138,6 +139,7 @@ func TestContract(t *testing.T) {
 		{Row: "identities.list", Request: user(http.MethodGet, "/v1/identities", nil)},
 		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/v1/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
 		{Row: "stats.get", Request: user(http.MethodGet, "/v1/stats?days=3", nil)},
+		{Row: "version.get", Request: req(t, http.MethodGet, "/v1/version", "", "", nil)},
 	}
 	// Every row but the Stream row, which Contract does not serve, has a
 	// case (PR-3 on train 1; every-row coverage is AL6 on train 2).

@@ -213,7 +213,7 @@ func boundRequest(t *testing.T, ep *httpwire.Endpoint, part string, b bound, val
 func TestStaticBounds(t *testing.T) {
 	h := newTaskHarness(t)
 	var doc map[string]any
-	if err := json.Unmarshal(Document, &doc); err != nil {
+	if err := json.Unmarshal(wire.Document, &doc); err != nil {
 		t.Fatal(err)
 	}
 	tb := h.api.Table()

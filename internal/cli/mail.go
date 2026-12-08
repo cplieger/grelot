@@ -44,6 +44,9 @@ type postIdentity struct {
 	Paths       []string `json:"paths,omitempty"`
 }
 
+// keyedPost is a post, read back in the agent's own history.
+var keyedPost = &client.Keyed{Op: "posts.create", Check: "grelot history --from '@me'"}
+
 func (r *run) post(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
 	var paths, notify list
@@ -82,8 +85,8 @@ func (r *run) post(ctx context.Context, args []string) error {
 	}
 	finding, local := res.ScanLocal(ctx, body)
 	var got client.Posted
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/posts", Body: req}, &got); err != nil {
-		return unknownOutcome(err)
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/posts", Body: req, Keyed: keyedPost}, &got); err != nil {
+		return err
 	}
 	if *desc != noChange {
 		r.descSent()
@@ -223,16 +226,6 @@ func notifyRead(names list) any {
 		out[i] = strings.TrimPrefix(n, "@")
 	}
 	return out
-}
-
-// unknownOutcome reads a post's or reservation's timeout: no attempt of
-// the call was answered in its budget, and the server may have done it.
-// Running the command again sends a new key, so it would do it twice.
-func unknownOutcome(err error) error {
-	if ue, ok := errors.AsType[*client.UnreachableError](err); ok && ue.Timeout {
-		return errors.New("grelot: the server did not answer in time, so the outcome is unknown: check grelot history --from '@me' or grelot reservations before you try again")
-	}
-	return err
 }
 
 func (r *run) inbox(ctx context.Context, args []string) error {

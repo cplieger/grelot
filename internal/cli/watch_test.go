@@ -54,7 +54,7 @@ func TestWatch_triesAgainWhileTheServerFails(t *testing.T) {
 					_, _ = w.Write([]byte(`{"seq":4,"count":1,"attempt":1}`))
 				case http.StatusNoContent:
 				default:
-					_, _ = w.Write([]byte(`{"error":"failing","code":"x"}`))
+					_, _ = w.Write([]byte(envelope("x", "failing")))
 				}
 			}))
 			defer fake.Close()
@@ -93,7 +93,7 @@ func TestWatch_aRunEndingErrorDeliversTheEnd(t *testing.T) {
 			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
-				_, _ = w.Write([]byte(`{"error":"refused","code":"unauthorized"}`))
+				_, _ = w.Write([]byte(envelope("unauthorized", "refused")))
 			}))
 			defer fake.Close()
 			a := newAgent(t, &testServer{URL: fake.URL}, "s-1", "")
@@ -119,7 +119,7 @@ func TestWatch_aRestoredEndSaysHostPushWorksAndExits0(t *testing.T) {
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusGone)
-		_, _ = w.Write([]byte(`{"error":"host push works again, so this watcher stops","code":"restored"}`))
+		_, _ = w.Write([]byte(envelope("restored", "host push works again, so this watcher stops")))
 	}))
 	defer fake.Close()
 	for _, c := range []struct{ door, wantOut string }{

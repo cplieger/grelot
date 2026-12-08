@@ -2,13 +2,11 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -127,75 +125,48 @@ func TestDo_noIdentityHeadersWhenUnset(t *testing.T) {
 	}
 }
 
-// keyed is a quoted RFC 8941 String of 16 to 64 characters of
-// [A-Za-z0-9_-], the Idempotency-Key the server reads.
-var keyed = regexp.MustCompile(`^"[A-Za-z0-9_-]{16,64}"$`)
-
-func TestDo_retriesAGetAndAKeyedWriteAndSendsAOnceRequestOnce(t *testing.T) {
+// A GET is retried on a 503; a write to an unkeyed row carries no key, so
+// neither this client nor its transport may send it twice.
+func TestDo_retriesAGetAndSendsAnUnkeyedWriteOnce(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		method string
 		want   int
-		once   bool
 	}{
 		{name: "GET", method: http.MethodGet, want: 3},
-		{name: "POST", method: http.MethodPost, want: 3},
-		{name: "PUT", method: http.MethodPut, want: 3},
-		{name: "PATCH", method: http.MethodPatch, want: 3},
-		{name: "DELETE", method: http.MethodDelete, want: 3},
-		{name: "a Once POST", method: http.MethodPost, want: 1, once: true},
+		{name: "POST", method: http.MethodPost, want: 1},
+		{name: "PUT", method: http.MethodPut, want: 1},
+		{name: "PATCH", method: http.MethodPatch, want: 1},
+		{name: "DELETE", method: http.MethodDelete, want: 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"the request ran out of time before anything was stored; nothing changed: send it again","code":"timeout"}`))
+			f := newFake(t, answerJSON(http.StatusServiceUnavailable, envelope("timeout", "the request ran out of time before anything was stored; nothing changed: send it again")))
 			a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-			_, err := a.Do(t.Context(), &Request{Method: c.method, Path: "/v1/me", Body: map[string]int{"n": 1}, Once: c.once}, nil)
+			_, err := a.Do(t.Context(), &Request{Method: c.method, Path: "/v1/me", Body: map[string]int{"n": 1}}, nil)
 			var ae *APIError
 			if !errors.As(err, &ae) || ae.HTTP != http.StatusServiceUnavailable {
 				t.Errorf("err = %v, want the 503 as an *APIError", err)
 			}
 			seen := f.requests()
 			if len(seen) != c.want {
-				t.Fatalf("server saw %d requests, want %d", len(seen), c.want)
+				t.Errorf("server saw %d requests, want %d", len(seen), c.want)
 			}
-			first := seen[0].header.Get("Idempotency-Key")
-			switch {
-			case c.method == http.MethodGet || c.once:
-				if _, sent := seen[0].header["Idempotency-Key"]; sent {
-					t.Errorf("Idempotency-Key %q sent, want none", first)
-				}
-			case !keyed.MatchString(first):
-				t.Errorf("Idempotency-Key = %q, want a quoted key of 16 to 64 of [A-Za-z0-9_-]", first)
-			}
-			for i, r := range seen[1:] {
-				if got := r.header.Get("Idempotency-Key"); got != first {
-					t.Errorf("attempt %d sent Idempotency-Key %q, want the first attempt's %q", i+2, got, first)
+			for i, r := range seen {
+				if _, sent := r.header["Idempotency-Key"]; sent {
+					t.Errorf("attempt %d sent Idempotency-Key %q, want none", i+1, r.header.Get("Idempotency-Key"))
 				}
 			}
 		})
 	}
 }
 
-func TestDo_aNewCallSendsANewKey(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusOK, `{}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	for range 2 {
-		if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts", Body: map[string]int{"n": 1}}, nil); err != nil {
-			t.Fatalf("Do: %v", err)
-		}
-	}
-	seen := f.requests()
-	if len(seen) != 2 || seen[0].header.Get("Idempotency-Key") == seen[1].header.Get("Idempotency-Key") {
-		t.Errorf("two calls sent keys %q and %q, want two different keys", seen[0].header.Get("Idempotency-Key"), seen[len(seen)-1].header.Get("Idempotency-Key"))
-	}
-}
-
 func TestDo_a429IsNotRetried(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "1")
-		answerJSON(http.StatusTooManyRequests, `{"error":"over 30 posts a minute from this identity and its delegates: post again in 1s","code":"rate_limited"}`)(w, nil)
+		answerJSON(http.StatusTooManyRequests, envelope("rate_limited", "over 30 reads a minute: read again in 1s"))(w, nil)
 	})
 	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts", Body: map[string]int{"n": 1}}, nil)
+	_, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, nil)
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.HTTP != http.StatusTooManyRequests {
 		t.Errorf("err = %v, want the 429 as an *APIError", err)
@@ -205,22 +176,8 @@ func TestDo_a429IsNotRetried(t *testing.T) {
 	}
 }
 
-func TestNewOnceAPI_sendsAKeyedWriteOnce(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"store unavailable","code":"unavailable"}`))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/inbox/ack", Body: map[string]int{"upto": 1}}, nil); err == nil {
-		t.Error("Do answered no error for a 503")
-	}
-	if n := len(f.requests()); n != 1 {
-		t.Errorf("server saw %d requests, want 1", n)
-	}
-}
-
 func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"store unavailable","code":"unavailable"}`))
+	f := newFake(t, answerJSON(http.StatusServiceUnavailable, envelope("unavailable", "store unavailable")))
 	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -236,9 +193,9 @@ func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
 func TestDo_refusal(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Grelot-Status", "grelot: @a · 0 unread · wake: watcher")
-		answerJSON(http.StatusConflict, `{"error":"/workspace/docs is another repository for docs-dev; give one of them another name with repos: in your client config","code":"conflict","path_root":"/srv/work"}`)(w, nil)
+		answerJSON(http.StatusConflict, envelope("conflict", "/workspace/docs is another repository for docs-dev; give one of them another name with repos: in your client config"))(w, nil)
 	})
-	a, dir := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/register"}, nil)
 	var ae *APIError
 	if !errors.As(err, &ae) {
@@ -250,13 +207,10 @@ func TestDo_refusal(t *testing.T) {
 	if want := "grelot: /workspace/docs is another repository for docs-dev; give one of them another name with repos: in your client config"; ae.Error() != want {
 		t.Errorf("Error() = %q, want %q", ae.Error(), want)
 	}
-	if got := LoadFacts(dir).PathRoot; got != "/srv/work" {
-		t.Errorf("cached path root = %q, want the refusal's /srv/work", got)
-	}
 }
 
 func TestDo_refusalWithoutAnErrorBody(t *testing.T) {
-	for name, body := range map[string]string{"not JSON": "<html>bad gateway</html>", "no error field": `{"code":"x"}`} {
+	for name, body := range map[string]string{"not JSON": "<html>bad gateway</html>", "no message": `{"code":"x","remediation":"","request_id":"r1"}`, "a v1 body": `{"error":"refused","code":"x"}`} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusBadGateway)
@@ -272,7 +226,7 @@ func TestDo_refusalWithoutAnErrorBody(t *testing.T) {
 }
 
 func TestDo_refusalTextIsOneSafeLine(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusBadRequest, `{"error":"bad\u001b[2J\nline\u202e","code":"in\nvalid"}`))
+	f := newFake(t, answerJSON(http.StatusBadRequest, envelope("bad_request", "bad\u001b[2J\nline\u202e")))
 	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts"}, nil)
 	var ae *APIError
@@ -393,7 +347,7 @@ func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 				if tc.server != "" {
 					w.Header().Set("Grelot-Version", tc.server)
 				}
-				answerJSON(tc.status, `{"error":"this route requires an Idempotency-Key","code":"invalid"}`)(w, r)
+				answerJSON(tc.status, envelope("invalid", "this route requires an Idempotency-Key"))(w, r)
 			})
 			a, dir := newTestAPI(t, f.srv.URL, "v1.1.0-dev.24")
 			_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/inbox/ack"}, nil)
@@ -436,7 +390,7 @@ func TestHolders_sendsOneGetWithEveryPath(t *testing.T) {
 }
 
 func TestHolders_aRefusalIsAnAPIError(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusNotFound, `{"error":"no such route: GET /v1/holders","code":"not_found"}`))
+	f := newFake(t, answerJSON(http.StatusNotFound, envelope("not_found", "no such route: GET /v1/holders")))
 	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
 	got, err := a.Holders(t.Context(), []string{"/workspace/tool/a.go"})
 	var ae *APIError
@@ -451,8 +405,7 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		w.Header().Set("Grelot-Status", "grelot: sent "+got+" and "+url.QueryEscape(got))
 		w.Header().Set("Grelot-Version", got)
-		msg, _ := json.Marshal(map[string]string{"error": "refused " + got + " / " + url.PathEscape(got), "code": got})
-		answerJSON(http.StatusUnauthorized, string(msg))(w, r)
+		answerJSON(http.StatusUnauthorized, envelope("auth_required", "refused "+got+" / "+url.PathEscape(got)))(w, r)
 	})
 	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, "v1.1.0", t.TempDir())
 	if err != nil {

@@ -50,6 +50,8 @@ type hookCall struct {
 	// printed are the marks emit sets once it has printed the text that
 	// carries them; a run that prints nothing spends none.
 	printed [][2]string
+	// hooks is the hook-file version the hook line passes with --hooks.
+	hooks int
 	// unconfigured is a client config that does not load.
 	unconfigured bool
 }
@@ -71,8 +73,9 @@ func (h *hookCall) onPrint(kind, key string) {
 // not load, a role it does not spell, a shell with no session or input it
 // cannot read prints nothing and exits 0.
 func (r *run) hook(ctx context.Context, args []string) error {
-	if len(args) != 2 {
-		fmt.Fprintln(r.Stderr, "grelot hook: run it as grelot hook <provider> <role>, as the provider's hook file says")
+	args, hooks, err := hookFileVersion(args)
+	if err != nil || len(args) != 2 {
+		fmt.Fprintln(r.Stderr, "grelot hook: run it as grelot hook <provider> <role> --hooks=<n>, as the provider's hook file says")
 		return nil
 	}
 	p, err := r.Providers.Get(args[0])
@@ -101,12 +104,14 @@ func (r *run) hook(ctx context.Context, args []string) error {
 	}
 	r.prov = p
 	r.hookSession = p.Name + ":" + own
-	h := &hookCall{run: r, in: in, session: session, own: own, marks: hook.NewMarks(r.ConfigDir, r.now)}
+	h := &hookCall{run: r, in: in, session: session, own: own, hooks: hooks, marks: hook.NewMarks(r.ConfigDir, r.now)}
 	// A client with no usable config writes no state, and its roles print
 	// only the could-not-check line that names the config's fault.
 	if _, err := r.config(); err != nil {
 		h.unconfigured = true
 		h.marks = hook.ReadMarks(r.ConfigDir, r.now)
+	} else {
+		h.recordHookFile()
 	}
 	h.touchHooked()
 	return h.role(ctx, args[1])
@@ -217,12 +222,21 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 	}
 	text, err := h.parentStart(ctx, role)
 	if err != nil {
-		return h.emit(out, h.failText(err, role.Budget))
+		return h.emit(out, h.startNotice(h.failText(err, role.Budget)))
 	}
 	if role.Once {
 		h.onPrint(hook.MarkOnce, key)
 	}
-	return h.emit(out, text)
+	return h.emit(out, h.startNotice(text))
+}
+
+// startNotice is text with the hook-file notice for a host with no turn
+// start, whose session start is the only start its hooks see.
+func (h *hookCall) startNotice(text string) string {
+	if h.prov.Hooks.Prompt != nil {
+		return text
+	}
+	return h.withHookFileNotice(text)
 }
 
 // parentStart is the session start text of a session that acts for its
@@ -379,7 +393,7 @@ func (h *hookCall) failText(err error, budget time.Duration) string {
 }
 
 // failLine is what a hook prints when the server did not say whether the
-// session has an identity: the 426's own line, or that grelot could not
+// session has an identity: the floor's own line, or that grelot could not
 // check and why, so neither an outage nor a client fault holds the agent.
 func failLine(err error, budget time.Duration) string {
 	if budget == 0 {
@@ -389,7 +403,7 @@ func failLine(err error, budget time.Duration) string {
 	ae, isAPI := errors.AsType[*client.APIError](err)
 	_, unreachable := errors.AsType[*client.UnreachableError](err)
 	switch {
-	case isAPI && ae.HTTP == http.StatusUpgradeRequired:
+	case isAPI && ae.Code == client.CodeUpgradeRequired:
 		return "grelot: " + ae.Msg + "\n"
 	case isAPI:
 		why = fmt.Sprintf("the server answered %d: %s", ae.HTTP, ae.Msg)

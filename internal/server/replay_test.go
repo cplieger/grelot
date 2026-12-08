@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // PR-23: every keyed row publishes its idempotency window, and no other
@@ -21,7 +23,7 @@ func TestKeyedRowsPublishTheirWindow(t *testing.T) {
 			} `json:"x-idempotency"`
 		} `json:"paths"`
 	}
-	if err := json.Unmarshal(Document, &doc); err != nil {
+	if err := json.Unmarshal(wire.Document, &doc); err != nil {
 		t.Fatal(err)
 	}
 	tb := h.api.Table()
@@ -50,8 +52,8 @@ func TestDocumentRowServesTheSchema(t *testing.T) {
 	t.Skip("waits for the first wiregen tag pinned to an httpwire tag carrying AL7's document row (plan-gaps W2); httpwire v1.0.0-dev.12 has none")
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodGet, "/v1/openapi.json", "", "", nil))
-	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), Document) {
-		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(Document))
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), wire.Document) {
+		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(wire.Document))
 	}
 }
 

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -83,10 +82,9 @@ func TestOutput_neverCarriesAReflectedBearer(t *testing.T) {
 			reached.Add(1)
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			w.Header().Set("Grelot-Status", "grelot: @a sent "+got)
-			msg, _ := json.Marshal(map[string]string{"error": "refused " + got, "code": got})
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(code)
-			_, _ = w.Write(msg)
+			_, _ = w.Write([]byte(envelope("refused", "refused "+got)))
 		}))
 		t.Cleanup(srv.Close)
 		// net/http trims the spaces and tabs around a header value, so the

@@ -4,14 +4,14 @@
     "sessionStart": [
       {
         "type": "command",
-        "command": "grelot hook cursor session_start",
+        "command": "grelot hook cursor session_start --hooks=1",
         "timeout": 30
       }
     ],
     "stop": [
       {
         "type": "command",
-        "command": "grelot hook cursor stop",
+        "command": "grelot hook cursor stop --hooks=1",
         "timeout": 30
       }
     ]

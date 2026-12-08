@@ -28,6 +28,9 @@ doors:
       goes on as a background task. A task whose process holds stdin open
       can freeze the chat; the watcher closes its stdin.
 hooks:
+  # Each command in the hook file passes --hooks=<this>; an older hook file
+  # gets a notice to install it again (docs/providers.md, hooks.version).
+  version: 1
   session_start:
     event: SessionStart
     outputs:

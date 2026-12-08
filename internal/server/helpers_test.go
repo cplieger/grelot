@@ -616,6 +616,9 @@ func testOptions(t testing.TB) []httpwire.Option {
 	}
 }
 
+// testVersion is the build version a test Server answers.
+const testVersion = "v2.0.0"
+
 // newServer answers a Server over fresh fakes, and h holding them; tasks
 // is nil outside the fixture build.
 func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
@@ -630,6 +633,7 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 		},
 		Principal: principalOf,
 		Now:       func() time.Time { return now },
+		Version:   testVersion,
 	})
 	return s, h
 }

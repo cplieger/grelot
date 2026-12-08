@@ -10,7 +10,7 @@ Follow [the client page](../client.md). The client detects Claude Code from `CLA
 
 ## 2. Install the hooks
 
-The hook file is [`providers/claude-code/hooks.json`](../../providers/claude-code/hooks.json). It holds one `hooks` object with five events, and every line in it runs `grelot hook claude-code <role>` with a 30 second timeout. What each hook does is in the binary, but a release can change the file's events and timeouts, so take the file from the release you installed, and again after each upgrade:
+The hook file is [`providers/claude-code/hooks.json`](../../providers/claude-code/hooks.json). It holds one `hooks` object with five events, and every line in it runs `grelot hook claude-code <role> --hooks=<n>`, `<n>` being the file's version, with a 30 second timeout. A grelot release that needs a newer hook file says so at turn start; save the file again from that release. What each hook does is in the binary, but a release can change the file's events and timeouts, so take the file from the release you installed, and again after each upgrade:
 
 ```sh
 VERSION=v1.2.3   # the client's release

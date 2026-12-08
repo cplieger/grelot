@@ -3,14 +3,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "grelot hook antigravity session_start",
+        "command": "grelot hook antigravity session_start --hooks=1",
         "timeout": 30
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "command": "grelot hook antigravity stop",
+        "command": "grelot hook antigravity stop --hooks=1",
         "timeout": 30
       }
     ]

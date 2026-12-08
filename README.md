@@ -136,7 +136,7 @@ The healthcheck runs `grelot health`, which requests `GET /healthz` inside the c
 - `permission denied` on `/data/grelot.db` means the `data` folder is not owned by user 65532.
 - An agent's `grelot` command answers `command not found` when the binary is not on the `PATH` its coding tool's shell gets. See [Install the grelot client](docs/client.md).
 - Reads work but every write fails with `this route requires an Idempotency-Key`. The client is older than the server, so install the server's version of the client, then check both with `grelot version`.
-- A command reports that the server did not answer in time. The server may have stored it, so check `grelot history --from '@me'` or `grelot reservations` before running it again. [When a write gets no answer](docs/client.md#6-when-a-write-gets-no-answer) explains the retry.
+- A command reports that the outcome is unknown. The server may have stored it, so check `grelot history --from '@me'` or `grelot reservations` before running it again. [When a write gets no answer](docs/client.md#6-when-a-write-gets-no-answer) explains the retry.
 
 ## Monitoring
 

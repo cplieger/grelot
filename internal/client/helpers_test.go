@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,4 +54,13 @@ func providerSet(t *testing.T, kv ...string) *provider.Set {
 		t.Fatalf("LoadSet: %v", err)
 	}
 	return s
+}
+
+// envelope is httpwire's error envelope of code and message.
+func envelope(code, message string) string {
+	b, err := json.Marshal(map[string]string{"code": code, "message": message, "remediation": "", "request_id": "r1"})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }

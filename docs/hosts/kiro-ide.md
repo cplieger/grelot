@@ -18,7 +18,7 @@ The Kiro CLI and the IDE read one `~/.kiro/hooks` folder, and the client reads o
 
 ## 2. Install the hooks
 
-The hook file is [`providers/kiro-ide/hooks.json`](../../providers/kiro-ide/hooks.json). It has the same four hooks as the Kiro CLI's, each running `grelot hook kiro-ide <role>`, so its sessions match the `provider: kiro-ide` line. Save it as `grelot.json` in `~/.kiro/hooks/` (`$KIRO_HOME/hooks/` when `KIRO_HOME` is set). Take it from the release you installed:
+The hook file is [`providers/kiro-ide/hooks.json`](../../providers/kiro-ide/hooks.json). It has the same four hooks as the Kiro CLI's, each running `grelot hook kiro-ide <role> --hooks=<n>`, `<n>` being the file's version, so its sessions match the `provider: kiro-ide` line. Save it as `grelot.json` in `~/.kiro/hooks/` (`$KIRO_HOME/hooks/` when `KIRO_HOME` is set). A grelot release that needs a newer hook file says so at turn start; save the file again from that release. Take it from the release you installed:
 
 ```sh
 VERSION=v1.2.3   # the client's release

@@ -500,7 +500,7 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 			} `json:"schemas"`
 		} `json:"components"`
 	}
-	if err := json.Unmarshal(Document, &doc); err != nil {
+	if err := json.Unmarshal(wire.Document, &doc); err != nil {
 		t.Fatal(err)
 	}
 	sc := doc.Components.Schemas

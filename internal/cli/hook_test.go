@@ -68,7 +68,7 @@ func TestHookSessionStart_failsOpen(t *testing.T) {
 	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"error":"store unavailable","code":"unavailable"}`))
+		_, _ = w.Write([]byte(envelope("unavailable", "store unavailable")))
 	}))
 	t.Cleanup(failing.Close)
 	closed := unreachableURL(t)

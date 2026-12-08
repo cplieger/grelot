@@ -178,6 +178,8 @@ A watcher can also run with no door from a file: `grelot watch --transport stdou
 
 A tool's hook file wires each event to `grelot hook <provider> <role>`, and the provider file says what that role reads and prints. The hook files for the known hosts sit in a folder of the provider's name under [`providers/`](../providers). A role the file leaves out does nothing, so a hook line that names it is harmless.
 
+`hooks.version` is the hook file's version, a whole number, and every command in the hook file passes it as `grelot hook <provider> <role> --hooks=<n>`; a hook line with no `--hooks` is version 0. Raise it when the hook file itself changes, its events, roles or timeouts. grelot never rewrites a hook file. When a hook file passes a version below the provider's, the first `prompt` after that prints one line before its own, naming both versions and `docs/hosts/<provider>.md`, and asks the agent to have the hook file installed again; a tool with no `prompt` role gets the line at `session_start`. The line prints once for each pair of versions, never in a subagent or a one-shot run, and `grelot update` prints it too. Leave it out, or `0`, for a tool with no hook file.
+
 | Role | When it runs | What it does |
 | --- | --- | --- |
 | `session_start` | A session starts | Prints, as `context`, the identity's card, its status line and the manual, cut to fit `context_limit`. An unregistered session gets the line that asks it to register instead, and a one-shot run nothing |

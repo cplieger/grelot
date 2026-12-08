@@ -9,6 +9,15 @@ import (
 	"github.com/cplieger/grelot/v2/internal/client"
 )
 
+// The keyed reservation writes, each read back with grelot reservations.
+var (
+	keyedReserve = &client.Keyed{Op: "reservations.create", Check: checkReservations}
+	keyedRenew   = &client.Keyed{Op: "reservations.renew", Check: checkReservations}
+	keyedRelease = &client.Keyed{Op: "reservations.release", Check: checkReservations}
+)
+
+const checkReservations = "grelot reservations"
+
 type reserveBody struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
@@ -32,8 +41,8 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 	}
 	var got client.Reserved
 	body := reserveBody{Path: canonical[0], Reason: *reason, TTL: *ttl}
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/reservations", Body: body}, &got); err != nil {
-		return unknownOutcome(err)
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/reservations", Body: body, Keyed: keyedReserve}, &got); err != nil {
+		return err
 	}
 	v := &got.Reservation
 	fmt.Fprintf(r.Stdout, "grelot: reservation %d held on %s until %s; renew with grelot renew %d --ttl=<d>, release with grelot release %d\n",
@@ -50,7 +59,7 @@ func (r *run) release(ctx context.Context, args []string) error {
 		return usagef(r.verb, "name one reservation id: grelot release <reservation id>, from grelot reservations")
 	}
 	var got client.ReservationAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/v1/reservations/" + rest[0]}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/v1/reservations/" + rest[0], Keyed: keyedRelease}, &got); err != nil {
 		return err
 	}
 	v := &got.Reservation

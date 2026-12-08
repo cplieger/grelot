@@ -60,6 +60,9 @@ doors:
       the run. Install it in
       ~/.kiro/workflows/ and the grelot-notifier agent in ~/.kiro/agents/.
 hooks:
+  # Each command in the hook file passes --hooks=<this>; an older hook file
+  # gets a notice to install it again (docs/providers.md, hooks.version).
+  version: 1
   session_start:
     event: SessionStart
     # SessionStart reports no source and fires only for a chat with no

@@ -128,7 +128,7 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 	seq, isSignal := signalSeq(role, h.in.String(role.Stdin.Prompt))
 	me, err := h.promptMe(ctx, role, seq)
 	if err != nil {
-		return h.emit(out, h.failText(err, role.Budget))
+		return h.emit(out, h.withHookFileNotice(h.failText(err, role.Budget)))
 	}
 	if role.Once {
 		h.onPrint(hook.MarkOnce, key)
@@ -142,7 +142,7 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 			text = note + "\n" + text
 		}
 	}
-	return h.emit(out, text)
+	return h.emit(out, h.withHookFileNotice(text))
 }
 
 // sameAgentNote is the provider's note for a same-agent fork, the first
@@ -339,7 +339,7 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	last := role.OncePerTurn || role.Outputs.Block == nil
 	bctx, cancel := budgetCtx(ctx, role.Budget)
 	_, err = api.Do(bctx, &client.Request{
-		Method: http.MethodPost, Path: "/v1/events/hold", Body: map[string]any{"for": "stop", "last": last}, Once: true,
+		Method: http.MethodPost, Path: "/v1/events/hold", Body: map[string]any{"for": "stop", "last": last},
 	}, &held)
 	cancel()
 	text, block, err := h.stopText(&held, err, h.chatKey(c))
@@ -442,7 +442,7 @@ func (h *hookCall) subagentStop(ctx context.Context, role *provider.SubagentStop
 func postLifecycle(ctx context.Context, api *client.API, budget time.Duration, body map[string]any) {
 	ctx, cancel := budgetCtx(ctx, budget)
 	defer cancel()
-	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/lifecycle", Body: body, Once: true}, nil)
+	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/lifecycle", Body: body}, nil)
 }
 
 // sessionAPI is a hook API acting as the host session stdin, a subagent's

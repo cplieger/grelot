@@ -54,6 +54,9 @@ doors:
       deadline (5 minutes unless timeout_ms says up to 30), and the session
       starts it again when its grelot line names this start line.
 hooks:
+  # Each command in the hook file passes --hooks=<this>; an older hook file
+  # gets a notice to install it again (docs/providers.md, hooks.version).
+  version: 1
   session_start:
     event: SessionStart
     # /clear starts a new session in the same TUI process, which may be the

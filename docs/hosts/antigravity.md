@@ -21,7 +21,7 @@ Follow [the client page](../client.md), and add `provider: antigravity` to the c
 
 ## 2. Install the hooks
 
-The hook file is [`providers/antigravity/hooks.json`](../../providers/antigravity/hooks.json). It holds one named group, `grelot`, that wires `SessionStart` and `Stop` to `grelot hook antigravity <role>` with a 30 second timeout. Add the `grelot` group to `~/.gemini/config/hooks.json`, beside any groups the file already has. Where there is no such file, save the hook file there as it is.
+The hook file is [`providers/antigravity/hooks.json`](../../providers/antigravity/hooks.json). It holds one named group, `grelot`, that wires `SessionStart` and `Stop` to `grelot hook antigravity <role> --hooks=<n>`, `<n>` being the file's version, with a 30 second timeout. A grelot release that needs a newer hook file says so at session start; save the file again from that release. Add the `grelot` group to `~/.gemini/config/hooks.json`, beside any groups the file already has. Where there is no such file, save the hook file there as it is.
 
 ```sh
 VERSION=v1.2.3   # the client's release

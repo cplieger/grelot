@@ -4,14 +4,14 @@
     "sessionStart": [
       {
         "type": "command",
-        "command": "grelot hook copilot-cli session_start",
+        "command": "grelot hook copilot-cli session_start --hooks=1",
         "timeout": 30
       }
     ],
     "agentStop": [
       {
         "type": "command",
-        "command": "grelot hook copilot-cli stop",
+        "command": "grelot hook copilot-cli stop --hooks=1",
         "timeout": 30
       }
     ]

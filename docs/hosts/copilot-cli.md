@@ -21,7 +21,7 @@ Follow [the client page](../client.md), and add `provider: copilot-cli` to the c
 
 ## 2. Install the hooks
 
-The hook file is [`providers/copilot-cli/hooks.json`](../../providers/copilot-cli/hooks.json). It wires two events, `sessionStart` and `agentStop`, each to `grelot hook copilot-cli <role>` with a 30 second timeout. Save it as `grelot.json` in Copilot CLI's user hooks folder: `~/.copilot/hooks/` on macOS and Linux, `%USERPROFILE%\.copilot\hooks\` on Windows, or `$COPILOT_HOME/hooks/` when `COPILOT_HOME` is set.
+The hook file is [`providers/copilot-cli/hooks.json`](../../providers/copilot-cli/hooks.json). It wires two events, `sessionStart` and `agentStop`, each to `grelot hook copilot-cli <role> --hooks=<n>`, `<n>` being the file's version, with a 30 second timeout. A grelot release that needs a newer hook file says so at session start; save the file again from that release. Save it as `grelot.json` in Copilot CLI's user hooks folder: `~/.copilot/hooks/` on macOS and Linux, `%USERPROFILE%\.copilot\hooks\` on Windows, or `$COPILOT_HOME/hooks/` when `COPILOT_HOME` is set.
 
 ```sh
 VERSION=v1.2.3   # the client's release

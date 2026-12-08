@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 func TestEveryRouteIsUnderV1(t *testing.T) {
@@ -18,7 +20,7 @@ func TestEveryRouteIsUnderV1(t *testing.T) {
 	var doc struct {
 		Paths map[string]json.RawMessage `json:"paths"`
 	}
-	if err := json.Unmarshal(Document, &doc); err != nil {
+	if err := json.Unmarshal(wire.Document, &doc); err != nil {
 		t.Fatal(err)
 	}
 	if len(doc.Paths) == 0 {

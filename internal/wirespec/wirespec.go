@@ -17,7 +17,7 @@ import (
 
 // The generated files, relative to the module root.
 const (
-	DocumentFile = "internal/server/openapi.json"
+	DocumentFile = "internal/wire/openapi.json"
 	TSDir        = "web/wire"
 )
 

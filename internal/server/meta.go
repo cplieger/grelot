@@ -31,6 +31,11 @@ type StatsAnswer struct {
 	Posts chartdata.SeriesFrame `json:"posts"`
 }
 
+// VersionAnswer is the server's build version.
+type VersionAnswer struct {
+	Version string `json:"version"`
+}
+
 // defaultStatsDays is a statistics read's span when the query names none.
 const defaultStatsDays = 30
 
@@ -45,13 +50,23 @@ func metaRows() []httpwire.Endpoint {
 			Query:       reflect.TypeFor[StatsQuery](), Response: reflect.TypeFor[StatsAnswer](),
 			Access: accessAgentOrOwner, Owners: []*httpwire.Owner{storeOwner},
 		},
+		{
+			Name: "version.get", Method: http.MethodGet, Path: "/version", Summary: "Read the server version",
+			Description: "Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.",
+			Response:    reflect.TypeFor[VersionAnswer](), Access: httpwire.Access{Class: httpwire.Public},
+		},
 	}
 }
 
 func (s *Server) metaBindings() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("stats.get", s.stats),
+		httpwire.Bind("version.get", s.serverVersion),
 	}
+}
+
+func (s *Server) serverVersion(context.Context, httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (VersionAnswer, error) {
+	return VersionAnswer{Version: s.version}, nil
 }
 
 func (s *Server) stats(ctx context.Context, c httpwire.Call[httpwire.None, StatsQuery, httpwire.None, httpwire.None]) (StatsAnswer, error) {

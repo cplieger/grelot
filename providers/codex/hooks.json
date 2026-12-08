@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook codex session_start",
+            "command": "grelot hook codex session_start --hooks=1",
             "timeout": 30
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook codex prompt",
+            "command": "grelot hook codex prompt --hooks=1",
             "timeout": 30
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook codex guard",
+            "command": "grelot hook codex guard --hooks=1",
             "timeout": 30
           }
         ]
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook codex stop",
+            "command": "grelot hook codex stop --hooks=1",
             "timeout": 30
           }
         ]
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook codex session_end",
+            "command": "grelot hook codex session_end --hooks=1",
             "timeout": 3
           }
         ]
@@ -61,7 +61,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook codex subagent_stop",
+            "command": "grelot hook codex subagent_stop --hooks=1",
             "timeout": 30
           }
         ]

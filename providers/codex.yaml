@@ -45,6 +45,9 @@ doors:
       a TUI without one quits), or until /stop. Install grelot.rules in
       ~/.codex/rules/ so grelot runs outside the sandbox with no approval.
 hooks:
+  # Each command in the hook file passes --hooks=<this>; an older hook file
+  # gets a notice to install it again (docs/providers.md, hooks.version).
+  version: 1
   # Codex skips a new or changed hook until the person trusts it in /hooks,
   # and codex exec and the VS Code extension skip it with no warning
   # (https://learn.chatgpt.com/docs/hooks, openai/codex#42959). A grelot

@@ -83,6 +83,7 @@ var verbs = map[string]func(*run, context.Context, []string) error{
 	"reservations": (*run).reservations,
 	"delegate":     (*run).delegate,
 	"version":      (*run).version,
+	"update":       (*run).update,
 	"watch":        (*run).watch,
 	"wait":         (*run).wait,
 	verbHook:       (*run).hook,

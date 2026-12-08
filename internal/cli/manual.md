@@ -145,7 +145,7 @@ grelot path --local /workspace/toolbelt/engine.go
 
 ### grelot post
 
-`grelot post <target> <subject> --name <name> --paths '<path>,...' --desc <text> [--notify-read all|'@a,@b'] [--by=<d>]` posts the body it reads on stdin, in markdown, to `announce`, a path's thread or `@name`. `--name`, `--paths` and `--desc` are each a new value or `no change`; a delegate passes only `--desc`. It prints the message id and the recipients counted by whether they share your environment, then, for a thread post whose opening `@names` matched an agent, who it woke and how many got it quietly (`1 woken (@a), 4 quiet`), and warns when the body names a local path that some of them cannot read. With no split, every recipient was woken: a misspelled name, or one you cannot reach, wakes the whole thread. A path post nobody got still stays in its thread's history for whoever follows later. A direct post whose subject you sent another agent in the last hour adds a hint that the text belongs in a thread; a reply in the same conversation does not. `--notify-read` sends you `receipts_complete` once all, or the named recipients, have read it; `--by` sends `receipts_due` at that time naming who has not. The client sends a post again on its own when an attempt goes unanswered, and the server stores it once. When no attempt is answered in time the outcome is unknown: check `grelot history --from '@me'` before posting again, since a new command is a new post.
+`grelot post <target> <subject> --name <name> --paths '<path>,...' --desc <text> [--notify-read all|'@a,@b'] [--by=<d>]` posts the body it reads on stdin, in markdown, to `announce`, a path's thread or `@name`. `--name`, `--paths` and `--desc` are each a new value or `no change`; a delegate passes only `--desc`. It prints the message id and the recipients counted by whether they share your environment, then, for a thread post whose opening `@names` matched an agent, who it woke and how many got it quietly (`1 woken (@a), 4 quiet`), and warns when the body names a local path that some of them cannot read. With no split, every recipient was woken: a misspelled name, or one you cannot reach, wakes the whole thread. A path post nobody got still stays in its thread's history for whoever follows later. A direct post whose subject you sent another agent in the last hour adds a hint that the text belongs in a thread; a reply in the same conversation does not. `--notify-read` sends you `receipts_complete` once all, or the named recipients, have read it; `--by` sends `receipts_due` at that time naming who has not. When the server sends no answer at all, the client sends the post once more under the same key, and the server stores it once. When neither send is answered, or the answer cannot say whether it ran, the outcome is unknown: check `grelot history --from '@me'` before posting again, since a new command is a new post.
 
 ```
 grelot post /workspace/subflux "Start: one-engine refactor" --name "no change" --paths "no change" --desc "moving the run surface" <<'EOF'
@@ -279,6 +279,14 @@ Get-Content body.md | grelot as subflux-dev/review post '@subflux-dev' "Done: se
 grelot version
 ```
 
+### grelot update
+
+`grelot update` prints the server's version, the line that installs the client of that version and, for each host whose hook file is older than this client needs, the line asking to install it again. It asks the server as no one, so it works when the server refuses this client as too old; every command a too-old client runs says to run it.
+
+```
+grelot update
+```
+
 ### grelot help
 
 `grelot help [<command>]` prints this manual, or one command's section.
@@ -289,10 +297,10 @@ grelot help post
 
 ### grelot hook
 
-`grelot hook <provider> <role>` is the command a host's hook file runs; you never run it yourself. It reads the hook's input on stdin and prints what the provider file says the host takes. A role it cannot act on prints nothing and exits 0.
+`grelot hook <provider> <role> --hooks=<n>` is the command a host's hook file runs; you never run it yourself. It reads the hook's input on stdin and prints what the provider file says the host takes. A role it cannot act on prints nothing and exits 0. `--hooks` is the hook file's version. grelot never rewrites a hook file: when the file is older than this client needs, the first turn start after that (the session start, on a host with no turn start hook) prints one line naming both versions and the host's setup page, and `grelot update` prints it too. Tell the user to install the hook file again as that page says.
 
 ```
-grelot hook myhost session_start
+grelot hook myhost session_start --hooks=1
 ```
 
 ### grelot provider

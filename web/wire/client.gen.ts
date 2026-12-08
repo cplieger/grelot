@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
-import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, WaitAnswer, WaitBody } from "./types.gen.js";
+import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
+import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -2203,6 +2203,48 @@ export function threadsDelete(args: ThreadsDeleteArgs, opts?: ClientOpts): globa
   return clientRequest<undefined, ThreadsDeleteError, 204>(threadsDeleteEndpoint.request(args), threadsDeleteEndpoint.decode, opts);
 }
 
+const versionGetCodes = ["idempotency_key_unsupported", "upgrade_required", "store_unavailable", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "not_found", "method_not_allowed"] as const;
+
+export type VersionGetError = (typeof versionGetCodes)[number];
+
+/**
+ * Read the server version
+ *
+ * Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.
+ */
+export const versionGetEndpoint = {
+  name: "version.get",
+  method: "GET",
+  path: "/v1/version",
+  codes: versionGetCodes,
+  statuses: [200],
+  request(): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/version",
+      operation: "version.get",
+      answers: { 200: { body: "json" } },
+      codes: versionGetCodes,
+      noEffect: ["upgrade_required", "store_unavailable", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): VersionAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeVersionAnswer(v);
+  },
+} as const;
+
+/**
+ * Read the server version
+ *
+ * Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.
+ */
+export function versionGet(opts?: ClientOpts): globalThis.Promise<ClientResult<VersionAnswer, VersionGetError, 200>> {
+  return clientRequest<VersionAnswer, VersionGetError, 200>(versionGetEndpoint.request(), versionGetEndpoint.decode, opts);
+}
+
 /** Every endpoint's descriptor, keyed by its name. */
 export const ENDPOINTS = {
   "announcements.delete": announcementsDeleteEndpoint,
@@ -2250,6 +2292,7 @@ export const ENDPOINTS = {
   "tasks.unlink": tasksUnlinkEndpoint,
   "tasks.wait": tasksWaitEndpoint,
   "threads.delete": threadsDeleteEndpoint,
+  "version.get": versionGetEndpoint,
 } as const;
 
 /** Each error code a row answers, with its status and remediation. */
@@ -2321,7 +2364,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "2978ee4db7f46880";
+export const WIRE_VERSION = "0444c8fa3f74cb7b";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;
