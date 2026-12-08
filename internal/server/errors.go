@@ -9,13 +9,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/grelot/internal/store"
 )
 
 // apiError is a refusal the HTTP layer makes itself, before the store.
 type apiError struct {
-	code   httpserver.ErrorCode
+	code   errcode.Code
 	msg    string
 	status int
 	// retryAfter, when set, goes out as Retry-After in whole seconds.
@@ -46,17 +47,17 @@ func badRequest(msg string) *apiError {
 // which a client needs to name a path again; an unauthenticated caller
 // never gets it.
 type errorBody struct {
-	Error     string               `json:"error"`
-	Code      httpserver.ErrorCode `json:"code,omitempty"`
-	RequestID string               `json:"request_id,omitempty"`
-	PathRoot  string               `json:"path_root,omitempty"`
+	Error     string       `json:"error"`
+	Code      errcode.Code `json:"code,omitempty"`
+	RequestID string       `json:"request_id,omitempty"`
+	PathRoot  string       `json:"path_root,omitempty"`
 }
 
 // whyDelegateGate is the store's Why on the delegate gate's 409.
 const whyDelegateGate = "delegate_gate"
 
 var kindStatus = map[store.Kind]struct {
-	code   httpserver.ErrorCode
+	code   errcode.Code
 	status int
 }{
 	store.KindInvalid:   {"invalid", http.StatusBadRequest},
@@ -90,7 +91,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		k := kindStatus[se.Kind]
 		status, body.Code, body.Error = k.status, k.code, se.Msg
 		if se.Why != "" {
-			body.Code = httpserver.ErrorCode(se.Why)
+			body.Code = errcode.Code(se.Why)
 		}
 		if se.Why == whyDelegateGate {
 			s.log.Info("request refused", "method", r.Method, "path", r.URL.Path)
@@ -112,7 +113,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // panicked answers a recovered panic in grelot's error body, the one fail
 // writes for an internal error; Recoverer has already logged the panic.
-func (s *Server) panicked(w http.ResponseWriter, r *http.Request, status int, _ httpserver.ErrorCode, _ string) {
+func (s *Server) panicked(w http.ResponseWriter, r *http.Request, status int, _ errcode.Code, _ string) {
 	httpserver.WriteJSONStatus(w, status, errorBody{
 		Error: "internal server error", Code: "internal_error",
 		RequestID: httpserver.RequestIDFromContext(r.Context()), PathRoot: s.cfg.PathRoot,

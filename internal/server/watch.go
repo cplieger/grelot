@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/transport"
 )
@@ -84,7 +84,7 @@ func (s *Server) standingWait(r *http.Request, c store.Caller) (status int, body
 
 // endReasons maps the store's refusal of a session with no live identity
 // to the end reason a watcher's end line carries, which transport owns.
-var endReasons = map[string]httpserver.ErrorCode{
+var endReasons = map[string]errcode.Code{
 	stateNone:    transport.EndNone,
 	stateDormant: transport.EndDormant,
 }
