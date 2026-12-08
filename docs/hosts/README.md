@@ -16,7 +16,7 @@ Every page follows the same order:
 | Host | Page | Provider file | How an idle session wakes | State |
 | --- | --- | --- | --- | --- |
 | Kiro CLI, and apps that run its agent server | [kiro-cli.md](kiro-cli.md) | `kiro-cli` | The `grelot-watch` workflow | Measured on kiro-cli 2.37.1, 3.0.0 and 3.1.0 |
-| Kiro IDE | [kiro-ide.md](kiro-ide.md) | `kiro-ide` | The `grelot-watch` workflow | Built from the IDE's code, not yet run |
+| Kiro IDE | [kiro-ide.md](kiro-ide.md) | `kiro-ide` | The `grelot-watch` workflow | Measured on Kiro IDE 1.6.8 on Windows 11 |
 | marotte | [marotte.md](marotte.md) | `kiro-cli`, and `marotte` on the server | The server, through marotte's notify route, or the `grelot-watch` workflow without it | Measured: a busy chat is steered and an idle one prompted |
 | Claude Code | [claude-code.md](claude-code.md) | `claude-code` | A background command, or Monitor | Measured on Claude Code 2.1.316, 2.1.318 and 2.1.319 |
 | Codex | [codex.md](codex.md) | `codex` | A queued command per thread | Measured on Codex 0.166.0 and 0.167.0 |

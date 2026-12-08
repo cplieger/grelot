@@ -13,6 +13,8 @@ session:
   # every hook and shell command of each chat it shows, across /clear, and
   # of no other TUI's. kiro-cli acp and kiro-cli serve host many chats, so
   # a start under one of them never names the identity another chat held.
+  # The nearest of these also keeps a kiro-cli chat in the Kiro IDE's
+  # terminal from detecting as kiro-ide (kiro-ide.yaml).
   process: [kiro-cli, kiro-cli.exe]
   process_shared: [acp, serve]
   record:

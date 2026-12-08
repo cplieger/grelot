@@ -66,6 +66,15 @@ Values are read as written. A `${...}` reference is refused, so a file never pul
 
 A file with no `detect` is chosen only by name.
 
+A file that [extends](#extending-a-file) another is detected through it: when the parent is picked, the variant takes its place if the shell runs in the variant's tool. Its `detect` takes two keys, and no `env`:
+
+| Key | What it holds |
+| --- | --- |
+| `process` | Names of the variant's process, such as `[MyIde, myide.exe]`. The nearest ancestor that the parent's `session.process` or a variant's `process` names decides between them, so the parent's tool started inside the variant's terminal stays the parent |
+| `env_values` | Variables and the values that mark the variant's shells, such as `{TERM_PROGRAM: [myide]}`. They decide only when no ancestor names either, as when the ancestors cannot be read |
+
+When two variants of one parent match at the same step, the command stops and asks for `--provider <name>`.
+
 ### `session`
 
 | Key | What it holds |
@@ -261,9 +270,9 @@ Read fields one at a time, as `.Line`. Reading the whole data, as `{{.}}` or `$`
 
 ## Extending a file
 
-A file with `extends: <name>` inherits every key of that file but `detect`, so it is chosen only by name. A door it lists replaces the parent's door of the same name in place, and its other doors are added. Any other key it sets, `evidence`, `notes`, `session`, `one_shot` or `hooks`, replaces the parent's whole, so `one_shot: {}` drops an inherited one. The merged file is checked again, so a file that inherits `one_shot.args` needs a `session.process` too. Extending is one level only, and a file that extends an invalid or missing one is invalid itself.
+A file with `extends: <name>` inherits every key of that file but `detect`. With no `detect` of its own it is chosen only by name; with one, as [`detect`](#detect) describes. A door it lists replaces the parent's door of the same name in place, and its other doors are added. Any other key it sets, `evidence`, `notes`, `session`, `one_shot` or `hooks`, replaces the parent's whole, so `one_shot: {}` drops an inherited one. The merged file is checked again, so a file that inherits `one_shot.args` needs a `session.process` too. Extending is one level only, and a file that extends an invalid or missing one is invalid itself.
 
-To change one thing about a shipped host, put a file of its name in your `providers` folder. To add a variant beside it, give the new file another name, `extends` the shipped one, and set `provider:` in the client config of the machines that use it.
+To change one thing about a shipped host, put a file of its name in your `providers` folder. To add a variant beside it, give the new file another name, `extends` the shipped one, and give it a `detect`, or set `provider:` in the client config of the machines that use it.
 
 ## The server's folder
 

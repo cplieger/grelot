@@ -166,10 +166,8 @@ func (p *Provider) check(name string, doorSets []map[string]bool) error {
 	default:
 		return &LoadError{Key: "evidence", Problem: "must be measured, documented or unverified"}
 	}
-	for i, v := range p.Detect.Env {
-		if !envNameRE.MatchString(v) {
-			return &LoadError{Key: fmt.Sprintf("detect.env[%d]", i), Problem: problemEnvName}
-		}
+	if err := p.checkDetect(); err != nil {
+		return err
 	}
 	if err := p.Session.check(); err != nil {
 		return err
@@ -202,23 +200,61 @@ func (p *Provider) checkName(name string) error {
 		return &LoadError{Key: keyExtends, Problem: "must match " + nameRE.String()}
 	case p.Extends == p.Name:
 		return &LoadError{Key: keyExtends, Problem: "a provider cannot extend itself"}
-	case p.Extends != "" && p.set[keyDetect]:
-		return &LoadError{Key: keyDetect, Problem: "a file that extends another is chosen only by name"}
+	}
+	return nil
+}
+
+func (p *Provider) checkDetect() error {
+	d := &p.Detect
+	for i, v := range d.Env {
+		if !envNameRE.MatchString(v) {
+			return &LoadError{Key: fmt.Sprintf("detect.env[%d]", i), Problem: problemEnvName}
+		}
+	}
+	if err := checkProcessNames("detect.process", d.Process); err != nil {
+		return err
+	}
+	if err := checkEnvValues("detect.env_values", d.EnvValues); err != nil {
+		return err
+	}
+	variant := len(d.Process) > 0 || len(d.EnvValues) > 0
+	switch {
+	case p.Extends == "" && variant:
+		return &LoadError{Key: keyDetect, Problem: "process and env_values pick a file that extends another over its parent; this file is detected by env"}
+	case p.Extends != "" && len(d.Env) > 0:
+		return &LoadError{Key: "detect.env", Problem: "a file that extends another is detected through its parent, and takes process and env_values"}
+	case p.Extends != "" && p.set[keyDetect] && !variant:
+		return &LoadError{Key: keyDetect, Problem: "needs process or env_values, which pick this file over its parent"}
+	}
+	return nil
+}
+
+func checkEnvValues(key string, env map[string][]string) error {
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		switch values := env[name]; {
+		case !envNameRE.MatchString(name):
+			return &LoadError{Key: key, Problem: fmt.Sprintf("%q is %s", name, problemEnvName)}
+		case len(values) == 0:
+			return &LoadError{Key: key + "." + name, Problem: "needs at least one value"}
+		case slices.Contains(values, ""):
+			return &LoadError{Key: key + "." + name, Problem: "a value must not be empty"}
+		}
+	}
+	return nil
+}
+
+func checkProcessNames(key string, names []string) error {
+	for i, proc := range names {
+		if proc == "" || strings.ContainsAny(proc, `/\`) {
+			return &LoadError{Key: fmt.Sprintf("%s[%d]", key, i), Problem: "must be a process name with no directory"}
+		}
 	}
 	return nil
 }
 
 func (o *OneShot) check() error {
-	for _, name := range slices.Sorted(maps.Keys(o.Env)) {
-		key := keyOneShot + ".env." + name
-		switch values := o.Env[name]; {
-		case !envNameRE.MatchString(name):
-			return &LoadError{Key: keyOneShot + ".env", Problem: fmt.Sprintf("%q is %s", name, problemEnvName)}
-		case len(values) == 0:
-			return &LoadError{Key: key, Problem: "needs at least one value"}
-		case slices.Contains(values, ""):
-			return &LoadError{Key: key, Problem: "a value must not be empty"}
-		}
+	if err := checkEnvValues(keyOneShot+".env", o.Env); err != nil {
+		return err
 	}
 	for i, arg := range o.Args {
 		key := fmt.Sprintf("%s.args[%d]", keyOneShot, i)
@@ -264,10 +300,8 @@ func (s *Session) check() error {
 }
 
 func (s *Session) checkProcesses() error {
-	for i, proc := range s.Process {
-		if proc == "" || strings.ContainsAny(proc, `/\`) {
-			return &LoadError{Key: fmt.Sprintf("session.process[%d]", i), Problem: "must be a process name with no directory"}
-		}
+	if err := checkProcessNames("session.process", s.Process); err != nil {
+		return err
 	}
 	if len(s.ProcessShared) > 0 && len(s.Process) == 0 {
 		return &LoadError{Key: "session.process_shared", Problem: "needs session.process"}

@@ -59,5 +59,8 @@
   "kiro-cli/stop-replaced.json": "linux 2.37.1 TUI, the stop of that replaced session's wake turn; working directory renamed in its paths",
   "kiro-cli/stop-rewind.json": "linux 2.37.1 TUI, the stop after /rewind (shell KIRO_SESSION_ID the old root's); working directory renamed in its paths",
   "kiro-cli/stop-tangent.json": "linux 2.37.1 ACP client, a tangent's stop (shell KIRO_SESSION_ID the parent's); working directory renamed in its paths",
-  "kiro-cli/stop.json": "linux 2.37.1 headless; working directory renamed in its paths"
+  "kiro-cli/stop.json": "linux 2.37.1 headless; working directory renamed in its paths",
+  "kiro-ide/prompt.json": "windows 11 Kiro IDE 1.6.8, a chat's first prompt; session id replaced with a synthetic one, cwd replaced, prompt text replaced with neutral text",
+  "kiro-ide/session_start.json": "windows 11 Kiro IDE 1.6.8, the same chat's SessionStart, which fired about 6 s after its first UserPromptSubmit; session id replaced with the same synthetic one, cwd replaced",
+  "kiro-ide/stop.json": "windows 11 Kiro IDE 1.6.8, the same chat's first Stop; session id replaced with the same synthetic one, cwd replaced"
 }

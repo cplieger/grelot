@@ -1,13 +1,22 @@
-# The Kiro IDE, which runs the Kiro CLI's agent server with its own client.
-# It takes kiro-cli's hooks and workflow door. It is never detected: its
-# shells carry the same KIRO_SESSION_ID as kiro-cli's, so a client config
-# picks it with provider: kiro-ide, and its own hook file names kiro-ide in
-# every command. The IDE and the CLI read one ~/.kiro/hooks folder, so a
-# machine installs this hook file or kiro-cli's, never both. Its own hook
-# payloads are not recorded yet, so its tests run on kiro-cli's.
+# The Kiro IDE, which runs the Kiro CLI's agent server inside its own
+# process. It takes kiro-cli's hooks and workflow door, and its own hook file
+# names kiro-ide in every command. The IDE and the CLI read one ~/.kiro/hooks
+# folder, so a machine installs this hook file or kiro-cli's, never both.
+# Measured on Kiro IDE 1.6.8 on Windows 11: the agent's shell carries
+# kiro-cli's KIRO_SESSION_ID and TERM_PROGRAM=kiro, and its ancestors are
+# powershell.exe, pwsh.exe, Kiro.exe, Kiro.exe and explorer.exe, with no
+# kiro-cli.
 name: kiro-ide
 extends: kiro-cli
-evidence: unverified
+evidence: measured
+detect:
+  # A shell kiro-cli's detect picks is the IDE's when a Kiro process is
+  # nearer than any kiro-cli one, so a kiro-cli chat started in the IDE's
+  # terminal stays kiro-cli. Windows names fold to lowercase; Kiro is the
+  # macOS app's name, not measured.
+  process: [Kiro, kiro.exe]
+  # Where no ancestor names either, as when the ancestry cannot be read.
+  env_values: {TERM_PROGRAM: [kiro]}
 session:
   # kiro-cli's session with no process: the IDE's one agent server hosts
   # every chat of the window, so no start may name the identity another

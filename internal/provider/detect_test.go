@@ -135,6 +135,67 @@ func TestDetectRefuses(t *testing.T) {
 	})
 }
 
+// A host whose chats also run inside two other apps' processes (ide, which
+// also sets BASE_TERM, and twin) and a variant that has no detect.
+var variantSet = files(
+	"base", "name: base\ndetect: {env: [BASE_ID]}\nsession: {env: BASE_ID, process: [base, base.exe]}\n",
+	"ide", "name: ide\nextends: base\ndetect: {process: [Ide, ide.exe], env_values: {BASE_TERM: [ide]}}\n",
+	"twin", "name: twin\nextends: base\ndetect: {process: [twin]}\n",
+	"byname", "name: byname\nextends: base\n",
+)
+
+func TestDetectVariant(t *testing.T) {
+	s := mustSet(t, variantSet)
+	ide := env("BASE_ID", "s", "BASE_TERM", "ide")
+	cases := []struct {
+		name      string
+		lookup    func(string) (string, bool)
+		ancestors []string
+		want      string
+	}{
+		{"the variant's process is the nearest", ide, []string{"pwsh.exe", "ide.exe", "explorer.exe"}, "ide"},
+		{"the variant's process with no variable", env("BASE_ID", "s"), []string{"bash", "Ide"}, "ide"},
+		{"the parent's process is nearer", ide, []string{"bash", "base", "bash", "Ide"}, "base"},
+		{"another variant's process", ide, []string{"bash", "twin", "Ide"}, "twin"},
+		{"no ancestors and the variable", ide, nil, "ide"},
+		{"no host ancestor and the variable", ide, []string{"bash", "init"}, "ide"},
+		{"no ancestors and another value", env("BASE_ID", "s", "BASE_TERM", "xterm"), nil, "base"},
+		{"no ancestors and no variable", env("BASE_ID", "s"), nil, "base"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p, err := s.Detect("", c.lookup, c.ancestors)
+			if err != nil {
+				t.Fatalf("Detect: %v", err)
+			}
+			if p.Name != c.want {
+				t.Errorf("Detect = %s, want %s", p.Name, c.want)
+			}
+		})
+	}
+	t.Run("the override names the parent", func(t *testing.T) {
+		if p, err := s.Detect("base", ide, []string{"ide.exe"}); err != nil || p.Name != "base" {
+			t.Errorf("Detect(base) = %v, %v", p, err)
+		}
+	})
+	t.Run("two variants naming the nearest process tie", func(t *testing.T) {
+		tied := mustSet(t, variantSet, files("twin", "name: twin\nextends: base\ndetect: {process: [ide.exe]}\n"))
+		_, err := tied.Detect("", ide, []string{"ide.exe"})
+		de, ok := errors.AsType[*DetectError](err)
+		if !ok || !slices.Equal(de.Matched, []string{"ide", "twin"}) {
+			t.Errorf("Detect = %v, want a tie of ide and twin", err)
+		}
+	})
+	t.Run("two variants matching the variable tie", func(t *testing.T) {
+		tied := mustSet(t, variantSet, files("twin", "name: twin\nextends: base\ndetect: {env_values: {BASE_TERM: [ide]}}\n"))
+		_, err := tied.Detect("", ide, nil)
+		de, ok := errors.AsType[*DetectError](err)
+		if !ok || !slices.Equal(de.Matched, []string{"ide", "twin"}) {
+			t.Errorf("Detect = %v, want a tie of ide and twin", err)
+		}
+	})
+}
+
 func TestSessionID(t *testing.T) {
 	s := mustSet(t, detectSet)
 	inner, err := s.Get("inner")

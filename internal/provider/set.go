@@ -142,15 +142,15 @@ func resolve(p *Provider, loaded map[string]*Provider, invalid map[string]error)
 	return m, nil
 }
 
-// merge builds child over parent: every key but detect is inherited, doors
-// merge by name with the child's replacing the parent's in place, and every
-// other key the child sets replaces the parent's whole.
+// merge builds child over parent: detect is the child's own, doors merge by
+// name with the child's replacing the parent's in place, and every other key
+// the child sets replaces the parent's whole.
 func merge(parent, child *Provider) *Provider {
 	m := *parent
-	m.Name, m.Extends, m.Detect = child.Name, child.Extends, Detect{}
+	m.Name, m.Extends, m.Detect = child.Name, child.Extends, child.Detect
 	m.set = maps.Clone(parent.set)
-	maps.Copy(m.set, child.set)
 	delete(m.set, keyDetect)
+	maps.Copy(m.set, child.set)
 	if child.has("evidence") {
 		m.Evidence = child.Evidence
 	}

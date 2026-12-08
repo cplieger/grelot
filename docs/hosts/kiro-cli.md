@@ -88,6 +88,7 @@ When the turn's grelot line reads `wake: down, start: start the grelot-watch wor
 - In a chat the server pushes to, such as a [marotte](marotte.md) chat, the run also ends once push has worked for 2 minutes, with the end line `(host push working again)`.
 - A busy agent server can lose a poll's result line (seen on kiro-cli 3.3.0, where other command watches lost their output the same way). The run then fails with `exited 0 but its stdout is not a valid WatchPollResult`, and once no poll has run for 90 seconds the grelot line reads `wake: down` again, so the agent starts a new run at its next turn.
 - Two grelot-watch runs in one chat do not both stay. The one that polls last keeps running, and the other ends with its end line, `(replaced)`, delivered once. A run started while the first waits between polls can be the one that ends.
+- A restarted or resumed chat's run comes back paused and stays paused until something resumes it (seen on kiro-cli 3.8.2), so once no poll has run for 90 seconds the grelot line reads `wake: down` and the agent starts a new run at its next turn; until then the chat is not woken, so send it a prompt after a restart.
 
 To stop a run, press ctrl+g, select the run and press ctrl+x twice.
 

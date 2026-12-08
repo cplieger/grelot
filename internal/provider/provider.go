@@ -55,9 +55,14 @@ type Provider struct {
 	Session  Session  `yaml:"session"`
 }
 
-// Detect identifies the host from the agent's shell environment.
+// Detect identifies the host from the agent's shell environment. Env is a
+// file's that extends none; Process and EnvValues are a file's that extends
+// another, and pick it over its detected parent (Set.Detect).
 type Detect struct {
-	Env []string `yaml:"env"`
+	// EnvValues matches when any named variable holds one of its values.
+	EnvValues map[string][]string `yaml:"env_values"`
+	Env       []string            `yaml:"env"`
+	Process   []string            `yaml:"process"`
 }
 
 // OneShot tells a one-shot run, one prompt with no person at the terminal,
