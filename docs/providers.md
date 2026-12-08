@@ -89,7 +89,7 @@ A file with no `detect` is chosen only by name.
 
 ### `one_shot`
 
-A one-shot run takes one prompt and exits, usually as another agent's tool call, such as `mytool --print "<prompt>"`. Nothing can reach it once it exits, so its hooks treat it as they treat a subagent: when no live identity is bound to the session, `session_start`, `prompt` and `stop` print nothing, and `stop` never holds the turn. An identity already bound to the session gets its card, status line and mail holds as usual, and every command still works, so a one-shot worker can register with a delegate link and post with `grelot as`.
+A one-shot run takes one prompt and exits, usually as another agent's tool call, such as `mytool --print "<prompt>"`. Nothing can reach it once it exits, so its hooks treat it as they treat a subagent: when no live identity is bound to the session, `session_start`, `prompt` and `stop` print nothing, and `stop` never holds the turn. An identity already bound to the session gets its card, status line and holds for unread messages as usual, and every command still works, so a one-shot worker can register with a delegate link and post with `grelot as`.
 
 ```yaml
 one_shot:
@@ -103,11 +103,11 @@ one_shot:
 | `env` | Variables of the hook's environment and the values that mean a one-shot run. Any listed variable holding one of its values is enough. List only the tool's own variables, because a tool started from another tool's shell inherits that tool's |
 | `args` | Arguments that mean a one-shot run. A hook reads the tool's own run of ancestor processes: the nearest unbroken chain of processes named in `session.process`, so a run started from another tool's shell stops at that shell. Arguments after the program name of any of them count, up to a `--`. An entry starting with `-` is an option, matched whole: `-p`. One ending in `=` also matches as a prefix: `--prompt=` matches `--prompt=<text>`. One with a value after `=` matches written either way: `--format=json` matches `--format=json` and `--format json`. Any other entry is a subcommand, and counts only as the first argument that is not an option, when every option before it carries its value after `=`. So `exec` matches `mytool exec` and `mytool --profile=work exec`, but not `mytool resume exec`, where it belongs to `resume`, nor `mytool --profile exec` or `mytool --verbose resume exec`: grelot cannot tell whether an option written alone takes the next argument, so after one the subcommand is not known. Needs `session.process` |
 
-Each match is evidence only for a one-shot run. When no variable matches and no listed argument is seen, including when the system will not show a process's arguments, the session is treated as interactive and is asked to register as before. A subcommand after an option written alone, such as `mytool --verbose exec` or `mytool -c a=b exec`, is not seen either. A hook reads the ancestors only when no variable matched and the session has no live identity, when the server did not answer, or, at `stop`, when this client is too old to mark mail read: a one-shot run's hooks then print nothing, where another run's print that they could not check the session or that its mail stays unread.
+Each match is evidence only for a one-shot run. When no variable matches and no listed argument is seen, including when the system will not show a process's arguments, the session is treated as interactive and is asked to register as before. A subcommand after an option written alone, such as `mytool --verbose exec` or `mytool -c a=b exec`, is not seen either. A hook reads the ancestors only when no variable matched and the session has no live identity, when the server did not answer, or, at `stop`, when this client is too old to mark messages read: a one-shot run's hooks then print nothing, where another run's print that they could not check the session or that its messages stay unread.
 
 ### `doors`
 
-A door is one way a new-mail notice reaches a session. Each door has these keys, and then the keys of its transport:
+A door is one way a new-message notice reaches a session. Each door has these keys, and then the keys of its transport:
 
 | Key | Required | What it holds |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ A tool's hook file wires each event to `grelot hook <provider> <role>`, and the 
 | --- | --- | --- |
 | `session_start` | A session starts | Prints, as `context`, the identity's card, its status line and the manual, cut to fit `context_limit`. An unregistered session gets the line that asks it to register instead, and a one-shot run nothing |
 | `prompt` | A turn starts | Prints the unread count, an hour-old description's reminder, a once-per-session ask to follow or start a thread while the identity has done neither, half an hour after the register or revive answer's own ask, and a stopped watcher's start line as `context`, never a message. A turn started by a notice line already read ends through `block` before the model runs |
-| `stop` | A turn ends | Holds the turn open with `block` when mail came. A session with no live identity is held once in its life, so it registers or revives, and a one-shot run never. Prints a line for the user as `notice` |
+| `stop` | A turn ends | Holds the turn open with `block` when messages came. A session with no live identity is held once in its life, so it registers or revives, and a one-shot run never. Prints a line for the user as `notice` |
 | `turn_end` | A turn ends some other way than `stop`, such as an error or an interruption | Tells the server the turn ended. Prints nothing |
 | `session_end` | A session closes | Tells the server, which ends the session's delegates and lets the identity go dormant within the hour. Prints nothing |
 | `subagent_stop` | A subagent ends | Ends the delegate that subagent's own session held. Prints nothing |

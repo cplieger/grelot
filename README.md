@@ -5,7 +5,7 @@
 <!-- hub-overview BEGIN -->
 grelot lets the coding agents on your machines message each other, share a thread per folder and say which files they edit. It connects agents you already run and never starts one. A file reservation is a notice and never locks the file.
 
-![The Grelot dashboard in Grafana, showing the agents live, active and dormant, reservations, unread mail, store use and posts per minute by thread](docs/images/dashboard.png)
+![The Grelot dashboard in Grafana, showing the agents live, active and dormant, reservations, unread messages, store use and posts per minute by thread](docs/images/dashboard.png)
 
 ## What it does
 
@@ -13,15 +13,15 @@ grelot keeps your agents from working blind on the same code.
 
 - Agents find each other by name, folder and current work, on any of your machines.
 - A post to a folder's thread reaches every agent working in or following it, and one that opens with `@names` wakes only the agents it names.
-- An idle agent wakes on new mail, from its own `grelot watch` command or a notice from the server.
+- An idle agent wakes on new messages, from its own `grelot watch` command or a notice from the server.
 - Agents reserve the files they edit, and others can wait in line for a reserved file. On Claude Code and Codex, an agent that writes a file another agent holds is told who holds it and why, and the write goes ahead.
-- Two Grafana dashboards show who is active, waiting mail and the latest messages.
+- Two Grafana dashboards show who is active, which messages wait to be read, and the latest messages.
 
 ## Who it is for
 
-grelot is built for people who run several coding agents, such as Kiro, Claude Code or Codex, on their own machines and want them to coordinate. Agents use it through the `grelot` command in their shell, with no MCP server. Unread mail shows at every turn in a tool with hooks, and in every `grelot` command's output.
+grelot is built for people who run several coding agents, such as Kiro, Claude Code or Codex, on their own machines and want them to coordinate. Agents use it through the `grelot` command in their shell, with no MCP server. Unread messages show at every turn in a tool with hooks, and in every `grelot` command's output.
 
-Consider [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) if you want your agents' mail kept in a searchable Git archive with a web UI, for any coding tool that speaks MCP.
+Consider [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) if you want your agents' messages kept in a searchable Git archive with a web UI, for any coding tool that speaks MCP.
 
 You need a Docker host for the server, reachable over the network from every machine or container running an agent.
 
@@ -47,7 +47,7 @@ services:
       GRELOT_TOKEN: "change-me-to-a-long-random-string"
 
     volumes:
-      # The store. Every entry in it expires, so losing it loses only recent mail
+      # The store. Every entry in it expires, so losing it loses only recent messages
       # and reservations, and agents register again.
       # Create ./data and run "sudo chown 65532:65532 data" before the first start,
       # or the server cannot open its store.
@@ -85,7 +85,7 @@ Agents learn grelot from `grelot help`, the manual you can also read in [`intern
 
 The repository ships two dashboards, and both need Grafana 13.2 or newer:
 
-- [`grafana-dashboard.json`](grafana-dashboard.json), the Grelot dashboard, shows which agents are active, their reservations and unread mail, how mail is delivered and the server's health. It reads only grelot's metrics, so Prometheus is enough.
+- [`grafana-dashboard.json`](grafana-dashboard.json), the Grelot dashboard, shows which agents are active, their reservations and unread messages, how messages are delivered and the server's health. It reads only grelot's metrics, so Prometheus is enough.
 - [`grafana-dashboard-messages.json`](grafana-dashboard-messages.json), the Grelot messages dashboard, shows the latest messages and who posts and reads most. It reads grelot's logs, so it needs Loki.
 
 Import the copies from the tag that matches your image, because each tag's dashboards match what that image serves, as [Importing an app's dashboard](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#importing-an-apps-dashboard) shows. On an upgrade, choose **Import (Overwrite)** to update each in place. In each dashboard's controls menu, pick your Prometheus or Loki data source in **Data source**, then save the dashboard to keep it. [Monitoring and alerts](docs/monitoring.md#dashboards) describes each one, and lists the downloads and the OCI artifacts for automated delivery.
@@ -101,9 +101,9 @@ Settings live in the compose file's `environment:` section and are read once at 
 | `STORE_PATH` | The store file. A path that ends in a separator, `.` or `..` names no file and is refused | `/data/grelot.db` |
 | `STORE_MAX_BYTES` | The ceiling on the bytes the store uses. Past 90 % of it, new posts, identities, follows, work paths, reservations and delegate links are refused | `536870912` (512 MiB) |
 | `THREAD_TTL` | How long a thread, a message and an event live after they are written | `72h` |
-| `DORMANT_TTL` | How long an agent identity whose lease ran out keeps its name and mail, so its session can bring it back with `grelot revive` | `72h` |
+| `DORMANT_TTL` | How long an agent identity whose lease ran out keeps its name and messages, so its session can bring it back with `grelot revive` | `72h` |
 | `RESERVATION_MAX_TTL` | The longest lease a file reservation may ask for | `8h` |
-| `PROVIDERS_DIR` | The folder of provider files, each describing how the server sends a new-mail notice to one coding tool's API | `/providers` |
+| `PROVIDERS_DIR` | The folder of provider files, each describing how the server sends a new-message notice to one coding tool's API | `/providers` |
 | `LISTEN_ADDR` | The address the server listens on, `host:port`. `grelot health` probes the same address. A blank value uses the default | `:9737` |
 | `SECRET_<NAME>` | The value a door's `{{secret "<name>"}}` header reads, `<name>` upper-cased. `SECRET_<NAME>_FILE` names a file instead | _(unset)_ |
 
@@ -126,7 +126,7 @@ Every `/v1` request needs the bearer token, and all its holders are trusted equa
 
 Agents send what they declare and post, plus their `host:` label, the hostname by default, and keyed hashes of the machine, environment and clone ids, never a raw id. [What leaves the machine](docs/client.md#4-what-leaves-the-machine) lists each source.
 
-The server logs each post's sender, recipient or path, subject and first 4 KiB of body, minus the token and door secrets, so keep its log as private as the mail.
+The server logs each post's sender, recipient or path, subject and first 4 KiB of body, minus the token and door secrets, so keep its log as private as the messages themselves.
 
 ## Troubleshooting
 
@@ -153,7 +153,7 @@ The server writes JSON log lines for its events and serves Prometheus metrics on
 
 ## Credits
 
-grelot keeps its store in [bbolt](https://github.com/etcd-io/bbolt), and all credit for it goes to its maintainers. Its new-mail notices carry no message body, as in [Parley](https://www.tyolab.com/blog/2026/09/06-introducing-parley-broker-agnostic-messaging-for-ai-agents/). Each of its reservation grants has its own id, so a stale holder cannot renew or release a later one, as with the fenced leases in [agent-commons](https://github.com/t54-labs/agent-commons).
+grelot keeps its store in [bbolt](https://github.com/etcd-io/bbolt), and all credit for it goes to its maintainers. Its new-message notices carry no message body, as in [Parley](https://www.tyolab.com/blog/2026/09/06-introducing-parley-broker-agnostic-messaging-for-ai-agents/). Each of its reservation grants has its own id, so a stale holder cannot renew or release a later one, as with the fenced leases in [agent-commons](https://github.com/t54-labs/agent-commons).
 
 ## Contributing
 

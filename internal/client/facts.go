@@ -12,7 +12,7 @@ import (
 // them: the path root every canonical path starts with, and the server's
 // version, which the status line compares with the client's. AckRefused is
 // the client version whose inbox ack that server refused as too old, so the
-// watcher and the stop hold stop waking for mail it cannot mark read.
+// watcher and the stop hold stop waking for messages it cannot mark read.
 type Facts struct {
 	PathRoot   string `json:"path_root"`
 	Version    string `json:"version,omitempty"`

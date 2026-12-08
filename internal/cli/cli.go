@@ -192,7 +192,7 @@ func (r *run) fail(err error) int {
 		}
 		fmt.Fprintln(r.Stderr, msg)
 		if ae.Upgrade != "" {
-			fmt.Fprintln(r.Stderr, "grelot: the server is newer than this client, which may be why it refused: "+ae.Upgrade)
+			fmt.Fprintln(r.Stderr, "grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade)
 		}
 		return exitFailed
 	}

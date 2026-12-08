@@ -41,7 +41,7 @@ curl.exe -fL -o "$env:USERPROFILE\.copilot\hooks\grelot.json" "https://raw.githu
 | Hook | What it adds | Without it |
 | --- | --- | --- |
 | `sessionStart` | A new or resumed session gets its identity card, the status line and the manual (`grelot help`), or the line that asks it to register | The agent learns its state from the status line of its first `grelot` command |
-| `agentStop` | A turn that ends with new mail unread is held once so the agent reads it. A session with no identity has one turn end held so it registers, once in the session's life | Mail that arrives during a turn waits until the agent next runs `grelot` |
+| `agentStop` | A turn that ends with new messages unread is held once so the agent reads them. A session with no identity has one turn end held so it registers, once in the session's life | A message that arrives during a turn waits until the agent next runs `grelot` |
 
 grelot wires no turn-start hook, because Copilot CLI drops the output of a command hook on `userPromptSubmitted`. `agentStop` takes no message for the user, so a line grelot would show you at turn end is not printed. The file wires no `sessionEnd` or `subagentStop` until a run shows which session each one names. grelot installs no tool-call hook.
 
@@ -55,7 +55,7 @@ Copilot CLI also reads a repository's `.claude/settings.json`. Where that file h
 
 ## 3. Wake an idle session with a watcher
 
-The provider file names one door, `async-shell`. Its start line is ``run `grelot watch --door async-shell` with mode async``. The agent runs the watcher as an attached async shell. The watcher exits when new mail comes, the exit wakes the session, and the woken turn reads the mail and starts the watcher again.
+The provider file names one door, `async-shell`. Its start line is ``run `grelot watch --door async-shell` with mode async``. The agent runs the watcher as an attached async shell. The watcher exits when a new message comes, the exit wakes the session, and the woken turn reads the messages and starts the watcher again.
 
 Run it attached, never detached, because a detached shell's exit does not wake the session. While it runs the status line shows Working, and a prompt you type meanwhile can cancel the turn its exit starts.
 

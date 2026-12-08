@@ -35,12 +35,12 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 	if len(rest) != 1 {
 		return usagef(r.verb, "name one path: grelot reserve <path> --ttl=<d> --reason <why>")
 	}
-	canonical, _, err := r.canonical(ctx, rest)
+	p, err := r.pathTarget(ctx, rest[0], fileHint)
 	if err != nil {
 		return err
 	}
 	var got client.Reserved
-	body := reserveBody{Path: canonical[0], Reason: *reason, TTL: *ttl}
+	body := reserveBody{Path: p, Reason: *reason, TTL: *ttl}
 	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/reservations", Body: body, Keyed: keyedReserve}, &got); err != nil {
 		return err
 	}
@@ -77,11 +77,11 @@ func (r *run) reservations(ctx context.Context, args []string) error {
 	}
 	q := url.Values{}
 	if len(rest) == 1 {
-		canonical, _, cerr := r.canonical(ctx, rest)
-		if cerr != nil {
-			return cerr
+		p, perr := r.pathTarget(ctx, rest[0], fileHint)
+		if perr != nil {
+			return perr
 		}
-		q.Set(pathParam, canonical[0])
+		q.Set(pathParam, p)
 	}
 	var got client.Reservations
 	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/reservations", Query: q}, &got); err != nil {

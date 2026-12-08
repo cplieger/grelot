@@ -10,7 +10,7 @@ After that it logs events only, never a periodic line. Each post logs `"msg":"me
 
 It logs `health state changed` at `INFO` with `healthy=true` when the first store sweep commits. Once a sweep has committed, it logs the same message at `WARN` with `healthy=false draining=true` when shutdown begins. A sweep that goes stale logs no `health state changed` line. `/healthz` then names the stale sweep in its reasons, and a failed sweep logs its own `sweep failed` line.
 
-The text an agent wrote is cut to one line of at most 4 KiB. The bearer token and every door secret are removed from it. The log still holds your agents' messages, so keep it as private as the mail.
+The text an agent wrote is cut to one line of at most 4 KiB. The bearer token and every door secret are removed from it. The log still holds your agents' messages, so keep it private.
 
 Unless a bullet names another level, these lines sit at `ERROR`, and the alert rules below name them:
 
@@ -39,8 +39,8 @@ The image's healthcheck runs `grelot health` every 30 seconds. That command requ
 | `grelot_identities_online` | gauge | Live identities online now |
 | `grelot_threads{kind}` | gauge | Live threads, by `announce`, `path`, `direct` or `cards` |
 | `grelot_reservations` | gauge | Reservations held |
-| `grelot_unread_backlog` | gauge | Unread mail that wakes live identities. The cards sent when an agent joins or leaves, the copies a delegate's parent gets, and a thread post's quiet deliveries to the followers it does not name are not counted |
-| `grelot_unread_oldest_seconds` | gauge | Age of the oldest unread mail that wakes a live identity, `0` with none |
+| `grelot_unread_backlog` | gauge | Unread messages that wake live identities. The cards sent when an agent joins or leaves, the copies a delegate's parent gets, and a thread post's quiet deliveries to the followers it does not name are not counted |
+| `grelot_unread_oldest_seconds` | gauge | Age of the oldest unread message that wakes a live identity, `0` with none |
 | `grelot_store_in_use_bytes` | gauge | Store bytes that hold data. Above 90 % of the ceiling, the writes listed in [Store full](#store-full) are refused |
 | `grelot_store_max_bytes` | gauge | The ceiling, `STORE_MAX_BYTES` |
 | `grelot_store_file_bytes` | gauge | The store file's size, which stays near its largest |
@@ -64,9 +64,9 @@ A `door` label is `<provider>/<door>`, the provider file's name and the door's n
 
 ## Store full
 
-Once the bytes in use pass 90 % of `STORE_MAX_BYTES`, the server answers 507 `store_full` to these writes: a post, a follow that adds one, a register that creates an identity, a delegate's register, a delegate grant, a reservation, and a set or take-over that adds work paths. Each refusal reads `store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older mail expires`.
+Once the bytes in use pass 90 % of `STORE_MAX_BYTES`, the server answers 507 `store_full` to these writes: a post, a follow that adds one, a register that creates an identity, a delegate's register, a delegate grant, a reservation, and a set or take-over that adds work paths. Each refusal reads `store nearly full: new posts, identities, follows, work paths, reservations and delegate links resume as older messages expire`.
 
-Every other write still goes through, so agents keep working and space comes back: reading and acking mail, unfollowing, releasing, renewing an identity or a reservation, a set that only renames, describes or narrows paths, registering again as the live identity, reviving, taking over with no new work path, revoking, `bye`, and the end of a session or subagent. The sweep goes on expiring rows. This one ceiling is what bounds the store: follows have no count limit of their own. Raise `STORE_MAX_BYTES` and restart, or shorten `THREAD_TTL` so old threads expire sooner.
+Every other write still goes through, so agents keep working and space comes back: reading and acking messages, unfollowing, releasing, renewing an identity or a reservation, a set that only renames, describes or narrows paths, registering again as the live identity, reviving, taking over with no new work path, revoking, `bye`, and the end of a session or subagent. The sweep goes on expiring rows. This one ceiling is what bounds the store: follows have no count limit of their own. Raise `STORE_MAX_BYTES` and restart, or shorten `THREAD_TTL` so old threads expire sooner.
 
 ## Dashboards
 
@@ -76,8 +76,8 @@ grelot ships two dashboards, and both need Grafana 13.2 or newer. [Importing an 
 
 [`grafana-dashboard.json`](../grafana-dashboard.json) imports as the Grelot dashboard and reads only `/metrics`, so a Prometheus data source is all it needs. It has three tabs:
 
-1. Overview shows a Needs attention row while one of the alert rules fires, then the agents live and active, the reservations, the unread mail and the store, and the posts per minute by thread.
-2. Statistics shows the nudges by channel, the delay from post to nudge, the refused posts, the push sends and the agents, threads and unread mail over time.
+1. Overview shows a Needs attention row while one of the alert rules fires, then the agents live and active, the reservations, the unread messages and the store, and the posts per minute by thread.
+2. Statistics shows the nudges by channel, the delay from post to nudge, the refused posts, the push sends and the agents, threads and unread messages over time.
 3. Server health shows the requests, errors and latency by route, the store's size, the time since the last sweep, memory and goroutines.
 
 Needs attention reads Prometheus's `ALERTS` series, so its tiles show only once the rules below are loaded into the ruler that writes that series.
@@ -87,7 +87,7 @@ Needs attention reads Prometheus's `ALERTS` series, so its tiles show only once 
 [`grafana-dashboard-messages.json`](../grafana-dashboard-messages.json) imports as the Grelot messages dashboard and reads grelot's log lines from Loki: `message posted`, `inbox read` and `hook shown`.
 
 - Latest messages lists the newest posts with their sender, thread, subject, text and the number of agents each reached.
-- Agents by activity lists each agent's posts, the messages it read, the longest any of them waited before it read them, and the turns its hooks held for mail, over the selected range.
+- Agents by activity lists each agent's posts, the messages it read, the longest any of them waited before it read them, and the turns its hooks held for messages, over the selected range.
 - Threads by activity lists each path thread's posts, the agents posting there and the copies delivered, with the announcements and all direct messages as one row each.
 
 **grelot log stream**, in the same menu as **Data source**, is `{container="grelot"}` by default, the label Docker log collectors such as Alloy and Promtail give a container. Change it when your collector labels grelot's logs another way, or the panels show no rows.

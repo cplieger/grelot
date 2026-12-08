@@ -162,7 +162,7 @@ func TestKiroCLIWatchRecipe(t *testing.T) {
 		if notify.Type != "step" || notify.Agent != "grelot-notifier" || notify.Prompt != "{{watch.output}}" {
 			t.Errorf("notifier %+v, want a grelot-notifier step prompted with the watch's output", notify)
 		}
-		// Each new-mail line bills one notifier turn, so the step pins the cheapest Claude model
+		// Each new-message line bills one notifier turn, so the step pins the cheapest Claude model
 		// rather than inheriting the chat's.
 		if notify.ModelID != "claude-haiku-5.5" || notify.EffortLevel != "low" {
 			t.Errorf("notifier runs on %q at %q, want claude-haiku-5.5 at low", notify.ModelID, notify.EffortLevel)

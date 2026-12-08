@@ -420,7 +420,7 @@ func TestAudience_badCalls(t *testing.T) {
 		row  func(*Subscription)
 	}{
 		{name: "no sender", edit: func(p *Post) { p.Sender = 0 }},
-		{name: "unknown kind", edit: func(p *Post) { p.Kind = "mail" }},
+		{name: "unknown kind", edit: func(p *Post) { p.Kind = "letter" }},
 		{name: "path post without a path", edit: func(p *Post) { p.Path = "" }},
 		{name: "task post without a task", edit: func(p *Post) { p.Kind = ThreadTask }},
 		{name: "thread post without a thread", edit: func(p *Post) { p.Kind = ThreadCards; p.Path, p.Thread = "", "" }},

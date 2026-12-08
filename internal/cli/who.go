@@ -72,11 +72,15 @@ func (r *run) canonicalQuery(ctx context.Context, q url.Values, local map[string
 		if *v == "" {
 			continue
 		}
-		canonical, _, err := r.canonical(ctx, []string{*v})
+		hint := fileHint
+		if name == pathParam {
+			hint = threadHint
+		}
+		p, err := r.pathTarget(ctx, *v, hint)
 		if err != nil {
 			return err
 		}
-		q.Set(name, canonical[0])
+		q.Set(name, p)
 	}
 	return nil
 }

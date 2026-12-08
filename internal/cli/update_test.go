@@ -96,6 +96,32 @@ func TestUpdate_takesNoArguments(t *testing.T) {
 	}
 }
 
+// A refusal of a skew status from a newer server prints the skew line with
+// the upgrade, after a command's refusal and after inbox's refused ack.
+func TestSkewRefusal_printsTheUpgradeLine(t *testing.T) {
+	const want = "grelot: if that refusal names something you did not send, this client may be out of date: this client is v1.1.0 and the server v2.1.0: " + floorInstall
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Grelot-Version", "v2.1.0")
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/inbox" {
+			_, _ = w.Write([]byte(`{"token":"t1","entries":[{"kind":"direct","from":"beta","text":"hi","seq":7,"message":7}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(envelope("not_found", "no such route")))
+	}))
+	t.Cleanup(srv.Close)
+	for verb, after := range map[string]string{"me": "", "inbox": "grelot: the server refused this attempt"} {
+		t.Run(verb, func(t *testing.T) {
+			a := newAgent(t, &testServer{URL: srv.URL}, "s-1", "")
+			code, _, errOut := a.run(verb)
+			if code != exitFailed || !strings.Contains(errOut, want+"\n"+after) {
+				t.Errorf("exit %d, stderr %q, want %d and the skew line %q followed by %q", code, errOut, exitFailed, want, after)
+			}
+		})
+	}
+}
+
 // Every command class a client below the floor runs prints the floor line,
 // which names grelot update and the server's install line, and no skew
 // line beside it.
@@ -107,7 +133,7 @@ func TestBelowTheFloor_everyCommandClassPrintsTheFloorLine(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s %q, want the floor line %q", what, got, want)
 		}
-		if strings.Contains(got, "the server is newer than this client") {
+		if strings.Contains(got, "this client may be out of date") {
 			t.Errorf("%s %q carries the skew line beside the floor line", what, got)
 		}
 	}

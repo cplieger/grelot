@@ -1,6 +1,6 @@
 {
   "name": "grelot-watch",
-  "description": "Wakes the session that starts it whenever grelot has new mail for its identity, until the identity ends or the run is stopped.",
+  "description": "Wakes the session that starts it whenever grelot has new messages for its identity, until the identity ends or the run is stopped.",
   "injectOriginalUserRequest": false,
   "inputs": {},
   "steps": [

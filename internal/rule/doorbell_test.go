@@ -93,7 +93,7 @@ func TestDoorbell(t *testing.T) {
 			},
 		},
 		{
-			name:  "an agent that starts waiting with wake-eligible mail unread rings at once",
+			name:  "an agent that starts waiting with wake-eligible messages unread rings at once",
 			steps: []step{deliver(1, true), deliver(2, false), ring(true)},
 		},
 		{
