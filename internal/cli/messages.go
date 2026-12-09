@@ -10,161 +10,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
-
-// maxBody is the largest message body the server takes.
-const maxBody = 64 << 10
 
 // announce is the target word of an announcement.
 const announce = "announce"
-
-// postBody is POST /v1/posts's body; To is announce or a *postTo.
-type postBody struct {
-	To         any           `json:"to"`
-	NotifyRead any           `json:"notify_read,omitempty"`
-	Where      *client.Where `json:"where,omitempty"`
-	Subject    string        `json:"subject"`
-	Body       string        `json:"body"`
-	By         string        `json:"by,omitempty"`
-	Identity   postIdentity  `json:"identity"`
-}
-
-// postTo is a post's thread other than the announcements.
-type postTo struct {
-	Path  string `json:"path,omitempty"`
-	Agent string `json:"agent,omitempty"`
-}
-
-type postIdentity struct {
-	Name        string   `json:"name,omitempty"`
-	Description string   `json:"description"`
-	Paths       []string `json:"paths,omitempty"`
-}
-
-// keyedPost is a post, read back in the agent's own history.
-var keyedPost = &client.Keyed{Op: "posts.create", Check: "grelot history --from '@me'"}
-
-func (r *run) post(ctx context.Context, args []string) error {
-	fs := flags(r.verb)
-	var paths, notify list
-	fs.Var(&paths, "paths", "")
-	fs.Var(&notify, "notify-read", "")
-	name := fs.String("name", "", "")
-	desc := fs.String("desc", "", "")
-	by := fs.String("by", "", "")
-	rest, err := parse(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 2 {
-		return usagef(r.verb, "name the target and the subject: grelot post <announce|path|'@name'> <subject> --name <name> --paths '<path>[,<path>...]' --desc <text>, the body on stdin")
-	}
-	if ferr := r.requireFields(*name, *desc, paths); ferr != nil {
-		return ferr
-	}
-	body, err := readBody(r.Stdin)
-	if err != nil {
-		return err
-	}
-	req := postBody{Subject: rest[1], Body: body, By: *by, Identity: postIdentity{Name: *name, Description: *desc}}
-	if req.To, err = r.target(ctx, rest[0]); err != nil {
-		return err
-	}
-	if len(notify) > 0 {
-		req.NotifyRead = notifyRead(notify)
-	}
-	if perr := r.postPaths(ctx, &req, paths); perr != nil {
-		return perr
-	}
-	res, err := r.paths()
-	if err != nil {
-		return err
-	}
-	finding, local := res.ScanLocal(ctx, body)
-	var got client.Posted
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/posts", Body: req, Keyed: keyedPost}, &got); err != nil {
-		return err
-	}
-	if *desc != noChange {
-		r.descSent()
-	}
-	thread := ""
-	if to, ok := req.To.(*postTo); ok {
-		thread = to.Path
-	}
-	r.posted(&got, rest[0], thread, finding, local)
-	return nil
-}
-
-// postPaths sets a post's new paths in grelot form, with the where the
-// server needs when they change.
-func (r *run) postPaths(ctx context.Context, req *postBody, paths list) error {
-	if len(paths) == 0 {
-		return nil
-	}
-	canonical, locs, err := r.canonical(ctx, paths)
-	if err != nil {
-		return err
-	}
-	req.Identity.Paths = canonical
-	if len(locs) > 0 {
-		w := r.placeOf(ctx, locs)
-		req.Where = &w
-	}
-	return nil
-}
-
-// posted prints a post's answer, and the local-path warning when a
-// recipient outside the sender's environment cannot read the path. thread
-// is the path of a path-thread post, empty for any other target.
-func (r *run) posted(got *client.Posted, to, thread string, finding canon.Finding, local bool) {
-	n := got.Recipients
-	fmt.Fprintf(r.Stdout, "grelot: message %d posted to %s (thread %d): delivered to %d: %d same environment, %d other%s\n",
-		got.Message, safe(to), got.Thread, n.Total, n.SameEnvironment, n.Other, wokenSplit(&n))
-	if thread != "" && n.Total == 0 {
-		history, naming := "", ""
-		if w, ok := protopath.Word(safe(thread)); ok {
-			history, naming = " (grelot history --path "+w+")", " and that command"
-		}
-		fmt.Fprintf(r.Stdout, "grelot: no other agent works in or follows %s yet, so nobody got this post now: "+
-			"it stays in the thread's history while the thread lives, for anyone who follows later%s; "+
-			"if one agent must act on it, send that agent a direct message naming message %d%s (grelot post '@<name>')\n",
-			safe(thread), history, got.Message, naming)
-	}
-	if local && n.Other > 0 {
-		fix := "send its content or a pushed ref"
-		if finding.Canonical != "" {
-			fix = "write " + finding.Canonical
-		}
-		fmt.Fprintf(r.Stdout, "grelot: %s cannot read %s: %s\n", recipients(n.Other), safe(finding.Token), fix)
-	}
-	for _, line := range got.Notices {
-		fmt.Fprintln(r.Stdout, "grelot: "+safe(line))
-	}
-}
-
-// wokenSplit is the "; 1 woken (@a), 4 quiet" tail of an addressed post's
-// line, empty when every recipient was woken.
-func wokenSplit(n *client.Recipients) string {
-	if len(n.Woken) == 0 {
-		return ""
-	}
-	names := make([]string, len(n.Woken))
-	for i, name := range n.Woken {
-		names[i] = "@" + safe(name)
-	}
-	return fmt.Sprintf("; %d woken (%s), %d quiet", len(n.Woken), strings.Join(names, ", "), n.Quiet)
-}
-
-func recipients(n int) string {
-	if n == 1 {
-		return "1 recipient"
-	}
-	return strconv.Itoa(n) + " recipients"
-}
 
 // requireFields refuses a post missing an identity field before it is
 // sent. A delegate's name is its handle and it declares no paths, so it
@@ -187,50 +41,19 @@ func (r *run) requireFields(name, desc string, paths list) error {
 }
 
 func readBody(in io.Reader) (string, error) {
-	data, err := io.ReadAll(io.LimitReader(in, maxBody+1))
+	data, err := io.ReadAll(io.LimitReader(in, wire.MaxPostBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("grelot cannot read the body on stdin: %w", err)
 	}
-	if len(data) > maxBody {
+	if len(data) > wire.MaxPostBytes {
 		return "", errors.New("grelot: the body is over 64 KiB: shorten it, or post a pushed ref instead of the content; grelot post --help")
 	}
 	return string(data), nil
 }
 
-// target is a post's to: the announcements, an agent, or the path thread
-// of a path in grelot form.
-func (r *run) target(ctx context.Context, to string) (any, error) {
-	switch {
-	case to == announce:
-		return announce, nil
-	case strings.HasPrefix(to, "@"):
-		return &postTo{Agent: strings.TrimPrefix(to, "@")}, nil
-	}
-	p, err := r.pathTarget(ctx, to, postHint)
-	if err != nil {
-		return nil, err
-	}
-	return &postTo{Path: p}, nil
-}
-
-// everyone is the --notify-read word for every recipient.
-const everyone = "all"
-
-// notifyRead is everyone, or the names listed without their @.
-func notifyRead(names list) any {
-	if len(names) == 1 && names[0] == everyone {
-		return everyone
-	}
-	out := make([]string, len(names))
-	for i, n := range names {
-		out[i] = strings.TrimPrefix(n, "@")
-	}
-	return out
-}
-
 func (r *run) inbox(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
-	limit := fs.Int("limit", 0, "")
+	limit := fs.Int(limitParam, 0, "")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -239,77 +62,80 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 		return usagef(r.verb, "unexpected %q: grelot inbox takes only --limit", rest[0])
 	}
 	q := url.Values{}
-	if *limit > 0 {
-		q.Set("limit", strconv.Itoa(*limit))
-	}
 	r.again = r.inboxCommand()
 	if *limit > 0 {
+		q.Set(limitParam, strconv.Itoa(*limit))
 		r.again += " --limit=" + strconv.Itoa(*limit)
 	}
 	r.catchPipe()
 	out := r.trackOutput()
-	var page client.Inbox
+	var page server.InboxAnswer
 	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/inbox", Query: q}, &page); err != nil {
 		return err
 	}
 	return r.showPage(ctx, &page, out)
 }
 
-// showPage prints an inbox page to out, the command's tracked stdout, then
-// acks up to its last seq, which marks what it printed read. A page it
-// could not write whole is left unread, and any lost write fails it.
-func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) error {
-	if len(page.Entries) == 0 {
-		fmt.Fprintln(out, "grelot: no new messages")
+// showPage prints an inbox page to out, the command's tracked stdout: its
+// removal notices, then its messages, then acks through the last message,
+// which marks what it printed read. A page it could not write whole is
+// left unread, and any lost write fails it.
+func (r *run) showPage(ctx context.Context, page *server.InboxAnswer, out *firstErr) error {
+	for i := range page.Notices {
+		writeNotice(out, &page.Notices[i])
+	}
+	if len(page.Messages) == 0 {
+		if len(page.Notices) == 0 {
+			fmt.Fprintln(out, "grelot: no new messages")
+		}
 		return out.lost()
 	}
-	var upto uint64
-	for i := range page.Entries {
-		writeEntry(out, &page.Entries[i])
-		upto = max(upto, page.Entries[i].Seq)
+	for i := range page.Messages {
+		writeMessage(out, &page.Messages[i], true)
 	}
 	if out.err != nil {
 		return fmt.Errorf("the inbox page could not be written whole (%w), so nothing was marked read: run %s and read all of its output, never through head", out.err, r.again)
 	}
-	if err := r.ackPage(ctx, page, upto); err != nil {
+	if err := r.ackPage(ctx, page.Messages[len(page.Messages)-1].Ref); err != nil {
 		return err
 	}
 	return out.lost()
 }
 
-// ackPage acks page, written whole, up to upto and prints what is left or
-// why the ack did not hold; it answers an error that fails the command.
-func (r *run) ackPage(ctx context.Context, page *client.Inbox, upto uint64) error {
-	acked, err := r.ack(ctx, upto, page.Token)
+// ackPage acks a page written whole through the message ref names and
+// says why the ack did not hold; it answers an error that fails the
+// command.
+func (r *run) ackPage(ctx context.Context, through wire.MessageRef) error {
+	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/inbox/ack", Body: &server.AckBody{Through: through}}, nil)
 	ae, refused := errors.AsType[*client.APIError](err)
-	refused = refused && ae.Upgrade != ""
-	if err == nil || refused {
-		client.NoteAck(r.ConfigDir, r.Version, refused)
+	if err == nil || refused && ae.Upgrade != "" {
+		client.NoteAck(r.ConfigDir, r.Version, err != nil)
 	}
 	switch {
 	case err != nil && ctx.Err() != nil:
 		return err
-	case ae != nil && ae.Code == "page_identity":
-		return err
-	case ae != nil && page.Token != "" && ae.HTTP >= 400 && ae.HTTP < 500:
+	case refused && ae.HTTP >= 400 && ae.HTTP < 500:
 		return r.refusedAck(ae)
 	case err != nil:
 		fmt.Fprintln(r.Stdout, "grelot: the ack failed; this page may show again")
-	case acked.Left.Total > 0:
-		fmt.Fprintf(r.Stdout, "grelot: %d more unread: run %s\n", acked.Left.Total, r.inboxCommand())
 	}
 	return nil
 }
 
-// refusedAck is the command's error for a guarded ack the server refused:
-// its reason, the upgrade it names, then a fresh read. A retried attempt
-// may follow one that committed, so it never says nothing was marked read.
+// refusedAck is the command's error for an ack the server refused: its
+// reason, the upgrade it names, then a fresh read. A retried attempt may
+// follow one that committed, so it never says nothing was marked read.
 func (r *run) refusedAck(ae *client.APIError) error {
-	msg := "grelot: " + ae.Msg + "\n"
-	if ae.Upgrade != "" {
-		msg += "grelot: if that refusal names something you did not send, this client may be out of date: " + ae.Upgrade + "\n"
+	var b strings.Builder
+	b.WriteString("grelot: " + ae.Msg + "\n")
+	for _, line := range ae.Detail() {
+		b.WriteString(line + "\n")
 	}
-	return errors.New(msg + "grelot: the server refused this attempt. Read a fresh page to see what remains: run " + r.again)
+	if ae.Upgrade != "" {
+		b.WriteString("grelot: if that refusal names something you did not send, this client may be out of date: " + ae.Upgrade + "\n")
+	}
+	b.WriteString("grelot: the server refused this attempt. Read a fresh page to see what remains: run " + r.again)
+	return errors.New(b.String())
 }
 
 // firstErr passes writes to w until one fails, then keeps that error and
@@ -336,77 +162,110 @@ func (f *firstErr) lost() error {
 	return fmt.Errorf("the inbox output could not be written: %w", f.err)
 }
 
-// ack sends POST /v1/inbox/ack as one keyed call, so the client's re-send
-// of a failed attempt answers the first result. token is the page's, which
-// the server checks names the identity the ack moves; it goes inside upto,
-// which a server from before that check decodes as a number and so
-// refuses. A page with no token, from such a server, sends a numeric upto.
-func (r *run) ack(ctx context.Context, upto uint64, token string) (client.Acked, error) {
-	var got client.Acked
-	var body any = map[string]uint64{"upto": upto}
-	if token != "" {
-		body = map[string]map[string]any{"upto": {"seq": upto, "token": token}}
-	}
-	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/inbox/ack", Body: body}, &got)
-	return got, err
-}
+// limitParam is a list row's page size query parameter.
+const limitParam = "limit"
+
+// historyPath is the history row.
+const historyPath = "/v1/history"
+
+// historyLimit is the messages history prints when --limit names none.
+const historyLimit = 20
 
 func (r *run) history(ctx context.Context, args []string) error {
-	q, err := r.historyQuery(ctx, args)
+	fs := flags(r.verb)
+	thread := fs.String("thread", "", "")
+	path := fs.String("path", "", "")
+	limit := fs.Int(limitParam, historyLimit, "")
+	full := fs.Bool("full", false, "")
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	var got client.History
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/history", Query: q}, &got); err != nil {
+	switch {
+	case len(rest) > 0:
+		return usagef(r.verb, "unexpected %q: grelot history takes only --thread, --path, --limit, --full and --json", rest[0])
+	case *thread != "" && *path != "":
+		return usagef(r.verb, "name --thread or --path, not both")
+	case *limit < 1:
+		return usagef(r.verb, "--limit takes a count of 1 or more")
+	}
+	msgs, err := r.historyRows(ctx, *thread, *path, *limit)
+	if err != nil {
 		return err
 	}
-	if len(got.Entries) == 0 {
+	if r.jsonOut {
+		return r.printJSON(msgs)
+	}
+	if len(msgs) == 0 {
 		fmt.Fprintln(r.Stdout, "grelot: no messages match")
 		return nil
 	}
-	for i := range got.Entries {
-		writeEntry(r.Stdout, &got.Entries[i])
+	for i := len(msgs) - 1; i >= 0; i-- {
+		writeMessage(r.Stdout, &msgs[i], *full)
 	}
 	return nil
 }
 
-// historyQuery maps history's flags to GET /v1/history's parameters.
-func (r *run) historyQuery(ctx context.Context, args []string) (url.Values, error) {
-	fs := flags(r.verb)
-	text := map[string]*string{
-		"thread": fs.String("thread", "", ""), "with": fs.String("with", "", ""), "from": fs.String("from", "", ""),
-		"since": fs.String("since", "", ""), "until": fs.String("until", "", ""), "grep": fs.String("grep", "", ""),
+// historyRows reads the newest limit messages of the thread or the path
+// named, or of every thread when neither is.
+func (r *run) historyRows(ctx context.Context, thread, path string, limit int) ([]server.MessageRow, error) {
+	if path != "" {
+		p, err := r.pathTarget(ctx, path, threadHint)
+		if err != nil {
+			return nil, err
+		}
+		return r.pathHistory(ctx, p, limit)
 	}
-	local := map[string]*string{pathParam: fs.String("path", "", "")}
-	limit := fs.Int("limit", 0, "")
-	set := map[string]*bool{"announce": fs.Bool("announce", false, ""), "full": fs.Bool("full", false, ""), "last_read": fs.Bool("last-read", false, "")}
-	rest, err := parse(fs, args)
-	if err != nil {
+	q := url.Values{limitParam: {strconv.Itoa(limit)}}
+	if thread != "" {
+		if !isID(thread) {
+			return nil, usagef(r.verb, "--thread %s is not a thread id: grelot threads lists them", safe(thread))
+		}
+		q.Set("thread", thread)
+	}
+	var got httpwire.List[server.MessageRow]
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: historyPath, Query: q}, &got); err != nil {
 		return nil, err
 	}
-	if len(rest) > 0 {
-		return nil, usagef(r.verb, "unexpected %q: grelot history takes only flags", rest[0])
-	}
+	return got.Items, nil
+}
+
+// pathHistory is the newest limit messages of the path threads at or
+// under p, read from every thread's history, since history.list selects
+// by thread alone.
+func (r *run) pathHistory(ctx context.Context, p string, limit int) ([]server.MessageRow, error) {
+	var out []server.MessageRow
 	q := url.Values{}
-	for name, v := range text {
-		if *v != "" {
-			q.Set(name, *v)
+	for range maxListPages {
+		var page httpwire.List[server.MessageRow]
+		if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: historyPath, Query: q}, &page); err != nil {
+			return nil, err
+		}
+		if out = append(out, under(page.Items, p)...); len(out) >= limit {
+			return out[:limit], nil
+		}
+		if page.NextCursor == "" {
+			return out, nil
+		}
+		next, err := withCursor(q, page.NextCursor)
+		if err != nil {
+			return nil, err
+		}
+		q = next
+	}
+	return out, nil
+}
+
+// under keeps the messages of the threads at, under or above p.
+func under(ms []server.MessageRow, p string) []server.MessageRow {
+	var out []server.MessageRow
+	for i := range ms {
+		if th := &ms[i].Thread; th.Path != nil && overlaps(string(*th.Path), p) {
+			out = append(out, ms[i])
 		}
 	}
-	for _, name := range []string{"since", "until"} {
-		if v := q.Get(name); v != "" {
-			q.Set(name, days(v))
-		}
-	}
-	for name, v := range set {
-		if *v {
-			q.Set(name, "1")
-		}
-	}
-	if *limit > 0 {
-		q.Set("limit", strconv.Itoa(*limit))
-	}
-	return q, r.canonicalQuery(ctx, q, local)
+	return out
 }
 
 // days writes a whole number of days, such as 2d, as hours, since a Go
@@ -426,161 +285,185 @@ func days(v string) string {
 // maxDays bounds a day count well past any message's retention.
 const maxDays = 3650
 
-// writeEntry prints one inbox or history entry, with the data label on
-// its header line and the body quoted with "|".
-func writeEntry(w io.Writer, e *client.Entry) {
-	var head []string
-	if e.Message != 0 {
-		head = append(head, fmt.Sprintf("message %d", e.Message))
+// writeMessage prints one message, with the data label on its header line
+// and the body quoted with "|"; full false prints the body's first line
+// only. A removed message prints as its tombstone.
+func writeMessage(w io.Writer, m *server.MessageRow, full bool) {
+	head := []string{m.Ref.String(), threadLabel(&m.Thread), "from " + refName(m.Sender), stamp(m.At)}
+	if m.Status != nil {
+		head = append(head, "status "+string(*m.Status))
 	}
-	if e.Thread != 0 {
-		head = append(head, fmt.Sprintf("thread %d", e.Thread))
+	if rm := m.Removed; rm != nil {
+		head = append(head, fmt.Sprintf("%s by %s at %s", rm.Kind, refName(rm.By), stamp(rm.At)))
+		fmt.Fprintln(w, strings.Join(head, " · "))
+		return
 	}
-	kind := safe(e.Kind)
-	if e.ThreadPath != "" {
-		kind += " " + safe(e.ThreadPath)
+	if m.SecretWarning != nil {
+		head = append(head, "looks like it holds a secret")
 	}
-	head = append(head, kind)
-	if e.From != "" {
-		head = append(head, "from @"+safe(e.From)+origin(e.Host, e.Relation))
+	fmt.Fprintln(w, strings.Join(head, " · ")+dataLabel)
+	if m.Subject != nil && *m.Subject != "" {
+		fmt.Fprintf(w, "  subject: %s\n", safe(*m.Subject))
 	}
-	if e.Via != "" {
-		head = append(head, "copy via @"+safe(e.Via))
+	if m.Body == nil {
+		return
 	}
-	at := e.PostedAt
-	if at.IsZero() {
-		at = e.Written
+	body := strings.TrimRight(strings.ReplaceAll(*m.Body, "\r\n", "\n"), "\n")
+	lines := strings.Split(body, "\n")
+	if body == "" {
+		lines = nil
 	}
-	head = append(head, stamp(at))
-	fmt.Fprintln(w, strings.Join(head, " · ")+labelFor(e.Relation))
-	if e.Subject != "" {
-		fmt.Fprintf(w, "  subject: %s\n", safe(e.Subject))
-	}
-	if e.Text != "" {
-		fmt.Fprintf(w, "  %s\n", safe(e.Text))
-	}
-	if body := strings.TrimRight(strings.ReplaceAll(e.Body, "\r\n", "\n"), "\n"); body != "" {
-		for line := range strings.SplitSeq(body, "\n") {
-			if line = safe(line); strings.TrimSpace(line) == "" {
-				fmt.Fprintln(w, "  |")
-				continue
-			}
-			fmt.Fprintf(w, "  | %s\n", line)
+	for i, line := range lines {
+		if i == 1 && !full {
+			fmt.Fprintln(w, "  (first line only: add --full for the whole body)")
+			break
 		}
-	}
-	if e.Truncated {
-		fmt.Fprintf(w, "  (first line only: add --full for the whole body)\n")
+		if line = safe(line); strings.TrimSpace(line) == "" {
+			fmt.Fprintln(w, "  |")
+			continue
+		}
+		fmt.Fprintf(w, "  | %s\n", line)
 	}
 }
 
-// origin is " (<host> · <relation>)", or "" when the server named neither.
-func origin(host, relation string) string {
-	var parts []string
-	if host != "" {
-		parts = append(parts, safe(host))
+// threadLabel names a message's thread: its id and what it is about.
+func threadLabel(t *server.Thread) string {
+	label := fmt.Sprintf("thread %d", t.ID)
+	switch {
+	case t.Kind == rule.ThreadPath && t.Path != nil:
+		return label + " " + safe(string(*t.Path))
+	case t.Kind == rule.ThreadTask && t.Task != nil:
+		return fmt.Sprintf("%s T%d", label, *t.Task)
+	case t.Kind == rule.ThreadDirect && t.Direct != nil:
+		return label + " direct with " + refName(*t.Direct)
 	}
-	if relation != "" {
-		parts = append(parts, safe(relation))
+	return label + " " + string(t.Kind)
+}
+
+// writeNotice prints a removal notice: a message or a thread the reader
+// had read is gone, which never says what it held.
+func writeNotice(w io.Writer, n *server.NoticeRow) {
+	what := fmt.Sprintf("thread %d", n.Thread)
+	if n.Ref != nil {
+		what = fmt.Sprintf("%s in thread %d", n.Ref, n.Thread)
 	}
-	if len(parts) == 0 {
-		return ""
+	fmt.Fprintf(w, "grelot: %s, which you read, was %s by %s at %s\n", what, n.Kind, refName(n.By), stamp(n.At))
+}
+
+// parseRef reads post:<id> or announcement:<id>. Posts and announcements
+// are numbered apart, so a bare number is refused naming both forms.
+func (r *run) parseRef(s string) (wire.MessageRef, error) {
+	kind, n, ok := strings.Cut(s, ":")
+	id, err := strconv.ParseUint(n, 10, 64)
+	k := wire.MessageKind(kind)
+	if !ok || (k != wire.MessagePost && k != wire.MessageAnnouncement) || !isID(n) || err != nil || id == 0 || id > wire.MaxID {
+		return wire.MessageRef{}, usagef(r.verb, "%s names no message: write post:<id> or announcement:<id>, as grelot inbox and history print them", safe(s))
 	}
-	return " (" + strings.Join(parts, " · ") + ")"
+	return wire.MessageRef{Kind: k, ID: wire.MessageID(id)}, nil
+}
+
+// refPath is the route of the message ref names, under /v1.
+func refPath(ref wire.MessageRef) string {
+	kind := "posts"
+	if ref.Kind == wire.MessageAnnouncement {
+		kind = "announcements"
+	}
+	return "/v1/" + kind + "/" + strconv.FormatUint(uint64(ref.ID), 10)
 }
 
 func (r *run) receipts(ctx context.Context, args []string) error {
-	rest, err := parse(flags(r.verb), args)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 || !isID(rest[0]) {
-		return usagef(r.verb, "name one message id: grelot receipts <message id>, the id grelot post, inbox and history print")
-	}
-	var got client.Receipts
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/messages/" + rest[0] + "/receipts"}, &got); err != nil {
-		return err
-	}
-	fmt.Fprintf(r.Stdout, "message %d · %s · posted %s · subject: %s%s\n", got.Message, safe(got.Kind), stamp(got.PostedAt), safe(got.Subject), dataLabel)
-	count := map[string]int{}
-	for i := range got.Recipients {
-		v := &got.Recipients[i]
-		count[v.State]++
-		state := safe(v.State)
-		if v.State == client.ReceiptRead {
-			state = "read at " + stamp(v.ReadAt)
-		}
-		fmt.Fprintf(r.Stdout, "  @%s%s · %s\n", safe(v.Name), origin(v.Host, v.Relation), state)
-	}
-	fmt.Fprintf(r.Stdout, "grelot: %d of %d have read; %d unread, %d dormant, %d retired\n", count[client.ReceiptRead],
-		len(got.Recipients), count[client.ReceiptUnread], count[client.ReceiptDormant], count[client.ReceiptRetired])
-	if got.RegisteredSince > 0 {
-		fmt.Fprintf(r.Stdout, "grelot: %d identities registered since the post and never received it\n", got.RegisteredSince)
-	}
-	return nil
-}
-
-func (r *run) threads(ctx context.Context, args []string) error {
-	rest, err := parse(flags(r.verb), args)
-	if err != nil {
-		return err
-	}
-	if len(rest) > 1 {
-		return usagef(r.verb, "name at most one path: grelot threads [<path>]")
-	}
-	q := url.Values{}
-	if len(rest) == 1 {
-		p, perr := r.pathTarget(ctx, rest[0], threadHint)
-		if perr != nil {
-			return perr
-		}
-		q.Set(pathParam, p)
-	}
-	var got client.Threads
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/threads", Query: q}, &got); err != nil {
-		return err
-	}
-	if len(got.Threads) == 0 {
-		fmt.Fprintln(r.Stdout, "grelot: no live path thread")
-		return nil
-	}
-	for _, t := range got.Threads {
-		fmt.Fprintf(r.Stdout, "thread %d · %s · until %s%s\n", t.ID, safe(t.Path), stamp(t.Expires), dataLabel)
-	}
-	return nil
-}
-
-func (r *run) follow(ctx context.Context, args []string) error {
-	return r.following(ctx, args, http.MethodPut, "following")
-}
-
-func (r *run) unfollow(ctx context.Context, args []string) error {
-	return r.following(ctx, args, http.MethodDelete, "no longer following")
-}
-
-func (r *run) following(ctx context.Context, args []string, method, done string) error {
-	rest, err := parse(flags(r.verb), args)
+	fs := flags(r.verb)
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(rest) != 1 {
-		return usagef(r.verb, "name one path: grelot %s <path>", r.verb)
+		return usagef(r.verb, "name one message: grelot receipts post:<id> or announcement:<id>")
 	}
-	p, err := r.pathTarget(ctx, rest[0], threadHint)
+	ref, err := r.parseRef(rest[0])
 	if err != nil {
 		return err
 	}
-	var got client.IdentityAnswer
-	req := &client.Request{Method: method, Path: "/v1/follows", Query: url.Values{pathParam: {p}}}
-	if err := r.call(ctx, req, &got); err != nil {
+	var got server.ReceiptsAnswer
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: refPath(ref) + "/receipts"}, &got); err != nil {
 		return err
 	}
-	follows := "nothing"
-	if len(got.Identity.Follows) > 0 {
-		follows = joined(got.Identity.Follows)
+	if r.jsonOut {
+		return r.printJSON(&got)
 	}
-	fmt.Fprintf(r.Stdout, "grelot: %s %s; @%s follows %s\n", done, p, safe(got.Identity.Name), follows)
-	for _, line := range got.Notices {
-		fmt.Fprintln(r.Stdout, "grelot: "+safe(line))
+	read := 0
+	for i := range got.Receipts {
+		v := &got.Receipts[i]
+		state := "unread"
+		if v.Read != nil {
+			state = "read at " + stamp(*v.Read)
+			read++
+		}
+		if v.Woken {
+			state += " · woken"
+		}
+		fmt.Fprintf(r.Stdout, "  %s · %s\n", refName(v.Who), state)
 	}
+	fmt.Fprintf(r.Stdout, "grelot: %d of %d have read %s\n", read, len(got.Receipts), ref)
+	return nil
+}
+
+func (r *run) threads(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 0 {
+		return usagef(r.verb, "unexpected %q: grelot threads takes only --json", rest[0])
+	}
+	rows, err := everyPage[server.ConversationRow](ctx, r, "/v1/conversations", url.Values{})
+	if err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(rows)
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(r.Stdout, "grelot: no thread")
+		return nil
+	}
+	for i := range rows {
+		c := &rows[i]
+		fmt.Fprintf(r.Stdout, "%s · %d unread · last %s from %s at %s%s\n",
+			threadLabel(&c.Thread), c.Unread, c.Last.Ref, refName(c.Last.Sender), stamp(c.Last.At), dataLabel)
+	}
+	return nil
+}
+
+// lineRemovalLeaks is said with every removal: it stops new readers, never
+// the ones who read the text.
+const lineRemovalLeaks = "grelot: removal stops new readers, never those who already read it, and the text leaves the server's live file at its next restart: rotate a leaked secret first"
+
+func (r *run) retract(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usagef(r.verb, "name one message: grelot retract post:<id> or announcement:<id>")
+	}
+	ref, err := r.parseRef(rest[0])
+	if err != nil {
+		return err
+	}
+	var got server.MessageRow
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: refPath(ref) + "/retract"}, &got); err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(&got)
+	}
+	writeMessage(r.Stdout, &got, false)
+	fmt.Fprintln(r.Stdout, lineRemovalLeaks)
 	return nil
 }

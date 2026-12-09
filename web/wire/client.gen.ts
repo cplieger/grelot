@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
-import { decodeDelegateAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_ReservationRow, decodeList_TaskRow, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeStatsAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldersAnswer, IdentityRow, InboxAnswer, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_ReservationRow, List_TaskRow, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReserveBody, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
+import { decodeDelegateAnswer, decodeHoldAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeLifecycleAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_TaskRow, decodeMeAnswer, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeReservationsAnswer, decodeReviveAnswer, decodeRevokeAnswer, decodeStatsAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
+import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldAnswer, HoldBody, HoldersAnswer, IdentityRow, InboxAnswer, LifecycleAnswer, LifecycleBody, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_TaskRow, MeAnswer, MePatchBody, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReservationsAnswer, ReserveBody, ReviveAnswer, ReviveBody, RevokeAnswer, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -268,6 +268,106 @@ export function delegatesCreate(args: DelegatesCreateArgs, opts?: ClientOpts): g
   return clientRequest<DelegateAnswer, DelegatesCreateError, 201>(delegatesCreateEndpoint.request(args), delegatesCreateEndpoint.decode, opts);
 }
 
+export interface DelegatesRevokeArgs {
+  readonly label: string;
+}
+
+const delegatesRevokeCodes = ["not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type DelegatesRevokeError = (typeof delegatesRevokeCodes)[number];
+
+/**
+ * Revoke a delegate
+ *
+ * Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.
+ */
+export const delegatesRevokeEndpoint = {
+  name: "delegates.revoke",
+  method: "DELETE",
+  path: "/v1/delegates/{label}",
+  codes: delegatesRevokeCodes,
+  statuses: [200],
+  request(args: DelegatesRevokeArgs): EndpointSpec | undefined {
+    if (unsafeSegment(args.label)) {
+      return undefined;
+    }
+    return {
+      method: "DELETE",
+      path: `/v1/delegates/${globalThis.encodeURIComponent(globalThis.String(args.label))}`,
+      operation: "delegates.revoke",
+      answers: { 200: { body: "json" } },
+      codes: delegatesRevokeCodes,
+      noEffect: ["cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): RevokeAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeRevokeAnswer(v);
+  },
+} as const;
+
+/**
+ * Revoke a delegate
+ *
+ * Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.
+ */
+export function delegatesRevoke(args: DelegatesRevokeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<RevokeAnswer, DelegatesRevokeError, 200>> {
+  const spec = delegatesRevokeEndpoint.request(args);
+  if (spec === undefined) {
+    return globalThis.Promise.resolve<ClientResult<RevokeAnswer, DelegatesRevokeError, 200>>({ ok: false, failure: "invalid", status: 0 });
+  }
+  return clientRequest<RevokeAnswer, DelegatesRevokeError, 200>(spec, delegatesRevokeEndpoint.decode, opts);
+}
+
+export interface EventsHoldArgs {
+  readonly body: HoldBody;
+}
+
+const eventsHoldCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type EventsHoldError = (typeof eventsHoldCodes)[number];
+
+/**
+ * Hold the turn for unread messages
+ *
+ * Answers the stop hook's hold: the unread counts and whether the turn is held for the waking ones; it marks nothing read.
+ */
+export const eventsHoldEndpoint = {
+  name: "events.hold",
+  method: "POST",
+  path: "/v1/events/hold",
+  codes: eventsHoldCodes,
+  statuses: [200],
+  request(args: EventsHoldArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/events/hold",
+      operation: "events.hold",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: eventsHoldCodes,
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): HoldAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeHoldAnswer(v);
+  },
+} as const;
+
+/**
+ * Hold the turn for unread messages
+ *
+ * Answers the stop hook's hold: the unread counts and whether the turn is held for the waking ones; it marks nothing read.
+ */
+export function eventsHold(args: EventsHoldArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<HoldAnswer, EventsHoldError, 200>> {
+  return clientRequest<HoldAnswer, EventsHoldError, 200>(eventsHoldEndpoint.request(args), eventsHoldEndpoint.decode, opts);
+}
+
 const eventsStreamCodes = ["idempotency_key_unsupported", "rate_limited", "held_limit", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "not_found", "method_not_allowed"] as const;
 
 export type EventsStreamError = (typeof eventsStreamCodes)[number];
@@ -407,7 +507,7 @@ export type HoldersListError = (typeof holdersListCodes)[number];
 /**
  * Who holds these paths
  *
- * Answers the reservations on each path named or on a path above it.
+ * Answers the reservations other identities than the caller and its parent hold on each path named or on a path above it.
  */
 export const holdersListEndpoint = {
   name: "holders.list",
@@ -436,7 +536,7 @@ export const holdersListEndpoint = {
 /**
  * Who holds these paths
  *
- * Answers the reservations on each path named or on a path above it.
+ * Answers the reservations other identities than the caller and its parent hold on each path named or on a path above it.
  */
 export function holdersList(args: HoldersListArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<HoldersAnswer, HoldersListError, 200>> {
   return clientRequest<HoldersAnswer, HoldersListError, 200>(holdersListEndpoint.request(args), holdersListEndpoint.decode, opts);
@@ -542,6 +642,57 @@ export const identitiesRegisterEndpoint = {
  */
 export function identitiesRegister(args: IdentitiesRegisterArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, IdentitiesRegisterError, 201 | 200>> {
   return clientRequest<IdentityRow, IdentitiesRegisterError, 201 | 200>(identitiesRegisterEndpoint.request(args), identitiesRegisterEndpoint.decode, opts);
+}
+
+export interface IdentitiesReviveArgs {
+  readonly body: ReviveBody;
+}
+
+const identitiesReviveCodes = ["name_held", "not_whole_minutes", "bad_header", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type IdentitiesReviveError = (typeof identitiesReviveCodes)[number];
+
+export interface IdentitiesReviveReasons {
+  readonly name_held: "live" | "dormant" | "old_name" | "retired";
+}
+
+/**
+ * Revive
+ *
+ * Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.
+ */
+export const identitiesReviveEndpoint = {
+  name: "identities.revive",
+  method: "POST",
+  path: "/v1/revive",
+  codes: identitiesReviveCodes,
+  statuses: [200],
+  request(args: IdentitiesReviveArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/revive",
+      operation: "identities.revive",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: identitiesReviveCodes,
+      noEffect: ["name_held", "not_whole_minutes", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): ReviveAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeReviveAnswer(v);
+  },
+} as const;
+
+/**
+ * Revive
+ *
+ * Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.
+ */
+export function identitiesRevive(args: IdentitiesReviveArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReviveAnswer, IdentitiesReviveError, 200>> {
+  return clientRequest<ReviveAnswer, IdentitiesReviveError, 200>(identitiesReviveEndpoint.request(args), identitiesReviveEndpoint.decode, opts);
 }
 
 export interface IdentitiesTransferArgs {
@@ -699,6 +850,192 @@ export const inboxReadEndpoint = {
  */
 export function inboxRead(args: InboxReadArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<InboxAnswer, InboxReadError, 200>> {
   return clientRequest<InboxAnswer, InboxReadError, 200>(inboxReadEndpoint.request(args), inboxReadEndpoint.decode, opts);
+}
+
+export interface LifecycleReportArgs {
+  readonly body: LifecycleBody;
+}
+
+const lifecycleReportCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type LifecycleReportError = (typeof lifecycleReportCodes)[number];
+
+/**
+ * Report a session or turn boundary
+ *
+ * Opens or closes the caller's turn, marks its session ended, or ends a delegate at its subagent's stop; an event from inside a subagent changes nothing.
+ */
+export const lifecycleReportEndpoint = {
+  name: "lifecycle.report",
+  method: "POST",
+  path: "/v1/lifecycle",
+  codes: lifecycleReportCodes,
+  statuses: [200],
+  request(args: LifecycleReportArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: "/v1/lifecycle",
+      operation: "lifecycle.report",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: lifecycleReportCodes,
+      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): LifecycleAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeLifecycleAnswer(v);
+  },
+} as const;
+
+/**
+ * Report a session or turn boundary
+ *
+ * Opens or closes the caller's turn, marks its session ended, or ends a delegate at its subagent's stop; an event from inside a subagent changes nothing.
+ */
+export function lifecycleReport(args: LifecycleReportArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<LifecycleAnswer, LifecycleReportError, 200>> {
+  return clientRequest<LifecycleAnswer, LifecycleReportError, 200>(lifecycleReportEndpoint.request(args), lifecycleReportEndpoint.decode, opts);
+}
+
+const meDeleteCodes = ["holds_work", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type MeDeleteError = (typeof meDeleteCodes)[number];
+
+/**
+ * Retire the caller's identity
+ *
+ * Retires the caller's identity and ends its delegates; refused while it or a delegate holds work.
+ */
+export const meDeleteEndpoint = {
+  name: "me.delete",
+  method: "DELETE",
+  path: "/v1/me",
+  codes: meDeleteCodes,
+  statuses: [204],
+  request(): EndpointSpec {
+    return {
+      method: "DELETE",
+      path: "/v1/me",
+      operation: "me.delete",
+      answers: { 204: { body: "none" } },
+      codes: meDeleteCodes,
+      noEffect: ["holds_work", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (_v: unknown, status: number): undefined => {
+    if (status !== 204) {
+      throw new globalThis.TypeError(`$: expected status 204, got ${status}`);
+    }
+    return undefined;
+  },
+} as const;
+
+/**
+ * Retire the caller's identity
+ *
+ * Retires the caller's identity and ends its delegates; refused while it or a delegate holds work.
+ */
+export function meDelete(opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, MeDeleteError, 204>> {
+  return clientRequest<undefined, MeDeleteError, 204>(meDeleteEndpoint.request(), meDeleteEndpoint.decode, opts);
+}
+
+export interface MeGetArgs {
+  readonly proc?: string;
+}
+
+const meGetCodes = ["not_found", "stale_version", "bad_body", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type MeGetError = (typeof meGetCodes)[number];
+
+/**
+ * Who acts for the caller
+ *
+ * Answers the identity acting for the caller's credential and session, or state none; it changes nothing.
+ */
+export const meGetEndpoint = {
+  name: "me.get",
+  method: "GET",
+  path: "/v1/me",
+  codes: meGetCodes,
+  statuses: [200],
+  request(args: MeGetArgs): EndpointSpec {
+    return {
+      method: "GET",
+      path: "/v1/me" + qs([["proc", args.proc]]),
+      operation: "me.get",
+      answers: { 200: { body: "json" } },
+      codes: meGetCodes,
+      noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): MeAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeMeAnswer(v);
+  },
+} as const;
+
+/**
+ * Who acts for the caller
+ *
+ * Answers the identity acting for the caller's credential and session, or state none; it changes nothing.
+ */
+export function meGet(args: MeGetArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<MeAnswer, MeGetError, 200>> {
+  return clientRequest<MeAnswer, MeGetError, 200>(meGetEndpoint.request(args), meGetEndpoint.decode, opts);
+}
+
+export interface MePatchArgs {
+  readonly body: MePatchBody;
+}
+
+const mePatchCodes = ["name_held", "not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type MePatchError = (typeof mePatchCodes)[number];
+
+export interface MePatchReasons {
+  readonly name_held: "live" | "dormant" | "old_name" | "retired";
+}
+
+/**
+ * Change the caller's identity
+ *
+ * Sets the caller's description and work paths, renews its lease, or renames it.
+ */
+export const mePatchEndpoint = {
+  name: "me.patch",
+  method: "PATCH",
+  path: "/v1/me",
+  codes: mePatchCodes,
+  statuses: [200],
+  request(args: MePatchArgs): EndpointSpec {
+    return {
+      method: "PATCH",
+      path: "/v1/me",
+      operation: "me.patch",
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: mePatchCodes,
+      noEffect: ["name_held", "not_whole_minutes", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): IdentityRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeIdentityRow(v);
+  },
+} as const;
+
+/**
+ * Change the caller's identity
+ *
+ * Sets the caller's description and work paths, renews its lease, or renames it.
+ */
+export function mePatch(args: MePatchArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, MePatchError, 200>> {
+  return clientRequest<IdentityRow, MePatchError, 200>(mePatchEndpoint.request(args), mePatchEndpoint.decode, opts);
 }
 
 export interface PostsCreateArgs {
@@ -1091,6 +1428,7 @@ export function reservationsCreate(args: ReservationsCreateArgs, opts: KeyedOpts
 }
 
 export interface ReservationsListArgs {
+  readonly path?: string;
   readonly cursor?: string;
   readonly limit?: number;
 }
@@ -1102,7 +1440,7 @@ export type ReservationsListError = (typeof reservationsListCodes)[number];
 /**
  * List reservations
  *
- * Lists the caller's reservations.
+ * Lists the caller's reservations, or with path every reservation on the path, above it or under it, and the released rows there apart from the held ones.
  */
 export const reservationsListEndpoint = {
   name: "reservations.list",
@@ -1113,28 +1451,28 @@ export const reservationsListEndpoint = {
   request(args: ReservationsListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/reservations" + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/v1/reservations" + qs([["path", args.path], ["cursor", args.cursor], ["limit", args.limit]]),
       operation: "reservations.list",
       answers: { 200: { body: "json" } },
       codes: reservationsListCodes,
       noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
-  decode: (v: unknown, status: number): List_ReservationRow => {
+  decode: (v: unknown, status: number): ReservationsAnswer => {
     if (status !== 200) {
       throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
     }
-    return decodeList_ReservationRow(v);
+    return decodeReservationsAnswer(v);
   },
 } as const;
 
 /**
  * List reservations
  *
- * Lists the caller's reservations.
+ * Lists the caller's reservations, or with path every reservation on the path, above it or under it, and the released rows there apart from the held ones.
  */
-export function reservationsList(args: ReservationsListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_ReservationRow, ReservationsListError, 200>> {
-  return clientRequest<List_ReservationRow, ReservationsListError, 200>(reservationsListEndpoint.request(args), reservationsListEndpoint.decode, opts);
+export function reservationsList(args: ReservationsListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<ReservationsAnswer, ReservationsListError, 200>> {
+  return clientRequest<ReservationsAnswer, ReservationsListError, 200>(reservationsListEndpoint.request(args), reservationsListEndpoint.decode, opts);
 }
 
 export interface ReservationsReleaseArgs {
@@ -2252,15 +2590,22 @@ export const ENDPOINTS = {
   "announcements.retract": announcementsRetractEndpoint,
   "conversations.list": conversationsListEndpoint,
   "delegates.create": delegatesCreateEndpoint,
+  "delegates.revoke": delegatesRevokeEndpoint,
+  "events.hold": eventsHoldEndpoint,
   "events.stream": eventsStreamEndpoint,
   "events.wait": eventsWaitEndpoint,
   "history.list": historyListEndpoint,
   "holders.list": holdersListEndpoint,
   "identities.list": identitiesListEndpoint,
   "identities.register": identitiesRegisterEndpoint,
+  "identities.revive": identitiesReviveEndpoint,
   "identities.transfer": identitiesTransferEndpoint,
   "inbox.ack": inboxAckEndpoint,
   "inbox.read": inboxReadEndpoint,
+  "lifecycle.report": lifecycleReportEndpoint,
+  "me.delete": meDeleteEndpoint,
+  "me.get": meGetEndpoint,
+  "me.patch": mePatchEndpoint,
   "posts.create": postsCreateEndpoint,
   "posts.delete": postsDeleteEndpoint,
   "posts.receipts": postsReceiptsEndpoint,
@@ -2328,16 +2673,18 @@ export const ERROR_CODES = {
   "body_too_large": { status: 413, remediation: "Send a smaller request body." },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry." },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use." },
+  "not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes." },
+  "bad_header": { status: 400, remediation: "Fix the request headers as the fields describe, then resend the request." },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned." },
   "if_match_invalid": { status: 400, remediation: "Send If-Match as the quoted tag a read of the row returned." },
   "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry." },
+  "holds_work": { status: 409, remediation: "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again." },
   "idempotency_key_invalid": { status: 400, remediation: "Send the key as a quoted string: Idempotency-Key: \"<key>\"." },
   "idempotency_key_required": { status: 400, remediation: "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\"." },
   "idempotency_key_reused": { status: 422, remediation: "Use a new Idempotency-Key for a different request." },
   "idempotency_in_flight": { status: 409, remediation: "Wait, then resend with the same Idempotency-Key to get the first request's answer." },
   "idempotency_store_full": { status: 503, remediation: "Wait for earlier keyed requests to expire, then retry." },
   "idempotency_answer_too_large": { status: 409, remediation: "The request completed; its result is no longer replayable." },
-  "not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes." },
   "draft": { status: 409, remediation: "Promote the draft with open first; a draft has no owner." },
   "transition": { status: 409, remediation: "The task's state cannot move that way; read it again." },
   "not_owner": { status: 409, remediation: "Only the task's owner can do this; take the task first." },
@@ -2364,7 +2711,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "0444c8fa3f74cb7b";
+export const WIRE_VERSION = "1fc7f82ed7102356";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

@@ -89,9 +89,6 @@ func TestKiroIDEPayloads(t *testing.T) {
 				t.Errorf("session id %q is not sess_ and a lowercase UUID", id)
 			}
 			ids[id] = true
-			if c.file == "prompt.json" && in.String(p.Hooks.Prompt.Stdin.Prompt) == "" {
-				t.Errorf("the prompt path %q reads no prompt", p.Hooks.Prompt.Stdin.Prompt)
-			}
 		})
 	}
 	if len(ids) != 1 {

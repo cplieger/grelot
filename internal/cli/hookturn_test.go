@@ -2,10 +2,8 @@ package cli
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -14,15 +12,14 @@ import (
 	"github.com/cplieger/grelot/v2/internal/client"
 )
 
-// hookTurnFile is alpha with every turn and lifecycle role. Its prompt and
-// stop blocks are JSON, its stop notice a systemMessage, and its session
+// hookTurnFile is alpha with every turn and lifecycle role. Its stop
+// block is JSON, its stop notice a systemMessage, and its session
 // end acts only for a deleted chat.
 const hookTurnFile = hookAlphaFile + `  prompt:
     event: Prompt
-    stdin: {agent_id: agent_id, prompt: prompt}
+    stdin: {agent_id: agent_id}
     outputs:
       context: {text: "{{.Context}}"}
-      block: {text: '{"decision":"block","reason":{{json .Reason}}}'}
   stop:
     event: Stop
     stdin: {agent_id: agent_id}
@@ -58,61 +55,51 @@ func blockReason(t *testing.T, out string) string {
 	return b.Reason
 }
 
-// meServer answers every request with a live identity's GET /v1/me body:
-// unread its counts, signalRead whether read has reached the signal sent.
-func meServer(t *testing.T, unread string, signalRead bool) *testServer {
+// liveMe is GET /v1/me's answer for a live toolbelt-dev with unread its
+// UnreadCounts.
+func liveMe(unread string) string {
+	return `{"state":"live","identity":{"id":2,"name":"toolbelt-dev","description":"","key_id":"k1","paths":[],"tag":"0000000000000001.1",` +
+		`"generation":1,"created":"2026-11-05T09:00:00Z"},"wake":"watcher","reservations":[],"delegates":[],"links":[],"unread":` + unread + `,"push":false}`
+}
+
+// meServer answers GET /v1/me with a live identity's row, POST
+// /v1/lifecycle with its event, and keeps every request.
+func meServer(t *testing.T, unread string) *routeServer {
 	t.Helper()
-	body := fmt.Sprintf(`{"state":"live","identity":{"name":"toolbelt-dev","registered_at":"2026-11-05T09:00:00Z"},"unread":%s,"version":"v1.1.0","path_root":"/workspace","signal_read":%t}`, unread, signalRead)
-	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(hs.Close)
-	return &testServer{URL: hs.URL}
-}
-
-// The stale-signal block follows the server's answer to the signal, never
-// the unread counts: a signal is blocked once read reaches its seq.
-func TestHookPrompt_staleSignalBlock(t *testing.T) {
-	line := signal(5, 1)
-	stale := "signal 5 is stale"
-	t.Run("read reached the signal while newer wake messages are unread", func(t *testing.T) {
-		a := hooked(t, newAgent(t, meServer(t, `{"wake":1,"direct":1,"total":1}`, true), "s-1", ""), "alpha", hookTurnFile)
-		if code, out := a.prompt(line); code != 0 || !strings.Contains(blockReason(t, out), stale) {
-			t.Errorf("exit %d, stdout %q; want the block", code, out)
-		}
-	})
-	t.Run("read below the signal with only quiet messages past it", func(t *testing.T) {
-		a := hooked(t, newAgent(t, meServer(t, `{"cards":2,"total":2}`, false), "s-1", ""), "alpha", hookTurnFile)
-		if code, out := a.prompt(line); code != 0 || !strings.HasPrefix(out, "grelot: @toolbelt-dev · 2 unread") {
-			t.Errorf("exit %d, stdout %q; want the turn's line", code, out)
-		}
-	})
-	t.Run("never for a prompt that is no signal", func(t *testing.T) {
-		a := hooked(t, newAgent(t, meServer(t, `{"total":0}`, true), "s-1", ""), "alpha", hookTurnFile)
-		if _, out := a.prompt(line + " please"); !strings.HasPrefix(out, "grelot: @toolbelt-dev · 0 unread") {
-			t.Errorf("stdout %q, want the turn's line", out)
-		}
-	})
-	t.Run("never where block is not spelled", func(t *testing.T) {
-		noBlock := strings.Replace(hookTurnFile, "      block: {text: '{\"decision\":\"block\",\"reason\":{{json .Reason}}}'}\n  stop:", "  stop:", 1)
-		a := hooked(t, newAgent(t, meServer(t, `{"total":0}`, true), "s-1", ""), "alpha", noBlock)
-		if _, out := a.prompt(line); !strings.HasPrefix(out, "grelot: @toolbelt-dev · 0 unread") {
-			t.Errorf("stdout %q, want the turn's line", out)
-		}
+	return newRouteServer(t, map[string]routeAnswer{
+		"GET /v1/me":         {body: liveMe(unread)},
+		"POST /v1/lifecycle": {body: `{"event":"turn_start"}`},
 	})
 }
 
-// A stale-signal block prints no reminder, so it spends none.
-func TestHookPrompt_aStaleBlockSpendsNoReminder(t *testing.T) {
-	ts := meServer(t, `{"total":0,"wake":0}`, true)
-	a := hooked(t, newAgent(t, ts, "s-1", ""), "alpha", hookTurnFile)
-	a.env.Now = func() time.Time { return time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC) }
-	if _, out := a.prompt(signal(5, 1)); blockReason(t, out) == "" {
-		t.Fatalf("stdout %q, want the stale block", out)
+// The prompt hook opens its turn with POST /v1/lifecycle turn_start, then
+// reads GET /v1/me, which changes nothing, and prints the turn's line.
+func TestHookPrompt_opensTheTurnThenReadsMe(t *testing.T) {
+	rs := meServer(t, `{"wake":1,"quiet":1}`)
+	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
+	code, out := a.prompt("x")
+	if code != 0 || !strings.HasPrefix(out, "grelot: @toolbelt-dev · 2 unread") {
+		t.Errorf("exit %d, stdout %q; want the turn's line", code, out)
 	}
+	got := rs.requests()
+	if len(got) != 2 || got[0].method+" "+got[0].path != "POST /v1/lifecycle" || got[0].body != `{"event":"turn_start"}` ||
+		got[1].method+" "+got[1].path != "GET /v1/me" || got[1].query != "" {
+		t.Errorf("requests %+v, want turn_start then a plain GET /v1/me", got)
+	}
+}
+
+// A first prompt prints no reminder before the description is an hour
+// old, and one once it is.
+func TestHookPrompt_remindsOfAnOldDescription(t *testing.T) {
+	rs := meServer(t, `{"wake":0,"quiet":0}`)
+	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
+	a.env.Now = func() time.Time { return time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC) }
+	if _, out := a.prompt("x"); strings.Contains(out, "still true?") {
+		t.Errorf("stdout %q, want no reminder at 30 minutes", out)
+	}
+	a.env.Now = func() time.Time { return time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC) }
 	if _, out := a.prompt("x"); !strings.Contains(out, "still true? `grelot set --desc` if not") {
-		t.Errorf("stdout %q, want the reminder the block did not print", out)
+		t.Errorf("stdout %q, want the reminder", out)
 	}
 }
 
@@ -120,7 +107,7 @@ func TestHookPrompt_aStaleBlockSpendsNoReminder(t *testing.T) {
 // answer that is not JSON, fails open like an outage: one line naming the
 // fault, and nothing held.
 func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
-	garbled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	garbled := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, "<html>sign in to the proxy</html>")
 	}))
@@ -170,7 +157,7 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 }
 
 func TestHookSessionEnd_givesUpAtItsBudget(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	slow := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 		case <-time.After(5 * time.Second):
@@ -183,5 +170,58 @@ func TestHookSessionEnd_givesUpAtItsBudget(t *testing.T) {
 	code, out := a.hook("session_end", `{"session_id":"s-1","reason":"delete"}`)
 	if d := time.Since(start); code != 0 || out != "" || d > 2*time.Second {
 		t.Errorf("exit %d, stdout %q after %s; want 0 and nothing within the 200ms budget", code, out, d)
+	}
+}
+
+// The stop hook sends one events.hold and holds the turn when it says
+// block; a 404 there reads GET /v1/me and asks a session with no identity
+// to register, once.
+func TestHookStop_holdsOnTheHoldsAnswer(t *testing.T) {
+	rs := newRouteServer(t, map[string]routeAnswer{
+		"POST /v1/events/hold": {body: `{"wake":"watcher","counts":{"wake":2,"quiet":1},"block":true,"down":false}`},
+		"POST /v1/lifecycle":   {body: `{"event":"turn_end"}`},
+	})
+	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
+	code, out := a.hook("stop", `{"session_id":"s-1"}`)
+	if code != 0 || !strings.Contains(blockReason(t, out), "unread 3 (2 wake, 1 quiet); run grelot inbox before you stop") {
+		t.Errorf("exit %d, stdout %q; want the hold", code, out)
+	}
+	if b := rs.sent("POST /v1/events/hold")[0].body; b != `{"for":"stop"}` {
+		t.Errorf("hold body %s", b)
+	}
+	none := newRouteServer(t, map[string]routeAnswer{
+		"POST /v1/events/hold": {status: http.StatusNotFound, body: envelope("not_found", "no identity acts for this credential and session: run grelot register")},
+		"GET /v1/me":           {body: `{"state":"none","wake":"","reservations":[],"delegates":[],"links":[],"unread":{"wake":0,"quiet":0},"push":false}`},
+	})
+	a = hooked(t, newAgent(t, &testServer{URL: none.URL}, "s-1", ""), "alpha", hookTurnFile)
+	if _, out := a.hook("stop", `{"session_id":"s-1"}`); !strings.Contains(blockReason(t, out), "not registered. Register now if you can") {
+		t.Errorf("stdout %q, want the register hold", out)
+	}
+	if _, out := a.hook("stop", `{"session_id":"s-1"}`); out != "" {
+		t.Errorf("a second stop printed %q, want nothing: it asks once", out)
+	}
+}
+
+// The turn-end, session-end and subagent-stop hooks each send their
+// lifecycle event and print nothing.
+func TestHookLifecycle_sendsEachEvent(t *testing.T) {
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /v1/lifecycle": {body: `{"event":"turn_end"}`}})
+	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
+	for _, c := range []struct{ role, stdin string }{
+		{"turn_end", `{"session_id":"s-1"}`},
+		{"session_end", `{"session_id":"s-1","reason":"delete"}`},
+		{"subagent_stop", `{"session_id":"s-sub","agent_id":"a-1"}`},
+	} {
+		if code, out := a.hook(c.role, c.stdin); code != 0 || out != "" {
+			t.Errorf("%s: exit %d, stdout %q", c.role, code, out)
+		}
+	}
+	var bodies []string
+	for _, s := range rs.sent("POST /v1/lifecycle") {
+		bodies = append(bodies, s.body)
+	}
+	want := []string{`{"event":"turn_end"}`, `{"event":"session_end"}`, `{"agent_id":"a-1","event":"subagent_stop"}`}
+	if strings.Join(bodies, " ") != strings.Join(want, " ") {
+		t.Errorf("bodies %v, want %v", bodies, want)
 	}
 }

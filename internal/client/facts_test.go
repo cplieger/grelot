@@ -7,43 +7,34 @@ import (
 	"testing"
 )
 
-func TestLoadFacts_defaultRootWithNoFile(t *testing.T) {
-	got := LoadFacts(t.TempDir())
-	if got != (Facts{PathRoot: "/workspace"}) {
-		t.Errorf("LoadFacts = %+v, want the server's default root /workspace and no version", got)
+func TestLoadFacts_noneWithNoFile(t *testing.T) {
+	if got := LoadFacts(t.TempDir()); got != (Facts{}) {
+		t.Errorf("LoadFacts = %+v, want none", got)
 	}
 }
 
 func TestSaveFacts_roundTrip(t *testing.T) {
 	dir := t.TempDir()
-	want := Facts{PathRoot: "/srv/work", Version: "v1.2.0"}
+	want := Facts{Version: "v1.2.0"}
 	saveFacts(dir, want)
 	if got := LoadFacts(dir); got != want {
 		t.Errorf("LoadFacts = %+v, want %+v", got, want)
 	}
-	saveFacts(dir, Facts{PathRoot: "/", Version: "v1.2.1"})
-	if got := LoadFacts(dir); got != (Facts{PathRoot: "/", Version: "v1.2.1"}) {
+	saveFacts(dir, Facts{Version: "v1.2.1"})
+	if got := LoadFacts(dir); got != (Facts{Version: "v1.2.1"}) {
 		t.Errorf("LoadFacts after a second save = %+v, want the new facts", got)
 	}
 }
 
-func TestSaveFacts_refusesARootThatIsNotClean(t *testing.T) {
-	for _, root := range []string{"", "workspace", "/workspace/", "/a/../b", "/a//b"} {
-		t.Run(root, func(t *testing.T) {
-			dir := t.TempDir()
-			saveFacts(dir, Facts{PathRoot: "/kept"})
-			saveFacts(dir, Facts{PathRoot: root, Version: "v9.9.9"})
-			if got := LoadFacts(dir); got != (Facts{PathRoot: "/kept"}) {
-				t.Errorf("LoadFacts = %+v, want the earlier facts kept", got)
-			}
-		})
-	}
-}
-
-func TestLoadFacts_badFileGivesTheDefault(t *testing.T) {
-	for name, content := range map[string]string{
-		"not JSON":        "{",
-		"a relative root": `{"path_root":"workspace","version":"v1.0.0"}`,
+// A file an earlier client wrote, which carried the server's path root,
+// reads as its version alone: the root is fixed now.
+func TestLoadFacts_anOlderFileKeepsItsVersion(t *testing.T) {
+	for name, c := range map[string]struct {
+		content string
+		want    Facts
+	}{
+		"not JSON":         {"{", Facts{}},
+		"an old path root": {`{"path_root":"/srv/work","version":"v1.0.0"}`, Facts{Version: "v1.0.0"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -51,11 +42,11 @@ func TestLoadFacts_badFileGivesTheDefault(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(c.content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if got := LoadFacts(dir); got != (Facts{PathRoot: "/workspace"}) {
-				t.Errorf("LoadFacts = %+v, want the default", got)
+			if got := LoadFacts(dir); got != c.want {
+				t.Errorf("LoadFacts = %+v, want %+v", got, c.want)
 			}
 		})
 	}
@@ -63,7 +54,7 @@ func TestLoadFacts_badFileGivesTheDefault(t *testing.T) {
 
 func TestCannotAck(t *testing.T) {
 	dir := t.TempDir()
-	saveFacts(dir, Facts{PathRoot: "/workspace", Version: "v1.1.0-dev.25"})
+	saveFacts(dir, Facts{Version: "v1.1.0-dev.25"})
 	if got := CannotAck(dir, "v1.1.0-dev.24"); got != "" {
 		t.Errorf("before a refusal: %q, want nothing", got)
 	}
@@ -78,7 +69,7 @@ func TestCannotAck(t *testing.T) {
 	})
 	t.Run("a server no longer newer", func(t *testing.T) {
 		d := t.TempDir()
-		saveFacts(d, Facts{PathRoot: "/workspace", Version: "v1.1.0-dev.25", AckRefused: "v1.1.0-dev.24"})
+		saveFacts(d, Facts{Version: "v1.1.0-dev.25", AckRefused: "v1.1.0-dev.24"})
 		f := LoadFacts(d)
 		f.Version = "v1.1.0-dev.24"
 		saveFacts(d, f)

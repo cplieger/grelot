@@ -17,7 +17,7 @@ func FuzzLoad_refusesOrValid(f *testing.F) {
 	f.Add([]byte("name: example\nnotes: ${HOME}\n"))
 	f.Add([]byte("name: example\n---\n"))
 	f.Add([]byte("name: example\ndoors:\n  - {name: aa, layer: 2, transport: exit, hold: 1s}\n"))
-	f.Add([]byte("name: example\nhooks: {prompt: {event: P, signal: '(?P<line>x)'}}\n"))
+	f.Add([]byte("name: example\nhooks: {prompt: {event: P, outputs: {context: {text: '{{.Context}}'}}}}\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Load("example", data)
 		if err != nil {

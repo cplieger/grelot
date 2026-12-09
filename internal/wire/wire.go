@@ -9,14 +9,27 @@ import (
 	"time"
 )
 
-// The headers grelot's client sends beside httpwire's own.
+// The headers grelot's client sends beside httpwire's own: its version,
+// and the identity headers the server's guard step reads raw, no row
+// declaring them until the wiregen tag that writes row Headers is pinned.
+// HeaderSelf is SelfOn or absent.
 const (
 	HeaderVersion = "Grelot-Version"
+	HeaderSession = "Grelot-Session"
+	HeaderAs      = "Grelot-As"
+	HeaderSelf    = "Grelot-Self"
+	SelfOn        = "true"
 )
 
 // MaxID is the largest id grelot issues, the largest integer a JSON number
 // holds exactly (RFC 8259 section 6).
 const MaxID = 1<<53 - 1
+
+// NotAgent is the line for a name that matches no identity, which the
+// server answers and the CLI prints for a post's unmatched names.
+func NotAgent(name Name) string {
+	return "@" + string(name) + " is not an agent: grelot who lists every agent"
+}
 
 // MessageID is a message's id, 1 to MaxID.
 type MessageID uint64
@@ -126,6 +139,16 @@ const (
 	MaxTitleBytes   = 200 * 4
 	MaxTextBytes    = 48 << 10
 )
+
+// MaxPostBytes is a post body's bound, the most the secret match takes
+// whole, so no post is judged on a cut text.
+const MaxPostBytes = 64 << 10
+
+// PostText is a post's body.
+type PostText string
+
+// MaxBytes is the length the server takes.
+func (PostText) MaxBytes() int { return MaxPostBytes }
 
 // Subject is a post's one-line subject.
 type Subject string
@@ -243,3 +266,45 @@ type WaitMS int64
 
 // Range is the holds the server takes.
 func (WaitMS) Range() (lo, hi int64) { return MinWaitMS, MaxWaitMS }
+
+// Proc names a CLI process, for GET /v1/me's take-over hint.
+type Proc string
+
+// MaxBytes is the length the server takes.
+func (Proc) MaxBytes() int { return 512 }
+
+// AgentID is the id a host gives a subagent inside a session.
+type AgentID string
+
+// MaxBytes is the length the server takes.
+func (AgentID) MaxBytes() int { return 256 }
+
+// PlaceID is a machine, environment, checkout or remote value a client
+// sends about where it runs: a kind prefix and a keyed hash, never a raw
+// value.
+type PlaceID string
+
+// MaxBytes is the length the server takes.
+func (PlaceID) MaxBytes() int { return 128 }
+
+// Checkout is the working tree of the repo whose canonical root is Repo:
+// ID its checkout id, Remote the hash of its remote's key.
+type Checkout struct {
+	Repo   WorkPath `json:"repo"`
+	ID     PlaceID  `json:"id"`
+	Remote PlaceID  `json:"remote"`
+}
+
+// Checkouts is a session's checkouts, one per repo.
+type Checkouts []Checkout
+
+// Count is the lengths the server takes.
+func (Checkouts) Count() (lo, hi int) { return 0, 256 }
+
+// Where is where a session runs, as keyed hashes only; an empty field is
+// unknown.
+type Where struct {
+	Machine     PlaceID   `json:"machine,omitempty"`
+	Environment PlaceID   `json:"environment,omitempty"`
+	Checkouts   Checkouts `json:"checkouts,omitempty"`
+}

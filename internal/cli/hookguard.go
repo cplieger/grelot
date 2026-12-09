@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/cplieger/grelot/v2/internal/hook"
 	"github.com/cplieger/grelot/v2/internal/protopath"
 	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/server"
 )
 
 // The guard's lines, each naming one grant another agent holds over a
@@ -52,10 +55,11 @@ func (h *hookCall) guard(ctx context.Context, role *provider.GuardRole) {
 	if err != nil {
 		return
 	}
-	held, err := api.Holders(ctx, paths)
-	if err != nil {
+	var got server.HoldersAnswer
+	if _, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/holders", Query: url.Values{pathParam: paths}}, &got); err != nil {
 		return
 	}
+	held := got.Holders
 	_ = h.emit(role.Outputs.Context, guardText(held, capped, role.ContextLimit, role.Outputs.Context))
 }
 
@@ -115,7 +119,7 @@ func (h *hookCall) repoPaths(ctx context.Context, files []written) (out []string
 // most lines whose rendered text through out fits limit (0 for none) with
 // a line counting the grants left out, then the capped line when capped,
 // which is always kept.
-func guardText(held []client.Holding, capped bool, limit int, out *provider.Output) string {
+func guardText(held []server.ReservationRow, capped bool, limit int, out *provider.Output) string {
 	lines := make([]string, 0, len(held))
 	for i := range held {
 		lines = append(lines, guardLine(&held[i]))
@@ -138,8 +142,7 @@ func guardText(held []client.Holding, capped bool, limit int, out *provider.Outp
 	return join(fmt.Sprintf(lineGuardCount, len(lines)))
 }
 
-func guardLine(e *client.Holding) string {
-	g := e.Held
-	holder, path, until, reason := safe(g.Holder), safe(g.Path), stamp(g.Expires), safe(g.Reason)
+func guardLine(g *server.ReservationRow) string {
+	holder, path, until, reason := safe(string(g.Holder.Name)), safe(string(g.Path)), stamp(g.Expires), safe(g.Reason)
 	return fmt.Sprintf(lineGuardHeld, holder, path, until, reason, holder)
 }

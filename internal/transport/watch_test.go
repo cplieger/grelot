@@ -57,6 +57,10 @@ func newFakeExec(t *testing.T) *fakeExec {
 	if err != nil {
 		t.Fatalf("Executable: %v", err)
 	}
+	// The door is this race-built test binary, which by default sleeps
+	// 1 s at exit to flush race reports (go.dev/doc/articles/race_detector,
+	// "Options"); every run would pay it against the door's timeout.
+	t.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
 	dir := t.TempDir()
 	f := &fakeExec{ctl: filepath.Join(dir, "ctl"), record: filepath.Join(dir, "record")}
 	f.door = loadDoor(t, lineFile("exec", "    argv: ['"+bin+"', '"+fakeDoorArg+"', '"+f.ctl+"', '"+f.record+"', '{{.Line}}', '{{.Session}}']\n"))
@@ -397,5 +401,15 @@ func TestNewWatchRefusesHTTP(t *testing.T) {
 	door := loadDoor(t, httpFile("https://receiver.example", ""))
 	if w, err := NewWatch(door, &bytes.Buffer{}, nil); err == nil {
 		t.Errorf("NewWatch = %+v, want a refusal for an http door", w)
+	}
+}
+
+// The exec door's child, this test binary, runs with atexit_sleep_ms=0
+// added to any GORACE the run inherits.
+func TestFakeExec_childSkipsTheRaceExitSleep(t *testing.T) {
+	t.Setenv("GORACE", "halt_on_error=1")
+	newFakeExec(t)
+	if got := os.Getenv("GORACE"); got != "halt_on_error=1 atexit_sleep_ms=0" {
+		t.Errorf("GORACE = %q, want the inherited options and atexit_sleep_ms=0", got)
 	}
 }

@@ -5,7 +5,6 @@
 package provider
 
 import (
-	"regexp"
 	"time"
 )
 
@@ -186,12 +185,6 @@ type Stdin struct {
 	AgentID string `yaml:"agent_id"`
 }
 
-// PromptStdin adds the prompt text's path, read only at the prompt role.
-type PromptStdin struct {
-	AgentID string `yaml:"agent_id"`
-	Prompt  string `yaml:"prompt"`
-}
-
 // Output is how the host takes one output kind.
 type Output struct {
 	tmpl   *compiled
@@ -231,22 +224,14 @@ type StartOutputs struct {
 
 // PromptRole is the prompt role, at turn start.
 type PromptRole struct {
-	signal  *regexp.Regexp
 	Outputs PromptOutputs `yaml:"outputs"`
-	Stdin   PromptStdin   `yaml:"stdin"`
-	// Signal is an RE2 pattern over the whole prompt whose group "line"
-	// captures a signal line delivered inside a host's own wrapper.
-	Signal string `yaml:"signal"`
-	Role   `yaml:",inline"`
+	Stdin   Stdin         `yaml:"stdin"`
+	Role    `yaml:",inline"`
 }
-
-// SignalPattern is Signal compiled at load, or nil when the file sets none.
-func (r *PromptRole) SignalPattern() *regexp.Regexp { return r.signal }
 
 // PromptOutputs are the output kinds the prompt role can print.
 type PromptOutputs struct {
 	Context *Output `yaml:"context"`
-	Block   *Output `yaml:"block"`
 }
 
 // StopRole is the stop role, at turn end.

@@ -1,7 +1,9 @@
 package version
 
 import (
+	"os"
 	"runtime/debug"
+	"strings"
 	"testing"
 )
 
@@ -101,5 +103,22 @@ func TestInstall(t *testing.T) {
 				t.Errorf("Install(%q)\n got %q\nwant %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+// The install line of a v2 release names the module path the checkout
+// declares, which go install resolves at that tag (PD2).
+func TestInstall_namesTheCheckoutsModulePath(t *testing.T) {
+	data, err := os.ReadFile("../../go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(string(data), "\n")
+	module := strings.TrimPrefix(first, "module ")
+	if module != "github.com/cplieger/grelot/v2" {
+		t.Fatalf("go.mod declares %q, want github.com/cplieger/grelot/v2", module)
+	}
+	if got := Install("v2.3.0"); !strings.Contains(got, " go install "+module+"@v2.3.0 ") {
+		t.Errorf("Install = %q, want it to name %s@v2.3.0", got, module)
 	}
 }

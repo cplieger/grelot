@@ -25,6 +25,7 @@ const (
 	CodeRetractClosed   errcode.Code = "retract_window_closed"
 	CodeNotSender       errcode.Code = "not_sender"
 	CodeTaskThread      errcode.Code = "task_thread"
+	CodeHoldsWork       errcode.Code = "holds_work"
 )
 
 // codes holds each grelot code's status and remediation. Every one refuses
@@ -41,6 +42,7 @@ var codes = map[errcode.Code]errcode.Spec{
 	CodeRetractClosed:   {Status: http.StatusConflict, NoEffect: true, Remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it."},
 	CodeNotSender:       {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},
 	CodeTaskThread:      {Status: http.StatusConflict, NoEffect: true, Remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task."},
+	CodeHoldsWork:       {Status: http.StatusConflict, NoEffect: true, Remediation: "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again."},
 }
 
 // ruleCodes holds the task rules' other refusals (rule.Code beside draft

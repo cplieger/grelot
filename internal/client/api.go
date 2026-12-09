@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -13,6 +15,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,18 +29,13 @@ import (
 
 // The headers the API reads and writes.
 const (
-	headerVersion = "Grelot-Version"
-	headerSession = "Grelot-Session"
-	headerAs      = "Grelot-As"
-	headerSelf    = "Grelot-Self"
+	headerVersion = wire.HeaderVersion
+	headerSession = wire.HeaderSession
+	headerAs      = wire.HeaderAs
+	headerSelf    = wire.HeaderSelf
 	headerStatus  = "Grelot-Status"
 	headerKey     = "Idempotency-Key"
 	headerWire    = "Wire-Version"
-	// HeaderEnvironment and HeaderMachine carry the caller's where values to
-	// GET /v1/me for the take-over hint; the server never reads them from a
-	// URL, which access logs keep.
-	HeaderEnvironment = "Grelot-Environment"
-	HeaderMachine     = "Grelot-Machine"
 )
 
 // defaultTimeout bounds a call, its retries included, when its Request sets
@@ -95,13 +93,29 @@ func NewOnceAPI(cfg *Config, clientVersion, configDir string) (*API, error) {
 }
 
 func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.TransportConfig) (*API, error) {
+	var tlsConf *tls.Config
+	if cfg.Pin != "" {
+		pin, err := ParsePin(cfg.Pin)
+		if err != nil {
+			return nil, err
+		}
+		u, err := url.Parse(cfg.Server)
+		if err != nil {
+			// Never quoted: the URL's user or query can hold a credential.
+			return nil, errors.New("server is not a URL: set server: https://<host>[:<port>]")
+		}
+		tlsConf = pinnedTLS(pin, u.Hostname())
+	}
 	base, err := httpclient.CloneDefaultTransport()
 	if err != nil {
 		return nil, err
 	}
+	if tlsConf != nil {
+		base.TLSClientConfig = tlsConf.Clone()
+	}
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout
-	keyed, err := keyedClient()
+	keyed, err := keyedClient(tlsConf)
 	if err != nil {
 		return nil, err
 	}
@@ -115,10 +129,13 @@ func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.Trans
 // carrying an Idempotency-Key, and net/http replays one on its own when
 // a reused connection fails, so each attempt takes a fresh HTTP/1.1
 // connection and only doKeyed resends.
-func keyedClient() (*http.Client, error) {
+func keyedClient(tlsConf *tls.Config) (*http.Client, error) {
 	t, err := httpclient.CloneDefaultTransport()
 	if err != nil {
 		return nil, err
+	}
+	if tlsConf != nil {
+		t.TLSClientConfig = tlsConf.Clone()
 	}
 	t.DisableKeepAlives = true
 	t.Protocols = new(http.Protocols)
@@ -202,17 +219,50 @@ type Response struct {
 // Upgrade is set when a server newer than this client refused a request it
 // may have refused for that reason: the line naming the client to install.
 // Wait is the delay the answer asks before a retry, also named in Msg; 0
-// when it asks none.
+// when it asks none. Remediation is the envelope's fix, Reason its reason
+// and Fields its field errors, each sanitized to one line.
 type APIError struct {
-	Status  string
-	Msg     string
+	Status      string
+	Msg         string
+	Code        string
+	Upgrade     string
+	Remediation string
+	Reason      string
+	Fields      []Field
+	HTTP        int
+	Wait        time.Duration
+}
+
+// Field is one field a refusal names: its path in the request, its code
+// and what is wrong with it.
+type Field struct {
+	Path    string
 	Code    string
-	Upgrade string
-	HTTP    int
-	Wait    time.Duration
+	Message string
 }
 
 func (e *APIError) Error() string { return "grelot: " + e.Msg }
+
+// Detail is the lines printed under the refusal's message: the
+// remediation, then one line per field, its message left out where it
+// repeats the refusal's.
+func (e *APIError) Detail() []string {
+	var out []string
+	if e.Remediation != "" {
+		out = append(out, "grelot: "+e.Remediation)
+	}
+	for _, f := range e.Fields {
+		line := "grelot: field " + f.Path
+		if f.Message != "" && f.Message != e.Msg {
+			line += ": " + f.Message
+		}
+		if f.Code != "" {
+			line += " (" + f.Code + ")"
+		}
+		out = append(out, line)
+	}
+	return out
+}
 
 // UnreachableError is a call the server never answered: no connection, a
 // network failure or the call's timeout. Timeout tells the last apart in
@@ -437,6 +487,9 @@ func (r *Request) bytes() ([]byte, error) {
 // request is one send of r with data; key, when set, goes out with the
 // Wire-Version of this client's document.
 func (a *API) request(ctx context.Context, r *Request, data []byte, key string) (*http.Request, error) {
+	if !r.Anonymous && strings.HasPrefix(strings.ToLower(a.server), "http://") {
+		return nil, &PlainHTTPError{Server: a.server}
+	}
 	u := a.server + r.Path
 	if len(r.Query) > 0 {
 		u += "?" + r.Query.Encode()
@@ -469,7 +522,7 @@ func (a *API) request(ctx context.Context, r *Request, data []byte, key string) 
 		req.Header.Set(headerAs, a.As)
 	}
 	if a.Self {
-		req.Header.Set(headerSelf, "1")
+		req.Header.Set(headerSelf, wire.SelfOn)
 	}
 	if key != "" {
 		req.Header.Set(headerKey, key)
@@ -529,7 +582,10 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 	env, err := httpwire.DecodeEnvelope(r.Body)
 	location := resp.Header.Get("Location")
 	if err == nil {
-		ae.Msg, ae.Code = a.oneLine(env.Message), a.oneLine(string(env.Code))
+		ae.Msg, ae.Code, ae.Remediation, ae.Reason = a.oneLine(env.Message), a.oneLine(string(env.Code)), a.oneLine(env.Remediation), a.oneLine(env.Reason)
+		for _, f := range env.Fields {
+			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(f.Code), Message: a.oneLine(f.Message)})
+		}
 	} else if r.Code >= 300 && r.Code <= 399 && location != "" {
 		ae.Msg += fmt.Sprintf(", a redirect to %s, which this client does not follow: set its server to the address that answers", a.oneLine(location))
 	}
@@ -544,31 +600,4 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 		ae.Upgrade = upgradeLine(a.version, server)
 	}
 	return ae
-}
-
-// Me sends GET /v1/me with q and header and caches the path root and
-// server version it answers.
-func (a *API) Me(ctx context.Context, q url.Values, header http.Header) (*Me, Response, error) {
-	var me Me
-	resp, err := a.Do(ctx, &Request{Method: http.MethodGet, Path: "/v1/me", Query: q, Header: header}, &me)
-	if err != nil {
-		return nil, resp, err
-	}
-	f := LoadFacts(a.configDir)
-	f.PathRoot, f.Version = me.PathRoot, me.Version
-	saveFacts(a.configDir, f)
-	return &me, resp, nil
-}
-
-// Holders sends one GET /v1/holders for paths, canonical and 1 to
-// [protopath.MaxHolderPaths] of them, and answers each grant another agent
-// holds over any of them, once, in grant id order.
-func (a *API) Holders(ctx context.Context, paths []string) ([]Holding, error) {
-	var out struct {
-		Holders []Holding `json:"holders"`
-	}
-	if _, err := a.Do(ctx, &Request{Method: http.MethodGet, Path: "/v1/holders", Query: url.Values{"path": paths}}, &out); err != nil {
-		return nil, err
-	}
-	return out.Holders, nil
 }

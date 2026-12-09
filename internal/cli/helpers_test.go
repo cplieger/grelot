@@ -3,12 +3,17 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -36,7 +41,7 @@ func unreachableURL(t *testing.T) string {
 			_ = c.Close()
 		}
 	}()
-	return "http://" + l.Addr().String()
+	return "https://" + l.Addr().String()
 }
 
 // The test providers: alpha keeps its session in ALPHA_ID and names its CLI
@@ -80,6 +85,9 @@ type agent struct {
 func newAgent(t *testing.T, ts *testServer, session, extra string) *agent {
 	t.Helper()
 	dir := t.TempDir()
+	if p, ok := testPins.Load(ts.URL); ok {
+		extra = "pin: " + p.(string) + "\n" + extra
+	}
 	writeClientConfig(t, dir, fmt.Sprintf("server: %s\ntoken: test-token\nhost: box\n%s", ts.URL, extra))
 	a := &agent{t: t, vars: map[string]string{"ALPHA_ID": session}, stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}, wd: dir}
 	a.env = &Env{
@@ -148,4 +156,18 @@ func envelope(code, message string) string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// testPins holds each test server's certificate fingerprint, by URL, the
+// pin newAgent configures for it.
+var testPins sync.Map
+
+// newTestServer starts an HTTPS test server on h, which a client reaches
+// only under its pin, since a key never goes over plain http.
+func newTestServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	s := httptest.NewTLSServer(h)
+	sum := sha256.Sum256(s.Certificate().Raw)
+	testPins.Store(s.URL, hex.EncodeToString(sum[:]))
+	return s
 }

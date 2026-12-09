@@ -3,11 +3,15 @@ package server
 import (
 	"net/http"
 	"net/url"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -102,4 +106,77 @@ func TestHoldersPathBound(t *testing.T) {
 			t.Errorf("answer %d %s %+v, want bad_query with a path[256] range field", rec.Code, env.Code, env.Fields)
 		}
 	})
+}
+
+// The guard's read names other agents' reservations only: never the
+// caller's own, nor its delegate parent's.
+func TestHolders_skipTheCallerAndItsParent(t *testing.T) {
+	h := newHarness(t)
+	h.res.rows = []store.Reservation{
+		{ID: 1, Path: "/workspace/x", Holder: 2, Expires: fakeNow.Add(time.Hour)},
+		{ID: 2, Path: "/workspace/x/a.go", Holder: 3, Expires: fakeNow.Add(time.Hour)},
+	}
+	h.ids.acts[binding{"k1", "s-sub"}] = 6
+	for _, c := range []struct {
+		name, key, session string
+		want               []wire.ReservationID
+	}{
+		{"ada", "k1", "s-ada", []wire.ReservationID{2}},
+		{"bob", "k2", "s-bob", []wire.ReservationID{1}},
+		{"ada's delegate", "k1", "s-sub", []wire.ReservationID{2}},
+	} {
+		got := decode[HoldersAnswer](t, h.serve(req(t, http.MethodGet, "/v1/holders?path=/workspace/x/a.go", "key "+c.key, c.session, nil)))
+		var ids []wire.ReservationID
+		for _, r := range got.Holders {
+			ids = append(ids, r.ID)
+		}
+		if !slices.Equal(ids, c.want) {
+			t.Errorf("%s: holders %v, want %v", c.name, ids, c.want)
+		}
+	}
+}
+
+// GET /v1/reservations?path= answers every identity's held rows on the
+// path and its released rows apart, the last holder with its presence; a
+// new reservation overlapping a released row deletes it. Without a path
+// it lists the caller's own.
+func TestReservations_aPathAnswersItsReleasedRows(t *testing.T) {
+	h := newHarness(t)
+	body := map[string]any{"path": "/workspace/lib/retry.go", "reason": "r", "ttl_ms": 600_000}
+	ada := decode[ReservationRow](t, h.serve(keyed(req(t, http.MethodPost, "/v1/reservations", "key k1", "s-ada", body), "r1")))
+	if rec := h.serve(keyed(req(t, http.MethodDelete, "/v1/reservations/"+strconv.FormatUint(uint64(ada.ID), 10), "key k1", "s-ada", nil), "r2")); rec.Code >= 300 {
+		t.Fatalf("release answered %d %s", rec.Code, rec.Body)
+	}
+	read := func(path string) ReservationsAnswer {
+		t.Helper()
+		rec := h.serve(req(t, http.MethodGet, "/v1/reservations?path="+url.QueryEscape(path), "key k2", "s-bob", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("answered %d %s", rec.Code, rec.Body)
+		}
+		return decode[ReservationsAnswer](t, rec)
+	}
+	got := read("/workspace/lib")
+	want := ReleasedRow{FreedSince: freedAt, LastHolder: PreviousHolder{ID: 2, Name: "ada", Registered: true, Presence: PresenceLive}, Path: "/workspace/lib/retry.go", Reason: store.FreedReleased, ID: ada.ID}
+	if len(got.Items) != 0 || len(got.Released) != 1 || !reflect.DeepEqual(got.Released[0], want) {
+		t.Fatalf("answered %+v, want no held row and %+v", got, want)
+	}
+	h.ids.dormant = map[wire.IdentityID]time.Time{2: time.Unix(4500, 0).UTC()}
+	if p := read("/workspace/lib/retry.go").Released[0].LastHolder; p.Presence != PresenceDormant || p.DormantSince == nil || !p.DormantSince.Equal(time.Unix(4500, 0)) {
+		t.Errorf("a dormant holder read %+v", p)
+	}
+	h.ids.retired[2] = true
+	if p := read("/workspace/lib/retry.go").Released[0].LastHolder; p.Presence != PresenceRetired || p.Registered {
+		t.Errorf("a retired holder read %+v", p)
+	}
+	if got := read("/workspace/other"); len(got.Items) != 0 || len(got.Released) != 0 {
+		t.Errorf("another path answered %+v", got)
+	}
+	bob := decode[ReservationRow](t, h.serve(keyed(req(t, http.MethodPost, "/v1/reservations", "key k2", "s-bob", map[string]any{"path": "/workspace/lib", "reason": "r", "ttl_ms": 600_000}), "r3")))
+	if got := read("/workspace/lib/retry.go"); len(got.Released) != 0 || len(got.Items) != 1 || got.Items[0].ID != bob.ID {
+		t.Errorf("after an overlapping reserve answered %+v, want bob's row and no released one", got)
+	}
+	mine := decode[ReservationsAnswer](t, h.serve(req(t, http.MethodGet, "/v1/reservations", "key k1", "s-ada", nil)))
+	if len(mine.Items) != 0 || mine.Released == nil || len(mine.Released) != 0 {
+		t.Errorf("ada's own answered %+v, want none and an empty released list", mine)
+	}
 }

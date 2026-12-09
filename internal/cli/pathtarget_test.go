@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +13,7 @@ import (
 func countingServer(t *testing.T) (*testServer, *atomic.Int64) {
 	t.Helper()
 	var n atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		n.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -45,11 +44,13 @@ func TestPathTargets_refuseWhatNamesNoPath(t *testing.T) {
 		"follow":         {func(p string) []string { return []string{"follow", p} }, thread, true},
 		"unfollow":       {func(p string) []string { return []string{"unfollow", p} }, thread, true},
 		"reserve":        {func(p string) []string { return []string{"reserve", p, "--ttl=1h", "--reason", "x"} }, file, true},
-		"threads":        {func(p string) []string { return []string{"threads", p} }, thread, true},
-		"reservations":   {func(p string) []string { return []string{"reservations", p} }, file, true},
+		"work":           {func(p string) []string { return []string{"work", p} }, file, true},
+		"work open":      {func(p string) []string { return []string{"work", "open", p, "a title"} }, file, true},
+		"take --next":    {func(p string) []string { return []string{"work", "take", "--next", p} }, file, true},
 		"history --path": {func(p string) []string { return []string{"history", "--path", p} }, thread, false},
 		"who --path":     {func(p string) []string { return []string{"who", "--path", p} }, thread, false},
 		"who --holds":    {func(p string) []string { return []string{"who", "--holds", p} }, file, false},
+		"reservations":   {func(p string) []string { return []string{"reservations", p} }, file, true},
 	}
 	for name, c := range commands {
 		for target, why := range map[string]string{

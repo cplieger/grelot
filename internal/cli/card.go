@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/textsafe"
-	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/store"
 )
 
 // dataLabel ends the first line of each block that carries another
@@ -41,82 +42,62 @@ func joined(s []string) string {
 }
 
 // writeCard prints the identity card: who the session is, what it
-// declared and its lease.
-func writeCard(w io.Writer, id *client.Identity) {
-	fmt.Fprintf(w, "@%s · %s · %s/%s · provider %s\n", safe(id.Name), safe(id.Host), safe(id.OS), safe(id.Arch), safe(id.Provider))
+// declared, and its lease and state when me, its GET /v1/me, is known.
+func writeCard(w io.Writer, id *server.IdentityRow, me *server.MeAnswer) {
+	head := "@" + safe(string(id.Name))
+	if id.Parent != nil {
+		head += " · delegate of " + refName(*id.Parent)
+	}
+	fmt.Fprintln(w, head)
 	fmt.Fprintf(w, "  description: %s\n", safe(id.Description))
 	if len(id.Paths) > 0 {
-		fmt.Fprintf(w, "  paths: %s\n", joined(id.Paths))
+		paths := make([]string, len(id.Paths))
+		for i, p := range id.Paths {
+			paths[i] = string(p)
+		}
+		fmt.Fprintf(w, "  paths: %s\n", joined(paths))
 	}
-	if len(id.Follows) > 0 {
-		fmt.Fprintf(w, "  follows: %s\n", joined(id.Follows))
+	switch {
+	case me == nil:
+	case me.State == store.StateDormant && me.LeaseEnd != nil:
+		fmt.Fprintf(w, "  dormant since %s\n", stamp(*me.LeaseEnd))
+	case me.LeaseEnd != nil:
+		fmt.Fprintf(w, "  lease until %s\n", stamp(*me.LeaseEnd))
 	}
-	if id.State == client.StateDormant {
-		fmt.Fprintf(w, "  dormant since %s; purged at %s unless revived\n", stamp(id.DormantSince), stamp(id.Expires))
-		return
-	}
-	fmt.Fprintf(w, "  lease: %s, until %s\n", safe(id.TTL), stamp(id.Expires))
 }
 
-// writeMe prints what grelot me adds to the card: unread messages, presence,
-// what is known of where the session runs, and its grants. It names the
-// environment file and never an id.
-func writeMe(w io.Writer, me *client.Me, envFile string) {
-	if me.Unread != nil {
-		fmt.Fprintf(w, "  unread: %s\n", countsLine(me.Unread))
-	}
-	if me.State == client.StateLive {
-		online := "no"
-		if me.Online {
-			online = "yes"
+// writeMe prints what grelot me adds to the card: unread messages, the
+// wake, the current task, and its reservations, delegates and links.
+func writeMe(w io.Writer, me *server.MeAnswer) {
+	fmt.Fprintf(w, "  unread: %s\n", countsLine(me.Unread))
+	if me.State == store.StateLive {
+		push := "no"
+		if me.Push {
+			push = "yes"
 		}
-		fmt.Fprintf(w, "  online: %s · wake: %s\n", online, safe(me.Wake))
+		fmt.Fprintf(w, "  wake: %s · host push: %s\n", safe(me.Wake), push)
 	}
-	machine := "unknown"
-	if k := me.Identity.MachineKind; k != "" {
-		machine = "known (" + safe(k) + ")"
+	if me.Current != nil {
+		fmt.Fprintf(w, "  current task: T%d\n", *me.Current)
 	}
-	env := "unknown"
-	if me.Identity.EnvironmentKnown {
-		env = "known"
-	}
-	fmt.Fprintf(w, "  machine: %s · environment: %s, keyed by %s\n", machine, env, envFile)
 	for i := range me.Reservations {
 		v := &me.Reservations[i]
-		fmt.Fprintf(w, "  reservation %d: %s, until %s\n", v.ID, safe(v.Path), stamp(v.Expires))
+		fmt.Fprintf(w, "  reservation %d: %s%s, until %s\n", v.ID, safe(string(v.Path)), forTask(v.Task), stamp(v.Expires))
 	}
 	for i := range me.Delegates {
 		d := &me.Delegates[i]
-		fmt.Fprintf(w, "  delegate @%s: %s · until %s%s\n", safe(d.Handle), safe(d.Description), stamp(d.Expires), dataLabel)
+		fmt.Fprintf(w, "  delegate @%s: %s%s\n", safe(string(d.Name)), safe(d.Description), dataLabel)
 	}
 	for i := range me.Links {
-		fmt.Fprintf(w, "  unused link for @%s, until %s\n", safe(me.Links[i].Handle), stamp(me.Links[i].Expires))
+		fmt.Fprintf(w, "  unused link for @%s, until %s\n", safe(string(me.Links[i].Handle)), stamp(me.Links[i].Expires))
 	}
 }
 
-// countsLine is the unread total with each kind that has any.
-func countsLine(c *client.Counts) string {
-	var parts []string
-	for _, k := range []struct {
-		name string
-		n    int
-	}{
-		{"direct", c.Direct},
-		{"path thread", c.Path},
-		{"announce", c.Announce},
-		{"identity", c.Identity},
-		{"reservation", c.Reservation},
-		{"receipts", c.Receipts},
-		{"cards", c.Cards},
-		{"copies", c.Copies},
-		{"quiet path thread", c.QuietPath},
-	} {
-		if k.n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", k.n, k.name))
-		}
-	}
-	if len(parts) == 0 {
+// countsLine is the unread total, split into the messages that wake and
+// the quiet ones.
+func countsLine(c server.UnreadCounts) string {
+	if c.Wake+c.Quiet == 0 {
 		return "0"
 	}
-	return fmt.Sprintf("%d (%s; %d wake)", c.Total, strings.Join(parts, ", "), c.Wake)
+	return fmt.Sprintf("%d (%d wake, %d quiet)", c.Wake+c.Quiet, c.Wake, c.Quiet)
 }

@@ -227,9 +227,23 @@ func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p
 	if p.Refs != nil {
 		next.Refs = slices.Clone(*p.Refs)
 	}
+	now := f.now()
+	keepLastOwner(&next, t.Owner, now)
 	t.Task = next
-	f.touch(t, f.now())
+	f.touch(t, now)
 	return f.view(t), nil
+}
+
+// keepLastOwner records on t, whose owner was prev, the owner a release
+// left it without, and clears the record once t has an owner again or is
+// closed, as the store's writes do.
+func keepLastOwner(t *store.Task, prev wire.IdentityID, now time.Time) {
+	switch {
+	case t.Owner != 0 || t.State == rule.Done || t.State == rule.Dropped:
+		t.LastOwner, t.UnownedSince, t.UnownedReason = 0, time.Time{}, ""
+	case prev != 0:
+		t.LastOwner, t.UnownedSince, t.UnownedReason = prev, now, store.FreedReleased
+	}
 }
 
 // moved answers t after p's state move and the move to owner, each checked
@@ -324,7 +338,9 @@ func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool, note string) (store
 			}
 		}
 	}
+	prev := t.Owner
 	t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
+	keepLastOwner(&t.Task, prev, now)
 	if note != "" {
 		t.Note = note
 	}

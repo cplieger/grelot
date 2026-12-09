@@ -36,13 +36,17 @@ type DelegateAnswer struct {
 	Handle  wire.Handle `json:"handle"`
 }
 
-// RegisterBody registers the identity the caller's session acts as;
-// Delegate is a delegate link the registration spends.
+// RegisterBody registers the identity the caller's session acts as, named
+// Name, or with Delegate the delegate a link names, whose name is its
+// handle and which sends no Name. TakeOver moves a live identity of that
+// name bound to the caller's key from its earlier session.
 type RegisterBody struct {
-	Description *wire.Text `json:"description,omitempty"`
-	Delegate    *wire.Link `json:"delegate,omitempty"`
-	Name        wire.Name  `json:"name"`
-	Paths       wire.Paths `json:"paths,omitempty"`
+	Description *wire.Text  `json:"description,omitempty"`
+	Delegate    *wire.Link  `json:"delegate,omitempty"`
+	Name        wire.Name   `json:"name,omitempty"`
+	Where       *wire.Where `json:"where,omitempty"`
+	Paths       wire.Paths  `json:"paths,omitempty"`
+	TakeOver    bool        `json:"take_over,omitempty"`
 }
 
 // IdentityRow is an identity with its bound key. Tag is what If-Match on a
@@ -141,7 +145,15 @@ func (s *Server) delegate(ctx context.Context, c httpwire.Call[httpwire.None, ht
 func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, RegisterBody, httpwire.None]) (httpwire.Status[IdentityRow], error) {
 	p, _ := s.principal(ctx)
 	b := &c.Body
-	r := &store.Registration{Name: b.Name, Session: callerOf(ctx).Session, KeyID: p.ID, Paths: b.Paths}
+	switch {
+	case b.Delegate == nil && b.Name == "":
+		return httpwire.Status[IdentityRow]{}, refuse(codeBadBody, "name", wire.FieldRequired, "name the identity, or send a delegate link")
+	case b.Delegate != nil && b.Name != "":
+		return httpwire.Status[IdentityRow]{}, refuse(codeBadBody, "name", wire.FieldEnum, "a delegate's name is the handle its link names: send the link alone")
+	case b.Delegate != nil && b.TakeOver:
+		return httpwire.Status[IdentityRow]{}, refuse(codeBadBody, "take_over", wire.FieldEnum, "a delegate's name is the handle its link names: send the link alone")
+	}
+	r := &store.Registration{Name: b.Name, Session: callerOf(ctx).Session, KeyID: p.ID, Paths: b.Paths, TakeOver: b.TakeOver, Where: b.Where}
 	if b.Description != nil {
 		r.Description = string(*b.Description)
 	}

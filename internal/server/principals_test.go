@@ -27,7 +27,6 @@ func TestOneRowPerQuestion(t *testing.T) {
 		"history.list":           "/v1/history",
 		"posts.receipts":         "/v1/posts/1/receipts",
 		"announcements.receipts": "/v1/announcements/1/receipts",
-		"holders.list":           "/v1/holders?path=/workspace/x",
 		"tasks.list":             "/v1/tasks",
 		"tasks.get":              taskURL(task.ID, ""),
 		"projects.list":          "/v1/projects",

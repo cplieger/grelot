@@ -1,0 +1,826 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/wire"
+)
+
+// keyedTakeNext is a take --next, read back in the agent's own tasks.
+var keyedTakeNext = &client.Keyed{Op: "tasks.takenext", Check: "grelot work --mine"}
+
+// workVerbs are grelot work's subcommands; a first argument that is none
+// of them is the path work lists.
+var workVerbs = map[string]func(*run, context.Context, []string) error{
+	"open":     (*run).workOpen,
+	"draft":    (*run).workDraft,
+	"revisit":  (*run).workRevisit,
+	"show":     (*run).workShow,
+	"take":     (*run).workTake,
+	"give":     (*run).workGive,
+	"release":  workAction("release"),
+	"start":    workAction("start"),
+	"wait":     workAction("wait"),
+	"link":     workLink("link"),
+	"unlink":   workLink("unlink"),
+	"chain":    (*run).workChain,
+	"done":     workClose("done"),
+	"drop":     workClose("drop"),
+	"overview": (*run).workOverview,
+	"project":  (*run).workProject,
+}
+
+func (r *run) work(ctx context.Context, args []string) error {
+	if len(args) > 0 {
+		if fn, ok := workVerbs[args[0]]; ok {
+			r.verb = "work " + args[0]
+			return fn(r, ctx, args[1:])
+		}
+	}
+	return r.workList(ctx, args)
+}
+
+// unownedLabel is a task with no owner as a line prints it, and the flag
+// and tasks query field that keeps those.
+const unownedLabel = "unowned"
+
+// mineParam is the tasks query field, and the work flag, that keeps the
+// caller's own tasks.
+const mineParam = "mine"
+
+// The column filters of grelot work, each a flag sending its query field.
+var columnFlags = []string{"ready", unownedLabel, mineParam, "waiting", "queued", "in-progress", "due"}
+
+// listFlags are grelot work's filters as parsed.
+type listFlags struct {
+	shorthand map[string]*bool
+	columns   map[string]*bool
+	project   *string
+	state     *string
+	blocking  *string
+	stale     *string
+}
+
+func newListFlags(fs *flag.FlagSet) *listFlags {
+	l := &listFlags{
+		project: fs.String("project", "", ""), state: fs.String("state", "", ""),
+		blocking: fs.String("blocking", "", ""), stale: fs.String("stale", "", ""),
+		shorthand: map[string]*bool{
+			string(server.StateOpen): fs.Bool("open", false, ""), string(server.StateDraft): fs.Bool("drafts", false, ""),
+			string(server.StateDropped): fs.Bool("dropped", false, ""),
+		},
+		columns: map[string]*bool{},
+	}
+	for _, c := range columnFlags {
+		l.columns[c] = fs.Bool(c, false, "")
+	}
+	return l
+}
+
+// stateOf is the state --state and its shorthands name, "" for none.
+func (l *listFlags) stateOf() (string, error) {
+	state := *l.state
+	for word, on := range l.shorthand {
+		if *on && state != "" && state != word {
+			return "", usagef("work", "--state=%s and --%s name two states: use one", safe(state), word)
+		}
+		if *on {
+			state = word
+		}
+	}
+	if state != "" && !server.StateFilter(state).Known() {
+		return "", usagef("work", "--state=%s is not open, draft, done, dropped or closed", safe(state))
+	}
+	return state, nil
+}
+
+// query sets the tasks query fields the filters name on q.
+func (l *listFlags) query(q url.Values) error {
+	state, err := l.stateOf()
+	if err != nil {
+		return err
+	}
+	if state != "" {
+		q.Set("state", state)
+	}
+	for c, on := range l.columns {
+		if *on {
+			q.Set(strings.ReplaceAll(c, "-", "_"), "true")
+		}
+	}
+	if *l.blocking != "" {
+		q.Set("blocking", strings.TrimPrefix(*l.blocking, "@"))
+	}
+	if *l.stale != "" {
+		d, err := time.ParseDuration(days(*l.stale))
+		if err != nil || d < time.Millisecond {
+			return usagef("work", "--stale=%s is not a duration, written as --stale=2d", safe(*l.stale))
+		}
+		q.Set("stale_ms", strconv.FormatInt(d.Milliseconds(), 10))
+	}
+	return nil
+}
+
+func (r *run) workList(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	l := newListFlags(fs)
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 1 {
+		return usagef("work", "name at most one path: grelot work [<path>], or a subcommand such as grelot work show T<n>")
+	}
+	q, err := r.scope(ctx, rest, *l.project)
+	if err != nil {
+		return err
+	}
+	if qerr := l.query(q); qerr != nil {
+		return qerr
+	}
+	rows, err := everyPage[server.TaskRow](ctx, r, "/v1/tasks", q)
+	if err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(rows)
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(r.Stdout, "grelot: no task matches")
+		return nil
+	}
+	for i := range rows {
+		r.writeTask(r.Stdout, &rows[i])
+	}
+	return nil
+}
+
+// maxListPages bounds the pages one list command reads, so a list that
+// keeps growing while it is read still ends.
+const maxListPages = 100
+
+// everyPage reads every page of the list row at path with q, in order.
+func everyPage[T any](ctx context.Context, r *run, path string, q url.Values) ([]T, error) {
+	var out []T
+	for range maxListPages {
+		var page httpwire.List[T]
+		if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: path, Query: q}, &page); err != nil {
+			return nil, err
+		}
+		out = append(out, page.Items...)
+		if page.NextCursor == "" {
+			return out, nil
+		}
+		next, err := withCursor(q, page.NextCursor)
+		if err != nil {
+			return nil, err
+		}
+		q = next
+	}
+	return out, fmt.Errorf("grelot: %s answered more than %d pages: narrow the query", path, maxListPages)
+}
+
+// withCursor is q with next, the cursor a list row's next page takes,
+// under the query name httpwire.Page's json encoding gives it: httpwire
+// owns that name, and TestNoToolNamesInCode reads a "cursor" literal as
+// the Cursor tool's.
+func withCursor(q url.Values, next string) (url.Values, error) {
+	b, err := json.Marshal(httpwire.Page{Cursor: httpwire.Cursor(next)})
+	if err != nil {
+		return nil, err
+	}
+	var page map[string]string
+	if err := json.Unmarshal(b, &page); err != nil {
+		return nil, err
+	}
+	out := url.Values{}
+	for k, v := range q {
+		out[k] = append([]string(nil), v...)
+	}
+	for k, v := range page {
+		out.Set(k, v)
+	}
+	return out, nil
+}
+
+// scope is the path or project query a work command names: at most one
+// path argument, or --project, never both.
+func (r *run) scope(ctx context.Context, rest []string, project string) (url.Values, error) {
+	q := url.Values{}
+	switch {
+	case len(rest) == 1 && project != "":
+		return nil, usagef(r.verb, "name a path or --project, not both")
+	case len(rest) == 1:
+		p, err := r.pathTarget(ctx, rest[0], fileHint)
+		if err != nil {
+			return nil, err
+		}
+		q.Set(pathParam, p)
+	case project != "":
+		id, err := r.projectID(ctx, project)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("project", strconv.FormatUint(uint64(id), 10))
+	}
+	return q, nil
+}
+
+// projectID is the project --project names, by its id or its name.
+func (r *run) projectID(ctx context.Context, p string) (wire.ProjectID, error) {
+	if isID(p) {
+		id, err := strconv.ParseUint(p, 10, 64)
+		if err == nil && id > 0 && id <= wire.MaxID {
+			return wire.ProjectID(id), nil
+		}
+	}
+	rows, err := everyPage[server.ProjectRow](ctx, r, "/v1/projects", url.Values{})
+	if err != nil {
+		return 0, err
+	}
+	for i := range rows {
+		if rows[i].Name == p {
+			return rows[i].ID, nil
+		}
+	}
+	return 0, usagef(r.verb, "no project is named %s: grelot work project lists them", safe(p))
+}
+
+// writeTask prints one task on one line: its id, column, title, owner and
+// the time since its last change.
+func (r *run) writeTask(w io.Writer, t *server.TaskRow) {
+	owner := unownedLabel
+	if t.Owner != nil {
+		owner = refName(*t.Owner)
+	}
+	cur := ""
+	if t.Current {
+		cur = " (current)"
+	}
+	fmt.Fprintf(w, "T%d · %s%s · %s · %s · %s ago%s\n", t.ID, t.Column, cur, safe(t.Title), owner, ago(max(0, r.now().Sub(t.Updated))), dataLabel)
+}
+
+// task reads the T<n> argument of a work subcommand.
+func (r *run) task(rest []string, want int, usage string) (wire.TaskID, error) {
+	if len(rest) != want {
+		return 0, usagef(r.verb, "%s", usage)
+	}
+	id, ok := taskID(rest[0])
+	if !ok {
+		return 0, usagef(r.verb, "%s is not a task: name it T<n>, as grelot work prints it", safe(rest[0]))
+	}
+	return id, nil
+}
+
+// taskCall posts one task write and prints the task it answers.
+func (r *run) taskCall(ctx context.Context, path string, body any, done string) error {
+	var got server.TaskRow
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: path, Body: body}, &got); err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(&got)
+	}
+	fmt.Fprintf(r.Stdout, "grelot: T%d %s\n", got.ID, done)
+	r.writeTask(r.Stdout, &got)
+	return nil
+}
+
+func taskPath(id wire.TaskID, verb string) string {
+	p := "/v1/tasks/" + strconv.FormatUint(uint64(id), 10)
+	if verb != "" {
+		p += "/" + verb
+	}
+	return p
+}
+
+func (r *run) workOpen(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	own := fs.Bool("own", false, "")
+	project := fs.String("project", "", "")
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) == 1 {
+		id, ok := taskID(rest[0])
+		if !ok || *project != "" {
+			return usagef(r.verb, "promote a draft with grelot work open T<n> [--own], or open a task with grelot work open <path> <title>, the body on stdin")
+		}
+		return r.taskCall(ctx, taskPath(id, "open"), &server.OpenBody{Own: *own}, "is open")
+	}
+	return r.createTask(ctx, rest, *project, rule.Open, *own, "")
+}
+
+func (r *run) workDraft(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	project := fs.String("project", "", "")
+	revisit := fs.String("revisit", "", "")
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	return r.createTask(ctx, rest, *project, rule.Draft, false, *revisit)
+}
+
+// createTask records an open task or a draft at the path and with the
+// title rest names, its body read on stdin.
+func (r *run) createTask(ctx context.Context, rest []string, project string, state rule.State, own bool, revisit string) error {
+	if len(rest) != 2 {
+		return usagef(r.verb, "name the path and the title: grelot %s <path> <title>, the body on stdin", r.verb)
+	}
+	p, err := r.pathTarget(ctx, rest[0], fileHint)
+	if err != nil {
+		return err
+	}
+	body, err := readBody(r.Stdin)
+	if err != nil {
+		return err
+	}
+	b := server.TaskCreateBody{Path: wire.WorkPath(p), Title: wire.Title(rest[1]), State: &state, Own: own}
+	if body != "" {
+		t := wire.Text(body)
+		b.Body = &t
+	}
+	if revisit != "" {
+		at, err := revisitTime(revisit)
+		if err != nil {
+			return usagef(r.verb, "%v", err)
+		}
+		b.Revisit = &at
+	}
+	if project != "" {
+		id, err := r.projectID(ctx, project)
+		if err != nil {
+			return err
+		}
+		b.Project = &id
+	}
+	return r.taskCall(ctx, "/v1/tasks", &b, "recorded as "+string(state))
+}
+
+// revisitTime reads a revisit date, YYYY-MM-DD as midnight UTC, or an RFC
+// 3339 instant.
+func revisitTime(s string) (time.Time, error) {
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("%s is not a date (YYYY-MM-DD) or an RFC 3339 instant", safe(s))
+}
+
+func (r *run) workRevisit(ctx context.Context, args []string) error {
+	rest, err := parse(r.jsonFlags(), args)
+	if err != nil {
+		return err
+	}
+	id, err := r.task(rest, 2, "name the draft and the date: grelot work revisit T<n> <YYYY-MM-DD>|none")
+	if err != nil {
+		return err
+	}
+	var p server.TaskPatchBody
+	if rest[1] == "none" {
+		p.ClearRevisit = true
+	} else {
+		at, err := revisitTime(rest[1])
+		if err != nil {
+			return usagef(r.verb, "%v", err)
+		}
+		p.Revisit = &at
+	}
+	return r.patchTask(ctx, id, &p, "revisit set")
+}
+
+// patchTask reads the task's tag, then sends p under If-Match on it.
+func (r *run) patchTask(ctx context.Context, id wire.TaskID, p *server.TaskPatchBody, done string) error {
+	var cur server.TaskRow
+	if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &cur); err != nil {
+		return err
+	}
+	var got server.TaskRow
+	h := http.Header{"If-Match": {`"` + cur.Tag.String() + `"`}}
+	if err := r.call(ctx, &client.Request{Method: http.MethodPatch, Path: taskPath(id, ""), Header: h, Body: p}, &got); err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(&got)
+	}
+	fmt.Fprintf(r.Stdout, "grelot: T%d %s\n", got.ID, done)
+	r.writeTask(r.Stdout, &got)
+	return nil
+}
+
+// showPosts is the latest posts work show prints of a task's thread.
+const showPosts = 5
+
+func (r *run) workShow(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	id, err := r.task(rest, 1, "name one task: grelot work show T<n>")
+	if err != nil {
+		return err
+	}
+	var t server.TaskRow
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &t); err != nil {
+		return err
+	}
+	var posts httpwire.List[server.MessageRow]
+	if t.Thread != nil {
+		q := url.Values{"thread": {strconv.FormatUint(uint64(*t.Thread), 10)}, limitParam: {strconv.Itoa(showPosts)}}
+		if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: historyPath, Query: q}, &posts); err != nil {
+			return err
+		}
+	}
+	if r.jsonOut {
+		return r.printJSON(map[string]any{"task": &t, "posts": posts.Items})
+	}
+	r.writeShow(&t, posts.Items)
+	return nil
+}
+
+// writeShow prints a task's record in about 20 lines: its header, state,
+// owner, links both ways, the body's first lines and the latest posts.
+func (r *run) writeShow(t *server.TaskRow, posts []server.MessageRow) {
+	w := r.Stdout
+	fmt.Fprintf(w, "T%d · %s%s\n", t.ID, safe(t.Title), dataLabel)
+	fmt.Fprintf(w, "  %s · %s · %s · updated %s ago\n", t.State, t.Column, safe(string(t.Path)), ago(max(0, r.now().Sub(t.Updated))))
+	owner := unownedLabel
+	switch {
+	case t.Owner != nil:
+		owner = refName(*t.Owner)
+	case t.LastOwner != nil && t.UnownedReason != nil && t.UnownedSince != nil:
+		owner += fmt.Sprintf(", last owned by %s, %s %s ago", previous(t.LastOwner), freedPhrase[*t.UnownedReason], ago(max(0, r.now().Sub(*t.UnownedSince))))
+	}
+	fmt.Fprintf(w, "  owner: %s\n", owner)
+	if t.Project != nil {
+		fmt.Fprintf(w, "  project: %d\n", *t.Project)
+	}
+	if len(t.Needs) > 0 || len(t.NeededBy) > 0 {
+		fmt.Fprintf(w, "  needs: %s · needed by: %s\n", taskList(t.Needs), taskList(t.NeededBy))
+	}
+	if t.Revisit != nil {
+		fmt.Fprintf(w, "  revisit: %s\n", stamp(*t.Revisit))
+	}
+	if t.Note != "" {
+		fmt.Fprintf(w, "  note: %s\n", safe(t.Note))
+	}
+	writeQuoted(w, t.Body, showBodyLines)
+	for i := len(posts) - 1; i >= 0; i-- {
+		m := &posts[i]
+		subject := "(removed)"
+		if m.Subject != nil {
+			subject = safe(*m.Subject)
+		}
+		fmt.Fprintf(w, "  %s · %s · %s: %s\n", m.Ref, stamp(m.At), refName(m.Sender), subject)
+	}
+}
+
+// showBodyLines is the body lines work show prints before it cuts.
+const showBodyLines = 8
+
+// writeQuoted prints text's first n lines quoted with "|", and a line
+// saying how many it left out.
+func writeQuoted(w io.Writer, text string, n int) {
+	text = strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	if text == "" {
+		return
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if i == n {
+			fmt.Fprintf(w, "  | (%d more lines)\n", len(lines)-n)
+			return
+		}
+		fmt.Fprintf(w, "  | %s\n", safe(line))
+	}
+}
+
+// taskList is ids as T<n>, comma separated, or "none".
+func taskList(ids []wire.TaskID) string {
+	if len(ids) == 0 {
+		return "none"
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = "T" + strconv.FormatUint(uint64(id), 10)
+	}
+	return strings.Join(out, ", ")
+}
+
+func (r *run) workTake(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	next := fs.Bool("next", false, "")
+	start := fs.Bool("start", false, "")
+	project := fs.String("project", "", "")
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if !*next {
+		id, terr := r.task(rest, 1, "name one task: grelot work take T<n> [--start], or grelot work take --next [<path>|--project <p>]")
+		if terr != nil {
+			return terr
+		}
+		return r.taskCall(ctx, taskPath(id, "take"), &server.TakeBody{Start: *start}, "is yours")
+	}
+	if len(rest) > 1 || len(rest) == 0 && *project == "" {
+		return usagef(r.verb, "name the scope: grelot work take --next <path>|--project <p> [--start]")
+	}
+	q, err := r.scope(ctx, rest, *project)
+	if err != nil {
+		return err
+	}
+	b := server.TakeNextBody{Start: *start}
+	if p := q.Get(pathParam); p != "" {
+		b.Path = new(wire.WorkPath(p))
+	}
+	if p := q.Get("project"); p != "" {
+		id, _ := strconv.ParseUint(p, 10, 64)
+		b.Project = new(wire.ProjectID(id))
+	}
+	var got server.TaskRow
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/tasks/take-next", Body: &b, Keyed: keyedTakeNext}, &got); err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(&got)
+	}
+	fmt.Fprintf(r.Stdout, "grelot: T%d is yours\n", got.ID)
+	r.writeTask(r.Stdout, &got)
+	return nil
+}
+
+func (r *run) workGive(ctx context.Context, args []string) error {
+	rest, err := parse(r.jsonFlags(), args)
+	if err != nil {
+		return err
+	}
+	id, err := r.task(rest, 2, "name the task and the agent: grelot work give T<n> '@name'")
+	if err != nil {
+		return err
+	}
+	to := wire.Name(strings.TrimPrefix(rest[1], "@"))
+	return r.taskCall(ctx, taskPath(id, "give"), &server.GiveBody{To: to}, "given to @"+safe(string(to)))
+}
+
+// workAction answers the subcommand that sends the bodiless task action
+// verb.
+func workAction(verb string) func(*run, context.Context, []string) error {
+	return func(r *run, ctx context.Context, args []string) error {
+		rest, err := parse(r.jsonFlags(), args)
+		if err != nil {
+			return err
+		}
+		id, err := r.task(rest, 1, "name one task: grelot work "+verb+" T<n>")
+		if err != nil {
+			return err
+		}
+		return r.taskCall(ctx, taskPath(id, verb), nil, verb+" recorded")
+	}
+}
+
+// workLink answers link or unlink, T<n> --needs T<m>.
+func workLink(verb string) func(*run, context.Context, []string) error {
+	return func(r *run, ctx context.Context, args []string) error {
+		fs := r.jsonFlags()
+		needs := fs.String("needs", "", "")
+		rest, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		usage := "name the task and what it needs: grelot work " + verb + " T<n> --needs T<m>"
+		id, err := r.task(rest, 1, usage)
+		if err != nil {
+			return err
+		}
+		n, ok := taskID(*needs)
+		if !ok {
+			return usagef(r.verb, "%s", usage)
+		}
+		return r.taskCall(ctx, taskPath(id, verb), &server.LinkBody{Needs: n}, verb+"ed to T"+strconv.FormatUint(uint64(n), 10))
+	}
+}
+
+// workClose answers done or drop, which send a CloseBody, {} when no
+// --note is given: the row's body is required.
+func workClose(verb string) func(*run, context.Context, []string) error {
+	return func(r *run, ctx context.Context, args []string) error {
+		fs := r.jsonFlags()
+		note := fs.String("note", "", "")
+		rest, err := parse(fs, args)
+		if err != nil {
+			return err
+		}
+		id, err := r.task(rest, 1, "name one task: grelot work "+verb+" T<n> [--note <text>]")
+		if err != nil {
+			return err
+		}
+		return r.taskCall(ctx, taskPath(id, verb), &server.CloseBody{Note: wire.Note(*note)}, verb)
+	}
+}
+
+// maxChain bounds the tasks work chain reads.
+const maxChain = 200
+
+func (r *run) workChain(ctx context.Context, args []string) error {
+	rest, err := parse(r.jsonFlags(), args)
+	if err != nil {
+		return err
+	}
+	id, err := r.task(rest, 1, "name one task: grelot work chain T<n>")
+	if err != nil {
+		return err
+	}
+	c := &taskChain{read: map[wire.TaskID]*server.TaskRow{}, name: rest[0]}
+	root, err := c.get(ctx, r, id)
+	if err != nil {
+		return err
+	}
+	needs, err := c.walk(ctx, r, root, func(t *server.TaskRow) []wire.TaskID { return t.Needs })
+	if err != nil {
+		return err
+	}
+	neededBy, err := c.walk(ctx, r, root, func(t *server.TaskRow) []wire.TaskID { return t.NeededBy })
+	if err != nil {
+		return err
+	}
+	if r.jsonOut {
+		rows := make([]*server.TaskRow, 0, 1+len(needs)+len(neededBy))
+		return r.printJSON(append(append(append(rows, root), needs...), neededBy...))
+	}
+	r.writeTask(r.Stdout, root)
+	for _, t := range needs {
+		fmt.Fprint(r.Stdout, "needs: ")
+		r.writeTask(r.Stdout, t)
+	}
+	for _, t := range neededBy {
+		fmt.Fprint(r.Stdout, "needed by: ")
+		r.writeTask(r.Stdout, t)
+	}
+	return nil
+}
+
+// taskChain reads the tasks a work chain walks, each once, at most maxChain.
+type taskChain struct {
+	read map[wire.TaskID]*server.TaskRow
+	name string
+}
+
+func (c *taskChain) get(ctx context.Context, r *run, id wire.TaskID) (*server.TaskRow, error) {
+	if t, ok := c.read[id]; ok {
+		return t, nil
+	}
+	if len(c.read) == maxChain {
+		return nil, fmt.Errorf("grelot: the chain of %s holds more than %d tasks", safe(c.name), maxChain)
+	}
+	var t server.TaskRow
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &t); err != nil {
+		return nil, err
+	}
+	c.read[id] = &t
+	return &t, nil
+}
+
+// walk answers, breadth first, every task next reaches from root, once.
+func (c *taskChain) walk(ctx context.Context, r *run, root *server.TaskRow, next func(*server.TaskRow) []wire.TaskID) ([]*server.TaskRow, error) {
+	seen := map[wire.TaskID]bool{root.ID: true}
+	queue := next(root)
+	var out []*server.TaskRow
+	for len(queue) > 0 {
+		n := queue[0]
+		queue = queue[1:]
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		t, err := c.get(ctx, r, n)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+		queue = append(queue, next(t)...)
+	}
+	return out, nil
+}
+
+func (r *run) workOverview(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	project := fs.String("project", "", "")
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 1 || len(rest) == 0 && *project == "" {
+		return usagef(r.verb, "name the scope: grelot work overview <path>|--project <p>")
+	}
+	q, err := r.scope(ctx, rest, *project)
+	if err != nil {
+		return err
+	}
+	var got server.OverviewAnswer
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/tasks/overview", Query: q}, &got); err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(&got)
+	}
+	for _, g := range []struct {
+		name string
+		rows []server.TaskRow
+	}{{"mine", got.Mine}, {"ready", got.Ready}, {"blockers", got.Blockers}, {"due", got.Due}} {
+		fmt.Fprintf(r.Stdout, "%s: %d\n", g.name, len(g.rows))
+		for i := range g.rows {
+			fmt.Fprint(r.Stdout, "  ")
+			r.writeTask(r.Stdout, &g.rows[i])
+		}
+	}
+	return nil
+}
+
+func (r *run) workProject(ctx context.Context, args []string) error {
+	fs := flags(r.verb)
+	var paths list
+	fs.Var(&paths, "paths", "")
+	outcome := fs.String("outcome", "", "")
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) == 0 && len(paths) == 0 && *outcome == "" {
+		return r.listProjects(ctx)
+	}
+	if len(rest) != 1 || len(paths) == 0 {
+		return usagef(r.verb, "name the project and its paths: grelot work project <name> --paths '<path>[,<path>...]' [--outcome <text>], or grelot work project alone to list them")
+	}
+	canonical, _, err := r.canonical(ctx, paths)
+	if err != nil {
+		return err
+	}
+	b := server.ProjectBody{Name: wire.Title(rest[0])}
+	for _, p := range canonical {
+		b.Paths = append(b.Paths, wire.WorkPath(p))
+	}
+	if *outcome != "" {
+		b.Outcome = new(wire.Text(*outcome))
+	}
+	var got server.ProjectRow
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/projects", Body: &b}, &got); err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(&got)
+	}
+	writeProject(r.Stdout, &got)
+	return nil
+}
+
+func (r *run) listProjects(ctx context.Context) error {
+	rows, err := everyPage[server.ProjectRow](ctx, r, "/v1/projects", url.Values{})
+	if err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(rows)
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(r.Stdout, "grelot: no project")
+	}
+	for i := range rows {
+		writeProject(r.Stdout, &rows[i])
+	}
+	return nil
+}
+
+func writeProject(w io.Writer, p *server.ProjectRow) {
+	paths := make([]string, len(p.Paths))
+	for i, x := range p.Paths {
+		paths[i] = safe(string(x))
+	}
+	fmt.Fprintf(w, "project %d · %s · %s · %d remaining, %d ready, %d drafts, %d due%s\n",
+		p.ID, safe(p.Name), strings.Join(paths, ", "), p.Remaining, p.Ready, p.Drafts, p.Due, dataLabel)
+}

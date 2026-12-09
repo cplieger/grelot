@@ -15,6 +15,13 @@ func flags(verb string) *flag.FlagSet {
 	return fs
 }
 
+// jsonFlags is flags(r.verb) with --json, which prints the server's rows.
+func (r *run) jsonFlags() *flag.FlagSet {
+	fs := flags(r.verb)
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	return fs
+}
+
 // errHelp asks for a verb's section of the manual.
 var errHelp = errors.New("help")
 

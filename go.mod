@@ -3,6 +3,7 @@ module github.com/cplieger/grelot/v2
 go 1.27.4
 
 require (
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.14
 	github.com/cplieger/go/chartdata v1.0.0-dev.14
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.2
 	github.com/cplieger/go/errcode v1.0.0-dev.1
@@ -12,6 +13,7 @@ require (
 	github.com/cplieger/go/httpwire v1.0.0-dev.12
 	github.com/cplieger/go/masked v1.0.0
 	github.com/cplieger/go/measure/v2 v2.1.0
+	github.com/cplieger/go/secretscan v1.0.0-dev.1
 	github.com/cplieger/go/textsafe v1.1.0
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.2
 	github.com/cplieger/go/yamlenv v1.1.0

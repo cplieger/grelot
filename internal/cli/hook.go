@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -14,6 +13,8 @@ import (
 	"github.com/cplieger/grelot/v2/internal/hook"
 	"github.com/cplieger/grelot/v2/internal/proctree"
 	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/store"
 )
 
 const verbHook = "hook"
@@ -190,7 +191,7 @@ func (h *hookCall) report(ctx context.Context, name string) {
 		role = hs.TurnEnd
 	}
 	if role != nil && h.in.Matches(role.When) {
-		h.lifecycle(ctx, name, role)
+		h.lifecycle(ctx, store.LifecycleEvent(name), role)
 	}
 }
 
@@ -249,33 +250,23 @@ func (h *hookCall) parentStart(ctx context.Context, role *provider.SessionStartR
 	if err != nil {
 		return "", err
 	}
-	q, header := h.startRequest(ctx, role)
-	me, resp, err := hookMe(ctx, api, role.Budget, q, header)
+	me, resp, err := hookMe(ctx, api, role.Budget, h.startQuery(role))
 	if err != nil {
 		return "", err
 	}
 	return h.startText(role, me, resp.Status), nil
 }
 
-// startRequest is session start's query and headers: proc only for a
-// take-over start, and the machine and environment in headers, never the
-// query, which access logs keep.
-func (h *hookCall) startRequest(ctx context.Context, role *provider.SessionStartRole) (url.Values, http.Header) {
+// startQuery is session start's query: the CLI process, for the take-over
+// hint, only on a take-over start.
+func (h *hookCall) startQuery(role *provider.SessionStartRole) url.Values {
 	q := url.Values{}
 	if h.takesOver(role) {
 		if proc := proctree.Proc(h.tree(), h.prov.Session.Process, h.prov.Session.ProcessShared); proc != "" {
 			q.Set("proc", proc)
 		}
 	}
-	header := http.Header{}
-	w := h.machineAndEnvironment(ctx)
-	if w.Environment != "" {
-		header.Set(client.HeaderEnvironment, w.Environment)
-	}
-	if w.Machine != "" {
-		header.Set(client.HeaderMachine, w.Machine)
-	}
-	return q, header
+	return q
 }
 
 // takesOver says whether this start may get the take-over hint: one whose
@@ -292,17 +283,16 @@ func (h *hookCall) takesOver(role *provider.SessionStartRole) bool {
 	return role.TakeOverEveryStart || slices.Contains(s.TakeOver, source)
 }
 
-func (h *hookCall) startText(role *provider.SessionStartRole, me *client.Me, status string) string {
-	if me.State != client.StateLive && h.oneShot() {
+func (h *hookCall) startText(role *provider.SessionStartRole, me *server.MeAnswer, status string) string {
+	if me.State != store.StateLive && h.oneShot() {
 		return ""
 	}
-	switch me.State {
-	case client.StateLive, client.StateDormant:
+	if (me.State == store.StateLive || me.State == store.StateDormant) && me.Identity != nil {
 		return h.identityStart(role, me, status)
 	}
 	text := lineUnregistered + "\n"
-	if me.Hint != nil && me.Hint.Line != "" {
-		text += "grelot: " + safe(me.Hint.Line) + "\n"
+	if me.Hint != "" {
+		text += "grelot: " + safe(me.Hint) + "\n"
 	}
 	return text
 }
@@ -310,13 +300,13 @@ func (h *hookCall) startText(role *provider.SessionStartRole, me *client.Me, sta
 // identityStart is the card, the status line and the manual, or, when that
 // is over the host's context limit, the most of it that fits with a line
 // naming what was left out; the leanest form is printed whatever its size.
-func (h *hookCall) identityStart(role *provider.SessionStartRole, me *client.Me, status string) string {
+func (h *hookCall) identityStart(role *provider.SessionStartRole, me *server.MeAnswer, status string) string {
 	var b strings.Builder
-	writeCard(&b, me.Identity)
+	writeCard(&b, me.Identity, me)
 	card := b.String()
 	line := h.statusLine(status) + "\n"
 	join := func(card, tail string) string {
-		if me.State == client.StateDormant {
+		if me.State == store.StateDormant {
 			return line + card + tail
 		}
 		return card + line + tail
@@ -351,14 +341,14 @@ func (h *hookCall) childStart(ctx context.Context, c hook.Class, subagent bool, 
 		return failLine(err, budget)
 	}
 	api.Session = h.prov.Name + ":" + c.Stdin
-	me, _, err := hookMe(ctx, api, budget, url.Values{}, http.Header{})
+	me, _, err := hookMe(ctx, api, budget, url.Values{})
 	if err != nil {
 		return failLine(err, budget)
 	}
-	if me.State != client.StateLive || me.Identity == nil || !strings.Contains(me.Identity.Name, "/") {
+	if me.State != store.StateLive || me.Identity == nil || !strings.Contains(string(me.Identity.Name), "/") {
 		return ""
 	}
-	name := safe(me.Identity.Name)
+	name := safe(string(me.Identity.Name))
 	return fmt.Sprintf(lineHandle, name, name) + "\n"
 }
 
@@ -373,14 +363,11 @@ func (h *hookCall) forkLine(c hook.Class) string {
 	return lineFork + "\n"
 }
 
-// hookMe sends GET /v1/me within the role's budget.
-func hookMe(ctx context.Context, api *client.API, budget time.Duration, q url.Values, header http.Header) (*client.Me, client.Response, error) {
-	if budget == 0 {
-		budget = provider.DefaultBudget
-	}
-	ctx, cancel := context.WithTimeout(ctx, budget)
+// hookMe sends GET /v1/me with q within the role's budget.
+func hookMe(ctx context.Context, api *client.API, budget time.Duration, q url.Values) (*server.MeAnswer, client.Response, error) {
+	ctx, cancel := budgetCtx(ctx, budget)
 	defer cancel()
-	return api.Me(ctx, q, header)
+	return fetchMe(ctx, api, q)
 }
 
 // failText is failLine outside a one-shot run, whose output stays its

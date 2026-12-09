@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -55,7 +57,7 @@ func TestRun_clientLoadsTheShippedProvidersUnderTheUsersOwn(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "providers"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: http://127.0.0.1:1\ntoken: test-token\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: https://127.0.0.1:1\ntoken: test-token\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	inbox := func(t *testing.T) string {
@@ -98,7 +100,7 @@ func TestRun_versionSendsTheWireVersion(t *testing.T) {
 	const pseudo = "v1.2.4-0.20261105101010-0123456789ab"
 	stamp(t, pseudo)
 	sent := make(chan string, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case sent <- r.Header.Get("Grelot-Version"):
 		default:
@@ -116,7 +118,7 @@ func TestRun_versionSendsTheWireVersion(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: "+srv.URL+"\ntoken: test-token\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: "+srv.URL+"\ntoken: test-token\npin: "+pin(srv)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -165,4 +167,11 @@ func TestRun_clientVerbs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// pin is the fingerprint of srv's certificate, the pin its client
+// configures.
+func pin(srv *httptest.Server) string {
+	sum := sha256.Sum256(srv.Certificate().Raw)
+	return hex.EncodeToString(sum[:])
 }

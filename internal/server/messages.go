@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/secretwarn"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -27,13 +29,13 @@ type PostTarget struct {
 // PostBody is a post. Names are the names a names wake wakes; NotifyRead
 // asks them to confirm their read within ByMS.
 type PostBody struct {
-	ByMS       *wire.ByMS   `json:"by_ms,omitempty"`
-	Target     PostTarget   `json:"target"`
-	Subject    wire.Subject `json:"subject"`
-	Body       wire.Text    `json:"body"`
-	Wake       rule.Wake    `json:"wake"`
-	Names      wire.Names   `json:"names,omitempty"`
-	NotifyRead wire.Names   `json:"notify_read,omitempty"`
+	ByMS       *wire.ByMS    `json:"by_ms,omitempty"`
+	Target     PostTarget    `json:"target"`
+	Subject    wire.Subject  `json:"subject"`
+	Body       wire.PostText `json:"body"`
+	Wake       rule.Wake     `json:"wake"`
+	Names      wire.Names    `json:"names,omitempty"`
+	NotifyRead wire.Names    `json:"notify_read,omitempty"`
 }
 
 // PostAnswer is a post's reference and thread, the names that matched nobody and
@@ -57,13 +59,19 @@ type RenamedName struct {
 	Now  IdentityRef `json:"now"`
 }
 
-// SecretWarning names the secret pattern a post matched, the post, and on
-// an agent's post the instant its retract window closes; the owner's post
-// has no retract, only the owner's delete.
+// SecretWarning names, to the post's author only, the secret pattern a
+// post matched, the post, and on an agent's post the instant its retract
+// window closes; the owner's post has no retract, only the owner's delete.
 type SecretWarning struct {
 	RetractBy *time.Time      `json:"retract_by,omitempty"`
 	Rule      string          `json:"rule"`
 	Ref       wire.MessageRef `json:"ref"`
+}
+
+// SecretFlag is the warning every read of a warned post carries: Generic
+// is always true, and no rule is named.
+type SecretFlag struct {
+	Generic bool `json:"generic"`
 }
 
 // Thread is a message's thread as the wire names it.
@@ -79,15 +87,16 @@ type Thread struct {
 // removed message is its tombstone: Removed is set, Subject and Body are
 // absent.
 type MessageRow struct {
-	At      time.Time       `json:"at"`
-	Status  *rule.Status    `json:"status,omitempty"`
-	Removed *RemovalRow     `json:"removed,omitempty"`
-	Subject *string         `json:"subject,omitempty"`
-	Body    *string         `json:"body,omitempty"`
-	Wake    rule.Wake       `json:"wake"`
-	Thread  Thread          `json:"thread"`
-	Ref     wire.MessageRef `json:"ref"`
-	Sender  IdentityRef     `json:"sender"`
+	At            time.Time       `json:"at"`
+	Status        *rule.Status    `json:"status,omitempty"`
+	Removed       *RemovalRow     `json:"removed,omitempty"`
+	SecretWarning *SecretFlag     `json:"secret_warning,omitempty"`
+	Subject       *string         `json:"subject,omitempty"`
+	Body          *string         `json:"body,omitempty"`
+	Wake          rule.Wake       `json:"wake"`
+	Thread        Thread          `json:"thread"`
+	Ref           wire.MessageRef `json:"ref"`
+	Sender        IdentityRef     `json:"sender"`
 }
 
 // RemovalRow is how a message was removed, by whom and when.
@@ -168,6 +177,11 @@ type SubscriptionBody struct {
 	Level  rule.Level         `json:"level"`
 }
 
+// maxPostRequest is a post request's byte bound: a body of
+// wire.MaxPostBytes JSON-escaped is at most six times as long (\u00XX per
+// byte, RFC 8259 section 7), beside the subject and the name lists.
+const maxPostRequest = 7 * wire.MaxPostBytes
+
 func messageRows() []httpwire.Endpoint {
 	storeOwners := []*httpwire.Owner{storeOwner}
 	receipts := func(name, path, summary, desc string) httpwire.Endpoint {
@@ -182,7 +196,7 @@ func messageRows() []httpwire.Endpoint {
 			Name: "posts.create", Method: http.MethodPost, Path: "/posts", Summary: "Post a message",
 			Description: "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
-			Status: http.StatusCreated, Access: accessAgentOrOwner, Keyed: true, Owners: storeOwners,
+			Status: http.StatusCreated, Access: accessAgentOrOwner, Keyed: true, Owners: storeOwners, MaxBody: maxPostRequest,
 		},
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Summary: "Read history",
@@ -246,6 +260,8 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 		return PostAnswer{}, err
 	}
 	w.Sender = callerOf(ctx).ID
+	secret, warned := secretwarn.Match(w.Subject, w.Body)
+	w.SecretWarned = warned
 	p, err := s.stores.Messages.Post(ctx, w)
 	if err != nil {
 		return PostAnswer{}, unknownName(err)
@@ -260,8 +276,9 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 			a.FollowHint.Task = new(h.Task)
 		}
 	}
-	if p.SecretRule != "" {
-		a.SecretWarning = &SecretWarning{Rule: p.SecretRule, Ref: a.Ref, RetractBy: instant(p.RetractBy)}
+	if warned {
+		a.SecretWarning = &SecretWarning{Rule: secret, Ref: a.Ref, RetractBy: instant(p.RetractBy)}
+		slog.WarnContext(ctx, "post matched a secret pattern", "ref", a.Ref.String())
 	}
 	return a, nil
 }
@@ -495,6 +512,9 @@ func messageRowsOf(names map[wire.IdentityID]store.Named, ms []store.Message) []
 		}
 		if m.Status != "" {
 			rows[i].Status = new(m.Status)
+		}
+		if m.SecretWarned {
+			rows[i].SecretWarning = &SecretFlag{Generic: true}
 		}
 	}
 	return rows

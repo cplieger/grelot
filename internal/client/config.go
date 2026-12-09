@@ -40,6 +40,9 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
+	// Pin is the SHA-256 fingerprint of the server's root or serving
+	// certificate; empty trusts the system's roots.
+	Pin string `yaml:"pin"`
 }
 
 // Dir is grelot's folder under the user config dir.
@@ -120,6 +123,11 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		}
 	}
 	c.Provider = strings.TrimSpace(c.Provider)
+	if c.Pin != "" {
+		if _, err := ParsePin(c.Pin); err != nil {
+			return err
+		}
+	}
 	return c.normalizeRepos()
 }
 
@@ -170,11 +178,7 @@ func (c *Config) normalizeRepos() error {
 	}
 	out := make(map[string]string, len(c.Repos))
 	for remote, name := range c.Repos {
-		norm, ok := canon.NormalizeRemote(remote)
-		if !ok && !strings.Contains(remote, "://") {
-			// The normalized form, host/owner/name, carries no scheme.
-			norm, ok = canon.NormalizeRemote("https://" + remote)
-		}
+		norm, ok := canon.RemoteKey(remote)
 		// No refusal quotes the remote, raw or normalized: its user can hold
 		// a credential, which git's scp form keeps in the normalized path.
 		if !ok {

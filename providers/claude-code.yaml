@@ -71,14 +71,8 @@ hooks:
       context: {text: "{{.Context}}"}
   prompt:
     event: UserPromptSubmit
-    stdin: {prompt: prompt}
-    # A Monitor wakes the session with one prompt per line it prints, the
-    # line inside this wrapper, so a stale signal line ends that turn before
-    # the model runs.
-    signal: '(?s)^<task-notification>\n<task-id>[^<\n]*</task-id>\n<summary>Monitor event: [^\n]*</summary>\n<event>(?P<line>[^<\n]*)</event>\n</task-notification>$'
     outputs:
       context: {text: "{{.Context}}"}
-      block: {text: '{"decision":"block","reason":{{json .Reason}}}'}
   stop:
     event: Stop
     # A Stop hook's plain stdout reaches nobody, so a line grelot shows the

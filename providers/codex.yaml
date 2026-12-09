@@ -73,12 +73,9 @@ hooks:
   prompt:
     event: UserPromptSubmit
     # A subagent's prompt carries its agent_id beside the root's session_id.
-    # A queued message arrives as the whole prompt, so a stale signal line
-    # ends that turn before the model runs.
-    stdin: {agent_id: agent_id, prompt: prompt}
+    stdin: {agent_id: agent_id}
     outputs:
       context: {text: "{{.Context}}"}
-      block: {text: '{"decision":"block","reason":{{json .Reason}}}'}
   stop:
     event: Stop
     # Codex fails a Stop hook whose stdout is not JSON, so a line for the

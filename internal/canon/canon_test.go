@@ -276,7 +276,7 @@ func TestLocal_msysRewriteIsUndone(t *testing.T) {
 		t.Errorf("AsTyped of an unrewritten path = %q, want it unchanged", got)
 	}
 	r.clones = NewClones(t.TempDir())
-	norm, _ := NormalizeRemote(remote)
+	norm, _ := remoteKey(remote)
 	r.clones.record(norm, clone)
 	got, err := r.Local(t.Context(), r.AsTyped(arg))
 	if want := filepath.FromSlash(clone + "/README.md"); err != nil || got != want {

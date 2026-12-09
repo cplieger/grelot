@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/proctree"
 	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // Env is what a command reads of the process it runs in.
@@ -75,12 +76,14 @@ var verbs = map[string]func(*run, context.Context, []string) error{
 	"inbox":        (*run).inbox,
 	"history":      (*run).history,
 	"receipts":     (*run).receipts,
+	"retract":      (*run).retract,
 	"threads":      (*run).threads,
 	"follow":       (*run).follow,
 	"unfollow":     (*run).unfollow,
 	"reserve":      (*run).reserve,
 	"release":      (*run).release,
 	"reservations": (*run).reservations,
+	"work":         (*run).work,
 	"delegate":     (*run).delegate,
 	"version":      (*run).version,
 	"update":       (*run).update,
@@ -152,6 +155,14 @@ func (r *run) globals(args []string) ([]string, error) {
 	return args, nil
 }
 
+// heldBy says who holds a name, by the name_held refusal's reason.
+var heldBy = map[string]string{
+	"live":     "a live identity holds that name",
+	"dormant":  "a dormant identity holds that name, for 3 days after its lease ended",
+	"old_name": "that name is another identity's old name, held until that identity's lease ends or it renews",
+	"retired":  "a retired identity held that name; it frees once that identity's last message is purged",
+}
+
 // usageError is a command line grelot cannot read; it exits 2.
 type usageError struct {
 	verb string
@@ -191,6 +202,12 @@ func (r *run) fail(err error) int {
 			fmt.Fprintln(r.Stdout, line)
 		}
 		fmt.Fprintln(r.Stderr, msg)
+		if why, ok := heldBy[ae.Reason]; ok && ae.Code == string(wire.CodeNameHeld) {
+			fmt.Fprintln(r.Stderr, "grelot: "+why)
+		}
+		for _, line := range ae.Detail() {
+			fmt.Fprintln(r.Stderr, line)
+		}
 		if ae.Upgrade != "" {
 			fmt.Fprintln(r.Stderr, "grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade)
 		}

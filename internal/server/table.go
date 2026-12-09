@@ -24,7 +24,7 @@ func Table() (*httpwire.Table, error) {
 	}
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/v1", ClientHeader: wire.HeaderVersion,
-		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), metaRows()),
+		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
 		Sources:   feedSources, Kinds: feedKinds,
 	}, nil
 }
@@ -33,7 +33,7 @@ func Table() (*httpwire.Table, error) {
 // refusals a stream handler writes itself.
 func (s *Server) Bindings(c *httpwire.Catalog) []httpwire.Binding {
 	return slices.Concat(s.messageBindings(), s.removalBindings(), s.reservationBindings(), s.taskBindings(), s.projectBindings(),
-		s.eventBindings(c), s.accessBindings(), s.metaBindings())
+		s.eventBindings(c), s.accessBindings(), s.meBindings(), s.hookBindings(), s.metaBindings())
 }
 
 // guardSpecs are the refusals of the guard that admits a row, as

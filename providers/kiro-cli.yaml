@@ -74,7 +74,6 @@ hooks:
       context: {text: "{{.Context}}"}
   prompt:
     event: UserPromptSubmit
-    stdin: {prompt: prompt}
     outputs:
       context: {text: "{{.Context}}"}
   stop:

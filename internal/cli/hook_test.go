@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -58,14 +57,14 @@ func (a *agent) hook(role, stdin string) (code int, stdout string) {
 // The hook fails open: when the server cannot say whether the session has
 // an identity, it prints one line and holds nothing.
 func TestHookSessionStart_failsOpen(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	slow := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 		case <-time.After(5 * time.Second):
 		}
 	}))
 	t.Cleanup(slow.Close)
-	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	failing := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(envelope("unavailable", "store unavailable")))
@@ -101,7 +100,7 @@ func TestHookSessionStart_failsOpen(t *testing.T) {
 // no answer it prints the one could-not-check line, within the role's
 // budget, and holds nothing.
 func TestHookSessionStart_aSubagentFailsOpen(t *testing.T) {
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	slow := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 		case <-time.After(5 * time.Second):

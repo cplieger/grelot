@@ -4,9 +4,17 @@ export type Column = "drafts" | "closed" | "waiting" | "in_progress" | "queued" 
 
 export type FrameType = "series" | "bins" | "categories" | "boxes" | "points" | "grid" | "calendar" | "tree" | "flow" | "events" | "states" | "value";
 
+export type FreedReason = "released" | "expired" | "lease_ended" | "session_ended" | "delegate_revoked";
+
+export type HoldFor = "stop";
+
 export type Level = "mentions" | "tasks" | "all";
 
+export type LifecycleEvent = "turn_start" | "turn_end" | "session_end" | "subagent_stop";
+
 export type MessageKind = "post" | "announcement";
+
+export type Presence = "live" | "dormant" | "retired";
 
 export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
 
@@ -27,8 +35,12 @@ export type Wake = "none" | "names" | "all";
 export const ENUM_VALUES = {
   Column: ["drafts", "closed", "waiting", "in_progress", "queued", "available"],
   FrameType: ["series", "bins", "categories", "boxes", "points", "grid", "calendar", "tree", "flow", "events", "states", "value"],
+  FreedReason: ["released", "expired", "lease_ended", "session_ended", "delegate_revoked"],
+  HoldFor: ["stop"],
   Level: ["mentions", "tasks", "all"],
+  LifecycleEvent: ["turn_start", "turn_end", "session_end", "subagent_stop"],
   MessageKind: ["post", "announcement"],
+  Presence: ["live", "dormant", "retired"],
   ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
   Reason: ["work", "follow", "owner", "wait", "hold"],
   RemovalKind: ["deleted", "retracted"],
@@ -54,6 +66,16 @@ export interface AckBody {
 export interface ChangedEvent {
   kinds: string[];
   revision: number;
+}
+
+/**
+ * Checkout is the working tree of the repo whose canonical root is Repo:
+ * ID its checkout id, Remote the hash of its remote's key.
+ */
+export interface Checkout {
+  repo: string;
+  id: string;
+  remote: string;
 }
 
 /** CloseBody completes or drops a task with an optional Note. */
@@ -82,6 +104,11 @@ export interface DelegateAnswer {
 export interface DelegateBody {
   label: string;
   ttl_ms: number;
+}
+
+/** DelegateParams names one of the caller's delegate labels. */
+export interface DelegateParams {
+  label: string;
 }
 
 /** Envelope is the decoded error body every listener of an app answers. */
@@ -147,7 +174,32 @@ export interface HistoryQuery {
   limit?: number;
 }
 
-/** HoldersAnswer is the reservations on each path asked or above it. */
+/**
+ * HoldAnswer is a stop hold: the unread counts, the newest delivery
+ * counted, whether the turn is held for the waking ones, and Down once
+ * per episode the wake is down with none to show.
+ */
+export interface HoldAnswer {
+  shown?: MessageRef;
+  wake: string;
+  counts: UnreadCounts;
+  block: boolean;
+  down: boolean;
+}
+
+/**
+ * HoldBody is the stop hook's hold; Last says the host runs no second
+ * stop hook this turn.
+ */
+export interface HoldBody {
+  for: HoldFor;
+  last?: boolean;
+}
+
+/**
+ * HoldersAnswer is the reservations other identities hold on each path
+ * asked or above it.
+ */
 export interface HoldersAnswer {
   holders: ReservationRow[];
 }
@@ -203,9 +255,32 @@ export interface InboxQuery {
   limit?: number;
 }
 
+/** LifecycleAnswer echoes the event applied. */
+export interface LifecycleAnswer {
+  event: LifecycleEvent;
+}
+
+/**
+ * LifecycleBody is a hook's session or turn boundary; AgentID set on a
+ * turn or session event says it came from inside a subagent.
+ */
+export interface LifecycleBody {
+  agent_id?: string;
+  event: LifecycleEvent;
+}
+
 /** LinkBody names the task a task needs. */
 export interface LinkBody {
   needs: number;
+}
+
+/**
+ * LinkRow is an unspent delegate link: the handle its delegate registers
+ * as, and until when it is spendable.
+ */
+export interface LinkRow {
+  expires: string;
+  handle: string;
 }
 
 /**
@@ -283,8 +358,8 @@ export interface List_ProjectRow {
  * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
  * 0, and NextCursor is absent exactly when the page ends at Total.
  */
-export interface List_ReservationRow {
-  items: ReservationRow[];
+export interface List_TaskRow {
+  items: TaskRow[];
   next_cursor?: string;
   prev_cursor?: string;
   /** Offset is the count of items before this page's first, read with Total. */
@@ -294,20 +369,40 @@ export interface List_ReservationRow {
 }
 
 /**
- * List is a List row's Response, or embedded in it beside the app's own
- * fields. The binder writes a nil Items as [] and answers internal_error,
- * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
- * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
- * 0, and NextCursor is absent exactly when the page ends at Total.
+ * MeAnswer is who acts for the caller: State live or dormant with its
+ * identity, or none with Hint, the take-over line, when the query's proc
+ * named an earlier process of an identity.
  */
-export interface List_TaskRow {
-  items: TaskRow[];
-  next_cursor?: string;
-  prev_cursor?: string;
-  /** Offset is the count of items before this page's first, read with Total. */
-  offset: number;
-  /** Total is the count of items matching the query at this read. */
-  total: number;
+export interface MeAnswer {
+  identity?: IdentityRow;
+  lease_end?: string;
+  current?: number;
+  hint?: string;
+  state: string;
+  wake: string;
+  reservations: ReservationRow[];
+  delegates: IdentityRow[];
+  links: LinkRow[];
+  unread: UnreadCounts;
+  push: boolean;
+}
+
+/**
+ * MePatchBody changes the fields it sets on the caller's identity:
+ * Name renames it, TTLMS renews its lease from now, Where is where the
+ * session runs now.
+ */
+export interface MePatchBody {
+  name?: string;
+  description?: string;
+  paths?: string[];
+  ttl_ms?: number;
+  where?: Where;
+}
+
+/** MeQueryParams names the caller's CLI process for the take-over hint. */
+export interface MeQueryParams {
+  proc?: string;
 }
 
 /** MessageParams names a message. */
@@ -330,6 +425,7 @@ export interface MessageRow {
   at: string;
   status?: Status;
   removed?: RemovalRow;
+  secret_warning?: SecretFlag;
   subject?: string;
   body?: string;
   wake: Wake;
@@ -414,6 +510,19 @@ export interface PostTarget {
   kind: ThreadKind;
 }
 
+/**
+ * PreviousHolder is a task's last owner or a released reservation's last
+ * holder: the identity under its current name, with its presence and, for
+ * a dormant one, its lease end.
+ */
+export interface PreviousHolder {
+  dormant_since?: string;
+  name?: string;
+  presence: Presence;
+  id: number;
+  registered: boolean;
+}
+
 /** ProjectBody is a new project. */
 export interface ProjectBody {
   outcome?: string;
@@ -476,14 +585,31 @@ export interface ReceiptsAnswer {
 }
 
 /**
- * RegisterBody registers the identity the caller's session acts as;
- * Delegate is a delegate link the registration spends.
+ * RegisterBody registers the identity the caller's session acts as, named
+ * Name, or with Delegate the delegate a link names, whose name is its
+ * handle and which sends no Name. TakeOver moves a live identity of that
+ * name bound to the caller's key from its earlier session.
  */
 export interface RegisterBody {
   description?: string;
   delegate?: string;
-  name: string;
+  name?: string;
+  where?: Where;
   paths?: string[];
+  take_over?: boolean;
+}
+
+/**
+ * ReleasedRow is a freed reservation: who last held Path, and since when
+ * and why it is free.
+ */
+export interface ReleasedRow {
+  freed_since: string;
+  task?: number;
+  path: string;
+  freed_reason: FreedReason;
+  last_holder: PreviousHolder;
+  id: number;
 }
 
 /** RemovalRow is how a message was removed, by whom and when. */
@@ -522,12 +648,67 @@ export interface ReservationRow {
   id: number;
 }
 
+/**
+ * ReservationsAnswer is a page of held reservations and, for a path, the
+ * released rows overlapping it, apart from the held ones.
+ */
+export interface ReservationsAnswer {
+  released: ReleasedRow[];
+  items: ReservationRow[];
+  next_cursor?: string;
+  prev_cursor?: string;
+  /** Offset is the count of items before this page's first, read with Total. */
+  offset: number;
+  /** Total is the count of items matching the query at this read. */
+  total: number;
+}
+
+/**
+ * ReservationsQuery is a reservations page: the caller's own, or with
+ * Path every identity's on the path, above it or under it.
+ */
+export interface ReservationsQuery {
+  path?: string;
+  cursor?: string;
+  limit?: number;
+}
+
 /** ReserveBody is a new reservation of Path, held TTLMS. */
 export interface ReserveBody {
   task?: number;
   path: string;
   reason: string;
   ttl_ms: number;
+}
+
+/**
+ * ReviveAnswer is the revived identity; Moved says it came from another
+ * session.
+ */
+export interface ReviveAnswer {
+  identity: IdentityRow;
+  unread: UnreadCounts;
+  moved: boolean;
+}
+
+/**
+ * ReviveBody revives the session's dormant identity, or with Name a
+ * dormant identity of the environment Where names, for TTLMS or the
+ * default lease.
+ */
+export interface ReviveBody {
+  name?: string;
+  ttl_ms?: number;
+  where?: Where;
+}
+
+/**
+ * RevokeAnswer names the delegates a revoke ended and says whether an
+ * unspent link went.
+ */
+export interface RevokeAnswer {
+  ended: string[];
+  link: boolean;
 }
 
 /** ScopeQuery names one path or one project. */
@@ -537,9 +718,17 @@ export interface ScopeQuery {
 }
 
 /**
- * SecretWarning names the secret pattern a post matched, the post, and on
- * an agent's post the instant its retract window closes; the owner's post
- * has no retract, only the owner's delete.
+ * SecretFlag is the warning every read of a warned post carries: Generic
+ * is always true, and no rule is named.
+ */
+export interface SecretFlag {
+  generic: boolean;
+}
+
+/**
+ * SecretWarning names, to the post's author only, the secret pattern a
+ * post matched, the post, and on an agent's post the instant its retract
+ * window closes; the owner's post has no retract, only the owner's delete.
  */
 export interface SecretWarning {
   retract_by?: string;
@@ -680,6 +869,13 @@ export interface TaskRow {
   revisit?: string;
   due?: boolean;
   owner?: IdentityRef;
+  /**
+   * LastOwner, UnownedSince and UnownedReason are the owner the task
+   * last lost, and when and why, until a take, a done or a drop.
+   */
+  last_owner?: PreviousHolder;
+  unowned_since?: string;
+  unowned_reason?: FreedReason;
   project?: number;
   thread?: number;
   state: State;
@@ -723,6 +919,15 @@ export interface TransferBody {
 }
 
 /**
+ * UnreadCounts are the caller's deliveries past its read: those that wake
+ * it, and the quiet ones.
+ */
+export interface UnreadCounts {
+  wake: number;
+  quiet: number;
+}
+
+/**
  * Upstream is another service's answer when the app's call to it failed. It
  * is untrusted text: no code or remediation depends on it.
  */
@@ -757,5 +962,15 @@ export interface WaitAnswer {
 /** WaitBody is a held wait: the most it holds before answering unrung. */
 export interface WaitBody {
   wait_ms: number;
+}
+
+/**
+ * Where is where a session runs, as keyed hashes only; an empty field is
+ * unknown.
+ */
+export interface Where {
+  machine?: string;
+  environment?: string;
+  checkouts?: Checkout[];
 }
 

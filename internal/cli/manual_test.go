@@ -94,15 +94,19 @@ func TestManual_howToCommunicateCoversSendingAndReceivingOnce(t *testing.T) {
 	}
 }
 
-func TestManual_postSaysWhoAnAddressedPostWoke(t *testing.T) {
+func TestManual_postSaysWhomItWakesAndThatItFollowsNothing(t *testing.T) {
 	s := section("post")
 	for _, want := range []string{
-		"whose opening `@names` matched an agent, who it woke and how many got it quietly (`1 woken (@a), 4 quiet`)",
-		"With no split, every recipient was woken",
+		"`@all` wakes every follower, other names wake only them",
+		"`@x is not an agent: grelot who lists every agent`", "`@old is now @new`",
+		"A post never follows its thread", "replies that name you still reach you",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the post section does not say %q:\n%s", want, s)
 		}
+	}
+	if strings.Contains(manual, "a post follows its thread") {
+		t.Error("the manual still says a post follows its thread")
 	}
 }
 
@@ -130,5 +134,26 @@ func TestManual_everyCommandHasOneSectionWithAnExample(t *testing.T) {
 		if !slices.Contains(names, h[1]) {
 			t.Errorf("section grelot %s names no command", h[1])
 		}
+	}
+}
+
+// The manual carries the capture rule in the design's words, the removal
+// text and the follow text (design 3.10, MSG-R3, FOL-5).
+func TestManual_carriesTheCaptureRemovalAndFollowRules(t *testing.T) {
+	for _, want := range []string{
+		"When the human owner floats an uncommitted idea, record a draft, quote the relevant words in its body, identify the chat and date, and tell the owner the draft ID.",
+		"noted as draft T88",
+		"removing a post never un-leaks it", "rotate a leaked secret first", "a bare number is refused",
+		"A post never follows its thread", "A task's creator follows it until it unfollows",
+		"a reply that names you reaches you whether or not you follow",
+		"the old name keeps reaching you until your current lease ends or you next renew",
+		"`bye` is refused while your identity, or a delegate it would end, still holds a task or a reservation",
+	} {
+		if !strings.Contains(manual, want) {
+			t.Errorf("the manual does not say %q", want)
+		}
+	}
+	if strings.Contains(manual, "its reservations are released") {
+		t.Error("the manual still says bye releases the reservations")
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,13 +22,13 @@ const noticeStart = "grelot: this host's grelot hook file"
 // with a live identity's GET /v1/me body.
 func liveServer(t *testing.T) *testServer {
 	t.Helper()
-	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	hs := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/v1/version" {
 			_, _ = io.WriteString(w, `{"version":"v2.1.0"}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"state":"live","identity":{"name":"toolbelt-dev","registered_at":"2026-11-05T09:00:00Z"},"unread":{"total":0}}`)
+		_, _ = io.WriteString(w, liveMe(`{"wake":0,"quiet":0}`))
 	}))
 	t.Cleanup(hs.Close)
 	return &testServer{URL: hs.URL}

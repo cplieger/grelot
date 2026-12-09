@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -24,7 +23,7 @@ type floorServer struct {
 func newFloorServer(t *testing.T, serverVersion string) *floorServer {
 	t.Helper()
 	f := &floorServer{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/v1/version" {
 			f.mu.Lock()
@@ -100,11 +99,11 @@ func TestUpdate_takesNoArguments(t *testing.T) {
 // the upgrade, after a command's refusal and after inbox's refused ack.
 func TestSkewRefusal_printsTheUpgradeLine(t *testing.T) {
 	const want = "grelot: if that refusal names something you did not send, this client may be out of date: this client is v1.1.0 and the server v2.1.0: " + floorInstall
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Grelot-Version", "v2.1.0")
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/inbox" {
-			_, _ = w.Write([]byte(`{"token":"t1","entries":[{"kind":"direct","from":"beta","text":"hi","seq":7,"message":7}]}`))
+			_, _ = w.Write([]byte(`{"messages":[` + messageRow(7, "hi") + `],"notices":[]}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)

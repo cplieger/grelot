@@ -12,12 +12,40 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
+// registerBody is a registration of name, or with link the link's claim,
+// which sends no name.
 func registerBody(name, link string) map[string]any {
-	b := map[string]any{"name": name}
 	if link != "" {
-		b["delegate"] = link
+		return map[string]any{"delegate": link}
 	}
-	return b
+	return map[string]any{"name": name}
+}
+
+// A registration names its identity, or sends a delegate link alone: the
+// delegate's name is the handle its link names.
+func TestRegister_aNameOrALinkAlone(t *testing.T) {
+	h := newHarness(t)
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	for _, c := range []struct {
+		body  map[string]any
+		field string
+	}{
+		{map[string]any{}, "name"},
+		{map[string]any{"delegate": link, "name": "sub"}, "name"},
+		{map[string]any{"delegate": link, "take_over": true}, "take_over"},
+	} {
+		rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", c.body))
+		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || len(env.Fields) != 1 || env.Fields[0].Path != c.field {
+			t.Errorf("%v answered %d %+v, want 400 naming %s", c.body, rec.Code, env, c.field)
+		}
+	}
+	if len(h.agt.regs) != 0 {
+		t.Fatalf("a refused registration reached the store: %+v", h.agt.regs)
+	}
+	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link)))
+	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Name != "ada/review" {
+		t.Errorf("the claim answered %d %+v, want 201 as ada/review", rec.Code, got)
+	}
 }
 
 func TestDelegateLink(t *testing.T) {
@@ -107,7 +135,7 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 			t.Errorf("%s answered %d, want 405", m, rec.Code)
 		}
 	}
-	cross := req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("sub", link))
+	cross := req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link))
 	cross.Header.Set("Sec-Fetch-Site", "cross-site")
 	if rec := h.serve(cross); rec.Code != http.StatusForbidden || envelope(t, rec).Code != "cross_origin_refused" {
 		t.Errorf("cross-origin claim answered %d %s, want 403 cross_origin_refused", rec.Code, rec.Body)
@@ -115,11 +143,11 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 	if _, ok := h.agt.links[store.HashLink(link)]; !ok {
 		t.Fatalf("the link was spent before the claim")
 	}
-	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("sub", link)))
+	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link)))
 	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Parent == nil || *got.Parent != (IdentityRef{ID: 2, Name: "ada", Registered: true}) {
 		t.Errorf("claim answered %d %+v, want 201 with parent ada", rec.Code, got)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-other", registerBody("sub2", link)))
+	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-other", registerBody("", link)))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 		t.Errorf("second claim answered %d %s, want 404 not_found", rec.Code, env.Code)
 	}
@@ -130,7 +158,7 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 func TestDelegateLinkReachesTheStoreHashed(t *testing.T) {
 	h := newHarness(t)
 	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	if rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("sub", link))); rec.Code != http.StatusCreated {
+	if rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link))); rec.Code != http.StatusCreated {
 		t.Fatalf("claim answered %d %s, want 201", rec.Code, rec.Body)
 	}
 	for _, got := range []any{h.agt.grants, h.agt.regs} {
@@ -145,11 +173,11 @@ func TestDelegateLinkReachesTheStoreHashed(t *testing.T) {
 func TestDelegateLinkSpentOnlyByTheParentsKey(t *testing.T) {
 	h := newHarness(t)
 	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-sub", registerBody("sub", link)))
+	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-sub", registerBody("", link)))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 		t.Errorf("another key's claim answered %d %s, want 404 not_found", rec.Code, rec.Body)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("sub", link)))
+	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link)))
 	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Parent == nil || got.Parent.ID != 2 {
 		t.Errorf("the parent's key's claim answered %d %+v, want 201 with parent ada", rec.Code, got)
 	}

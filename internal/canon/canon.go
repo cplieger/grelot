@@ -180,7 +180,7 @@ func (g *onceGit) WorkTree(ctx context.Context, dir string) (workTree, bool, err
 
 func (r *Resolver) clone(wt workTree) Clone {
 	c := Clone{Toplevel: wt.Toplevel, GitDir: wt.GitDir}
-	if norm, ok := NormalizeRemote(wt.Remote); ok {
+	if norm, ok := remoteKey(wt.Remote); ok {
 		c.Remote, c.Repo = norm, repoName(norm, r.repos)
 	}
 	return c

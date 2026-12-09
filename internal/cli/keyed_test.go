@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +19,7 @@ type dropFirstServer struct {
 func newDropFirstServer(t *testing.T, answer string) *dropFirstServer {
 	t.Helper()
 	d := &dropFirstServer{sends: map[string]int{}}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("Idempotency-Key")
 		d.mu.Lock()
 		d.sends[key]++
@@ -55,18 +54,18 @@ func (d *dropFirstServer) keyedSends() map[string]int {
 // Each keyed command survives a dropped first send: the client resends
 // it once under its one key and prints the answer once.
 func TestKeyedCommands_aDroppedSendIsResentUnderOneKey(t *testing.T) {
-	const posted = `{"message":7,"thread":3,"recipients":{"total":1,"same_environment":1,"other":0,"woken":[]},"notices":[]}`
-	const reservation = `{"reservation":{"id":5,"path":"/workspace/a","ttl":"30m","expires_at":"2030-01-01T00:00:00Z"}}`
+	const posted = `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"renamed":[]}`
+	const reservation = `{"id":5,"path":"/workspace/a","reason":"editing","holder":{"id":2,"name":"ada","registered":true},"expires":"2030-01-01T00:00:00Z"}`
 	for _, c := range []struct {
 		answer string
 		want   string
 		name   string
 		args   []string
 	}{
-		{name: "post", answer: posted, want: "grelot: message 7 posted to @bob (thread 3)", args: []string{"post", "@bob", "hello", "--name", "no change", "--paths", "no change", "--desc", "no change"}},
+		{name: "post", answer: posted, want: "grelot: post:7 posted to @bob (thread 3)", args: []string{"post", "@bob", "hello", "--name", "no change", "--paths", "no change", "--desc", "no change"}},
 		{name: "reserve", answer: reservation, want: "grelot: reservation 5 held on /workspace/a", args: []string{"reserve", "/workspace/a", "--ttl=30m", "--reason", "editing"}},
-		{name: "renew", answer: reservation, want: "grelot: reservation 5 on /workspace/a renewed for 30m", args: []string{"renew", "5", "--ttl=30m"}},
-		{name: "release", answer: reservation, want: "grelot: reservation 5 on /workspace/a released", args: []string{"release", "5"}},
+		{name: "renew", answer: reservation, want: "grelot: reservation 5 on /workspace/a renewed until 2030-01-01 00:00 UTC", args: []string{"renew", "5", "--ttl=30m"}},
+		{name: "release", answer: reservation, want: "grelot: reservation 5 released", args: []string{"release", "5"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := newDropFirstServer(t, c.answer)
@@ -104,7 +103,7 @@ func TestKeyedCommands_noAnswerSaysTheOutcomeIsUnknown(t *testing.T) {
 	if strings.Contains(out, "posted") {
 		t.Errorf("stdout %q reports a post", out)
 	}
-	want := "grelot: the server did not answer, so the outcome is unknown: check grelot history --from '@me' before you try again"
+	want := "grelot: the server did not answer, so the outcome is unknown: check grelot history before you try again"
 	if !strings.Contains(errOut, want) {
 		t.Errorf("stderr %q, want %q", errOut, want)
 	}
@@ -114,7 +113,7 @@ func TestKeyedCommands_noAnswerSaysTheOutcomeIsUnknown(t *testing.T) {
 // its connection unanswered.
 func unreachableAfterHeaders(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
 			_ = conn.Close()
 		}

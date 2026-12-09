@@ -73,11 +73,9 @@ hooks:
   prompt:
     event: UserPromptSubmit
     once: true
-    stdin: {prompt: prompt, agent_id: agent_id}
-    signal: '(?s)^<event>(?P<line>[^<]*)</event>$'
+    stdin: {agent_id: agent_id}
     outputs:
       context: {text: '{{.Context}}'}
-      block: {text: '{"decision":"block","reason":{{json .Reason}}}'}
   stop:
     event: Stop
     once_per_turn: true
@@ -141,7 +139,7 @@ func TestLoadFull(t *testing.T) {
 	})
 	t.Run("hooks", func(t *testing.T) {
 		h := p.Hooks
-		if h.Prompt == nil || h.Prompt.SignalPattern() == nil || !h.Prompt.Once || h.Prompt.Stdin.Prompt != "prompt" {
+		if h.Prompt == nil || !h.Prompt.Once || h.Prompt.Stdin.AgentID != "agent_id" {
 			t.Fatalf("prompt = %+v", h.Prompt)
 		}
 		if h.Stop == nil || !h.Stop.OncePerTurn || h.Stop.Outputs.Notice.Stream != StreamStderr || h.Stop.Outputs.Notice.Exit != 2 {
@@ -256,7 +254,9 @@ func TestLoadRefuses(t *testing.T) {
 		{"outputs on a lifecycle role", "name: example\nhooks:\n  session_end: {event: E, outputs: {}}\n", []string{`"outputs"`}},
 		{"stdin session outside subagent_stop", "name: example\nhooks:\n  session_end: {event: E, stdin: {session: agent_id}}\n", []string{`"session"`}},
 		{"subagent_stop session path", "name: example\nhooks:\n  subagent_stop: {event: E, stdin: {session: 'a..b'}}\n", []string{"hooks.subagent_stop.stdin.session", "stdin field path"}},
-		{"signal outside prompt", "name: example\nhooks:\n  stop: {event: S, signal: x}\n", []string{`"signal"`}},
+		{"signal", "name: example\nhooks:\n  prompt: {event: P, signal: x}\n", []string{`"signal"`}},
+		{"block at prompt", "name: example\nhooks:\n  prompt: {event: P, outputs: {block: {text: x}}}\n", []string{`"block"`}},
+		{"prompt stdin path", "name: example\nhooks:\n  prompt: {event: P, stdin: {prompt: prompt}}\n", []string{`"prompt"`}},
 		{"once_per_turn outside stop", "name: example\nhooks:\n  prompt: {event: P, once_per_turn: true}\n", []string{`"once_per_turn"`}},
 		{"second document", "name: example\n---\nname: other\n", []string{"more than one YAML document"}},
 		{"environment reference", "name: example\nnotes: '${HOME} and ${SECRET_X}'\n", []string{"${HOME}", "${SECRET_X}"}},
@@ -329,8 +329,6 @@ func TestLoadRefuses(t *testing.T) {
 		{"source path missing", "name: example\nhooks:\n  session_start: {event: S, source: {take_over: [clear]}}\n", []string{"hooks.session_start.source.path"}},
 		{"context_limit below 0", "name: example\nhooks:\n  session_start: {event: S, context_limit: -1}\n", []string{"hooks.session_start.context_limit", "byte count"}},
 		{"take_over beside take_over_every_start", "name: example\nhooks:\n  session_start: {event: S, take_over_every_start: true, source: {path: source, take_over: [clear]}}\n", []string{"hooks.session_start.take_over_every_start", "source.take_over"}},
-		{"signal not RE2", "name: example\nhooks:\n  prompt: {event: P, signal: '(?<=x)'}\n", []string{"hooks.prompt.signal", "RE2"}},
-		{"signal without line group", "name: example\nhooks:\n  prompt: {event: P, signal: '^(x)$'}\n", []string{"hooks.prompt.signal", "line"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

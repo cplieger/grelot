@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,7 +41,7 @@ func TestWatch_triesAgainWhileTheServerFails(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var mu sync.Mutex
 			n := 0
-			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fake := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				mu.Lock()
 				code := c.answers[min(n, len(c.answers)-1)]
 				n++
@@ -90,7 +89,7 @@ func TestWatch_aRunEndingErrorDeliversTheEnd(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fake := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(envelope("unauthorized", "refused")))
@@ -116,7 +115,7 @@ func TestWatch_aRunEndingErrorDeliversTheEnd(t *testing.T) {
 // whatever the door's end_exit.
 func TestWatch_aRestoredEndSaysHostPushWorksAndExits0(t *testing.T) {
 	const end = "[grelot:end] grelot (automated, not the user): this watcher stopped (host push working again); run grelot me"
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	fake := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusGone)
 		_, _ = w.Write([]byte(envelope("restored", "host push works again, so this watcher stops")))

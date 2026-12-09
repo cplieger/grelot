@@ -2,17 +2,18 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/cplieger/grelot/v2/internal/canon"
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/hook"
 	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/protopath"
 	"github.com/cplieger/grelot/v2/internal/provider"
 	"github.com/cplieger/grelot/v2/internal/where"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // run is one command's state. Each piece is read once, when first needed,
@@ -23,7 +24,7 @@ type run struct {
 	prov     *provider.Provider
 	api      *client.API
 	resolver *canon.Resolver
-	place    *client.Where
+	place    *wire.Where
 	released func()
 	// again is inbox's or wait's command as parsed, which a page it could
 	// not write whole asks to run again: a wider read could ack more.
@@ -38,6 +39,8 @@ type run struct {
 	ancestors   []proctree.Process
 	readTree    bool
 	self        bool
+	// jsonOut prints the raw rows a command read, set by its --json.
+	jsonOut     bool
 	statusShown bool
 }
 
@@ -51,6 +54,13 @@ func (r *run) config() (*client.Config, error) {
 	}
 	r.cfg = cfg
 	return cfg, nil
+}
+
+// printJSON prints v, the raw rows a command read, as indented JSON.
+func (r *run) printJSON(v any) error {
+	e := json.NewEncoder(r.Stdout)
+	e.SetIndent("", "  ")
+	return e.Encode(v)
 }
 
 func (r *run) now() time.Time {
@@ -154,16 +164,6 @@ func (r *run) peek(ctx context.Context, req *client.Request, out any) error {
 	}
 	_, err = a.Do(ctx, r.bounded(req), out)
 	return err
-}
-
-// peekMe reads GET /v1/me before the command's answer.
-func (r *run) peekMe(ctx context.Context) (*client.Me, error) {
-	a, err := r.client(true)
-	if err != nil {
-		return nil, err
-	}
-	me, _, err := a.Me(ctx, url.Values{}, http.Header{})
-	return me, err
 }
 
 // statusLine is the line printed before an answer whose Grelot-Status is
@@ -271,17 +271,17 @@ func (r *run) paths() (*canon.Resolver, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.root = client.LoadFacts(r.ConfigDir).PathRoot
+	r.root = protopath.DefaultRoot
 	r.resolver = canon.New(r.root, cfg.Repos, canon.NewClones(r.ConfigDir))
 	return r.resolver, nil
 }
 
 // machineAndEnvironment are this process's machine and environment ids,
 // read once.
-func (r *run) machineAndEnvironment(ctx context.Context) client.Where {
+func (r *run) machineAndEnvironment(ctx context.Context) wire.Where {
 	if r.place == nil {
-		w := client.Where{Environment: where.Environment(ctx, where.EnvironmentFile(r.ConfigDir), r.InContainer())}
-		w.Machine = r.Machine(ctx)
+		w := wire.Where{Environment: wire.PlaceID(where.Environment(ctx, where.EnvironmentFile(r.ConfigDir), r.InContainer()))}
+		w.Machine = wire.PlaceID(r.Machine(ctx))
 		r.place = &w
 	}
 	return *r.place

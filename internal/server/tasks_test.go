@@ -530,3 +530,24 @@ func TestCloseKeepsTheNote(t *testing.T) {
 		})
 	}
 }
+
+// An unowned task's row names the owner it lost with its presence, and
+// when and why; a take clears them.
+func TestTaskRowNamesTheLastOwner(t *testing.T) {
+	h := newTaskHarness(t)
+	task := h.create(t, map[string]any{"title": "retry", "own": true})
+	if rec := h.call(t, asAda, http.MethodPost, taskURL(task.ID, "release"), nil); rec.Code != http.StatusOK {
+		t.Fatalf("release: %d %s", rec.Code, rec.Body)
+	}
+	h.ids.dormant = map[wire.IdentityID]time.Time{2: testNow}
+	got := decode[TaskRow](t, h.call(t, asBob, http.MethodGet, taskURL(task.ID, ""), nil))
+	want := PreviousHolder{ID: 2, Name: "ada", Registered: true, Presence: PresenceDormant, DormantSince: &testNow}
+	if got.Owner != nil || got.LastOwner == nil || got.LastOwner.Presence != want.Presence || !got.LastOwner.DormantSince.Equal(testNow) ||
+		got.LastOwner.Name != "ada" || got.UnownedSince == nil || got.UnownedReason == nil || *got.UnownedReason != store.FreedReleased {
+		t.Errorf("row %+v, want ada dormant as its last owner, released", got)
+	}
+	taken := decode[TaskRow](t, h.call(t, asBob, http.MethodPost, taskURL(task.ID, "take"), map[string]any{}))
+	if taken.LastOwner != nil || taken.UnownedSince != nil || taken.UnownedReason != nil {
+		t.Errorf("after a take %+v, want no last owner", taken)
+	}
+}

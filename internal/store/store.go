@@ -72,6 +72,9 @@ type PostWrite struct {
 	Target     Target
 	Sender     wire.IdentityID
 	By         time.Duration
+	// SecretWarned records that the post matched a secret pattern, never
+	// which one: every reader but its author gets a generic warning.
+	SecretWarned bool
 }
 
 // UnknownNameError is a name that matches no identity where one must.
@@ -86,16 +89,17 @@ func (e *UnknownNameError) Error() string {
 // Message is a stored post. A removed post keeps its row as a tombstone:
 // Removal is set, and Subject and Body are empty.
 type Message struct {
-	At      time.Time
-	Removal *Removal
-	Subject string
-	Body    string
-	Wake    rule.Wake
-	Status  rule.Status
-	Target  Target
-	ID      wire.MessageID
-	Thread  wire.ThreadID
-	Sender  wire.IdentityID
+	At           time.Time
+	Removal      *Removal
+	Subject      string
+	Body         string
+	Wake         rule.Wake
+	Status       rule.Status
+	Target       Target
+	ID           wire.MessageID
+	Thread       wire.ThreadID
+	Sender       wire.IdentityID
+	SecretWarned bool
 }
 
 // Ref is m's typed reference: an announce thread's message is an
@@ -129,8 +133,7 @@ type Removal struct {
 
 // Posted is a post's answer. FollowHint is the thread's canonical target,
 // a path or a task, on an agent's first post in a path or task thread
-// none of its rows match, nil otherwise; SecretRule is the id of the
-// secret pattern the post matched, "" for none. RetractBy is the instant
+// none of its rows match, nil otherwise. RetractBy is the instant
 // the sender's retract window closes, zero on a post by @user, which no
 // agent retracts. Unmatched are the request's names that matched nobody
 // and Renamed its old names, in request order, as resolved in the post's
@@ -140,7 +143,6 @@ type Posted struct {
 	RetractBy  time.Time
 	FollowHint *Target
 	Names      map[wire.IdentityID]Named
-	SecretRule string
 	Unmatched  []wire.Name
 	Renamed    []Renamed
 	Message    Message
@@ -228,6 +230,38 @@ type Reservation struct {
 	Task    wire.TaskID
 }
 
+// FreedReason is why a task lost its owner or a reservation its holder.
+type FreedReason string
+
+// The reasons a hold is freed: Expired is a reservation's own deadline;
+// the others free a task too.
+const (
+	FreedReleased        FreedReason = "released"
+	FreedExpired         FreedReason = "expired"
+	FreedLeaseEnded      FreedReason = "lease_ended"
+	FreedSessionEnded    FreedReason = "session_ended"
+	FreedDelegateRevoked FreedReason = "delegate_revoked"
+)
+
+// Released is a freed reservation's row under its id: who last held Path,
+// and since when and why it is free.
+type Released struct {
+	FreedSince time.Time
+	Path       wire.WorkPath
+	Reason     FreedReason
+	ID         wire.ReservationID
+	LastHolder wire.IdentityID
+	Task       wire.TaskID
+}
+
+// PathReservations is what one read answers for a path: the held
+// reservations overlapping it, a page of them, and every released row
+// overlapping it, read in the same transaction.
+type PathReservations struct {
+	Released []Released
+	Held     Page[Reservation]
+}
+
 // Reserved is a reservation write's answer: the row, and the current name
 // of its holder, read in the write's transaction.
 type Reserved struct {
@@ -243,18 +277,24 @@ type Task struct {
 	Created    time.Time
 	ReadySince time.Time
 	Revisit    time.Time
-	State      rule.State
-	Path       wire.WorkPath
-	Title      string
-	Body       string
-	Note       string
-	Refs       []string
-	NeededBy   []wire.TaskID
-	Needs      []wire.TaskID
-	Tag        httpwire.Tag
-	ID         wire.TaskID
+	// UnownedSince and UnownedReason are when and why the task lost
+	// LastOwner, the owner it last had; a take, a done or a drop clears
+	// the three.
+	UnownedSince  time.Time
+	State         rule.State
+	UnownedReason FreedReason
+	Path          wire.WorkPath
+	Title         string
+	Body          string
+	Note          string
+	Refs          []string
+	NeededBy      []wire.TaskID
+	Needs         []wire.TaskID
+	Tag           httpwire.Tag
+	ID            wire.TaskID
 	// Owner is 0 for none, and always 0 on a draft.
 	Owner     wire.IdentityID
+	LastOwner wire.IdentityID
 	Project   wire.ProjectID
 	Thread    wire.ThreadID
 	NeedsDone bool
@@ -368,14 +408,18 @@ type Link struct {
 }
 
 // Registration registers the identity a key's session acts as. Link is
-// the hash of a delegate link the write spends, nil for none.
+// the hash of a delegate link the write spends, nil for none; TakeOver
+// moves a live identity of Name bound to KeyID to Session; Where is where
+// the session runs, nil for a delegate, which runs in its parent's.
 type Registration struct {
 	Link        *LinkHash
+	Where       *wire.Where
 	Name        wire.Name
 	Description string
 	Session     string
 	KeyID       string
 	Paths       []wire.WorkPath
+	TakeOver    bool
 }
 
 // Identity is an identity row. Tag is built from the binding revision and
@@ -421,9 +465,11 @@ type Daily[K comparable] struct {
 
 // Named is an identity's current name; Registered is false for a retired
 // identity's tombstone, which keeps only its id and final name.
+// DormantSince is a dormant identity's lease end, zero for a live one.
 type Named struct {
-	Name       wire.Name
-	Registered bool
+	DormantSince time.Time
+	Name         wire.Name
+	Registered   bool
 }
 
 // Renamed is an old name a request spelled and the identity it resolved
@@ -431,4 +477,104 @@ type Named struct {
 type Renamed struct {
 	Name wire.Name
 	Now  wire.IdentityID
+}
+
+// ErrHoldsWork is a retirement refused while the identity, or a delegate
+// it would end, owns an open task or holds a reservation.
+var ErrHoldsWork = errors.New("store: the identity holds work")
+
+// Revival revives the dormant identity bound to KeyID and Session, or with
+// Name a dormant identity of Where's environment moved to Session; a TTL
+// of 0 keeps the store's default lease.
+type Revival struct {
+	Where   *wire.Where
+	Name    wire.Name
+	Session string
+	KeyID   string
+	TTL     time.Duration
+}
+
+// Revived is a revive's answer: Moved says the identity came from another
+// session.
+type Revived struct {
+	Identity Identity
+	Unread   Unread
+	Moved    bool
+}
+
+// Unread counts an identity's deliveries past its read: those that wake it
+// and the quiet ones.
+type Unread struct {
+	Wake  int
+	Quiet int
+}
+
+// The identity states GET /v1/me answers.
+const (
+	StateLive    = "live"
+	StateDormant = "dormant"
+	StateNone    = "none"
+)
+
+// MeQuery asks who acts for KeyID and Session; Proc names the caller's CLI
+// process, for the take-over hint of a key acting for no identity.
+type MeQuery struct {
+	KeyID   string
+	Session string
+	Proc    string
+}
+
+// Me is GET /v1/me's row. State none has only Hint, the take-over line
+// when Proc named an identity's earlier process.
+type Me struct {
+	Identity     *Identity
+	LeaseEnd     time.Time
+	Hint         string
+	State        string
+	Wake         string
+	Reservations []Reservation
+	Delegates    []Identity
+	Links        []Link
+	Unread       Unread
+	Current      wire.TaskID
+	Push         bool
+}
+
+// IdentityPatch changes the fields it sets on an identity; a zero Lease
+// renews nothing, a nil Where keeps the recorded one.
+type IdentityPatch struct {
+	Name        *wire.Name
+	Description *string
+	Paths       *[]wire.WorkPath
+	Where       *wire.Where
+	Lease       time.Time
+}
+
+// Revoked is a delegate revoke's answer: the delegates it ended and
+// whether an unspent link went.
+type Revoked struct {
+	Ended []wire.IdentityID
+	Link  bool
+}
+
+// LifecycleEvent is a hook's session or turn boundary.
+type LifecycleEvent string
+
+// The lifecycle events.
+const (
+	EventTurnStart    LifecycleEvent = "turn_start"
+	EventTurnEnd      LifecycleEvent = "turn_end"
+	EventSessionEnd   LifecycleEvent = "session_end"
+	EventSubagentStop LifecycleEvent = "subagent_stop"
+)
+
+// Held is a stop hold's answer: Shown is the newest delivery counted, Block
+// says the turn is held for the waking ones, Down that the identity's wake
+// is down with none to show, once per episode.
+type Held struct {
+	Shown  *wire.MessageRef
+	Wake   string
+	Unread Unread
+	Block  bool
+	Down   bool
 }

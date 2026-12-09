@@ -31,6 +31,12 @@ const (
 // MaxBytes is the length the server takes.
 func (StateFilter) MaxBytes() int { return len(StateDropped) }
 
+// Known reports whether f is one of the filter's values.
+func (f StateFilter) Known() bool {
+	_, ok := f.states()
+	return ok
+}
+
 // states answers the stored states f keeps, false for a value outside the
 // filter's set.
 func (f StateFilter) states() ([]rule.State, bool) {
@@ -47,28 +53,33 @@ func (f StateFilter) states() ([]rule.State, bool) {
 // column and readiness derived at read, and its owner under the current
 // name. Tag is what If-Match takes.
 type TaskRow struct {
-	Created    time.Time       `json:"created"`
-	Updated    time.Time       `json:"updated"`
-	ReadySince *time.Time      `json:"ready_since,omitempty"`
-	Closed     *time.Time      `json:"closed,omitempty"`
-	Revisit    *time.Time      `json:"revisit,omitempty"`
-	Due        *bool           `json:"due,omitempty"`
-	Owner      *IdentityRef    `json:"owner,omitempty"`
-	Project    *wire.ProjectID `json:"project,omitempty"`
-	Thread     *wire.ThreadID  `json:"thread,omitempty"`
-	State      rule.State      `json:"state"`
-	Column     rule.Column     `json:"column"`
-	Path       wire.WorkPath   `json:"path"`
-	Title      string          `json:"title"`
-	Body       string          `json:"body"`
-	Note       string          `json:"note,omitempty"`
-	Refs       []string        `json:"refs"`
-	Needs      []wire.TaskID   `json:"needs"`
-	NeededBy   []wire.TaskID   `json:"needed_by"`
-	Tag        httpwire.Tag    `json:"tag"`
-	ID         wire.TaskID     `json:"id"`
-	NeedsDone  bool            `json:"needs_done"`
-	Current    bool            `json:"current"`
+	Created    time.Time    `json:"created"`
+	Updated    time.Time    `json:"updated"`
+	ReadySince *time.Time   `json:"ready_since,omitempty"`
+	Closed     *time.Time   `json:"closed,omitempty"`
+	Revisit    *time.Time   `json:"revisit,omitempty"`
+	Due        *bool        `json:"due,omitempty"`
+	Owner      *IdentityRef `json:"owner,omitempty"`
+	// LastOwner, UnownedSince and UnownedReason are the owner the task
+	// last lost, and when and why, until a take, a done or a drop.
+	LastOwner     *PreviousHolder    `json:"last_owner,omitempty"`
+	UnownedSince  *time.Time         `json:"unowned_since,omitempty"`
+	UnownedReason *store.FreedReason `json:"unowned_reason,omitempty"`
+	Project       *wire.ProjectID    `json:"project,omitempty"`
+	Thread        *wire.ThreadID     `json:"thread,omitempty"`
+	State         rule.State         `json:"state"`
+	Column        rule.Column        `json:"column"`
+	Path          wire.WorkPath      `json:"path"`
+	Title         string             `json:"title"`
+	Body          string             `json:"body"`
+	Note          string             `json:"note,omitempty"`
+	Refs          []string           `json:"refs"`
+	Needs         []wire.TaskID      `json:"needs"`
+	NeededBy      []wire.TaskID      `json:"needed_by"`
+	Tag           httpwire.Tag       `json:"tag"`
+	ID            wire.TaskID        `json:"id"`
+	NeedsDone     bool               `json:"needs_done"`
+	Current       bool               `json:"current"`
 }
 
 // TaskCreateBody is a new task: open by default, or a draft, which alone
@@ -348,7 +359,7 @@ func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQ
 
 // notAgent is the not_found answer for a name that matches no identity.
 func notAgent(name wire.Name) *httpwire.Error {
-	return &httpwire.Error{Code: codeNotFound, Message: "@" + string(name) + " matches no agent: grelot who lists every agent"}
+	return &httpwire.Error{Code: codeNotFound, Message: wire.NotAgent(name)}
 }
 
 // unknownName answers a *store.UnknownNameError as notAgent, any other
@@ -578,6 +589,9 @@ func (s *Server) taskRows(ctx context.Context, ts []store.Task) ([]TaskRow, erro
 		if ts[i].Owner != 0 {
 			ids = append(ids, ts[i].Owner)
 		}
+		if ts[i].LastOwner != 0 {
+			ids = append(ids, ts[i].LastOwner)
+		}
 	}
 	names, err := s.stores.Identities.Names(ctx, ids)
 	if err != nil {
@@ -586,28 +600,35 @@ func (s *Server) taskRows(ctx context.Context, ts []store.Task) ([]TaskRow, erro
 	now := s.now()
 	rows := make([]TaskRow, len(ts))
 	for i := range ts {
-		t := &ts[i]
-		r := TaskRow{
-			Created: t.Created, Updated: t.Updated, Tag: t.Tag, State: t.State, Column: t.Rule().Column(),
-			Path: t.Path, Title: t.Title, Body: t.Body, Note: t.Note, ID: t.ID, NeedsDone: t.NeedsDone, Current: t.Current,
-			Refs: nonNil(t.Refs), Needs: nonNil(t.Needs), NeededBy: nonNil(t.NeededBy),
-			ReadySince: instant(t.ReadySince), Closed: instant(t.Closed), Revisit: instant(t.Revisit),
-		}
-		if t.Owner != 0 {
-			r.Owner = new(refOf(names, t.Owner))
-		}
-		if t.Project != 0 {
-			r.Project = new(t.Project)
-		}
-		if t.Thread != 0 {
-			r.Thread = new(t.Thread)
-		}
-		if t.State == rule.Draft {
-			r.Due = new(!t.Revisit.IsZero() && !t.Revisit.After(now))
-		}
-		rows[i] = r
+		rows[i] = taskRowOf(names, &ts[i], now)
 	}
 	return rows, nil
+}
+
+// taskRowOf renders t with its owners under the names names holds.
+func taskRowOf(names map[wire.IdentityID]store.Named, t *store.Task, now time.Time) TaskRow {
+	r := TaskRow{
+		Created: t.Created, Updated: t.Updated, Tag: t.Tag, State: t.State, Column: t.Rule().Column(),
+		Path: t.Path, Title: t.Title, Body: t.Body, Note: t.Note, ID: t.ID, NeedsDone: t.NeedsDone, Current: t.Current,
+		Refs: nonNil(t.Refs), Needs: nonNil(t.Needs), NeededBy: nonNil(t.NeededBy),
+		ReadySince: instant(t.ReadySince), Closed: instant(t.Closed), Revisit: instant(t.Revisit),
+	}
+	if t.Owner != 0 {
+		r.Owner = new(refOf(names, t.Owner))
+	}
+	if t.LastOwner != 0 {
+		r.LastOwner, r.UnownedSince, r.UnownedReason = new(previousOf(names, t.LastOwner)), instant(t.UnownedSince), new(t.UnownedReason)
+	}
+	if t.Project != 0 {
+		r.Project = new(t.Project)
+	}
+	if t.Thread != 0 {
+		r.Thread = new(t.Thread)
+	}
+	if t.State == rule.Draft {
+		r.Due = new(!t.Revisit.IsZero() && !t.Revisit.After(now))
+	}
+	return r
 }
 
 // nonNil is s, or an empty slice for nil, so a list encodes as [].

@@ -2,142 +2,107 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/server"
 )
 
 const (
 	// pathParam is the query parameter that names a path in grelot form.
 	pathParam = "path"
-	// fieldsParam is the query parameter that picks the answer's fields.
-	fieldsParam = "fields"
 	// identitiesPath lists the server's identities.
 	identitiesPath = "/v1/identities"
 )
 
 func (r *run) who(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
-	asJSON := fs.Bool("json", false, "")
-	text := map[string]*string{"repo": fs.String("repo", "", ""), fieldsParam: fs.String(fieldsParam, "", "")}
-	local := map[string]*string{pathParam: fs.String("path", "", ""), "holds": fs.String("holds", "", "")}
-	set := map[string]*bool{"online": fs.Bool("online", false, ""), "here": fs.Bool("here", false, ""), "all": fs.Bool("all", false, "")}
+	fs.BoolVar(&r.jsonOut, "json", false, "")
+	repo := fs.String("repo", "", "")
+	path := fs.String("path", "", "")
+	holds := fs.String("holds", "", "")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
 	if len(rest) > 0 {
-		q.Set("q", strings.Join(rest, " "))
+		return usagef(r.verb, "unexpected %q: grelot who takes only --repo, --path, --holds and --json", rest[0])
 	}
-	for name, v := range text {
-		if *v != "" {
-			q.Set(name, *v)
-		}
+	if *holds != "" {
+		return r.pathReservations(ctx, *holds)
 	}
-	for name, v := range set {
-		if *v {
-			q.Set(name, "1")
-		}
-	}
-	if qerr := r.canonicalQuery(ctx, q, local); qerr != nil {
-		return qerr
-	}
-	a, err := r.client(false)
-	if err != nil {
-		return err
-	}
-	resp, err := a.Do(ctx, r.bounded(&client.Request{Method: http.MethodGet, Path: identitiesPath, Query: q}), nil)
-	if err != nil {
-		return err
-	}
-	if *asJSON {
-		_, err := r.Stdout.Write(resp.Body)
-		return err
-	}
-	r.printStatus(resp.Status)
-	return r.writePeers(resp.Body)
-}
-
-// canonicalQuery sets each local path filter in its grelot form, so a
-// clone at any local root finds the same agents.
-func (r *run) canonicalQuery(ctx context.Context, q url.Values, local map[string]*string) error {
-	for name, v := range local {
-		if *v == "" {
-			continue
-		}
-		hint := fileHint
-		if name == pathParam {
-			hint = threadHint
-		}
-		p, err := r.pathTarget(ctx, *v, hint)
-		if err != nil {
+	under := ""
+	switch {
+	case *path != "" && *repo != "":
+		return usagef(r.verb, "name --repo or --path, not both")
+	case *path != "":
+		if under, err = r.pathTarget(ctx, *path, threadHint); err != nil {
 			return err
 		}
-		q.Set(name, p)
+	case *repo != "":
+		under = "/workspace/" + strings.Trim(*repo, "/")
 	}
-	return nil
-}
-
-func (r *run) writePeers(body []byte) error {
-	var got client.Peers
-	if err := json.Unmarshal(body, &got); err != nil {
-		return errors.New("the server's answer to GET /v1/identities is not the JSON this client reads; check that the client and server versions match with grelot version")
+	if _, err = r.client(false); err != nil {
+		return err
 	}
-	if len(got.Identities) == 0 {
+	rows, err := everyPage[server.IdentityRow](ctx, r, identitiesPath, url.Values{})
+	if err != nil {
+		return err
+	}
+	if under != "" {
+		rows = worksUnder(rows, under)
+	}
+	if r.jsonOut {
+		return r.printJSON(rows)
+	}
+	if len(rows) == 0 {
 		fmt.Fprintln(r.Stdout, "grelot: no identity matches")
 		return nil
 	}
-	for i := range got.Identities {
-		writePeer(r.Stdout, &got.Identities[i])
+	for i := range rows {
+		writeIdentity(r.Stdout, &rows[i])
 	}
 	return nil
 }
 
-// writePeer prints one identity's block, with the data label on its
+// worksUnder keeps the identities with a work path at, under or above p.
+func worksUnder(rows []server.IdentityRow, p string) []server.IdentityRow {
+	var out []server.IdentityRow
+	for i := range rows {
+		for _, w := range rows[i].Paths {
+			if overlaps(string(w), p) {
+				out = append(out, rows[i])
+				break
+			}
+		}
+	}
+	return out
+}
+
+// overlaps reports whether one of two grelot paths is the other or under
+// it.
+func overlaps(a, b string) bool {
+	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
+}
+
+// writeIdentity prints one identity's block, with the data label on its
 // header line.
-func writePeer(w io.Writer, p *client.Peer) {
-	head := []string{"@" + safe(p.Name)}
-	if p.Host != "" {
-		head = append(head, safe(p.Host))
+func writeIdentity(w io.Writer, id *server.IdentityRow) {
+	head := "@" + safe(string(id.Name))
+	if id.Parent != nil {
+		head += " · delegate of " + refName(*id.Parent)
 	}
-	if p.OS != "" {
-		head = append(head, safe(p.OS)+"/"+safe(p.Arch))
+	fmt.Fprintln(w, head+" · registered "+stamp(id.Created)+dataLabel)
+	if id.Description != "" {
+		fmt.Fprintf(w, "  description: %s\n", safe(id.Description))
 	}
-	if p.Relation != "" {
-		head = append(head, safe(p.Relation))
-	}
-	switch {
-	case p.State == client.StateDormant:
-		head = append(head, "dormant, purged at "+stamp(p.Expires))
-	case p.Online:
-		head = append(head, "online")
-	case !p.LastSeen.IsZero():
-		head = append(head, "last seen "+stamp(p.LastSeen))
-	}
-	fmt.Fprintln(w, strings.Join(head, " · ")+labelFor(p.Relation))
-	line := func(label, text string) {
-		if text != "" {
-			fmt.Fprintf(w, "  %s: %s\n", label, text)
+	if len(id.Paths) > 0 {
+		paths := make([]string, len(id.Paths))
+		for i, p := range id.Paths {
+			paths[i] = safe(string(p))
 		}
-	}
-	line("description", safe(p.Description))
-	line("paths", joined(p.Paths))
-	line("follows", joined(p.Follows))
-	for _, v := range p.Reservations {
-		line("holds", fmt.Sprintf("%s until %s", safe(v.Path), stamp(v.Expires)))
-	}
-	for _, d := range p.Delegates {
-		seen := "online"
-		if !d.Online {
-			seen = "last seen " + stamp(d.LastSeen)
-		}
-		fmt.Fprintf(w, "    @%s · %s · %s\n", safe(d.Name), seen, safe(d.Description))
+		fmt.Fprintf(w, "  paths: %s\n", strings.Join(paths, ", "))
 	}
 }

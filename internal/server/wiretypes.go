@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v2"
@@ -17,6 +18,40 @@ type IdentityRef struct {
 	Name       wire.Name       `json:"name,omitempty"`
 	ID         wire.IdentityID `json:"id"`
 	Registered bool            `json:"registered"`
+}
+
+// Presence is whether a previous holder is live, dormant or retired.
+type Presence string
+
+// The presences: retired is a tombstone, or an id nothing holds.
+const (
+	PresenceLive    Presence = "live"
+	PresenceDormant Presence = "dormant"
+	PresenceRetired Presence = "retired"
+)
+
+// PreviousHolder is a task's last owner or a released reservation's last
+// holder: the identity under its current name, with its presence and, for
+// a dormant one, its lease end.
+type PreviousHolder struct {
+	DormantSince *time.Time      `json:"dormant_since,omitempty"`
+	Name         wire.Name       `json:"name,omitempty"`
+	Presence     Presence        `json:"presence"`
+	ID           wire.IdentityID `json:"id"`
+	Registered   bool            `json:"registered"`
+}
+
+// previousOf renders id as names holds it, with its presence.
+func previousOf(names map[wire.IdentityID]store.Named, id wire.IdentityID) PreviousHolder {
+	n, ok := names[id]
+	p := PreviousHolder{ID: id, Name: n.Name, Registered: n.Registered, Presence: PresenceLive}
+	switch {
+	case !ok || !n.Registered:
+		p.Presence = PresenceRetired
+	case !n.DormantSince.IsZero():
+		p.Presence, p.DormantSince = PresenceDormant, new(n.DormantSince)
+	}
+	return p
 }
 
 // The access classes of design 5, as httpwire's classes: agent is a key

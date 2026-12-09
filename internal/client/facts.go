@@ -4,17 +4,15 @@ import (
 	"encoding/json"
 	"path/filepath"
 
-	"github.com/cplieger/grelot/v2/internal/protopath"
 	"github.com/cplieger/grelot/v2/internal/statefile"
 )
 
 // Facts is what the client keeps from the server's last answer that named
-// them: the path root every canonical path starts with, and the server's
-// version, which the status line compares with the client's. AckRefused is
+// it: the server's version, which the status line compares with the
+// client's. AckRefused is
 // the client version whose inbox ack that server refused as too old, so the
 // watcher and the stop hold stop waking for messages it cannot mark read.
 type Facts struct {
-	PathRoot   string `json:"path_root"`
 	Version    string `json:"version,omitempty"`
 	AckRefused string `json:"ack_refused,omitempty"`
 }
@@ -48,18 +46,16 @@ func stateDir(configDir string) string { return filepath.Join(Dir(configDir), "s
 
 func factsFile(configDir string) string { return filepath.Join(stateDir(configDir), "server.json") }
 
-// LoadFacts reads the cached facts. A missing, unreadable or malformed file,
-// or a path root that is not absolute and clean, gives the server's default
-// root and no version, so a first command still names paths.
+// LoadFacts reads the cached facts; a missing, unreadable or malformed file
+// gives none.
 func LoadFacts(configDir string) Facts {
-	f := Facts{PathRoot: protopath.DefaultRoot}
 	data, err := statefile.Read(factsFile(configDir), maxFactsFile)
 	if err != nil || data == nil {
-		return f
+		return Facts{}
 	}
 	var got Facts
-	if json.Unmarshal(data, &got) != nil || !protopath.IsCanonical(got.PathRoot) {
-		return f
+	if json.Unmarshal(data, &got) != nil {
+		return Facts{}
 	}
 	return got
 }
@@ -67,7 +63,7 @@ func LoadFacts(configDir string) Facts {
 // saveFacts records f when it differs from the cached facts. It is best
 // effort: a lost write costs only a refresh at the next answer.
 func saveFacts(configDir string, f Facts) {
-	if !protopath.IsCanonical(f.PathRoot) || LoadFacts(configDir) == f {
+	if LoadFacts(configDir) == f {
 		return
 	}
 	data, err := json.Marshal(f)

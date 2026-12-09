@@ -16,7 +16,8 @@ import (
 // No request name is resolved here: each store resolves the names a call
 // spells inside the transaction that commits or reads what they decide.
 type Identities interface {
-	// Names answers each id's current name; an id with no row is absent.
+	// Names answers each id's current name and, for a dormant identity,
+	// its lease end; an id with no row is absent.
 	Names(ctx context.Context, ids []wire.IdentityID) (map[wire.IdentityID]store.Named, error)
 	// Act answers the identity a call admitted as p acts as under a: a
 	// session naming no identity acts as @user. store.ErrNotFound is none.
@@ -57,8 +58,13 @@ type Reservations interface {
 	Renew(ctx context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reserved, error)
 	Release(ctx context.Context, id wire.ReservationID, by wire.IdentityID) error
 	Reservations(ctx context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error)
-	// Holders answers the reservations on each path or above it.
-	Holders(ctx context.Context, paths []wire.WorkPath) ([]store.Reservation, error)
+	// OnPath answers every identity's reservations on path, above it or
+	// under it, and the released rows overlapping it, in one read.
+	OnPath(ctx context.Context, path wire.WorkPath, w store.Window) (store.PathReservations, error)
+	// Holders answers the reservations on each path or above it that
+	// another identity than by holds, by's delegate parent apart too, the
+	// ones the file-write guard names.
+	Holders(ctx context.Context, paths []wire.WorkPath, by wire.IdentityID) ([]store.Reservation, error)
 }
 
 // Tasks is the task and project store: S4 builds it on bolttable, and
@@ -108,6 +114,38 @@ type Agents interface {
 	// a *store.UnknownNameError when it names nobody, store.ErrNameMismatch
 	// when it names another identity than t.ID.
 	Transfer(ctx context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error)
+	// Revive makes a dormant identity live for r.Session: store.ErrNotFound
+	// when none is bound to the pair and r.Name names none, a
+	// *store.NameHeldError when its name is held now.
+	Revive(ctx context.Context, r *store.Revival) (store.Revived, error)
+	// Me answers who acts for q, with no side effect; q.ID set reads that
+	// identity, as for a session acting as @user.
+	Me(ctx context.Context, q MeQuery) (store.Me, error)
+	// Set applies p to id; a held new name is a *store.NameHeldError.
+	Set(ctx context.Context, id wire.IdentityID, p *store.IdentityPatch) (store.Identity, error)
+	// Retire retires id and ends its delegates in one write, or writes
+	// nothing and answers store.ErrHoldsWork.
+	Retire(ctx context.Context, id wire.IdentityID) error
+	// Revoke revokes parent's unspent link of label and ends the delegate
+	// registered from it, freeing its work.
+	Revoke(ctx context.Context, parent wire.IdentityID, label wire.Name) (store.Revoked, error)
+}
+
+// MeQuery is who GET /v1/me asks about: ID for a session's @user, else
+// the identity acting for KeyID and Session.
+type MeQuery struct {
+	store.MeQuery
+	ID wire.IdentityID
+}
+
+// Hooks is what the hooks report at session and turn boundaries.
+type Hooks interface {
+	// Lifecycle applies event to id; agentID is the subagent a
+	// subagent_stop names.
+	Lifecycle(ctx context.Context, id wire.IdentityID, event store.LifecycleEvent, agentID string) error
+	// Hold answers the stop hook's hold and marks nothing read; last says
+	// the host runs no second stop hook this turn.
+	Hold(ctx context.Context, id wire.IdentityID, last bool) (store.Held, error)
 }
 
 // Doorbell is the agents' wake: Wait holds until who has a wake-eligible

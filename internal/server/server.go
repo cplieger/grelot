@@ -45,6 +45,7 @@ type Stores struct {
 	Tasks        Tasks
 	Agents       Agents
 	Doorbell     Doorbell
+	Hooks        Hooks
 	Stats        Stats
 }
 
@@ -84,15 +85,16 @@ func New(c *Config) *Server {
 type callerKey struct{}
 
 // caller is who a call acts as: the identity the guard step resolved, or
-// on a row in unresolved only the session it names.
+// on a row in unresolved only the identity headers it names.
 type caller struct {
-	Session string
-	ID      wire.IdentityID
+	Acting
+	ID wire.IdentityID
 }
 
 // unresolved are the rows a credential calls before any identity acts for
-// it: register makes the identity its session acts as.
-var unresolved = map[string]bool{"identities.register": true}
+// it: register and revive make the identity its session acts as, and me
+// answers that none does.
+var unresolved = map[string]bool{"identities.register": true, "identities.revive": true, "me.get": true}
 
 // msgNoIdentity answers a row that needs an identity when none acts for the
 // call.
@@ -169,9 +171,9 @@ func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
 			g.catalog.WriteError(w, r, &httpwire.Error{Code: codeInternal, Message: "admitted with no principal"})
 			return
 		}
-		a := Acting{Session: r.Header.Get(headerSession), As: r.Header.Get(headerAs), Self: r.Header.Get(headerSelf) == "true"}
+		a := Acting{Session: r.Header.Get(wire.HeaderSession), As: r.Header.Get(wire.HeaderAs), Self: r.Header.Get(wire.HeaderSelf) == wire.SelfOn}
 		if unresolved[ep.Name] {
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Session: a.Session})))
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Acting: a})))
 			return
 		}
 		id, err := g.s.stores.Identities.Act(r.Context(), p, a)

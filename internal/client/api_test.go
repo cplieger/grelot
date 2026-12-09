@@ -32,7 +32,7 @@ type fakeServer struct {
 func newFake(t *testing.T, answer http.HandlerFunc) *fakeServer {
 	t.Helper()
 	f := &fakeServer{}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.srv = newTLS(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
 		f.seen = append(f.seen, captured{header: r.Header.Clone(), method: r.Method, uri: r.RequestURI, body: string(body)})
@@ -52,7 +52,7 @@ func (f *fakeServer) requests() []captured {
 func newTestAPI(t *testing.T, server, version string) (*API, string) {
 	t.Helper()
 	dir := t.TempDir()
-	a, err := NewAPI(&Config{Server: server, Token: "test-token"}, version, dir)
+	a, err := NewAPI(&Config{Server: server, Token: "test-token", Pin: pinOf(server)}, version, dir)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 	_, err := a.Do(t.Context(), &Request{
 		Method: http.MethodPost, Path: "/v1/posts",
 		Query:  url.Values{"path": {"/workspace/a b"}},
-		Header: http.Header{HeaderEnvironment: {"env-id"}},
+		Header: http.Header{"X-Extra": {"extra"}},
 		Body:   map[string]string{"subject": "hello"},
 	}, &out)
 	if err != nil {
@@ -90,13 +90,13 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 	}
 	r := got[0]
 	want := map[string]string{
-		"Authorization":      "Bearer test-token",
-		"Grelot-Version":     "v1.1.0",
-		"Grelot-Session":     "alpha:s-1",
-		"Grelot-As":          "tool-dev/review",
-		"Grelot-Self":        "1",
-		"Grelot-Environment": "env-id",
-		"Content-Type":       "application/json",
+		"Authorization":  "Bearer test-token",
+		"Grelot-Version": "v1.1.0",
+		"Grelot-Session": "alpha:s-1",
+		"Grelot-As":      "tool-dev/review",
+		"Grelot-Self":    "true",
+		"X-Extra":        "extra",
+		"Content-Type":   "application/json",
 	}
 	for k, v := range want {
 		if r.header.Get(k) != v {
@@ -178,7 +178,7 @@ func TestDo_a429IsNotRetried(t *testing.T) {
 
 func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, envelope("unavailable", "store unavailable")))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
+	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token", Pin: pinOf(f.srv.URL)}, "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestDo_callerCancelIsTheContextError(t *testing.T) {
 
 func TestDo_noRedirectFollowed(t *testing.T) {
 	var hit atomic.Bool
-	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Store(true) }))
+	other := newTLS(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Store(true) }))
 	t.Cleanup(other.Close)
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+"/steal", http.StatusFound)
@@ -365,40 +365,6 @@ func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 	}
 }
 
-func TestHolders_sendsOneGetWithEveryPath(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusOK, `{"holders":[{`+
-		`"held":{"id":3,"holder":"other-dev","path":"/workspace/tool","reason":"editing","expires_at":"2026-11-05T10:00:00Z"}}]}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	a.Session, a.Self = "alpha:s-1", true
-	got, err := a.Holders(t.Context(), []string{"/workspace/tool/a.go", "/workspace/tool/b c.go"})
-	if err != nil {
-		t.Fatalf("Holders: %v", err)
-	}
-	seen := f.requests()
-	if len(seen) != 1 || seen[0].method != http.MethodGet || seen[0].uri != "/v1/holders?path=%2Fworkspace%2Ftool%2Fa.go&path=%2Fworkspace%2Ftool%2Fb+c.go" {
-		t.Fatalf("server saw %+v, want one GET /v1/holders with both paths in order", seen)
-	}
-	want := Holding{
-		Held: Reservation{
-			ID: 3, Holder: "other-dev", Path: "/workspace/tool", Reason: "editing",
-			Expires: time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC),
-		},
-	}
-	if len(got) != 1 || got[0] != want {
-		t.Errorf("Holders = %+v, want one entry %+v", got, want)
-	}
-}
-
-func TestHolders_aRefusalIsAnAPIError(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusNotFound, envelope("not_found", "no such route: GET /v1/holders")))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	got, err := a.Holders(t.Context(), []string{"/workspace/tool/a.go"})
-	var ae *APIError
-	if !errors.As(err, &ae) || ae.HTTP != http.StatusNotFound || got != nil {
-		t.Errorf("Holders = %v, %v; want no entries and the 404 *APIError", got, err)
-	}
-}
-
 func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 	const bearer = "sentinel bearer/91c+"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
@@ -407,7 +373,7 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 		w.Header().Set("Grelot-Version", got)
 		answerJSON(http.StatusUnauthorized, envelope("auth_required", "refused "+got+" / "+url.PathEscape(got)))(w, r)
 	})
-	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer, Pin: pinOf(f.srv.URL)}, "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -425,5 +391,37 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 	}
 	if !strings.Contains(ae.Msg, "[redacted]") {
 		t.Errorf("Msg is %d bytes with no [redacted] mark", len(ae.Msg))
+	}
+}
+
+func TestDo_refusalCarriesTheRemediationAndFields(t *testing.T) {
+	body := `{"code":"bad_request","message":"the ttl is too long","remediation":"Send a ttl of 24 hours or less.\nNow.","request_id":"r1",` +
+		`"fields":[{"path":"ttl_ms","code":"range","message":"the ttl is too long"},{"path":"names[0]","code":"malformed","message":"not a name\nx"}]}`
+	f := newFake(t, answerJSON(http.StatusBadRequest, body))
+	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/reservations"}, nil)
+	var ae *APIError
+	if !errors.As(err, &ae) {
+		t.Fatalf("err = %v, want an *APIError", err)
+	}
+	want := []string{
+		"grelot: Send a ttl of 24 hours or less. Now.",
+		"grelot: field ttl_ms (range)",
+		"grelot: field names[0]: not a name x (malformed)",
+	}
+	got := ae.Detail()
+	if len(got) != len(want) {
+		t.Fatalf("Detail() = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("Detail()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestAPIError_detailIsEmptyWithoutRemediationOrFields(t *testing.T) {
+	if d := (&APIError{Msg: "x"}).Detail(); d != nil {
+		t.Errorf("Detail() = %q, want none", d)
 	}
 }

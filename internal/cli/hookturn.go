@@ -7,15 +7,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/hook"
 	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/transport"
+	"github.com/cplieger/grelot/v2/internal/server"
+	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // The marks the turn roles keep, beside markFork.
@@ -37,9 +37,12 @@ const (
 	markAsked = "asked"
 	// markThread is the prompt line's one ask to follow or start a thread.
 	markThread = "thread"
-	// markThreadAsked is when a register or revive answer last asked the
-	// session's identity to follow or start a thread.
+	// markThreadAsked is when a register answer last asked the session's
+	// identity to follow or start a thread.
 	markThreadAsked = "thread-asked"
+	// markFollowed is a session whose identity followed a thread or posted
+	// in one through this client, which GET /v1/me does not say.
+	markFollowed = "followed"
 )
 
 const (
@@ -55,8 +58,6 @@ const (
 	// as held this turn.
 	turnLapse = 5 * time.Minute
 	wakeDown  = "down"
-	// keyEvent is a lifecycle report's event field, named as the role.
-	keyEvent = "event"
 )
 
 const (
@@ -66,7 +67,6 @@ const (
 	lineDormant      = "grelot: not registered: %s is dormant; run `grelot revive --ttl=<d>` (see `grelot help`). If refused, blocked or against the user's instructions, finish the task and tell the user."
 	lineRegisterHold = "grelot: not registered. Register now if you can: run `grelot help`, then `grelot register` as it says. " + lineRefused + "; " + lineAskedOnce
 	lineAskedOnce    = "grelot will not hold this session for it again."
-	lineStale        = "grelot (automated, not the user): signal %d is stale; its messages have been read, so this turn ends"
 	lineHold         = "grelot (automated, not the user): unread %s; run grelot inbox before you stop"
 )
 
@@ -74,10 +74,6 @@ const (
 // never shares a line with the description reminder, which would take the
 // line past 30 words.
 const segThread = "`grelot follow <path>` or start a thread"
-
-// signalRE reads a fixed signal line; transport.SignalLine owns its form,
-// and a match counts only when SignalLine prints it back the same.
-var signalRE = regexp.MustCompile(`^\[grelot:([0-9]+)\] grelot \(automated, not the user\): ([0-9]+) new; run grelot inbox$`)
 
 // descSent records that this session's identity just declared its
 // description, for the prompt line's age. A delegate's is not the
@@ -105,9 +101,10 @@ func (h *hookCall) chatKey(c hook.Class) string {
 // the API's Grelot-Session.
 func (h *hookCall) identityKey() string { return h.prov.Name + ":" + h.own }
 
-// prompt runs at turn start: GET /v1/me?turn=start opens the turn and
-// answers the one line, the register or revive line, or the stale-signal
-// block. A child prints only a fork's one line, once, and asks nothing.
+// prompt runs at turn start: POST /v1/lifecycle turn_start opens the turn,
+// then GET /v1/me, which changes nothing, answers the one line or the
+// register or revive line. A child prints only a fork's one line, once,
+// and asks nothing.
 func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error {
 	c := h.classify(role.Stdin.AgentID)
 	out := role.Outputs.Context
@@ -125,16 +122,12 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 		return nil
 	}
 	h.marks.Set(markTurn, h.chatKey(c))
-	seq, isSignal := signalSeq(role, h.in.String(role.Stdin.Prompt))
-	me, err := h.promptMe(ctx, role, seq)
+	me, err := h.promptMe(ctx, role)
 	if err != nil {
 		return h.emit(out, h.withHookFileNotice(h.failText(err, role.Budget)))
 	}
 	if role.Once {
 		h.onPrint(hook.MarkOnce, key)
-	}
-	if isSignal && role.Outputs.Block != nil && me.State == client.StateLive && me.SignalRead {
-		return h.emit(role.Outputs.Block, fmt.Sprintf(lineStale, seq))
 	}
 	text := h.promptLine(me)
 	if c.Kind == hook.SameAgent {
@@ -160,62 +153,36 @@ func (h *hookCall) sameAgentNote(c hook.Class) string {
 	return "grelot: " + safe(rec.SameAgentNote)
 }
 
-// signalSeq is the seq of the fixed signal line prompt carries: the whole
-// prompt, or the pattern's line group where the provider spells one.
-func signalSeq(role *provider.PromptRole, prompt string) (uint64, bool) {
-	text := prompt
-	if re := role.SignalPattern(); re != nil {
-		m := re.FindStringSubmatch(prompt)
-		if m == nil {
-			return 0, false
-		}
-		text = m[re.SubexpIndex("line")]
-	}
-	m := signalRE.FindStringSubmatch(text)
-	if m == nil {
-		return 0, false
-	}
-	seq, err := strconv.ParseUint(m[1], 10, 64)
-	if err != nil || seq == 0 {
-		return 0, false
-	}
-	n, err := strconv.Atoi(m[2])
-	if err != nil || transport.SignalLine(seq, n) != text {
-		return 0, false
-	}
-	return seq, true
-}
-
-// promptMe asks GET /v1/me?turn=start, with the signal the prompt
-// carries, which opens the turn unless the server finds the signal read.
-func (h *hookCall) promptMe(ctx context.Context, role *provider.PromptRole, seq uint64) (*client.Me, error) {
-	q := url.Values{"turn": {"start"}}
-	if seq > 0 {
-		q.Set("signal", strconv.FormatUint(seq, 10))
-	}
+// promptMe opens the turn with POST /v1/lifecycle turn_start, whose
+// answer prints nothing, then reads GET /v1/me, both within the role's
+// budget.
+func (h *hookCall) promptMe(ctx context.Context, role *provider.PromptRole) (*server.MeAnswer, error) {
 	h.self = true
 	api, err := h.client(true)
 	if err != nil {
 		return nil, err
 	}
-	me, _, err := hookMe(ctx, api, role.Budget, q, http.Header{})
+	ctx, cancel := budgetCtx(ctx, role.Budget)
+	defer cancel()
+	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/lifecycle", Body: &server.LifecycleBody{Event: store.EventTurnStart}}, nil)
+	me, _, err := fetchMe(ctx, api, url.Values{})
 	return me, err
 }
 
 // promptLine is the prompt's line for the server's answer.
-func (h *hookCall) promptLine(me *client.Me) string {
+func (h *hookCall) promptLine(me *server.MeAnswer) string {
 	switch {
-	case me.State == client.StateLive:
+	case me.State == store.StateLive:
 		if me.Identity == nil {
 			return ""
 		}
 		return h.turnLine(me)
 	case h.oneShot():
 		return ""
-	case me.State == client.StateDormant:
+	case me.State == store.StateDormant:
 		name := ""
 		if me.Identity != nil {
-			name = me.Identity.Name
+			name = string(me.Identity.Name)
 		}
 		return dormantLine(name)
 	}
@@ -232,13 +199,10 @@ func dormantLine(name string) string {
 
 // turnLine is the one line every turn starts with. It names no peer and
 // stays under 30 words: the start line is the only part a provider sets.
-func (h *hookCall) turnLine(me *client.Me) string {
-	unread := 0
-	if me.Unread != nil {
-		unread = me.Unread.Total
-	}
+func (h *hookCall) turnLine(me *server.MeAnswer) string {
+	unread := me.Unread.Wake + me.Unread.Quiet
 	age := h.descAge(me.Identity)
-	parts := []string{"grelot: @" + safe(me.Identity.Name), fmt.Sprintf("%d unread", unread), "desc set " + ago(age) + " ago"}
+	parts := []string{"grelot: @" + safe(string(me.Identity.Name)), fmt.Sprintf("%d unread", unread), "desc set " + ago(age) + " ago"}
 	switch {
 	case age > reminderAge && h.reminderDue():
 		parts = append(parts, "still true? `grelot set --desc` if not")
@@ -255,8 +219,8 @@ func (h *hookCall) turnLine(me *client.Me) string {
 
 // descAge is the description's age: from the later of the identity's
 // registration and the last description this client sent for its session.
-func (h *hookCall) descAge(id *client.Identity) time.Duration {
-	since := id.RegisteredAt
+func (h *hookCall) descAge(id *server.IdentityRow) time.Duration {
+	since := id.Created
 	if t, ok := h.marks.When(markDesc, h.identityKey()); ok && t.After(since) {
 		since = t
 	}
@@ -275,15 +239,15 @@ func (h *hookCall) reminderDue() bool {
 	return true
 }
 
-// threadDue reports, once per session, an identity past threadAge that
-// followsNoThread, outside a one-shot run.
-func (h *hookCall) threadDue(id *client.Identity) bool {
+// threadDue reports, once per session, an identity past threadAge whose
+// session followed nothing through this client, outside a one-shot run.
+func (h *hookCall) threadDue(id *server.IdentityRow) bool {
 	key := h.identityKey()
-	since := id.RegisteredAt
+	since := id.Created
 	if t, ok := h.marks.When(markThreadAsked, key); ok && t.After(since) {
 		since = t
 	}
-	if !followsNoThread(id) || h.now().Sub(since) < threadAge || h.marks.Has(markThread, key) || h.oneShot() {
+	if h.marks.Has(markFollowed, key) || h.now().Sub(since) < threadAge || h.marks.Has(markThread, key) || h.oneShot() {
 		return false
 	}
 	h.onPrint(markThread, key)
@@ -321,28 +285,20 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 		return h.emit(role.Outputs.Notice, h.failText(err, role.Budget))
 	}
 	if h.heldThisTurn(c) {
-		postLifecycle(ctx, api, role.Budget, map[string]any{keyEvent: roleTurnEnd})
+		postLifecycle(ctx, api, role.Budget, &server.LifecycleBody{Event: store.EventTurnEnd})
 		return nil
 	}
 	// Messages this client cannot ack stay unread, so a hold would hold every
 	// turn until the client is upgraded.
 	if line := client.CannotAck(h.ConfigDir, h.Version); line != "" {
-		postLifecycle(ctx, api, role.Budget, map[string]any{keyEvent: roleTurnEnd})
+		postLifecycle(ctx, api, role.Budget, &server.LifecycleBody{Event: store.EventTurnEnd})
 		if h.oneShot() {
 			return nil
 		}
 		return h.emit(role.Outputs.Notice, "grelot: unread messages stay unread until this client is upgraded: "+line)
 	}
-	var held client.Held
-	// A host that cannot be held, or runs one stop per turn, ends the turn
-	// at this hold whatever it answers.
-	last := role.OncePerTurn || role.Outputs.Block == nil
-	bctx, cancel := budgetCtx(ctx, role.Budget)
-	_, err = api.Do(bctx, &client.Request{
-		Method: http.MethodPost, Path: "/v1/events/hold", Body: map[string]any{"for": "stop", "last": last},
-	}, &held)
-	cancel()
-	text, block, err := h.stopText(&held, err, h.chatKey(c))
+	held, state, err := holdTurn(ctx, api, role)
+	text, block, err := h.stopText(&held, err, state, h.chatKey(c))
 	if err != nil {
 		return h.emit(role.Outputs.Notice, h.failText(err, role.Budget))
 	}
@@ -355,6 +311,26 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 		h.onPrint(hook.MarkOnce, key)
 	}
 	return h.emit(out, text)
+}
+
+// holdTurn sends the stop's POST /v1/events/hold within the role's budget.
+// A 404 there, no identity acting for the session, reads GET /v1/me for
+// state, none or dormant; state is "" otherwise.
+func holdTurn(ctx context.Context, api *client.API, role *provider.StopRole) (held server.HoldAnswer, state string, err error) {
+	// A host that cannot be held, or runs one stop per turn, ends the turn
+	// at this hold whatever it answers.
+	last := role.OncePerTurn || role.Outputs.Block == nil
+	ctx, cancel := budgetCtx(ctx, role.Budget)
+	defer cancel()
+	_, err = api.Do(ctx, &client.Request{
+		Method: http.MethodPost, Path: "/v1/events/hold", Body: &server.HoldBody{For: "stop", Last: last},
+	}, &held)
+	if ae, ok := errors.AsType[*client.APIError](err); ok && ae.HTTP == http.StatusNotFound {
+		if me, _, merr := fetchMe(ctx, api, url.Values{}); merr == nil {
+			state = me.State
+		}
+	}
+	return held, state, err
 }
 
 // heldThisTurn reports a stop already held since the last turn start.
@@ -372,32 +348,32 @@ func (h *hookCall) heldThisTurn(c hook.Class) bool {
 
 // stopText is the stop hold's reason, and whether it holds the turn; the
 // error is a hold the server did not answer. A hold with only a down wake
-// prints nothing: the prompt line names the start line every turn. The
-// register or revive hold is spent once printed, per chat and state.
-func (h *hookCall) stopText(held *client.Held, err error, chat string) (text string, block bool, _ error) {
+// prints nothing: the prompt line names the start line every turn. A 404
+// with state, none or dormant, from GET /v1/me asks once per chat and
+// state to register or revive.
+func (h *hookCall) stopText(held *server.HoldAnswer, err error, state, chat string) (text string, block bool, _ error) {
 	if err == nil {
 		if !held.Block {
 			return "", false, nil
 		}
-		text = fmt.Sprintf(lineHold, countsLine(&held.Counts))
+		text = fmt.Sprintf(lineHold, countsLine(held.Counts))
 		if start := client.FirstStart(h.prov); held.Wake == wakeDown && start != "" {
 			text += " · wake: down, start: " + safe(start)
 		}
 		return text, true, nil
 	}
-	ae, isAPI := errors.AsType[*client.APIError](err)
 	switch {
-	case !isAPI || ae.HTTP != http.StatusGone:
+	case state == "":
 		return "", false, err
-	case ae.Code != client.StateNone && ae.Code != client.StateDormant, h.oneShot():
+	case state != store.StateNone && state != store.StateDormant, h.oneShot():
 		return "", false, nil
 	}
-	key := chat + "\x00" + ae.Code
+	key := chat + "\x00" + state
 	if h.marks.Has(markAsked, key) {
 		return "", false, nil
 	}
 	h.onPrint(markAsked, key)
-	if ae.Code == client.StateNone {
+	if state == store.StateNone {
 		return lineRegisterHold, true, nil
 	}
 	return dormantLine("") + " " + lineAskedOnce, true, nil
@@ -405,7 +381,7 @@ func (h *hookCall) stopText(held *client.Held, err error, chat string) (text str
 
 // lifecycle reports turn_end or session_end and prints nothing, whatever
 // the server answers.
-func (h *hookCall) lifecycle(ctx context.Context, event string, role *provider.LifecycleRole) {
+func (h *hookCall) lifecycle(ctx context.Context, event store.LifecycleEvent, role *provider.LifecycleRole) {
 	if h.in.String(role.Stdin.AgentID) != "" {
 		return
 	}
@@ -415,12 +391,12 @@ func (h *hookCall) lifecycle(ctx context.Context, event string, role *provider.L
 	}
 	// A session end reported from a session other than the identity's
 	// (a rewind, a step) never ends the identity.
-	if event == roleSessionEnd && c.Stdin != "" && c.Stdin != h.own {
+	if event == store.EventSessionEnd && c.Stdin != "" && c.Stdin != h.own {
 		return
 	}
 	h.self = true
 	if api, err := h.client(true); err == nil {
-		postLifecycle(ctx, api, role.Budget, map[string]any{keyEvent: event})
+		postLifecycle(ctx, api, role.Budget, &server.LifecycleBody{Event: event})
 	}
 }
 
@@ -436,10 +412,14 @@ func (h *hookCall) subagentStop(ctx context.Context, role *provider.SubagentStop
 	if err != nil {
 		return
 	}
-	postLifecycle(ctx, api, role.Budget, map[string]any{keyEvent: roleSubagentStop, "agent_id": h.in.String(role.Stdin.AgentID)})
+	b := &server.LifecycleBody{Event: store.EventSubagentStop}
+	if id := h.in.String(role.Stdin.AgentID); id != "" {
+		b.AgentID = new(wire.AgentID(id))
+	}
+	postLifecycle(ctx, api, role.Budget, b)
 }
 
-func postLifecycle(ctx context.Context, api *client.API, budget time.Duration, body map[string]any) {
+func postLifecycle(ctx context.Context, api *client.API, budget time.Duration, body *server.LifecycleBody) {
 	ctx, cancel := budgetCtx(ctx, budget)
 	defer cancel()
 	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/lifecycle", Body: body}, nil)

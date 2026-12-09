@@ -6,11 +6,10 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/cplieger/grelot/v2/internal/canon"
-	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/where"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // noChange is the field value that keeps the identity's current one.
@@ -78,12 +77,12 @@ func fileHint(string) string { return "; run grelot path <local path> to convert
 
 // placeOf is this session's where with one checkout per repo the
 // locations lie in, the first location's working tree winning.
-func (r *run) placeOf(ctx context.Context, locs []canon.Location) client.Where {
+func (r *run) placeOf(ctx context.Context, locs []canon.Location) wire.Where {
 	w := r.machineAndEnvironment(ctx)
-	w.Checkouts = []client.Checkout{}
+	w.Checkouts = wire.Checkouts{}
 	for _, loc := range locs {
 		c := r.checkoutOf(ctx, loc)
-		if c == nil || slices.ContainsFunc(w.Checkouts, func(o client.Checkout) bool { return o.Repo == c.Repo }) {
+		if c == nil || slices.ContainsFunc(w.Checkouts, func(o wire.Checkout) bool { return o.Repo == c.Repo }) {
 			continue
 		}
 		w.Checkouts = append(w.Checkouts, *c)
@@ -93,7 +92,7 @@ func (r *run) placeOf(ctx context.Context, locs []canon.Location) client.Where {
 
 // checkoutOf is loc's checkout entry, nil outside a clone with a remote or
 // where the checkout key can neither be read nor created.
-func (r *run) checkoutOf(ctx context.Context, loc canon.Location) *client.Checkout {
+func (r *run) checkoutOf(ctx context.Context, loc canon.Location) *wire.Checkout {
 	if loc.Clone == nil || loc.Clone.Repo == "" {
 		return nil
 	}
@@ -101,17 +100,17 @@ func (r *run) checkoutOf(ctx context.Context, loc canon.Location) *client.Checko
 	if id == "" {
 		return nil
 	}
-	return &client.Checkout{
-		Repo: path.Join(r.root, loc.Clone.Repo), ID: id, Remote: where.Remote(loc.Clone.Remote),
+	return &wire.Checkout{
+		Repo: wire.WorkPath(path.Join(r.root, loc.Clone.Repo)), ID: wire.PlaceID(id), Remote: wire.PlaceID(where.Remote(loc.Clone.Remote)),
 	}
 }
 
 // placeHere is this session's where for a command that names no paths: the
 // working directory's checkout, when one of paths lies in its repo, since
 // the server keeps the entries of every other repo.
-func (r *run) placeHere(ctx context.Context, paths []string) client.Where {
+func (r *run) placeHere(ctx context.Context, paths []string) wire.Where {
 	w := r.machineAndEnvironment(ctx)
-	w.Checkouts = []client.Checkout{}
+	w.Checkouts = wire.Checkouts{}
 	res, err := r.paths()
 	if err != nil {
 		return w
@@ -125,7 +124,7 @@ func (r *run) placeHere(ctx context.Context, paths []string) client.Where {
 		return w
 	}
 	c := r.checkoutOf(ctx, loc)
-	if c != nil && slices.ContainsFunc(paths, func(p string) bool { return p == c.Repo || strings.HasPrefix(p, c.Repo+"/") }) {
+	if c != nil && slices.ContainsFunc(paths, func(p string) bool { return overlaps(p, string(c.Repo)) }) {
 		w.Checkouts = append(w.Checkouts, *c)
 	}
 	return w

@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -182,7 +184,7 @@ func TestCallerResolution(t *testing.T) {
 	})
 	t.Run("an unregistered key reads shared rows", func(t *testing.T) {
 		h := newHarness(t)
-		for _, target := range []string{"/v1/identities", "/v1/stats", "/v1/history", "/v1/holders?path=/workspace/x"} {
+		for _, target := range []string{"/v1/identities", "/v1/stats", "/v1/history"} {
 			if rec := h.serve(req(t, http.MethodGet, target, "key k1", "s-nobody", nil)); rec.Code != http.StatusOK {
 				t.Errorf("%s answered %d %s, want 200", target, rec.Code, rec.Body)
 			}
@@ -467,25 +469,68 @@ func TestPostFollowHint(t *testing.T) {
 	}
 }
 
+// secretBody is a post body gitleaks' github-pat rule matches.
+const secretBody = "here is the token: ghp_" + "0123456789abcdefghijABCDEFGHIJ012345" // gitleaks:allow
+
+// A post matching a secret pattern is accepted and delivered; its answer
+// names the rule to its author with the retract deadline (none for the
+// owner's), and every read of it carries a generic warning naming no rule
+// (SS-4).
 func TestPostSecretWarning(t *testing.T) {
+	var logged bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 	h := newHarness(t)
-	h.msg.secret = "aws-access-token"
-	rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p1"))
+	warned := postBody(rule.WakeNone)
+	warned["body"] = secretBody
+	rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", warned), "p1"))
 	got := decode[PostAnswer](t, rec)
-	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
-		t.Fatalf("answer %d with %d posts, want 201 and the post kept", rec.Code, len(h.msg.posts))
+	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || !h.msg.posts[0].SecretWarned {
+		t.Fatalf("answer %d with %d posts, want 201 and the post kept, marked warned", rec.Code, len(h.msg.posts))
 	}
-	if w := got.SecretWarning; w == nil || w.Rule != "aws-access-token" || w.Ref != got.Ref ||
+	if w := got.SecretWarning; w == nil || w.Rule != "github-pat" || w.Ref != got.Ref ||
 		w.RetractBy == nil || !w.RetractBy.Equal(time.Unix(0, 0).Add(time.Hour)) {
-		t.Errorf("answer %+v, want aws-access-token on the post until an hour after it", got)
+		t.Errorf("answer %+v, want github-pat on the post until an hour after it", got)
 	}
-	owner := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "session s1", "", postBody(rule.WakeNone)), "p3"))
-	if o := decode[PostAnswer](t, owner); o.SecretWarning == nil || o.SecretWarning.Ref != o.Ref || strings.Contains(owner.Body.String(), "retract_by") {
-		t.Errorf("the owner's post answered %s, want a warning on it with no retract_by", owner.Body)
+	subject := postBody(rule.WakeNone)
+	subject["subject"] = secretBody
+	owner := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "session s1", "", subject), "p3"))
+	if o := decode[PostAnswer](t, owner); o.SecretWarning == nil || o.SecretWarning.Rule != "github-pat" || o.SecretWarning.Ref != o.Ref || strings.Contains(owner.Body.String(), "retract_by") {
+		t.Errorf("the owner's post answered %s, want a warning on its subject with no retract_by", owner.Body)
 	}
-	h.msg.secret = ""
-	if rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p2")); strings.Contains(rec.Body.String(), "secret_warning") {
+	if rec := h.serve(keyed(req(t, http.MethodPost, "/v1/posts", "key k1", "s-ada", postBody(rule.WakeNone)), "p2")); strings.Contains(rec.Body.String(), "secret_warning") || h.msg.posts[2].SecretWarned {
 		t.Errorf("a clean post answered %s, want no secret_warning", rec.Body)
+	}
+	read := h.serve(req(t, http.MethodGet, "/v1/history?limit=50", "key k2", "s-bob", nil))
+	l := decode[httpwire.List[MessageRow]](t, read)
+	var flagged []wire.MessageRef
+	for _, m := range l.Items {
+		if m.SecretWarning != nil && m.SecretWarning.Generic {
+			flagged = append(flagged, m.Ref)
+		}
+	}
+	if len(flagged) != 2 || strings.Contains(read.Body.String(), "github-pat") || strings.Contains(read.Body.String(), `"rule"`) {
+		t.Errorf("history flagged %v, body %s; want the two warned posts flagged generic and no rule", flagged, read.Body)
+	}
+	inbox := h.serve(req(t, http.MethodGet, "/v1/inbox", "key k2", "s-bob", nil))
+	if b := inbox.Body.String(); strings.Count(b, `"secret_warning":{"generic":true}`) != 2 || strings.Contains(b, "github-pat") || strings.Contains(b, `"rule"`) {
+		t.Errorf("inbox %s, want the two warned posts flagged generic and no rule", b)
+	}
+	lines := strings.Split(strings.TrimSpace(logged.String()), "\n")
+	var warnings []string
+	for _, l := range lines {
+		if strings.Contains(l, "post matched a secret pattern") {
+			warnings = append(warnings, l)
+		}
+	}
+	if len(warnings) != 2 || !strings.Contains(warnings[0], "ref="+got.Ref.String()) {
+		t.Fatalf("log %q, want one line per warned post naming its ref", logged.String())
+	}
+	for _, l := range warnings {
+		if strings.Contains(l, "github-pat") || strings.Contains(l, "rule") || strings.Contains(l, secretBody) {
+			t.Errorf("log line %q names the rule or the secret", l)
+		}
 	}
 }
 
@@ -506,11 +551,12 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 	sc := doc.Components.Schemas
 	for schema, fields := range map[string][]string{
 		"PostAnswer":    {"ref", "secret_warning", "follow_hint", "renamed", "unmatched"},
+		"SecretFlag":    {"generic"},
 		"SecretWarning": {"rule", "ref", "retract_by"},
 		"MessageRef":    {"kind", "id"},
 		"RenamedName":   {"name", "now"},
 		"NoticeRow":     {"ref", "thread", "kind", "by", "at"},
-		"MessageRow":    {"ref", "removed", "subject", "body"},
+		"MessageRow":    {"ref", "removed", "subject", "body", "secret_warning"},
 		"RemovalRow":    {"kind", "by", "at"},
 		"IdentityRef":   {"id", "name", "registered"},
 		"InboxAnswer":   {"notices"},

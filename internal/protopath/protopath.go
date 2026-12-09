@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// DefaultRoot is the path root a server uses unless configured otherwise,
-// and the one a client assumes before a server has named its own.
+// DefaultRoot is the fixed root of grelot's path namespace, which every
+// stored work path, reservation and path thread is spelled under.
 const DefaultRoot = "/workspace"
 
 // MaxHolderPaths bounds the distinct paths of one holders query: a patch

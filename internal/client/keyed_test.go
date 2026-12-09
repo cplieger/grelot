@@ -24,7 +24,7 @@ import (
 var keyFormat = regexp.MustCompile(`^"[A-Za-z0-9_-]{16,64}"$`)
 
 // check is the command a keyed post's result is read with.
-const check = "grelot history --from '@me'"
+const check = "grelot history"
 
 // postKeyed is a keyed post.
 func postKeyed() *Request {
@@ -49,7 +49,7 @@ type keyedServer struct {
 func newKeyedServer(t *testing.T, drops int, answer http.HandlerFunc) *keyedServer {
 	t.Helper()
 	k := &keyedServer{answer: answer, drops: drops}
-	k.srv = httptest.NewServer(http.HandlerFunc(k.serve))
+	k.srv = newTLS(t, http.HandlerFunc(k.serve))
 	t.Cleanup(k.srv.Close)
 	return k
 }
@@ -243,8 +243,10 @@ func TestDoKeyed_aStopAfterTheSendMayHaveRun(t *testing.T) {
 		headers bool
 	}{{name: "before the headers"}, {name: "inside the body", headers: true}} {
 		t.Run(c.name, func(t *testing.T) {
-			read := make(chan struct{})
-			k := newKeyedServer(t, 0, func(w http.ResponseWriter, r *http.Request) {
+			read, release := make(chan struct{}), make(chan struct{})
+			// The handler never finishes its answer while the test runs: a
+			// return on its request's end would write a whole answer.
+			k := newKeyedServer(t, 0, func(w http.ResponseWriter, _ *http.Request) {
 				if c.headers {
 					w.Header().Set("Content-Length", "100")
 					w.WriteHeader(http.StatusCreated)
@@ -252,8 +254,9 @@ func TestDoKeyed_aStopAfterTheSendMayHaveRun(t *testing.T) {
 					http.NewResponseController(w).Flush()
 				}
 				close(read)
-				<-r.Context().Done()
+				<-release
 			})
+			t.Cleanup(func() { close(release) })
 			a, _ := newTestAPI(t, k.srv.URL, "v1.1.0")
 			ctx, cancel := context.WithCancel(t.Context())
 			go func() {
@@ -279,7 +282,7 @@ func TestDoKeyed_aRedirectIsNotFollowed(t *testing.T) {
 	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			var hit atomic.Int64
-			other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Add(1) }))
+			other := newTLS(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Add(1) }))
 			t.Cleanup(other.Close)
 			k := newKeyedServer(t, 0, func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, other.URL+"/v1/posts", status)

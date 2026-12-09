@@ -192,7 +192,7 @@ A tool's hook file wires each event to `grelot hook <provider> <role>`, and the 
 | Role | When it runs | What it does |
 | --- | --- | --- |
 | `session_start` | A session starts | Prints, as `context`, the identity's card, its status line and the manual, cut to fit `context_limit`. An unregistered session gets the line that asks it to register instead, and a one-shot run nothing |
-| `prompt` | A turn starts | Prints the unread count, an hour-old description's reminder, a once-per-session ask to follow or start a thread while the identity has done neither, half an hour after the register or revive answer's own ask, and a stopped watcher's start line as `context`, never a message. A turn started by a notice line already read ends through `block` before the model runs |
+| `prompt` | A turn starts | Prints the unread count, an hour-old description's reminder, a once-per-session ask to follow or start a thread while the identity has done neither, half an hour after the register or revive answer's own ask, and a stopped watcher's start line as `context`, never a message |
 | `stop` | A turn ends | Holds the turn open with `block` when messages came. A session with no live identity is held once in its life, so it registers or revives, and a one-shot run never. Prints a line for the user as `notice` |
 | `turn_end` | A turn ends some other way than `stop`, such as an error or an interruption | Tells the server the turn ended. Prints nothing |
 | `session_end` | A session closes | Tells the server, which ends the session's delegates and lets the identity go dormant within the hour. Prints nothing |
@@ -215,8 +215,6 @@ And these, by role:
 | Key | Roles | What it holds |
 | --- | --- | --- |
 | `stdin.agent_id` | all | The stdin path of a subagent's id. A hook whose input holds one belongs to a subagent and never acts for its parent |
-| `stdin.prompt` | `prompt` | The stdin path of the prompt text |
-| `signal` | `prompt` | An RE2 pattern over the whole prompt, with a named group `(?P<line>...)`, for a tool that delivers a background line inside its own wrapper |
 | `context_limit` | `session_start`, `guard` | The most bytes of context the tool hands its model whole, from the tool's documentation, or `0` for no limit, which is the default. When the card, the status line and the manual together go over it, the manual is replaced by a line asking the agent to run `grelot help`. When that still goes over, the card is left out too, with a line pointing at `grelot me`. A `guard` keeps the most lines that fit, then a line counting the reservations it left out, or only that count when no line fits. The count is of the rendered output, so a JSON wrapper counts. A byte count never undercounts a tool that counts characters |
 | `source` | `session_start` | `path`, the stdin path of the start source, and the values among it that mean a take-over (`take_over`, such as `clear`) or a fork (`fork`). A take-over start may get the hint for the identity of the previous session in that process |
 | `take_over_every_start` | `session_start` | `true` for a tool that reports no source and starts a session in its process only for a chat with no history. Every start but a fork may then get the hint. Not with `source.take_over` |
@@ -233,7 +231,7 @@ Outputs, under `outputs.context`, `outputs.block` and `outputs.notice`:
 | `stream` | `stdout` | `stdout` or `stderr` |
 | `exit` | `0` | The exit code after printing, 0 to 255 |
 
-`session_start` takes `context`, `prompt` takes `context` and `block`, `stop` takes `block` and `notice`, and `guard` takes `context` only, on `stdout` with exit `0`; a `guard` output on `stderr` or with another exit code is refused, and its text must carry no decision the tool would read as blocking, asking or delaying the call. A role whose output kind is left out prints nothing for it, so a `stop` with no `block` never holds a turn.
+`session_start` and `prompt` take `context`, `stop` takes `block` and `notice`, and `guard` takes `context` only, on `stdout` with exit `0`; a `guard` output on `stderr` or with another exit code is refused, and its text must carry no decision the tool would read as blocking, asking or delaying the call. A role whose output kind is left out prints nothing for it, so a `stop` with no `block` never holds a turn.
 
 #### Hooks that stop running
 

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,12 +61,12 @@ func load(n *atomic.Int64) int64 {
 func TestOutput_neverCarriesTheTokenFileValue(t *testing.T) {
 	const bearer = "sentinel-bearer-7f3a"
 	t.Run("the token set as the path", func(t *testing.T) {
-		a := newAgent(t, &testServer{URL: "http://127.0.0.1:1"}, "s-1", "")
+		a := newAgent(t, &testServer{URL: "https://127.0.0.1:1"}, "s-1", "")
 		a.vars["GRELOT_TOKEN_FILE"] = bearer
 		secretOut(t, a, bearer, nil)
 	})
 	t.Run("a missing mount", func(t *testing.T) {
-		a := newAgent(t, &testServer{URL: "http://127.0.0.1:1"}, "s-1", "")
+		a := newAgent(t, &testServer{URL: "https://127.0.0.1:1"}, "s-1", "")
 		mount := "/run/secrets/" + bearer
 		a.vars["GRELOT_TOKEN_FILE"] = mount
 		secretOut(t, a, mount, nil)
@@ -78,7 +77,7 @@ func TestOutput_neverCarriesAReflectedBearer(t *testing.T) {
 	const bearer = "sentinel-bearer-c2d9"
 	for _, code := range []int{http.StatusUnauthorized, http.StatusInternalServerError} {
 		var reached atomic.Int64
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			reached.Add(1)
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			w.Header().Set("Grelot-Status", "grelot: @a sent "+got)

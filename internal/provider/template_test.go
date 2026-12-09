@@ -342,8 +342,8 @@ func TestTemplateRender(t *testing.T) {
 		}
 	})
 	t.Run("hook output", func(t *testing.T) {
-		got, err := p.Hooks.Prompt.Outputs.Block.Render(&Data{Reason: "stale \"signal\""})
-		if want := `{"decision":"block","reason":"stale \"signal\""}`; err != nil || got != want {
+		got, err := p.Hooks.Stop.Outputs.Block.Render(&Data{Reason: "unread \"post\""})
+		if want := `{"decision":"block","reason":"unread \"post\""}`; err != nil || got != want {
 			t.Errorf("Render = %q, %v; want %q", got, err, want)
 		}
 	})

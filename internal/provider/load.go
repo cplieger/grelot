@@ -555,22 +555,7 @@ func (r *PromptRole) check() error {
 	if r == nil {
 		return nil
 	}
-	if err := firstErr(r.checkRole(), checkPath("stdin.agent_id", r.Stdin.AgentID), checkPath("stdin.prompt", r.Stdin.Prompt),
-		checkOutput("outputs.context", r.Outputs.Context), checkOutput("outputs.block", r.Outputs.Block)); err != nil {
-		return err
-	}
-	if r.Signal == "" {
-		return nil
-	}
-	re, err := regexp.Compile(r.Signal)
-	if err != nil {
-		return &LoadError{Key: "signal", Problem: "not an RE2 pattern"}
-	}
-	if re.SubexpIndex("line") < 0 {
-		return &LoadError{Key: "signal", Problem: "needs a named group (?P<line>...)"}
-	}
-	r.signal = re
-	return nil
+	return firstErr(r.checkRole(), r.Stdin.check(), checkOutput("outputs.context", r.Outputs.Context))
 }
 
 func (r *Role) checkRole() error {
@@ -681,7 +666,7 @@ func (h *Hooks) outputs() []roleOutput {
 		out = append(out, roleOutput{r.Outputs.Context, "session_start.outputs.context"})
 	}
 	if r := h.Prompt; r != nil {
-		out = append(out, roleOutput{r.Outputs.Context, "prompt.outputs.context"}, roleOutput{r.Outputs.Block, "prompt.outputs.block"})
+		out = append(out, roleOutput{r.Outputs.Context, "prompt.outputs.context"})
 	}
 	if r := h.Stop; r != nil {
 		out = append(out, roleOutput{r.Outputs.Block, "stop.outputs.block"}, roleOutput{r.Outputs.Notice, "stop.outputs.notice"})

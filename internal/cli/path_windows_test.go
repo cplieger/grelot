@@ -21,7 +21,7 @@ func TestPath_localNamesTheTypedPathAfterAnMSYSRewrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("MSYSTEM", "MINGW64")
-	a := newAgent(t, &testServer{URL: "http://127.0.0.1:1"}, "s-1", "")
+	a := newAgent(t, &testServer{URL: "https://127.0.0.1:1"}, "s-1", "")
 	code, _, errOut := a.run("path", "--local", install+"/workspace/grelot/README.md")
 	if code != 1 || !strings.Contains(errOut, "no clone of the repository /workspace/grelot/README.md names") {
 		t.Errorf("exit %d, stderr %q; want 1 naming /workspace/grelot/README.md", code, errOut)

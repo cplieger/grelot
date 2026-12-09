@@ -403,3 +403,26 @@ func TestNamesResolveInTheCall(t *testing.T) {
 		t.Errorf("blocking nobody = %v, want an UnknownNameError", err)
 	}
 }
+
+// A release records the owner the task lost, and a take, a done or a drop
+// clears the record.
+func TestReleaseKeepsTheLastOwner(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil, people)
+	task := create(t, f, store.TaskCreate{Title: "r", Own: true})
+	released, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionRelease, Caller: uint64(alice)}, false)
+	if err != nil || released.Owner != 0 || released.LastOwner != alice || released.UnownedReason != store.FreedReleased || released.UnownedSince.IsZero() {
+		t.Fatalf("release = %+v, %v; want alice as the last owner, released", released, err)
+	}
+	taken, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, false)
+	if err != nil || taken.LastOwner != 0 || !taken.UnownedSince.IsZero() || taken.UnownedReason != "" {
+		t.Errorf("take = %+v, %v; want the last owner cleared", taken, err)
+	}
+	if _, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionRelease, Caller: uint64(bob)}, false); err != nil {
+		t.Fatal(err)
+	}
+	dropped, err := f.Close(ctx, task.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(bob)}, "")
+	if err != nil || dropped.LastOwner != 0 {
+		t.Errorf("drop = %+v, %v; want the last owner cleared", dropped, err)
+	}
+}

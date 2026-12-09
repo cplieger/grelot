@@ -7,14 +7,15 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/transport"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // maxHold is the longest one standing or in-turn wait holds, the server's
@@ -332,9 +333,9 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// wait is grelot wait --timeout: the in-turn wait, one request per hold of
-// at most maxHold. The first page with messages is printed and read; at the
-// timeout only the status line is.
+// wait is grelot wait --timeout: the in-turn wait, one POST
+// /v1/events/wait per hold of at most maxHold. Once it rings, the inbox
+// page is printed and read; at the timeout only the status line is.
 func (r *run) wait(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
 	timeout := fs.Duration("timeout", 0, "")
@@ -345,7 +346,7 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	case len(rest) > 0:
 		return usagef(r.verb, "unexpected %q: grelot wait takes only --timeout", rest[0])
 	case *timeout <= 0:
-		return usagef(r.verb, "--timeout needs a duration above 0, such as --timeout=10m")
+		return usagef(r.verb, "--timeout needs a duration above 0, written as --timeout=10m")
 	}
 	// A session waits on a reply right after granting, when the delegate gate
 	// would refuse an unnamed request; as <handle> wait keeps the handle.
@@ -359,18 +360,21 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	out := r.trackOutput()
 	deadline := time.Now().Add(*timeout)
 	for {
-		hold := max(min(maxHold, time.Until(deadline)), 0).Round(time.Millisecond)
+		hold := max(min(maxHold, time.Until(deadline)), time.Duration(wire.MinWaitMS)*time.Millisecond).Round(time.Millisecond)
 		req := &client.Request{
-			Method: http.MethodGet, Path: "/v1/inbox",
-			Query: url.Values{waitKey: {hold.String()}}, Timeout: hold + waitMargin,
+			Method: http.MethodPost, Path: "/v1/events/wait",
+			Body: &server.WaitBody{WaitMS: wire.WaitMS(hold.Milliseconds())}, Timeout: hold + waitMargin,
 		}
-		var page client.Inbox
-		resp, err := a.Do(ctx, r.bounded(req), &page)
+		var got server.WaitAnswer
+		resp, err := a.Do(ctx, r.bounded(req), &got)
 		if err != nil {
 			return err
 		}
-		if len(page.Entries) > 0 {
-			r.printStatus(resp.Status)
+		if got.Rung {
+			var page server.InboxAnswer
+			if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/inbox"}, &page); err != nil {
+				return err
+			}
 			return r.showPage(ctx, &page, out)
 		}
 		if !time.Now().Before(deadline) {

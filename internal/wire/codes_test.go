@@ -13,7 +13,7 @@ import (
 
 func TestCodesAreTheCatalogSet(t *testing.T) {
 	want := []errcode.Code{
-		"agent_only", "already_open", "draft",
+		"agent_only", "already_open", "draft", "holds_work",
 		"leases_pending", "name_held", "not_sender", "not_whole_minutes", "person_reserved", "replay_pending",
 		"retract_window_closed", "task_thread",
 	}

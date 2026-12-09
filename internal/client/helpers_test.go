@@ -1,9 +1,14 @@
 package client
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -63,4 +68,25 @@ func envelope(code, message string) string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// testPins holds each TLS test server's pin, by URL, for newTestAPI.
+var testPins sync.Map
+
+// newTLS starts an HTTPS test server on h and records its certificate's
+// fingerprint as the pin a client of it configures.
+func newTLS(t testing.TB, h http.Handler) *httptest.Server {
+	t.Helper()
+	s := httptest.NewTLSServer(h)
+	t.Cleanup(s.Close)
+	sum := sha256.Sum256(s.Certificate().Raw)
+	testPins.Store(s.URL, hex.EncodeToString(sum[:]))
+	return s
+}
+
+// pinOf is the pin of the test server at url, "" for none.
+func pinOf(url string) string {
+	p, _ := testPins.Load(url)
+	s, _ := p.(string)
+	return s
 }

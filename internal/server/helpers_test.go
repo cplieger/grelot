@@ -162,6 +162,8 @@ type fakeIdentities struct {
 	old     map[wire.Name]wire.IdentityID
 	retired map[wire.IdentityID]bool
 	acts    map[binding]wire.IdentityID
+	// dormant holds a dormant identity's lease end.
+	dormant map[wire.IdentityID]time.Time
 	// namesErr fails every Names read, as a store whose request ended
 	// after its write committed does; the writes' own resolution still runs.
 	namesErr error
@@ -228,7 +230,7 @@ func (f *fakeIdentities) named(ids ...wire.IdentityID) map[wire.IdentityID]store
 	out := map[wire.IdentityID]store.Named{}
 	for _, id := range ids {
 		if n, ok := f.names[id]; ok {
-			out[id] = store.Named{Name: n, Registered: !f.retired[id]}
+			out[id] = store.Named{Name: n, Registered: !f.retired[id], DormantSince: f.dormant[id]}
 		}
 	}
 	return out
@@ -242,7 +244,15 @@ func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.Ide
 	if !ok {
 		return 0, store.ErrNotFound
 	}
-	return id, nil
+	if a.As == "" {
+		return id, nil
+	}
+	for d, n := range f.names {
+		if string(n) == a.As && strings.HasPrefix(a.As, string(f.names[id])+"/") && !f.retired[d] {
+			return d, nil
+		}
+	}
+	return 0, store.ErrNotFound
 }
 
 // routedPost is a post as the fake store routed it: the ids its names
@@ -253,8 +263,8 @@ type routedPost struct {
 	Readers []wire.IdentityID
 }
 
-// fakeMessages records posts, follows and removals. hint and secret are
-// the follow hint and secret rule the next post answers; beforeWrite runs
+// fakeMessages records posts, follows and removals. hint is the follow
+// hint the next post answers; beforeWrite runs
 // inside a post's write before its names resolve; removed holds the
 // tombstones of msgs and announcements; now is the server's clock.
 type fakeMessages struct {
@@ -263,7 +273,6 @@ type fakeMessages struct {
 	ids         *fakeIdentities
 	beforeWrite func()
 	hint        *store.Target
-	secret      string
 	posts       []routedPost
 	follows     []store.Follow
 	removed     map[wire.MessageRef]*store.Removal
@@ -286,7 +295,7 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 	if f.beforeWrite != nil {
 		f.beforeWrite()
 	}
-	out := store.Posted{FollowHint: f.hint, SecretRule: f.secret}
+	out := store.Posted{FollowHint: f.hint}
 	var ids []wire.IdentityID
 	r := routedPost{PostWrite: *p}
 	if p.Target.Kind == rule.ThreadDirect {
@@ -304,7 +313,7 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 	f.posts = append(f.posts, r)
 	at := time.Unix(0, 0).UTC()
 	log := f.log()
-	out.Message = store.Message{ID: log[len(log)-1].ID + 1, Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: at}
+	out.Message = store.Message{ID: log[len(log)-1].ID + 1, Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: at, SecretWarned: p.SecretWarned}
 	if p.Sender != 1 {
 		out.RetractBy = at.Add(store.RetractWindow)
 	}
@@ -477,9 +486,19 @@ func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
 
 // fakeReservations keeps reservations in memory.
 type fakeReservations struct {
-	ids  *fakeIdentities
-	rows []store.Reservation
-	mu   sync.Mutex
+	ids      *fakeIdentities
+	parents  map[wire.IdentityID]wire.IdentityID
+	rows     []store.Reservation
+	released []store.Released
+	mu       sync.Mutex
+}
+
+// freedAt is when the fake's releases free a path.
+var freedAt = time.Unix(4000, 0).UTC()
+
+// overlap reports whether one of two paths is the other or under it.
+func overlap(a, b wire.WorkPath) bool {
+	return a == b || strings.HasPrefix(string(a), string(b)+"/") || strings.HasPrefix(string(b), string(a)+"/")
 }
 
 // reserved answers r with its names, as a write reads them in its
@@ -492,8 +511,9 @@ func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (sto
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	got := *r
-	got.ID = wire.ReservationID(len(f.rows) + 1)
+	got.ID = wire.ReservationID(len(f.rows) + len(f.released) + 1)
 	f.rows = append(f.rows, got)
+	f.released = slices.DeleteFunc(f.released, func(x store.Released) bool { return overlap(x.Path, got.Path) })
 	return f.reserved(got), nil
 }
 
@@ -524,8 +544,28 @@ func (f *fakeReservations) Release(_ context.Context, id wire.ReservationID, by 
 	if err != nil {
 		return err
 	}
+	r := f.rows[i]
+	f.released = append(f.released, store.Released{ID: r.ID, Path: r.Path, Task: r.Task, LastHolder: r.Holder, FreedSince: freedAt, Reason: store.FreedReleased})
 	f.rows = slices.Delete(f.rows, i, i+1)
 	return nil
+}
+
+func (f *fakeReservations) OnPath(_ context.Context, path wire.WorkPath, w store.Window) (store.PathReservations, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var held []store.Reservation
+	for _, r := range f.rows {
+		if overlap(r.Path, path) {
+			held = append(held, r)
+		}
+	}
+	out := store.PathReservations{Held: pageOf(held, w, func(r store.Reservation) uint64 { return uint64(r.ID) })}
+	for _, r := range f.released {
+		if overlap(r.Path, path) {
+			out.Released = append(out.Released, r)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeReservations) Reservations(_ context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error) {
@@ -540,11 +580,14 @@ func (f *fakeReservations) Reservations(_ context.Context, holder wire.IdentityI
 	return pageOf(mine, w, func(r store.Reservation) uint64 { return uint64(r.ID) }), nil
 }
 
-func (f *fakeReservations) Holders(_ context.Context, paths []wire.WorkPath) ([]store.Reservation, error) {
+func (f *fakeReservations) Holders(_ context.Context, paths []wire.WorkPath, by wire.IdentityID) ([]store.Reservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []store.Reservation
 	for _, r := range f.rows {
+		if r.Holder == by || r.Holder == f.parents[by] {
+			continue
+		}
 		for _, p := range paths {
 			if p == r.Path || strings.HasPrefix(string(p), string(r.Path)+"/") {
 				out = append(out, r)
@@ -595,6 +638,7 @@ type harness struct {
 	res     *fakeReservations
 	agt     *fakeAgents
 	bel     *fakeDoorbell
+	hooks   *fakeHooks
 }
 
 func testOptions(t testing.TB) []httpwire.Option {
@@ -625,11 +669,11 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 	ids := newIdentities()
 	agt := newAgents()
 	agt.ids = ids
-	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{ids: ids}, agt: agt, bel: &fakeDoorbell{}}
+	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{ids: ids, parents: map[wire.IdentityID]wire.IdentityID{6: 2}}, agt: agt, bel: &fakeDoorbell{}, hooks: &fakeHooks{}}
 	s := New(&Config{
 		Stores: Stores{
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
-			Agents: h.agt, Doorbell: h.bel, Stats: fakeStats{},
+			Agents: h.agt, Doorbell: h.bel, Hooks: h.hooks, Stats: fakeStats{},
 		},
 		Principal: principalOf,
 		Now:       func() time.Time { return now },
@@ -673,11 +717,12 @@ type fakeAgents struct {
 	rows   []store.Identity
 	held   map[wire.Name]string
 	leases bool
+	me     meFake
 }
 
 func newAgents() *fakeAgents {
 	return &fakeAgents{
-		links: map[store.LinkHash]wire.IdentityID{}, leases: true,
+		links: map[store.LinkHash]wire.IdentityID{}, leases: true, me: newMeFake(),
 		held: map[wire.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
 		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Created: time.Unix(0, 0).UTC()}},
 	}
@@ -701,7 +746,7 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 	if r.Session == "s-ada" {
 		return store.Registered{Identity: f.rows[0], Existing: true}, nil
 	}
-	if h, ok := f.held[r.Name]; ok {
+	if h, ok := f.held[r.Name]; ok && (h != reasonLive || !r.TakeOver) {
 		return store.Registered{}, &store.NameHeldError{Reason: h}
 	}
 	var parent wire.IdentityID
@@ -712,6 +757,11 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 		}
 		delete(f.links, *r.Link)
 		parent = p
+		for _, g := range f.grants {
+			if g.Link == *r.Link {
+				r.Name = wire.Name(string(f.ids.names[p]) + "/" + string(g.Label))
+			}
+		}
 	}
 	id := store.Identity{
 		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
@@ -808,7 +858,7 @@ func req(t testing.TB, method, target, p, session string, body any) *http.Reques
 		r.Header.Set("Principal", p)
 	}
 	if session != "" {
-		r.Header.Set(headerSession, session)
+		r.Header.Set(wire.HeaderSession, session)
 	}
 	return r
 }
