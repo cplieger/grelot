@@ -3,11 +3,14 @@
 package store
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,25 +26,29 @@ import (
 // checked only when -run selects them all.
 func TestUnreadSummary_matchesAScanAfterEveryStep(t *testing.T) {
 	const seeds = 40
-	seen := map[string]bool{}
-	ran := 0
+	// One map per seed, so the parallel sequences share no state.
+	seen := make([]map[string]bool, seeds)
+	// The cleanup runs after every parallel sequence has ended.
+	t.Cleanup(func() {
+		if slices.ContainsFunc(seen, func(m map[string]bool) bool { return m == nil }) {
+			return
+		}
+		for _, kind := range []string{
+			kindDirect, kindPath, kindAnnounce, kindJoin, kindLeft, kindIdentityExpiring,
+			kindReservationGranted, kindReservationExpiring, kindReservationExpired,
+			kindReceiptsComplete, kindReceiptsDue, "copy", "quiet",
+		} {
+			if !slices.ContainsFunc(seen, func(m map[string]bool) bool { return m[kind] }) {
+				t.Errorf("no sequence wrote a %s delivery", kind)
+			}
+		}
+	})
 	for seed := range uint64(seeds) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
-			ran++
-			runSummarySequence(t, seed, 160, seen)
+			t.Parallel()
+			seen[seed] = map[string]bool{}
+			runSummarySequence(t, seed, 160, seen[seed])
 		})
-	}
-	if ran < seeds {
-		return
-	}
-	for _, kind := range []string{
-		kindDirect, kindPath, kindAnnounce, kindJoin, kindLeft, kindIdentityExpiring,
-		kindReservationGranted, kindReservationExpiring, kindReservationExpired,
-		kindReceiptsComplete, kindReceiptsDue, "copy", "quiet",
-	} {
-		if !seen[kind] {
-			t.Errorf("no sequence wrote a %s delivery", kind)
-		}
 	}
 }
 
@@ -68,8 +75,7 @@ func runSummarySequence(t *testing.T, seed uint64, steps int, seen map[string]bo
 		if t.Failed() {
 			return
 		}
-		recordKinds(t, s, seen)
-		checkSummaries(t, s, clk.now(), fmt.Sprintf("seed %d step %d (%s)", seed, step, op))
+		maps.Copy(seen, checkSummaries(t, s, clk.now(), fmt.Sprintf("seed %d step %d (%s)", seed, step, op)))
 		if t.Failed() {
 			return
 		}
@@ -167,25 +173,10 @@ func summaryDelegate(t *testing.T, s *Store, r *rand.Rand, name string) error {
 	return err
 }
 
-// recordKinds adds the kind of every delivery row in s to seen, and "copy"
-// for a delegate's copy.
-func recordKinds(t *testing.T, s *Store, seen map[string]bool) {
-	t.Helper()
-	err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
-		return s.t.deliveries.table.Scan(r, bolttable.Range{}, func(_ []byte, d *deliveryRow) (bool, error) {
-			seen[d.Kind] = true
-			if d.Via != "" {
-				seen["copy"] = true
-			}
-			if d.Quiet {
-				seen["quiet"] = true
-			}
-			return true, nil
-		})
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+// keyedRow is a delivery row with the seq its key holds.
+type keyedRow struct {
+	d   deliveryRow
+	seq uint64
 }
 
 // scanned is an identity's delivery rows past read, folded by the test.
@@ -195,46 +186,63 @@ type scanned struct {
 	oldest, minExpiry time.Time
 	counts            Counts
 	newest            uint64
-	rows              int
 	renudges          bool
 }
 
-func scanPast(t *testing.T, s *Store, r *bolttable.ReadTx, row *identityRow, keep func(*deliveryRow) bool) scanned {
-	t.Helper()
+// foldPast folds the rows past read that keep selects; rows are one
+// identity's, in key order.
+func foldPast(rows []keyedRow, read uint64, keep func(*deliveryRow) bool) scanned {
 	var out scanned
-	err := s.t.deliveries.table.Scan(r, bolttable.Range{Prefix: be64(row.ID), From: pairKey(row.ID, row.Read+1)},
-		func(_ []byte, d *deliveryRow) (bool, error) {
-			if !keep(d) {
-				return true, nil
+	for i := range rows {
+		d := &rows[i].d
+		if rows[i].seq <= read || !keep(d) {
+			continue
+		}
+		out.counts.add(d)
+		wakes := d.Via == "" && !d.Quiet && d.Kind != kindJoin && d.Kind != kindLeft
+		if wakes {
+			if out.newest == 0 {
+				out.oldest = d.Written
 			}
-			out.rows++
-			out.counts.add(d)
-			wakes := d.Via == "" && !d.Quiet && d.Kind != kindJoin && d.Kind != kindLeft
-			if wakes {
-				if out.newest == 0 {
-					out.oldest = d.Written
-				}
-				out.newest = d.Seq
-			}
-			if wakes && d.Kind != kindIdentityExpiring {
-				out.renudges = true
-			}
-			if e := d.Lease.Expires; !e.IsZero() && (out.minExpiry.IsZero() || e.Before(out.minExpiry)) {
-				out.minExpiry = e
-			}
-			return true, nil
-		})
-	if err != nil {
-		t.Fatal(err)
+			out.newest = d.Seq
+		}
+		if wakes && d.Kind != kindIdentityExpiring {
+			out.renudges = true
+		}
+		if e := d.Lease.Expires; !e.IsZero() && (out.minExpiry.IsZero() || e.Before(out.minExpiry)) {
+			out.minExpiry = e
+		}
 	}
 	return out
 }
 
-func checkSummaries(t *testing.T, s *Store, now time.Time, at string) {
+// checkSummaries compares each identity's stored summary, and what its
+// readers see, with a fold of its delivery rows past read. It returns the
+// kind of every delivery row, with "copy" for a delegate's copy and "quiet"
+// for a quiet path post. Each row is decoded once: under -race the decode
+// is most of the property test's time.
+func checkSummaries(t *testing.T, s *Store, now time.Time, at string) map[string]bool {
 	t.Helper()
+	kinds := map[string]bool{}
 	err := s.db.View(t.Context(), func(r *bolttable.ReadTx) error {
+		byAgent := map[uint64][]keyedRow{}
+		if err := s.t.deliveries.table.Scan(r, bolttable.Range{}, func(k []byte, d *deliveryRow) (bool, error) {
+			kinds[d.Kind] = true
+			if d.Via != "" {
+				kinds["copy"] = true
+			}
+			if d.Quiet {
+				kinds["quiet"] = true
+			}
+			id := binary.BigEndian.Uint64(k)
+			byAgent[id] = append(byAgent[id], keyedRow{d: *d, seq: binary.BigEndian.Uint64(k[8:])})
+			return true, nil
+		}); err != nil {
+			return err
+		}
 		return s.t.identities.table.Scan(r, bolttable.Range{}, func(id uint64, row *identityRow) (bool, error) {
-			all := scanPast(t, s, r, row, func(*deliveryRow) bool { return true })
+			rows := byAgent[id]
+			all := foldPast(rows, row.Read, func(*deliveryRow) bool { return true })
 			u := row.Unread
 			if u.Counts != all.counts || u.Newest != all.newest || !u.Oldest.Equal(all.oldest) {
 				t.Errorf("%s: identity %d stored %+v newest %d oldest %v, scan %+v newest %d oldest %v",
@@ -243,7 +251,7 @@ func checkSummaries(t *testing.T, s *Store, now time.Time, at string) {
 			if !all.minExpiry.IsZero() && (u.Due.IsZero() || u.Due.After(all.minExpiry)) {
 				t.Errorf("%s: identity %d due %v, want at or before the earliest expiry %v", at, id, u.Due, all.minExpiry)
 			}
-			live := scanPast(t, s, r, row, func(d *deliveryRow) bool { return !d.Lease.due(now) })
+			live := foldPast(rows, row.Read, func(d *deliveryRow) bool { return !d.Lease.due(now) })
 			got, err := s.pastRead(r, row, now)
 			if err != nil {
 				return false, err
@@ -260,4 +268,5 @@ func checkSummaries(t *testing.T, s *Store, now time.Time, at string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return kinds
 }

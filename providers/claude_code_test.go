@@ -7,7 +7,6 @@ import (
 
 	"github.com/cplieger/grelot/internal/provider"
 	"github.com/cplieger/grelot/internal/transport"
-	"github.com/cplieger/grelot/providers"
 )
 
 // claudeStart is the background door's start line, the first watcher door.
@@ -70,10 +69,7 @@ func TestClaudeCodeHookEvents(t *testing.T) {
 // shipped is the named provider as the embedded set loads it.
 func shipped(t *testing.T, name string) *provider.Provider {
 	t.Helper()
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := shippedSet(t)
 	p, err := set.Get(name)
 	if err != nil {
 		t.Fatal(err)
