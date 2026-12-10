@@ -6,38 +6,52 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/grelot/v2/docs"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-func TestEveryRouteIsUnderV1(t *testing.T) {
+func TestEveryRouteIsUnderAPIV1(t *testing.T) {
 	tb, err := Table()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tb.Prefix != "/v1" {
-		t.Errorf("table prefix %q, want /v1", tb.Prefix)
+	if tb.Prefix != "/api/v1" {
+		t.Errorf("table prefix %q, want /api/v1", tb.Prefix)
 	}
 	var doc struct {
 		Paths map[string]json.RawMessage `json:"paths"`
 	}
-	if err := json.Unmarshal(wire.Document, &doc); err != nil {
+	if err := json.Unmarshal(docs.OpenAPI, &doc); err != nil {
 		t.Fatal(err)
 	}
 	if len(doc.Paths) == 0 {
 		t.Fatal("the document has no paths")
 	}
 	for p := range doc.Paths {
-		if !strings.HasPrefix(p, "/v1/") {
-			t.Errorf("document path %s is outside /v1", p)
+		if !strings.HasPrefix(p, "/api/v1/") {
+			t.Errorf("document path %s is outside /api/v1", p)
+		}
+	}
+	for _, ep := range tb.Endpoints {
+		if strings.HasPrefix(ep.Path, "/v1/") {
+			t.Errorf("row %s path %s carries v1's prefix", ep.Name, ep.Path)
 		}
 	}
 }
 
-func TestNoAPIRoute(t *testing.T) {
+// TestAV1PathIsNotFound: v1's own routes match no v2 row, so a current
+// client calling one is answered 404 not_found.
+func TestAV1PathIsNotFound(t *testing.T) {
 	h := newHarness(t)
-	for _, target := range []string{"/api/messages", "/api/v1/inbox", "/api/stats"} {
-		if rec := h.serve(req(t, http.MethodGet, target, "key k1", "s-ada", nil)); rec.Code != http.StatusNotFound {
-			t.Errorf("GET %s answered %d, want 404", target, rec.Code)
+	for _, c := range []struct{ method, target string }{
+		{http.MethodPost, "/v1/posts"},
+		{http.MethodGet, "/v1/inbox"},
+		{http.MethodGet, "/v1/me"},
+	} {
+		r := req(t, c.method, c.target, "key k1", "s-ada", map[string]string{})
+		r.Header.Set(wire.HeaderVersion, testVersion)
+		if env := envelope(t, h.serve(r)); env.Code != "not_found" {
+			t.Errorf("%s %s answered %s, want not_found", c.method, c.target, env.Code)
 		}
 	}
 }

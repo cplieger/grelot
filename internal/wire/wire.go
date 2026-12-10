@@ -1,10 +1,12 @@
-// Package wire holds grelot's API vocabulary: its catalog codes, the
-// identity headers, and the bounded id and text types its table rows
-// declare, so wiregen writes each bound into the document and httpwire's
-// binder refuses a value past it at decode.
+// Package wire holds grelot's API vocabulary: the identity headers and the
+// bounded id and text types its table rows declare, so wiregen writes each
+// bound into the document and httpwire's binder refuses a value past it at
+// decode. It imports no other grelot package.
 package wire
 
 import (
+	"bytes"
+	"encoding/json"
 	"strconv"
 	"time"
 )
@@ -249,6 +251,12 @@ type Link string
 // MaxBytes is the length the server takes.
 func (Link) MaxBytes() int { return 128 }
 
+// PageToken is an inbox page's sealed token as the ack carries it back.
+type PageToken string
+
+// MaxBytes is the length httpwire's sealed handles take, its Cursor bound.
+func (PageToken) MaxBytes() int { return 1416 }
+
 // Paths is a registration's paths.
 type Paths []WorkPath
 
@@ -267,7 +275,7 @@ type WaitMS int64
 // Range is the holds the server takes.
 func (WaitMS) Range() (lo, hi int64) { return MinWaitMS, MaxWaitMS }
 
-// Proc names a CLI process, for GET /v1/me's take-over hint.
+// Proc names a CLI process, for GET /api/v1/me's take-over hint.
 type Proc string
 
 // MaxBytes is the length the server takes.
@@ -308,3 +316,42 @@ type Where struct {
 	Environment PlaceID   `json:"environment,omitempty"`
 	Checkouts   Checkouts `json:"checkouts,omitempty"`
 }
+
+// Clearable is an optional field of an update body. Set is false when the
+// key is absent, so the field is kept; Null is true when the key is the
+// literal null, so the field is cleared; otherwise Value is the new value.
+// Its schema and TS type are wirespec's Mappings, since encoding/json reads
+// an absent key and null into a pointer alike.
+type Clearable[T any] struct {
+	Value T
+	Set   bool
+	Null  bool
+}
+
+// Clear answers a Clearable sent as null.
+func Clear[T any]() Clearable[T] { return Clearable[T]{Set: true, Null: true} }
+
+// To answers a Clearable sent as v.
+func To[T any](v T) Clearable[T] { return Clearable[T]{Value: v, Set: true} }
+
+// UnmarshalJSON reads null as a clear and any other value as T.
+func (c *Clearable[T]) UnmarshalJSON(b []byte) error {
+	var zero T
+	c.Value, c.Set, c.Null = zero, true, bytes.Equal(bytes.TrimSpace(b), []byte("null"))
+	if c.Null {
+		return nil
+	}
+	return json.Unmarshal(b, &c.Value)
+}
+
+// MarshalJSON writes null for a clear, else the value; omitzero leaves an
+// unset one out through IsZero.
+func (c Clearable[T]) MarshalJSON() ([]byte, error) {
+	if c.Null {
+		return []byte("null"), nil
+	}
+	return json.Marshal(c.Value)
+}
+
+// IsZero reports an unset field, which an update keeps.
+func (c Clearable[T]) IsZero() bool { return !c.Set }

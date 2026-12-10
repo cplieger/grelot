@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/grelot/v2/internal/wire"
+	"github.com/cplieger/grelot/v2/docs"
 )
 
 // PR-23: every keyed row publishes its idempotency window, and no other
@@ -23,7 +23,7 @@ func TestKeyedRowsPublishTheirWindow(t *testing.T) {
 			} `json:"x-idempotency"`
 		} `json:"paths"`
 	}
-	if err := json.Unmarshal(wire.Document, &doc); err != nil {
+	if err := json.Unmarshal(docs.OpenAPI, &doc); err != nil {
 		t.Fatal(err)
 	}
 	tb := h.api.Table()
@@ -51,9 +51,9 @@ func TestKeyedRowsPublishTheirWindow(t *testing.T) {
 func TestDocumentRowServesTheSchema(t *testing.T) {
 	t.Skip("waits for the first wiregen tag pinned to an httpwire tag carrying AL7's document row (plan-gaps W2); httpwire v1.0.0-dev.12 has none")
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodGet, "/v1/openapi.json", "", "", nil))
-	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), wire.Document) {
-		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(wire.Document))
+	rec := h.serve(req(t, http.MethodGet, "/api/v1/openapi.json", "", "", nil))
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), docs.OpenAPI) {
+		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(docs.OpenAPI))
 	}
 }
 
@@ -62,7 +62,7 @@ func TestTakeNextReplaysItsClaim(t *testing.T) {
 	h := newTaskHarness(t)
 	task := h.create(t, map[string]any{"title": "a"})
 	take := func() (int, TaskRow) {
-		rec := h.serve(keyed(req(t, http.MethodPost, "/v1/tasks/take-next", "key k1", "s-ada", map[string]any{"path": "/workspace/grelot"}), "n1"))
+		rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/tasks/take-next", "key k1", "s-ada", map[string]any{"path": "/workspace/grelot"}), "n1"))
 		if rec.Code != http.StatusOK {
 			return rec.Code, TaskRow{}
 		}

@@ -42,7 +42,7 @@ func joined(s []string) string {
 }
 
 // writeCard prints the identity card: who the session is, what it
-// declared, and its lease and state when me, its GET /v1/me, is known.
+// declared, and its lease and state when me, its GET /api/v1/me, is known.
 func writeCard(w io.Writer, id *server.IdentityRow, me *server.MeAnswer) {
 	head := "@" + safe(string(id.Name))
 	if id.Parent != nil {

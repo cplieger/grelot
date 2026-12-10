@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/grelot/v2/internal/wire"
+	"github.com/cplieger/grelot/v2/docs"
 )
 
 // API answers grelot's API over s, admitted by g. opts are the serving
@@ -14,6 +14,6 @@ func (s *Server) API(g httpwire.Guard, opts ...httpwire.Option) (*httpwire.API, 
 	if err != nil {
 		return nil, err
 	}
-	all := slices.Concat(s.Options(g, t.Catalog), []httpwire.Option{httpwire.WithSchema(wire.Document)}, opts)
+	all := slices.Concat(s.Options(g, t.Catalog), []httpwire.Option{httpwire.WithSchema(docs.OpenAPI)}, opts)
 	return httpwire.New(t, s.Bindings(t.Catalog), all...)
 }

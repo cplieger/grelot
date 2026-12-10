@@ -45,8 +45,8 @@ func TestHandler_servesTheGoldenPage(t *testing.T) {
 	m.Nudges.Inc("push", AttemptRepeat)
 	m.NudgeDelay.Observe(0.2, "watcher")
 	m.NudgeDelay.Observe(42, "push")
-	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/v1/me", Status: 200, Latency: 30 * time.Millisecond})
-	m.RecordHTTP(httpserver.RequestMetric{Method: "POST", Path: "/v1/posts", Status: 507, Latency: 2500 * time.Millisecond})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/v1/me", Status: 200, Latency: 30 * time.Millisecond})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "POST", Path: "/api/v1/posts", Status: 507, Latency: 2500 * time.Millisecond})
 
 	rec := httptest.NewRecorder()
 	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))

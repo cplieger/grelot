@@ -15,7 +15,7 @@ import (
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/proctree"
 	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/wire"
+	"github.com/cplieger/grelot/v2/internal/store"
 )
 
 // Env is what a command reads of the process it runs in.
@@ -180,37 +180,28 @@ func usagef(verb, format string, a ...any) error {
 	return &usageError{verb: verb, msg: fmt.Sprintf(format, a...)}
 }
 
+// addendum is a refusal with the lines its command prints under it.
+type addendum struct {
+	err   error
+	lines []string
+}
+
+func (e *addendum) Error() string { return e.err.Error() }
+func (e *addendum) Unwrap() error { return e.err }
+
 // exitError ends a command with code, its output already printed.
 type exitError struct{ code int }
 
 func (e *exitError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
-// fail prints err and answers its exit code. A refusal leads with the
-// status line it carried, unless that line already says the same.
+// fail prints err and answers its exit code.
 func (r *run) fail(err error) int {
 	if ue, ok := errors.AsType[*usageError](err); ok {
 		fmt.Fprintln(r.Stderr, ue.Error())
 		return exitUsage
 	}
 	if ae, ok := errors.AsType[*client.APIError](err); ok {
-		line := r.statusLine(ae.Status)
-		msg := "grelot: " + ae.Msg
-		if ae.HTTP == http.StatusUnauthorized {
-			msg += fmt.Sprintf(" (%s, or the file %s names), then run grelot me", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
-		}
-		if line != "" && line != "grelot: "+ae.Msg && !r.statusShown {
-			fmt.Fprintln(r.Stdout, line)
-		}
-		fmt.Fprintln(r.Stderr, msg)
-		if why, ok := heldBy[ae.Reason]; ok && ae.Code == string(wire.CodeNameHeld) {
-			fmt.Fprintln(r.Stderr, "grelot: "+why)
-		}
-		for _, line := range ae.Detail() {
-			fmt.Fprintln(r.Stderr, line)
-		}
-		if ae.Upgrade != "" {
-			fmt.Fprintln(r.Stderr, "grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade)
-		}
+		r.refused(err, ae)
 		return exitFailed
 	}
 	msg := err.Error()
@@ -219,4 +210,32 @@ func (r *run) fail(err error) int {
 	}
 	fmt.Fprintln(r.Stderr, msg)
 	return exitFailed
+}
+
+// refused prints the refusal ae that err carries and the lines added to
+// it, led by the status line it carried unless that line says the same.
+func (r *run) refused(err error, ae *client.APIError) {
+	line := r.statusLine(ae.Status)
+	msg := "grelot: " + ae.Msg
+	if ae.HTTP == http.StatusUnauthorized {
+		msg += fmt.Sprintf(" (%s, or the file %s names), then run grelot me", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
+	}
+	if line != "" && line != "grelot: "+ae.Msg && !r.statusShown {
+		fmt.Fprintln(r.Stdout, line)
+	}
+	fmt.Fprintln(r.Stderr, msg)
+	if why, ok := heldBy[ae.Reason]; ok && ae.Code == string(store.CodeNameHeld) {
+		fmt.Fprintln(r.Stderr, "grelot: "+why)
+	}
+	for _, line := range ae.Detail() {
+		fmt.Fprintln(r.Stderr, line)
+	}
+	if ad, ok := errors.AsType[*addendum](err); ok {
+		for _, line := range ad.lines {
+			fmt.Fprintln(r.Stderr, line)
+		}
+	}
+	if ae.Upgrade != "" {
+		fmt.Fprintln(r.Stderr, "grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade)
+	}
 }

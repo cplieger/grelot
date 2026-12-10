@@ -37,11 +37,12 @@ type Messages interface {
 	DeleteThread(ctx context.Context, d store.ThreadDelete) error
 	History(ctx context.Context, q *store.HistoryQuery) (store.Page[store.Message], error)
 	Conversations(ctx context.Context, who wire.IdentityID, w store.Window) (store.Page[store.Conversation], error)
-	// Inbox answers who's unread deliveries in commit order and its removal
-	// notices, which the read deletes; Ack marks read every delivery of
-	// who's committed at or before the message through names.
-	Inbox(ctx context.Context, who wire.IdentityID, limit int) (store.Inbox, error)
-	Ack(ctx context.Context, who wire.IdentityID, through wire.MessageRef) error
+	// Inbox answers who's unread deliveries in w and its removal notices,
+	// writing nothing; Ack applies one page's ack to who in one write.
+	Inbox(ctx context.Context, who wire.IdentityID, w store.Window) (store.InboxPage, error)
+	Ack(ctx context.Context, who wire.IdentityID, a store.Ack) error
+	// Unread counts who's deliveries past its read, writing nothing.
+	Unread(ctx context.Context, who wire.IdentityID) (store.Unread, error)
 	// Receipts answers the deliveries of the one message ref names;
 	// store.ErrNotFound when it names none.
 	Receipts(ctx context.Context, ref wire.MessageRef) ([]store.Receipt, error)
@@ -77,9 +78,10 @@ type Tasks interface {
 	CreateTask(ctx context.Context, c *store.TaskCreate) (store.Task, error)
 	Task(ctx context.Context, id wire.TaskID) (store.Task, error)
 	Tasks(ctx context.Context, q *store.TaskQuery) (store.Page[store.Task], error)
-	// PatchTask answers store.ErrNotDraft for a revisit on an open or
-	// closed task.
-	PatchTask(ctx context.Context, id wire.TaskID, tag httpwire.Tag, p *store.TaskPatch) (store.Task, error)
+	// UpdateTask compares tag with the task's current one in the write
+	// that applies u, answering store.ErrStale on a mismatch, and
+	// store.ErrNotDraft for a revisit on an open or closed task.
+	UpdateTask(ctx context.Context, id wire.TaskID, tag httpwire.Tag, u *store.TaskUpdate) (store.Task, error)
 	// Act applies c to the task; start also makes it the caller's current
 	// task in the same write, moving the pointer off the previous one.
 	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
@@ -96,7 +98,9 @@ type Tasks interface {
 	Unlink(ctx context.Context, id, needs wire.TaskID) (store.Task, error)
 	CreateProject(ctx context.Context, p *store.Project) (store.Project, error)
 	Projects(ctx context.Context, w store.Window) (store.Page[store.Project], error)
-	PatchProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error)
+	// UpdateProject compares tag with the project's current one in the
+	// write that applies u, answering store.ErrStale on a mismatch.
+	UpdateProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, u *store.ProjectUpdate) (store.Project, error)
 }
 
 // Agents is the identity and delegate store S3 builds on bolttable.
@@ -131,7 +135,7 @@ type Agents interface {
 	Revoke(ctx context.Context, parent wire.IdentityID, label wire.Name) (store.Revoked, error)
 }
 
-// MeQuery is who GET /v1/me asks about: ID for a session's @user, else
+// MeQuery is who GET /api/v1/me asks about: ID for a session's @user, else
 // the identity acting for KeyID and Session.
 type MeQuery struct {
 	store.MeQuery
@@ -148,11 +152,11 @@ type Hooks interface {
 	Hold(ctx context.Context, id wire.IdentityID, last bool) (store.Held, error)
 }
 
-// Doorbell is the agents' wake: Wait holds until who has a wake-eligible
-// delivery past its last inbox read, or for at most d; a ctx that ends
-// first answers false and no error, so a stopping server answers the wait.
-type Doorbell interface {
-	Wait(ctx context.Context, who wire.IdentityID, d time.Duration) (rung bool, err error)
+// Wakes is the agents' wake source. Watch registers who's watch before
+// the wait reads the inbox: wake receives after each later commit that
+// woke who, and stop ends the watch.
+type Wakes interface {
+	Watch(who wire.IdentityID) (wake <-chan struct{}, stop func())
 }
 
 // Stats answers the store scans the statistics read.

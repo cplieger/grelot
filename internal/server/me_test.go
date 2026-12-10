@@ -18,7 +18,7 @@ func TestIdentityAndHookRowsAdmitTheirPrincipals(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]httpwire.Access{
-		"identities.revive": accessAgent, "me.patch": accessAgent, "me.delete": accessAgent,
+		"identities.revive": accessAgent, "me.update": accessAgent, "me.delete": accessAgent,
 		"delegates.revoke": accessAgent, "lifecycle.report": accessAgent, "events.hold": accessAgent,
 		"me.get": accessAgentOrOwner,
 	}
@@ -36,9 +36,9 @@ func TestIdentityAndHookRowsAdmitTheirPrincipals(t *testing.T) {
 	}
 	h := newHarness(t)
 	for _, r := range []*http.Request{
-		req(t, http.MethodPatch, "/v1/me", "session s1", "", map[string]any{"description": "x"}),
-		req(t, http.MethodPost, "/v1/lifecycle", "session s1", "", map[string]any{"event": "turn_start"}),
-		req(t, http.MethodPost, "/v1/events/hold", "session s1", "", map[string]any{"for": "stop"}),
+		req(t, http.MethodPost, "/api/v1/me/update", "session s1", "", map[string]any{"description": "x"}),
+		req(t, http.MethodPost, "/api/v1/lifecycle/report", "session s1", "", map[string]any{"event": "turn_start"}),
+		req(t, http.MethodPost, "/api/v1/events/hold", "session s1", "", map[string]any{"for": "stop"}),
 	} {
 		if rec := h.serve(r); rec.Code != http.StatusForbidden {
 			t.Errorf("%s %s as a session answered %d, want 403", r.Method, r.URL.Path, rec.Code)
@@ -49,14 +49,14 @@ func TestIdentityAndHookRowsAdmitTheirPrincipals(t *testing.T) {
 func TestMe_answersWhoActsForTheCaller(t *testing.T) {
 	h := newHarness(t)
 	t.Run("a session reads @user", func(t *testing.T) {
-		rec := h.serve(req(t, http.MethodGet, "/v1/me", "session s1", "", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/v1/me", "session s1", "", nil))
 		got := decode[MeAnswer](t, rec)
 		if rec.Code != http.StatusOK || got.State != store.StateLive || got.Identity == nil || got.Identity.Name != "user" {
 			t.Errorf("answered %d %+v, want @user live", rec.Code, got)
 		}
 	})
 	t.Run("a bound key reads its identity", func(t *testing.T) {
-		got := decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/v1/me", "key k1", "s-ada", nil)))
+		got := decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/api/v1/me", "key k1", "s-ada", nil)))
 		if got.State != store.StateLive || got.Identity == nil || got.Identity.Name != "ada" || len(got.Delegates) != 1 || len(got.Links) != 1 {
 			t.Errorf("answered %+v, want ada with its delegate and its link", got)
 		}
@@ -65,30 +65,30 @@ func TestMe_answersWhoActsForTheCaller(t *testing.T) {
 		}
 	})
 	t.Run("a key acting for no identity reads state none", func(t *testing.T) {
-		got := decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/v1/me", "key k1", "s-new", nil)))
+		got := decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/api/v1/me", "key k1", "s-new", nil)))
 		if got.State != store.StateNone || got.Identity != nil || got.Hint != "" {
 			t.Errorf("answered %+v, want state none and no hint", got)
 		}
-		got = decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/v1/me?proc="+meProc, "key k1", "s-new", nil)))
+		got = decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/api/v1/me?proc="+meProc, "key k1", "s-new", nil)))
 		if got.State != store.StateNone || got.Hint == "" {
 			t.Errorf("answered %+v, want the take-over hint", got)
 		}
 	})
 	t.Run("a key naming its delegate reads the delegate", func(t *testing.T) {
 		h.ids.names[6] = "ada/review"
-		as := req(t, http.MethodGet, "/v1/me", "key k1", "s-ada", nil)
+		as := req(t, http.MethodGet, "/api/v1/me", "key k1", "s-ada", nil)
 		as.Header.Set(wire.HeaderAs, "ada/review")
 		if got := decode[MeAnswer](t, h.serve(as)); got.Identity == nil || got.Identity.Name != "ada/review" || got.Identity.ID != 6 {
 			t.Errorf("answered %+v, want ada/review", got)
 		}
-		other := req(t, http.MethodGet, "/v1/me", "key k1", "s-ada", nil)
+		other := req(t, http.MethodGet, "/api/v1/me", "key k1", "s-ada", nil)
 		other.Header.Set(wire.HeaderAs, "bob/review")
 		if rec := h.serve(other); rec.Code != http.StatusNotFound || envelope(t, rec).Code != codeNotFound {
 			t.Errorf("another's delegate answered %d, want 404 not_found", rec.Code)
 		}
 	})
 	if len(h.hooks.events) != 0 || len(h.agt.me.sets) != 0 {
-		t.Errorf("reads of GET /v1/me wrote %v %v, want nothing", h.hooks.events, h.agt.me.sets)
+		t.Errorf("reads of GET /api/v1/me wrote %v %v, want nothing", h.hooks.events, h.agt.me.sets)
 	}
 }
 
@@ -97,11 +97,11 @@ func TestMe_answersWhoActsForTheCaller(t *testing.T) {
 func TestMe_writesWithNoIdentityAreNotFound(t *testing.T) {
 	h := newHarness(t)
 	for _, r := range []*http.Request{
-		req(t, http.MethodPatch, "/v1/me", "key k1", "s-new", map[string]any{"description": "x"}),
-		req(t, http.MethodDelete, "/v1/me", "key k1", "s-new", nil),
-		req(t, http.MethodPost, "/v1/lifecycle", "key k1", "s-new", map[string]any{"event": "turn_start"}),
-		req(t, http.MethodPost, "/v1/events/hold", "key k1", "s-new", map[string]any{"for": "stop"}),
-		req(t, http.MethodDelete, "/v1/delegates/review", "key k1", "s-new", nil),
+		req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-new", map[string]any{"description": "x"}),
+		req(t, http.MethodDelete, "/api/v1/me", "key k1", "s-new", nil),
+		req(t, http.MethodPost, "/api/v1/lifecycle/report", "key k1", "s-new", map[string]any{"event": "turn_start"}),
+		req(t, http.MethodPost, "/api/v1/events/hold", "key k1", "s-new", map[string]any{"for": "stop"}),
+		req(t, http.MethodPost, "/api/v1/delegates/review/revoke", "key k1", "s-new", nil),
 	} {
 		rec := h.serve(r)
 		if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
@@ -115,7 +115,7 @@ func TestMe_writesWithNoIdentityAreNotFound(t *testing.T) {
 
 func TestRevive(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodPost, "/v1/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 3_600_000}))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 3_600_000}))
 	got := decode[ReviveAnswer](t, rec)
 	if rec.Code != http.StatusOK || got.Identity.Name != "cyd" || got.Moved || got.Unread != (UnreadCounts{Wake: 2, Quiet: 1}) {
 		t.Errorf("answered %d %+v, want cyd revived in place with its unread", rec.Code, got)
@@ -123,37 +123,37 @@ func TestRevive(t *testing.T) {
 	if r := h.agt.me.revived[0]; r.TTL.Minutes() != 60 || r.KeyID != "k1" || r.Session != "s-cyd" {
 		t.Errorf("revival %+v, want 60 minutes for k1 and s-cyd", r)
 	}
-	if again := decode[ReviveAnswer](t, h.serve(req(t, http.MethodPost, "/v1/revive", "key k1", "s-cyd", map[string]any{}))); again.Identity.Name != "cyd" {
+	if again := decode[ReviveAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-cyd", map[string]any{}))); again.Identity.Name != "cyd" {
 		t.Errorf("a revive of the live identity answered %+v, want it unchanged", again)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/revive", "key k1", "s-none", map[string]any{}))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-none", map[string]any{}))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 		t.Errorf("a revive with nothing bound answered %d %s, want 404", rec.Code, env.Code)
 	}
-	as := req(t, http.MethodPost, "/v1/revive", "key k1", "s-ada", map[string]any{})
+	as := req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-ada", map[string]any{})
 	as.Header.Set(wire.HeaderAs, "ada/review")
 	before := len(h.agt.me.revived)
-	if rec := h.serve(as); rec.Code != http.StatusBadRequest || !hasField(envelope(t, rec), wire.HeaderAs, wire.FieldEnum) || len(h.agt.me.revived) != before {
+	if rec := h.serve(as); rec.Code != http.StatusBadRequest || !hasField(envelope(t, rec), wire.HeaderAs, FieldEnum) || len(h.agt.me.revived) != before {
 		t.Errorf("a revive as a delegate answered %d, want 400 naming %s and nothing revived", rec.Code, wire.HeaderAs)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/revive", "key k1", "s-x", map[string]any{"ttl_ms": 90_000}))
-	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != grelotCode(wire.CodeNotWholeMinutes) {
-		t.Errorf("a ttl of 90 s answered %d %s, want not_whole_minutes", rec.Code, env.Code)
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-x", map[string]any{"ttl_ms": 90_000}))
+	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != grelotCode(CodeNotWholeMinutes) {
+		t.Errorf("a ttl of 90 s answered %d %s, want duration_not_whole_minutes", rec.Code, env.Code)
 	}
 }
 
 func TestRevive_aHeldNameIsRefusedWithItsReason(t *testing.T) {
 	h := newHarness(t)
 	h.agt.held["cyd"] = reasonLive
-	rec := h.serve(req(t, http.MethodPost, "/v1/revive", "key k1", "s-other", map[string]any{"name": "cyd"}))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(wire.CodeNameHeld) || env.Reason != reasonLive {
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-other", map[string]any{"name": "cyd"}))
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(store.CodeNameHeld) || env.Reason != reasonLive {
 		t.Errorf("answered %d %+v, want 409 name_held live", rec.Code, env)
 	}
 }
 
-func TestPatchMe(t *testing.T) {
+func TestUpdateMe(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodPatch, "/v1/me", "key k1", "s-ada", map[string]any{"description": "reviewing", "paths": []string{"/workspace/a"}, "ttl_ms": 7_200_000}))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-ada", map[string]any{"description": "reviewing", "paths": []string{"/workspace/a"}, "ttl_ms": 7_200_000}))
 	got := decode[IdentityRow](t, rec)
 	if rec.Code != http.StatusOK || got.Description != "reviewing" || !slices.Equal(got.Paths, []wire.WorkPath{"/workspace/a"}) {
 		t.Errorf("answered %d %+v", rec.Code, got)
@@ -161,11 +161,11 @@ func TestPatchMe(t *testing.T) {
 	if p := h.agt.me.sets[0]; !p.Lease.Equal(fakeNow.Add(2 * 60 * 60 * 1e9)) {
 		t.Errorf("lease %v, want two hours from now", p.Lease)
 	}
-	rec = h.serve(req(t, http.MethodPatch, "/v1/me", "key k1", "s-ada", map[string]any{"name": "bob"}))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(wire.CodeNameHeld) || env.Reason != reasonLive {
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-ada", map[string]any{"name": "bob"}))
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(store.CodeNameHeld) || env.Reason != reasonLive {
 		t.Errorf("a held name answered %d %+v, want 409 name_held live", rec.Code, env)
 	}
-	rec = h.serve(req(t, http.MethodPatch, "/v1/me", "key k1", "s-ada", map[string]any{"name": "ann"}))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-ada", map[string]any{"name": "ann"}))
 	if got := decode[IdentityRow](t, rec); got.Name != "ann" || h.ids.old["ada"] != 2 {
 		t.Errorf("a rename answered %+v, want ann with ada kept in its window", got)
 	}
@@ -174,18 +174,18 @@ func TestPatchMe(t *testing.T) {
 func TestRetire(t *testing.T) {
 	h := newHarness(t)
 	h.agt.me.holds[6] = true
-	rec := h.serve(req(t, http.MethodDelete, "/v1/me", "key k1", "s-ada", nil))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(wire.CodeHoldsWork) || env.Remediation == "" {
-		t.Errorf("a retire while a delegate holds work answered %d %+v, want 409 holds_work", rec.Code, env)
+	rec := h.serve(req(t, http.MethodDelete, "/api/v1/me", "key k1", "s-ada", nil))
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(store.CodeHoldsWork) || env.Remediation == "" {
+		t.Errorf("a retire while a delegate holds work answered %d %+v, want 409 identity_holds_work", rec.Code, env)
 	}
 	if len(h.agt.me.retired) != 0 {
 		t.Fatal("a refused retire retired the identity")
 	}
 	delete(h.agt.me.holds, 6)
-	if rec := h.serve(req(t, http.MethodDelete, "/v1/me", "key k1", "s-ada", nil)); rec.Code/100 != 2 {
+	if rec := h.serve(req(t, http.MethodDelete, "/api/v1/me", "key k1", "s-ada", nil)); rec.Code/100 != 2 {
 		t.Fatalf("retire answered %d %s", rec.Code, rec.Body)
 	}
-	rec = h.serve(req(t, http.MethodDelete, "/v1/me", "key k1", "s-ada", nil))
+	rec = h.serve(req(t, http.MethodDelete, "/api/v1/me", "key k1", "s-ada", nil))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 		t.Errorf("a repeat answered %d %s, want 404 not_found", rec.Code, env.Code)
 	}
@@ -201,7 +201,7 @@ func TestRevokeDelegate(t *testing.T) {
 		{"spare", RevokeAnswer{Ended: []wire.Name{}, Link: true}},
 		{"none", RevokeAnswer{Ended: []wire.Name{}}},
 	} {
-		got := decode[RevokeAnswer](t, h.serve(req(t, http.MethodDelete, "/v1/delegates/"+c.label, "key k1", "s-ada", nil)))
+		got := decode[RevokeAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates/"+c.label+"/revoke", "key k1", "s-ada", nil)))
 		if !slices.Equal(got.Ended, c.want.Ended) || got.Link != c.want.Link {
 			t.Errorf("%s: answered %+v, want %+v", c.label, got, c.want)
 		}
@@ -213,7 +213,7 @@ func TestLifecycle(t *testing.T) {
 	for _, b := range []map[string]any{
 		{"event": "turn_start"}, {"event": "turn_end", "agent_id": "sub-1"}, {"event": "subagent_stop", "agent_id": "sub-1"},
 	} {
-		rec := h.serve(req(t, http.MethodPost, "/v1/lifecycle", "key k1", "s-ada", b))
+		rec := h.serve(req(t, http.MethodPost, "/api/v1/lifecycle/report", "key k1", "s-ada", b))
 		if got := decode[LifecycleAnswer](t, rec); rec.Code != http.StatusOK || string(got.Event) != b["event"] {
 			t.Errorf("%v answered %d %+v", b, rec.Code, got)
 		}
@@ -222,7 +222,7 @@ func TestLifecycle(t *testing.T) {
 	if !slices.Equal(h.hooks.events, want) {
 		t.Errorf("events %+v, want %+v: a turn_end from a subagent changes nothing", h.hooks.events, want)
 	}
-	rec := h.serve(req(t, http.MethodPost, "/v1/lifecycle", "key k1", "s-ada", map[string]any{"event": "nap"}))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/lifecycle/report", "key k1", "s-ada", map[string]any{"event": "nap"}))
 	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || len(env.Fields) != 1 || env.Fields[0].Path != "event" {
 		t.Errorf("an unknown event answered %d %+v, want 400 naming event", rec.Code, env)
 	}
@@ -231,7 +231,7 @@ func TestLifecycle(t *testing.T) {
 func TestHold(t *testing.T) {
 	h := newHarness(t)
 	h.hooks.held = store.Held{Shown: &wire.MessageRef{Kind: wire.MessagePost, ID: 9}, Wake: "down", Unread: store.Unread{Wake: 2}, Block: true}
-	rec := h.serve(req(t, http.MethodPost, "/v1/events/hold", "key k1", "s-ada", map[string]any{"for": "stop", "last": true}))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/events/hold", "key k1", "s-ada", map[string]any{"for": "stop", "last": true}))
 	got := decode[HoldAnswer](t, rec)
 	if rec.Code != http.StatusOK || !got.Block || got.Counts.Wake != 2 || got.Shown == nil || got.Shown.ID != 9 || got.Wake != "down" {
 		t.Errorf("answered %d %+v", rec.Code, got)
@@ -239,7 +239,7 @@ func TestHold(t *testing.T) {
 	if !slices.Equal(h.hooks.holds, []bool{true}) {
 		t.Errorf("holds %v, want one with last", h.hooks.holds)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/events/hold", "key k1", "s-ada", map[string]any{"for": "start"}))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/events/hold", "key k1", "s-ada", map[string]any{"for": "start"}))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("a hold for start answered %d, want 400", rec.Code)
 	}

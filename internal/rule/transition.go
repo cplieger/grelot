@@ -1,7 +1,7 @@
 // Package rule holds grelot's task, routing and wake rules as pure
 // functions over rows the caller reads. It stores nothing and imports only
-// the standard library, so the store, the routes and the tests share one
-// copy of each rule.
+// the standard library and errcode's leaf, so the store, the routes and the
+// tests share one copy of each rule.
 package rule
 
 import (
@@ -58,13 +58,13 @@ type Code string
 
 // The refusal codes.
 const (
-	CodeDraft       Code = "draft"
-	CodeAlreadyOpen Code = "already_open"
-	CodeTaken       Code = "taken"
-	CodeNotOwner    Code = "not_owner"
-	CodeClosed      Code = "closed"
-	CodeTransition  Code = "transition"
-	CodeCycle       Code = "cycle"
+	CodeDraft       Code = "task_draft"
+	CodeAlreadyOpen Code = "task_already_open"
+	CodeTaken       Code = "task_taken"
+	CodeNotOwner    Code = "task_not_owner"
+	CodeClosed      Code = "task_closed"
+	CodeTransition  Code = "task_transition"
+	CodeCycle       Code = "task_cycle"
 )
 
 // ErrBadCall is a call no caller may make: an input outside the rule's

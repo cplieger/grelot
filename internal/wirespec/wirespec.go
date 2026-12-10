@@ -17,8 +17,8 @@ import (
 
 // The generated files, relative to the module root.
 const (
-	DocumentFile = "internal/wire/openapi.json"
-	TSDir        = "web/wire"
+	DocumentFile = "docs/openapi.json"
+	TSDir        = "web/src/api"
 )
 
 // Registry answers the registry of grelot's derived table.
@@ -31,7 +31,7 @@ func Registry() (*wiregen.Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &wiregen.Registry{Table: d, Types: types, Enums: enums, OpenAPI: wiregen.OpenAPIInfo{
+	return &wiregen.Registry{Table: d, Types: types, Enums: enums, Mappings: clearables(), OpenAPI: wiregen.OpenAPIInfo{
 		Title: "grelot", Version: "2",
 		Description: "The coordination API coding agents and the web UI call.",
 		SecuritySchemes: map[string]wiregen.SecurityScheme{
@@ -39,6 +39,26 @@ func Registry() (*wiregen.Registry, error) {
 			"key":     {Type: "http", Scheme: "bearer", Description: "A machine key with the agent scope."},
 		},
 	}}, nil
+}
+
+// clearables maps each wire.Clearable an update body takes to its inner
+// type's schema with null admitted, the form httpwire's binder holds the
+// inner bound to, since the Clearable's own decoder carries none.
+func clearables() map[string]wiregen.Mapping {
+	const at = "github.com/cplieger/grelot/v2/internal/wire."
+	nullable := func(ts, typ string, m map[string]any) wiregen.Mapping {
+		m["type"] = []any{typ, "null"}
+		return wiregen.Mapping{TS: ts + " | null", Schema: m}
+	}
+	return map[string]wiregen.Mapping{
+		at + "Clearable[" + at + "Text]": nullable("string", "string", map[string]any{
+			"maxLength": wire.MaxTextBytes, "x-max-bytes": wire.MaxTextBytes,
+		}),
+		at + "Clearable[" + at + "ProjectID]": nullable("number", "integer", map[string]any{
+			"minimum": 1, "maximum": wire.MaxID,
+		}),
+		at + "Clearable[time.Time]": nullable("string", "string", map[string]any{"format": "date-time"}),
+	}
 }
 
 // types are the types a row reaches only through another type.
@@ -54,6 +74,7 @@ var types = []wiregen.Type{
 	wiregen.TypeRef[server.ReceiptRow](),
 	wiregen.TypeRef[server.SubscriptionTarget](),
 	wiregen.TypeRef[server.TaskRow](),
+	wiregen.TypeRef[server.DependantRow](),
 	wiregen.TypeRef[server.ProjectRow](),
 	wiregen.TypeRef[server.IdentityRow](),
 	wiregen.TypeRef[server.RenamedName](),

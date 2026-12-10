@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/grelot/v2/docs"
 	"github.com/cplieger/grelot/v2/internal/version"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -155,7 +156,7 @@ var keyedWindows = sync.OnceValue(func() map[string]time.Duration {
 		} `json:"paths"`
 	}
 	out := map[string]time.Duration{}
-	if json.Unmarshal(wire.Document, &doc) != nil {
+	if json.Unmarshal(docs.OpenAPI, &doc) != nil {
 		return out
 	}
 	for _, ops := range doc.Paths {
@@ -170,14 +171,14 @@ var keyedWindows = sync.OnceValue(func() map[string]time.Duration {
 
 // wireVersion is the Wire-Version of the document this client was built
 // with: a server serving another answers a keyed write wire_mismatch.
-var wireVersion = sync.OnceValue(func() string { return httpwire.WireVersion(wire.Document) })
+var wireVersion = sync.OnceValue(func() string { return httpwire.WireVersion(docs.OpenAPI) })
 
 // retryDelay is the first backoff of a retried call: a command waits on
 // it, and a hook's budget bounds the whole call.
 const retryDelay = 250 * time.Millisecond
 
 // Request is one API call. Path is the route under the server URL, such as
-// /v1/me; Header adds to the identity headers; Body, when not nil, goes out
+// /api/v1/me; Header adds to the identity headers; Body, when not nil, goes out
 // as JSON. Timeout bounds the call with its retries, defaultTimeout when
 // zero. Keyed is set for a write to a keyed row, the only requests that
 // carry an Idempotency-Key. Anonymous sends no bearer, no Grelot-Version

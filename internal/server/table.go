@@ -6,16 +6,24 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// Table answers a fresh copy of grelot's API table, every row under /v1.
+// Table answers a fresh copy of grelot's API table, every row under /api/v1.
 func Table() (*httpwire.Table, error) {
 	c := httpwire.NewCatalog()
-	errs := make([]error, 0, 1+len(guardSpecs))
-	errs = append(errs, wire.AddCodes(c))
+	var errs []error
+	for _, set := range []map[errcode.Code]errcode.Spec{rule.CodeSpecs(), store.CodeSpecs(), codeSpecs} {
+		for _, code := range slices.Sorted(maps.Keys(set)) {
+			s := set[code]
+			errs = append(errs, c.Add(httpserver.ErrorCode(code), httpserver.CodeSpec{Remediation: s.Remediation, Status: s.Status, NoEffect: s.NoEffect}))
+		}
+	}
 	for _, code := range slices.Sorted(maps.Keys(guardSpecs)) {
 		errs = append(errs, c.Add(code, guardSpecs[code]))
 	}
@@ -23,7 +31,7 @@ func Table() (*httpwire.Table, error) {
 		return nil, err
 	}
 	return &httpwire.Table{
-		Catalog: c, Prefix: "/v1", ClientHeader: wire.HeaderVersion,
+		Catalog: c, Prefix: "/api/v1", ClientHeader: wire.HeaderVersion,
 		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
 		Sources:   feedSources, Kinds: feedKinds,
 	}, nil

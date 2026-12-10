@@ -70,7 +70,7 @@ func (r *run) registerIdentity(ctx context.Context, b *server.RegisterBody, path
 	}
 	if lease != nil {
 		var renewed server.IdentityRow
-		if err := r.peek(ctx, &client.Request{Method: http.MethodPatch, Path: mePath, Body: &server.MePatchBody{TTLMS: lease}}, &renewed); err != nil {
+		if err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: mePath + "/update", Body: &server.MeUpdateBody{TTLMS: lease}}, &renewed); err != nil {
 			return err
 		}
 		got.row, got.renewed = renewed, true
@@ -87,7 +87,7 @@ func (r *run) registerIdentity(ctx context.Context, b *server.RegisterBody, path
 }
 
 // mePath is the caller's own identity row.
-const mePath = "/v1/me"
+const mePath = "/api/v1/me"
 
 // codeNotFound is httpwire's code for a row that names nothing, which a
 // 404 from something other than grelot's server does not carry.
@@ -120,7 +120,7 @@ func (r *run) sendRegister(ctx context.Context, b *server.RegisterBody) (*regist
 		return nil, err
 	}
 	var got registeredRow
-	resp, err := a.Do(ctx, r.bounded(&client.Request{Method: http.MethodPost, Path: "/v1/register", Body: b}), &got.row)
+	resp, err := a.Do(ctx, r.bounded(&client.Request{Method: http.MethodPost, Path: "/api/v1/register", Body: b}), &got.row)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (r *run) revive(ctx context.Context, args []string) error {
 		return err
 	}
 	var got server.ReviveAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/revive", Body: &b}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/revive", Body: &b}, &got); err != nil {
 		return err
 	}
 	if got.Moved {
@@ -227,7 +227,7 @@ func (r *run) revive(ctx context.Context, args []string) error {
 	return nil
 }
 
-// fetchMe reads GET /v1/me with q.
+// fetchMe reads GET /api/v1/me with q.
 func fetchMe(ctx context.Context, api *client.API, q url.Values) (*server.MeAnswer, client.Response, error) {
 	var me server.MeAnswer
 	resp, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: mePath, Query: q}, &me)
@@ -318,7 +318,7 @@ func (r *run) set(ctx context.Context, args []string) error {
 	if len(rest) > 0 {
 		return usagef(r.verb, "unexpected %q: grelot set takes only --name, --paths, --desc and --ttl", rest[0])
 	}
-	var p server.MePatchBody
+	var p server.MeUpdateBody
 	if *name != "" {
 		p.Name = new(wire.Name(*name))
 	}
@@ -335,10 +335,10 @@ func (r *run) set(ctx context.Context, args []string) error {
 	if p.TTLMS, err = r.optTTL(*ttl); err != nil {
 		return err
 	}
-	if p == (server.MePatchBody{}) {
+	if p == (server.MeUpdateBody{}) {
 		return usagef(r.verb, "name what changes: --name, --paths, --desc or --ttl=<d>")
 	}
-	got, err := r.patchMe(ctx, &p)
+	got, err := r.updateMe(ctx, &p)
 	if err != nil {
 		return err
 	}
@@ -349,9 +349,9 @@ func (r *run) set(ctx context.Context, args []string) error {
 	return nil
 }
 
-func (r *run) patchMe(ctx context.Context, p *server.MePatchBody) (*server.IdentityRow, error) {
+func (r *run) updateMe(ctx context.Context, p *server.MeUpdateBody) (*server.IdentityRow, error) {
 	var got server.IdentityRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPatch, Path: mePath, Body: p}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: mePath + "/update", Body: p}, &got); err != nil {
 		return nil, err
 	}
 	return &got, nil
@@ -374,7 +374,7 @@ func (r *run) renew(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	got, err := r.patchMe(ctx, &server.MePatchBody{TTLMS: &d})
+	got, err := r.updateMe(ctx, &server.MeUpdateBody{TTLMS: &d})
 	if err != nil {
 		return err
 	}
@@ -391,7 +391,7 @@ func (r *run) renewReservation(ctx context.Context, id, ttl string) error {
 		return err
 	}
 	var got server.ReservationRow
-	req := &client.Request{Method: http.MethodPatch, Path: "/v1/reservations/" + id, Body: &server.RenewBody{TTLMS: d}, Keyed: keyedRenew}
+	req := &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + id + "/renew", Body: &server.RenewBody{TTLMS: d}, Keyed: keyedRenew}
 	if err := r.call(ctx, req, &got); err != nil {
 		return err
 	}
@@ -424,7 +424,7 @@ func (r *run) bye(ctx context.Context, args []string) error {
 	err = r.peek(ctx, &client.Request{Method: http.MethodDelete, Path: mePath}, nil)
 	ae, refused := errors.AsType[*client.APIError](err)
 	switch {
-	case refused && ae.Code == string(wire.CodeHoldsWork):
+	case refused && ae.Code == string(store.CodeHoldsWork):
 		return r.listHolds(ctx)
 	case refused && ae.HTTP == http.StatusNotFound && ae.Code == codeNotFound:
 		fmt.Fprintln(r.Stdout, "grelot: no identity acts for this session: it is already retired, or was never registered")
@@ -436,12 +436,12 @@ func (r *run) bye(ctx context.Context, args []string) error {
 	return nil
 }
 
-// listHolds prints, after a bye refused with holds_work, each hold with
+// listHolds prints, after a bye refused with identity_holds_work, each hold with
 // the command that clears it, read from the caller's open tasks and its
-// GET /v1/me, then fails the command.
+// GET /api/v1/me, then fails the command.
 func (r *run) listHolds(ctx context.Context) error {
 	fmt.Fprintln(r.Stdout, "grelot: nothing was retired: this identity or one of its delegates still holds work")
-	tasks, err := everyPage[server.TaskRow](ctx, r, "/v1/tasks", url.Values{mineParam: {"true"}, "state": {string(server.StateOpen)}})
+	tasks, err := everyPage[server.TaskRow](ctx, r, "/api/v1/tasks", url.Values{mineParam: {"true"}, "state": {string(server.StateOpen)}})
 	if err != nil {
 		return err
 	}

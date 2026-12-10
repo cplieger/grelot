@@ -15,13 +15,13 @@ func TestRowsStoreNoName(t *testing.T) {
 	rows := []reflect.Type{
 		reflect.TypeFor[PostWrite](), reflect.TypeFor[Message](), reflect.TypeFor[Conversation](),
 		reflect.TypeFor[Receipt](), reflect.TypeFor[Follow](), reflect.TypeFor[Reservation](),
-		reflect.TypeFor[Task](), reflect.TypeFor[TaskCreate](), reflect.TypeFor[TaskPatch](),
+		reflect.TypeFor[Task](), reflect.TypeFor[TaskCreate](), reflect.TypeFor[TaskUpdate](),
 		reflect.TypeFor[TaskQuery](), reflect.TypeFor[Target](), reflect.TypeFor[HistoryQuery](),
 		reflect.TypeFor[Notice](), reflect.TypeFor[Posted](), reflect.TypeFor[Renamed](),
 	}
 	resolved := map[string]bool{
 		"PostWrite.To": true, "PostWrite.Names": true, "PostWrite.NotifyRead": true,
-		"TaskPatch.Owner": true, "TaskQuery.Blocking": true,
+		"TaskUpdate.Owner": true, "TaskQuery.Blocking": true,
 		"Posted.Unmatched": true, "Renamed.Name": true,
 	}
 	name := reflect.TypeFor[wire.Name]()

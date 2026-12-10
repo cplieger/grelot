@@ -77,7 +77,7 @@ func (f *fakeAgents) Me(_ context.Context, q MeQuery) (store.Me, error) {
 	defer f.mu.Unlock()
 	if q.ID != 0 {
 		row := store.Identity{ID: q.ID, Name: f.ids.names[q.ID]}
-		return store.Me{Identity: &row, State: store.StateLive, Unread: store.Unread{Wake: 1}}, nil
+		return store.Me{Identity: &row, State: store.StateLive, Unread: store.Unread{Wake: 1}, LastRead: f.msg.lastReadOf(q.ID)}, nil
 	}
 	id, ok := f.ids.acts[binding{q.KeyID, q.Session}]
 	if !ok {
@@ -92,7 +92,7 @@ func (f *fakeAgents) Me(_ context.Context, q MeQuery) (store.Me, error) {
 		return m, nil
 	}
 	row := f.rowOf(id)
-	m := store.Me{Identity: &row, State: store.StateLive, Wake: "watcher", LeaseEnd: time.Unix(5000, 0).UTC(), Unread: store.Unread{Wake: 1, Quiet: 2}}
+	m := store.Me{Identity: &row, State: store.StateLive, Wake: "watcher", LeaseEnd: time.Unix(5000, 0).UTC(), Unread: store.Unread{Wake: 1, Quiet: 2}, LastRead: f.msg.lastReadOf(id)}
 	for _, d := range f.me.delegates[id] {
 		m.Delegates = append(m.Delegates, store.Identity{ID: d, Name: wire.Name(string(row.Name) + "/review"), Parent: id})
 	}

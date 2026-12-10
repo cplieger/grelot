@@ -48,7 +48,7 @@ func metaRows() []httpwire.Endpoint {
 			Name: "stats.get", Method: http.MethodGet, Path: "/stats", Summary: "Read statistics",
 			Description: "Answers the statistics screen's chart frames from store scans.",
 			Query:       reflect.TypeFor[StatsQuery](), Response: reflect.TypeFor[StatsAnswer](),
-			Access: accessAgentOrOwner, Owners: []*httpwire.Owner{storeOwner},
+			Access: accessAgentOrOwner, Owners: []*httpwire.Owner{store.RowOwner},
 		},
 		{
 			Name: "version.get", Method: http.MethodGet, Path: "/version", Summary: "Read the server version",

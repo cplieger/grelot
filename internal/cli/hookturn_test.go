@@ -55,25 +55,25 @@ func blockReason(t *testing.T, out string) string {
 	return b.Reason
 }
 
-// liveMe is GET /v1/me's answer for a live toolbelt-dev with unread its
+// liveMe is GET /api/v1/me's answer for a live toolbelt-dev with unread its
 // UnreadCounts.
 func liveMe(unread string) string {
 	return `{"state":"live","identity":{"id":2,"name":"toolbelt-dev","description":"","key_id":"k1","paths":[],"tag":"0000000000000001.1",` +
 		`"generation":1,"created":"2026-11-05T09:00:00Z"},"wake":"watcher","reservations":[],"delegates":[],"links":[],"unread":` + unread + `,"push":false}`
 }
 
-// meServer answers GET /v1/me with a live identity's row, POST
-// /v1/lifecycle with its event, and keeps every request.
+// meServer answers GET /api/v1/me with a live identity's row, POST
+// /api/v1/lifecycle/report with its event, and keeps every request.
 func meServer(t *testing.T, unread string) *routeServer {
 	t.Helper()
 	return newRouteServer(t, map[string]routeAnswer{
-		"GET /v1/me":         {body: liveMe(unread)},
-		"POST /v1/lifecycle": {body: `{"event":"turn_start"}`},
+		"GET /api/v1/me":                {body: liveMe(unread)},
+		"POST /api/v1/lifecycle/report": {body: `{"event":"turn_start"}`},
 	})
 }
 
-// The prompt hook opens its turn with POST /v1/lifecycle turn_start, then
-// reads GET /v1/me, which changes nothing, and prints the turn's line.
+// The prompt hook opens its turn with lifecycle.report turn_start, then
+// reads GET /api/v1/me, which changes nothing, and prints the turn's line.
 func TestHookPrompt_opensTheTurnThenReadsMe(t *testing.T) {
 	rs := meServer(t, `{"wake":1,"quiet":1}`)
 	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
@@ -82,9 +82,29 @@ func TestHookPrompt_opensTheTurnThenReadsMe(t *testing.T) {
 		t.Errorf("exit %d, stdout %q; want the turn's line", code, out)
 	}
 	got := rs.requests()
-	if len(got) != 2 || got[0].method+" "+got[0].path != "POST /v1/lifecycle" || got[0].body != `{"event":"turn_start"}` ||
-		got[1].method+" "+got[1].path != "GET /v1/me" || got[1].query != "" {
-		t.Errorf("requests %+v, want turn_start then a plain GET /v1/me", got)
+	if len(got) != 2 || got[0].method+" "+got[0].path != "POST /api/v1/lifecycle/report" || got[0].body != `{"event":"turn_start"}` ||
+		got[1].method+" "+got[1].path != "GET /api/v1/me" || got[1].query != "" {
+		t.Errorf("requests %+v, want turn_start then a plain GET /api/v1/me", got)
+	}
+}
+
+// The turn's line names how long ago the identity last acked a page, and
+// says nothing of it before the first ack.
+func TestHookPrompt_namesTheLastRead(t *testing.T) {
+	read := newRouteServer(t, map[string]routeAnswer{
+		"GET /api/v1/me":                {body: strings.Replace(liveMe(`{"wake":0,"quiet":2}`), `"push":false}`, `"push":false,"last_read":"2026-11-05T09:25:00Z"}`, 1)},
+		"POST /api/v1/lifecycle/report": {body: `{"event":"turn_start"}`},
+	})
+	a := hooked(t, newAgent(t, &testServer{URL: read.URL}, "s-1", ""), "alpha", hookTurnFile)
+	a.env.Now = func() time.Time { return time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC) }
+	if _, out := a.prompt("x"); !strings.HasPrefix(out, "grelot: @toolbelt-dev · 2 unread · last read 5 min ago · desc set 30 min ago") {
+		t.Errorf("stdout %q, want the last read after the unread count", out)
+	}
+	never := meServer(t, `{"wake":0,"quiet":2}`)
+	a = hooked(t, newAgent(t, &testServer{URL: never.URL}, "s-1", ""), "alpha", hookTurnFile)
+	a.env.Now = func() time.Time { return time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC) }
+	if _, out := a.prompt("x"); !strings.HasPrefix(out, "grelot: @toolbelt-dev · 2 unread · desc set 30 min ago") {
+		t.Errorf("stdout %q, want no last read before the first ack", out)
 	}
 }
 
@@ -116,9 +136,9 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 		role, route string
 		notice      bool
 	}{
-		{role: "session_start", route: "GET /v1/me"},
-		{role: "prompt", route: "GET /v1/me"},
-		{role: "stop", route: "POST /v1/events/hold", notice: true},
+		{role: "session_start", route: "GET /api/v1/me"},
+		{role: "prompt", route: "GET /api/v1/me"},
+		{role: "stop", route: "POST /api/v1/events/hold", notice: true},
 	}
 	for _, r := range roles {
 		t.Run(r.role, func(t *testing.T) {
@@ -174,24 +194,24 @@ func TestHookSessionEnd_givesUpAtItsBudget(t *testing.T) {
 }
 
 // The stop hook sends one events.hold and holds the turn when it says
-// block; a 404 there reads GET /v1/me and asks a session with no identity
+// block; a 404 there reads GET /api/v1/me and asks a session with no identity
 // to register, once.
 func TestHookStop_holdsOnTheHoldsAnswer(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /v1/events/hold": {body: `{"wake":"watcher","counts":{"wake":2,"quiet":1},"block":true,"down":false}`},
-		"POST /v1/lifecycle":   {body: `{"event":"turn_end"}`},
+		"POST /api/v1/events/hold":      {body: `{"wake":"watcher","counts":{"wake":2,"quiet":1},"block":true,"down":false}`},
+		"POST /api/v1/lifecycle/report": {body: `{"event":"turn_end"}`},
 	})
 	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
 	code, out := a.hook("stop", `{"session_id":"s-1"}`)
 	if code != 0 || !strings.Contains(blockReason(t, out), "unread 3 (2 wake, 1 quiet); run grelot inbox before you stop") {
 		t.Errorf("exit %d, stdout %q; want the hold", code, out)
 	}
-	if b := rs.sent("POST /v1/events/hold")[0].body; b != `{"for":"stop"}` {
+	if b := rs.sent("POST /api/v1/events/hold")[0].body; b != `{"for":"stop"}` {
 		t.Errorf("hold body %s", b)
 	}
 	none := newRouteServer(t, map[string]routeAnswer{
-		"POST /v1/events/hold": {status: http.StatusNotFound, body: envelope("not_found", "no identity acts for this credential and session: run grelot register")},
-		"GET /v1/me":           {body: `{"state":"none","wake":"","reservations":[],"delegates":[],"links":[],"unread":{"wake":0,"quiet":0},"push":false}`},
+		"POST /api/v1/events/hold": {status: http.StatusNotFound, body: envelope("not_found", "no identity acts for this credential and session: run grelot register")},
+		"GET /api/v1/me":           {body: `{"state":"none","wake":"","reservations":[],"delegates":[],"links":[],"unread":{"wake":0,"quiet":0},"push":false}`},
 	})
 	a = hooked(t, newAgent(t, &testServer{URL: none.URL}, "s-1", ""), "alpha", hookTurnFile)
 	if _, out := a.hook("stop", `{"session_id":"s-1"}`); !strings.Contains(blockReason(t, out), "not registered. Register now if you can") {
@@ -205,7 +225,7 @@ func TestHookStop_holdsOnTheHoldsAnswer(t *testing.T) {
 // The turn-end, session-end and subagent-stop hooks each send their
 // lifecycle event and print nothing.
 func TestHookLifecycle_sendsEachEvent(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /v1/lifecycle": {body: `{"event":"turn_end"}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/lifecycle/report": {body: `{"event":"turn_end"}`}})
 	a := hooked(t, newAgent(t, &testServer{URL: rs.URL}, "s-1", ""), "alpha", hookTurnFile)
 	for _, c := range []struct{ role, stdin string }{
 		{"turn_end", `{"session_id":"s-1"}`},
@@ -217,11 +237,40 @@ func TestHookLifecycle_sendsEachEvent(t *testing.T) {
 		}
 	}
 	var bodies []string
-	for _, s := range rs.sent("POST /v1/lifecycle") {
+	for _, s := range rs.sent("POST /api/v1/lifecycle/report") {
 		bodies = append(bodies, s.body)
 	}
 	want := []string{`{"event":"turn_end"}`, `{"event":"session_end"}`, `{"agent_id":"a-1","event":"subagent_stop"}`}
 	if strings.Join(bodies, " ") != strings.Join(want, " ") {
 		t.Errorf("bodies %v, want %v", bodies, want)
+	}
+}
+
+// An ack refused for its token records no refused ack, so a newer server's
+// stop hook still holds the turn for the unread messages instead of saying
+// this client cannot ack them.
+func TestHookStop_aRefusedTokenLeavesTheHoldAsItWas(t *testing.T) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Grelot-Version", "v2.1.0")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/inbox":
+			_, _ = io.WriteString(w, inboxPage([]string{messageRow(7, "x")}, nil, "tok-1"))
+		case "POST /api/v1/inbox/ack":
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, envelope("inbox_token_invalid", "this inbox page's token does not open for this credential and identity"))
+		case "POST /api/v1/events/hold":
+			_, _ = io.WriteString(w, `{"wake":"watcher","counts":{"wake":1,"quiet":0},"block":true,"down":false}`)
+		default:
+			_, _ = io.WriteString(w, `{"event":"turn_end"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	a := hooked(t, newAgent(t, &testServer{URL: srv.URL}, "s-1", ""), "alpha", hookTurnFile)
+	if code, _, errOut := a.run("inbox"); code != exitFailed || !strings.Contains(errOut, "token does not open") {
+		t.Fatalf("inbox: exit %d, stderr %q, want the refused ack", code, errOut)
+	}
+	if _, out := a.hook("stop", `{"session_id":"s-1"}`); !strings.Contains(blockReason(t, out), "unread 1 (1 wake, 0 quiet); run grelot inbox before you stop") {
+		t.Errorf("stdout %q, want the hold on the unread message", out)
 	}
 }

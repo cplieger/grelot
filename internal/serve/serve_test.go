@@ -111,21 +111,27 @@ func (noStats) DailyPosts(context.Context, time.Time, int) (store.Daily[rule.Thr
 	return store.Daily[rule.ThreadKind]{}, nil
 }
 
-// doorbell holds every wait until its context ends, sending on held once
-// each wait is held.
-type doorbell struct{ held chan struct{} }
+// heldWakes never wakes a wait, sending on held once each wait watches, so
+// a wait holds until its deadline or its context ends.
+type heldWakes struct{ held chan struct{} }
 
-func (d doorbell) Wait(ctx context.Context, _ wire.IdentityID, _ time.Duration) (bool, error) {
+func (d heldWakes) Watch(wire.IdentityID) (<-chan struct{}, func()) {
 	d.held <- struct{}{}
-	<-ctx.Done()
-	return false, nil
+	return nil, func() {}
 }
 
-func newAPI(t *testing.T, l Limits) (*API, doorbell) {
+// nothingUnread is a message store with no delivery past any read.
+type nothingUnread struct{ server.Messages }
+
+func (nothingUnread) Unread(context.Context, wire.IdentityID) (store.Unread, error) {
+	return store.Unread{}, nil
+}
+
+func newAPI(t *testing.T, l Limits) (*API, heldWakes) {
 	t.Helper()
-	bell := doorbell{held: make(chan struct{}, 16)}
+	bell := heldWakes{held: make(chan struct{}, 16)}
 	s := server.New(&server.Config{
-		Stores:    server.Stores{Identities: everyone{}, Doorbell: bell, Stats: noStats{}},
+		Stores:    server.Stores{Identities: everyone{}, Messages: nothingUnread{}, Wakes: bell, Stats: noStats{}},
 		Principal: principalOf,
 	})
 	a, err := NewAPI(s, guard{}, httpwire.ClientFloor{
@@ -139,7 +145,7 @@ func newAPI(t *testing.T, l Limits) (*API, doorbell) {
 
 func waitRequest(ctx context.Context, t *testing.T, base, principal string) *http.Request {
 	t.Helper()
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/events/wait", bytes.NewReader([]byte(`{"wait_ms":600000}`)))
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/events/wait", bytes.NewReader([]byte(`{"wait_ms":600000}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +182,7 @@ func refused(t *testing.T, a *API, principal string) answer {
 
 // hold starts a wait as principal and returns once it is held, with the
 // channel its answer arrives on.
-func hold(t *testing.T, a *API, bell doorbell, principal string) <-chan answer {
+func hold(t *testing.T, a *API, bell heldWakes, principal string) <-chan answer {
 	t.Helper()
 	done := make(chan answer, 1)
 	go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", principal)) }()
@@ -211,8 +217,8 @@ func TestHeldCaps(t *testing.T) {
 		other := hold(t, a, bell, "session k1")
 		a.holds.stop(t.Context())
 		for _, done := range []<-chan answer{first, other} {
-			if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"rung":false`) {
-				t.Errorf("a held wait at stop answered %d %s, want 200 rung false", got.status, got.body)
+			if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
+				t.Errorf("a held wait at stop answered %d %s, want 200 wake false", got.status, got.body)
 			}
 		}
 	})
@@ -242,8 +248,8 @@ func TestHeldCaps(t *testing.T) {
 		a.holds.stop(t.Context())
 		done := make(chan answer, 1)
 		go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", "key k1")) }()
-		if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"rung":false`) {
-			t.Errorf("a wait after stop answered %d %s, want 200 rung false", got.status, got.body)
+		if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
+			t.Errorf("a wait after stop answered %d %s, want 200 wake false", got.status, got.body)
 		}
 	})
 	t.Run("negative", func(t *testing.T) {
@@ -257,7 +263,7 @@ func TestHeldCaps(t *testing.T) {
 func TestKeyRate(t *testing.T) {
 	a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: time.Hour}})
 	get := func(principal string) *httptest.ResponseRecorder {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stats", http.NoBody)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/stats", http.NoBody)
 		r.Header.Set("Principal", principal)
 		rec := httptest.NewRecorder()
 		a.Handler().ServeHTTP(rec, r)
@@ -287,7 +293,7 @@ func TestListenRefusesOneSocketForBoth(t *testing.T) {
 	}
 }
 
-func listen(t *testing.T) (*Listeners, doorbell) {
+func listen(t *testing.T) (*Listeners, heldWakes) {
 	t.Helper()
 	a, bell := newAPI(t, Limits{})
 	l, err := Listen(t.Context(), &Config{Metrics: obs.New(), Logger: slog.New(slog.DiscardHandler), Addr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0"}, a)
@@ -320,7 +326,7 @@ func TestServe(t *testing.T) {
 	served := make(chan error, 1)
 	go func() { served <- l.Serve(ctx) }()
 
-	if code, body := get(t, api+"/v1/stats"); code != http.StatusOK || !strings.Contains(body, `"posts"`) {
+	if code, body := get(t, api+"/api/v1/stats"); code != http.StatusOK || !strings.Contains(body, `"posts"`) {
 		t.Errorf("the API answered %d %s", code, body)
 	}
 	if code, _ := get(t, api+"/healthz"); code != http.StatusNotFound {
@@ -332,7 +338,7 @@ func TestServe(t *testing.T) {
 	if code, body := get(t, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_posts_refused_total") {
 		t.Errorf("/metrics answered %d", code)
 	}
-	if code, _ := get(t, ops+"/v1/stats"); code != http.StatusNotFound {
+	if code, _ := get(t, ops+"/api/v1/stats"); code != http.StatusNotFound {
 		t.Errorf("the API on the operations port answered %d, want 404", code)
 	}
 
@@ -349,8 +355,8 @@ func TestServe(t *testing.T) {
 	}()
 	<-bell.held
 	stop()
-	if got := answered(t, waited); got.status != http.StatusOK || !strings.Contains(got.body, `"rung":false`) {
-		t.Errorf("the held wait at stop answered %d %s, want 200 rung false", got.status, got.body)
+	if got := answered(t, waited); got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
+		t.Errorf("the held wait at stop answered %d %s, want 200 wake false", got.status, got.body)
 	}
 	select {
 	case err := <-served:
@@ -415,7 +421,7 @@ func TestRetryAfterRoundsUp(t *testing.T) {
 			a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: tc.interval}})
 			var rec *httptest.ResponseRecorder
 			for range 2 {
-				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stats", http.NoBody)
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/stats", http.NoBody)
 				r.Header.Set("Principal", "key k1")
 				rec = httptest.NewRecorder()
 				a.Handler().ServeHTTP(rec, r)
@@ -456,8 +462,8 @@ func TestGuardRefusesByClass(t *testing.T) {
 		t.Fatalf("NewAPI: %v", err)
 	}
 	for _, tc := range []struct{ principal, method, target string }{
-		{"key k1", http.MethodDelete, "/v1/threads/7"},
-		{"session s1", http.MethodPost, "/v1/posts/1/retract"},
+		{"key k1", http.MethodDelete, "/api/v1/threads/7"},
+		{"session s1", http.MethodPost, "/api/v1/posts/1/retract"},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, http.NoBody)
 		r.Header.Set("Principal", tc.principal)

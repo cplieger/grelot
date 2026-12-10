@@ -31,7 +31,7 @@ func (r *run) follow(ctx context.Context, args []string) error {
 		return err
 	}
 	body := server.SubscriptionBody{Target: t, Level: rule.Level(*level)}
-	if err := r.call(ctx, &client.Request{Method: http.MethodPut, Path: "/v1/subscriptions", Body: &body}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/subscriptions/follow", Body: &body}, nil); err != nil {
 		return err
 	}
 	r.followed()
@@ -59,7 +59,7 @@ func (r *run) unfollow(ctx context.Context, args []string) error {
 	case t.Thread != nil:
 		q.Set("thread", strconv.FormatUint(uint64(*t.Thread), 10))
 	}
-	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/v1/subscriptions", Query: q}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/api/v1/subscriptions", Query: q}, nil); err != nil {
 		return err
 	}
 	fmt.Fprintf(r.Stdout, "grelot: no longer following %s\n", followTarget(&t))

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/grelot/v2/internal/wire"
+	"github.com/cplieger/grelot/v2/docs"
 )
 
 // keyFormat is a quoted RFC 8941 String of 16 to 64 characters of
@@ -29,7 +29,7 @@ const check = "grelot history"
 // postKeyed is a keyed post.
 func postKeyed() *Request {
 	return &Request{
-		Method: http.MethodPost, Path: "/v1/posts", Body: map[string]string{"subject": "hello"},
+		Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{"subject": "hello"},
 		Keyed: &Keyed{Op: "posts.create", Check: check},
 	}
 }
@@ -161,11 +161,11 @@ func TestDoKeyed_sendsTheDocumentsWireVersion(t *testing.T) {
 	if _, err := a.Do(t.Context(), postKeyed(), nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/inbox/ack"}, nil); err != nil {
+	if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/v1/inbox/ack"}, nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
 	seen := k.requests()
-	want := httpwire.WireVersion(wire.Document)
+	want := httpwire.WireVersion(docs.OpenAPI)
 	if want == "" || seen[0].header.Get("Wire-Version") != want {
 		t.Errorf("keyed Wire-Version = %q, want the document's %q", seen[0].header.Get("Wire-Version"), want)
 	}
@@ -285,7 +285,7 @@ func TestDoKeyed_aRedirectIsNotFollowed(t *testing.T) {
 			other := newTLS(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Add(1) }))
 			t.Cleanup(other.Close)
 			k := newKeyedServer(t, 0, func(w http.ResponseWriter, r *http.Request) {
-				http.Redirect(w, r, other.URL+"/v1/posts", status)
+				http.Redirect(w, r, other.URL+"/api/v1/posts", status)
 			})
 			a, _ := newTestAPI(t, k.srv.URL, "v1.1.0")
 			_, err := a.Do(t.Context(), postKeyed(), nil)
@@ -293,7 +293,7 @@ func TestDoKeyed_aRedirectIsNotFollowed(t *testing.T) {
 			if !ok || ae.HTTP != status {
 				t.Fatalf("err = %v, want the %d as an *APIError", err, status)
 			}
-			if !strings.Contains(ae.Msg, "a redirect to "+other.URL+"/v1/posts") {
+			if !strings.Contains(ae.Msg, "a redirect to "+other.URL+"/api/v1/posts") {
 				t.Errorf("msg = %q, want it to name the redirect", ae.Msg)
 			}
 			if n := len(k.requests()); n != 1 {
@@ -363,7 +363,7 @@ func TestDoKeyed_goesOverAFreshHTTP1Connection(t *testing.T) {
 	a.keyed.Transport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	reads := srv.Client().Transport.(*http.Transport).Clone()
 	a.http = &http.Client{Transport: reads}
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, nil); err != nil {
+	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/v1/me"}, nil); err != nil {
 		t.Fatalf("read: %v", err)
 	}
 	for range 2 {

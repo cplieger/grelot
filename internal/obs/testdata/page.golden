@@ -20,8 +20,8 @@ grelot_nudges_total{attempt="repeat",via="push"} 1
 grelot_nudges_total{attempt="first",via="watcher"} 1
 # HELP grelot_http_requests_total HTTP requests, by route and status code.
 # TYPE grelot_http_requests_total counter
-grelot_http_requests_total{code="200",route="/v1/me"} 1
-grelot_http_requests_total{code="507",route="/v1/posts"} 1
+grelot_http_requests_total{code="200",route="/api/v1/me"} 1
+grelot_http_requests_total{code="507",route="/api/v1/posts"} 1
 # HELP grelot_sweep_failures_total Store sweeps that failed.
 # TYPE grelot_sweep_failures_total counter
 grelot_sweep_failures_total 1
@@ -67,28 +67,28 @@ grelot_nudge_delay_seconds_sum{via="watcher"} 0.2
 grelot_nudge_delay_seconds_count{via="watcher"} 1
 # HELP grelot_http_request_duration_seconds HTTP request latency, by route.
 # TYPE grelot_http_request_duration_seconds histogram
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.005"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.01"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.025"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.05"} 1
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.1"} 1
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.25"} 1
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="0.5"} 1
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="1"} 1
-grelot_http_request_duration_seconds_bucket{route="/v1/me",le="+Inf"} 1
-grelot_http_request_duration_seconds_sum{route="/v1/me"} 0.03
-grelot_http_request_duration_seconds_count{route="/v1/me"} 1
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.005"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.01"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.025"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.05"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.1"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.25"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="0.5"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="1"} 0
-grelot_http_request_duration_seconds_bucket{route="/v1/posts",le="+Inf"} 1
-grelot_http_request_duration_seconds_sum{route="/v1/posts"} 2.5
-grelot_http_request_duration_seconds_count{route="/v1/posts"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.005"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.01"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.025"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.05"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.1"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.25"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="0.5"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="1"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/me",le="+Inf"} 1
+grelot_http_request_duration_seconds_sum{route="/api/v1/me"} 0.03
+grelot_http_request_duration_seconds_count{route="/api/v1/me"} 1
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.005"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.01"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.025"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.05"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.1"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.25"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="0.5"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="1"} 0
+grelot_http_request_duration_seconds_bucket{route="/api/v1/posts",le="+Inf"} 1
+grelot_http_request_duration_seconds_sum{route="/api/v1/posts"} 2.5
+grelot_http_request_duration_seconds_count{route="/api/v1/posts"} 1
 # HELP grelot_identities Identities, live or dormant.
 # TYPE grelot_identities gauge
 grelot_identities{state="dormant"} 2

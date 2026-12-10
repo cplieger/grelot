@@ -3,12 +3,14 @@
     "schemas": {
       "AckBody": {
         "properties": {
-          "through": {
-            "$ref": "#/components/schemas/MessageRef"
+          "token": {
+            "maxLength": 1416,
+            "type": "string",
+            "x-max-bytes": 1416
           }
         },
         "required": [
-          "through"
+          "token"
         ],
         "type": "object"
       },
@@ -140,6 +142,42 @@
         "required": [
           "label",
           "ttl_ms"
+        ],
+        "type": "object"
+      },
+      "DependantRow": {
+        "properties": {
+          "column": {
+            "$ref": "#/components/schemas/Column"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "unblocks": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "owner",
+          "title",
+          "column",
+          "id",
+          "unblocks"
         ],
         "type": "object"
       },
@@ -438,9 +476,9 @@
         ],
         "type": "object"
       },
-      "InboxAnswer": {
+      "InboxPage": {
         "properties": {
-          "messages": {
+          "items": {
             "items": {
               "$ref": "#/components/schemas/MessageRow"
             },
@@ -448,6 +486,9 @@
               "array",
               "null"
             ]
+          },
+          "next_cursor": {
+            "type": "string"
           },
           "notices": {
             "items": {
@@ -457,11 +498,31 @@
               "array",
               "null"
             ]
+          },
+          "offset": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 1416,
+            "type": "string",
+            "x-max-bytes": 1416
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           }
         },
         "required": [
-          "messages",
-          "notices"
+          "notices",
+          "items",
+          "offset",
+          "total"
         ],
         "type": "object"
       },
@@ -740,6 +801,10 @@
           "identity": {
             "$ref": "#/components/schemas/IdentityRow"
           },
+          "last_read": {
+            "format": "date-time",
+            "type": "string"
+          },
           "lease_end": {
             "format": "date-time",
             "type": "string"
@@ -786,7 +851,7 @@
         ],
         "type": "object"
       },
-      "MePatchBodyInput": {
+      "MeUpdateBodyInput": {
         "properties": {
           "description": {
             "maxLength": 49152,
@@ -914,6 +979,11 @@
           "by": {
             "$ref": "#/components/schemas/IdentityRef"
           },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "kind": {
             "$ref": "#/components/schemas/RemovalKind"
           },
@@ -930,6 +1000,7 @@
           "at",
           "kind",
           "by",
+          "id",
           "thread"
         ],
         "type": "object"
@@ -1194,40 +1265,6 @@
         ],
         "type": "object"
       },
-      "ProjectPatchBodyInput": {
-        "properties": {
-          "name": {
-            "maxLength": 800,
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-max-bytes": 800
-          },
-          "outcome": {
-            "maxLength": 49152,
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-max-bytes": 49152
-          },
-          "paths": {
-            "items": {
-              "maxLength": 1024,
-              "type": "string",
-              "x-max-bytes": 1024
-            },
-            "maxItems": 256,
-            "minItems": 1,
-            "type": [
-              "array",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
       "ProjectRow": {
         "properties": {
           "drafts": {
@@ -1287,6 +1324,40 @@
           "drafts",
           "due"
         ],
+        "type": "object"
+      },
+      "ProjectUpdateBodyInput": {
+        "properties": {
+          "name": {
+            "maxLength": 800,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 800
+          },
+          "outcome": {
+            "maxLength": 49152,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 49152
+          },
+          "paths": {
+            "items": {
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Read": {
@@ -2001,68 +2072,6 @@
         ],
         "type": "object"
       },
-      "TaskPatchBodyInput": {
-        "properties": {
-          "body": {
-            "maxLength": 49152,
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-max-bytes": 49152
-          },
-          "clear_revisit": {
-            "type": "boolean"
-          },
-          "owner": {
-            "maxLength": 48,
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-max-bytes": 48
-          },
-          "refs": {
-            "items": {
-              "maxLength": 1024,
-              "type": "string",
-              "x-max-bytes": 1024
-            },
-            "maxItems": 64,
-            "minItems": 0,
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "revisit": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "state": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/State"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "title": {
-            "maxLength": 800,
-            "type": [
-              "string",
-              "null"
-            ],
-            "x-max-bytes": 800
-          }
-        },
-        "type": "object"
-      },
       "TaskRow": {
         "properties": {
           "body": {
@@ -2082,8 +2091,19 @@
           "current": {
             "type": "boolean"
           },
+          "dependants": {
+            "items": {
+              "$ref": "#/components/schemas/DependantRow"
+            },
+            "type": "array"
+          },
           "due": {
             "type": "boolean"
+          },
+          "holds_back": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           },
           "id": {
             "maximum": 9007199254740991,
@@ -2165,6 +2185,11 @@
           "title": {
             "type": "string"
           },
+          "unblocks_count": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "unowned_reason": {
             "$ref": "#/components/schemas/FreedReason"
           },
@@ -2193,6 +2218,73 @@
           "needs_done",
           "current"
         ],
+        "type": "object"
+      },
+      "TaskUpdateBodyInput": {
+        "properties": {
+          "body": {
+            "maxLength": 49152,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 49152
+          },
+          "owner": {
+            "maxLength": 48,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 48
+          },
+          "project": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "refs": {
+            "items": {
+              "maxLength": 1024,
+              "type": "string",
+              "x-max-bytes": 1024
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "revisit": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/State"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "maxLength": 800,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 800
+          }
+        },
         "type": "object"
       },
       "Thread": {
@@ -2318,12 +2410,16 @@
       },
       "WaitAnswer": {
         "properties": {
-          "rung": {
+          "counts": {
+            "$ref": "#/components/schemas/UnreadCounts"
+          },
+          "wake": {
             "type": "boolean"
           }
         },
         "required": [
-          "rung"
+          "wake",
+          "counts"
         ],
         "type": "object"
       },
@@ -2396,7 +2492,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/v1/announcements/{id}": {
+    "/api/v1/announcements/{id}": {
       "delete": {
         "description": "The owner deletes an announcement, leaving its tombstone; a repeat answers the tombstone.",
         "operationId": "announcements.delete",
@@ -2500,7 +2596,7 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
               "auth_session_required": {
                 "no_effect": true,
@@ -2517,14 +2613,14 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "not_sender": {
-                "no_effect": true,
-                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
-                "status": 403
-              },
               "person_required": {
                 "no_effect": false,
                 "remediation": "Do this from a signed-in session; an API key cannot.",
+                "status": 403
+              },
+              "post_not_sender": {
+                "no_effect": true,
+                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
               }
             }
@@ -2668,7 +2764,7 @@
         }
       }
     },
-    "/v1/announcements/{id}/receipts": {
+    "/api/v1/announcements/{id}/receipts": {
       "get": {
         "description": "Lists an announcement's deliveries and who has read it.",
         "operationId": "announcements.receipts",
@@ -2910,7 +3006,7 @@
         }
       }
     },
-    "/v1/announcements/{id}/retract": {
+    "/api/v1/announcements/{id}/retract": {
       "post": {
         "description": "The sender, or its delegate's parent, retracts an announcement within 1 hour of posting; a repeat answers the tombstone.",
         "operationId": "announcements.retract",
@@ -3014,7 +3110,7 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
             "x-error-codes": {
               "auth_key_required": {
                 "no_effect": true,
@@ -3036,7 +3132,7 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "not_sender": {
+              "post_not_sender": {
                 "no_effect": true,
                 "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
@@ -3197,7 +3293,7 @@
         }
       }
     },
-    "/v1/conversations": {
+    "/api/v1/conversations": {
       "get": {
         "description": "Lists the caller's threads with their last message and unread count, newest first.",
         "operationId": "conversations.list",
@@ -3459,9 +3555,9 @@
         }
       }
     },
-    "/v1/delegates": {
+    "/api/v1/delegates": {
       "post": {
-        "description": "Makes a one-time link a subagent registers with; only POST /v1/register spends it.",
+        "description": "Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.",
         "operationId": "delegates.create",
         "parameters": [
           {
@@ -3771,8 +3867,8 @@
         "x-shown-once": true
       }
     },
-    "/v1/delegates/{label}": {
-      "delete": {
+    "/api/v1/delegates/{label}/revoke": {
+      "post": {
         "description": "Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.",
         "operationId": "delegates.revoke",
         "parameters": [
@@ -4043,7 +4139,7 @@
         }
       }
     },
-    "/v1/events": {
+    "/api/v1/events": {
       "get": {
         "description": "Streams a changed event naming the kinds a commit changed, so the reader re-reads their views.",
         "operationId": "events.stream",
@@ -4266,7 +4362,7 @@
         }
       }
     },
-    "/v1/events/hold": {
+    "/api/v1/events/hold": {
       "post": {
         "description": "Answers the stop hook's hold: the unread counts and whether the turn is held for the waking ones; it marks nothing read.",
         "operationId": "events.hold",
@@ -4572,9 +4668,9 @@
         }
       }
     },
-    "/v1/events/wait": {
+    "/api/v1/events/wait": {
       "post": {
-        "description": "Holds until the caller has a wake-eligible delivery past its last inbox read, or for wait_ms; one ring until the next inbox read.",
+        "description": "Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.",
         "operationId": "events.wait",
         "parameters": [
           {
@@ -4869,7 +4965,7 @@
         }
       }
     },
-    "/v1/history": {
+    "/api/v1/history": {
       "get": {
         "description": "Lists one thread's messages, or every thread's, newest first.",
         "operationId": "history.list",
@@ -5141,7 +5237,7 @@
         }
       }
     },
-    "/v1/holders": {
+    "/api/v1/holders": {
       "get": {
         "description": "Answers the reservations other identities than the caller and its parent hold on each path named or on a path above it.",
         "operationId": "holders.list",
@@ -5394,7 +5490,7 @@
         }
       }
     },
-    "/v1/identities": {
+    "/api/v1/identities": {
       "get": {
         "description": "Lists every identity with its bound key id and the tag a transfer takes.",
         "operationId": "identities.list",
@@ -5656,7 +5752,7 @@
         }
       }
     },
-    "/v1/identities/{name}/transfer": {
+    "/api/v1/identities/{name}/transfer": {
       "post": {
         "description": "Moves an identity to a new key; If-Match takes the tag of its identities row.",
         "operationId": "identities.transfer",
@@ -5993,11 +6089,21 @@
         }
       }
     },
-    "/v1/inbox": {
+    "/api/v1/inbox": {
       "get": {
-        "description": "Answers the caller's unread messages in commit order, quiet ones included.",
-        "operationId": "inbox.read",
+        "description": "Lists a page of the caller's unread messages in delivery order, quiet ones included, with its removal notices and the token its ack carries; the read marks nothing.",
+        "operationId": "inbox.list",
         "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -6023,7 +6129,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InboxAnswer"
+                  "$ref": "#/components/schemas/InboxPage"
                 }
               }
             },
@@ -6037,7 +6143,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, bad_query, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
@@ -6047,6 +6153,11 @@
               "bad_query": {
                 "no_effect": false,
                 "remediation": "Fix the query parameters as the fields describe, then resend the request.",
+                "status": 400
+              },
+              "cursor_invalid": {
+                "no_effect": false,
+                "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -6240,9 +6351,9 @@
         }
       }
     },
-    "/v1/inbox/ack": {
+    "/api/v1/inbox/ack": {
       "post": {
-        "description": "Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.",
+        "description": "Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
         "operationId": "inbox.ack",
         "parameters": [
           {
@@ -6403,8 +6514,13 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch",
+            "description": "Conflict: inbox_token_invalid, wire_mismatch",
             "x-error-codes": {
+              "inbox_token_invalid": {
+                "no_effect": true,
+                "remediation": "Run grelot inbox to read the page again with this credential, then ack the new page.",
+                "status": 409
+              },
               "wire_mismatch": {
                 "no_effect": false,
                 "remediation": "Reload the client: the server's API changed since it loaded.",
@@ -6535,14 +6651,14 @@
             ]
           }
         ],
-        "summary": "Mark messages read",
+        "summary": "Mark a page read",
         "x-access": {
           "class": "scoped",
           "scope": "agent"
         }
       }
     },
-    "/v1/lifecycle": {
+    "/api/v1/lifecycle/report": {
       "post": {
         "description": "Opens or closes the caller's turn, marks its session ended, or ends a delegate at its subagent's stop; an event from inside a subagent changes nothing.",
         "operationId": "lifecycle.report",
@@ -6848,7 +6964,7 @@
         }
       }
     },
-    "/v1/me": {
+    "/api/v1/me": {
       "delete": {
         "description": "Retires the caller's identity and ends its delegates; refused while it or a delegate holds work.",
         "operationId": "me.delete",
@@ -7001,9 +7117,9 @@
                 }
               }
             },
-            "description": "Conflict: holds_work, wire_mismatch",
+            "description": "Conflict: identity_holds_work, wire_mismatch",
             "x-error-codes": {
-              "holds_work": {
+              "identity_holds_work": {
                 "no_effect": true,
                 "remediation": "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again.",
                 "status": 409
@@ -7351,10 +7467,12 @@
           "class": "scoped",
           "scope": "agent"
         }
-      },
-      "patch": {
+      }
+    },
+    "/api/v1/me/update": {
+      "post": {
         "description": "Sets the caller's description and work paths, renews its lease, or renames it.",
-        "operationId": "me.patch",
+        "operationId": "me.update",
         "parameters": [
           {
             "in": "header",
@@ -7381,7 +7499,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MePatchBodyInput"
+                "$ref": "#/components/schemas/MeUpdateBodyInput"
               }
             }
           },
@@ -7406,21 +7524,21 @@
                 }
               }
             },
-            "description": "Bad Request: not_whole_minutes, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
                 "status": 400
               },
+              "duration_not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
+                "status": 400
+              },
               "idempotency_key_unsupported": {
                 "no_effect": false,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
-                "status": 400
-              },
-              "not_whole_minutes": {
-                "no_effect": true,
-                "remediation": "Send the duration as a whole number of minutes.",
                 "status": 400
               },
               "upgrade_required": {
@@ -7677,7 +7795,7 @@
         }
       }
     },
-    "/v1/posts": {
+    "/api/v1/posts": {
       "post": {
         "description": "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
         "operationId": "posts.create",
@@ -7743,8 +7861,13 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "description": "Bad Request: announce_addressed, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
             "x-error-codes": {
+              "announce_addressed": {
+                "no_effect": true,
+                "remediation": "Send a reply to an announcement to its sender with grelot post '@<name>'; post to announce only what everyone must act on, naming nobody or '@all'.",
+                "status": 400
+              },
               "bad_body": {
                 "no_effect": false,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
@@ -8045,7 +8168,7 @@
         }
       }
     },
-    "/v1/posts/{id}": {
+    "/api/v1/posts/{id}": {
       "delete": {
         "description": "The owner deletes a message, leaving its tombstone; a repeat answers the tombstone.",
         "operationId": "posts.delete",
@@ -8149,7 +8272,7 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
               "auth_session_required": {
                 "no_effect": true,
@@ -8166,14 +8289,14 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "not_sender": {
-                "no_effect": true,
-                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
-                "status": 403
-              },
               "person_required": {
                 "no_effect": false,
                 "remediation": "Do this from a signed-in session; an API key cannot.",
+                "status": 403
+              },
+              "post_not_sender": {
+                "no_effect": true,
+                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
               }
             }
@@ -8317,7 +8440,7 @@
         }
       }
     },
-    "/v1/posts/{id}/receipts": {
+    "/api/v1/posts/{id}/receipts": {
       "get": {
         "description": "Lists a message's deliveries and who has read it.",
         "operationId": "posts.receipts",
@@ -8559,7 +8682,7 @@
         }
       }
     },
-    "/v1/posts/{id}/retract": {
+    "/api/v1/posts/{id}/retract": {
       "post": {
         "description": "The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone.",
         "operationId": "posts.retract",
@@ -8663,7 +8786,7 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
             "x-error-codes": {
               "auth_key_required": {
                 "no_effect": true,
@@ -8685,7 +8808,7 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "not_sender": {
+              "post_not_sender": {
                 "no_effect": true,
                 "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
@@ -8846,7 +8969,7 @@
         }
       }
     },
-    "/v1/projects": {
+    "/api/v1/projects": {
       "get": {
         "description": "Lists the projects by id, each with its tag and counts.",
         "operationId": "projects.list",
@@ -9415,10 +9538,10 @@
         }
       }
     },
-    "/v1/projects/{id}": {
-      "patch": {
-        "description": "Changes the name, paths or outcome set, if If-Match is the project's tag.",
-        "operationId": "projects.patch",
+    "/api/v1/projects/{id}/update": {
+      "post": {
+        "description": "Changes the name, paths or outcome sent, keeping every omitted one and clearing an outcome sent as null, if If-Match is the project's tag.",
+        "operationId": "projects.update",
         "parameters": [
           {
             "in": "path",
@@ -9463,7 +9586,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProjectPatchBodyInput"
+                "$ref": "#/components/schemas/ProjectUpdateBodyInput"
               }
             }
           },
@@ -9764,7 +9887,7 @@
         }
       }
     },
-    "/v1/register": {
+    "/api/v1/register": {
       "post": {
         "description": "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.",
         "operationId": "identities.register",
@@ -10100,7 +10223,7 @@
         }
       }
     },
-    "/v1/reservations": {
+    "/api/v1/reservations": {
       "get": {
         "description": "Lists the caller's reservations, or with path every reservation on the path, above it or under it, and the released rows there apart from the held ones.",
         "operationId": "reservations.list",
@@ -10436,11 +10559,16 @@
                 }
               }
             },
-            "description": "Bad Request: not_whole_minutes, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "duration_not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
                 "status": 400
               },
               "idempotency_key_invalid": {
@@ -10451,11 +10579,6 @@
               "idempotency_key_required": {
                 "no_effect": false,
                 "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
-                "status": 400
-              },
-              "not_whole_minutes": {
-                "no_effect": true,
-                "remediation": "Send the duration as a whole number of minutes.",
                 "status": 400
               },
               "upgrade_required": {
@@ -10740,8 +10863,8 @@
         }
       }
     },
-    "/v1/reservations/{id}": {
-      "delete": {
+    "/api/v1/reservations/{id}/release": {
+      "post": {
         "description": "Ends the caller's reservation, freeing the path.",
         "operationId": "reservations.release",
         "parameters": [
@@ -11062,8 +11185,10 @@
           "scope": "credential,operation",
           "window_s": 600
         }
-      },
-      "patch": {
+      }
+    },
+    "/api/v1/reservations/{id}/renew": {
+      "post": {
         "description": "Moves the caller's reservation's expiry to a time to live from now.",
         "operationId": "reservations.renew",
         "parameters": [
@@ -11138,11 +11263,16 @@
                 }
               }
             },
-            "description": "Bad Request: not_whole_minutes, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_body, idempotency_key_invalid, idempotency_key_required, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "duration_not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
                 "status": 400
               },
               "idempotency_key_invalid": {
@@ -11153,11 +11283,6 @@
               "idempotency_key_required": {
                 "no_effect": false,
                 "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
-                "status": 400
-              },
-              "not_whole_minutes": {
-                "no_effect": true,
-                "remediation": "Send the duration as a whole number of minutes.",
                 "status": 400
               },
               "upgrade_required": {
@@ -11442,7 +11567,7 @@
         }
       }
     },
-    "/v1/revive": {
+    "/api/v1/revive": {
       "post": {
         "description": "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.",
         "operationId": "identities.revive",
@@ -11497,7 +11622,7 @@
                 }
               }
             },
-            "description": "Bad Request: not_whole_minutes, bad_header, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_header, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
@@ -11509,14 +11634,14 @@
                 "remediation": "Fix the request headers as the fields describe, then resend the request.",
                 "status": 400
               },
+              "duration_not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
+                "status": 400
+              },
               "idempotency_key_unsupported": {
                 "no_effect": false,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
-                "status": 400
-              },
-              "not_whole_minutes": {
-                "no_effect": true,
-                "remediation": "Send the duration as a whole number of minutes.",
                 "status": 400
               },
               "upgrade_required": {
@@ -11773,7 +11898,7 @@
         }
       }
     },
-    "/v1/stats": {
+    "/api/v1/stats": {
       "get": {
         "description": "Answers the statistics screen's chart frames from store scans.",
         "operationId": "stats.get",
@@ -12020,7 +12145,7 @@
         }
       }
     },
-    "/v1/subscriptions": {
+    "/api/v1/subscriptions": {
       "delete": {
         "description": "Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.",
         "operationId": "subscriptions.delete",
@@ -12311,10 +12436,12 @@
           "class": "scoped",
           "scope": "agent"
         }
-      },
-      "put": {
+      }
+    },
+    "/api/v1/subscriptions/follow": {
+      "post": {
         "description": "Sets the caller's follow of a path, a task or a thread at a wake level.",
-        "operationId": "subscriptions.put",
+        "operationId": "subscriptions.follow",
         "parameters": [
           {
             "in": "header",
@@ -12613,9 +12740,9 @@
         }
       }
     },
-    "/v1/tasks": {
+    "/api/v1/tasks": {
       "get": {
-        "description": "Lists the tasks the query selects, by id; without state, open tasks and drafts.",
+        "description": "Lists the tasks the query selects, by id; without state, open tasks and drafts. With blocking, @me, @user or a name with or without its @, it lists that identity's open tasks another open task or draft directly needs, each with its dependants, unblocks_count and holds_back, by holds_back, then unblocks_count, most first, then id.",
         "operationId": "tasks.list",
         "parameters": [
           {
@@ -13156,9 +13283,9 @@
                 }
               }
             },
-            "description": "Conflict: draft, wire_mismatch",
+            "description": "Conflict: task_draft, wire_mismatch",
             "x-error-codes": {
-              "draft": {
+              "task_draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
                 "status": 409
@@ -13300,7 +13427,7 @@
         }
       }
     },
-    "/v1/tasks/overview": {
+    "/api/v1/tasks/overview": {
       "get": {
         "description": "Answers one path's or project's tasks the caller owns, the ready ones, the blockers of its waiting tasks and the due drafts.",
         "operationId": "tasks.overview",
@@ -13557,7 +13684,7 @@
         }
       }
     },
-    "/v1/tasks/take-next": {
+    "/api/v1/tasks/take-next": {
       "post": {
         "description": "Claims the oldest ready task of a path or project, and with start makes it the caller's current task.",
         "operationId": "tasks.takenext",
@@ -13896,7 +14023,7 @@
               },
               "replay_pending": {
                 "no_effect": true,
-                "remediation": "Pick a task with GET /v1/tasks and take it by id.",
+                "remediation": "Pick a task with GET /api/v1/tasks and take it by id.",
                 "status": 503
               },
               "store_unavailable": {
@@ -13930,7 +14057,7 @@
         }
       }
     },
-    "/v1/tasks/{id}": {
+    "/api/v1/tasks/{id}": {
       "get": {
         "description": "Answers one task with its tag.",
         "operationId": "tasks.get",
@@ -14170,10 +14297,12 @@
           "class": "scoped",
           "scope": "agent"
         }
-      },
-      "patch": {
-        "description": "Changes the fields set, with the checks and effects of the action rows, if If-Match is the task's tag.",
-        "operationId": "tasks.patch",
+      }
+    },
+    "/api/v1/tasks/{id}/begin": {
+      "post": {
+        "description": "Makes the caller's task its current one.",
+        "operationId": "tasks.begin",
         "parameters": [
           {
             "in": "path",
@@ -14183,14 +14312,6 @@
               "maximum": 9007199254740991,
               "minimum": 1,
               "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "If-Match",
-            "required": true,
-            "schema": {
-              "type": "string"
             }
           },
           {
@@ -14214,16 +14335,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskPatchBodyInput"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
@@ -14243,7 +14354,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": false,
@@ -14253,11 +14364,6 @@
               "idempotency_key_unsupported": {
                 "no_effect": false,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
-                "status": 400
-              },
-              "if_match_invalid": {
-                "no_effect": false,
-                "remediation": "Send If-Match as the quoted tag a read of the row returned.",
                 "status": 400
               },
               "upgrade_required": {
@@ -14363,31 +14469,21 @@
                 }
               }
             },
-            "description": "Conflict: draft, taken, not_owner, closed, transition, wire_mismatch",
+            "description": "Conflict: task_draft, task_not_owner, task_closed, wire_mismatch",
             "x-error-codes": {
-              "closed": {
+              "task_closed": {
                 "no_effect": true,
                 "remediation": "The task is done or dropped; open a new task instead.",
                 "status": 409
               },
-              "draft": {
+              "task_draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
                 "status": 409
               },
-              "not_owner": {
+              "task_not_owner": {
                 "no_effect": true,
                 "remediation": "Only the task's owner can do this; take the task first.",
-                "status": 409
-              },
-              "taken": {
-                "no_effect": true,
-                "remediation": "Another identity owns the task; ask its owner to give it, or pick another.",
-                "status": 409
-              },
-              "transition": {
-                "no_effect": true,
-                "remediation": "The task's state cannot move that way; read it again.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -14411,57 +14507,6 @@
                 "no_effect": false,
                 "remediation": "Read the row again, reapply the change, and resend with the new tag.",
                 "status": 412
-              }
-            }
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Request Entity Too Large: body_too_large",
-            "x-error-codes": {
-              "body_too_large": {
-                "no_effect": false,
-                "remediation": "Send a smaller request body.",
-                "status": 413
-              }
-            }
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Unsupported Media Type: unsupported_media_type",
-            "x-error-codes": {
-              "unsupported_media_type": {
-                "no_effect": true,
-                "remediation": "Send the body as JSON, with Content-Type: application/json.",
-                "status": 415
-              }
-            }
-          },
-          "428": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Precondition Required: if_match_required",
-            "x-error-codes": {
-              "if_match_required": {
-                "no_effect": false,
-                "remediation": "Read the row, then resend with If-Match set to the tag the read returned.",
-                "status": 428
               }
             }
           },
@@ -14537,14 +14582,14 @@
             ]
           }
         ],
-        "summary": "Change a task",
+        "summary": "Begin a task",
         "x-access": {
           "class": "scoped",
           "scope": "agent"
         }
       }
     },
-    "/v1/tasks/{id}/done": {
+    "/api/v1/tasks/{id}/done": {
       "post": {
         "description": "Marks the task done, keeping the note if one is given.",
         "operationId": "tasks.done",
@@ -14724,14 +14769,14 @@
                 }
               }
             },
-            "description": "Conflict: draft, transition, wire_mismatch",
+            "description": "Conflict: task_draft, task_transition, wire_mismatch",
             "x-error-codes": {
-              "draft": {
+              "task_draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
                 "status": 409
               },
-              "transition": {
+              "task_transition": {
                 "no_effect": true,
                 "remediation": "The task's state cannot move that way; read it again.",
                 "status": 409
@@ -14873,7 +14918,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/drop": {
+    "/api/v1/tasks/{id}/drop": {
       "post": {
         "description": "Marks the task dropped, keeping the note if one is given.",
         "operationId": "tasks.drop",
@@ -15053,9 +15098,9 @@
                 }
               }
             },
-            "description": "Conflict: transition, wire_mismatch",
+            "description": "Conflict: task_transition, wire_mismatch",
             "x-error-codes": {
-              "transition": {
+              "task_transition": {
                 "no_effect": true,
                 "remediation": "The task's state cannot move that way; read it again.",
                 "status": 409
@@ -15197,7 +15242,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/give": {
+    "/api/v1/tasks/{id}/give": {
       "post": {
         "description": "Hands the caller's task to another identity.",
         "operationId": "tasks.give",
@@ -15377,19 +15422,19 @@
                 }
               }
             },
-            "description": "Conflict: draft, not_owner, closed, wire_mismatch",
+            "description": "Conflict: task_draft, task_not_owner, task_closed, wire_mismatch",
             "x-error-codes": {
-              "closed": {
+              "task_closed": {
                 "no_effect": true,
                 "remediation": "The task is done or dropped; open a new task instead.",
                 "status": 409
               },
-              "draft": {
+              "task_draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
                 "status": 409
               },
-              "not_owner": {
+              "task_not_owner": {
                 "no_effect": true,
                 "remediation": "Only the task's owner can do this; take the task first.",
                 "status": 409
@@ -15531,7 +15576,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/link": {
+    "/api/v1/tasks/{id}/link": {
       "post": {
         "description": "Records that the task needs another; a link that closes a loop is refused.",
         "operationId": "tasks.link",
@@ -15711,9 +15756,9 @@
                 }
               }
             },
-            "description": "Conflict: cycle, wire_mismatch",
+            "description": "Conflict: task_cycle, wire_mismatch",
             "x-error-codes": {
-              "cycle": {
+              "task_cycle": {
                 "no_effect": true,
                 "remediation": "The link would make the task need itself; link another task.",
                 "status": 409
@@ -15855,7 +15900,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/open": {
+    "/api/v1/tasks/{id}/open": {
       "post": {
         "description": "Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.",
         "operationId": "tasks.open",
@@ -16035,14 +16080,14 @@
                 }
               }
             },
-            "description": "Conflict: already_open, transition, wire_mismatch",
+            "description": "Conflict: task_already_open, task_transition, wire_mismatch",
             "x-error-codes": {
-              "already_open": {
+              "task_already_open": {
                 "no_effect": true,
                 "remediation": "The task is already open; use take to own it.",
                 "status": 409
               },
-              "transition": {
+              "task_transition": {
                 "no_effect": true,
                 "remediation": "The task's state cannot move that way; read it again.",
                 "status": 409
@@ -16184,7 +16229,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/release": {
+    "/api/v1/tasks/{id}/release": {
       "post": {
         "description": "Leaves the caller's task unowned.",
         "operationId": "tasks.release",
@@ -16354,19 +16399,19 @@
                 }
               }
             },
-            "description": "Conflict: draft, not_owner, closed, wire_mismatch",
+            "description": "Conflict: task_draft, task_not_owner, task_closed, wire_mismatch",
             "x-error-codes": {
-              "closed": {
+              "task_closed": {
                 "no_effect": true,
                 "remediation": "The task is done or dropped; open a new task instead.",
                 "status": 409
               },
-              "draft": {
+              "task_draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
                 "status": 409
               },
-              "not_owner": {
+              "task_not_owner": {
                 "no_effect": true,
                 "remediation": "Only the task's owner can do this; take the task first.",
                 "status": 409
@@ -16474,297 +16519,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/start": {
-      "post": {
-        "description": "Makes the caller's task its current one.",
-        "operationId": "tasks.start",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Wire-Version",
-            "required": false,
-            "schema": {
-              "maxLength": 16,
-              "minLength": 16,
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Grelot-Version",
-            "required": false,
-            "schema": {
-              "pattern": "^[\\x20-\\x7E]*$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskRow"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Bad Request: bad_body, idempotency_key_unsupported, upgrade_required",
-            "x-error-codes": {
-              "bad_body": {
-                "no_effect": false,
-                "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "idempotency_key_unsupported": {
-                "no_effect": false,
-                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
-                "status": 400
-              },
-              "upgrade_required": {
-                "no_effect": true,
-                "remediation": "Install the client release the message names.",
-                "status": 400
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Unauthorized: auth_required, auth_key_invalid",
-            "x-error-codes": {
-              "auth_key_invalid": {
-                "no_effect": true,
-                "remediation": "Create a new machine key; this one is revoked or expired.",
-                "status": 401
-              },
-              "auth_required": {
-                "no_effect": true,
-                "remediation": "Send a machine key, or sign in.",
-                "status": 401
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
-            "x-error-codes": {
-              "auth_forbidden": {
-                "no_effect": true,
-                "remediation": "Your account cannot do this.",
-                "status": 403
-              },
-              "auth_scope_required": {
-                "no_effect": true,
-                "remediation": "Use a key with the scope this needs.",
-                "status": 403
-              },
-              "cross_origin_refused": {
-                "no_effect": true,
-                "remediation": "Send the request from a page served by this server's own origin.",
-                "status": 403
-              },
-              "host_not_allowed": {
-                "no_effect": false,
-                "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Not Found: not_found",
-            "x-error-codes": {
-              "not_found": {
-                "no_effect": false,
-                "remediation": "Check the path; nothing is served at it.",
-                "status": 404
-              }
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Method Not Allowed: method_not_allowed",
-            "x-error-codes": {
-              "method_not_allowed": {
-                "no_effect": false,
-                "remediation": "Resend with a method the Allow header lists.",
-                "status": 405
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Conflict: draft, not_owner, closed, wire_mismatch",
-            "x-error-codes": {
-              "closed": {
-                "no_effect": true,
-                "remediation": "The task is done or dropped; open a new task instead.",
-                "status": 409
-              },
-              "draft": {
-                "no_effect": true,
-                "remediation": "Promote the draft with open first; a draft has no owner.",
-                "status": 409
-              },
-              "not_owner": {
-                "no_effect": true,
-                "remediation": "Only the task's owner can do this; take the task first.",
-                "status": 409
-              },
-              "wire_mismatch": {
-                "no_effect": false,
-                "remediation": "Reload the client: the server's API changed since it loaded.",
-                "status": 409
-              }
-            }
-          },
-          "412": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Precondition Failed: stale_version",
-            "x-error-codes": {
-              "stale_version": {
-                "no_effect": false,
-                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
-                "status": 412
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Too Many Requests: rate_limited",
-            "x-error-codes": {
-              "rate_limited": {
-                "no_effect": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 429
-              }
-            }
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Internal Server Error: internal_error",
-            "x-error-codes": {
-              "internal_error": {
-                "no_effect": false,
-                "remediation": "Retry the request; if it fails again, report its request id.",
-                "status": 500
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Envelope"
-                }
-              }
-            },
-            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
-            "x-error-codes": {
-              "accounts_unavailable": {
-                "no_effect": true,
-                "remediation": "Wait for the server's account store to open, then retry.",
-                "status": 503
-              },
-              "maintenance": {
-                "no_effect": true,
-                "remediation": "Wait for the Retry-After delay, then retry.",
-                "status": 503
-              },
-              "store_unavailable": {
-                "no_effect": true,
-                "remediation": "Wait for the server's data store to open, then retry.",
-                "status": 503
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "key": [
-              "agent"
-            ]
-          }
-        ],
-        "summary": "Start a task",
-        "x-access": {
-          "class": "scoped",
-          "scope": "agent"
-        }
-      }
-    },
-    "/v1/tasks/{id}/take": {
+    "/api/v1/tasks/{id}/take": {
       "post": {
         "description": "Makes the caller the task's owner, and with start its current task.",
         "operationId": "tasks.take",
@@ -16944,19 +16699,19 @@
                 }
               }
             },
-            "description": "Conflict: draft, taken, closed, wire_mismatch",
+            "description": "Conflict: task_draft, task_taken, task_closed, wire_mismatch",
             "x-error-codes": {
-              "closed": {
+              "task_closed": {
                 "no_effect": true,
                 "remediation": "The task is done or dropped; open a new task instead.",
                 "status": 409
               },
-              "draft": {
+              "task_draft": {
                 "no_effect": true,
                 "remediation": "Promote the draft with open first; a draft has no owner.",
                 "status": 409
               },
-              "taken": {
+              "task_taken": {
                 "no_effect": true,
                 "remediation": "Another identity owns the task; ask its owner to give it, or pick another.",
                 "status": 409
@@ -17098,7 +16853,7 @@
         }
       }
     },
-    "/v1/tasks/{id}/unlink": {
+    "/api/v1/tasks/{id}/unlink": {
       "post": {
         "description": "Removes a need of the task; a missing one changes nothing.",
         "operationId": "tasks.unlink",
@@ -17417,7 +17172,381 @@
         }
       }
     },
-    "/v1/tasks/{id}/wait": {
+    "/api/v1/tasks/{id}/update": {
+      "post": {
+        "description": "Changes the fields sent, keeping every omitted one and clearing one sent as null, with the checks and effects of the action rows, if If-Match is the task's tag.",
+        "operationId": "tasks.update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskUpdateBodyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRow"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": false,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": false,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "if_match_invalid": {
+                "no_effect": false,
+                "remediation": "Send If-Match as the quoted tag a read of the row returned.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
+            "x-error-codes": {
+              "auth_forbidden": {
+                "no_effect": true,
+                "remediation": "Your account cannot do this.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Not Found: not_found",
+            "x-error-codes": {
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Conflict: task_draft, task_taken, task_not_owner, task_closed, task_transition, wire_mismatch",
+            "x-error-codes": {
+              "task_closed": {
+                "no_effect": true,
+                "remediation": "The task is done or dropped; open a new task instead.",
+                "status": 409
+              },
+              "task_draft": {
+                "no_effect": true,
+                "remediation": "Promote the draft with open first; a draft has no owner.",
+                "status": 409
+              },
+              "task_not_owner": {
+                "no_effect": true,
+                "remediation": "Only the task's owner can do this; take the task first.",
+                "status": 409
+              },
+              "task_taken": {
+                "no_effect": true,
+                "remediation": "Another identity owns the task; ask its owner to give it, or pick another.",
+                "status": 409
+              },
+              "task_transition": {
+                "no_effect": true,
+                "remediation": "The task's state cannot move that way; read it again.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": false,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": false,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": false,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Precondition Required: if_match_required",
+            "x-error-codes": {
+              "if_match_required": {
+                "no_effect": false,
+                "remediation": "Read the row, then resend with If-Match set to the tag the read returned.",
+                "status": 428
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "Retry the request; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable, accounts_unavailable, maintenance",
+            "x-error-codes": {
+              "accounts_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's account store to open, then retry.",
+                "status": 503
+              },
+              "maintenance": {
+                "no_effect": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Change a task",
+        "x-access": {
+          "class": "scoped",
+          "scope": "agent"
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/wait": {
       "post": {
         "description": "Wakes the caller when the task is done or dropped.",
         "operationId": "tasks.wait",
@@ -17587,9 +17716,9 @@
                 }
               }
             },
-            "description": "Conflict: closed, wire_mismatch",
+            "description": "Conflict: task_closed, wire_mismatch",
             "x-error-codes": {
-              "closed": {
+              "task_closed": {
                 "no_effect": true,
                 "remediation": "The task is done or dropped; open a new task instead.",
                 "status": 409
@@ -17697,7 +17826,7 @@
         }
       }
     },
-    "/v1/threads/{id}": {
+    "/api/v1/threads/{id}": {
       "delete": {
         "description": "The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.",
         "operationId": "threads.delete",
@@ -17794,7 +17923,7 @@
                 }
               }
             },
-            "description": "Forbidden: not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
               "auth_session_required": {
                 "no_effect": true,
@@ -17811,14 +17940,14 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "not_sender": {
-                "no_effect": true,
-                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
-                "status": 403
-              },
               "person_required": {
                 "no_effect": false,
                 "remediation": "Do this from a signed-in session; an API key cannot.",
+                "status": 403
+              },
+              "post_not_sender": {
+                "no_effect": true,
+                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
               }
             }
@@ -17962,7 +18091,7 @@
         }
       }
     },
-    "/v1/version": {
+    "/api/v1/version": {
       "get": {
         "description": "Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.",
         "operationId": "version.get",

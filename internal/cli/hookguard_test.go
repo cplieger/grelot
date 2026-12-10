@@ -20,7 +20,7 @@ const guardFile = hookAlphaFile + `  guard:
 `
 
 // reservationsServer keeps reservations as the server does, by the
-// Grelot-Session that made them, and answers GET /v1/holders with the
+// Grelot-Session that made them, and answers GET /api/v1/holders with the
 // ones another session holds over the paths asked.
 type reservationsServer struct {
 	mu   sync.Mutex
@@ -37,7 +37,7 @@ func newReservationsServer(t *testing.T) *reservationsServer {
 		rs.mu.Lock()
 		defer rs.mu.Unlock()
 		switch r.Method + " " + r.URL.Path {
-		case "POST /v1/reservations":
+		case "POST /api/v1/reservations":
 			var b struct {
 				Path string `json:"path"`
 			}
@@ -45,7 +45,7 @@ func newReservationsServer(t *testing.T) *reservationsServer {
 			rs.held[b.Path] = who
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"id":1,"path":"` + b.Path + `","reason":"refactor","holder":{"id":2,"name":"` + who + `","registered":true},"expires":"2030-01-01T00:00:00Z"}`))
-		case "GET /v1/holders":
+		case "GET /api/v1/holders":
 			var rows []string
 			for _, p := range r.URL.Query()["path"] {
 				for held, by := range rs.held {

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/docs"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -56,6 +57,9 @@ func bounds(t reflect.Type, prefix []string) []bound {
 			continue
 		}
 		path := append(append([]string{}, prefix...), name)
+		if v, ok := clearableValue(ft); ok {
+			ft = v
+		}
 		switch {
 		case isBounded(ft):
 			out = append(out, bound{t: ft, path: path})
@@ -65,6 +69,16 @@ func bounds(t reflect.Type, prefix []string) []bound {
 		}
 	}
 	return out
+}
+
+// clearableValue answers the type a wire.Clearable field holds, whose
+// bound the document publishes and the binder holds on the field itself.
+func clearableValue(t reflect.Type) (reflect.Type, bool) {
+	if t.PkgPath() != reflect.TypeFor[wire.Text]().PkgPath() || !strings.HasPrefix(t.Name(), "Clearable[") {
+		return nil, false
+	}
+	f, _ := t.FieldByName("Value")
+	return f.Type, true
 }
 
 // past answers a JSON value past b's bound, false when b's bound has none
@@ -169,7 +183,7 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 // boundRequest answers a request to ep whose only member set is value at
 // b, as a principal ep admits.
 func boundRequest(t *testing.T, ep *httpwire.Endpoint, part string, b bound, value any, n int) *http.Request {
-	target := "/v1" + pathParam.ReplaceAllString(ep.Path, "1")
+	target := "/api/v1" + pathParam.ReplaceAllString(ep.Path, "1")
 	var body any
 	switch part {
 	case "query":
@@ -213,7 +227,7 @@ func boundRequest(t *testing.T, ep *httpwire.Endpoint, part string, b bound, val
 func TestStaticBounds(t *testing.T) {
 	h := newTaskHarness(t)
 	var doc map[string]any
-	if err := json.Unmarshal(wire.Document, &doc); err != nil {
+	if err := json.Unmarshal(docs.OpenAPI, &doc); err != nil {
 		t.Fatal(err)
 	}
 	tb := h.api.Table()
@@ -246,7 +260,7 @@ func TestStaticBounds(t *testing.T) {
 						}
 						return
 					}
-					if rec.Code != http.StatusBadRequest || !hasField(env, b.name(), wire.FieldRange) {
+					if rec.Code != http.StatusBadRequest || !hasField(env, b.name(), FieldRange) {
 						t.Errorf("%s past its bound answered %d %s %+v, want 400 with a %s range field", at, rec.Code, env.Code, env.Fields, b.name())
 					}
 				})

@@ -44,7 +44,7 @@ type Stores struct {
 	Reservations Reservations
 	Tasks        Tasks
 	Agents       Agents
-	Doorbell     Doorbell
+	Wakes        Wakes
 	Hooks        Hooks
 	Stats        Stats
 }
@@ -55,12 +55,12 @@ type Config struct {
 	// Principal answers the credential the guard admitted for a request's
 	// context; false for none.
 	Principal func(context.Context) (Principal, bool)
-	// Events serves GET /v1/events from the change feed; nil answers
+	// Events serves GET /api/v1/events from the change feed; nil answers
 	// store_unavailable.
 	Events http.Handler
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
-	// Version is the server's build version, which GET /v1/version answers.
+	// Version is the server's build version, which GET /api/v1/version answers.
 	Version string
 }
 
@@ -70,6 +70,7 @@ type Server struct {
 	principal func(context.Context) (Principal, bool)
 	events    http.Handler
 	now       func() time.Time
+	marks     *wakeMarks
 	version   string
 }
 
@@ -79,7 +80,7 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now, version: c.Version}
+	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now, version: c.Version, marks: newWakeMarks()}
 }
 
 type callerKey struct{}

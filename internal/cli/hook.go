@@ -363,7 +363,7 @@ func (h *hookCall) forkLine(c hook.Class) string {
 	return lineFork + "\n"
 }
 
-// hookMe sends GET /v1/me with q within the role's budget.
+// hookMe sends GET /api/v1/me with q within the role's budget.
 func hookMe(ctx context.Context, api *client.API, budget time.Duration, q url.Values) (*server.MeAnswer, client.Response, error) {
 	ctx, cancel := budgetCtx(ctx, budget)
 	defer cancel()

@@ -14,7 +14,7 @@ const (
 	// pathParam is the query parameter that names a path in grelot form.
 	pathParam = "path"
 	// identitiesPath lists the server's identities.
-	identitiesPath = "/v1/identities"
+	identitiesPath = "/api/v1/identities"
 )
 
 func (r *run) who(ctx context.Context, args []string) error {

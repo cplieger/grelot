@@ -7,6 +7,7 @@
 package fixture
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -114,11 +115,12 @@ func (f *Tasks) Task(_ context.Context, id wire.TaskID) (store.Task, error) {
 	return f.view(t), nil
 }
 
-// Tasks answers the tasks q selects, by id ascending.
+// Tasks answers the tasks q selects, by id ascending, or a blocking read's
+// in its order with its blocking fields derived.
 func (f *Tasks) Tasks(_ context.Context, q *store.TaskQuery) (store.Page[store.Task], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var blocking wire.IdentityID
+	blocking := q.BlockingID
 	if q.Blocking != "" {
 		id, err := f.resolve(q.Blocking, true)
 		if err != nil {
@@ -132,7 +134,19 @@ func (f *Tasks) Tasks(_ context.Context, q *store.TaskQuery) (store.Page[store.T
 			ids = append(ids, id)
 		}
 	}
-	return window(ids, q.Window, func(id wire.TaskID) store.Task { return f.view(f.tasks[id]) })
+	if blocking == 0 {
+		return window(ids, q.Window, func(id wire.TaskID) store.Task { return f.view(f.tasks[id]) })
+	}
+	rows := make([]store.Task, 0, len(ids))
+	for _, id := range ids {
+		v, err := f.blockingView(f.tasks[id])
+		if err != nil {
+			return store.Page[store.Task]{}, err
+		}
+		rows = append(rows, v)
+	}
+	slices.SortFunc(rows, blockingOrder.compare)
+	return ordered(rows, q.Window, blockingOrder, func(t store.Task) store.Task { return t })
 }
 
 // resolve answers the identity name holds, or a *store.UnknownNameError.
@@ -163,17 +177,63 @@ func (f *Tasks) selects(q *store.TaskQuery, t *task, blocking wire.IdentityID) b
 }
 
 // blocks reports whether t is an open task of owner that another open
-// task directly needs.
+// task or draft directly needs.
 func (f *Tasks) blocks(t *task, owner wire.IdentityID) bool {
 	if t.State != rule.Open || t.Owner != owner {
 		return false
 	}
 	for _, o := range f.tasks {
-		if o.State == rule.Open && slices.Contains(o.Needs, t.ID) {
+		if unfinished(o) && slices.Contains(o.Needs, t.ID) {
 			return true
 		}
 	}
 	return false
+}
+
+// unfinished reports whether t is an open task or a draft.
+func unfinished(t *task) bool { return t.State == rule.Open || t.State == rule.Draft }
+
+// blockingView is view with t's dependants, unblocks count and holds-back
+// count, which walks the needed-by links as rule.Chain does.
+func (f *Tasks) blockingView(t *task) (store.Task, error) {
+	v := f.view(t)
+	for _, id := range v.NeededBy {
+		o := f.tasks[id]
+		if !unfinished(o) {
+			continue
+		}
+		d := f.dependant(o, t.ID)
+		if d.Unblocks {
+			v.UnblocksCount++
+		}
+		v.Dependants = append(v.Dependants, d)
+	}
+	_, neededBy, err := rule.Chain(graph{f}, key(t.ID))
+	if err != nil {
+		return store.Task{}, err
+	}
+	for _, h := range neededBy {
+		o, err := graph{f}.task(h.ID)
+		if err != nil {
+			return store.Task{}, err
+		}
+		if unfinished(o) {
+			v.HoldsBack++
+		}
+	}
+	return v, nil
+}
+
+// dependant is o as a dependant of the task need, unblocking it when
+// every other need of o is done.
+func (f *Tasks) dependant(o *task, need wire.TaskID) store.Dependant {
+	others := make([]rule.State, 0, len(o.Needs))
+	for _, n := range o.Needs {
+		if n != need {
+			others = append(others, f.tasks[n].State)
+		}
+	}
+	return store.Dependant{ID: o.ID, Title: o.Title, Owner: o.Owner, Column: f.column(o), Unblocks: rule.NeedsDone(others)}
 }
 
 func (f *Tasks) due(t *task) bool {
@@ -186,8 +246,8 @@ func (f *Tasks) column(t *task) rule.Column {
 	return r.Column()
 }
 
-// PatchTask applies p if tag is the task's current tag.
-func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p *store.TaskPatch) (store.Task, error) {
+// UpdateTask applies u if tag is the task's current tag.
+func (f *Tasks) UpdateTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, u *store.TaskUpdate) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.tasks[id]
@@ -197,41 +257,58 @@ func (f *Tasks) PatchTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, p
 	if tag != f.tag(t.rev) {
 		return store.Task{}, store.ErrStale
 	}
+	if u.Project != nil && f.projects[*u.Project] == nil {
+		return store.Task{}, fmt.Errorf("project %d: %w", *u.Project, store.ErrNotFound)
+	}
 	var owner *wire.IdentityID
-	if p.Owner != nil {
-		id, err := f.resolve(*p.Owner, false)
+	if u.Owner != nil {
+		id, err := f.resolve(*u.Owner, false)
 		if err != nil {
 			return store.Task{}, err
 		}
 		owner = &id
 	}
-	next, err := moved(&t.Task, p, owner)
+	next, err := moved(&t.Task, u, owner)
 	if err != nil {
 		return store.Task{}, err
 	}
-	if (p.Revisit != nil || p.ClearRevisit) && next.State != rule.Draft {
+	if (u.Revisit != nil || u.ClearRevisit) && next.State != rule.Draft {
 		return store.Task{}, store.ErrNotDraft
 	}
-	switch {
-	case p.ClearRevisit:
-		next.Revisit = time.Time{}
-	case p.Revisit != nil:
-		next.Revisit = *p.Revisit
-	}
-	if p.Title != nil {
-		next.Title = *p.Title
-	}
-	if p.Body != nil {
-		next.Body = *p.Body
-	}
-	if p.Refs != nil {
-		next.Refs = slices.Clone(*p.Refs)
-	}
+	edited(&next, u)
 	now := f.now()
 	keepLastOwner(&next, t.Owner, now)
 	t.Task = next
 	f.touch(t, now)
 	return f.view(t), nil
+}
+
+// edited sets on t each field u sends and clears each it clears.
+func edited(t *store.Task, u *store.TaskUpdate) {
+	switch {
+	case u.ClearRevisit:
+		t.Revisit = time.Time{}
+	case u.Revisit != nil:
+		t.Revisit = *u.Revisit
+	}
+	switch {
+	case u.ClearBody:
+		t.Body = ""
+	case u.Body != nil:
+		t.Body = *u.Body
+	}
+	switch {
+	case u.ClearProject:
+		t.Project = 0
+	case u.Project != nil:
+		t.Project = *u.Project
+	}
+	if u.Title != nil {
+		t.Title = *u.Title
+	}
+	if u.Refs != nil {
+		t.Refs = slices.Clone(*u.Refs)
+	}
 }
 
 // keepLastOwner records on t, whose owner was prev, the owner a release
@@ -248,7 +325,7 @@ func keepLastOwner(t *store.Task, prev wire.IdentityID, now time.Time) {
 
 // moved answers t after p's state move and the move to owner, each checked
 // by the rule package as the matching action row would be.
-func moved(from *store.Task, p *store.TaskPatch, owner *wire.IdentityID) (store.Task, error) {
+func moved(from *store.Task, p *store.TaskUpdate, owner *wire.IdentityID) (store.Task, error) {
 	t := *from
 	if p.State != nil && *p.State != t.State {
 		if !t.State.CanMoveTo(*p.State) {
@@ -274,7 +351,7 @@ func moved(from *store.Task, p *store.TaskPatch, owner *wire.IdentityID) (store.
 	return t, nil
 }
 
-// moveAction is the action PATCH's state field takes to reach to, a move
+// moveAction is the action an update's state field takes to reach to, a move
 // the transition table allows.
 func moveAction(to rule.State) rule.Action {
 	switch to {
@@ -421,8 +498,8 @@ func (f *Tasks) Projects(_ context.Context, w store.Window) (store.Page[store.Pr
 	return window(ids, w, func(id wire.ProjectID) store.Project { return f.projectView(f.projects[id]) })
 }
 
-// PatchProject applies p if tag is the project's current tag.
-func (f *Tasks) PatchProject(_ context.Context, id wire.ProjectID, tag httpwire.Tag, p store.ProjectPatch) (store.Project, error) {
+// UpdateProject applies u if tag is the project's current tag.
+func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag httpwire.Tag, u *store.ProjectUpdate) (store.Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.projects[id]
@@ -432,14 +509,17 @@ func (f *Tasks) PatchProject(_ context.Context, id wire.ProjectID, tag httpwire.
 	if tag != f.tag(r.rev) {
 		return store.Project{}, store.ErrStale
 	}
-	if p.Name != nil {
-		r.Name = *p.Name
+	if u.Name != nil {
+		r.Name = *u.Name
 	}
-	if p.Paths != nil {
-		r.Paths = slices.Clone(*p.Paths)
+	if u.Paths != nil {
+		r.Paths = slices.Clone(*u.Paths)
 	}
-	if p.Outcome != nil {
-		r.Outcome = *p.Outcome
+	switch {
+	case u.ClearOutcome:
+		r.Outcome = ""
+	case u.Outcome != nil:
+		r.Outcome = *u.Outcome
 	}
 	r.rev++
 	return f.projectView(r), nil
@@ -553,22 +633,65 @@ func (g graph) task(id string) (*task, error) {
 
 func key(id wire.TaskID) string { return strconv.FormatUint(uint64(id), 10) }
 
+// order is a window's sort: compare is the list order of its keys, and
+// put and get write and read a key as a position of size bytes.
+type order[K any] struct {
+	compare func(a, b K) int
+	put     func(K) []byte
+	get     func([]byte) K
+	size    int
+}
+
+// blockingOrder sorts a blocking read's rows by HoldsBack, then
+// UnblocksCount, both most first, then id; a position is the three as 24
+// big-endian bytes.
+var blockingOrder = order[store.Task]{
+	compare: func(a, b store.Task) int {
+		return cmp.Or(cmp.Compare(b.HoldsBack, a.HoldsBack), cmp.Compare(b.UnblocksCount, a.UnblocksCount), cmp.Compare(a.ID, b.ID))
+	},
+	put: func(t store.Task) []byte {
+		b := binary.BigEndian.AppendUint64(nil, uint64(t.HoldsBack))
+		b = binary.BigEndian.AppendUint64(b, uint64(t.UnblocksCount))
+		return binary.BigEndian.AppendUint64(b, uint64(t.ID))
+	},
+	get: func(b []byte) store.Task {
+		return store.Task{
+			HoldsBack: int(binary.BigEndian.Uint64(b)), UnblocksCount: int(binary.BigEndian.Uint64(b[8:])),
+			ID: wire.TaskID(binary.BigEndian.Uint64(b[16:])),
+		}
+	},
+	size: 24,
+}
+
 // window answers the page of ids, ascending, that w selects; a position
 // is the row's id as 8 big-endian bytes.
 func window[K ~uint64, T any](ids []K, w store.Window, row func(K) T) (store.Page[T], error) {
+	return ordered(ids, w, order[K]{
+		compare: cmp.Compare[K],
+		put:     func(k K) []byte { return binary.BigEndian.AppendUint64(nil, uint64(k)) },
+		get:     func(b []byte) K { return K(binary.BigEndian.Uint64(b)) },
+		size:    8,
+	}, row)
+}
+
+// ordered answers the page of keys, sorted by o, that w selects.
+func ordered[K, T any](keys []K, w store.Window, o order[K], row func(K) T) (store.Page[T], error) {
 	if w.Limit < 1 {
 		return store.Page[T]{}, fmt.Errorf("fixture: a window of %d rows", w.Limit)
 	}
-	lo, hi := 0, len(ids)
+	lo, hi := 0, len(keys)
 	if w.After != nil {
-		if len(w.After) != 8 {
+		if len(w.After) != o.size {
 			return store.Page[T]{}, fmt.Errorf("fixture: a position of %d bytes", len(w.After))
 		}
-		at := K(binary.BigEndian.Uint64(w.After))
-		if w.Back {
-			hi, _ = slices.BinarySearch(ids, at)
-		} else {
-			lo, _ = slices.BinarySearch(ids, at+1)
+		i, found := slices.BinarySearchFunc(keys, o.get(w.After), o.compare)
+		switch {
+		case w.Back:
+			hi = i
+		case found:
+			lo = i + 1
+		default:
+			lo = i
 		}
 	}
 	if w.Back {
@@ -576,15 +699,15 @@ func window[K ~uint64, T any](ids []K, w store.Window, row func(K) T) (store.Pag
 	} else {
 		hi = min(hi, lo+w.Limit)
 	}
-	p := store.Page[T]{Rows: make([]T, 0, hi-lo), Offset: int64(lo), Total: int64(len(ids))}
-	for _, id := range ids[lo:hi] {
-		p.Rows = append(p.Rows, row(id))
+	p := store.Page[T]{Rows: make([]T, 0, hi-lo), Offset: int64(lo), Total: int64(len(keys))}
+	for _, k := range keys[lo:hi] {
+		p.Rows = append(p.Rows, row(k))
 	}
-	if hi < len(ids) && hi > lo {
-		p.Next = binary.BigEndian.AppendUint64(nil, uint64(ids[hi-1]))
+	if hi < len(keys) && hi > lo {
+		p.Next = o.put(keys[hi-1])
 	}
 	if lo > 0 && hi > lo {
-		p.Prev = binary.BigEndian.AppendUint64(nil, uint64(ids[lo]))
+		p.Prev = o.put(keys[lo])
 	}
 	return p, nil
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // registerBody is a registration of name, or with link the link's claim,
@@ -25,7 +24,7 @@ func registerBody(name, link string) map[string]any {
 // delegate's name is the handle its link names.
 func TestRegister_aNameOrALinkAlone(t *testing.T) {
 	h := newHarness(t)
-	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
 	for _, c := range []struct {
 		body  map[string]any
 		field string
@@ -34,7 +33,7 @@ func TestRegister_aNameOrALinkAlone(t *testing.T) {
 		{map[string]any{"delegate": link, "name": "sub"}, "name"},
 		{map[string]any{"delegate": link, "take_over": true}, "take_over"},
 	} {
-		rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", c.body))
+		rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", c.body))
 		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || len(env.Fields) != 1 || env.Fields[0].Path != c.field {
 			t.Errorf("%v answered %d %+v, want 400 naming %s", c.body, rec.Code, env, c.field)
 		}
@@ -42,7 +41,7 @@ func TestRegister_aNameOrALinkAlone(t *testing.T) {
 	if len(h.agt.regs) != 0 {
 		t.Fatalf("a refused registration reached the store: %+v", h.agt.regs)
 	}
-	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link)))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link)))
 	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Name != "ada/review" {
 		t.Errorf("the claim answered %d %+v, want 201 as ada/review", rec.Code, got)
 	}
@@ -50,12 +49,12 @@ func TestRegister_aNameOrALinkAlone(t *testing.T) {
 
 func TestDelegateLink(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
 	got := decode[DelegateAnswer](t, rec)
 	if rec.Code != http.StatusCreated || got.Link == "" || got.Handle != "ada/review" {
 		t.Errorf("answer %d %+v, want 201 a link for ada/review", rec.Code, got)
 	}
-	if rec := h.serve(req(t, http.MethodPost, "/v1/delegates", "session s1", "", map[string]any{"label": "x", "ttl_ms": 600_000})); envelope(t, rec).Code != "auth_key_required" {
+	if rec := h.serve(req(t, http.MethodPost, "/api/v1/delegates", "session s1", "", map[string]any{"label": "x", "ttl_ms": 600_000})); envelope(t, rec).Code != "auth_key_required" {
 		t.Errorf("session answer %d, want auth_key_required", rec.Code)
 	}
 }
@@ -71,15 +70,15 @@ func TestDelegateLinkTTL(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": tc.ttl}))
+			rec := h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": tc.ttl}))
 			if rec.Code != tc.code {
 				t.Fatalf("answer %d %s, want %d", rec.Code, rec.Body, tc.code)
 			}
 			if tc.code == http.StatusCreated {
 				return
 			}
-			if env := envelope(t, rec); !hasField(env, "ttl_ms", wire.FieldRange) {
-				t.Errorf("fields %+v, want a ttl_ms %s field", env.Fields, wire.FieldRange)
+			if env := envelope(t, rec); !hasField(env, "ttl_ms", FieldRange) {
+				t.Errorf("fields %+v, want a ttl_ms %s field", env.Fields, FieldRange)
 			}
 		})
 	}
@@ -88,11 +87,11 @@ func TestDelegateLinkTTL(t *testing.T) {
 func TestDelegateLinkWithNoLeases(t *testing.T) {
 	h := newHarness(t)
 	h.agt.leases = false
-	rec := h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
-	if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != httpwireCode(string(wire.CodeLeasesPending)) {
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
+	if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != httpwireCode(string(store.CodeLeasesPending)) {
 		t.Errorf("answer %d %s, want 503 leases_pending", rec.Code, env.Code)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-new", registerBody("fay", "")))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/register", "key k2", "s-new", registerBody("fay", "")))
 	if rec.Code != http.StatusCreated {
 		t.Errorf("an ordinary registration answered %d %s, want 201", rec.Code, rec.Body)
 	}
@@ -100,12 +99,12 @@ func TestDelegateLinkWithNoLeases(t *testing.T) {
 
 func TestRegister(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-new", registerBody("fay", "")))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k2", "s-new", registerBody("fay", "")))
 	got := decode[IdentityRow](t, rec)
 	if rec.Code != http.StatusCreated || got.Name != "fay" || got.KeyID != "k2" || got.Parent != nil {
 		t.Errorf("new identity answer %d %+v, want 201 fay bound to k2 with no parent", rec.Code, got)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-ada", registerBody("ada", "")))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-ada", registerBody("ada", "")))
 	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusOK || got.ID != 2 {
 		t.Errorf("the session's live identity answered %d %+v, want 200 ada (2)", rec.Code, got)
 	}
@@ -115,9 +114,9 @@ func TestRegisterHeldName(t *testing.T) {
 	for name, reason := range map[string]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired} {
 		t.Run(reason, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-new", registerBody(name, "")))
+			rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k2", "s-new", registerBody(name, "")))
 			env := envelope(t, rec)
-			if rec.Code != http.StatusConflict || env.Code != httpwireCode(string(wire.CodeNameHeld)) || env.Reason != reason {
+			if rec.Code != http.StatusConflict || env.Code != httpwireCode(string(store.CodeNameHeld)) || env.Reason != reason {
 				t.Errorf("answer %d %s reason %q, want 409 name_held reason %s", rec.Code, env.Code, env.Reason, reason)
 			}
 		})
@@ -129,13 +128,13 @@ func TestRegisterHeldName(t *testing.T) {
 // claim is refused, and a cross-origin POST is refused by the write check.
 func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 	h := newHarness(t)
-	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
 	for _, m := range []string{http.MethodGet, http.MethodHead} {
-		if rec := h.serve(req(t, m, "/v1/register", "key k1", "s-sub", nil)); rec.Code != http.StatusMethodNotAllowed {
+		if rec := h.serve(req(t, m, "/api/v1/register", "key k1", "s-sub", nil)); rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s answered %d, want 405", m, rec.Code)
 		}
 	}
-	cross := req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link))
+	cross := req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link))
 	cross.Header.Set("Sec-Fetch-Site", "cross-site")
 	if rec := h.serve(cross); rec.Code != http.StatusForbidden || envelope(t, rec).Code != "cross_origin_refused" {
 		t.Errorf("cross-origin claim answered %d %s, want 403 cross_origin_refused", rec.Code, rec.Body)
@@ -143,11 +142,11 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 	if _, ok := h.agt.links[store.HashLink(link)]; !ok {
 		t.Fatalf("the link was spent before the claim")
 	}
-	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link)))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link)))
 	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Parent == nil || *got.Parent != (IdentityRef{ID: 2, Name: "ada", Registered: true}) {
 		t.Errorf("claim answered %d %+v, want 201 with parent ada", rec.Code, got)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-other", registerBody("", link)))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-other", registerBody("", link)))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 		t.Errorf("second claim answered %d %s, want 404 not_found", rec.Code, env.Code)
 	}
@@ -157,8 +156,8 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 // SHA-256 only, when it is made and when it is spent.
 func TestDelegateLinkReachesTheStoreHashed(t *testing.T) {
 	h := newHarness(t)
-	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	if rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link))); rec.Code != http.StatusCreated {
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	if rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link))); rec.Code != http.StatusCreated {
 		t.Fatalf("claim answered %d %s, want 201", rec.Code, rec.Body)
 	}
 	for _, got := range []any{h.agt.grants, h.agt.regs} {
@@ -172,12 +171,12 @@ func TestDelegateLinkReachesTheStoreHashed(t *testing.T) {
 // gets not_found and leaves it unspent; the parent's bound key spends it.
 func TestDelegateLinkSpentOnlyByTheParentsKey(t *testing.T) {
 	h := newHarness(t)
-	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	rec := h.serve(req(t, http.MethodPost, "/v1/register", "key k2", "s-sub", registerBody("", link)))
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k2", "s-sub", registerBody("", link)))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 		t.Errorf("another key's claim answered %d %s, want 404 not_found", rec.Code, rec.Body)
 	}
-	rec = h.serve(req(t, http.MethodPost, "/v1/register", "key k1", "s-sub", registerBody("", link)))
+	rec = h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link)))
 	if got := decode[IdentityRow](t, rec); rec.Code != http.StatusCreated || got.Parent == nil || got.Parent.ID != 2 {
 		t.Errorf("the parent's key's claim answered %d %+v, want 201 with parent ada", rec.Code, got)
 	}
@@ -185,7 +184,7 @@ func TestDelegateLinkSpentOnlyByTheParentsKey(t *testing.T) {
 
 func TestIdentitiesList(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodGet, "/v1/identities", "session s1", "", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/v1/identities", "session s1", "", nil))
 	got := decode[httpwire.List[IdentityRow]](t, rec)
 	if rec.Code != http.StatusOK || len(got.Items) != 1 || got.Items[0].KeyID != "k1" || got.Items[0].Tag != (httpwire.Tag{Open: testOpen, Rev: 1}) {
 		t.Errorf("answer %d %+v, want ada bound to k1 at rev 1", rec.Code, got)
@@ -203,12 +202,12 @@ func TestTransferIdentity(t *testing.T) {
 		id     int
 		gen    int
 	}{
-		{name: "current tag", target: "/v1/identities/ada/transfer", rev: 1, id: 2},
-		{name: "moved tag", target: "/v1/identities/ada/transfer", rev: 2, id: 2, code: "stale_version"},
-		{name: "another generation", target: "/v1/identities/ada/transfer", rev: 1, id: 2, gen: 2, code: "stale_version"},
-		{name: "another identity's id", target: "/v1/identities/bob/transfer", rev: 1, id: 2, code: "bad_body"},
-		{name: "a stale sign-in", p: "session s1 stale", target: "/v1/identities/ada/transfer", rev: 1, id: 2, code: "auth_recent_auth_required"},
-		{name: "a key", p: "key k1", target: "/v1/identities/ada/transfer", rev: 1, id: 2, code: "person_required"},
+		{name: "current tag", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2},
+		{name: "moved tag", target: "/api/v1/identities/ada/transfer", rev: 2, id: 2, code: "stale_version"},
+		{name: "another generation", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2, gen: 2, code: "stale_version"},
+		{name: "another identity's id", target: "/api/v1/identities/bob/transfer", rev: 1, id: 2, code: "bad_body"},
+		{name: "a stale sign-in", p: "session s1 stale", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2, code: "auth_recent_auth_required"},
+		{name: "a key", p: "key k1", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2, code: "person_required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)

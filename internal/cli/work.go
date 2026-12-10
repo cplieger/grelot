@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -31,9 +32,9 @@ var workVerbs = map[string]func(*run, context.Context, []string) error{
 	"show":     (*run).workShow,
 	"take":     (*run).workTake,
 	"give":     (*run).workGive,
-	"release":  workAction("release"),
-	"start":    workAction("start"),
-	"wait":     workAction("wait"),
+	"release":  workAction("release", "release"),
+	"start":    workAction("start", "begin"),
+	"wait":     workAction("wait", "wait"),
 	"link":     workLink("link"),
 	"unlink":   workLink("unlink"),
 	"chain":    (*run).workChain,
@@ -121,8 +122,11 @@ func (l *listFlags) query(q url.Values) error {
 			q.Set(strings.ReplaceAll(c, "-", "_"), "true")
 		}
 	}
-	if *l.blocking != "" {
-		q.Set("blocking", strings.TrimPrefix(*l.blocking, "@"))
+	if b := *l.blocking; b != "" {
+		if b != string(server.BlockingMe) {
+			b = strings.TrimPrefix(b, "@")
+		}
+		q.Set("blocking", b)
 	}
 	if *l.stale != "" {
 		d, err := time.ParseDuration(days(*l.stale))
@@ -152,7 +156,7 @@ func (r *run) workList(ctx context.Context, args []string) error {
 	if qerr := l.query(q); qerr != nil {
 		return qerr
 	}
-	rows, err := everyPage[server.TaskRow](ctx, r, "/v1/tasks", q)
+	rows, err := everyPage[server.TaskRow](ctx, r, "/api/v1/tasks", q)
 	if err != nil {
 		return err
 	}
@@ -165,8 +169,29 @@ func (r *run) workList(ctx context.Context, args []string) error {
 	}
 	for i := range rows {
 		r.writeTask(r.Stdout, &rows[i])
+		writeBlocking(r.Stdout, &rows[i])
 	}
 	return nil
+}
+
+// writeBlocking prints, under a blocking list's task, what it holds back
+// and unblocks, then one line per dependant; nothing for any other row.
+func writeBlocking(w io.Writer, t *server.TaskRow) {
+	if t.HoldsBack == nil || t.UnblocksCount == nil {
+		return
+	}
+	fmt.Fprintf(w, "  holds back %d · unblocks %d\n", *t.HoldsBack, *t.UnblocksCount)
+	for _, d := range t.Dependants {
+		owner := unownedLabel
+		if d.Owner != nil {
+			owner = refName(*d.Owner)
+		}
+		mark := ""
+		if d.Unblocks {
+			mark = " · unblocks"
+		}
+		fmt.Fprintf(w, "  needed by T%d · %s · %s · %s%s\n", d.ID, d.Column, safe(d.Title), owner, mark)
+	}
 }
 
 // maxListPages bounds the pages one list command reads, so a list that
@@ -248,7 +273,7 @@ func (r *run) projectID(ctx context.Context, p string) (wire.ProjectID, error) {
 			return wire.ProjectID(id), nil
 		}
 	}
-	rows, err := everyPage[server.ProjectRow](ctx, r, "/v1/projects", url.Values{})
+	rows, err := everyPage[server.ProjectRow](ctx, r, "/api/v1/projects", url.Values{})
 	if err != nil {
 		return 0, err
 	}
@@ -301,7 +326,7 @@ func (r *run) taskCall(ctx context.Context, path string, body any, done string) 
 }
 
 func taskPath(id wire.TaskID, verb string) string {
-	p := "/v1/tasks/" + strconv.FormatUint(uint64(id), 10)
+	p := "/api/v1/tasks/" + strconv.FormatUint(uint64(id), 10)
 	if verb != "" {
 		p += "/" + verb
 	}
@@ -372,7 +397,7 @@ func (r *run) createTask(ctx context.Context, rest []string, project string, sta
 		}
 		b.Project = &id
 	}
-	return r.taskCall(ctx, "/v1/tasks", &b, "recorded as "+string(state))
+	return r.taskCall(ctx, "/api/v1/tasks", &b, "recorded as "+string(state))
 }
 
 // revisitTime reads a revisit date, YYYY-MM-DD as midnight UTC, or an RFC
@@ -396,28 +421,56 @@ func (r *run) workRevisit(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	var p server.TaskPatchBody
-	if rest[1] == "none" {
-		p.ClearRevisit = true
+	var u server.TaskUpdateBody
+	if rest[1] == noValue {
+		u.Revisit = wire.Clear[time.Time]()
 	} else {
 		at, err := revisitTime(rest[1])
 		if err != nil {
 			return usagef(r.verb, "%v", err)
 		}
-		p.Revisit = &at
+		u.Revisit = wire.To(at)
 	}
-	return r.patchTask(ctx, id, &p, "revisit set")
+	edit := taskEdit{field: "revisit", value: revisitText, rerun: fmt.Sprintf("grelot work revisit T%d %s", id, rest[1])}
+	return r.updateTask(ctx, id, &u, &edit, "revisit set")
 }
 
-// patchTask reads the task's tag, then sends p under If-Match on it.
-func (r *run) patchTask(ctx context.Context, id wire.TaskID, p *server.TaskPatchBody, done string) error {
-	var cur server.TaskRow
-	if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &cur); err != nil {
+// taskEdit is the one field an update changes: its wire name, its value as
+// a task row shows it, and the command that sends the update again.
+type taskEdit struct {
+	value func(*server.TaskRow) string
+	field string
+	rerun string
+}
+
+func revisitText(t *server.TaskRow) string {
+	if t.Revisit == nil {
+		return noValue
+	}
+	return t.Revisit.UTC().Format(time.RFC3339)
+}
+
+// updateTask reads the task's tag, then sends u under If-Match on it. A
+// stale tag rereads the task once and resends u under the new tag when the
+// edited field still holds the value first read; otherwise it writes
+// nothing and answers the conflict.
+func (r *run) updateTask(ctx context.Context, id wire.TaskID, u *server.TaskUpdateBody, e *taskEdit, done string) error {
+	var read server.TaskRow
+	if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &read); err != nil {
 		return err
 	}
-	var got server.TaskRow
-	h := http.Header{"If-Match": {`"` + cur.Tag.String() + `"`}}
-	if err := r.call(ctx, &client.Request{Method: http.MethodPatch, Path: taskPath(id, ""), Header: h, Body: p}, &got); err != nil {
+	got, err := r.sendUpdate(ctx, id, read.Tag, u)
+	if ae, ok := errors.AsType[*client.APIError](err); ok && ae.HTTP == http.StatusPreconditionFailed {
+		var now server.TaskRow
+		if perr := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &now); perr != nil {
+			return perr
+		}
+		if v := e.value(&now); v != e.value(&read) {
+			return fmt.Errorf("grelot: T%d's %s changed since it was read and is now %s; nothing was written. To set yours over it, run %s", id, e.field, v, e.rerun)
+		}
+		got, err = r.sendUpdate(ctx, id, now.Tag, u)
+	}
+	if err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -426,6 +479,13 @@ func (r *run) patchTask(ctx context.Context, id wire.TaskID, p *server.TaskPatch
 	fmt.Fprintf(r.Stdout, "grelot: T%d %s\n", got.ID, done)
 	r.writeTask(r.Stdout, &got)
 	return nil
+}
+
+func (r *run) sendUpdate(ctx context.Context, id wire.TaskID, tag httpwire.Tag, u *server.TaskUpdateBody) (server.TaskRow, error) {
+	var got server.TaskRow
+	h := http.Header{"If-Match": {`"` + tag.String() + `"`}}
+	err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: taskPath(id, "update"), Header: h, Body: u}, &got)
+	return got, err
 }
 
 // showPosts is the latest posts work show prints of a task's thread.
@@ -517,10 +577,13 @@ func writeQuoted(w io.Writer, text string, n int) {
 	}
 }
 
-// taskList is ids as T<n>, comma separated, or "none".
+// noValue is the word grelot work reads and prints for an absent value.
+const noValue = "none"
+
+// taskList is ids as T<n>, comma separated, or noValue.
 func taskList(ids []wire.TaskID) string {
 	if len(ids) == 0 {
-		return "none"
+		return noValue
 	}
 	out := make([]string, len(ids))
 	for i, id := range ids {
@@ -562,7 +625,7 @@ func (r *run) workTake(ctx context.Context, args []string) error {
 		b.Project = new(wire.ProjectID(id))
 	}
 	var got server.TaskRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/tasks/take-next", Body: &b, Keyed: keyedTakeNext}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/tasks/take-next", Body: &b, Keyed: keyedTakeNext}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -586,9 +649,9 @@ func (r *run) workGive(ctx context.Context, args []string) error {
 	return r.taskCall(ctx, taskPath(id, "give"), &server.GiveBody{To: to}, "given to @"+safe(string(to)))
 }
 
-// workAction answers the subcommand that sends the bodiless task action
-// verb.
-func workAction(verb string) func(*run, context.Context, []string) error {
+// workAction answers the subcommand verb that sends the bodiless task
+// action row named action.
+func workAction(verb, action string) func(*run, context.Context, []string) error {
 	return func(r *run, ctx context.Context, args []string) error {
 		rest, err := parse(r.jsonFlags(), args)
 		if err != nil {
@@ -598,7 +661,7 @@ func workAction(verb string) func(*run, context.Context, []string) error {
 		if err != nil {
 			return err
 		}
-		return r.taskCall(ctx, taskPath(id, verb), nil, verb+" recorded")
+		return r.taskCall(ctx, taskPath(id, action), nil, verb+" recorded")
 	}
 }
 
@@ -742,7 +805,7 @@ func (r *run) workOverview(ctx context.Context, args []string) error {
 		return err
 	}
 	var got server.OverviewAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/tasks/overview", Query: q}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/tasks/overview", Query: q}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -789,7 +852,7 @@ func (r *run) workProject(ctx context.Context, args []string) error {
 		b.Outcome = new(wire.Text(*outcome))
 	}
 	var got server.ProjectRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/projects", Body: &b}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/projects", Body: &b}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -800,7 +863,7 @@ func (r *run) workProject(ctx context.Context, args []string) error {
 }
 
 func (r *run) listProjects(ctx context.Context) error {
-	rows, err := everyPage[server.ProjectRow](ctx, r, "/v1/projects", url.Values{})
+	rows, err := everyPage[server.ProjectRow](ctx, r, "/api/v1/projects", url.Values{})
 	if err != nil {
 		return err
 	}

@@ -295,7 +295,7 @@ func holdUntil(until time.Time) time.Duration {
 // with no error, is a wait that passed with none.
 func (ws *watcher) once(ctx context.Context, hold time.Duration) (got polled, done bool, err error) {
 	req := &client.Request{
-		Method: http.MethodPost, Path: "/v1/events/wait",
+		Method: http.MethodPost, Path: "/api/v1/events/wait",
 		Body: map[string]string{waitKey: hold.String()}, Timeout: hold + waitMargin,
 	}
 	resp, err := ws.api.Do(ctx, req, nil)
@@ -334,7 +334,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 }
 
 // wait is grelot wait --timeout: the in-turn wait, one POST
-// /v1/events/wait per hold of at most maxHold. Once it rings, the inbox
+// /api/v1/events/wait per hold of at most maxHold. Once it rings, the inbox
 // page is printed and read; at the timeout only the status line is.
 func (r *run) wait(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
@@ -362,7 +362,7 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	for {
 		hold := max(min(maxHold, time.Until(deadline)), time.Duration(wire.MinWaitMS)*time.Millisecond).Round(time.Millisecond)
 		req := &client.Request{
-			Method: http.MethodPost, Path: "/v1/events/wait",
+			Method: http.MethodPost, Path: "/api/v1/events/wait",
 			Body: &server.WaitBody{WaitMS: wire.WaitMS(hold.Milliseconds())}, Timeout: hold + waitMargin,
 		}
 		var got server.WaitAnswer
@@ -370,9 +370,9 @@ func (r *run) wait(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		if got.Rung {
-			var page server.InboxAnswer
-			if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/inbox"}, &page); err != nil {
+		if got.Wake {
+			var page server.InboxPage
+			if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/inbox"}, &page); err != nil {
 				return err
 			}
 			return r.showPage(ctx, &page, out)

@@ -53,7 +53,7 @@ func TestDraftNeverOwned(t *testing.T) {
 	t.Run("create", func(t *testing.T) {
 		_, err := f.CreateTask(ctx, &store.TaskCreate{By: alice, Path: "/workspace/x", Title: "d", State: rule.Draft, Own: true})
 		if refusal(err) != rule.CodeDraft {
-			t.Errorf("draft create with own = %v, want refusal draft", err)
+			t.Errorf("draft create with own = %v, want task_draft", err)
 		}
 		if page, _ := f.Tasks(ctx, &store.TaskQuery{Window: store.Window{Limit: 10}}); len(page.Rows) != 0 {
 			t.Errorf("a refused create wrote %d rows", len(page.Rows))
@@ -64,7 +64,7 @@ func TestDraftNeverOwned(t *testing.T) {
 		t.Run(string(a), func(t *testing.T) {
 			_, err := f.Act(ctx, d.ID, rule.Call{Action: a, Caller: uint64(alice), To: uint64(bob)}, false)
 			if refusal(err) != rule.CodeDraft {
-				t.Errorf("%s on a draft = %v, want refusal draft", a, err)
+				t.Errorf("%s on a draft = %v, want task_draft", a, err)
 			}
 			if got, _ := f.Task(ctx, d.ID); got.Owner != 0 || got.Tag != d.Tag {
 				t.Errorf("%s on a draft changed it: owner %d, tag %s", a, got.Owner, got.Tag)
@@ -73,7 +73,7 @@ func TestDraftNeverOwned(t *testing.T) {
 	}
 	t.Run("take with start", func(t *testing.T) {
 		if _, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true); refusal(err) != rule.CodeDraft {
-			t.Errorf("take start on a draft = %v, want refusal draft", err)
+			t.Errorf("take start on a draft = %v, want task_draft", err)
 		}
 	})
 }
@@ -92,7 +92,7 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	refs := []string{"PR 12"}
-	if d, err = f.PatchTask(ctx, d.ID, d.Tag, &store.TaskPatch{By: alice, Refs: &refs}); err != nil {
+	if d, err = f.UpdateTask(ctx, d.ID, d.Tag, &store.TaskUpdate{By: alice, Refs: &refs}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: uint64(bob)}, false)
@@ -109,7 +109,7 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 	t.Run("already open", func(t *testing.T) {
 		_, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: uint64(alice)}, false)
 		if refusal(err) != rule.CodeAlreadyOpen {
-			t.Errorf("open own on an open task = %v, want already_open", err)
+			t.Errorf("open own on an open task = %v, want task_already_open", err)
 		}
 		same, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpen, Caller: uint64(alice)}, false)
 		if err != nil || same.Tag != got.Tag {
@@ -118,14 +118,14 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 	})
 }
 
-func TestPatchTag(t *testing.T) {
+func TestUpdateTag(t *testing.T) {
 	ctx := t.Context()
 	f := New(nil, people)
 	task := create(t, f, store.TaskCreate{Title: "a"})
 	title := "b"
-	moved, err := f.PatchTask(ctx, task.ID, task.Tag, &store.TaskPatch{By: alice, Title: &title})
+	moved, err := f.UpdateTask(ctx, task.ID, task.Tag, &store.TaskUpdate{By: alice, Title: &title})
 	if err != nil || moved.Title != "b" || moved.Tag == task.Tag {
-		t.Fatalf("PatchTask = %+v, %v; want title b under a new tag", moved, err)
+		t.Fatalf("UpdateTask = %+v, %v; want title b under a new tag", moved, err)
 	}
 	cases := map[string]httpwire.Tag{
 		"old revision": task.Tag,
@@ -133,31 +133,49 @@ func TestPatchTag(t *testing.T) {
 	}
 	for name, tag := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := f.PatchTask(ctx, task.ID, tag, &store.TaskPatch{By: alice, Title: &title}); !errors.Is(err, store.ErrStale) {
-				t.Errorf("PatchTask under %s = %v, want ErrStale", tag, err)
+			if _, err := f.UpdateTask(ctx, task.ID, tag, &store.TaskUpdate{By: alice, Title: &title}); !errors.Is(err, store.ErrStale) {
+				t.Errorf("UpdateTask under %s = %v, want ErrStale", tag, err)
 			}
 		})
 	}
 	t.Run("revisit on open", func(t *testing.T) {
 		at := time.Now()
-		if _, err := f.PatchTask(ctx, task.ID, moved.Tag, &store.TaskPatch{By: alice, Revisit: &at}); !errors.Is(err, store.ErrNotDraft) {
+		if _, err := f.UpdateTask(ctx, task.ID, moved.Tag, &store.TaskUpdate{By: alice, Revisit: &at}); !errors.Is(err, store.ErrNotDraft) {
 			t.Errorf("revisit on an open task = %v, want ErrNotDraft", err)
 		}
 	})
 	t.Run("state along the table", func(t *testing.T) {
 		done := rule.Done
-		got, err := f.PatchTask(ctx, task.ID, moved.Tag, &store.TaskPatch{By: bob, State: &done})
+		got, err := f.UpdateTask(ctx, task.ID, moved.Tag, &store.TaskUpdate{By: bob, State: &done})
 		if err != nil || got.State != rule.Done || got.Closed.IsZero() {
-			t.Errorf("PATCH state done = %+v, %v; want done with closed set", got, err)
+			t.Errorf("update state done = %+v, %v; want done with closed set", got, err)
 		}
 		open := rule.Open
-		if _, err := f.PatchTask(ctx, task.ID, got.Tag, &store.TaskPatch{By: bob, State: &open}); refusal(err) != rule.CodeTransition {
-			t.Errorf("PATCH done to open = %v, want transition", err)
+		if _, err := f.UpdateTask(ctx, task.ID, got.Tag, &store.TaskUpdate{By: bob, State: &open}); refusal(err) != rule.CodeTransition {
+			t.Errorf("update done to open = %v, want task_transition", err)
+		}
+	})
+	t.Run("clears and keeps", func(t *testing.T) {
+		p, err := f.CreateProject(ctx, &store.Project{Name: "v2", Paths: []wire.WorkPath{"/x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := create(t, f, store.TaskCreate{Title: "idea", Body: "words", State: rule.Draft, Revisit: time.Now()})
+		d, err = f.UpdateTask(ctx, d.ID, d.Tag, &store.TaskUpdate{By: alice, Project: &p.ID})
+		if err != nil || d.Project != p.ID || d.Body != "words" || d.Revisit.IsZero() {
+			t.Fatalf("set project = %+v, %v; want the project, body and revisit kept", d, err)
+		}
+		d, err = f.UpdateTask(ctx, d.ID, d.Tag, &store.TaskUpdate{By: alice, ClearBody: true, ClearProject: true, ClearRevisit: true})
+		if err != nil || d.Body != "" || d.Project != 0 || !d.Revisit.IsZero() || d.Title != "idea" {
+			t.Errorf("clear = %+v, %v; want body, project and revisit cleared, title kept", d, err)
+		}
+		if _, err := f.UpdateTask(ctx, d.ID, d.Tag, &store.TaskUpdate{By: alice, Project: new(wire.ProjectID(99))}); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("update to no project = %v, want ErrNotFound", err)
 		}
 	})
 	t.Run("missing", func(t *testing.T) {
-		if _, err := f.PatchTask(ctx, 99, moved.Tag, &store.TaskPatch{By: alice}); !errors.Is(err, store.ErrNotFound) {
-			t.Errorf("PatchTask on no task = %v, want ErrNotFound", err)
+		if _, err := f.UpdateTask(ctx, 99, moved.Tag, &store.TaskUpdate{By: alice}); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("UpdateTask on no task = %v, want ErrNotFound", err)
 		}
 	})
 }
@@ -178,7 +196,7 @@ func TestStartMovesThePointer(t *testing.T) {
 		t.Errorf("a after starting b: current %v owner %d, want owned and not current", first.Current, first.Owner)
 	}
 	if _, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, false); refusal(err) != rule.CodeTaken {
-		t.Errorf("take of another's task = %v, want taken", err)
+		t.Errorf("take of another's task = %v, want task_taken", err)
 	}
 }
 
@@ -191,7 +209,7 @@ func TestLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.Link(ctx, b.ID, a.ID); refusal(err) != rule.CodeCycle {
-		t.Errorf("reciprocal link = %v, want cycle", err)
+		t.Errorf("reciprocal link = %v, want task_cycle", err)
 	}
 	got, _ := f.Task(ctx, a.ID)
 	if got.NeedsDone || got.ReadySince != (time.Time{}) {
@@ -211,7 +229,7 @@ func TestLinks(t *testing.T) {
 func TestProjectCounts(t *testing.T) {
 	ctx := t.Context()
 	f := New(nil, people)
-	p, _ := f.CreateProject(ctx, &store.Project{Name: "v2"})
+	p, _ := f.CreateProject(ctx, &store.Project{Name: "v2", Outcome: "shipped"})
 	create(t, f, store.TaskCreate{Title: "ready", Project: p.ID})
 	create(t, f, store.TaskCreate{Title: "owned", Project: p.ID, Own: true})
 	create(t, f, store.TaskCreate{Title: "due", Project: p.ID, State: rule.Draft, Revisit: time.Now().Add(-time.Hour)})
@@ -225,11 +243,15 @@ func TestProjectCounts(t *testing.T) {
 		t.Errorf("counts = remaining %d ready %d drafts %d due %d, want 2 1 2 1", got.Remaining, got.Ready, got.Drafts, got.Due)
 	}
 	name := "v3"
-	if _, err := f.PatchProject(ctx, p.ID, p.Tag, store.ProjectPatch{Name: &name}); err != nil {
-		t.Fatal(err)
+	renamed, err := f.UpdateProject(ctx, p.ID, p.Tag, &store.ProjectUpdate{Name: &name})
+	if err != nil || renamed.Outcome != p.Outcome || renamed.Name != "v3" {
+		t.Fatalf("rename = %+v, %v; want the name set and the outcome kept", renamed, err)
 	}
-	if _, err := f.PatchProject(ctx, p.ID, p.Tag, store.ProjectPatch{Name: &name}); !errors.Is(err, store.ErrStale) {
-		t.Errorf("PatchProject under the old tag = %v, want ErrStale", err)
+	if cleared, err := f.UpdateProject(ctx, p.ID, renamed.Tag, &store.ProjectUpdate{ClearOutcome: true}); err != nil || cleared.Outcome != "" || cleared.Name != "v3" {
+		t.Errorf("clear outcome = %+v, %v; want no outcome and the name kept", cleared, err)
+	}
+	if _, err := f.UpdateProject(ctx, p.ID, p.Tag, &store.ProjectUpdate{Name: &name}); !errors.Is(err, store.ErrStale) {
+		t.Errorf("UpdateProject under the old tag = %v, want ErrStale", err)
 	}
 	if _, err := f.CreateTask(ctx, &store.TaskCreate{By: alice, Path: "/x", Title: "t", State: rule.Open, Project: 99}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("task in no project = %v, want ErrNotFound", err)
@@ -327,20 +349,20 @@ func TestPatchOwner(t *testing.T) {
 	ctx := t.Context()
 	f := New(nil, people)
 	open := create(t, f, store.TaskCreate{Title: "open"})
-	got, err := f.PatchTask(ctx, open.ID, open.Tag, &store.TaskPatch{By: alice, Owner: new(wire.Name("alice"))})
+	got, err := f.UpdateTask(ctx, open.ID, open.Tag, &store.TaskUpdate{By: alice, Owner: new(wire.Name("alice"))})
 	if err != nil || got.Owner != alice {
 		t.Fatalf("patch owner to the caller = %+v, %v; want owned by alice", got, err)
 	}
-	got, err = f.PatchTask(ctx, open.ID, got.Tag, &store.TaskPatch{By: alice, Owner: new(wire.Name("bob"))})
+	got, err = f.UpdateTask(ctx, open.ID, got.Tag, &store.TaskUpdate{By: alice, Owner: new(wire.Name("bob"))})
 	if err != nil || got.Owner != bob {
 		t.Fatalf("patch owner to bob = %+v, %v; want owned by bob", got, err)
 	}
-	if _, err = f.PatchTask(ctx, open.ID, got.Tag, &store.TaskPatch{By: alice, Owner: new(wire.Name("alice"))}); refusal(err) != rule.CodeTaken {
-		t.Errorf("patch owner of bob's task = %v, want refusal taken", err)
+	if _, err = f.UpdateTask(ctx, open.ID, got.Tag, &store.TaskUpdate{By: alice, Owner: new(wire.Name("alice"))}); refusal(err) != rule.CodeTaken {
+		t.Errorf("patch owner of bob's task = %v, want task_taken", err)
 	}
 	d := create(t, f, store.TaskCreate{Title: "idea", State: rule.Draft})
-	if _, err = f.PatchTask(ctx, d.ID, d.Tag, &store.TaskPatch{By: alice, Owner: new(wire.Name("alice"))}); refusal(err) != rule.CodeDraft {
-		t.Errorf("patch owner of a draft = %v, want refusal draft", err)
+	if _, err = f.UpdateTask(ctx, d.ID, d.Tag, &store.TaskUpdate{By: alice, Owner: new(wire.Name("alice"))}); refusal(err) != rule.CodeDraft {
+		t.Errorf("patch owner of a draft = %v, want task_draft", err)
 	}
 	if after, _ := f.Task(ctx, d.ID); after.Owner != 0 || after.Tag != d.Tag {
 		t.Errorf("a refused owner patch changed the draft: %+v", after)
@@ -364,7 +386,7 @@ func TestWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.Wait(ctx, open.ID, alice); refusal(err) != rule.CodeClosed {
-		t.Errorf("Wait on a dropped task = %v, want refusal closed", err)
+		t.Errorf("Wait on a dropped task = %v, want task_closed", err)
 	}
 	if _, err := f.Wait(ctx, 99, alice); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Wait on a missing task = %v, want ErrNotFound", err)
@@ -375,10 +397,10 @@ func TestPatchStateFollowsTheTable(t *testing.T) {
 	ctx := t.Context()
 	f := New(nil, people)
 	open := create(t, f, store.TaskCreate{Title: "open"})
-	if _, err := f.PatchTask(ctx, open.ID, open.Tag, &store.TaskPatch{By: alice, State: new(rule.Draft)}); refusal(err) != rule.CodeTransition {
+	if _, err := f.UpdateTask(ctx, open.ID, open.Tag, &store.TaskUpdate{By: alice, State: new(rule.Draft)}); refusal(err) != rule.CodeTransition {
 		t.Errorf("patch an open task to draft = %v, want refusal transition", err)
 	}
-	got, err := f.PatchTask(ctx, open.ID, open.Tag, &store.TaskPatch{By: alice, State: new(rule.Dropped)})
+	got, err := f.UpdateTask(ctx, open.ID, open.Tag, &store.TaskUpdate{By: alice, State: new(rule.Dropped)})
 	if err != nil || got.State != rule.Dropped {
 		t.Errorf("patch an open task to dropped = %+v, %v; want dropped", got, err)
 	}
@@ -396,7 +418,7 @@ func TestNamesResolveInTheCall(t *testing.T) {
 	if _, err := f.Give(ctx, open.ID, bob, "nobody"); !errors.As(err, &unknown) || unknown.Name != "nobody" {
 		t.Errorf("give to nobody = %v, want an UnknownNameError naming nobody", err)
 	}
-	if _, err := f.PatchTask(ctx, open.ID, got.Tag, &store.TaskPatch{By: bob, Owner: new(wire.Name("nobody"))}); !errors.As(err, &unknown) {
+	if _, err := f.UpdateTask(ctx, open.ID, got.Tag, &store.TaskUpdate{By: bob, Owner: new(wire.Name("nobody"))}); !errors.As(err, &unknown) {
 		t.Errorf("patch owner to nobody = %v, want an UnknownNameError", err)
 	}
 	if _, err := f.Tasks(ctx, &store.TaskQuery{Blocking: "nobody"}); !errors.As(err, &unknown) {
@@ -424,5 +446,141 @@ func TestReleaseKeepsTheLastOwner(t *testing.T) {
 	dropped, err := f.Close(ctx, task.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(bob)}, "")
 	if err != nil || dropped.LastOwner != 0 {
 		t.Errorf("drop = %+v, %v; want the last owner cleared", dropped, err)
+	}
+}
+
+// blockingFixture is alice's tasks as a blocking read sees them: tie
+// (hb 2, uc 2), both (hb 2, uc 1), chain (hb 2, uc 1, a later id) and
+// draft (hb 1, uc 1, its one dependant a draft); closed's only dependant
+// is dropped, so it blocks nothing.
+type blockingFixture struct {
+	f                              *Tasks
+	tie, both, chain, draft, other store.Task
+}
+
+func newBlockingFixture(t *testing.T) *blockingFixture {
+	t.Helper()
+	ctx := t.Context()
+	f := New(nil, people)
+	b := &blockingFixture{f: f}
+	link := func(task, needs store.Task) {
+		t.Helper()
+		if _, err := f.Link(ctx, task.ID, needs.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.both = create(t, f, store.TaskCreate{Title: "both", Own: true})
+	b.chain = create(t, f, store.TaskCreate{Title: "chain", Own: true})
+	b.draft = create(t, f, store.TaskCreate{Title: "draft", Own: true})
+	closed := create(t, f, store.TaskCreate{Title: "closed", Own: true})
+	b.tie = create(t, f, store.TaskCreate{Title: "tie", Own: true})
+	b.other = create(t, f, store.TaskCreate{Title: "other"})
+	alone := create(t, f, store.TaskCreate{Title: "alone"})
+	link(alone, b.both)
+	shared := create(t, f, store.TaskCreate{Title: "shared"})
+	link(shared, b.both)
+	link(shared, b.other)
+	middle := create(t, f, store.TaskCreate{Title: "middle", Own: true, By: bob})
+	link(middle, b.chain)
+	link(create(t, f, store.TaskCreate{Title: "end"}), middle)
+	link(create(t, f, store.TaskCreate{Title: "idea", State: rule.Draft}), b.draft)
+	gone := create(t, f, store.TaskCreate{Title: "gone"})
+	link(gone, closed)
+	if _, err := f.Close(ctx, gone.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(alice)}, ""); err != nil {
+		t.Fatal(err)
+	}
+	link(create(t, f, store.TaskCreate{Title: "one"}), b.tie)
+	link(create(t, f, store.TaskCreate{Title: "two"}), b.tie)
+	return b
+}
+
+func TestBlockingRead(t *testing.T) {
+	ctx := t.Context()
+	b := newBlockingFixture(t)
+	read := func(q store.TaskQuery) []store.Task {
+		t.Helper()
+		q.Window = store.Window{Limit: 10}
+		p, err := b.f.Tasks(ctx, &q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Rows
+	}
+	rows := read(store.TaskQuery{Blocking: "alice"})
+	want := []wire.TaskID{b.tie.ID, b.both.ID, b.chain.ID, b.draft.ID}
+	if got := ids(rows); !slices.Equal(got, want) {
+		t.Fatalf("blocking alice = %v, want %v", got, want)
+	}
+	t.Run("counts", func(t *testing.T) {
+		for i, c := range [][2]int{{2, 2}, {2, 1}, {2, 1}, {1, 1}} {
+			if rows[i].HoldsBack != c[0] || rows[i].UnblocksCount != c[1] {
+				t.Errorf("%s: holds back %d, unblocks %d; want %d and %d", rows[i].Title, rows[i].HoldsBack, rows[i].UnblocksCount, c[0], c[1])
+			}
+		}
+	})
+	t.Run("dependants", func(t *testing.T) {
+		both := rows[1].Dependants
+		if len(both) != 2 || both[0].Title != "alone" || !both[0].Unblocks || both[0].Column != rule.ColumnWaiting ||
+			both[1].Title != "shared" || both[1].Unblocks || both[1].Owner != 0 {
+			t.Errorf("both's dependants = %+v, want alone (unblocks, waiting) then shared", both)
+		}
+		if chain := rows[2].Dependants; len(chain) != 1 || chain[0].Owner != bob || !chain[0].Unblocks {
+			t.Errorf("chain's dependants = %+v, want bob's middle, unblocked by it", chain)
+		}
+		if draft := rows[3].Dependants; len(draft) != 1 || draft[0].Column != rule.ColumnDrafts || !draft[0].Unblocks {
+			t.Errorf("draft's dependants = %+v, want the draft idea", draft)
+		}
+	})
+	t.Run("by id", func(t *testing.T) {
+		if got := ids(read(store.TaskQuery{BlockingID: alice})); !slices.Equal(got, want) {
+			t.Errorf("blocking id alice = %v, want %v", got, want)
+		}
+	})
+	t.Run("not blocking", func(t *testing.T) {
+		for _, r := range read(store.TaskQuery{}) {
+			if r.Dependants != nil || r.HoldsBack != 0 || r.UnblocksCount != 0 {
+				t.Errorf("%s outside a blocking read carries %d dependants, holds back %d", r.Title, len(r.Dependants), r.HoldsBack)
+			}
+		}
+	})
+	t.Run("dropped need", func(t *testing.T) {
+		if _, err := b.f.Close(ctx, b.other.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(alice)}, ""); err != nil {
+			t.Fatal(err)
+		}
+		if shared := read(store.TaskQuery{Blocking: "alice"})[1].Dependants[1]; shared.Unblocks {
+			t.Errorf("shared with a dropped need = %+v, want no unblocks: a dropped need never satisfies", shared)
+		}
+	})
+}
+
+func TestBlockingWindow(t *testing.T) {
+	ctx := t.Context()
+	b := newBlockingFixture(t)
+	var fwd []wire.TaskID
+	w := store.Window{Limit: 3}
+	var last store.Page[store.Task]
+	for {
+		p, err := b.f.Tasks(ctx, &store.TaskQuery{Blocking: "alice", Window: w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fwd, last = append(fwd, ids(p.Rows)...), p
+		if p.Next == nil {
+			break
+		}
+		if len(p.Next) != 24 {
+			t.Errorf("a blocking position of %d bytes, want 24", len(p.Next))
+		}
+		w.After = p.Next
+	}
+	if want := []wire.TaskID{b.tie.ID, b.both.ID, b.chain.ID, b.draft.ID}; !slices.Equal(fwd, want) {
+		t.Errorf("forward = %v, want %v", fwd, want)
+	}
+	back, err := b.f.Tasks(ctx, &store.TaskQuery{Blocking: "alice", Window: store.Window{After: last.Prev, Back: true, Limit: 2}})
+	if got := ids(back.Rows); err != nil || !slices.Equal(got, []wire.TaskID{b.both.ID, b.chain.ID}) || back.Offset != 1 {
+		t.Errorf("back from the last page = %v at %d, %v; want both and chain at 1", got, back.Offset, err)
+	}
+	if _, err := b.f.Tasks(ctx, &store.TaskQuery{Blocking: "alice", Window: store.Window{After: make([]byte, 8), Limit: 2}}); err == nil {
+		t.Error("an id position was accepted by a blocking read")
 	}
 }

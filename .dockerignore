@@ -5,6 +5,8 @@
 !go.sum
 !*.go
 !internal/
+!docs/openapi.go
+!docs/openapi.json
 !providers/*.go
 !providers/*.yaml
 !LICENSE

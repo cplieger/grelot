@@ -64,21 +64,6 @@ var (
 // scopeAgent is the one scope a machine key carries.
 const scopeAgent = "agent"
 
-// storeOwner answers the store's sentinels as wire codes.
-var storeOwner = &httpwire.Owner{
-	Name: "store",
-	Sentinels: map[string]error{
-		"ErrNotFound": store.ErrNotFound,
-		"ErrStale":    store.ErrStale,
-		"ErrNotDraft": store.ErrNotDraft,
-	},
-	Codes: []httpwire.OwnerCode{
-		{Err: store.ErrNotFound, Code: codeNotFound},
-		{Err: store.ErrStale, Code: codeStale},
-		{Err: store.ErrNotDraft, Code: codeBadBody},
-	},
-}
-
 // grelotCode is c as httpwire's slots hold it.
 func grelotCode(c errcode.Code) httpserver.ErrorCode { return httpserver.ErrorCode(c) }
 

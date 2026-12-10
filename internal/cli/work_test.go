@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -26,16 +28,16 @@ func TestWork_eachSubcommandSendsItsRow(t *testing.T) {
 		route string
 		body  string
 	}{
-		{"take", []string{"take", "T31", "--start"}, "POST /v1/tasks/31/take", `{"start":true}`},
-		{"give", []string{"give", "T31", "@bob"}, "POST /v1/tasks/31/give", `{"to":"bob"}`},
-		{"release", []string{"release", "T31"}, "POST /v1/tasks/31/release", ``},
-		{"start", []string{"start", "T31"}, "POST /v1/tasks/31/start", ``},
-		{"wait", []string{"wait", "T31"}, "POST /v1/tasks/31/wait", ``},
-		{"link", []string{"link", "T31", "--needs", "T32"}, "POST /v1/tasks/31/link", `{"needs":32}`},
-		{"unlink", []string{"unlink", "T31", "--needs", "T32"}, "POST /v1/tasks/31/unlink", `{"needs":32}`},
-		{"bare done", []string{"done", "T31"}, "POST /v1/tasks/31/done", `{}`},
-		{"drop with a note", []string{"drop", "T31", "--note", "superseded"}, "POST /v1/tasks/31/drop", `{"note":"superseded"}`},
-		{"promote", []string{"open", "T31", "--own"}, "POST /v1/tasks/31/open", `{"own":true}`},
+		{"take", []string{"take", "T31", "--start"}, "POST /api/v1/tasks/31/take", `{"start":true}`},
+		{"give", []string{"give", "T31", "@bob"}, "POST /api/v1/tasks/31/give", `{"to":"bob"}`},
+		{"release", []string{"release", "T31"}, "POST /api/v1/tasks/31/release", ``},
+		{"start", []string{"start", "T31"}, "POST /api/v1/tasks/31/begin", ``},
+		{"wait", []string{"wait", "T31"}, "POST /api/v1/tasks/31/wait", ``},
+		{"link", []string{"link", "T31", "--needs", "T32"}, "POST /api/v1/tasks/31/link", `{"needs":32}`},
+		{"unlink", []string{"unlink", "T31", "--needs", "T32"}, "POST /api/v1/tasks/31/unlink", `{"needs":32}`},
+		{"bare done", []string{"done", "T31"}, "POST /api/v1/tasks/31/done", `{}`},
+		{"drop with a note", []string{"drop", "T31", "--note", "superseded"}, "POST /api/v1/tasks/31/drop", `{"note":"superseded"}`},
+		{"promote", []string{"open", "T31", "--own"}, "POST /api/v1/tasks/31/open", `{"own":true}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -62,13 +64,13 @@ func TestWork_eachSubcommandSendsItsRow(t *testing.T) {
 func TestWork_jsonPrintsTheServersRows(t *testing.T) {
 	row := taskRow(31, "retry", "")
 	routes := map[string]routeAnswer{
-		"GET /v1/tasks/31":      {body: taskRow(31, "retry", `,"needs":[32]`)},
-		"GET /v1/tasks/32":      {body: taskRow(32, "base", `,"needed_by":[31]`)},
-		"PATCH /v1/tasks/31":    {body: row},
-		"POST /v1/reservations": {status: http.StatusCreated, body: `{"id":5,"path":"/workspace/a","reason":"r","holder":{"id":2,"name":"ada","registered":true},"expires":"2030-01-01T00:00:00Z"}`},
+		"GET /api/v1/tasks/31":         {body: taskRow(31, "retry", `,"needs":[32]`)},
+		"GET /api/v1/tasks/32":         {body: taskRow(32, "base", `,"needed_by":[31]`)},
+		"POST /api/v1/tasks/31/update": {body: row},
+		"POST /api/v1/reservations":    {status: http.StatusCreated, body: `{"id":5,"path":"/workspace/a","reason":"r","holder":{"id":2,"name":"ada","registered":true},"expires":"2030-01-01T00:00:00Z"}`},
 	}
-	for _, verb := range []string{"give", "release", "start", "wait", "link", "unlink", "done", "drop"} {
-		routes["POST /v1/tasks/31/"+verb] = routeAnswer{body: row}
+	for _, verb := range []string{"give", "release", "begin", "wait", "link", "unlink", "done", "drop"} {
+		routes["POST /api/v1/tasks/31/"+verb] = routeAnswer{body: row}
 	}
 	rs := newRouteServer(t, routes)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -101,6 +103,90 @@ func TestWork_jsonPrintsTheServersRows(t *testing.T) {
 	}
 }
 
+// work revisit sends only the revisit to tasks.update under If-Match, none
+// as null. A 412 rereads the task once and resends under the new tag while
+// the revisit still holds what was first read; one that moved prints the
+// conflict and sends no second update.
+func TestWork_revisitUpdatesOnlyTheRevisit(t *testing.T) {
+	const update = "POST /api/v1/tasks/31/update"
+	tagged := func(rev, extra string) string {
+		return strings.Replace(taskRow(31, "idea", extra), `"tag":"0000000000000001.1"`, `"tag":"0000000000000001.`+rev+`"`, 1)
+	}
+	type step struct {
+		reads   []string
+		updates []routeAnswer
+	}
+	serve := func(t *testing.T, st *step) *routeServer {
+		t.Helper()
+		rs := &routeServer{}
+		srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			rs.mu.Lock()
+			defer rs.mu.Unlock()
+			rs.got = append(rs.got, seen{header: r.Header.Clone(), method: r.Method, path: r.URL.Path, body: string(body)})
+			w.Header().Set("Content-Type", "application/json")
+			var a routeAnswer
+			switch r.Method + " " + r.URL.Path {
+			case "GET /api/v1/tasks/31":
+				a, st.reads = routeAnswer{body: st.reads[0]}, st.reads[1:]
+			case update:
+				a, st.updates = st.updates[0], st.updates[1:]
+			default:
+				a = routeAnswer{status: http.StatusNotFound, body: envelope("not_found", "no route")}
+			}
+			w.WriteHeader(cmp.Or(a.status, http.StatusOK))
+			_, _ = io.WriteString(w, a.body)
+		}))
+		t.Cleanup(srv.Close)
+		rs.URL = srv.URL
+		return rs
+	}
+	stale := routeAnswer{status: http.StatusPreconditionFailed, body: envelope("stale_version", "the task changed since it was read")}
+	set := `,"state":"draft","revisit":"2027-01-11T00:00:00Z"`
+
+	t.Run("none sends null", func(t *testing.T) {
+		rs := serve(t, &step{reads: []string{tagged("1", set)}, updates: []routeAnswer{{body: tagged("2", `,"state":"draft"`)}}})
+		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+		if code, out, errOut := a.run("work", "revisit", "T31", "none"); code != 0 {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		sent := rs.sent(update)
+		if len(sent) != 1 || sent[0].body != `{"revisit":null}` || sent[0].header.Get("If-Match") != `"0000000000000001.1"` {
+			t.Errorf("sent %+v, want one update of {\"revisit\":null} under the read tag", sent)
+		}
+	})
+	t.Run("stale and unmoved resends once", func(t *testing.T) {
+		rs := serve(t, &step{
+			reads:   []string{tagged("1", set), tagged("2", set+`,"title":"renamed"`)},
+			updates: []routeAnswer{stale, {body: tagged("3", `,"state":"draft"`)}},
+		})
+		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+		if code, out, errOut := a.run("work", "revisit", "T31", "none"); code != 0 {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		sent := rs.sent(update)
+		if len(sent) != 2 || sent[1].header.Get("If-Match") != `"0000000000000001.2"` || sent[1].body != `{"revisit":null}` {
+			t.Errorf("sent %+v, want the update resent once under the reread tag", sent)
+		}
+	})
+	t.Run("stale and moved prints the conflict", func(t *testing.T) {
+		rs := serve(t, &step{
+			reads:   []string{tagged("1", set), tagged("2", `,"state":"draft","revisit":"2027-02-01T00:00:00Z"`)},
+			updates: []routeAnswer{stale},
+		})
+		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+		code, out, errOut := a.run("work", "revisit", "T31", "none")
+		if code == 0 || len(rs.sent(update)) != 1 {
+			t.Fatalf("exit %d, %d updates, stdout %q; want a failure after one update", code, len(rs.sent(update)), out)
+		}
+		for _, want := range []string{"revisit", "2027-02-01T00:00:00Z", "nothing was written", "grelot work revisit T31 none"} {
+			if !strings.Contains(errOut, want) {
+				t.Errorf("stderr %q does not name %q", errOut, want)
+			}
+		}
+	})
+}
+
 // open <path> and draft record a task with the title, the body on stdin,
 // and the state, own and revisit each takes.
 func TestWork_openAndDraftCreateTasks(t *testing.T) {
@@ -121,14 +207,14 @@ func TestWork_openAndDraftCreateTasks(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			rs := newRouteServer(t, map[string]routeAnswer{"POST /v1/tasks": {status: http.StatusCreated, body: taskRow(40, "x", "")}})
+			rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/tasks": {status: http.StatusCreated, body: taskRow(40, "x", "")}})
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 			a.env.Stdin = strings.NewReader("the body")
 			code, _, errOut := a.run(append([]string{"work"}, c.args...)...)
 			if code != 0 {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
 			}
-			sent := rs.sent("POST /v1/tasks")
+			sent := rs.sent("POST /api/v1/tasks")
 			if len(sent) != 1 {
 				t.Fatalf("sent %d creates, want 1", len(sent))
 			}
@@ -141,13 +227,13 @@ func TestWork_openAndDraftCreateTasks(t *testing.T) {
 
 // take --next sends one keyed tasks.takenext with the scope and start.
 func TestWork_takeNextIsKeyed(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /v1/tasks/take-next": {body: taskRow(33, "next", "")}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/tasks/take-next": {body: taskRow(33, "next", "")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("work", "take", "--next", "/workspace/lib", "--start")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	sent := rs.sent("POST /v1/tasks/take-next")
+	sent := rs.sent("POST /api/v1/tasks/take-next")
 	if len(sent) != 1 || sent[0].header.Get("Idempotency-Key") == "" {
 		t.Fatalf("sent %v, want one keyed take-next", sent)
 	}
@@ -167,13 +253,13 @@ func TestWork_takeNextIsKeyed(t *testing.T) {
 // query, and --json prints the raw rows.
 func TestWork_listSendsTheFiltersAndPrintsCompactLines(t *testing.T) {
 	list := `{"items":[` + taskRow(1, "a", `,"owner":{"id":2,"name":"ada","registered":true},"current":true`) + `,` + taskRow(2, "b", "") + `],"offset":0,"total":2}`
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /v1/tasks": {body: list}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/tasks": {body: list}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("work", "/workspace/lib", "--open", "--mine", "--in-progress")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	q := rs.sent("GET /v1/tasks")[0].query
+	q := rs.sent("GET /api/v1/tasks")[0].query
 	for _, want := range []string{"state=open", "mine=true", "in_progress=true", "path=%2Fworkspace%2Flib"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("query %q, want %q", q, want)
@@ -193,6 +279,51 @@ func TestWork_listSendsTheFiltersAndPrintsCompactLines(t *testing.T) {
 	}
 }
 
+// --blocking='@me' sends @me for the server to resolve, and a name without
+// its @; each listed task prints, in the server's order, what it holds
+// back and unblocks and one line per dependant (design 10 "An owner's own
+// blocking list").
+func TestWork_blockingPrintsEachTasksDependants(t *testing.T) {
+	ada := `{"id":2,"name":"ada","registered":true}`
+	t1 := taskRow(1, "store", `,"owner":`+ada+`,"holds_back":3,"unblocks_count":2,"dependants":[`+
+		`{"id":4,"title":"migrate","owner":null,"column":"waiting","unblocks":true},`+
+		`{"id":5,"title":"ui","owner":{"id":3,"name":"bob","registered":true},"column":"waiting","unblocks":true}]`)
+	t2 := taskRow(2, "api", `,"owner":`+ada+`,"holds_back":1,"unblocks_count":0,"dependants":[`+
+		`{"id":7,"title":"docs","owner":null,"column":"waiting","unblocks":false}]`)
+	list := `{"items":[` + t1 + `,` + t2 + `],"offset":0,"total":2}`
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/tasks": {body: list}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	code, out, errOut := a.run("work", "--blocking=@me")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if q := rs.sent("GET /api/v1/tasks")[0].query; q != "blocking=%40me" {
+		t.Errorf("query %q, want blocking=%%40me", q)
+	}
+	want := []string{
+		"T1 · available · store · @ada · ",
+		"  holds back 3 · unblocks 2\n" +
+			"  needed by T4 · waiting · migrate · unowned · unblocks\n" +
+			"  needed by T5 · waiting · ui · @bob · unblocks\n" +
+			"T2 · available · api · @ada · ",
+		"  holds back 1 · unblocks 0\n  needed by T7 · waiting · docs · unowned\n",
+	}
+	at := 0
+	for _, w := range want {
+		i := strings.Index(out[at:], w)
+		if i < 0 {
+			t.Fatalf("stdout %q, want %q after offset %d", out, w, at)
+		}
+		at += i + len(w)
+	}
+	if code, _, errOut := a.run("work", "--blocking=@ada"); code != 0 {
+		t.Fatalf("--blocking=@ada: exit %d, stderr %q", code, errOut)
+	}
+	if q := rs.sent("GET /api/v1/tasks")[1].query; q != "blocking=ada" {
+		t.Errorf("query %q, want blocking=ada", q)
+	}
+}
+
 // work show prints the record and its latest posts in about 20 lines,
 // however long the body.
 func TestWork_showIsAboutTwentyLines(t *testing.T) {
@@ -201,7 +332,7 @@ func TestWork_showIsAboutTwentyLines(t *testing.T) {
 	row = strings.Replace(row, `"body":"",`, ``, 1)
 	posts := `{"items":[{"at":"2030-01-01T00:00:00Z","wake":"none","thread":{"kind":"task","id":9,"task":31},"ref":{"kind":"post","id":5},` +
 		`"sender":{"id":2,"name":"ada","registered":true},"subject":"found it"}],"offset":0,"total":1}`
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /v1/tasks/31": {body: row}, "GET /v1/history": {body: posts}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/tasks/31": {body: row}, "GET /api/v1/history": {body: posts}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("work", "show", "T31")
 	if code != 0 {
@@ -221,13 +352,13 @@ func TestWork_showIsAboutTwentyLines(t *testing.T) {
 // before anything is sent.
 func TestReserve_namesItsTask(t *testing.T) {
 	answer := `{"id":5,"path":"/workspace/a","task":31,"reason":"editing","holder":{"id":2,"name":"ada","registered":true},"expires":"2030-01-01T00:00:00Z"}`
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /v1/reservations": {status: http.StatusCreated, body: answer}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/reservations": {status: http.StatusCreated, body: answer}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("reserve", "/workspace/a", "--ttl=30m", "--reason", "editing", "--task", "T31")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if b := rs.sent("POST /v1/reservations")[0].body; b != `{"task":31,"path":"/workspace/a","reason":"editing","ttl_ms":1800000}` {
+	if b := rs.sent("POST /api/v1/reservations")[0].body; b != `{"task":31,"path":"/workspace/a","reason":"editing","ttl_ms":1800000}` {
 		t.Errorf("body %s", b)
 	}
 	if !strings.Contains(out, "reservation 5 held on /workspace/a for T31 until") {
@@ -250,14 +381,14 @@ func TestReservations_aPathPrintsItsHoldersAndItsPreviousOnes(t *testing.T) {
 		`"released":[{"id":4,"path":"/workspace/a/retry.go","last_holder":{"id":3,"name":"bob","registered":true,"presence":"dormant","dormant_since":"2030-01-01T09:30:00Z"},"freed_since":"2030-01-01T10:00:00Z","freed_reason":"lease_ended"},` +
 		`{"id":3,"path":"/workspace/a/old.go","last_holder":{"id":9,"name":"zed","registered":false,"presence":"retired"},"freed_since":"2030-01-01T11:00:00Z","freed_reason":"released"}]}`
 	for _, args := range [][]string{{"reservations", "/workspace/a"}, {"who", "--holds", "/workspace/a"}} {
-		rs := newRouteServer(t, map[string]routeAnswer{"GET /v1/reservations": {body: answer}})
+		rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/reservations": {body: answer}})
 		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 		a.env.Now = func() time.Time { return time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC) }
 		code, out, errOut := a.run(args...)
 		if code != 0 {
 			t.Fatalf("%v: exit %d, stderr %q", args, code, errOut)
 		}
-		if q := rs.sent("GET /v1/reservations")[0].query; q != "path=%2Fworkspace%2Fa" {
+		if q := rs.sent("GET /api/v1/reservations")[0].query; q != "path=%2Fworkspace%2Fa" {
 			t.Errorf("%v: query %q", args, q)
 		}
 		for _, want := range []string{
@@ -275,7 +406,7 @@ func TestReservations_aPathPrintsItsHoldersAndItsPreviousOnes(t *testing.T) {
 // work show names an unowned task's previous owner with its presence.
 func TestWork_showNamesThePreviousOwner(t *testing.T) {
 	row := taskRow(31, "retry", `,"last_owner":{"id":3,"name":"bob","registered":true,"presence":"live"},"unowned_since":"2030-01-01T10:00:00Z","unowned_reason":"released","thread":7`)
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /v1/tasks/31": {body: row}, "GET /v1/history": {body: `{"items":[],"offset":0,"total":0}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/tasks/31": {body: row}, "GET /api/v1/history": {body: `{"items":[],"offset":0,"total":0}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Now = func() time.Time { return time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC) }
 	code, out, errOut := a.run("work", "show", "T31")
@@ -284,21 +415,21 @@ func TestWork_showNamesThePreviousOwner(t *testing.T) {
 	}
 }
 
-// follow --wake and unfollow send /v1/subscriptions for a path, a task or
-// a thread.
+// follow --wake sends subscriptions.follow and unfollow subscriptions.delete
+// for a path, a task or a thread.
 func TestFollow_sendsTheSubscription(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"PUT /v1/subscriptions": {status: http.StatusNoContent}, "DELETE /v1/subscriptions": {status: http.StatusNoContent}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/subscriptions/follow": {status: http.StatusNoContent}, "DELETE /api/v1/subscriptions": {status: http.StatusNoContent}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	for _, c := range []struct {
 		args        []string
 		route, body string
 		query       string
 	}{
-		{[]string{"follow", "/workspace/lib", "--wake=tasks"}, "PUT /v1/subscriptions", `{"target":{"path":"/workspace/lib"},"level":"tasks"}`, ""},
-		{[]string{"follow", "T31"}, "PUT /v1/subscriptions", `{"target":{"task":31},"level":"mentions"}`, ""},
-		{[]string{"follow", "--thread", "9", "--wake=all"}, "PUT /v1/subscriptions", `{"target":{"thread":9},"level":"all"}`, ""},
-		{[]string{"unfollow", "T31"}, "DELETE /v1/subscriptions", ``, "task=31"},
-		{[]string{"unfollow", "/workspace/lib"}, "DELETE /v1/subscriptions", ``, "path=%2Fworkspace%2Flib"},
+		{[]string{"follow", "/workspace/lib", "--wake=tasks"}, "POST /api/v1/subscriptions/follow", `{"target":{"path":"/workspace/lib"},"level":"tasks"}`, ""},
+		{[]string{"follow", "T31"}, "POST /api/v1/subscriptions/follow", `{"target":{"task":31},"level":"mentions"}`, ""},
+		{[]string{"follow", "--thread", "9", "--wake=all"}, "POST /api/v1/subscriptions/follow", `{"target":{"thread":9},"level":"all"}`, ""},
+		{[]string{"unfollow", "T31"}, "DELETE /api/v1/subscriptions", ``, "task=31"},
+		{[]string{"unfollow", "/workspace/lib"}, "DELETE /api/v1/subscriptions", ``, "path=%2Fworkspace%2Flib"},
 	} {
 		before := len(rs.sent(c.route))
 		if code, _, errOut := a.run(c.args...); code != 0 {

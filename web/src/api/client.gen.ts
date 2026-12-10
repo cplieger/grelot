@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ActionState, ClientResult, EndpointSpec, Expect, KeyedResult, Prepared } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
-import { decodeDelegateAnswer, decodeHoldAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxAnswer, decodeLifecycleAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_TaskRow, decodeMeAnswer, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeReservationsAnswer, decodeReviveAnswer, decodeRevokeAnswer, decodeStatsAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldAnswer, HoldBody, HoldersAnswer, IdentityRow, InboxAnswer, LifecycleAnswer, LifecycleBody, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_TaskRow, MeAnswer, MePatchBody, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectPatchBody, ProjectRow, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReservationsAnswer, ReserveBody, ReviveAnswer, ReviveBody, RevokeAnswer, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskPatchBody, TaskRow, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
+import { decodeDelegateAnswer, decodeHoldAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxPage, decodeLifecycleAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_TaskRow, decodeMeAnswer, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeReservationsAnswer, decodeReviveAnswer, decodeRevokeAnswer, decodeStatsAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
+import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldAnswer, HoldBody, HoldersAnswer, IdentityRow, InboxPage, LifecycleAnswer, LifecycleBody, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_TaskRow, MeAnswer, MeUpdateBody, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectRow, ProjectUpdateBody, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReservationsAnswer, ReserveBody, ReviveAnswer, ReviveBody, RevokeAnswer, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskRow, TaskUpdateBody, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options accepted by every generated client function. */
 export interface ClientOpts {
@@ -40,7 +40,7 @@ export interface AnnouncementsDeleteArgs {
   readonly id: number;
 }
 
-const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "post_not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
@@ -52,17 +52,17 @@ export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number]
 export const announcementsDeleteEndpoint = {
   name: "announcements.delete",
   method: "DELETE",
-  path: "/v1/announcements/{id}",
+  path: "/api/v1/announcements/{id}",
   codes: announcementsDeleteCodes,
   statuses: [200],
   request(args: AnnouncementsDeleteArgs): EndpointSpec {
     return {
       method: "DELETE",
-      path: `/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
       operation: "announcements.delete",
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "post_not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -98,13 +98,13 @@ export type AnnouncementsReceiptsError = (typeof announcementsReceiptsCodes)[num
 export const announcementsReceiptsEndpoint = {
   name: "announcements.receipts",
   method: "GET",
-  path: "/v1/announcements/{id}/receipts",
+  path: "/api/v1/announcements/{id}/receipts",
   codes: announcementsReceiptsCodes,
   statuses: [200],
   request(args: AnnouncementsReceiptsArgs): EndpointSpec {
     return {
       method: "GET",
-      path: `/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
+      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
       operation: "announcements.receipts",
       answers: { 200: { body: "json" } },
       codes: announcementsReceiptsCodes,
@@ -132,7 +132,7 @@ export interface AnnouncementsRetractArgs {
   readonly id: number;
 }
 
-const announcementsRetractCodes = ["retract_window_closed", "not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const announcementsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
 
@@ -144,17 +144,17 @@ export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[numbe
 export const announcementsRetractEndpoint = {
   name: "announcements.retract",
   method: "POST",
-  path: "/v1/announcements/{id}/retract",
+  path: "/api/v1/announcements/{id}/retract",
   codes: announcementsRetractCodes,
   statuses: [200],
   request(args: AnnouncementsRetractArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}/retract`,
+      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(args.id))}/retract`,
       operation: "announcements.retract",
       answers: { 200: { body: "json" } },
       codes: announcementsRetractCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "post_not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -191,13 +191,13 @@ export type ConversationsListError = (typeof conversationsListCodes)[number];
 export const conversationsListEndpoint = {
   name: "conversations.list",
   method: "GET",
-  path: "/v1/conversations",
+  path: "/api/v1/conversations",
   codes: conversationsListCodes,
   statuses: [200],
   request(args: ConversationsListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/conversations" + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/api/v1/conversations" + qs([["cursor", args.cursor], ["limit", args.limit]]),
       operation: "conversations.list",
       answers: { 200: { body: "json" } },
       codes: conversationsListCodes,
@@ -232,18 +232,18 @@ export type DelegatesCreateError = (typeof delegatesCreateCodes)[number];
 /**
  * Make a delegate link
  *
- * Makes a one-time link a subagent registers with; only POST /v1/register spends it.
+ * Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.
  */
 export const delegatesCreateEndpoint = {
   name: "delegates.create",
   method: "POST",
-  path: "/v1/delegates",
+  path: "/api/v1/delegates",
   codes: delegatesCreateCodes,
   statuses: [201],
   request(args: DelegatesCreateArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/delegates",
+      path: "/api/v1/delegates",
       operation: "delegates.create",
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
@@ -262,7 +262,7 @@ export const delegatesCreateEndpoint = {
 /**
  * Make a delegate link
  *
- * Makes a one-time link a subagent registers with; only POST /v1/register spends it.
+ * Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.
  */
 export function delegatesCreate(args: DelegatesCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<DelegateAnswer, DelegatesCreateError, 201>> {
   return clientRequest<DelegateAnswer, DelegatesCreateError, 201>(delegatesCreateEndpoint.request(args), delegatesCreateEndpoint.decode, opts);
@@ -283,8 +283,8 @@ export type DelegatesRevokeError = (typeof delegatesRevokeCodes)[number];
  */
 export const delegatesRevokeEndpoint = {
   name: "delegates.revoke",
-  method: "DELETE",
-  path: "/v1/delegates/{label}",
+  method: "POST",
+  path: "/api/v1/delegates/{label}/revoke",
   codes: delegatesRevokeCodes,
   statuses: [200],
   request(args: DelegatesRevokeArgs): EndpointSpec | undefined {
@@ -292,8 +292,8 @@ export const delegatesRevokeEndpoint = {
       return undefined;
     }
     return {
-      method: "DELETE",
-      path: `/v1/delegates/${globalThis.encodeURIComponent(globalThis.String(args.label))}`,
+      method: "POST",
+      path: `/api/v1/delegates/${globalThis.encodeURIComponent(globalThis.String(args.label))}/revoke`,
       operation: "delegates.revoke",
       answers: { 200: { body: "json" } },
       codes: delegatesRevokeCodes,
@@ -337,13 +337,13 @@ export type EventsHoldError = (typeof eventsHoldCodes)[number];
 export const eventsHoldEndpoint = {
   name: "events.hold",
   method: "POST",
-  path: "/v1/events/hold",
+  path: "/api/v1/events/hold",
   codes: eventsHoldCodes,
   statuses: [200],
   request(args: EventsHoldArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/events/hold",
+      path: "/api/v1/events/hold",
       operation: "events.hold",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -380,13 +380,13 @@ export type EventsStreamError = (typeof eventsStreamCodes)[number];
 export const eventsStreamEndpoint = {
   name: "events.stream",
   method: "GET",
-  path: "/v1/events",
+  path: "/api/v1/events",
   codes: eventsStreamCodes,
   statuses: [200],
   request(): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/events",
+      path: "/api/v1/events",
       operation: "events.stream",
       answers: { 200: { body: "bytes", types: ["text/event-stream"] } },
       codes: eventsStreamCodes,
@@ -412,18 +412,18 @@ export type EventsWaitError = (typeof eventsWaitCodes)[number];
 /**
  * Wait for a wake
  *
- * Holds until the caller has a wake-eligible delivery past its last inbox read, or for wait_ms; one ring until the next inbox read.
+ * Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.
  */
 export const eventsWaitEndpoint = {
   name: "events.wait",
   method: "POST",
-  path: "/v1/events/wait",
+  path: "/api/v1/events/wait",
   codes: eventsWaitCodes,
   statuses: [200],
   request(args: EventsWaitArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/events/wait",
+      path: "/api/v1/events/wait",
       operation: "events.wait",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -442,7 +442,7 @@ export const eventsWaitEndpoint = {
 /**
  * Wait for a wake
  *
- * Holds until the caller has a wake-eligible delivery past its last inbox read, or for wait_ms; one ring until the next inbox read.
+ * Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.
  */
 export function eventsWait(args: EventsWaitArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<WaitAnswer, EventsWaitError, 200>> {
   return clientRequest<WaitAnswer, EventsWaitError, 200>(eventsWaitEndpoint.request(args), eventsWaitEndpoint.decode, opts);
@@ -466,13 +466,13 @@ export type HistoryListError = (typeof historyListCodes)[number];
 export const historyListEndpoint = {
   name: "history.list",
   method: "GET",
-  path: "/v1/history",
+  path: "/api/v1/history",
   codes: historyListCodes,
   statuses: [200],
   request(args: HistoryListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/history" + qs([["thread", args.thread], ["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/api/v1/history" + qs([["thread", args.thread], ["cursor", args.cursor], ["limit", args.limit]]),
       operation: "history.list",
       answers: { 200: { body: "json" } },
       codes: historyListCodes,
@@ -512,13 +512,13 @@ export type HoldersListError = (typeof holdersListCodes)[number];
 export const holdersListEndpoint = {
   name: "holders.list",
   method: "GET",
-  path: "/v1/holders",
+  path: "/api/v1/holders",
   codes: holdersListCodes,
   statuses: [200],
   request(args: HoldersListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/holders" + qs([["path", args.path]]),
+      path: "/api/v1/holders" + qs([["path", args.path]]),
       operation: "holders.list",
       answers: { 200: { body: "json" } },
       codes: holdersListCodes,
@@ -559,13 +559,13 @@ export type IdentitiesListError = (typeof identitiesListCodes)[number];
 export const identitiesListEndpoint = {
   name: "identities.list",
   method: "GET",
-  path: "/v1/identities",
+  path: "/api/v1/identities",
   codes: identitiesListCodes,
   statuses: [200],
   request(args: IdentitiesListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/identities" + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/api/v1/identities" + qs([["cursor", args.cursor], ["limit", args.limit]]),
       operation: "identities.list",
       answers: { 200: { body: "json" } },
       codes: identitiesListCodes,
@@ -609,13 +609,13 @@ export interface IdentitiesRegisterReasons {
 export const identitiesRegisterEndpoint = {
   name: "identities.register",
   method: "POST",
-  path: "/v1/register",
+  path: "/api/v1/register",
   codes: identitiesRegisterCodes,
   statuses: [201, 200],
   request(args: IdentitiesRegisterArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/register",
+      path: "/api/v1/register",
       operation: "identities.register",
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" }, 200: { body: "json" } },
@@ -648,7 +648,7 @@ export interface IdentitiesReviveArgs {
   readonly body: ReviveBody;
 }
 
-const identitiesReviveCodes = ["name_held", "not_whole_minutes", "bad_header", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const identitiesReviveCodes = ["name_held", "duration_not_whole_minutes", "bad_header", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type IdentitiesReviveError = (typeof identitiesReviveCodes)[number];
 
@@ -664,18 +664,18 @@ export interface IdentitiesReviveReasons {
 export const identitiesReviveEndpoint = {
   name: "identities.revive",
   method: "POST",
-  path: "/v1/revive",
+  path: "/api/v1/revive",
   codes: identitiesReviveCodes,
   statuses: [200],
   request(args: IdentitiesReviveArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/revive",
+      path: "/api/v1/revive",
       operation: "identities.revive",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: identitiesReviveCodes,
-      noEffect: ["name_held", "not_whole_minutes", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["name_held", "duration_not_whole_minutes", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): ReviveAnswer => {
@@ -714,7 +714,7 @@ export type IdentitiesTransferError = (typeof identitiesTransferCodes)[number];
 export const identitiesTransferEndpoint = {
   name: "identities.transfer",
   method: "POST",
-  path: "/v1/identities/{name}/transfer",
+  path: "/api/v1/identities/{name}/transfer",
   codes: identitiesTransferCodes,
   statuses: [200],
   request(args: IdentitiesTransferArgs): EndpointSpec | undefined {
@@ -729,7 +729,7 @@ export const identitiesTransferEndpoint = {
     headers["If-Match"] = ifMatch;
     return {
       method: "POST",
-      path: `/v1/identities/${globalThis.encodeURIComponent(globalThis.String(args.name))}/transfer`,
+      path: `/api/v1/identities/${globalThis.encodeURIComponent(globalThis.String(args.name))}/transfer`,
       operation: "identities.transfer",
       headers,
       body: { kind: "json", value: args.body },
@@ -763,30 +763,30 @@ export interface InboxAckArgs {
   readonly body: AckBody;
 }
 
-const inboxAckCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const inboxAckCodes = ["inbox_token_invalid", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type InboxAckError = (typeof inboxAckCodes)[number];
 
 /**
- * Mark messages read
+ * Mark a page read
  *
- * Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.
+ * Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
  */
 export const inboxAckEndpoint = {
   name: "inbox.ack",
   method: "POST",
-  path: "/v1/inbox/ack",
+  path: "/api/v1/inbox/ack",
   codes: inboxAckCodes,
   statuses: [204],
   request(args: InboxAckArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/inbox/ack",
+      path: "/api/v1/inbox/ack",
       operation: "inbox.ack",
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: inboxAckCodes,
-      noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["inbox_token_invalid", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -798,58 +798,59 @@ export const inboxAckEndpoint = {
 } as const;
 
 /**
- * Mark messages read
+ * Mark a page read
  *
- * Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.
+ * Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
  */
 export function inboxAck(args: InboxAckArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, InboxAckError, 204>> {
   return clientRequest<undefined, InboxAckError, 204>(inboxAckEndpoint.request(args), inboxAckEndpoint.decode, opts);
 }
 
-export interface InboxReadArgs {
+export interface InboxListArgs {
+  readonly cursor?: string;
   readonly limit?: number;
 }
 
-const inboxReadCodes = ["not_found", "stale_version", "bad_body", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const inboxListCodes = ["not_found", "stale_version", "bad_body", "bad_query", "cursor_invalid", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
-export type InboxReadError = (typeof inboxReadCodes)[number];
+export type InboxListError = (typeof inboxListCodes)[number];
 
 /**
  * Read the inbox
  *
- * Answers the caller's unread messages in commit order, quiet ones included.
+ * Lists a page of the caller's unread messages in delivery order, quiet ones included, with its removal notices and the token its ack carries; the read marks nothing.
  */
-export const inboxReadEndpoint = {
-  name: "inbox.read",
+export const inboxListEndpoint = {
+  name: "inbox.list",
   method: "GET",
-  path: "/v1/inbox",
-  codes: inboxReadCodes,
+  path: "/api/v1/inbox",
+  codes: inboxListCodes,
   statuses: [200],
-  request(args: InboxReadArgs): EndpointSpec {
+  request(args: InboxListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/inbox" + qs([["limit", args.limit]]),
-      operation: "inbox.read",
+      path: "/api/v1/inbox" + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      operation: "inbox.list",
       answers: { 200: { body: "json" } },
-      codes: inboxReadCodes,
+      codes: inboxListCodes,
       noEffect: ["rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
-  decode: (v: unknown, status: number): InboxAnswer => {
+  decode: (v: unknown, status: number): InboxPage => {
     if (status !== 200) {
       throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
     }
-    return decodeInboxAnswer(v);
+    return decodeInboxPage(v);
   },
 } as const;
 
 /**
  * Read the inbox
  *
- * Answers the caller's unread messages in commit order, quiet ones included.
+ * Lists a page of the caller's unread messages in delivery order, quiet ones included, with its removal notices and the token its ack carries; the read marks nothing.
  */
-export function inboxRead(args: InboxReadArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<InboxAnswer, InboxReadError, 200>> {
-  return clientRequest<InboxAnswer, InboxReadError, 200>(inboxReadEndpoint.request(args), inboxReadEndpoint.decode, opts);
+export function inboxList(args: InboxListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<InboxPage, InboxListError, 200>> {
+  return clientRequest<InboxPage, InboxListError, 200>(inboxListEndpoint.request(args), inboxListEndpoint.decode, opts);
 }
 
 export interface LifecycleReportArgs {
@@ -868,13 +869,13 @@ export type LifecycleReportError = (typeof lifecycleReportCodes)[number];
 export const lifecycleReportEndpoint = {
   name: "lifecycle.report",
   method: "POST",
-  path: "/v1/lifecycle",
+  path: "/api/v1/lifecycle/report",
   codes: lifecycleReportCodes,
   statuses: [200],
   request(args: LifecycleReportArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/lifecycle",
+      path: "/api/v1/lifecycle/report",
       operation: "lifecycle.report",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -899,7 +900,7 @@ export function lifecycleReport(args: LifecycleReportArgs, opts?: ClientOpts): g
   return clientRequest<LifecycleAnswer, LifecycleReportError, 200>(lifecycleReportEndpoint.request(args), lifecycleReportEndpoint.decode, opts);
 }
 
-const meDeleteCodes = ["holds_work", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const meDeleteCodes = ["identity_holds_work", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type MeDeleteError = (typeof meDeleteCodes)[number];
 
@@ -911,17 +912,17 @@ export type MeDeleteError = (typeof meDeleteCodes)[number];
 export const meDeleteEndpoint = {
   name: "me.delete",
   method: "DELETE",
-  path: "/v1/me",
+  path: "/api/v1/me",
   codes: meDeleteCodes,
   statuses: [204],
   request(): EndpointSpec {
     return {
       method: "DELETE",
-      path: "/v1/me",
+      path: "/api/v1/me",
       operation: "me.delete",
       answers: { 204: { body: "none" } },
       codes: meDeleteCodes,
-      noEffect: ["holds_work", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["identity_holds_work", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -957,13 +958,13 @@ export type MeGetError = (typeof meGetCodes)[number];
 export const meGetEndpoint = {
   name: "me.get",
   method: "GET",
-  path: "/v1/me",
+  path: "/api/v1/me",
   codes: meGetCodes,
   statuses: [200],
   request(args: MeGetArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/me" + qs([["proc", args.proc]]),
+      path: "/api/v1/me" + qs([["proc", args.proc]]),
       operation: "me.get",
       answers: { 200: { body: "json" } },
       codes: meGetCodes,
@@ -987,15 +988,15 @@ export function meGet(args: MeGetArgs = {}, opts?: ClientOpts): globalThis.Promi
   return clientRequest<MeAnswer, MeGetError, 200>(meGetEndpoint.request(args), meGetEndpoint.decode, opts);
 }
 
-export interface MePatchArgs {
-  readonly body: MePatchBody;
+export interface MeUpdateArgs {
+  readonly body: MeUpdateBody;
 }
 
-const mePatchCodes = ["name_held", "not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const meUpdateCodes = ["name_held", "duration_not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
-export type MePatchError = (typeof mePatchCodes)[number];
+export type MeUpdateError = (typeof meUpdateCodes)[number];
 
-export interface MePatchReasons {
+export interface MeUpdateReasons {
   readonly name_held: "live" | "dormant" | "old_name" | "retired";
 }
 
@@ -1004,21 +1005,21 @@ export interface MePatchReasons {
  *
  * Sets the caller's description and work paths, renews its lease, or renames it.
  */
-export const mePatchEndpoint = {
-  name: "me.patch",
-  method: "PATCH",
-  path: "/v1/me",
-  codes: mePatchCodes,
+export const meUpdateEndpoint = {
+  name: "me.update",
+  method: "POST",
+  path: "/api/v1/me/update",
+  codes: meUpdateCodes,
   statuses: [200],
-  request(args: MePatchArgs): EndpointSpec {
+  request(args: MeUpdateArgs): EndpointSpec {
     return {
-      method: "PATCH",
-      path: "/v1/me",
-      operation: "me.patch",
+      method: "POST",
+      path: "/api/v1/me/update",
+      operation: "me.update",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
-      codes: mePatchCodes,
-      noEffect: ["name_held", "not_whole_minutes", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      codes: meUpdateCodes,
+      noEffect: ["name_held", "duration_not_whole_minutes", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): IdentityRow => {
@@ -1034,15 +1035,15 @@ export const mePatchEndpoint = {
  *
  * Sets the caller's description and work paths, renews its lease, or renames it.
  */
-export function mePatch(args: MePatchArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, MePatchError, 200>> {
-  return clientRequest<IdentityRow, MePatchError, 200>(mePatchEndpoint.request(args), mePatchEndpoint.decode, opts);
+export function meUpdate(args: MeUpdateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, MeUpdateError, 200>> {
+  return clientRequest<IdentityRow, MeUpdateError, 200>(meUpdateEndpoint.request(args), meUpdateEndpoint.decode, opts);
 }
 
 export interface PostsCreateArgs {
   readonly body: PostBody;
 }
 
-const postsCreateCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsCreateCodes = ["announce_addressed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsCreateError = (typeof postsCreateCodes)[number];
 
@@ -1054,19 +1055,19 @@ export type PostsCreateError = (typeof postsCreateCodes)[number];
 export const postsCreateEndpoint = {
   name: "posts.create",
   method: "POST",
-  path: "/v1/posts",
+  path: "/api/v1/posts",
   codes: postsCreateCodes,
   statuses: [201],
   idempotencyWindowMs: 600000,
   request(args: PostsCreateArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/posts",
+      path: "/api/v1/posts",
       operation: "posts.create",
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: postsCreateCodes,
-      noEffect: ["unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["announce_addressed", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): PostAnswer => {
@@ -1090,7 +1091,7 @@ export interface PostsDeleteArgs {
   readonly id: number;
 }
 
-const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsDeleteCodes = ["not_found", "stale_version", "bad_body", "retract_window_closed", "post_not_sender", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
@@ -1102,17 +1103,17 @@ export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 export const postsDeleteEndpoint = {
   name: "posts.delete",
   method: "DELETE",
-  path: "/v1/posts/{id}",
+  path: "/api/v1/posts/{id}",
   codes: postsDeleteCodes,
   statuses: [200],
   request(args: PostsDeleteArgs): EndpointSpec {
     return {
       method: "DELETE",
-      path: `/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
       operation: "posts.delete",
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "post_not_sender", "task_thread", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -1148,13 +1149,13 @@ export type PostsReceiptsError = (typeof postsReceiptsCodes)[number];
 export const postsReceiptsEndpoint = {
   name: "posts.receipts",
   method: "GET",
-  path: "/v1/posts/{id}/receipts",
+  path: "/api/v1/posts/{id}/receipts",
   codes: postsReceiptsCodes,
   statuses: [200],
   request(args: PostsReceiptsArgs): EndpointSpec {
     return {
       method: "GET",
-      path: `/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
+      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}/receipts`,
       operation: "posts.receipts",
       answers: { 200: { body: "json" } },
       codes: postsReceiptsCodes,
@@ -1182,7 +1183,7 @@ export interface PostsRetractArgs {
   readonly id: number;
 }
 
-const postsRetractCodes = ["retract_window_closed", "not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const postsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "bad_body", "task_thread", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type PostsRetractError = (typeof postsRetractCodes)[number];
 
@@ -1194,17 +1195,17 @@ export type PostsRetractError = (typeof postsRetractCodes)[number];
 export const postsRetractEndpoint = {
   name: "posts.retract",
   method: "POST",
-  path: "/v1/posts/{id}/retract",
+  path: "/api/v1/posts/{id}/retract",
   codes: postsRetractCodes,
   statuses: [200],
   request(args: PostsRetractArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}/retract`,
+      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(args.id))}/retract`,
       operation: "posts.retract",
       answers: { 200: { body: "json" } },
       codes: postsRetractCodes,
-      noEffect: ["retract_window_closed", "not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["retract_window_closed", "post_not_sender", "task_thread", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): MessageRow => {
@@ -1240,13 +1241,13 @@ export type ProjectsCreateError = (typeof projectsCreateCodes)[number];
 export const projectsCreateEndpoint = {
   name: "projects.create",
   method: "POST",
-  path: "/v1/projects",
+  path: "/api/v1/projects",
   codes: projectsCreateCodes,
   statuses: [201],
   request(args: ProjectsCreateArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/projects",
+      path: "/api/v1/projects",
       operation: "projects.create",
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
@@ -1288,13 +1289,13 @@ export type ProjectsListError = (typeof projectsListCodes)[number];
 export const projectsListEndpoint = {
   name: "projects.list",
   method: "GET",
-  path: "/v1/projects",
+  path: "/api/v1/projects",
   codes: projectsListCodes,
   statuses: [200],
   request(args: ProjectsListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/projects" + qs([["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/api/v1/projects" + qs([["cursor", args.cursor], ["limit", args.limit]]),
       operation: "projects.list",
       answers: { 200: { body: "json" } },
       codes: projectsListCodes,
@@ -1318,29 +1319,29 @@ export function projectsList(args: ProjectsListArgs = {}, opts?: ClientOpts): gl
   return clientRequest<List_ProjectRow, ProjectsListError, 200>(projectsListEndpoint.request(args), projectsListEndpoint.decode, opts);
 }
 
-export interface ProjectsPatchArgs {
+export interface ProjectsUpdateArgs {
   readonly id: number;
-  readonly body: ProjectPatchBody;
+  readonly body: ProjectUpdateBody;
   /** The tag a read of the row answered, sent as If-Match. */
   readonly ifMatch: string;
 }
 
-const projectsPatchCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const projectsUpdateCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
-export type ProjectsPatchError = (typeof projectsPatchCodes)[number];
+export type ProjectsUpdateError = (typeof projectsUpdateCodes)[number];
 
 /**
  * Change a project
  *
- * Changes the name, paths or outcome set, if If-Match is the project's tag.
+ * Changes the name, paths or outcome sent, keeping every omitted one and clearing an outcome sent as null, if If-Match is the project's tag.
  */
-export const projectsPatchEndpoint = {
-  name: "projects.patch",
-  method: "PATCH",
-  path: "/v1/projects/{id}",
-  codes: projectsPatchCodes,
+export const projectsUpdateEndpoint = {
+  name: "projects.update",
+  method: "POST",
+  path: "/api/v1/projects/{id}/update",
+  codes: projectsUpdateCodes,
   statuses: [200],
-  request(args: ProjectsPatchArgs): EndpointSpec | undefined {
+  request(args: ProjectsUpdateArgs): EndpointSpec | undefined {
     const headers: globalThis.Record<string, string> = {};
     const ifMatch = ifMatchHeader(args.ifMatch);
     if (ifMatch === undefined) {
@@ -1348,13 +1349,13 @@ export const projectsPatchEndpoint = {
     }
     headers["If-Match"] = ifMatch;
     return {
-      method: "PATCH",
-      path: `/v1/projects/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
-      operation: "projects.patch",
+      method: "POST",
+      path: `/api/v1/projects/${globalThis.encodeURIComponent(globalThis.String(args.id))}/update`,
+      operation: "projects.update",
       headers,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
-      codes: projectsPatchCodes,
+      codes: projectsUpdateCodes,
       noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
@@ -1369,21 +1370,21 @@ export const projectsPatchEndpoint = {
 /**
  * Change a project
  *
- * Changes the name, paths or outcome set, if If-Match is the project's tag.
+ * Changes the name, paths or outcome sent, keeping every omitted one and clearing an outcome sent as null, if If-Match is the project's tag.
  */
-export function projectsPatch(args: ProjectsPatchArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ProjectRow, ProjectsPatchError, 200>> {
-  const spec = projectsPatchEndpoint.request(args);
+export function projectsUpdate(args: ProjectsUpdateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ProjectRow, ProjectsUpdateError, 200>> {
+  const spec = projectsUpdateEndpoint.request(args);
   if (spec === undefined) {
-    return globalThis.Promise.resolve<ClientResult<ProjectRow, ProjectsPatchError, 200>>({ ok: false, failure: "invalid", status: 0 });
+    return globalThis.Promise.resolve<ClientResult<ProjectRow, ProjectsUpdateError, 200>>({ ok: false, failure: "invalid", status: 0 });
   }
-  return clientRequest<ProjectRow, ProjectsPatchError, 200>(spec, projectsPatchEndpoint.decode, opts);
+  return clientRequest<ProjectRow, ProjectsUpdateError, 200>(spec, projectsUpdateEndpoint.decode, opts);
 }
 
 export interface ReservationsCreateArgs {
   readonly body: ReserveBody;
 }
 
-const reservationsCreateCodes = ["not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const reservationsCreateCodes = ["duration_not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ReservationsCreateError = (typeof reservationsCreateCodes)[number];
 
@@ -1395,19 +1396,19 @@ export type ReservationsCreateError = (typeof reservationsCreateCodes)[number];
 export const reservationsCreateEndpoint = {
   name: "reservations.create",
   method: "POST",
-  path: "/v1/reservations",
+  path: "/api/v1/reservations",
   codes: reservationsCreateCodes,
   statuses: [201],
   idempotencyWindowMs: 600000,
   request(args: ReservationsCreateArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/reservations",
+      path: "/api/v1/reservations",
       operation: "reservations.create",
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: reservationsCreateCodes,
-      noEffect: ["not_whole_minutes", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["duration_not_whole_minutes", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): ReservationRow => {
@@ -1445,13 +1446,13 @@ export type ReservationsListError = (typeof reservationsListCodes)[number];
 export const reservationsListEndpoint = {
   name: "reservations.list",
   method: "GET",
-  path: "/v1/reservations",
+  path: "/api/v1/reservations",
   codes: reservationsListCodes,
   statuses: [200],
   request(args: ReservationsListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/reservations" + qs([["path", args.path], ["cursor", args.cursor], ["limit", args.limit]]),
+      path: "/api/v1/reservations" + qs([["path", args.path], ["cursor", args.cursor], ["limit", args.limit]]),
       operation: "reservations.list",
       answers: { 200: { body: "json" } },
       codes: reservationsListCodes,
@@ -1490,15 +1491,15 @@ export type ReservationsReleaseError = (typeof reservationsReleaseCodes)[number]
  */
 export const reservationsReleaseEndpoint = {
   name: "reservations.release",
-  method: "DELETE",
-  path: "/v1/reservations/{id}",
+  method: "POST",
+  path: "/api/v1/reservations/{id}/release",
   codes: reservationsReleaseCodes,
   statuses: [204],
   idempotencyWindowMs: 600000,
   request(args: ReservationsReleaseArgs): EndpointSpec {
     return {
-      method: "DELETE",
-      path: `/v1/reservations/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      method: "POST",
+      path: `/api/v1/reservations/${globalThis.encodeURIComponent(globalThis.String(args.id))}/release`,
       operation: "reservations.release",
       answers: { 204: { body: "none" } },
       codes: reservationsReleaseCodes,
@@ -1527,7 +1528,7 @@ export interface ReservationsRenewArgs {
   readonly body: RenewBody;
 }
 
-const reservationsRenewCodes = ["not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const reservationsRenewCodes = ["duration_not_whole_minutes", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_invalid", "idempotency_key_required", "idempotency_key_reused", "idempotency_in_flight", "idempotency_store_full", "idempotency_answer_too_large", "held_limit", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ReservationsRenewError = (typeof reservationsRenewCodes)[number];
 
@@ -1538,20 +1539,20 @@ export type ReservationsRenewError = (typeof reservationsRenewCodes)[number];
  */
 export const reservationsRenewEndpoint = {
   name: "reservations.renew",
-  method: "PATCH",
-  path: "/v1/reservations/{id}",
+  method: "POST",
+  path: "/api/v1/reservations/{id}/renew",
   codes: reservationsRenewCodes,
   statuses: [200],
   idempotencyWindowMs: 600000,
   request(args: ReservationsRenewArgs): EndpointSpec {
     return {
-      method: "PATCH",
-      path: `/v1/reservations/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      method: "POST",
+      path: `/api/v1/reservations/${globalThis.encodeURIComponent(globalThis.String(args.id))}/renew`,
       operation: "reservations.renew",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: reservationsRenewCodes,
-      noEffect: ["not_whole_minutes", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["duration_not_whole_minutes", "unsupported_media_type", "idempotency_in_flight", "idempotency_store_full", "held_limit", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): ReservationRow => {
@@ -1587,13 +1588,13 @@ export type StatsGetError = (typeof statsGetCodes)[number];
 export const statsGetEndpoint = {
   name: "stats.get",
   method: "GET",
-  path: "/v1/stats",
+  path: "/api/v1/stats",
   codes: statsGetCodes,
   statuses: [200],
   request(args: StatsGetArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/stats" + qs([["days", args.days]]),
+      path: "/api/v1/stats" + qs([["days", args.days]]),
       operation: "stats.get",
       answers: { 200: { body: "json" } },
       codes: statsGetCodes,
@@ -1635,13 +1636,13 @@ export type SubscriptionsDeleteError = (typeof subscriptionsDeleteCodes)[number]
 export const subscriptionsDeleteEndpoint = {
   name: "subscriptions.delete",
   method: "DELETE",
-  path: "/v1/subscriptions",
+  path: "/api/v1/subscriptions",
   codes: subscriptionsDeleteCodes,
   statuses: [204],
   request(args: SubscriptionsDeleteArgs): EndpointSpec {
     return {
       method: "DELETE",
-      path: "/v1/subscriptions" + qs([["path", args.path], ["task", args.task], ["thread", args.thread]]),
+      path: "/api/v1/subscriptions" + qs([["path", args.path], ["task", args.task], ["thread", args.thread]]),
       operation: "subscriptions.delete",
       answers: { 204: { body: "none" } },
       codes: subscriptionsDeleteCodes,
@@ -1665,33 +1666,33 @@ export function subscriptionsDelete(args: SubscriptionsDeleteArgs = {}, opts?: C
   return clientRequest<undefined, SubscriptionsDeleteError, 204>(subscriptionsDeleteEndpoint.request(args), subscriptionsDeleteEndpoint.decode, opts);
 }
 
-export interface SubscriptionsPutArgs {
+export interface SubscriptionsFollowArgs {
   readonly body: SubscriptionBody;
 }
 
-const subscriptionsPutCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const subscriptionsFollowCodes = ["not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
-export type SubscriptionsPutError = (typeof subscriptionsPutCodes)[number];
+export type SubscriptionsFollowError = (typeof subscriptionsFollowCodes)[number];
 
 /**
  * Follow
  *
  * Sets the caller's follow of a path, a task or a thread at a wake level.
  */
-export const subscriptionsPutEndpoint = {
-  name: "subscriptions.put",
-  method: "PUT",
-  path: "/v1/subscriptions",
-  codes: subscriptionsPutCodes,
+export const subscriptionsFollowEndpoint = {
+  name: "subscriptions.follow",
+  method: "POST",
+  path: "/api/v1/subscriptions/follow",
+  codes: subscriptionsFollowCodes,
   statuses: [204],
-  request(args: SubscriptionsPutArgs): EndpointSpec {
+  request(args: SubscriptionsFollowArgs): EndpointSpec {
     return {
-      method: "PUT",
-      path: "/v1/subscriptions",
-      operation: "subscriptions.put",
+      method: "POST",
+      path: "/api/v1/subscriptions/follow",
+      operation: "subscriptions.follow",
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
-      codes: subscriptionsPutCodes,
+      codes: subscriptionsFollowCodes,
       noEffect: ["unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
@@ -1708,15 +1709,61 @@ export const subscriptionsPutEndpoint = {
  *
  * Sets the caller's follow of a path, a task or a thread at a wake level.
  */
-export function subscriptionsPut(args: SubscriptionsPutArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, SubscriptionsPutError, 204>> {
-  return clientRequest<undefined, SubscriptionsPutError, 204>(subscriptionsPutEndpoint.request(args), subscriptionsPutEndpoint.decode, opts);
+export function subscriptionsFollow(args: SubscriptionsFollowArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, SubscriptionsFollowError, 204>> {
+  return clientRequest<undefined, SubscriptionsFollowError, 204>(subscriptionsFollowEndpoint.request(args), subscriptionsFollowEndpoint.decode, opts);
+}
+
+export interface TasksBeginArgs {
+  readonly id: number;
+}
+
+const tasksBeginCodes = ["task_draft", "task_not_owner", "task_closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksBeginError = (typeof tasksBeginCodes)[number];
+
+/**
+ * Begin a task
+ *
+ * Makes the caller's task its current one.
+ */
+export const tasksBeginEndpoint = {
+  name: "tasks.begin",
+  method: "POST",
+  path: "/api/v1/tasks/{id}/begin",
+  codes: tasksBeginCodes,
+  statuses: [200],
+  request(args: TasksBeginArgs): EndpointSpec {
+    return {
+      method: "POST",
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/begin`,
+      operation: "tasks.begin",
+      answers: { 200: { body: "json" } },
+      codes: tasksBeginCodes,
+      noEffect: ["task_draft", "task_not_owner", "task_closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Begin a task
+ *
+ * Makes the caller's task its current one.
+ */
+export function tasksBegin(args: TasksBeginArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksBeginError, 200>> {
+  return clientRequest<TaskRow, TasksBeginError, 200>(tasksBeginEndpoint.request(args), tasksBeginEndpoint.decode, opts);
 }
 
 export interface TasksCreateArgs {
   readonly body: TaskCreateBody;
 }
 
-const tasksCreateCodes = ["draft", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksCreateCodes = ["task_draft", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksCreateError = (typeof tasksCreateCodes)[number];
 
@@ -1728,18 +1775,18 @@ export type TasksCreateError = (typeof tasksCreateCodes)[number];
 export const tasksCreateEndpoint = {
   name: "tasks.create",
   method: "POST",
-  path: "/v1/tasks",
+  path: "/api/v1/tasks",
   codes: tasksCreateCodes,
   statuses: [201],
   request(args: TasksCreateArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/tasks",
+      path: "/api/v1/tasks",
       operation: "tasks.create",
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: tasksCreateCodes,
-      noEffect: ["draft", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_draft", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1764,7 +1811,7 @@ export interface TasksDoneArgs {
   readonly body: CloseBody;
 }
 
-const tasksDoneCodes = ["draft", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksDoneCodes = ["task_draft", "task_transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksDoneError = (typeof tasksDoneCodes)[number];
 
@@ -1776,18 +1823,18 @@ export type TasksDoneError = (typeof tasksDoneCodes)[number];
 export const tasksDoneEndpoint = {
   name: "tasks.done",
   method: "POST",
-  path: "/v1/tasks/{id}/done",
+  path: "/api/v1/tasks/{id}/done",
   codes: tasksDoneCodes,
   statuses: [200],
   request(args: TasksDoneArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/done`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/done`,
       operation: "tasks.done",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksDoneCodes,
-      noEffect: ["draft", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_draft", "task_transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1812,7 +1859,7 @@ export interface TasksDropArgs {
   readonly body: CloseBody;
 }
 
-const tasksDropCodes = ["transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksDropCodes = ["task_transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksDropError = (typeof tasksDropCodes)[number];
 
@@ -1824,18 +1871,18 @@ export type TasksDropError = (typeof tasksDropCodes)[number];
 export const tasksDropEndpoint = {
   name: "tasks.drop",
   method: "POST",
-  path: "/v1/tasks/{id}/drop",
+  path: "/api/v1/tasks/{id}/drop",
   codes: tasksDropCodes,
   statuses: [200],
   request(args: TasksDropArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/drop`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/drop`,
       operation: "tasks.drop",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksDropCodes,
-      noEffect: ["transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1871,13 +1918,13 @@ export type TasksGetError = (typeof tasksGetCodes)[number];
 export const tasksGetEndpoint = {
   name: "tasks.get",
   method: "GET",
-  path: "/v1/tasks/{id}",
+  path: "/api/v1/tasks/{id}",
   codes: tasksGetCodes,
   statuses: [200],
   request(args: TasksGetArgs): EndpointSpec {
     return {
       method: "GET",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
       operation: "tasks.get",
       answers: { 200: { body: "json" } },
       codes: tasksGetCodes,
@@ -1906,7 +1953,7 @@ export interface TasksGiveArgs {
   readonly body: GiveBody;
 }
 
-const tasksGiveCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksGiveCodes = ["task_draft", "task_not_owner", "task_closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksGiveError = (typeof tasksGiveCodes)[number];
 
@@ -1918,18 +1965,18 @@ export type TasksGiveError = (typeof tasksGiveCodes)[number];
 export const tasksGiveEndpoint = {
   name: "tasks.give",
   method: "POST",
-  path: "/v1/tasks/{id}/give",
+  path: "/api/v1/tasks/{id}/give",
   codes: tasksGiveCodes,
   statuses: [200],
   request(args: TasksGiveArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/give`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/give`,
       operation: "tasks.give",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksGiveCodes,
-      noEffect: ["draft", "not_owner", "closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_draft", "task_not_owner", "task_closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -1954,7 +2001,7 @@ export interface TasksLinkArgs {
   readonly body: LinkBody;
 }
 
-const tasksLinkCodes = ["cycle", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksLinkCodes = ["task_cycle", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksLinkError = (typeof tasksLinkCodes)[number];
 
@@ -1966,18 +2013,18 @@ export type TasksLinkError = (typeof tasksLinkCodes)[number];
 export const tasksLinkEndpoint = {
   name: "tasks.link",
   method: "POST",
-  path: "/v1/tasks/{id}/link",
+  path: "/api/v1/tasks/{id}/link",
   codes: tasksLinkCodes,
   statuses: [200],
   request(args: TasksLinkArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/link`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/link`,
       operation: "tasks.link",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksLinkCodes,
-      noEffect: ["cycle", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_cycle", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2022,18 +2069,18 @@ export type TasksListError = (typeof tasksListCodes)[number];
 /**
  * List tasks
  *
- * Lists the tasks the query selects, by id; without state, open tasks and drafts.
+ * Lists the tasks the query selects, by id; without state, open tasks and drafts. With blocking, @me, @user or a name with or without its @, it lists that identity's open tasks another open task or draft directly needs, each with its dependants, unblocks_count and holds_back, by holds_back, then unblocks_count, most first, then id.
  */
 export const tasksListEndpoint = {
   name: "tasks.list",
   method: "GET",
-  path: "/v1/tasks",
+  path: "/api/v1/tasks",
   codes: tasksListCodes,
   statuses: [200],
   request(args: TasksListArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/tasks" + qs([["path", args.path], ["project", args.project], ["state", args.state], ["blocking", args.blocking], ["stale_ms", args.stale_ms], ["since", args.since], ["cursor", args.cursor], ["limit", args.limit], ["ready", args.ready], ["unowned", args.unowned], ["mine", args.mine], ["waiting", args.waiting], ["queued", args.queued], ["in_progress", args.in_progress], ["due", args.due]]),
+      path: "/api/v1/tasks" + qs([["path", args.path], ["project", args.project], ["state", args.state], ["blocking", args.blocking], ["stale_ms", args.stale_ms], ["since", args.since], ["cursor", args.cursor], ["limit", args.limit], ["ready", args.ready], ["unowned", args.unowned], ["mine", args.mine], ["waiting", args.waiting], ["queued", args.queued], ["in_progress", args.in_progress], ["due", args.due]]),
       operation: "tasks.list",
       answers: { 200: { body: "json" } },
       codes: tasksListCodes,
@@ -2051,7 +2098,7 @@ export const tasksListEndpoint = {
 /**
  * List tasks
  *
- * Lists the tasks the query selects, by id; without state, open tasks and drafts.
+ * Lists the tasks the query selects, by id; without state, open tasks and drafts. With blocking, @me, @user or a name with or without its @, it lists that identity's open tasks another open task or draft directly needs, each with its dependants, unblocks_count and holds_back, by holds_back, then unblocks_count, most first, then id.
  */
 export function tasksList(args: TasksListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_TaskRow, TasksListError, 200>> {
   return clientRequest<List_TaskRow, TasksListError, 200>(tasksListEndpoint.request(args), tasksListEndpoint.decode, opts);
@@ -2062,7 +2109,7 @@ export interface TasksOpenArgs {
   readonly body: OpenBody;
 }
 
-const tasksOpenCodes = ["already_open", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksOpenCodes = ["task_already_open", "task_transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksOpenError = (typeof tasksOpenCodes)[number];
 
@@ -2074,18 +2121,18 @@ export type TasksOpenError = (typeof tasksOpenCodes)[number];
 export const tasksOpenEndpoint = {
   name: "tasks.open",
   method: "POST",
-  path: "/v1/tasks/{id}/open",
+  path: "/api/v1/tasks/{id}/open",
   codes: tasksOpenCodes,
   statuses: [200],
   request(args: TasksOpenArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/open`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/open`,
       operation: "tasks.open",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksOpenCodes,
-      noEffect: ["already_open", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_already_open", "task_transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2122,13 +2169,13 @@ export type TasksOverviewError = (typeof tasksOverviewCodes)[number];
 export const tasksOverviewEndpoint = {
   name: "tasks.overview",
   method: "GET",
-  path: "/v1/tasks/overview",
+  path: "/api/v1/tasks/overview",
   codes: tasksOverviewCodes,
   statuses: [200],
   request(args: TasksOverviewArgs): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/tasks/overview" + qs([["path", args.path], ["project", args.project]]),
+      path: "/api/v1/tasks/overview" + qs([["path", args.path], ["project", args.project]]),
       operation: "tasks.overview",
       answers: { 200: { body: "json" } },
       codes: tasksOverviewCodes,
@@ -2152,72 +2199,11 @@ export function tasksOverview(args: TasksOverviewArgs = {}, opts?: ClientOpts): 
   return clientRequest<OverviewAnswer, TasksOverviewError, 200>(tasksOverviewEndpoint.request(args), tasksOverviewEndpoint.decode, opts);
 }
 
-export interface TasksPatchArgs {
-  readonly id: number;
-  readonly body: TaskPatchBody;
-  /** The tag a read of the row answered, sent as If-Match. */
-  readonly ifMatch: string;
-}
-
-const tasksPatchCodes = ["draft", "taken", "not_owner", "closed", "transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
-
-export type TasksPatchError = (typeof tasksPatchCodes)[number];
-
-/**
- * Change a task
- *
- * Changes the fields set, with the checks and effects of the action rows, if If-Match is the task's tag.
- */
-export const tasksPatchEndpoint = {
-  name: "tasks.patch",
-  method: "PATCH",
-  path: "/v1/tasks/{id}",
-  codes: tasksPatchCodes,
-  statuses: [200],
-  request(args: TasksPatchArgs): EndpointSpec | undefined {
-    const headers: globalThis.Record<string, string> = {};
-    const ifMatch = ifMatchHeader(args.ifMatch);
-    if (ifMatch === undefined) {
-      return undefined;
-    }
-    headers["If-Match"] = ifMatch;
-    return {
-      method: "PATCH",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
-      operation: "tasks.patch",
-      headers,
-      body: { kind: "json", value: args.body },
-      answers: { 200: { body: "json" } },
-      codes: tasksPatchCodes,
-      noEffect: ["draft", "taken", "not_owner", "closed", "transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
-    };
-  },
-  decode: (v: unknown, status: number): TaskRow => {
-    if (status !== 200) {
-      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
-    }
-    return decodeTaskRow(v);
-  },
-} as const;
-
-/**
- * Change a task
- *
- * Changes the fields set, with the checks and effects of the action rows, if If-Match is the task's tag.
- */
-export function tasksPatch(args: TasksPatchArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksPatchError, 200>> {
-  const spec = tasksPatchEndpoint.request(args);
-  if (spec === undefined) {
-    return globalThis.Promise.resolve<ClientResult<TaskRow, TasksPatchError, 200>>({ ok: false, failure: "invalid", status: 0 });
-  }
-  return clientRequest<TaskRow, TasksPatchError, 200>(spec, tasksPatchEndpoint.decode, opts);
-}
-
 export interface TasksReleaseArgs {
   readonly id: number;
 }
 
-const tasksReleaseCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksReleaseCodes = ["task_draft", "task_not_owner", "task_closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksReleaseError = (typeof tasksReleaseCodes)[number];
 
@@ -2229,17 +2215,17 @@ export type TasksReleaseError = (typeof tasksReleaseCodes)[number];
 export const tasksReleaseEndpoint = {
   name: "tasks.release",
   method: "POST",
-  path: "/v1/tasks/{id}/release",
+  path: "/api/v1/tasks/{id}/release",
   codes: tasksReleaseCodes,
   statuses: [200],
   request(args: TasksReleaseArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/release`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/release`,
       operation: "tasks.release",
       answers: { 200: { body: "json" } },
       codes: tasksReleaseCodes,
-      noEffect: ["draft", "not_owner", "closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_draft", "task_not_owner", "task_closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2259,58 +2245,12 @@ export function tasksRelease(args: TasksReleaseArgs, opts?: ClientOpts): globalT
   return clientRequest<TaskRow, TasksReleaseError, 200>(tasksReleaseEndpoint.request(args), tasksReleaseEndpoint.decode, opts);
 }
 
-export interface TasksStartArgs {
-  readonly id: number;
-}
-
-const tasksStartCodes = ["draft", "not_owner", "closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
-
-export type TasksStartError = (typeof tasksStartCodes)[number];
-
-/**
- * Start a task
- *
- * Makes the caller's task its current one.
- */
-export const tasksStartEndpoint = {
-  name: "tasks.start",
-  method: "POST",
-  path: "/v1/tasks/{id}/start",
-  codes: tasksStartCodes,
-  statuses: [200],
-  request(args: TasksStartArgs): EndpointSpec {
-    return {
-      method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/start`,
-      operation: "tasks.start",
-      answers: { 200: { body: "json" } },
-      codes: tasksStartCodes,
-      noEffect: ["draft", "not_owner", "closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
-    };
-  },
-  decode: (v: unknown, status: number): TaskRow => {
-    if (status !== 200) {
-      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
-    }
-    return decodeTaskRow(v);
-  },
-} as const;
-
-/**
- * Start a task
- *
- * Makes the caller's task its current one.
- */
-export function tasksStart(args: TasksStartArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksStartError, 200>> {
-  return clientRequest<TaskRow, TasksStartError, 200>(tasksStartEndpoint.request(args), tasksStartEndpoint.decode, opts);
-}
-
 export interface TasksTakeArgs {
   readonly id: number;
   readonly body: TakeBody;
 }
 
-const tasksTakeCodes = ["draft", "taken", "closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksTakeCodes = ["task_draft", "task_taken", "task_closed", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksTakeError = (typeof tasksTakeCodes)[number];
 
@@ -2322,18 +2262,18 @@ export type TasksTakeError = (typeof tasksTakeCodes)[number];
 export const tasksTakeEndpoint = {
   name: "tasks.take",
   method: "POST",
-  path: "/v1/tasks/{id}/take",
+  path: "/api/v1/tasks/{id}/take",
   codes: tasksTakeCodes,
   statuses: [200],
   request(args: TasksTakeArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/take`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/take`,
       operation: "tasks.take",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksTakeCodes,
-      noEffect: ["draft", "taken", "closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_draft", "task_taken", "task_closed", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2369,14 +2309,14 @@ export type TasksTakenextError = (typeof tasksTakenextCodes)[number];
 export const tasksTakenextEndpoint = {
   name: "tasks.takenext",
   method: "POST",
-  path: "/v1/tasks/take-next",
+  path: "/api/v1/tasks/take-next",
   codes: tasksTakenextCodes,
   statuses: [200],
   idempotencyWindowMs: 600000,
   request(args: TasksTakenextArgs): EndpointSpec {
     return {
       method: "POST",
-      path: "/v1/tasks/take-next",
+      path: "/api/v1/tasks/take-next",
       operation: "tasks.takenext",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2418,13 +2358,13 @@ export type TasksUnlinkError = (typeof tasksUnlinkCodes)[number];
 export const tasksUnlinkEndpoint = {
   name: "tasks.unlink",
   method: "POST",
-  path: "/v1/tasks/{id}/unlink",
+  path: "/api/v1/tasks/{id}/unlink",
   codes: tasksUnlinkCodes,
   statuses: [200],
   request(args: TasksUnlinkArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/unlink`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/unlink`,
       operation: "tasks.unlink",
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2449,11 +2389,72 @@ export function tasksUnlink(args: TasksUnlinkArgs, opts?: ClientOpts): globalThi
   return clientRequest<TaskRow, TasksUnlinkError, 200>(tasksUnlinkEndpoint.request(args), tasksUnlinkEndpoint.decode, opts);
 }
 
+export interface TasksUpdateArgs {
+  readonly id: number;
+  readonly body: TaskUpdateBody;
+  /** The tag a read of the row answered, sent as If-Match. */
+  readonly ifMatch: string;
+}
+
+const tasksUpdateCodes = ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "not_found", "stale_version", "bad_body", "unsupported_media_type", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+
+export type TasksUpdateError = (typeof tasksUpdateCodes)[number];
+
+/**
+ * Change a task
+ *
+ * Changes the fields sent, keeping every omitted one and clearing one sent as null, with the checks and effects of the action rows, if If-Match is the task's tag.
+ */
+export const tasksUpdateEndpoint = {
+  name: "tasks.update",
+  method: "POST",
+  path: "/api/v1/tasks/{id}/update",
+  codes: tasksUpdateCodes,
+  statuses: [200],
+  request(args: TasksUpdateArgs): EndpointSpec | undefined {
+    const headers: globalThis.Record<string, string> = {};
+    const ifMatch = ifMatchHeader(args.ifMatch);
+    if (ifMatch === undefined) {
+      return undefined;
+    }
+    headers["If-Match"] = ifMatch;
+    return {
+      method: "POST",
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/update`,
+      operation: "tasks.update",
+      headers,
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: tasksUpdateCodes,
+      noEffect: ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "unsupported_media_type", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+    };
+  },
+  decode: (v: unknown, status: number): TaskRow => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeTaskRow(v);
+  },
+} as const;
+
+/**
+ * Change a task
+ *
+ * Changes the fields sent, keeping every omitted one and clearing one sent as null, with the checks and effects of the action rows, if If-Match is the task's tag.
+ */
+export function tasksUpdate(args: TasksUpdateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksUpdateError, 200>> {
+  const spec = tasksUpdateEndpoint.request(args);
+  if (spec === undefined) {
+    return globalThis.Promise.resolve<ClientResult<TaskRow, TasksUpdateError, 200>>({ ok: false, failure: "invalid", status: 0 });
+  }
+  return clientRequest<TaskRow, TasksUpdateError, 200>(spec, tasksUpdateEndpoint.decode, opts);
+}
+
 export interface TasksWaitArgs {
   readonly id: number;
 }
 
-const tasksWaitCodes = ["closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const tasksWaitCodes = ["task_closed", "not_found", "stale_version", "bad_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type TasksWaitError = (typeof tasksWaitCodes)[number];
 
@@ -2465,17 +2466,17 @@ export type TasksWaitError = (typeof tasksWaitCodes)[number];
 export const tasksWaitEndpoint = {
   name: "tasks.wait",
   method: "POST",
-  path: "/v1/tasks/{id}/wait",
+  path: "/api/v1/tasks/{id}/wait",
   codes: tasksWaitCodes,
   statuses: [200],
   request(args: TasksWaitArgs): EndpointSpec {
     return {
       method: "POST",
-      path: `/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/wait`,
+      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(args.id))}/wait`,
       operation: "tasks.wait",
       answers: { 200: { body: "json" } },
       codes: tasksWaitCodes,
-      noEffect: ["closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_closed", "cross_origin_refused", "rate_limited", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (v: unknown, status: number): TaskRow => {
@@ -2499,7 +2500,7 @@ export interface ThreadsDeleteArgs {
   readonly id: number;
 }
 
-const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "not_sender", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
+const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "bad_body", "retract_window_closed", "post_not_sender", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "accounts_unavailable", "maintenance", "host_not_allowed", "internal_error", "method_not_allowed"] as const;
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
@@ -2511,17 +2512,17 @@ export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 export const threadsDeleteEndpoint = {
   name: "threads.delete",
   method: "DELETE",
-  path: "/v1/threads/{id}",
+  path: "/api/v1/threads/{id}",
   codes: threadsDeleteCodes,
   statuses: [204],
   request(args: ThreadsDeleteArgs): EndpointSpec {
     return {
       method: "DELETE",
-      path: `/v1/threads/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
+      path: `/api/v1/threads/${globalThis.encodeURIComponent(globalThis.String(args.id))}`,
       operation: "threads.delete",
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
-      noEffect: ["task_thread", "retract_window_closed", "not_sender", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
+      noEffect: ["task_thread", "retract_window_closed", "post_not_sender", "cross_origin_refused", "upgrade_required", "store_unavailable", "auth_required", "auth_key_invalid", "auth_session_required", "accounts_unavailable", "maintenance"],
     };
   },
   decode: (_v: unknown, status: number): undefined => {
@@ -2553,13 +2554,13 @@ export type VersionGetError = (typeof versionGetCodes)[number];
 export const versionGetEndpoint = {
   name: "version.get",
   method: "GET",
-  path: "/v1/version",
+  path: "/api/v1/version",
   codes: versionGetCodes,
   statuses: [200],
   request(): EndpointSpec {
     return {
       method: "GET",
-      path: "/v1/version",
+      path: "/api/v1/version",
       operation: "version.get",
       answers: { 200: { body: "json" } },
       codes: versionGetCodes,
@@ -2601,25 +2602,26 @@ export const ENDPOINTS = {
   "identities.revive": identitiesReviveEndpoint,
   "identities.transfer": identitiesTransferEndpoint,
   "inbox.ack": inboxAckEndpoint,
-  "inbox.read": inboxReadEndpoint,
+  "inbox.list": inboxListEndpoint,
   "lifecycle.report": lifecycleReportEndpoint,
   "me.delete": meDeleteEndpoint,
   "me.get": meGetEndpoint,
-  "me.patch": mePatchEndpoint,
+  "me.update": meUpdateEndpoint,
   "posts.create": postsCreateEndpoint,
   "posts.delete": postsDeleteEndpoint,
   "posts.receipts": postsReceiptsEndpoint,
   "posts.retract": postsRetractEndpoint,
   "projects.create": projectsCreateEndpoint,
   "projects.list": projectsListEndpoint,
-  "projects.patch": projectsPatchEndpoint,
+  "projects.update": projectsUpdateEndpoint,
   "reservations.create": reservationsCreateEndpoint,
   "reservations.list": reservationsListEndpoint,
   "reservations.release": reservationsReleaseEndpoint,
   "reservations.renew": reservationsRenewEndpoint,
   "stats.get": statsGetEndpoint,
   "subscriptions.delete": subscriptionsDeleteEndpoint,
-  "subscriptions.put": subscriptionsPutEndpoint,
+  "subscriptions.follow": subscriptionsFollowEndpoint,
+  "tasks.begin": tasksBeginEndpoint,
   "tasks.create": tasksCreateEndpoint,
   "tasks.done": tasksDoneEndpoint,
   "tasks.drop": tasksDropEndpoint,
@@ -2629,12 +2631,11 @@ export const ENDPOINTS = {
   "tasks.list": tasksListEndpoint,
   "tasks.open": tasksOpenEndpoint,
   "tasks.overview": tasksOverviewEndpoint,
-  "tasks.patch": tasksPatchEndpoint,
   "tasks.release": tasksReleaseEndpoint,
-  "tasks.start": tasksStartEndpoint,
   "tasks.take": tasksTakeEndpoint,
   "tasks.takenext": tasksTakenextEndpoint,
   "tasks.unlink": tasksUnlinkEndpoint,
+  "tasks.update": tasksUpdateEndpoint,
   "tasks.wait": tasksWaitEndpoint,
   "threads.delete": threadsDeleteEndpoint,
   "version.get": versionGetEndpoint,
@@ -2646,7 +2647,7 @@ export const ERROR_CODES = {
   "stale_version": { status: 412, remediation: "Read the row again, reapply the change, and resend with the new tag." },
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it." },
   "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it." },
-  "not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it." },
+  "post_not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it." },
   "task_thread": { status: 409, remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task." },
   "idempotency_key_unsupported": { status: 400, remediation: "Resend without the Idempotency-Key header; this endpoint does not take one." },
   "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded." },
@@ -2673,26 +2674,28 @@ export const ERROR_CODES = {
   "body_too_large": { status: 413, remediation: "Send a smaller request body." },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry." },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use." },
-  "not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes." },
+  "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes." },
   "bad_header": { status: 400, remediation: "Fix the request headers as the fields describe, then resend the request." },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned." },
   "if_match_invalid": { status: 400, remediation: "Send If-Match as the quoted tag a read of the row returned." },
   "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry." },
-  "holds_work": { status: 409, remediation: "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again." },
+  "inbox_token_invalid": { status: 409, remediation: "Run grelot inbox to read the page again with this credential, then ack the new page." },
+  "identity_holds_work": { status: 409, remediation: "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again." },
+  "announce_addressed": { status: 400, remediation: "Send a reply to an announcement to its sender with grelot post '@<name>'; post to announce only what everyone must act on, naming nobody or '@all'." },
   "idempotency_key_invalid": { status: 400, remediation: "Send the key as a quoted string: Idempotency-Key: \"<key>\"." },
   "idempotency_key_required": { status: 400, remediation: "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\"." },
   "idempotency_key_reused": { status: 422, remediation: "Use a new Idempotency-Key for a different request." },
   "idempotency_in_flight": { status: 409, remediation: "Wait, then resend with the same Idempotency-Key to get the first request's answer." },
   "idempotency_store_full": { status: 503, remediation: "Wait for earlier keyed requests to expire, then retry." },
   "idempotency_answer_too_large": { status: 409, remediation: "The request completed; its result is no longer replayable." },
-  "draft": { status: 409, remediation: "Promote the draft with open first; a draft has no owner." },
-  "transition": { status: 409, remediation: "The task's state cannot move that way; read it again." },
-  "not_owner": { status: 409, remediation: "Only the task's owner can do this; take the task first." },
-  "closed": { status: 409, remediation: "The task is done or dropped; open a new task instead." },
-  "cycle": { status: 409, remediation: "The link would make the task need itself; link another task." },
-  "already_open": { status: 409, remediation: "The task is already open; use take to own it." },
-  "taken": { status: 409, remediation: "Another identity owns the task; ask its owner to give it, or pick another." },
-  "replay_pending": { status: 503, remediation: "Pick a task with GET /v1/tasks and take it by id." },
+  "task_draft": { status: 409, remediation: "Promote the draft with open first; a draft has no owner." },
+  "task_not_owner": { status: 409, remediation: "Only the task's owner can do this; take the task first." },
+  "task_closed": { status: 409, remediation: "The task is done or dropped; open a new task instead." },
+  "task_transition": { status: 409, remediation: "The task's state cannot move that way; read it again." },
+  "task_cycle": { status: 409, remediation: "The link would make the task need itself; link another task." },
+  "task_already_open": { status: 409, remediation: "The task is already open; use take to own it." },
+  "task_taken": { status: 409, remediation: "Another identity owns the task; ask its owner to give it, or pick another." },
+  "replay_pending": { status: 503, remediation: "Pick a task with GET /api/v1/tasks and take it by id." },
 } as const;
 
 /** Each change kind's feed source. */
@@ -2711,7 +2714,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "1fc7f82ed7102356";
+export const WIRE_VERSION = "4ed99f1124ad5ebe";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

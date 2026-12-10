@@ -77,14 +77,14 @@ type HoldersAnswer struct {
 }
 
 func reservationRows() []httpwire.Endpoint {
-	owners := []*httpwire.Owner{storeOwner}
+	owners := []*httpwire.Owner{store.RowOwner}
 	return []httpwire.Endpoint{
 		{
 			Name: "reservations.create", Method: http.MethodPost, Path: "/reservations", Summary: "Reserve a path",
 			Description: "Tells other agents the caller works on a path, for a time to live in whole minutes.",
 			Request:     reflect.TypeFor[ReserveBody](), Response: reflect.TypeFor[ReservationRow](),
 			Status: http.StatusCreated, Access: accessAgent, Keyed: true, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeNotWholeMinutes)},
+			Codes: []httpserver.ErrorCode{grelotCode(CodeNotWholeMinutes)},
 		},
 		{
 			Name: "reservations.list", Method: http.MethodGet, Path: "/reservations", Summary: "List reservations",
@@ -93,14 +93,14 @@ func reservationRows() []httpwire.Endpoint {
 			List: true, Personal: true, Access: accessAgentOrOwner, Owners: owners,
 		},
 		{
-			Name: "reservations.renew", Method: http.MethodPatch, Path: "/reservations/{id}", Summary: "Renew a reservation",
+			Name: "reservations.renew", Method: http.MethodPost, Path: "/reservations/{id}/renew", Summary: "Renew a reservation",
 			Description: "Moves the caller's reservation's expiry to a time to live from now.",
 			Params:      reflect.TypeFor[ReservationParams](), Request: reflect.TypeFor[RenewBody](),
 			Response: reflect.TypeFor[ReservationRow](), Access: accessAgent, Keyed: true, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeNotWholeMinutes)},
+			Codes: []httpserver.ErrorCode{grelotCode(CodeNotWholeMinutes)},
 		},
 		{
-			Name: "reservations.release", Method: http.MethodDelete, Path: "/reservations/{id}", Summary: "Release a reservation",
+			Name: "reservations.release", Method: http.MethodPost, Path: "/reservations/{id}/release", Summary: "Release a reservation",
 			Description: "Ends the caller's reservation, freeing the path.",
 			Params:      reflect.TypeFor[ReservationParams](),
 			Access:      accessAgent, Keyed: true, Owners: owners,
@@ -127,7 +127,7 @@ func (s *Server) reservationBindings() []httpwire.Binding {
 // ttl refuses a time to live that is not whole minutes.
 func ttl(ms wire.TTLMS) (time.Duration, error) {
 	if ms%60_000 != 0 {
-		return 0, refuse(grelotCode(wire.CodeNotWholeMinutes), "ttl_ms", wire.FieldNotWholeMinutes, "a time to live is a whole number of minutes")
+		return 0, refuse(grelotCode(CodeNotWholeMinutes), "ttl_ms", FieldNotWholeMinutes, "a time to live is a whole number of minutes")
 	}
 	return time.Duration(ms) * time.Millisecond, nil
 }

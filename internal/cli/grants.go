@@ -53,7 +53,7 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 		body.Task = &id
 	}
 	var got server.ReservationRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/reservations", Body: &body, Keyed: keyedReserve}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations", Body: &body, Keyed: keyedReserve}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -90,7 +90,7 @@ func (r *run) release(ctx context.Context, args []string) error {
 	if len(rest) != 1 || !isID(rest[0]) {
 		return usagef(r.verb, "name one reservation id: grelot release <reservation id>, from grelot reservations")
 	}
-	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/v1/reservations/" + rest[0], Keyed: keyedRelease}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + rest[0] + "/release", Keyed: keyedRelease}, nil); err != nil {
 		return err
 	}
 	fmt.Fprintf(r.Stdout, "grelot: reservation %s released\n", rest[0])
@@ -130,7 +130,7 @@ func (r *run) reservations(ctx context.Context, args []string) error {
 
 // reservationsPath lists reservations: the caller's, or with a path every
 // one on it and the released rows there.
-const reservationsPath = "/v1/reservations"
+const reservationsPath = "/api/v1/reservations"
 
 // pathReservations prints every reservation on the path p names, above it
 // or under it, then the released rows there with their last holders.
@@ -204,7 +204,7 @@ func (r *run) delegate(ctx context.Context, args []string) error {
 	}
 	body := server.DelegateBody{Label: wire.Name(rest[0]), TTLMS: d}
 	var got server.DelegateAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/delegates", Body: &body}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/delegates", Body: &body}, &got); err != nil {
 		return err
 	}
 	h := safe(string(got.Handle))
@@ -225,7 +225,7 @@ func (r *run) revoke(ctx context.Context, args []string) error {
 		return usagef(r.verb, "name one label: grelot delegate revoke <label>")
 	}
 	var got server.RevokeAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/v1/delegates/" + url.PathEscape(rest[0])}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/delegates/" + url.PathEscape(rest[0]) + "/revoke"}, &got); err != nil {
 		return err
 	}
 	if got.Link {

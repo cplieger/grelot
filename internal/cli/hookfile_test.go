@@ -18,13 +18,13 @@ const hookFileNotice = noticeStart + " is version 1 and this client needs versio
 // names hook files too.
 const noticeStart = "grelot: this host's grelot hook file"
 
-// liveServer answers GET /v1/version with v2.1.0 and every other request
-// with a live identity's GET /v1/me body.
+// liveServer answers GET /api/v1/version with v2.1.0 and every other request
+// with a live identity's GET /api/v1/me body.
 func liveServer(t *testing.T) *testServer {
 	t.Helper()
 	hs := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/v1/version" {
+		if r.URL.Path == "/api/v1/version" {
 			_, _ = io.WriteString(w, `{"version":"v2.1.0"}`)
 			return
 		}

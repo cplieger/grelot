@@ -12,8 +12,8 @@ const floorInstall = "install grelot v2.1.0 with go install github.com/cplieger/
 
 // floorServer refuses every request naming a Grelot-Version, as a server
 // whose floor is above every client the tests run, and answers GET
-// /v1/version with serverVersion to a request naming none. It records the
-// headers of each /v1/version request.
+// /api/v1/version with serverVersion to a request naming none. It records the
+// headers of each /api/v1/version request.
 type floorServer struct {
 	URL  string
 	mu   sync.Mutex
@@ -25,7 +25,7 @@ func newFloorServer(t *testing.T, serverVersion string) *floorServer {
 	f := &floorServer{}
 	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/v1/version" {
+		if r.URL.Path == "/api/v1/version" {
 			f.mu.Lock()
 			f.seen = append(f.seen, r.Header.Clone())
 			f.mu.Unlock()
@@ -35,7 +35,7 @@ func newFloorServer(t *testing.T, serverVersion string) *floorServer {
 			_, _ = w.Write([]byte(envelope("upgrade_required", floorInstall)))
 			return
 		}
-		if r.URL.Path != "/v1/version" {
+		if r.URL.Path != "/api/v1/version" {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(envelope("not_found", "no such route")))
 			return
@@ -64,7 +64,7 @@ func TestUpdate_printsTheInstallLineBelowTheFloor(t *testing.T) {
 	}
 	seen := f.versionReads()
 	if len(seen) != 1 {
-		t.Fatalf("%d reads of /v1/version, want 1", len(seen))
+		t.Fatalf("%d reads of /api/v1/version, want 1", len(seen))
 	}
 	for _, h := range []string{"Authorization", "Grelot-Version", "Grelot-Session", "Grelot-As", "Grelot-Self"} {
 		if v, sent := seen[0][h]; sent {
@@ -102,8 +102,8 @@ func TestSkewRefusal_printsTheUpgradeLine(t *testing.T) {
 	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Grelot-Version", "v2.1.0")
-		if r.Method == http.MethodGet && r.URL.Path == "/v1/inbox" {
-			_, _ = w.Write([]byte(`{"messages":[` + messageRow(7, "hi") + `],"notices":[]}`))
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/inbox" {
+			_, _ = w.Write([]byte(inboxPage([]string{messageRow(7, "hi")}, nil, "tok-1")))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)

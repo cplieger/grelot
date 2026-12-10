@@ -67,7 +67,7 @@ func (r *run) update(ctx context.Context, args []string) error {
 	return nil
 }
 
-// serverVersion is the version the server's GET /v1/version answers,
+// serverVersion is the version the server's GET /api/v1/version answers,
 // asked as no one when anonymous.
 func (r *run) serverVersion(ctx context.Context, anonymous bool) (string, error) {
 	cfg, err := r.config()
@@ -85,7 +85,7 @@ func (r *run) serverVersion(ctx context.Context, anonymous bool) (string, error)
 	var out struct {
 		Version string `json:"version"`
 	}
-	req := &client.Request{Method: http.MethodGet, Path: "/v1/version", Timeout: timeout, Anonymous: anonymous}
+	req := &client.Request{Method: http.MethodGet, Path: "/api/v1/version", Timeout: timeout, Anonymous: anonymous}
 	if _, err := a.Do(ctx, req, &out); err != nil {
 		return "", err
 	}

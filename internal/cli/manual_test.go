@@ -157,3 +157,35 @@ func TestManual_carriesTheCaptureRemovalAndFollowRules(t *testing.T) {
 		t.Error("the manual still says bye releases the reservations")
 	}
 }
+
+// The inbox text says the page's ack marks it read, a page of notices
+// alone included, and that the turn's line shows the last read (design 5
+// "The guarded ack" and "The status line's last read").
+func TestManual_inboxSaysOnlyTheAckMarksAPageRead(t *testing.T) {
+	for _, want := range []string{
+		"a page of those lines alone is marked read too",
+		"Only the page's ack marks it read: reading a page, or a page past it, marks nothing",
+		"`grelot: @<name> · <n> unread · last read <age> ago · desc set <age> ago · grelot help`",
+		"refused as `inbox_token_invalid`, nothing was marked read: run `grelot inbox` again",
+	} {
+		if !strings.Contains(manual, want) {
+			t.Errorf("the manual does not say %q", want)
+		}
+	}
+}
+
+// The manual says where a reply to an announcement goes, in the design's
+// words with the command quoted parse-safe.
+func TestManual_saysWhereAnAnnouncementsReplyGoes(t *testing.T) {
+	for _, want := range []string{
+		"Reply to an announcement with `grelot post '@<sender>'`, never to `announce`.",
+		"Post to `announce` again only when everyone must do something new, such as a correction to the announcement itself.",
+		"An announcement names nobody or `@all`: the server refuses one that names anyone else.",
+		"An announcement's line, here and in `grelot history`, ends with its reply command, `grelot post '@<sender>' …`.",
+		"opening with names other than `@all` is refused as `announce_addressed` and prints `grelot post '@<name>' …` for each.",
+	} {
+		if !strings.Contains(manual, want) {
+			t.Errorf("the manual does not say %q", want)
+		}
+	}
+}

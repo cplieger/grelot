@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/binary"
+	"errors"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -107,12 +109,14 @@ type RemovalRow struct {
 }
 
 // NoticeRow tells the caller that a message or a whole thread it had read
-// was removed. Ref is absent for a thread's notice.
+// was removed. Ref is absent for a thread's notice; ID orders the
+// caller's notices.
 type NoticeRow struct {
 	Ref    *wire.MessageRef  `json:"ref,omitempty"`
 	At     time.Time         `json:"at"`
 	Kind   store.RemovalKind `json:"kind"`
 	By     IdentityRef       `json:"by"`
+	ID     uint64            `json:"id"`
 	Thread wire.ThreadID     `json:"thread"`
 }
 
@@ -129,22 +133,23 @@ type ConversationRow struct {
 	Unread int64      `json:"unread"`
 }
 
-// InboxAnswer is the caller's unread messages, in commit order, and its
-// removal notices, each answered once.
-type InboxAnswer struct {
-	Messages []MessageRow `json:"messages"`
-	Notices  []NoticeRow  `json:"notices"`
+// InboxPage is a page of the caller's unread messages in delivery order,
+// its removal notices not yet acked, and the token its ack carries back;
+// a page listing no message and no notice has no token.
+type InboxPage struct {
+	Token   wire.PageToken `json:"token,omitempty"`
+	Notices []NoticeRow    `json:"notices"`
+	httpwire.List[MessageRow]
 }
 
-// InboxQuery bounds an inbox read; absent Limit reads Limit's most.
+// InboxQuery is an inbox page.
 type InboxQuery struct {
-	Limit httpwire.Limit `json:"limit,omitempty"`
+	httpwire.Page
 }
 
-// AckBody marks read every delivery of the caller's committed at or before
-// the message Through names.
+// AckBody acks the inbox page whose token it carries.
 type AckBody struct {
-	Through wire.MessageRef `json:"through"`
+	Token wire.PageToken `json:"token"`
 }
 
 // MessageParams names a message.
@@ -183,7 +188,7 @@ type SubscriptionBody struct {
 const maxPostRequest = 7 * wire.MaxPostBytes
 
 func messageRows() []httpwire.Endpoint {
-	storeOwners := []*httpwire.Owner{storeOwner}
+	storeOwners := []*httpwire.Owner{store.RowOwner}
 	receipts := func(name, path, summary, desc string) httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodGet, Path: path, Summary: summary, Description: desc,
@@ -197,6 +202,7 @@ func messageRows() []httpwire.Endpoint {
 			Description: "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
 			Status: http.StatusCreated, Access: accessAgentOrOwner, Keyed: true, Owners: storeOwners, MaxBody: maxPostRequest,
+			Codes: []httpserver.ErrorCode{grelotCode(CodeAnnounceAddressed)},
 		},
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Summary: "Read history",
@@ -211,21 +217,21 @@ func messageRows() []httpwire.Endpoint {
 			List: true, Personal: true, Access: accessAgentOrOwner, Owners: storeOwners,
 		},
 		{
-			Name: "inbox.read", Method: http.MethodGet, Path: "/inbox", Summary: "Read the inbox",
-			Description: "Answers the caller's unread messages in commit order, quiet ones included.",
-			Query:       reflect.TypeFor[InboxQuery](), Response: reflect.TypeFor[InboxAnswer](),
-			Personal: true, Access: accessAgentOrOwner, Owners: storeOwners,
+			Name: "inbox.list", Method: http.MethodGet, Path: "/inbox", Summary: "Read the inbox",
+			Description: "Lists a page of the caller's unread messages in delivery order, quiet ones included, with its removal notices and the token its ack carries; the read marks nothing.",
+			Query:       reflect.TypeFor[InboxQuery](), Response: reflect.TypeFor[InboxPage](),
+			List: true, Personal: true, Access: accessAgentOrOwner, Owners: storeOwners,
 		},
 		{
-			Name: "inbox.ack", Method: http.MethodPost, Path: "/inbox/ack", Summary: "Mark messages read",
-			Description: "Marks read every delivery of the caller's committed at or before the message named; a repeat changes nothing.",
+			Name: "inbox.ack", Method: http.MethodPost, Path: "/inbox/ack", Summary: "Mark a page read",
+			Description: "Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
 			Request:     reflect.TypeFor[AckBody](),
-			Access:      accessAgentOrOwner, Owners: storeOwners,
+			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []httpserver.ErrorCode{grelotCode(CodeInboxToken)},
 		},
 		receipts("posts.receipts", "/posts/{id}/receipts", "Read a message's receipts", "Lists a message's deliveries and who has read it."),
 		receipts("announcements.receipts", "/announcements/{id}/receipts", "Read an announcement's receipts", "Lists an announcement's deliveries and who has read it."),
 		{
-			Name: "subscriptions.put", Method: http.MethodPut, Path: "/subscriptions", Summary: "Follow",
+			Name: "subscriptions.follow", Method: http.MethodPost, Path: "/subscriptions/follow", Summary: "Follow",
 			Description: "Sets the caller's follow of a path, a task or a thread at a wake level.",
 			Request:     reflect.TypeFor[SubscriptionBody](),
 			Access:      accessAgentOrOwner, Owners: storeOwners,
@@ -244,11 +250,11 @@ func (s *Server) messageBindings() []httpwire.Binding {
 		httpwire.Bind("posts.create", s.post),
 		httpwire.Bind("history.list", s.history),
 		httpwire.Bind("conversations.list", s.conversations),
-		httpwire.Bind("inbox.read", s.inbox),
+		httpwire.Bind("inbox.list", s.inbox),
 		httpwire.Bind("inbox.ack", s.ack),
 		httpwire.Bind("posts.receipts", s.receipts(wire.MessagePost)),
 		httpwire.Bind("announcements.receipts", s.receipts(wire.MessageAnnouncement)),
-		httpwire.Bind("subscriptions.put", s.subscribe),
+		httpwire.Bind("subscriptions.follow", s.subscribe),
 		httpwire.Bind("subscriptions.delete", s.unsubscribe),
 	}
 }
@@ -284,7 +290,8 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 }
 
 // postWrite answers b as the store writes it, its names as spelled,
-// refusing a target or wake whose fields do not go together.
+// refusing a target or wake whose fields do not go together and a post to
+// announce that names anyone but rule.Everyone, before any name resolves.
 func postWrite(b *PostBody) (*store.PostWrite, error) {
 	w := &store.PostWrite{Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: b.Names, NotifyRead: b.NotifyRead}
 	t := &b.Target
@@ -292,11 +299,11 @@ func postWrite(b *PostBody) (*store.PostWrite, error) {
 	want := map[rule.ThreadKind]string{rule.ThreadPath: "path", rule.ThreadTask: "task", rule.ThreadDirect: "name", rule.ThreadAnnounce: ""}
 	field, ok := want[t.Kind]
 	if !ok {
-		return nil, refuse(codeBadBody, "target.kind", wire.FieldEnum, "a post goes to a path, a task, a name or announce")
+		return nil, refuse(codeBadBody, "target.kind", FieldEnum, "a post goes to a path, a task, a name or announce")
 	}
 	for f, set := range given {
 		if set != (f == field) {
-			return nil, refuse(codeBadBody, "target."+f, wire.FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
+			return nil, refuse(codeBadBody, "target."+f, FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
 		}
 	}
 	w.Target.Kind = t.Kind
@@ -308,20 +315,34 @@ func postWrite(b *PostBody) (*store.PostWrite, error) {
 	case rule.ThreadDirect:
 		w.To = *t.Name
 	}
-	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
-		return nil, refuse(codeBadBody, "names", wire.FieldRequired, "a names wake names one name or more")
-	}
-	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
-		return nil, refuse(codeBadBody, "names", wire.FieldEnum, "names go with a names wake only")
+	if err := checkWake(b); err != nil {
+		return nil, err
 	}
 	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
-		return nil, refuse(codeBadBody, "by_ms", wire.FieldRequired, "notify_read and by_ms go together")
+		return nil, refuse(codeBadBody, "by_ms", FieldRequired, "notify_read and by_ms go together")
 	}
 	if b.ByMS != nil {
 		w.By = time.Duration(*b.ByMS) * time.Millisecond
 	}
 	return w, nil
 }
+
+// checkWake refuses b's wake when its names do not go with it, and a post to
+// announce that names anyone but rule.Everyone.
+func checkWake(b *PostBody) error {
+	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
+		return refuse(codeBadBody, "names", FieldRequired, "a names wake names one name or more")
+	}
+	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
+		return refuse(codeBadBody, "names", FieldEnum, "names go with a names wake only")
+	}
+	if b.Target.Kind == rule.ThreadAnnounce && (b.Wake == rule.WakeNames || slices.ContainsFunc(rule.OpeningNames(string(b.Body)), notEveryone)) {
+		return &httpwire.Error{Code: grelotCode(CodeAnnounceAddressed), Message: "this post to announce names someone other than @all, in its wake or its opening names: nothing was posted"}
+	}
+	return nil
+}
+
+func notEveryone(name string) bool { return name != rule.Everyone }
 
 // renamedOf renders each old name the post resolved once, in order, its
 // identity under the current name.
@@ -390,29 +411,106 @@ func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.Non
 	return listOf(c.SealNext, c.SealPrev, rows, &p)
 }
 
-func (s *Server) inbox(ctx context.Context, c httpwire.Call[httpwire.None, InboxQuery, httpwire.None, httpwire.None]) (InboxAnswer, error) {
-	_, limit := c.Query.Limit.Range()
-	if c.Query.Limit > 0 {
-		limit = int64(c.Query.Limit)
-	}
-	in, err := s.stores.Messages.Inbox(ctx, callerOf(ctx).ID, int(limit))
+func (s *Server) inbox(ctx context.Context, c httpwire.Call[httpwire.None, InboxQuery, httpwire.None, httpwire.None]) (InboxPage, error) {
+	who := callerOf(ctx).ID
+	in, err := s.stores.Messages.Inbox(ctx, who, window(c.Position, c.Backward, c.Limit))
 	if err != nil {
-		return InboxAnswer{}, err
+		return InboxPage{}, err
 	}
-	rows := messageRowsOf(in.Names, in.Messages)
-	notices := make([]NoticeRow, len(in.Notices))
+	l, err := listOf(c.SealNext, c.SealPrev, messageRowsOf(in.Names, in.Page.Rows), &in.Page)
+	if err != nil {
+		return InboxPage{}, err
+	}
+	out := InboxPage{List: l, Notices: make([]NoticeRow, len(in.Notices))}
+	t := pageToken{who: who}
 	for i := range in.Notices {
 		n := &in.Notices[i]
-		notices[i] = NoticeRow{At: n.At, Kind: n.Kind, By: refOf(in.Names, n.By), Thread: n.Thread}
+		out.Notices[i] = NoticeRow{ID: n.ID, At: n.At, Kind: n.Kind, By: refOf(in.Names, n.By), Thread: n.Thread}
 		if n.Ref.Kind != "" {
-			notices[i].Ref = new(n.Ref)
+			out.Notices[i].Ref = new(n.Ref)
+		}
+		t.notices = max(t.notices, n.ID)
+	}
+	if rows := in.Page.Rows; len(rows) > 0 {
+		t.lo, t.hi = rows[0].Seq, rows[len(rows)-1].Seq
+	}
+	if t.covers() {
+		if out.Token, err = t.seal(ctx); err != nil {
+			return InboxPage{}, err
 		}
 	}
-	return InboxAnswer{Messages: rows, Notices: notices}, nil
+	return out, nil
 }
 
 func (s *Server) ack(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, AckBody, httpwire.None]) (httpwire.None, error) {
-	return httpwire.None{}, s.stores.Messages.Ack(ctx, callerOf(ctx).ID, c.Body.Through)
+	who := callerOf(ctx).ID
+	t, err := openPageToken(ctx, c.Body.Token)
+	if err != nil {
+		return httpwire.None{}, err
+	}
+	if t.who != who {
+		return httpwire.None{}, tokenInvalid()
+	}
+	if err := s.stores.Messages.Ack(ctx, who, store.Ack{At: s.now(), Lo: t.lo, Hi: t.hi, NoticeThrough: t.notices}); err != nil {
+		return httpwire.None{}, err
+	}
+	s.marks.lift(who)
+	return httpwire.None{}, nil
+}
+
+// pageToken is what an inbox page's ack covers: the reading identity, the
+// lowest and highest seq the page listed (0 for none) and its highest
+// notice id.
+type pageToken struct {
+	who             wire.IdentityID
+	lo, hi, notices uint64
+}
+
+const (
+	pageTokenPurpose = "inbox.page"
+	pageTokenLen     = 32
+	// pageTokenTTL bounds how long a printed page waits for its ack.
+	pageTokenTTL = time.Hour
+)
+
+// tokenInvalid answers an ack whose token does not open for this
+// credential, names another identity or covers nothing; it acks nothing.
+func tokenInvalid() *httpwire.Error {
+	return &httpwire.Error{Code: grelotCode(CodeInboxToken), Message: "this inbox page's token does not open for this credential and identity, or has passed its hour: nothing was marked read"}
+}
+
+func (t pageToken) covers() bool { return t.hi != 0 || t.notices != 0 }
+
+func (t pageToken) seal(ctx context.Context) (wire.PageToken, error) {
+	b := binary.BigEndian.AppendUint64(nil, uint64(t.who))
+	b = binary.BigEndian.AppendUint64(b, t.lo)
+	b = binary.BigEndian.AppendUint64(b, t.hi)
+	b = binary.BigEndian.AppendUint64(b, t.notices)
+	v, err := httpwire.Seal(ctx, pageTokenPurpose, b, pageTokenTTL)
+	return wire.PageToken(v), err
+}
+
+// openPageToken answers the token v seals for this request's credential,
+// tokenInvalid for one that does not open or covers nothing; a sealer
+// holding no key stays the server's error.
+func openPageToken(ctx context.Context, v wire.PageToken) (pageToken, error) {
+	b, err := httpwire.Open(ctx, pageTokenPurpose, string(v))
+	switch {
+	case errors.Is(err, httpwire.ErrSealed):
+		return pageToken{}, tokenInvalid()
+	case err != nil:
+		return pageToken{}, err
+	case len(b) != pageTokenLen:
+		return pageToken{}, tokenInvalid()
+	}
+	t := pageToken{
+		who: wire.IdentityID(binary.BigEndian.Uint64(b)),
+		lo:  binary.BigEndian.Uint64(b[8:]), hi: binary.BigEndian.Uint64(b[16:]), notices: binary.BigEndian.Uint64(b[24:]),
+	}
+	if !t.covers() {
+		return pageToken{}, tokenInvalid()
+	}
+	return t, nil
 }
 
 // receipts answers the handler that reads the deliveries of a message of
@@ -473,7 +571,7 @@ func subscriptionTarget(t *SubscriptionTarget, c httpserver.ErrorCode, at string
 		out = append(out, rule.Target{Kind: rule.TargetThread, Key: strconv.FormatUint(uint64(*t.Thread), 10)})
 	}
 	if len(out) != 1 {
-		return rule.Target{}, refuse(c, at+"path", wire.FieldRequired, "name exactly one of path, task and thread")
+		return rule.Target{}, refuse(c, at+"path", FieldRequired, "name exactly one of path, task and thread")
 	}
 	return out[0], nil
 }

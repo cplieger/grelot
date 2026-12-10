@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -54,22 +55,22 @@ func (h *taskHarness) call(t testing.TB, who, method, target string, body any) *
 	return h.serve(req(t, method, target, p, session, body))
 }
 
-// patch serves a PATCH carrying If-Match: tag.
-func (h *taskHarness) patch(t testing.TB, who, target string, tag httpwire.Tag, body any) *httptest.ResponseRecorder {
+// update serves a POST to an update row carrying If-Match: tag.
+func (h *taskHarness) update(t testing.TB, who, target string, tag httpwire.Tag, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	p, session, _ := strings.Cut(who, "|")
-	r := req(t, http.MethodPatch, target, p, session, body)
+	r := req(t, http.MethodPost, target, p, session, body)
 	r.Header.Set("If-Match", `"`+tag.String()+`"`)
 	return h.serve(r)
 }
 
-// create posts body to /v1/tasks as ada and answers the created row.
+// create posts body to /api/v1/tasks as ada and answers the created row.
 func (h *taskHarness) create(t testing.TB, body map[string]any) TaskRow {
 	t.Helper()
 	if body["path"] == nil {
 		body["path"] = "/workspace/grelot"
 	}
-	rec := h.call(t, asAda, http.MethodPost, "/v1/tasks", body)
+	rec := h.call(t, asAda, http.MethodPost, "/api/v1/tasks", body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create %v: %d %s", body, rec.Code, rec.Body)
 	}
@@ -78,9 +79,9 @@ func (h *taskHarness) create(t testing.TB, body map[string]any) TaskRow {
 
 func taskURL(id wire.TaskID, verb string) string {
 	if verb == "" {
-		return fmt.Sprintf("/v1/tasks/%d", id)
+		return fmt.Sprintf("/api/v1/tasks/%d", id)
 	}
-	return fmt.Sprintf("/v1/tasks/%d/%s", id, verb)
+	return fmt.Sprintf("/api/v1/tasks/%d/%s", id, verb)
 }
 
 // wantCode checks rec is a refusal with status and code.
@@ -103,7 +104,7 @@ func TestTaskCreateCarriesTag(t *testing.T) {
 	if read.Tag != got.Tag {
 		t.Errorf("GET tag %v, create answered %v", read.Tag, got.Tag)
 	}
-	list := decode[httpwire.List[TaskRow]](t, h.call(t, asAda, http.MethodGet, "/v1/tasks", nil))
+	list := decode[httpwire.List[TaskRow]](t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks", nil))
 	if len(list.Items) != 1 || list.Items[0].Tag != got.Tag {
 		t.Errorf("list %+v, want the one task with tag %v", list.Items, got.Tag)
 	}
@@ -122,7 +123,7 @@ func TestTaskCreateChecks(t *testing.T) {
 		code  string
 		field string
 	}{
-		{name: "owned draft", body: map[string]any{"title": "d", "state": "draft", "own": true}, code: "draft"},
+		{name: "owned draft", body: map[string]any{"title": "d", "state": "draft", "own": true}, code: "task_draft"},
 		{name: "revisit on open", body: map[string]any{"title": "o", "revisit": testNow.Format(time.RFC3339)}, code: "bad_body", field: "revisit"},
 		{name: "done at create", body: map[string]any{"title": "o", "state": "done"}, code: "bad_body", field: "state"},
 		{name: "unknown project", body: map[string]any{"title": "o", "project": 9}, code: "not_found"},
@@ -130,12 +131,12 @@ func TestTaskCreateChecks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newTaskHarness(t)
 			tc.body["path"] = "/workspace/grelot"
-			rec := h.call(t, asAda, http.MethodPost, "/v1/tasks", tc.body)
+			rec := h.call(t, asAda, http.MethodPost, "/api/v1/tasks", tc.body)
 			env := envelope(t, rec)
 			if string(env.Code) != tc.code || (tc.field != "" && !slices.ContainsFunc(env.Fields, func(f httpwire.FieldError) bool { return f.Path == tc.field })) {
 				t.Errorf("answer %d %s %+v, want %s on %q", rec.Code, env.Code, env.Fields, tc.code, tc.field)
 			}
-			list := decode[httpwire.List[TaskRow]](t, h.call(t, asAda, http.MethodGet, "/v1/tasks", nil))
+			list := decode[httpwire.List[TaskRow]](t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks", nil))
 			if len(list.Items) != 0 {
 				t.Errorf("a refused create stored %d tasks", len(list.Items))
 			}
@@ -154,18 +155,18 @@ func TestDraftNeverOwnedOnEveryWritePath(t *testing.T) {
 		{"take start", "take", map[string]any{"start": true}},
 		{"give", "give", map[string]any{"to": "bob"}},
 		{"release", "release", nil},
-		{"start", "start", nil},
+		{"begin", "begin", nil},
 		{"done", "done", map[string]any{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(d.ID, tc.verb), tc.body), http.StatusConflict, "draft")
+			env := wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(d.ID, tc.verb), tc.body), http.StatusConflict, "task_draft")
 			if !strings.Contains(env.Message, "open") {
 				t.Errorf("message %q does not name the promotion action", env.Message)
 			}
 		})
 	}
-	t.Run("patch owner", func(t *testing.T) {
-		wantCode(t, h.patch(t, asAda, taskURL(d.ID, ""), d.Tag, map[string]any{"owner": "ada"}), http.StatusConflict, "draft")
+	t.Run("update owner", func(t *testing.T) {
+		wantCode(t, h.update(t, asAda, taskURL(d.ID, "update"), d.Tag, map[string]any{"owner": "ada"}), http.StatusConflict, "task_draft")
 	})
 	after := decode[TaskRow](t, h.call(t, asAda, http.MethodGet, taskURL(d.ID, ""), nil))
 	if after.Owner != nil || after.Tag != d.Tag || after.State != rule.Draft {
@@ -175,7 +176,7 @@ func TestDraftNeverOwnedOnEveryWritePath(t *testing.T) {
 
 func TestPromotionKeepsTheRecord(t *testing.T) {
 	h := newTaskHarness(t)
-	proj := decode[ProjectRow](t, h.call(t, asAda, http.MethodPost, "/v1/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}}))
+	proj := decode[ProjectRow](t, h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}}))
 	need := h.create(t, map[string]any{"title": "need"})
 	d := h.create(t, map[string]any{"title": "idea", "body": "the body", "state": "draft", "project": proj.ID})
 	linked := decode[TaskRow](t, h.call(t, asAda, http.MethodPost, taskURL(d.ID, "link"), map[string]any{"needs": need.ID}))
@@ -192,9 +193,9 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 	if again.Tag != open.Tag {
 		t.Errorf("open on an open task changed it: tag %v, was %v", again.Tag, open.Tag)
 	}
-	env := wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(d.ID, "open"), map[string]any{"own": true}), http.StatusConflict, "already_open")
+	env := wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(d.ID, "open"), map[string]any{"own": true}), http.StatusConflict, "task_already_open")
 	if !strings.Contains(env.Message, "take") {
-		t.Errorf("already_open message %q does not name take", env.Message)
+		t.Errorf("task_already_open message %q does not name take", env.Message)
 	}
 	if after := decode[TaskRow](t, h.call(t, asAda, http.MethodGet, taskURL(d.ID, ""), nil)); after.Owner != nil || after.Tag != open.Tag {
 		t.Errorf("open with own on an open task changed it: %+v", after)
@@ -206,36 +207,128 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 	}
 }
 
-func TestPatchTakesIfMatch(t *testing.T) {
+func TestUpdateTakesIfMatch(t *testing.T) {
 	h := newTaskHarness(t)
 	task := h.create(t, map[string]any{"title": "t"})
 	t.Run("missing", func(t *testing.T) {
-		wantCode(t, h.call(t, asAda, http.MethodPatch, taskURL(task.ID, ""), map[string]any{"title": "x"}), http.StatusPreconditionRequired, "if_match_required")
+		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(task.ID, "update"), map[string]any{"title": "x"}), http.StatusPreconditionRequired, "if_match_required")
 	})
 	t.Run("other open", func(t *testing.T) {
 		other := task.Tag
 		other.Open[0] ^= 0xff
-		wantCode(t, h.patch(t, asAda, taskURL(task.ID, ""), other, map[string]any{"title": "x"}), http.StatusPreconditionFailed, "stale_version")
+		wantCode(t, h.update(t, asAda, taskURL(task.ID, "update"), other, map[string]any{"title": "x"}), http.StatusPreconditionFailed, "stale_version")
 	})
-	rec := h.patch(t, asAda, taskURL(task.ID, ""), task.Tag, map[string]any{"title": "renamed"})
+	rec := h.update(t, asAda, taskURL(task.ID, "update"), task.Tag, map[string]any{"title": "renamed"})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("patch: %d %s", rec.Code, rec.Body)
+		t.Fatalf("update: %d %s", rec.Code, rec.Body)
 	}
 	got := decode[TaskRow](t, rec)
 	if got.Title != "renamed" || got.Tag == task.Tag {
-		t.Errorf("patched %+v, want the new title under a new tag", got)
+		t.Errorf("updated %+v, want the new title under a new tag", got)
 	}
 	t.Run("stale", func(t *testing.T) {
-		wantCode(t, h.patch(t, asAda, taskURL(task.ID, ""), task.Tag, map[string]any{"title": "x"}), http.StatusPreconditionFailed, "stale_version")
+		wantCode(t, h.update(t, asAda, taskURL(task.ID, "update"), task.Tag, map[string]any{"title": "x"}), http.StatusPreconditionFailed, "stale_version")
 	})
 	t.Run("revisit on an open task", func(t *testing.T) {
-		env := wantCode(t, h.patch(t, asAda, taskURL(task.ID, ""), got.Tag, map[string]any{"revisit": testNow.Format(time.RFC3339)}), http.StatusBadRequest, "bad_body")
-		if !hasField(env, "revisit", wire.FieldEnum) {
+		env := wantCode(t, h.update(t, asAda, taskURL(task.ID, "update"), got.Tag, map[string]any{"revisit": testNow.Format(time.RFC3339)}), http.StatusBadRequest, "bad_body")
+		if !hasField(env, "revisit", FieldEnum) {
 			t.Errorf("fields %+v, want revisit", env.Fields)
 		}
 	})
 	t.Run("state along the table", func(t *testing.T) {
-		wantCode(t, h.patch(t, asAda, taskURL(task.ID, ""), got.Tag, map[string]any{"state": "draft"}), http.StatusConflict, "transition")
+		wantCode(t, h.update(t, asAda, taskURL(task.ID, "update"), got.Tag, map[string]any{"state": "draft"}), http.StatusConflict, "task_transition")
+	})
+}
+
+// Design 10 "An edit keeps what it did not send", cases a to d on
+// tasks.update and on projects.update; the CLI's reread is work_test's.
+func TestAnEditKeepsWhatItDidNotSend(t *testing.T) {
+	h := newTaskHarness(t)
+	need := h.create(t, map[string]any{"title": "need"})
+	revisit := testNow.Add(time.Hour).Format(time.RFC3339)
+	t1 := h.create(t, map[string]any{"title": "t1", "body": "the body", "state": "draft", "revisit": revisit})
+	t1 = decode[TaskRow](t, h.call(t, asAda, http.MethodPost, taskURL(t1.ID, "link"), map[string]any{"needs": need.ID}))
+	t1 = decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), t1.Tag, map[string]any{"refs": []string{"PR 7"}}))
+	read := func() TaskRow { return decode[TaskRow](t, h.call(t, asAda, http.MethodGet, taskURL(t1.ID, ""), nil)) }
+	kept := func(t *testing.T, got TaskRow, body string) {
+		t.Helper()
+		if got.Body != body || len(got.Needs) != 1 || got.Needs[0] != need.ID || got.Revisit == nil || len(got.Refs) != 1 {
+			t.Errorf("after the update T1 = %+v, want body %q, the link, revisit and refs kept", got, body)
+		}
+	}
+	t.Run("a: a title update keeps the rest, null clears the body", func(t *testing.T) {
+		got := decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), read().Tag, map[string]any{"title": "t1a"}))
+		if got.Title != "t1a" {
+			t.Errorf("title = %q, want t1a", got.Title)
+		}
+		kept(t, got, "the body")
+		got = decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), got.Tag, map[string]any{"body": nil}))
+		kept(t, got, "")
+		decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), got.Tag, map[string]any{"body": "the body"}))
+	})
+	t.Run("b: an update without a field keeps it", func(t *testing.T) {
+		got := decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), read().Tag, json.RawMessage(`{"title":"t1b"}`)))
+		if got.Title != "t1b" {
+			t.Errorf("title = %q, want t1b", got.Title)
+		}
+		kept(t, got, "the body")
+	})
+	t.Run("c: a second update from one tag on another field writes nothing", func(t *testing.T) {
+		from := read()
+		decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), from.Tag, map[string]any{"title": "by A"}))
+		wantCode(t, h.update(t, asBob, taskURL(t1.ID, "update"), from.Tag, map[string]any{"body": "by B"}), http.StatusPreconditionFailed, "stale_version")
+		if got := read(); got.Title != "by A" || got.Body != "the body" {
+			t.Errorf("T1 = title %q body %q, want A's title and the body unchanged", got.Title, got.Body)
+		}
+	})
+	t.Run("d: a second update from one tag on the same field writes nothing", func(t *testing.T) {
+		from := read()
+		decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), from.Tag, map[string]any{"title": "A again"}))
+		wantCode(t, h.update(t, asBob, taskURL(t1.ID, "update"), from.Tag, map[string]any{"title": "B again"}), http.StatusPreconditionFailed, "stale_version")
+		if got := read(); got.Title != "A again" {
+			t.Errorf("T1's title = %q, want A's", got.Title)
+		}
+	})
+
+	rec := h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "v2", "paths": []string{"/workspace/grelot"}, "outcome": "ship"})
+	p := decode[ProjectRow](t, rec)
+	url := fmt.Sprintf("/api/v1/projects/%d/update", p.ID)
+	readProject := func() ProjectRow {
+		list := decode[httpwire.List[ProjectRow]](t, h.call(t, asAda, http.MethodGet, "/api/v1/projects", nil))
+		return list.Items[0]
+	}
+	t.Run("a on projects", func(t *testing.T) {
+		got := decode[ProjectRow](t, h.update(t, asAda, url, p.Tag, map[string]any{"name": "v2a"}))
+		if got.Name != "v2a" || got.Outcome != "ship" || len(got.Paths) != 1 {
+			t.Errorf("project = %+v, want the new name, the outcome and paths kept", got)
+		}
+		got = decode[ProjectRow](t, h.update(t, asAda, url, got.Tag, map[string]any{"outcome": nil}))
+		if got.Outcome != "" || got.Name != "v2a" {
+			t.Errorf("project = %+v, want no outcome and the name kept", got)
+		}
+		decode[ProjectRow](t, h.update(t, asAda, url, got.Tag, map[string]any{"outcome": "ship"}))
+	})
+	t.Run("b on projects", func(t *testing.T) {
+		got := decode[ProjectRow](t, h.update(t, asAda, url, readProject().Tag, json.RawMessage(`{"name":"v2b"}`)))
+		if got.Name != "v2b" || got.Outcome != "ship" {
+			t.Errorf("project = %+v, want the new name and the outcome kept", got)
+		}
+	})
+	t.Run("c on projects", func(t *testing.T) {
+		from := readProject()
+		decode[ProjectRow](t, h.update(t, asAda, url, from.Tag, map[string]any{"name": "by A"}))
+		wantCode(t, h.update(t, asBob, url, from.Tag, map[string]any{"outcome": "by B"}), http.StatusPreconditionFailed, "stale_version")
+		if got := readProject(); got.Name != "by A" || got.Outcome != "ship" {
+			t.Errorf("project = %+v, want A's name and the outcome unchanged", got)
+		}
+	})
+	t.Run("d on projects", func(t *testing.T) {
+		from := readProject()
+		decode[ProjectRow](t, h.update(t, asAda, url, from.Tag, map[string]any{"name": "A again"}))
+		wantCode(t, h.update(t, asBob, url, from.Tag, map[string]any{"name": "B again"}), http.StatusPreconditionFailed, "stale_version")
+		if got := readProject(); got.Name != "A again" {
+			t.Errorf("project's name = %q, want A's", got.Name)
+		}
 	})
 }
 
@@ -246,11 +339,10 @@ func TestDraftRevisit(t *testing.T) {
 	if d.Revisit == nil || d.Due == nil || !*d.Due {
 		t.Fatalf("draft with a past revisit = %+v, want revisit set and due", d)
 	}
-	got := decode[TaskRow](t, h.patch(t, asAda, taskURL(d.ID, ""), d.Tag, map[string]any{"clear_revisit": true}))
+	got := decode[TaskRow](t, h.update(t, asAda, taskURL(d.ID, "update"), d.Tag, map[string]any{"revisit": nil}))
 	if got.Revisit != nil || got.Due == nil || *got.Due {
 		t.Errorf("cleared revisit = %+v, want none and not due", got)
 	}
-	wantCode(t, h.patch(t, asAda, taskURL(d.ID, ""), got.Tag, map[string]any{"clear_revisit": true, "revisit": past}), http.StatusBadRequest, "bad_body")
 	later := h.create(t, map[string]any{"title": "later", "state": "draft", "revisit": testNow.Add(time.Hour).Format(time.RFC3339)})
 	if later.Due == nil || *later.Due {
 		t.Errorf("draft with a future revisit = %+v, want not due", later)
@@ -265,17 +357,17 @@ func TestTaskRefusalsNameTheRule(t *testing.T) {
 		t.Fatalf("take: %d %s", rec.Code, rec.Body)
 	}
 	t.Run("taken names the owner", func(t *testing.T) {
-		env := wantCode(t, h.call(t, asBob, http.MethodPost, taskURL(a.ID, "take"), map[string]any{}), http.StatusConflict, "taken")
+		env := wantCode(t, h.call(t, asBob, http.MethodPost, taskURL(a.ID, "take"), map[string]any{}), http.StatusConflict, "task_taken")
 		if !strings.Contains(env.Message, "@ada") {
 			t.Errorf("taken message %q does not name @ada", env.Message)
 		}
 	})
 	t.Run("not owner", func(t *testing.T) {
-		wantCode(t, h.call(t, asBob, http.MethodPost, taskURL(a.ID, "release"), nil), http.StatusConflict, "not_owner")
+		wantCode(t, h.call(t, asBob, http.MethodPost, taskURL(a.ID, "release"), nil), http.StatusConflict, "task_not_owner")
 	})
 	t.Run("cycle", func(t *testing.T) {
 		h.call(t, asAda, http.MethodPost, taskURL(a.ID, "link"), map[string]any{"needs": b.ID})
-		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(b.ID, "link"), map[string]any{"needs": a.ID}), http.StatusConflict, "cycle")
+		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(b.ID, "link"), map[string]any{"needs": a.ID}), http.StatusConflict, "task_cycle")
 	})
 	t.Run("give to nobody", func(t *testing.T) {
 		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(a.ID, "give"), map[string]any{"to": "zed"}), http.StatusNotFound, "not_found")
@@ -285,7 +377,7 @@ func TestTaskRefusalsNameTheRule(t *testing.T) {
 	})
 	t.Run("closed", func(t *testing.T) {
 		h.call(t, asAda, http.MethodPost, taskURL(b.ID, "drop"), map[string]any{})
-		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(b.ID, "wait"), nil), http.StatusConflict, "closed")
+		wantCode(t, h.call(t, asAda, http.MethodPost, taskURL(b.ID, "wait"), nil), http.StatusConflict, "task_closed")
 	})
 }
 
@@ -343,7 +435,7 @@ func TestTaskListFilters(t *testing.T) {
 		{"path", "path=/workspace/other", []wire.TaskID{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := h.call(t, asAda, http.MethodGet, "/v1/tasks?"+tc.query, nil)
+			rec := h.call(t, asAda, http.MethodGet, "/api/v1/tasks?"+tc.query, nil)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -357,23 +449,23 @@ func TestTaskListFilters(t *testing.T) {
 		})
 	}
 	t.Run("unknown state", func(t *testing.T) {
-		env := wantCode(t, h.call(t, asAda, http.MethodGet, "/v1/tasks?state=later", nil), http.StatusBadRequest, "bad_query")
-		if !hasField(env, "state", wire.FieldEnum) {
+		env := wantCode(t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks?state=later", nil), http.StatusBadRequest, "bad_query")
+		if !hasField(env, "state", FieldEnum) {
 			t.Errorf("fields %+v, want state enum", env.Fields)
 		}
 	})
 	t.Run("blocking nobody", func(t *testing.T) {
-		wantCode(t, h.call(t, asAda, http.MethodGet, "/v1/tasks?blocking=zed", nil), http.StatusNotFound, "not_found")
+		wantCode(t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks?blocking=zed", nil), http.StatusNotFound, "not_found")
 	})
 }
 
 func TestUnregisteredTaskList(t *testing.T) {
 	h := newTaskHarness(t)
 	h.create(t, map[string]any{"title": "a"})
-	if rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/v1/tasks", nil); rec.Code != http.StatusOK {
+	if rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/api/v1/tasks", nil); rec.Code != http.StatusOK {
 		t.Errorf("list: %d %s, want 200", rec.Code, rec.Body)
 	}
-	rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/v1/tasks?mine=true", nil)
+	rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/api/v1/tasks?mine=true", nil)
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
 		t.Errorf("mine: %d %s, want 404 not_found", rec.Code, env.Code)
 	}
@@ -386,7 +478,7 @@ func TestTaskListPages(t *testing.T) {
 		want = append(want, h.create(t, map[string]any{"title": fmt.Sprint("t", i)}).ID)
 	}
 	var got []wire.TaskID
-	target := "/v1/tasks?limit=2"
+	target := "/api/v1/tasks?limit=2"
 	for range 5 {
 		l := decode[httpwire.List[TaskRow]](t, h.call(t, asAda, http.MethodGet, target, nil))
 		for _, r := range l.Items {
@@ -398,7 +490,7 @@ func TestTaskListPages(t *testing.T) {
 		if l.NextCursor == "" {
 			break
 		}
-		target = "/v1/tasks?limit=2&cursor=" + l.NextCursor
+		target = "/api/v1/tasks?limit=2&cursor=" + l.NextCursor
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("paged %v, want %v", got, want)
@@ -416,7 +508,7 @@ func TestOverview(t *testing.T) {
 	for _, n := range []wire.TaskID{need.ID, finished.ID} {
 		h.call(t, asAda, http.MethodPost, taskURL(mine.ID, "link"), map[string]any{"needs": n})
 	}
-	rec := h.call(t, asAda, http.MethodGet, "/v1/tasks/overview?path=/workspace/grelot", nil)
+	rec := h.call(t, asAda, http.MethodGet, "/api/v1/tasks/overview?path=/workspace/grelot", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -442,25 +534,25 @@ func TestOverview(t *testing.T) {
 			t.Errorf("%s = %v, want %v", g.name, ids, g.want)
 		}
 	}
-	wantCode(t, h.call(t, asAda, http.MethodGet, "/v1/tasks/overview", nil), http.StatusBadRequest, "bad_query")
+	wantCode(t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks/overview", nil), http.StatusBadRequest, "bad_query")
 }
 
 func TestTakeNextWaitsForReplay(t *testing.T) {
 	h := newTaskHarness(t)
 	free := h.create(t, map[string]any{"title": "free"})
 	p, session, _ := strings.Cut(asAda, "|")
-	rec := h.serve(keyed(req(t, http.MethodPost, "/v1/tasks/take-next", p, session, map[string]any{"path": "/workspace/grelot"}), "n1"))
+	rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/tasks/take-next", p, session, map[string]any{"path": "/workspace/grelot"}), "n1"))
 	wantCode(t, rec, http.StatusServiceUnavailable, "replay_pending")
 	if after := decode[TaskRow](t, h.call(t, asAda, http.MethodGet, taskURL(free.ID, ""), nil)); after.Owner != nil {
 		t.Errorf("take-next claimed %+v, want nothing claimed", after)
 	}
-	rec = h.serve(keyed(req(t, http.MethodPost, "/v1/tasks/take-next", p, session, map[string]any{}), "n2"))
+	rec = h.serve(keyed(req(t, http.MethodPost, "/api/v1/tasks/take-next", p, session, map[string]any{}), "n2"))
 	wantCode(t, rec, http.StatusBadRequest, "bad_body")
 }
 
 func TestProjects(t *testing.T) {
 	h := newTaskHarness(t)
-	rec := h.call(t, asAda, http.MethodPost, "/v1/projects", map[string]any{"name": "v2", "paths": []string{"/workspace/grelot"}, "outcome": "ship"})
+	rec := h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "v2", "paths": []string{"/workspace/grelot"}, "outcome": "ship"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body)
 	}
@@ -477,20 +569,20 @@ func TestProjects(t *testing.T) {
 		}
 		h.create(t, body)
 	}
-	list := decode[httpwire.List[ProjectRow]](t, h.call(t, asUser, http.MethodGet, "/v1/projects", nil))
+	list := decode[httpwire.List[ProjectRow]](t, h.call(t, asUser, http.MethodGet, "/api/v1/projects", nil))
 	if len(list.Items) != 1 {
 		t.Fatalf("list %+v, want one project", list.Items)
 	}
 	if got := list.Items[0]; got.Remaining != 2 || got.Ready != 1 || got.Drafts != 3 || got.Due != 1 || got.Tag != p.Tag {
 		t.Errorf("project %+v, want its tag and remaining 2, ready 1, drafts 3, due 1", got)
 	}
-	url := fmt.Sprintf("/v1/projects/%d", p.ID)
-	got := decode[ProjectRow](t, h.patch(t, asAda, url, p.Tag, map[string]any{"name": "v2.0"}))
+	url := fmt.Sprintf("/api/v1/projects/%d/update", p.ID)
+	got := decode[ProjectRow](t, h.update(t, asAda, url, p.Tag, map[string]any{"name": "v2.0"}))
 	if got.Name != "v2.0" || got.Tag == p.Tag || got.Remaining != 2 {
-		t.Errorf("patched %+v, want the new name, a new tag and the counts", got)
+		t.Errorf("updated %+v, want the new name, a new tag and the counts", got)
 	}
-	wantCode(t, h.patch(t, asAda, url, p.Tag, map[string]any{"name": "x"}), http.StatusPreconditionFailed, "stale_version")
-	wantCode(t, h.call(t, asAda, http.MethodPost, "/v1/projects", map[string]any{"name": "x", "paths": []string{}}), http.StatusBadRequest, "bad_body")
+	wantCode(t, h.update(t, asAda, url, p.Tag, map[string]any{"name": "x"}), http.StatusPreconditionFailed, "stale_version")
+	wantCode(t, h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "x", "paths": []string{}}), http.StatusBadRequest, "bad_body")
 }
 
 func TestOverviewReadsEveryPage(t *testing.T) {
@@ -506,7 +598,7 @@ func TestOverviewReadsEveryPage(t *testing.T) {
 	if _, err := h.tasks.Link(t.Context(), last.ID, need.ID); err != nil {
 		t.Fatal(err)
 	}
-	o := decode[OverviewAnswer](t, h.call(t, asAda, http.MethodGet, "/v1/tasks/overview?path=/workspace/grelot", nil))
+	o := decode[OverviewAnswer](t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks/overview?path=/workspace/grelot", nil))
 	if len(o.Mine) != overviewLimit+1 || len(o.Blockers) != 1 || o.Blockers[0].ID != need.ID {
 		t.Errorf("mine %d, blockers %d, want %d mine and need %d blocking", len(o.Mine), len(o.Blockers), overviewLimit+1, need.ID)
 	}
@@ -550,4 +642,175 @@ func TestTaskRowNamesTheLastOwner(t *testing.T) {
 	if taken.LastOwner != nil || taken.UnownedSince != nil || taken.UnownedReason != nil {
 		t.Errorf("after a take %+v, want no last owner", taken)
 	}
+}
+
+// blockingList reads target as who and answers its rows, failing on any
+// answer but 200.
+func (h *taskHarness) blockingList(t *testing.T, who, target string) httpwire.List[TaskRow] {
+	t.Helper()
+	rec := h.call(t, who, http.MethodGet, target, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s: %d %s", target, rec.Code, rec.Body)
+	}
+	return decode[httpwire.List[TaskRow]](t, rec)
+}
+
+// counts answers a blocking row's holds_back and unblocks_count, -1 for one
+// left out.
+func counts(r *TaskRow) (holdsBack, unblocks int64) {
+	holdsBack, unblocks = -1, -1
+	if r.HoldsBack != nil {
+		holdsBack = *r.HoldsBack
+	}
+	if r.UnblocksCount != nil {
+		unblocks = *r.UnblocksCount
+	}
+	return holdsBack, unblocks
+}
+
+// Design 10 "An owner's own blocking list", through the API: ada is A
+// and bob is B.
+func TestAnOwnersOwnBlockingList(t *testing.T) {
+	h := newTaskHarness(t)
+	link := func(task, needs TaskRow) {
+		t.Helper()
+		if rec := h.call(t, asAda, http.MethodPost, taskURL(task.ID, "link"), map[string]any{"needs": needs.ID}); rec.Code != http.StatusOK {
+			t.Fatalf("link %d to %d: %d %s", task.ID, needs.ID, rec.Code, rec.Body)
+		}
+	}
+	t1 := h.create(t, map[string]any{"title": "T1", "own": true})
+	t2 := h.create(t, map[string]any{"title": "T2", "own": true})
+	h.create(t, map[string]any{"title": "T3", "own": true})
+	t4 := h.create(t, map[string]any{"title": "T4"})
+	rec := h.call(t, asBob, http.MethodPost, "/api/v1/tasks", map[string]any{"title": "T5", "path": "/workspace/ui", "own": true})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("T5: %d %s", rec.Code, rec.Body)
+	}
+	t5 := decode[TaskRow](t, rec)
+	t6 := h.create(t, map[string]any{"title": "T6", "state": "draft"})
+	t7 := h.create(t, map[string]any{"title": "T7"})
+	t8 := h.create(t, map[string]any{"title": "T8"})
+	link(t4, t1)
+	link(t5, t1)
+	link(t6, t5)
+	link(t7, t2)
+	link(t7, t8)
+
+	l := h.blockingList(t, asAda, "/api/v1/tasks?blocking=@me")
+	if len(l.Items) != 2 || l.Items[0].ID != t1.ID || l.Items[1].ID != t2.ID {
+		t.Fatalf("blocking=@me = %+v, want T1 then T2", l.Items)
+	}
+	t.Run("T1", func(t *testing.T) {
+		r := &l.Items[0]
+		if hb, ub := counts(r); hb != 3 || ub != 2 {
+			t.Errorf("T1 holds back %d, unblocks %d; want 3 and 2", hb, ub)
+		}
+		d := r.Dependants
+		if len(d) != 2 || d[0].ID != t4.ID || d[0].Owner != nil || !d[0].Unblocks || d[0].Column != rule.ColumnWaiting {
+			t.Errorf("T1's first dependant %+v, want T4 unowned, waiting, unblocked by T1", d)
+		}
+		if len(d) == 2 && (d[1].ID != t5.ID || d[1].Owner == nil || d[1].Owner.Name != "bob" || !d[1].Unblocks) {
+			t.Errorf("T1's second dependant %+v, want T5 owned by bob, unblocked by T1", d[1])
+		}
+	})
+	t.Run("T2", func(t *testing.T) {
+		r := &l.Items[1]
+		if hb, ub := counts(r); hb != 1 || ub != 0 {
+			t.Errorf("T2 holds back %d, unblocks %d; want 1 and 0", hb, ub)
+		}
+		if d := r.Dependants; len(d) != 1 || d[0].ID != t7.ID || d[0].Unblocks {
+			t.Errorf("T2's dependants %+v, want T7 without unblocks", d)
+		}
+	})
+	t.Run("an unowned dependant is null", func(t *testing.T) {
+		rec := h.call(t, asAda, http.MethodGet, "/api/v1/tasks?blocking=@me", nil)
+		if !strings.Contains(rec.Body.String(), `"owner":null`) {
+			t.Errorf("blocking list %s carries no null dependant owner", rec.Body)
+		}
+	})
+	t.Run("pages", func(t *testing.T) {
+		first := h.blockingList(t, asAda, "/api/v1/tasks?blocking=@me&limit=1")
+		if len(first.Items) != 1 || first.Items[0].ID != t1.ID || first.NextCursor == "" || first.Total != 2 {
+			t.Fatalf("page 1 = %+v, want T1 of 2 with a next cursor", first)
+		}
+		second := h.blockingList(t, asAda, "/api/v1/tasks?blocking=@me&limit=1&cursor="+first.NextCursor)
+		if len(second.Items) != 1 || second.Items[0].ID != t2.ID || second.NextCursor != "" || second.PrevCursor == "" {
+			t.Errorf("page 2 = %+v, want T2 with a previous cursor and no next", second)
+		}
+	})
+	t.Run("a plain list carries no blocking fields", func(t *testing.T) {
+		rec := h.call(t, asAda, http.MethodGet, "/api/v1/tasks?mine=true", nil)
+		for _, field := range []string{"dependants", "holds_back", "unblocks_count"} {
+			if strings.Contains(rec.Body.String(), field) {
+				t.Errorf("mine=true answers %s", field)
+			}
+		}
+	})
+
+	if rec := h.call(t, asAda, http.MethodPost, taskURL(t1.ID, "done"), map[string]any{}); rec.Code != http.StatusOK {
+		t.Fatalf("done T1: %d %s", rec.Code, rec.Body)
+	}
+	ready := h.blockingList(t, asAda, "/api/v1/tasks?ready=true")
+	if !slices.ContainsFunc(ready.Items, func(r TaskRow) bool { return r.ID == t4.ID }) {
+		t.Errorf("ready = %+v, want T4 ready once T1 is done", ready.Items)
+	}
+	if got := decode[TaskRow](t, h.call(t, asBob, http.MethodGet, taskURL(t5.ID, ""), nil)); got.Column != rule.ColumnQueued {
+		t.Errorf("T5 is %s once T1 is done, want queued", got.Column)
+	}
+	if after := h.blockingList(t, asAda, "/api/v1/tasks?blocking=@me"); len(after.Items) != 1 || after.Items[0].ID != t2.ID {
+		t.Errorf("blocking=@me after T1 is done = %+v, want T2 alone", after.Items)
+	}
+}
+
+// Design 10 "The @user blocking view": the person's session reads its
+// own view as @me.
+func TestTheUserBlockingView(t *testing.T) {
+	h := newTaskHarness(t)
+	add := func(title string, own bool) TaskRow {
+		t.Helper()
+		rec := h.call(t, asUser, http.MethodPost, "/api/v1/tasks", map[string]any{"title": title, "path": "/workspace/grelot", "own": own})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("%s: %d %s", title, rec.Code, rec.Body)
+		}
+		return decode[TaskRow](t, rec)
+	}
+	t90, t31, t32, t33 := add("T90", true), add("T31", false), add("T32", false), add("T33", false)
+	for _, l := range [][2]TaskRow{{t31, t90}, {t32, t90}, {t32, t33}} {
+		if rec := h.call(t, asUser, http.MethodPost, taskURL(l[0].ID, "link"), map[string]any{"needs": l[1].ID}); rec.Code != http.StatusOK {
+			t.Fatalf("link: %d %s", rec.Code, rec.Body)
+		}
+	}
+	for _, read := range []struct{ name, who, target string }{
+		{"the session's @me", asUser, "/api/v1/tasks?blocking=@me"},
+		{"an agent's blocking=user", asAda, "/api/v1/tasks?blocking=user"},
+		{"an agent's blocking=@user", asAda, "/api/v1/tasks?blocking=@user"},
+	} {
+		t.Run(strings.ReplaceAll(read.name, "=", " "), func(t *testing.T) {
+			l := h.blockingList(t, read.who, read.target)
+			if len(l.Items) != 1 || l.Items[0].ID != t90.ID {
+				t.Fatalf("view = %+v, want T90 once", l.Items)
+			}
+			d := l.Items[0].Dependants
+			if len(d) != 2 || d[0].ID != t31.ID || !d[0].Unblocks || d[1].ID != t32.ID || d[1].Unblocks {
+				t.Errorf("T90's dependants = %+v, want T31 (unblocks) and T32", d)
+			}
+		})
+	}
+	if rec := h.call(t, asUser, http.MethodPost, taskURL(t90.ID, "done"), map[string]any{}); rec.Code != http.StatusOK {
+		t.Fatalf("done T90: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		task TaskRow
+		want rule.Column
+	}{{t31, rule.ColumnAvailable}, {t32, rule.ColumnWaiting}} {
+		if got := decode[TaskRow](t, h.call(t, asUser, http.MethodGet, taskURL(c.task.ID, ""), nil)); got.Column != c.want {
+			t.Errorf("%s is %s once T90 is done, want %s", got.Title, got.Column, c.want)
+		}
+	}
+	if l := h.blockingList(t, asUser, "/api/v1/tasks?blocking=@me"); len(l.Items) != 0 {
+		t.Errorf("the view once T90 is done = %+v, want empty", l.Items)
+	}
+	t.Run("no identity", func(t *testing.T) {
+		wantCode(t, h.call(t, "key k1|s-nobody", http.MethodGet, "/api/v1/tasks?blocking=@me", nil), http.StatusNotFound, "not_found")
+	})
 }

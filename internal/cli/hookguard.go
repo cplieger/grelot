@@ -56,7 +56,7 @@ func (h *hookCall) guard(ctx context.Context, role *provider.GuardRole) {
 		return
 	}
 	var got server.HoldersAnswer
-	if _, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/holders", Query: url.Values{pathParam: paths}}, &got); err != nil {
+	if _, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/holders", Query: url.Values{pathParam: paths}}, &got); err != nil {
 		return
 	}
 	held := got.Holders

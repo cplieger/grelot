@@ -2208,7 +2208,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "histogram_quantile(0.95, sum by (route, le) (rate(grelot_http_request_duration_seconds_bucket{route!~\"/v1/events/wait|/v1/inbox\"}[$__rate_interval])))",
+                        "expr": "histogram_quantile(0.95, sum by (route, le) (rate(grelot_http_request_duration_seconds_bucket{route!~\"/api/v1/events/wait|/api/v1/inbox\"}[$__rate_interval])))",
                         "legendFormat": "{{route}}"
                       }
                     },

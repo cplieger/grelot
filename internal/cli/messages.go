@@ -69,44 +69,42 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	}
 	r.catchPipe()
 	out := r.trackOutput()
-	var page server.InboxAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/inbox", Query: q}, &page); err != nil {
+	var page server.InboxPage
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/inbox", Query: q}, &page); err != nil {
 		return err
 	}
 	return r.showPage(ctx, &page, out)
 }
 
 // showPage prints an inbox page to out, the command's tracked stdout: its
-// removal notices, then its messages, then acks through the last message,
-// which marks what it printed read. A page it could not write whole is
-// left unread, and any lost write fails it.
-func (r *run) showPage(ctx context.Context, page *server.InboxAnswer, out *firstErr) error {
+// removal notices, then its messages, then acks the page with its token,
+// which marks what it printed read, a page of notices alone included. A
+// page it could not write whole is left unread, and any lost write fails
+// it.
+func (r *run) showPage(ctx context.Context, page *server.InboxPage, out *firstErr) error {
 	for i := range page.Notices {
 		writeNotice(out, &page.Notices[i])
 	}
-	if len(page.Messages) == 0 {
-		if len(page.Notices) == 0 {
-			fmt.Fprintln(out, "grelot: no new messages")
-		}
+	if page.Token == "" {
+		fmt.Fprintln(out, "grelot: no new messages")
 		return out.lost()
 	}
-	for i := range page.Messages {
-		writeMessage(out, &page.Messages[i], true)
+	for i := range page.Items {
+		writeMessage(out, &page.Items[i], true)
 	}
 	if out.err != nil {
 		return fmt.Errorf("the inbox page could not be written whole (%w), so nothing was marked read: run %s and read all of its output, never through head", out.err, r.again)
 	}
-	if err := r.ackPage(ctx, page.Messages[len(page.Messages)-1].Ref); err != nil {
+	if err := r.ackPage(ctx, page.Token); err != nil {
 		return err
 	}
 	return out.lost()
 }
 
-// ackPage acks a page written whole through the message ref names and
-// says why the ack did not hold; it answers an error that fails the
-// command.
-func (r *run) ackPage(ctx context.Context, through wire.MessageRef) error {
-	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/inbox/ack", Body: &server.AckBody{Through: through}}, nil)
+// ackPage acks a page written whole by its token and says why the ack
+// did not hold; it answers an error that fails the command.
+func (r *run) ackPage(ctx context.Context, token wire.PageToken) error {
+	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/inbox/ack", Body: &server.AckBody{Token: token}}, nil)
 	ae, refused := errors.AsType[*client.APIError](err)
 	if err == nil || refused && ae.Upgrade != "" {
 		client.NoteAck(r.ConfigDir, r.Version, err != nil)
@@ -166,7 +164,7 @@ func (f *firstErr) lost() error {
 const limitParam = "limit"
 
 // historyPath is the history row.
-const historyPath = "/v1/history"
+const historyPath = "/api/v1/history"
 
 // historyLimit is the messages history prints when --limit names none.
 const historyLimit = 20
@@ -287,7 +285,8 @@ const maxDays = 3650
 
 // writeMessage prints one message, with the data label on its header line
 // and the body quoted with "|"; full false prints the body's first line
-// only. A removed message prints as its tombstone.
+// only. An announcement's header names the command that replies to its
+// sender. A removed message prints as its tombstone.
 func writeMessage(w io.Writer, m *server.MessageRow, full bool) {
 	head := []string{m.Ref.String(), threadLabel(&m.Thread), "from " + refName(m.Sender), stamp(m.At)}
 	if m.Status != nil {
@@ -300,6 +299,9 @@ func writeMessage(w io.Writer, m *server.MessageRow, full bool) {
 	}
 	if m.SecretWarning != nil {
 		head = append(head, "looks like it holds a secret")
+	}
+	if m.Thread.Kind == rule.ThreadAnnounce && m.Sender.Registered {
+		head = append(head, fmt.Sprintf("reply with grelot post '@%s' …", safe(string(m.Sender.Name))))
 	}
 	fmt.Fprintln(w, strings.Join(head, " · ")+dataLabel)
 	if m.Subject != nil && *m.Subject != "" {
@@ -362,13 +364,13 @@ func (r *run) parseRef(s string) (wire.MessageRef, error) {
 	return wire.MessageRef{Kind: k, ID: wire.MessageID(id)}, nil
 }
 
-// refPath is the route of the message ref names, under /v1.
+// refPath is the route of the message ref names, under /api/v1.
 func refPath(ref wire.MessageRef) string {
 	kind := "posts"
 	if ref.Kind == wire.MessageAnnouncement {
 		kind = "announcements"
 	}
-	return "/v1/" + kind + "/" + strconv.FormatUint(uint64(ref.ID), 10)
+	return "/api/v1/" + kind + "/" + strconv.FormatUint(uint64(ref.ID), 10)
 }
 
 func (r *run) receipts(ctx context.Context, args []string) error {
@@ -419,7 +421,7 @@ func (r *run) threads(ctx context.Context, args []string) error {
 	if len(rest) > 0 {
 		return usagef(r.verb, "unexpected %q: grelot threads takes only --json", rest[0])
 	}
-	rows, err := everyPage[server.ConversationRow](ctx, r, "/v1/conversations", url.Values{})
+	rows, err := everyPage[server.ConversationRow](ctx, r, "/api/v1/conversations", url.Values{})
 	if err != nil {
 		return err
 	}

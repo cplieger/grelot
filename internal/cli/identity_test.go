@@ -14,7 +14,7 @@ func identityRow(name string) string {
 }
 
 // register sends identities.register, then renews the lease it names
-// through me.patch, and a 200 says the session's identity came back.
+// through me.update, and a 200 says the session's identity came back.
 func TestRegister_sendsTheRowThenTheLease(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -26,21 +26,21 @@ func TestRegister_sendsTheRowThenTheLease(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rs := newRouteServer(t, map[string]routeAnswer{
-				"POST /v1/register": {status: c.status, body: identityRow("ada")},
-				"PATCH /v1/me":      {body: identityRow("ada")},
+				"POST /api/v1/register":  {status: c.status, body: identityRow("ada")},
+				"POST /api/v1/me/update": {body: identityRow("ada")},
 			})
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 			code, out, errOut := a.run("register", "ada", "--paths", "/workspace/a", "--desc", "work", "--ttl=2h", "--take-over")
 			if code != 0 {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
 			}
-			b := bodyOf(t, rs.sent("POST /v1/register")[0])
+			b := bodyOf(t, rs.sent("POST /api/v1/register")[0])
 			where, _ := b["where"].(map[string]any)
 			delete(b, "where")
 			if mustJSON(b) != `{"description":"work","name":"ada","paths":["/workspace/a"],"take_over":true}` || where["machine"] != testMachine {
 				t.Errorf("register body %v, where %v", b, where)
 			}
-			if b := rs.sent("PATCH /v1/me")[0].body; b != `{"ttl_ms":7200000}` {
+			if b := rs.sent("POST /api/v1/me/update")[0].body; b != `{"ttl_ms":7200000}` {
 				t.Errorf("lease body %s", b)
 			}
 			if !strings.Contains(out, c.want) || !strings.Contains(out, "@ada\n  description: work\n  paths: /workspace/a\n") {
@@ -52,14 +52,14 @@ func TestRegister_sendsTheRowThenTheLease(t *testing.T) {
 
 func TestRevive_sendsTheRowAndPrintsWhatCameBack(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /v1/revive": {body: `{"identity":` + identityRow("cyd") + `,"unread":{"wake":2,"quiet":1},"moved":true}`},
+		"POST /api/v1/revive": {body: `{"identity":` + identityRow("cyd") + `,"unread":{"wake":2,"quiet":1},"moved":true}`},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("revive", "cyd", "--ttl=1h")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	b := bodyOf(t, rs.sent("POST /v1/revive")[0])
+	b := bodyOf(t, rs.sent("POST /api/v1/revive")[0])
 	where, _ := b["where"].(map[string]any)
 	delete(b, "where")
 	if mustJSON(b) != `{"name":"cyd","ttl_ms":3600000}` || where["machine"] != testMachine {
@@ -77,7 +77,7 @@ func TestMe_printsTheCardAndWhatItHolds(t *testing.T) {
 		`"reservations":[{"id":7,"path":"/workspace/a/x.go","reason":"r","holder":{"id":2,"name":"ada","registered":true},"expires":"2026-11-05T12:00:00Z"}],` +
 		`"delegates":[{"id":6,"name":"ada/review","description":"reviewing","key_id":"k1","paths":[],"tag":"0000000000000001.1","generation":1,"created":"2026-11-05T09:00:00Z"}],` +
 		`"links":[{"handle":"ada/spare","expires":"2026-11-05T10:00:00Z"}],"unread":{"wake":1,"quiet":2},"push":true}`
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /v1/me": {body: me}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/me": {body: me}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("me")
 	if code != 0 {
@@ -91,7 +91,7 @@ func TestMe_printsTheCardAndWhatItHolds(t *testing.T) {
 			t.Errorf("stdout %q, want %q", out, want)
 		}
 	}
-	rs = newRouteServer(t, map[string]routeAnswer{"GET /v1/me": {body: `{"state":"none","wake":"","reservations":[],"delegates":[],"links":[],"unread":{"wake":0,"quiet":0},"push":false}`}})
+	rs = newRouteServer(t, map[string]routeAnswer{"GET /api/v1/me": {body: `{"state":"none","wake":"","reservations":[],"delegates":[],"links":[],"unread":{"wake":0,"quiet":0},"push":false}`}})
 	a = newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if _, out, _ := a.run("me"); !strings.Contains(out, "no identity acts for this session") {
 		t.Errorf("state none: stdout %q", out)
@@ -99,7 +99,7 @@ func TestMe_printsTheCardAndWhatItHolds(t *testing.T) {
 }
 
 func TestSetAndRenew_sendMePatch(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"PATCH /v1/me": {body: identityRow("ann")}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/me/update": {body: identityRow("ann")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if code, _, errOut := a.run("set", "--name", "ann", "--desc", "new work"); code != 0 {
 		t.Fatalf("set: exit %d, stderr %q", code, errOut)
@@ -107,7 +107,7 @@ func TestSetAndRenew_sendMePatch(t *testing.T) {
 	if code, out, errOut := a.run("renew", "--ttl=4h"); code != 0 || !strings.Contains(out, "grelot: @ann renewed for 4h") {
 		t.Fatalf("renew: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
-	sent := rs.sent("PATCH /v1/me")
+	sent := rs.sent("POST /api/v1/me/update")
 	if len(sent) != 2 || sent[0].body != `{"name":"ann","description":"new work"}` || sent[1].body != `{"ttl_ms":14400000}` {
 		t.Errorf("sent %+v", sent)
 	}
@@ -118,7 +118,7 @@ func TestSetAndRenew_sendMePatch(t *testing.T) {
 
 // A held name's refusal prints its reason as the server words it.
 func TestSet_aHeldNamePrintsTheRefusal(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"PATCH /v1/me": {
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/me/update": {
 		status: http.StatusConflict,
 		body:   `{"code":"name_held","message":"@bob is held by another identity: pick another name","remediation":"Pick another name; grelot who lists the names in use.","reason":"live","request_id":"r1"}`,
 	}})
@@ -129,7 +129,7 @@ func TestSet_aHeldNamePrintsTheRefusal(t *testing.T) {
 	}
 }
 
-// bye on holds_work prints that nothing was retired, then each hold with
+// bye on identity_holds_work prints that nothing was retired, then each hold with
 // the command that clears it, read from the caller's tasks and its me.
 func TestBye_holdsWorkListsEachHoldWithItsCommand(t *testing.T) {
 	me := `{"state":"live","identity":` + identityRow("ada") + `,"wake":"watcher",` +
@@ -137,16 +137,16 @@ func TestBye_holdsWorkListsEachHoldWithItsCommand(t *testing.T) {
 		`"delegates":[{"id":6,"name":"ada/review","description":"","key_id":"k1","paths":[],"tag":"0000000000000001.1","generation":1,"created":"2026-11-05T09:00:00Z"}],` +
 		`"links":[],"unread":{"wake":0,"quiet":0},"push":false}`
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"DELETE /v1/me": {status: http.StatusConflict, body: refusalWith("holds_work", "this identity holds work", "Give or release your open tasks.", "")},
-		"GET /v1/tasks": {body: `{"items":[` + taskRow(31, "retry loops forever on 503", "") + `],"offset":0,"total":1}`},
-		"GET /v1/me":    {body: me},
+		"DELETE /api/v1/me": {status: http.StatusConflict, body: refusalWith("identity_holds_work", "this identity holds work", "Give or release your open tasks.", "")},
+		"GET /api/v1/tasks": {body: `{"items":[` + taskRow(31, "retry loops forever on 503", "") + `],"offset":0,"total":1}`},
+		"GET /api/v1/me":    {body: me},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, _ := a.run("bye")
 	if code != exitFailed {
 		t.Errorf("exit %d, want %d", code, exitFailed)
 	}
-	if q := rs.sent("GET /v1/tasks")[0].query; q != "mine=true&state=open" {
+	if q := rs.sent("GET /api/v1/tasks")[0].query; q != "mine=true&state=open" {
 		t.Errorf("tasks query %q", q)
 	}
 	for _, want := range []string{
@@ -159,14 +159,14 @@ func TestBye_holdsWorkListsEachHoldWithItsCommand(t *testing.T) {
 			t.Errorf("stdout %q, want %q", out, want)
 		}
 	}
-	rs = newRouteServer(t, map[string]routeAnswer{"DELETE /v1/me": {status: http.StatusNotFound, body: envelope("not_found", "no identity acts for this credential and session: run grelot register")}})
+	rs = newRouteServer(t, map[string]routeAnswer{"DELETE /api/v1/me": {status: http.StatusNotFound, body: envelope("not_found", "no identity acts for this credential and session: run grelot register")}})
 	a = newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if code, out, _ := a.run("bye"); code != 0 || !strings.Contains(out, "already retired") {
 		t.Errorf("a repeat: exit %d, stdout %q, want already retired", code, out)
 	}
 	// A 404 with no not_found code, as a proxy answers for a path it does
 	// not route, retired nothing.
-	rs = newRouteServer(t, map[string]routeAnswer{"DELETE /v1/me": {status: http.StatusNotFound, body: "404 page not found"}})
+	rs = newRouteServer(t, map[string]routeAnswer{"DELETE /api/v1/me": {status: http.StatusNotFound, body: "404 page not found"}})
 	a = newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if code, out, _ := a.run("bye"); code == 0 || strings.Contains(out, "already retired") {
 		t.Errorf("a proxy's 404: exit %d, stdout %q, want a failure", code, out)
@@ -174,11 +174,33 @@ func TestBye_holdsWorkListsEachHoldWithItsCommand(t *testing.T) {
 }
 
 func TestDelegateRevoke(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"DELETE /v1/delegates/review": {body: `{"ended":["ada/review"],"link":true}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/delegates/review/revoke": {body: `{"ended":["ada/review"],"link":true}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("delegate", "revoke", "review")
 	if code != 0 || !strings.Contains(out, "the unused link review is revoked") || !strings.Contains(out, "@ada/review ended") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+// renew <id> and release <id> send the reservation's renew and release
+// rows.
+func TestReservationRenewAndRelease_sendTheirRows(t *testing.T) {
+	const row = `{"id":5,"path":"/workspace/a","reason":"editing","holder":{"id":2,"name":"ada","registered":true},"expires":"2030-01-01T00:00:00Z"}`
+	rs := newRouteServer(t, map[string]routeAnswer{
+		"POST /api/v1/reservations/5/renew":   {body: row},
+		"POST /api/v1/reservations/5/release": {status: http.StatusNoContent},
+	})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	for _, args := range [][]string{{"renew", "5", "--ttl=30m"}, {"release", "5"}} {
+		if code, out, errOut := a.run(args...); code != 0 {
+			t.Fatalf("%v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
+		}
+	}
+	if sent := rs.sent("POST /api/v1/reservations/5/renew"); len(sent) != 1 || sent[0].body != `{"ttl_ms":1800000}` {
+		t.Errorf("renew sent %v, want one with ttl_ms 1800000", sent)
+	}
+	if sent := rs.sent("POST /api/v1/reservations/5/release"); len(sent) != 1 || sent[0].body != "" {
+		t.Errorf("release sent %v, want one with no body", sent)
 	}
 }
 

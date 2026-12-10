@@ -51,12 +51,9 @@ export const ENUM_VALUES = {
   Wake: ["none", "names", "all"],
 } as const;
 
-/**
- * AckBody marks read every delivery of the caller's committed at or before
- * the message Through names.
- */
+/** AckBody acks the inbox page whose token it carries. */
 export interface AckBody {
-  through: MessageRef;
+  token: string;
 }
 
 /**
@@ -109,6 +106,19 @@ export interface DelegateBody {
 /** DelegateParams names one of the caller's delegate labels. */
 export interface DelegateParams {
   label: string;
+}
+
+/**
+ * DependantRow is an open task or draft that directly needs a blocking
+ * list's task. Owner is null when it has none; Unblocks is true when the
+ * listed task is its only unfinished need.
+ */
+export interface DependantRow {
+  owner: IdentityRef | null;
+  title: string;
+  column: Column;
+  id: number;
+  unblocks: boolean;
 }
 
 /** Envelope is the decoded error body every listener of an app answers. */
@@ -242,16 +252,25 @@ export interface IdentityRow {
 }
 
 /**
- * InboxAnswer is the caller's unread messages, in commit order, and its
- * removal notices, each answered once.
+ * InboxPage is a page of the caller's unread messages in delivery order,
+ * its removal notices not yet acked, and the token its ack carries back;
+ * a page listing no message and no notice has no token.
  */
-export interface InboxAnswer {
-  messages: MessageRow[];
+export interface InboxPage {
+  token?: string;
   notices: NoticeRow[];
+  items: MessageRow[];
+  next_cursor?: string;
+  prev_cursor?: string;
+  /** Offset is the count of items before this page's first, read with Total. */
+  offset: number;
+  /** Total is the count of items matching the query at this read. */
+  total: number;
 }
 
-/** InboxQuery bounds an inbox read; absent Limit reads Limit's most. */
+/** InboxQuery is an inbox page. */
 export interface InboxQuery {
+  cursor?: string;
   limit?: number;
 }
 
@@ -371,12 +390,14 @@ export interface List_TaskRow {
 /**
  * MeAnswer is who acts for the caller: State live or dormant with its
  * identity, or none with Hint, the take-over line, when the query's proc
- * named an earlier process of an identity.
+ * named an earlier process of an identity. LastRead is its newest inbox
+ * ack, absent before the first.
  */
 export interface MeAnswer {
   identity?: IdentityRow;
   lease_end?: string;
   current?: number;
+  last_read?: string;
   hint?: string;
   state: string;
   wake: string;
@@ -387,22 +408,22 @@ export interface MeAnswer {
   push: boolean;
 }
 
+/** MeQueryParams names the caller's CLI process for the take-over hint. */
+export interface MeQueryParams {
+  proc?: string;
+}
+
 /**
- * MePatchBody changes the fields it sets on the caller's identity:
+ * MeUpdateBody changes the fields it sets on the caller's identity:
  * Name renames it, TTLMS renews its lease from now, Where is where the
  * session runs now.
  */
-export interface MePatchBody {
+export interface MeUpdateBody {
   name?: string;
   description?: string;
   paths?: string[];
   ttl_ms?: number;
   where?: Where;
-}
-
-/** MeQueryParams names the caller's CLI process for the take-over hint. */
-export interface MeQueryParams {
-  proc?: string;
 }
 
 /** MessageParams names a message. */
@@ -436,13 +457,15 @@ export interface MessageRow {
 
 /**
  * NoticeRow tells the caller that a message or a whole thread it had read
- * was removed. Ref is absent for a thread's notice.
+ * was removed. Ref is absent for a thread's notice; ID orders the
+ * caller's notices.
  */
 export interface NoticeRow {
   ref?: MessageRef;
   at: string;
   kind: RemovalKind;
   by: IdentityRef;
+  id: number;
   thread: number;
 }
 
@@ -535,13 +558,6 @@ export interface ProjectParams {
   id: number;
 }
 
-/** ProjectPatchBody changes the fields it sets. */
-export interface ProjectPatchBody {
-  name?: string;
-  paths?: string[];
-  outcome?: string;
-}
-
 /** ProjectRow is a project with its counts. Tag is what If-Match takes. */
 export interface ProjectRow {
   name: string;
@@ -553,6 +569,16 @@ export interface ProjectRow {
   ready: number;
   drafts: number;
   due: number;
+}
+
+/**
+ * ProjectUpdateBody carries only the fields to change: an omitted field is
+ * kept, and Outcome sent as null is cleared.
+ */
+export interface ProjectUpdateBody {
+  name?: string;
+  paths?: string[];
+  outcome?: string | null;
 }
 
 /**
@@ -842,21 +868,6 @@ export interface TaskParams {
 }
 
 /**
- * TaskPatchBody changes the fields it sets. State moves along the
- * transition table, Owner assigns the task as take or give would, and
- * Revisit and ClearRevisit apply to a draft only.
- */
-export interface TaskPatchBody {
-  title?: string;
-  body?: string;
-  refs?: string[];
-  revisit?: string;
-  state?: State;
-  owner?: string;
-  clear_revisit?: boolean;
-}
-
-/**
  * TaskRow is a task as the wire shows it: its stored fields, the board
  * column and readiness derived at read, and its owner under the current
  * name. Tag is what If-Match takes.
@@ -884,13 +895,36 @@ export interface TaskRow {
   title: string;
   body: string;
   note?: string;
+  /**
+   * Dependants, UnblocksCount and HoldsBack are answered by a blocking
+   * list alone.
+   */
+  unblocks_count?: number;
+  holds_back?: number;
   refs: string[];
   needs: number[];
   needed_by: number[];
+  dependants?: DependantRow[];
   tag: string;
   id: number;
   needs_done: boolean;
   current: boolean;
+}
+
+/**
+ * TaskUpdateBody carries only the fields to change: an omitted field is
+ * kept, and Body, Project or Revisit sent as null is cleared. State moves
+ * along the transition table, Owner assigns the task as take or give
+ * would, and Revisit applies to a draft only.
+ */
+export interface TaskUpdateBody {
+  title?: string;
+  refs?: string[];
+  state?: State;
+  owner?: string;
+  revisit?: string | null;
+  body?: string | null;
+  project?: number | null;
 }
 
 /** Thread is a message's thread as the wire names it. */
@@ -952,14 +986,18 @@ export interface VersionAnswer {
 }
 
 /**
- * WaitAnswer says whether the doorbell rang: a wake-eligible delivery is
- * past the caller's last inbox read.
+ * WaitAnswer says whether the wait woke the caller, with its unread counts;
+ * the caller then reads the page through inbox.list.
  */
 export interface WaitAnswer {
-  rung: boolean;
+  wake: boolean;
+  counts: UnreadCounts;
 }
 
-/** WaitBody is a held wait: the most it holds before answering unrung. */
+/**
+ * WaitBody is a held wait: the most it holds before answering with no
+ * wake.
+ */
 export interface WaitBody {
   wait_ms: number;
 }

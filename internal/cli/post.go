@@ -2,13 +2,12 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/cplieger/grelot/v2/internal/canon"
 	"github.com/cplieger/grelot/v2/internal/client"
@@ -19,10 +18,6 @@ import (
 
 // keyedPost is a post, read back in the agent's own history.
 var keyedPost = &client.Keyed{Op: "posts.create", Check: "grelot history"}
-
-// everyone is the name that wakes, or asks a read receipt of, every
-// recipient: no agent can register it.
-const everyone = "all"
 
 func (r *run) post(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
@@ -64,8 +59,8 @@ func (r *run) post(ctx context.Context, args []string) error {
 	}
 	finding, local := res.ScanLocal(ctx, body)
 	var got server.PostAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/posts", Body: &b, Keyed: keyedPost}, &got); err != nil {
-		return err
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/posts", Body: &b, Keyed: keyedPost}, &got); err != nil {
+		return replyCommands(err, body)
 	}
 	if b.Target.Kind == rule.ThreadPath || b.Target.Kind == rule.ThreadTask {
 		r.followed()
@@ -115,10 +110,9 @@ func taskID(s string) (wire.TaskID, bool) {
 // subscriber, other names wake only them, and no name wakes nobody beyond
 // the subscriptions' own levels. The server never reads names from text.
 func wakeOf(body string) (rule.Wake, wire.Names) {
-	names := openingNames(body)
 	var out wire.Names
-	for _, n := range names {
-		if n == everyone {
+	for _, n := range rule.OpeningNames(body) {
+		if n == rule.Everyone {
 			return rule.WakeAll, nil
 		}
 		out = append(out, wire.Name(n))
@@ -129,55 +123,20 @@ func wakeOf(body string) (rule.Wake, wire.Names) {
 	return rule.WakeNames, out
 }
 
-// namePattern is an identity's name; a delegate's handle is two of them
-// joined by a slash.
-var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
-
-func isName(s string) bool {
-	if namePattern.MatchString(s) {
-		return true
+// replyCommands adds to an announce_addressed refusal the command that
+// sends the reply to each name the body opened with.
+func replyCommands(err error, body string) error {
+	ae, ok := errors.AsType[*client.APIError](err)
+	if !ok || ae.Code != string(server.CodeAnnounceAddressed) {
+		return err
 	}
-	parent, label, ok := strings.Cut(s, "/")
-	return ok && namePattern.MatchString(parent) && namePattern.MatchString(label)
-}
-
-// maxOpeningNames is the most names a post wakes, the server's bound.
-const maxOpeningNames = 100
-
-// openingNames lists, once each and in order, the names of the @name or
-// @parent/label tokens that open body. Spaces, commas and "and" separate
-// them; the run ends at the first other token, after a name that ends in
-// a colon, or at maxOpeningNames.
-func openingNames(body string) []string {
-	var out []string
-	seen := map[string]bool{}
-	sep := func(r rune) bool { return unicode.IsSpace(r) || r == ',' }
-	rest := body
-	for len(out) < maxOpeningNames {
-		rest = strings.TrimLeftFunc(rest, sep)
-		end := strings.IndexFunc(rest, sep)
-		if end < 0 {
-			end = len(rest)
-		}
-		tok := rest[:end]
-		rest = rest[end:]
-		if tok == "and" && len(out) > 0 {
-			continue
-		}
-		tok, last := strings.CutSuffix(tok, ":")
-		name, ok := strings.CutPrefix(tok, "@")
-		if !ok || (name != everyone && !isName(name)) {
-			return out
-		}
-		if !seen[name] {
-			seen[name] = true
-			out = append(out, name)
-		}
-		if last {
-			return out
+	var lines []string
+	for _, n := range rule.OpeningNames(body) {
+		if n != rule.Everyone {
+			lines = append(lines, fmt.Sprintf("grelot: send it to @%s with grelot post '@%s' …", n, n))
 		}
 	}
-	return out
+	return &addendum{err: err, lines: lines}
 }
 
 // readReceipt sets the read receipt --notify-read and --by ask for: the
@@ -202,9 +161,9 @@ func (r *run) readReceipt(b *server.PostBody, notify list, by string) error {
 }
 
 // declare sends the identity fields a post declares with a new value
-// through PATCH /v1/me before the post; "no change" sends nothing.
+// through POST /api/v1/me/update before the post; "no change" sends nothing.
 func (r *run) declare(ctx context.Context, name, desc string, paths list) error {
-	var p server.MePatchBody
+	var p server.MeUpdateBody
 	if name != "" && name != noChange {
 		n := wire.Name(name)
 		p.Name = &n
@@ -220,10 +179,10 @@ func (r *run) declare(ctx context.Context, name, desc string, paths list) error 
 		}
 		p.Paths, p.Where = new(workPaths(canonical)), new(r.placeOf(ctx, locs))
 	}
-	if p == (server.MePatchBody{}) {
+	if p == (server.MeUpdateBody{}) {
 		return nil
 	}
-	if err := r.peek(ctx, &client.Request{Method: http.MethodPatch, Path: mePath, Body: &p}, nil); err != nil {
+	if err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: mePath + "/update", Body: &p}, nil); err != nil {
 		return err
 	}
 	if p.Description != nil {

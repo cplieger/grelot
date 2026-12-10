@@ -13,10 +13,10 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// MePatchBody changes the fields it sets on the caller's identity:
+// MeUpdateBody changes the fields it sets on the caller's identity:
 // Name renames it, TTLMS renews its lease from now, Where is where the
 // session runs now.
-type MePatchBody struct {
+type MeUpdateBody struct {
 	Name        *wire.Name  `json:"name,omitempty"`
 	Description *wire.Text  `json:"description,omitempty"`
 	Paths       *wire.Paths `json:"paths,omitempty"`
@@ -62,11 +62,13 @@ type LinkRow struct {
 
 // MeAnswer is who acts for the caller: State live or dormant with its
 // identity, or none with Hint, the take-over line, when the query's proc
-// named an earlier process of an identity.
+// named an earlier process of an identity. LastRead is its newest inbox
+// ack, absent before the first.
 type MeAnswer struct {
 	Identity     *IdentityRow     `json:"identity,omitempty"`
 	LeaseEnd     *time.Time       `json:"lease_end,omitempty"`
 	Current      *wire.TaskID     `json:"current,omitempty"`
+	LastRead     *time.Time       `json:"last_read,omitempty"`
 	Hint         string           `json:"hint,omitempty"`
 	State        string           `json:"state"`
 	Wake         string           `json:"wake"`
@@ -89,23 +91,16 @@ type RevokeAnswer struct {
 	Link  bool        `json:"link"`
 }
 
-// identityRefusals answers the identity store's refusals as wire codes.
-var identityRefusals = &httpwire.Owner{
-	Name:      "identity",
-	Sentinels: map[string]error{"ErrHoldsWork": store.ErrHoldsWork},
-	Codes:     []httpwire.OwnerCode{{Err: store.ErrHoldsWork, Code: grelotCode(wire.CodeHoldsWork)}},
-}
-
 // nameHeld is the reasons a held name's 409 carries.
 var nameHeld = map[httpserver.ErrorCode]httpwire.ReasonSet{
-	grelotCode(wire.CodeNameHeld): {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}},
+	grelotCode(store.CodeNameHeld): {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}},
 }
 
 // meRowPath is the caller's own identity row, under the table's prefix.
 const meRowPath = "/me"
 
 func meRows() []httpwire.Endpoint {
-	owners := []*httpwire.Owner{storeOwner}
+	owners := []*httpwire.Owner{store.RowOwner}
 	row := reflect.TypeFor[IdentityRow]()
 	return []httpwire.Endpoint{
 		{
@@ -113,7 +108,7 @@ func meRows() []httpwire.Endpoint {
 			Description: "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.",
 			Request:     reflect.TypeFor[ReviveBody](), Response: reflect.TypeFor[ReviveAnswer](),
 			Access: accessAgent, Owners: owners, Reasons: nameHeld,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeNameHeld), grelotCode(wire.CodeNotWholeMinutes), codeBadHeader},
+			Codes: []httpserver.ErrorCode{grelotCode(store.CodeNameHeld), grelotCode(CodeNotWholeMinutes), codeBadHeader},
 		},
 		{
 			Name: "me.get", Method: http.MethodGet, Path: meRowPath, Summary: "Who acts for the caller",
@@ -122,21 +117,21 @@ func meRows() []httpwire.Endpoint {
 			Personal: true, Access: accessAgentOrOwner, Owners: owners,
 		},
 		{
-			Name: "me.patch", Method: http.MethodPatch, Path: meRowPath, Summary: "Change the caller's identity",
+			Name: "me.update", Method: http.MethodPost, Path: meRowPath + "/update", Summary: "Change the caller's identity",
 			Description: "Sets the caller's description and work paths, renews its lease, or renames it.",
-			Request:     reflect.TypeFor[MePatchBody](), Response: row,
+			Request:     reflect.TypeFor[MeUpdateBody](), Response: row,
 			Access: accessAgent, Owners: owners,
-			Codes:   []httpserver.ErrorCode{grelotCode(wire.CodeNameHeld), grelotCode(wire.CodeNotWholeMinutes)},
+			Codes:   []httpserver.ErrorCode{grelotCode(store.CodeNameHeld), grelotCode(CodeNotWholeMinutes)},
 			Reasons: nameHeld,
 		},
 		{
 			Name: "me.delete", Method: http.MethodDelete, Path: meRowPath, Summary: "Retire the caller's identity",
 			Description: "Retires the caller's identity and ends its delegates; refused while it or a delegate holds work.",
-			Access:      accessAgent, Owners: []*httpwire.Owner{storeOwner, identityRefusals},
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeHoldsWork)},
+			Access:      accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.IdentityOwner},
+			Codes: []httpserver.ErrorCode{grelotCode(store.CodeHoldsWork)},
 		},
 		{
-			Name: "delegates.revoke", Method: http.MethodDelete, Path: "/delegates/{label}", Summary: "Revoke a delegate",
+			Name: "delegates.revoke", Method: http.MethodPost, Path: "/delegates/{label}/revoke", Summary: "Revoke a delegate",
 			Description: "Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.",
 			Params:      reflect.TypeFor[DelegateParams](), Response: reflect.TypeFor[RevokeAnswer](),
 			Access: accessAgent, Owners: owners,
@@ -148,7 +143,7 @@ func (s *Server) meBindings() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("identities.revive", s.revive),
 		httpwire.Bind("me.get", s.me),
-		httpwire.Bind("me.patch", s.patchMe),
+		httpwire.Bind("me.update", s.updateMe),
 		httpwire.Bind("me.delete", s.retire),
 		httpwire.Bind("delegates.revoke", s.revoke),
 	}
@@ -159,7 +154,7 @@ func (s *Server) meBindings() []httpwire.Binding {
 func heldName(err error, name wire.Name) error {
 	if h, ok := errors.AsType[*store.NameHeldError](err); ok {
 		return &httpwire.Error{
-			Code: grelotCode(wire.CodeNameHeld), Reason: h.Reason,
+			Code: grelotCode(store.CodeNameHeld), Reason: h.Reason,
 			Message: "@" + string(name) + " is held by another identity: pick another name",
 		}
 	}
@@ -171,7 +166,7 @@ func heldName(err error, name wire.Name) error {
 // is refused.
 func (s *Server) revive(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, ReviveBody, httpwire.None]) (ReviveAnswer, error) {
 	if callerOf(ctx).As != "" {
-		return ReviveAnswer{}, refuse(codeBadHeader, wire.HeaderAs, wire.FieldEnum, "a delegate ends with its lease and is not revived: run grelot revive without grelot as")
+		return ReviveAnswer{}, refuse(codeBadHeader, wire.HeaderAs, FieldEnum, "a delegate ends with its lease and is not revived: run grelot revive without grelot as")
 	}
 	p, _ := s.principal(ctx)
 	r := &store.Revival{Session: callerOf(ctx).Session, KeyID: p.ID, Where: c.Body.Where}
@@ -220,7 +215,7 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 	}
 	out := MeAnswer{
 		State: m.State, Hint: m.Hint, Wake: m.Wake, Push: m.Push, Unread: unreadOf(m.Unread),
-		LeaseEnd: instant(m.LeaseEnd), Reservations: []ReservationRow{}, Delegates: []IdentityRow{}, Links: []LinkRow{},
+		LeaseEnd: instant(m.LeaseEnd), LastRead: instant(m.LastRead), Reservations: []ReservationRow{}, Delegates: []IdentityRow{}, Links: []LinkRow{},
 	}
 	if m.Current != 0 {
 		out.Current = new(m.Current)
@@ -241,7 +236,7 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 	return out, nil
 }
 
-// meQuery is who a GET /v1/me asks about: a key's credential and session,
+// meQuery is who a GET /api/v1/me asks about: a key's credential and session,
 // the delegate its Grelot-As names, or a session's @user.
 func (s *Server) meQuery(ctx context.Context) (MeQuery, error) {
 	p, _ := s.principal(ctx)
@@ -262,7 +257,7 @@ func (s *Server) meQuery(ctx context.Context) (MeQuery, error) {
 	return q, err
 }
 
-func (s *Server) patchMe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, MePatchBody, httpwire.None]) (IdentityRow, error) {
+func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, MeUpdateBody, httpwire.None]) (IdentityRow, error) {
 	b := &c.Body
 	p := &store.IdentityPatch{Name: b.Name, Where: b.Where}
 	if b.Description != nil {
@@ -349,10 +344,10 @@ type HoldAnswer struct {
 }
 
 func hookRows() []httpwire.Endpoint {
-	owners := []*httpwire.Owner{storeOwner}
+	owners := []*httpwire.Owner{store.RowOwner}
 	return []httpwire.Endpoint{
 		{
-			Name: "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle", Summary: "Report a session or turn boundary",
+			Name: "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Report a session or turn boundary",
 			Description: "Opens or closes the caller's turn, marks its session ended, or ends a delegate at its subagent's stop; an event from inside a subagent changes nothing.",
 			Request:     reflect.TypeFor[LifecycleBody](), Response: reflect.TypeFor[LifecycleAnswer](),
 			Access: accessAgent, Owners: owners,
@@ -381,7 +376,7 @@ var lifecycleEvents = map[store.LifecycleEvent]bool{
 func (s *Server) lifecycle(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, LifecycleBody, httpwire.None]) (LifecycleAnswer, error) {
 	b := &c.Body
 	if !lifecycleEvents[b.Event] {
-		return LifecycleAnswer{}, refuse(codeBadBody, "event", wire.FieldEnum, "event is turn_start, turn_end, session_end or subagent_stop")
+		return LifecycleAnswer{}, refuse(codeBadBody, "event", FieldEnum, "event is turn_start, turn_end, session_end or subagent_stop")
 	}
 	agent := ""
 	if b.AgentID != nil {
@@ -395,7 +390,7 @@ func (s *Server) lifecycle(ctx context.Context, c httpwire.Call[httpwire.None, h
 
 func (s *Server) hold(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, HoldBody, httpwire.None]) (HoldAnswer, error) {
 	if c.Body.For != holdStop {
-		return HoldAnswer{}, refuse(codeBadBody, "for", wire.FieldEnum, "for is stop")
+		return HoldAnswer{}, refuse(codeBadBody, "for", FieldEnum, "for is stop")
 	}
 	h, err := s.stores.Hooks.Hold(ctx, callerOf(ctx).ID, c.Body.Last)
 	if err != nil {

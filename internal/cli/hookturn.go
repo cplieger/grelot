@@ -41,7 +41,7 @@ const (
 	// identity to follow or start a thread.
 	markThreadAsked = "thread-asked"
 	// markFollowed is a session whose identity followed a thread or posted
-	// in one through this client, which GET /v1/me does not say.
+	// in one through this client, which GET /api/v1/me does not say.
 	markFollowed = "followed"
 )
 
@@ -101,8 +101,8 @@ func (h *hookCall) chatKey(c hook.Class) string {
 // the API's Grelot-Session.
 func (h *hookCall) identityKey() string { return h.prov.Name + ":" + h.own }
 
-// prompt runs at turn start: POST /v1/lifecycle turn_start opens the turn,
-// then GET /v1/me, which changes nothing, answers the one line or the
+// prompt runs at turn start: lifecycle.report turn_start opens the turn,
+// then GET /api/v1/me, which changes nothing, answers the one line or the
 // register or revive line. A child prints only a fork's one line, once,
 // and asks nothing.
 func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error {
@@ -153,8 +153,8 @@ func (h *hookCall) sameAgentNote(c hook.Class) string {
 	return "grelot: " + safe(rec.SameAgentNote)
 }
 
-// promptMe opens the turn with POST /v1/lifecycle turn_start, whose
-// answer prints nothing, then reads GET /v1/me, both within the role's
+// promptMe opens the turn with lifecycle.report turn_start, whose answer
+// prints nothing, then reads GET /api/v1/me, both within the role's
 // budget.
 func (h *hookCall) promptMe(ctx context.Context, role *provider.PromptRole) (*server.MeAnswer, error) {
 	h.self = true
@@ -164,7 +164,7 @@ func (h *hookCall) promptMe(ctx context.Context, role *provider.PromptRole) (*se
 	}
 	ctx, cancel := budgetCtx(ctx, role.Budget)
 	defer cancel()
-	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/lifecycle", Body: &server.LifecycleBody{Event: store.EventTurnStart}}, nil)
+	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/lifecycle/report", Body: &server.LifecycleBody{Event: store.EventTurnStart}}, nil)
 	me, _, err := fetchMe(ctx, api, url.Values{})
 	return me, err
 }
@@ -202,7 +202,11 @@ func dormantLine(name string) string {
 func (h *hookCall) turnLine(me *server.MeAnswer) string {
 	unread := me.Unread.Wake + me.Unread.Quiet
 	age := h.descAge(me.Identity)
-	parts := []string{"grelot: @" + safe(string(me.Identity.Name)), fmt.Sprintf("%d unread", unread), "desc set " + ago(age) + " ago"}
+	parts := []string{"grelot: @" + safe(string(me.Identity.Name)), fmt.Sprintf("%d unread", unread)}
+	if me.LastRead != nil {
+		parts = append(parts, "last read "+ago(max(0, h.now().Sub(*me.LastRead)))+" ago")
+	}
+	parts = append(parts, "desc set "+ago(age)+" ago")
 	switch {
 	case age > reminderAge && h.reminderDue():
 		parts = append(parts, "still true? `grelot set --desc` if not")
@@ -265,7 +269,7 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%d d", int(d.Hours()/24))
 }
 
-// stop runs at turn end: POST /v1/events/hold holds the turn once for
+// stop runs at turn end: POST /api/v1/events/hold holds the turn once for
 // unread wake messages, and a session with no live identity once in the
 // session's life, never a one-shot run. A second stop in one turn holds
 // nothing and reports the turn's end, so a first nudge the open turn
@@ -313,8 +317,8 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	return h.emit(out, text)
 }
 
-// holdTurn sends the stop's POST /v1/events/hold within the role's budget.
-// A 404 there, no identity acting for the session, reads GET /v1/me for
+// holdTurn sends the stop's POST /api/v1/events/hold within the role's budget.
+// A 404 there, no identity acting for the session, reads GET /api/v1/me for
 // state, none or dormant; state is "" otherwise.
 func holdTurn(ctx context.Context, api *client.API, role *provider.StopRole) (held server.HoldAnswer, state string, err error) {
 	// A host that cannot be held, or runs one stop per turn, ends the turn
@@ -323,7 +327,7 @@ func holdTurn(ctx context.Context, api *client.API, role *provider.StopRole) (he
 	ctx, cancel := budgetCtx(ctx, role.Budget)
 	defer cancel()
 	_, err = api.Do(ctx, &client.Request{
-		Method: http.MethodPost, Path: "/v1/events/hold", Body: &server.HoldBody{For: "stop", Last: last},
+		Method: http.MethodPost, Path: "/api/v1/events/hold", Body: &server.HoldBody{For: "stop", Last: last},
 	}, &held)
 	if ae, ok := errors.AsType[*client.APIError](err); ok && ae.HTTP == http.StatusNotFound {
 		if me, _, merr := fetchMe(ctx, api, url.Values{}); merr == nil {
@@ -349,7 +353,7 @@ func (h *hookCall) heldThisTurn(c hook.Class) bool {
 // stopText is the stop hold's reason, and whether it holds the turn; the
 // error is a hold the server did not answer. A hold with only a down wake
 // prints nothing: the prompt line names the start line every turn. A 404
-// with state, none or dormant, from GET /v1/me asks once per chat and
+// with state, none or dormant, from GET /api/v1/me asks once per chat and
 // state to register or revive.
 func (h *hookCall) stopText(held *server.HoldAnswer, err error, state, chat string) (text string, block bool, _ error) {
 	if err == nil {
@@ -422,7 +426,7 @@ func (h *hookCall) subagentStop(ctx context.Context, role *provider.SubagentStop
 func postLifecycle(ctx context.Context, api *client.API, budget time.Duration, body *server.LifecycleBody) {
 	ctx, cancel := budgetCtx(ctx, budget)
 	defer cancel()
-	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/v1/lifecycle", Body: body}, nil)
+	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/lifecycle/report", Body: body}, nil)
 }
 
 // sessionAPI is a hook API acting as the host session stdin, a subagent's

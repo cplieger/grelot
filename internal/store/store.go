@@ -89,16 +89,20 @@ func (e *UnknownNameError) Error() string {
 // Message is a stored post. A removed post keeps its row as a tombstone:
 // Removal is set, and Subject and Body are empty.
 type Message struct {
-	At           time.Time
-	Removal      *Removal
-	Subject      string
-	Body         string
-	Wake         rule.Wake
-	Status       rule.Status
-	Target       Target
-	ID           wire.MessageID
-	Thread       wire.ThreadID
-	Sender       wire.IdentityID
+	At      time.Time
+	Removal *Removal
+	Subject string
+	Body    string
+	Wake    rule.Wake
+	Status  rule.Status
+	Target  Target
+	ID      wire.MessageID
+	Thread  wire.ThreadID
+	Sender  wire.IdentityID
+	// Seq is the message's place in its readers' delivery order, the key
+	// an inbox page sorts and acks by: posts and announcements number
+	// their ids apart, so the id is not that order.
+	Seq          uint64
 	SecretWarned bool
 }
 
@@ -172,22 +176,36 @@ type ThreadDelete struct {
 }
 
 // Notice tells a reader that a post or a whole thread it had read was
-// removed; it carries no content. Ref is zero for a thread's notice.
+// removed; it carries no content. Ref is zero for a thread's notice. ID
+// orders a reader's notices, so an ack deletes those up to one id.
 type Notice struct {
 	At     time.Time
 	Kind   RemovalKind
 	Ref    wire.MessageRef
+	ID     uint64
 	Thread wire.ThreadID
 	By     wire.IdentityID
 }
 
-// Inbox is an inbox read: the unread messages in commit order, and the
-// removal notices, each listed once. Names holds the current name of every
-// identity they name, read in the transaction that consumed the notices.
-type Inbox struct {
-	Names    map[wire.IdentityID]Named
-	Messages []Message
-	Notices  []Notice
+// InboxPage is an inbox read, which changes nothing: a Window of the
+// unread deliveries in Seq order, Total the unread count and Offset the
+// unread before the first, and every removal notice not yet acked, in ID
+// order. Names holds the current name of every identity they name, read
+// in the same read.
+type InboxPage struct {
+	Names   map[wire.IdentityID]Named
+	Notices []Notice
+	Page    Page[Message]
+}
+
+// Ack is an ack of one inbox page, in one write: it marks read the
+// deliveries from seq Lo to Hi (none when both are 0), deletes the
+// notices up to NoticeThrough and records At as the last read.
+type Ack struct {
+	At            time.Time
+	Lo            uint64
+	Hi            uint64
+	NoticeThrough uint64
 }
 
 // HistoryQuery selects a thread's messages, or every thread's when Thread
@@ -290,7 +308,14 @@ type Task struct {
 	Refs          []string
 	NeededBy      []wire.TaskID
 	Needs         []wire.TaskID
+	// Dependants, UnblocksCount and HoldsBack are derived only by a
+	// blocking read: the open tasks and drafts that directly need this
+	// one, those it alone holds back, and the distinct open tasks and
+	// drafts that need it directly or through others.
+	Dependants    []Dependant
 	Tag           httpwire.Tag
+	UnblocksCount int
+	HoldsBack     int
 	ID            wire.TaskID
 	// Owner is 0 for none, and always 0 on a draft.
 	Owner     wire.IdentityID
@@ -299,6 +324,17 @@ type Task struct {
 	Thread    wire.ThreadID
 	NeedsDone bool
 	Current   bool
+}
+
+// Dependant is an open task or draft that directly needs a blocking
+// read's task. Unblocks is set when that task is its only unfinished
+// need; Owner is 0 for none.
+type Dependant struct {
+	Title    string
+	Column   rule.Column
+	ID       wire.TaskID
+	Owner    wire.IdentityID
+	Unblocks bool
 }
 
 // Rule is the part of t the rule package reads.
@@ -318,27 +354,32 @@ type TaskCreate struct {
 	Own     bool
 }
 
-// TaskPatch changes the fields that are set. ClearRevisit removes a
-// draft's revisit; State moves along the transition table; Owner names
-// the identity the task is assigned to, as take (to By) or give (to
-// another) would, resolved in the patch's transaction.
-type TaskPatch struct {
+// TaskUpdate changes the fields that are set, and a Clear field removes
+// that optional field; Revisit and ClearRevisit apply to a draft only, and
+// a Project names an existing project. State moves along the transition
+// table; Owner names the identity the task is assigned to, as take (to By)
+// or give (to another) would, resolved in the update's transaction.
+type TaskUpdate struct {
 	Title        *string
 	Body         *string
 	Refs         *[]string
 	Revisit      *time.Time
 	State        *rule.State
 	Owner        *wire.Name
+	Project      *wire.ProjectID
 	By           wire.IdentityID
+	ClearBody    bool
+	ClearProject bool
 	ClearRevisit bool
 }
 
 // TaskQuery selects tasks, by id ascending. A zero field selects all:
 // States lists the stored states kept and Columns the board columns.
-// Due keeps drafts whose revisit is past; Blocking keeps the open tasks
-// the identity holding that current name owns which another open task
-// needs, resolved in the read; UpdatedBefore and Since bound the last
-// write.
+// Due keeps drafts whose revisit is past; UpdatedBefore and Since bound
+// the last write. A blocking read sets BlockingID, or Blocking for the
+// identity holding that current name, resolved in the read; it keeps that
+// identity's open tasks another open task or draft directly needs, with
+// their blocking fields, by HoldsBack, then UnblocksCount, most first.
 type TaskQuery struct {
 	UpdatedBefore time.Time
 	Since         time.Time
@@ -349,6 +390,7 @@ type TaskQuery struct {
 	Window        Window
 	Project       wire.ProjectID
 	Owner         wire.IdentityID
+	BlockingID    wire.IdentityID
 	Unowned       bool
 	Due           bool
 }
@@ -366,11 +408,13 @@ type Project struct {
 	Due       int
 }
 
-// ProjectPatch changes the fields that are set.
-type ProjectPatch struct {
-	Name    *string
-	Paths   *[]wire.WorkPath
-	Outcome *string
+// ProjectUpdate changes the fields that are set; ClearOutcome removes the
+// outcome.
+type ProjectUpdate struct {
+	Name         *string
+	Paths        *[]wire.WorkPath
+	Outcome      *string
+	ClearOutcome bool
 }
 
 // ErrLeasesPending is a delegate link asked of a build that serves no
@@ -509,7 +553,7 @@ type Unread struct {
 	Quiet int
 }
 
-// The identity states GET /v1/me answers.
+// The identity states GET /api/v1/me answers.
 const (
 	StateLive    = "live"
 	StateDormant = "dormant"
@@ -524,11 +568,13 @@ type MeQuery struct {
 	Proc    string
 }
 
-// Me is GET /v1/me's row. State none has only Hint, the take-over line
+// Me is GET /api/v1/me's row. State none has only Hint, the take-over line
 // when Proc named an identity's earlier process.
 type Me struct {
-	Identity     *Identity
-	LeaseEnd     time.Time
+	Identity *Identity
+	LeaseEnd time.Time
+	// LastRead is the identity's newest inbox ack, zero before its first.
+	LastRead     time.Time
 	Hint         string
 	State        string
 	Wake         string

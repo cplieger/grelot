@@ -142,7 +142,7 @@ tests:
     input_series:
       # The first sample sits 15m back from 15m on, so only increase() can
       # see the second 500, at 21m.
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/v1/posts",code="500"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/v1/posts",code="500"}'
         values: "1x20 2x30"
     alert_rule_test:
       - eval_time: 20m
@@ -167,7 +167,7 @@ tests:
   - name: GrelotServerErrors fires for the first error on a route and clears after 15m
     interval: 1m
     input_series:
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/v1/inbox",code="500"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/v1/inbox",code="500"}'
         values: "_x2 1x30"
     alert_rule_test:
       - eval_time: 6m
@@ -190,15 +190,15 @@ tests:
     interval: 1m
     input_series:
       # A post past its route timeout, which may still have been stored.
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/v1/posts",code="503"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/v1/posts",code="503"}'
         values: "_x2 1+1x30"
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/v1/posts",code="507"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/v1/posts",code="507"}'
         values: "0+1x30"
       - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/healthz",code="503"}'
         values: "0+1x30"
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/v1/posts",code="201"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/v1/posts",code="201"}'
         values: "0+1x30"
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/v1/me",code="404"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/v1/me",code="404"}'
         values: "_x2 1x30"
     alert_rule_test:
       - eval_time: 10m

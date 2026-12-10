@@ -263,10 +263,12 @@ type routedPost struct {
 	Readers []wire.IdentityID
 }
 
-// fakeMessages records posts, follows and removals. hint is the follow
-// hint the next post answers; beforeWrite runs
-// inside a post's write before its names resolve; removed holds the
-// tombstones of msgs and announcements; now is the server's clock.
+// fakeMessages records posts, follows, removals and acks. hint is the
+// follow hint the next post answers; beforeWrite runs inside a post's
+// write before its names resolve; removed holds the tombstones of msgs
+// and announcements; now is the server's clock. Every identity reads one
+// delivery log: messages 1 to 3 are read, and read and lastRead hold
+// what the acks marked.
 type fakeMessages struct {
 	now         time.Time
 	mu          sync.Mutex
@@ -281,9 +283,11 @@ type fakeMessages struct {
 	notices     []store.Notice
 	// extra are messages past the five msgs answers, and threads the
 	// conversations in place of the one default, for paging tests.
-	extra   []store.Message
-	threads []store.Conversation
-	acked   wire.MessageRef
+	extra    []store.Message
+	threads  []store.Conversation
+	acks     []store.Ack
+	read     map[uint64]bool
+	lastRead map[wire.IdentityID]time.Time
 }
 
 // Post resolves p's names after beforeWrite, as the store does inside its
@@ -373,10 +377,14 @@ func (f *fakeMessages) DeleteThread(_ context.Context, d store.ThreadDelete) err
 	return nil
 }
 
-// log is msgs, then extra and the posts in commit order, with the
-// tombstones applied.
+// log is msgs, then extra and the posts in commit order, each its place
+// in that order as its seq, with the tombstones applied.
 func (f *fakeMessages) log() []store.Message {
-	return f.applied(append(msgs(), f.extra...))
+	ms := append(msgs(), f.extra...)
+	for i := range ms {
+		ms[i].Seq = uint64(i + 1)
+	}
+	return f.applied(ms)
 }
 
 // applied is ms with the tombstones applied.
@@ -429,15 +437,14 @@ func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w sto
 	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
 }
 
-func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, limit int) (store.Inbox, error) {
+func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, w store.Window) (store.InboxPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	unread := f.log()[3:]
-	in := store.Inbox{Messages: unread[:min(limit, len(unread))], Notices: f.notices}
-	f.notices = nil
+	unread := slices.DeleteFunc(f.log()[3:], func(m store.Message) bool { return f.read[m.Seq] })
+	in := store.InboxPage{Page: pageOf(unread, w, func(m store.Message) uint64 { return m.Seq }), Notices: slices.Clone(f.notices)}
 	var ids []wire.IdentityID
-	for i := range in.Messages {
-		m := &in.Messages[i]
+	for i := range in.Page.Rows {
+		m := &in.Page.Rows[i]
 		ids = append(ids, m.Sender, m.Target.Direct)
 		if m.Removal != nil {
 			ids = append(ids, m.Removal.By)
@@ -450,11 +457,47 @@ func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, limit int) (s
 	return in, nil
 }
 
-func (f *fakeMessages) Ack(_ context.Context, _ wire.IdentityID, through wire.MessageRef) error {
+func (f *fakeMessages) Ack(_ context.Context, who wire.IdentityID, a store.Ack) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.acked = through
+	f.acks = append(f.acks, a)
+	if f.read == nil {
+		f.read = map[uint64]bool{}
+	}
+	if f.lastRead == nil {
+		f.lastRead = map[wire.IdentityID]time.Time{}
+	}
+	for seq := a.Lo; a.Hi != 0 && seq <= a.Hi; seq++ {
+		f.read[seq] = true
+	}
+	f.notices = slices.DeleteFunc(f.notices, func(n store.Notice) bool { return n.ID <= a.NoticeThrough })
+	f.lastRead[who] = a.At
 	return nil
+}
+
+// Unread counts the inbox's unread messages: a message posted with a wake
+// wakes, one posted with none is quiet.
+func (f *fakeMessages) Unread(context.Context, wire.IdentityID) (store.Unread, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var u store.Unread
+	for _, m := range f.log()[3:] {
+		switch {
+		case f.read[m.Seq]:
+		case m.Wake == rule.WakeNone:
+			u.Quiet++
+		default:
+			u.Wake++
+		}
+	}
+	return u, nil
+}
+
+// lastReadOf answers who's newest ack's time, zero before its first.
+func (f *fakeMessages) lastReadOf(who wire.IdentityID) time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastRead[who]
 }
 
 // Receipts answers posts 1 to 5 as read by bob and unread by ada, and
@@ -637,7 +680,7 @@ type harness struct {
 	msg     *fakeMessages
 	res     *fakeReservations
 	agt     *fakeAgents
-	bel     *fakeDoorbell
+	wakes   *fakeWakes
 	hooks   *fakeHooks
 }
 
@@ -669,11 +712,13 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 	ids := newIdentities()
 	agt := newAgents()
 	agt.ids = ids
-	h := &harness{ids: ids, msg: &fakeMessages{now: now, ids: ids}, res: &fakeReservations{ids: ids, parents: map[wire.IdentityID]wire.IdentityID{6: 2}}, agt: agt, bel: &fakeDoorbell{}, hooks: &fakeHooks{}}
+	msg := &fakeMessages{now: now, ids: ids}
+	agt.msg = msg
+	h := &harness{ids: ids, msg: msg, res: &fakeReservations{ids: ids, parents: map[wire.IdentityID]wire.IdentityID{6: 2}}, agt: agt, wakes: newWakes(), hooks: &fakeHooks{}}
 	s := New(&Config{
 		Stores: Stores{
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
-			Agents: h.agt, Doorbell: h.bel, Hooks: h.hooks, Stats: fakeStats{},
+			Agents: h.agt, Wakes: h.wakes, Hooks: h.hooks, Stats: fakeStats{},
 		},
 		Principal: principalOf,
 		Now:       func() time.Time { return now },
@@ -718,6 +763,8 @@ type fakeAgents struct {
 	held   map[wire.Name]string
 	leases bool
 	me     meFake
+	// msg answers each identity's last read.
+	msg *fakeMessages
 }
 
 func newAgents() *fakeAgents {
@@ -811,19 +858,43 @@ func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Tran
 	return *row, nil
 }
 
-// fakeDoorbell rings when rung is set, and records each wait's hold.
-type fakeDoorbell struct {
-	mu    sync.Mutex
-	rung  bool
-	holds []time.Duration
-	who   []wire.IdentityID
+// fakeWakes records each watch and sends a wake to who's open watches.
+type fakeWakes struct {
+	mu      sync.Mutex
+	watches map[wire.IdentityID]map[*chan struct{}]bool
+	watched chan wire.IdentityID
 }
 
-func (f *fakeDoorbell) Wait(_ context.Context, who wire.IdentityID, d time.Duration) (bool, error) {
+func newWakes() *fakeWakes {
+	return &fakeWakes{watches: map[wire.IdentityID]map[*chan struct{}]bool{}, watched: make(chan wire.IdentityID, 16)}
+}
+
+func (f *fakeWakes) Watch(who wire.IdentityID) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	f.mu.Lock()
+	if f.watches[who] == nil {
+		f.watches[who] = map[*chan struct{}]bool{}
+	}
+	f.watches[who][&ch] = true
+	f.mu.Unlock()
+	f.watched <- who
+	return ch, func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		delete(f.watches[who], &ch)
+	}
+}
+
+// wake sends to every open watch of who, as a commit that woke who does.
+func (f *fakeWakes) wake(who wire.IdentityID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.holds, f.who = append(f.holds, d), append(f.who, who)
-	return f.rung, nil
+	for ch := range f.watches[who] {
+		select {
+		case *ch <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // fakeStats answers posts on each day of the span: day i has i path

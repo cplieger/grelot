@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -14,7 +15,7 @@ import (
 // source's kinds are access's, registered with its rows.
 const sourceProduct = "product"
 
-// feedSources are the sources of GET /v1/events.
+// feedSources are the sources of GET /api/v1/events.
 var feedSources = []httpwire.FeedSource{{Name: sourceProduct, Log: true}}
 
 // feedKinds are grelot's change kinds.
@@ -33,15 +34,17 @@ type ChangedEvent struct {
 	Revision uint64   `json:"revision"`
 }
 
-// WaitBody is a held wait: the most it holds before answering unrung.
+// WaitBody is a held wait: the most it holds before answering with no
+// wake.
 type WaitBody struct {
 	WaitMS wire.WaitMS `json:"wait_ms"`
 }
 
-// WaitAnswer says whether the doorbell rang: a wake-eligible delivery is
-// past the caller's last inbox read.
+// WaitAnswer says whether the wait woke the caller, with its unread counts;
+// the caller then reads the page through inbox.list.
 type WaitAnswer struct {
-	Rung bool `json:"rung"`
+	Wake   bool         `json:"wake"`
+	Counts UnreadCounts `json:"counts"`
 }
 
 func eventRows() []httpwire.Endpoint {
@@ -54,7 +57,7 @@ func eventRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "events.wait", Method: http.MethodPost, Path: "/events/wait", Summary: "Wait for a wake",
-			Description: "Holds until the caller has a wake-eligible delivery past its last inbox read, or for wait_ms; one ring until the next inbox read.",
+			Description: "Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.",
 			Request:     reflect.TypeFor[WaitBody](), Response: reflect.TypeFor[WaitAnswer](),
 			Held: true, Personal: true, Access: accessAgentOrOwner,
 		},
@@ -75,6 +78,71 @@ func (s *Server) eventBindings(c *httpwire.Catalog) []httpwire.Binding {
 }
 
 func (s *Server) waitWake(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, WaitBody, httpwire.None]) (WaitAnswer, error) {
-	rung, err := s.stores.Doorbell.Wait(ctx, callerOf(ctx).ID, time.Duration(c.Body.WaitMS)*time.Millisecond)
-	return WaitAnswer{Rung: rung}, err
+	who := callerOf(ctx).ID
+	// The watch is registered before the read, so a wake committed between
+	// the two is still received.
+	wake, stop := s.stores.Wakes.Watch(who)
+	defer stop()
+	deadline := time.NewTimer(time.Duration(c.Body.WaitMS) * time.Millisecond)
+	defer deadline.Stop()
+	open, lifted := s.marks.open(who)
+	for {
+		u, err := s.stores.Messages.Unread(ctx, who)
+		if err != nil {
+			return WaitAnswer{}, err
+		}
+		counts := unreadOf(u)
+		if open && u.Wake > 0 {
+			s.marks.set(who)
+			return WaitAnswer{Wake: true, Counts: counts}, nil
+		}
+		select {
+		case <-wake:
+		case <-lifted:
+			open, lifted = s.marks.open(who)
+		case <-deadline.C:
+			return WaitAnswer{Counts: counts}, nil
+		case <-ctx.Done():
+			return WaitAnswer{Counts: counts}, nil
+		}
+	}
+}
+
+// wakeMarks is the one-wake gate of events.wait, held in process memory
+// only, so a restart forgets every mark and the first wait after it
+// answers at once. An identity is marked from the wait that answered its
+// wake to its next inbox ack; its channel is closed at that ack.
+type wakeMarks struct {
+	marked map[wire.IdentityID]chan struct{}
+	mu     sync.Mutex
+}
+
+func newWakeMarks() *wakeMarks {
+	return &wakeMarks{marked: map[wire.IdentityID]chan struct{}{}}
+}
+
+// open reports whether a wait may wake who now; when it may not, lifted is
+// closed at who's next ack.
+func (m *wakeMarks) open(who wire.IdentityID) (ok bool, lifted <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ch, marked := m.marked[who]
+	return !marked, ch
+}
+
+func (m *wakeMarks) set(who wire.IdentityID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, marked := m.marked[who]; !marked {
+		m.marked[who] = make(chan struct{})
+	}
+}
+
+func (m *wakeMarks) lift(who wire.IdentityID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ch, marked := m.marked[who]; marked {
+		close(ch)
+		delete(m.marked, who)
+	}
 }

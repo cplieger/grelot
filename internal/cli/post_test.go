@@ -16,8 +16,8 @@ const postedAnswer = `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"r
 func postServer(t *testing.T, answer string) *routeServer {
 	t.Helper()
 	return newRouteServer(t, map[string]routeAnswer{
-		"POST /v1/posts": {status: http.StatusCreated, body: answer},
-		"PATCH /v1/me":   {body: `{}`},
+		"POST /api/v1/posts":     {status: http.StatusCreated, body: answer},
+		"POST /api/v1/me/update": {body: `{}`},
 	})
 }
 
@@ -45,7 +45,7 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 			}
-			sent := rs.sent("POST /v1/posts")
+			sent := rs.sent("POST /api/v1/posts")
 			if len(sent) != 1 {
 				t.Fatalf("posts sent %d, want 1", len(sent))
 			}
@@ -62,8 +62,8 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 			if b["subject"] != "subject" || b["body"] != c.body {
 				t.Errorf("subject %v body %v", b["subject"], b["body"])
 			}
-			if n := len(rs.sent("PATCH /v1/me")); n != 0 {
-				t.Errorf("PATCH /v1/me sent %d times for no change, want none", n)
+			if n := len(rs.sent("POST /api/v1/me/update")); n != 0 {
+				t.Errorf("POST /api/v1/me/update sent %d times for no change, want none", n)
 			}
 		})
 	}
@@ -77,7 +77,7 @@ func mustJSON(v any) string {
 	return string(b)
 }
 
-// A post declaring new identity fields sends them through PATCH /v1/me
+// A post declaring new identity fields sends them through POST /api/v1/me/update
 // before the post.
 func TestPost_newIdentityFieldsGoThroughMe(t *testing.T) {
 	rs := postServer(t, postedAnswer)
@@ -88,11 +88,11 @@ func TestPost_newIdentityFieldsGoThroughMe(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	got := rs.requests()
-	if len(got) != 2 || got[0].method+" "+got[0].path != "PATCH /v1/me" || got[1].path != "/v1/posts" {
-		t.Fatalf("requests %v, want PATCH /v1/me then the post", got)
+	if len(got) != 2 || got[0].method+" "+got[0].path != "POST /api/v1/me/update" || got[1].path != "/api/v1/posts" {
+		t.Fatalf("requests %v, want POST /api/v1/me/update then the post", got)
 	}
 	if b := bodyOf(t, got[0]); len(b) != 1 || b["description"] != "reviewing the CLI" {
-		t.Errorf("PATCH body %v, want only the description", b)
+		t.Errorf("update body %v, want only the description", b)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestPost_readReceipt(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	b := bodyOf(t, rs.sent("POST /v1/posts")[0])
+	b := bodyOf(t, rs.sent("POST /api/v1/posts")[0])
 	if mustJSON(b["notify_read"]) != `["ada","bob"]` {
 		t.Errorf("notify_read %v", b["notify_read"])
 	}
@@ -183,7 +183,7 @@ func TestPost_jsonPrintsTheRawAnswer(t *testing.T) {
 // (V5).
 func TestRefusal_printsTheRemediationAndFields(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /v1/reservations": {status: http.StatusBadRequest, body: refusalWith("bad_request", "the reason is too long", "Shorten the reason.",
+		"POST /api/v1/reservations": {status: http.StatusBadRequest, body: refusalWith("bad_request", "the reason is too long", "Shorten the reason.",
 			`[{"path":"reason","code":"range","message":"at most 280 characters"}]`)},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -197,8 +197,27 @@ func TestRefusal_printsTheRemediationAndFields(t *testing.T) {
 	}
 }
 
+// A post to announce refused as addressed prints the remediation, then
+// the command that sends the reply to each name the body opened with.
+func TestPost_anAddressedAnnouncementPrintsEachReply(t *testing.T) {
+	rs := newRouteServer(t, map[string]routeAnswer{
+		"POST /api/v1/posts": {status: http.StatusBadRequest, body: refusalWith("announce_addressed", "this post to announce names someone", "Send a reply to an announcement to its sender.", `[]`)},
+	})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	a.env.Stdin = strings.NewReader("@all, @bo and @ada/review: thanks")
+	code, _, errOut := a.run(append([]string{"post", "announce", "thanks"}, keep...)...)
+	if code != exitFailed {
+		t.Fatalf("exit %d, want %d", code, exitFailed)
+	}
+	want := "grelot: this post to announce names someone\ngrelot: Send a reply to an announcement to its sender.\n" +
+		"grelot: send it to @bo with grelot post '@bo' …\ngrelot: send it to @ada/review with grelot post '@ada/review' …\n"
+	if !strings.Contains(errOut, want) || strings.Contains(errOut, "'@all'") {
+		t.Errorf("stderr %q, want %q and no line for @all", errOut, want)
+	}
+}
+
 // --notify-read all asks every recipient's receipt; a new --name renames
-// the identity through PATCH /v1/me before the post (S1-10).
+// the identity through POST /api/v1/me/update before the post (S1-10).
 func TestPost_notifyAllAndARename(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -207,22 +226,22 @@ func TestPost_notifyAllAndARename(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if b := bodyOf(t, rs.sent("POST /v1/posts")[0]); mustJSON(b["notify_read"]) != `["all"]` || b["by_ms"] != float64(86_400_000) {
+	if b := bodyOf(t, rs.sent("POST /api/v1/posts")[0]); mustJSON(b["notify_read"]) != `["all"]` || b["by_ms"] != float64(86_400_000) {
 		t.Errorf("post body %v", b)
 	}
-	if b := bodyOf(t, rs.sent("PATCH /v1/me")[0]); mustJSON(b) != `{"name":"ann"}` {
+	if b := bodyOf(t, rs.sent("POST /api/v1/me/update")[0]); mustJSON(b) != `{"name":"ann"}` {
 		t.Errorf("rename body %v", b)
 	}
 }
 
 // A delegate's claim sends the link alone: its name is its handle (S1-6).
 func TestRegister_aDelegateClaimSendsNoName(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /v1/register": {status: http.StatusCreated, body: identityRow("ada/review")}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/register": {status: http.StatusCreated, body: identityRow("ada/review")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if code, _, errOut := a.run("register", "--delegate", "the-link", "--desc", "reviewing"); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if b := rs.sent("POST /v1/register")[0].body; b != `{"description":"reviewing","delegate":"the-link"}` {
+	if b := rs.sent("POST /api/v1/register")[0].body; b != `{"description":"reviewing","delegate":"the-link"}` {
 		t.Errorf("body %s", b)
 	}
 }
@@ -262,7 +281,7 @@ func TestPost_printsTheSecretWarning(t *testing.T) {
 // A read of a warned post says so, naming no rule.
 func TestHistory_aWarnedPostSaysSo(t *testing.T) {
 	row := strings.Replace(messageRow(7, "x"), `"subject":"s"`, `"secret_warning":{"generic":true},"subject":"s"`, 1)
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /v1/history": {body: `{"items":[` + row + `],"offset":0,"total":1}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: `{"items":[` + row + `],"offset":0,"total":1}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if _, out, _ := a.run("history"); !strings.Contains(out, " · looks like it holds a secret"+dataLabel) {
 		t.Errorf("stdout %q", out)

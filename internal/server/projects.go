@@ -30,11 +30,12 @@ type ProjectBody struct {
 	Paths   wire.ProjectPaths `json:"paths"`
 }
 
-// ProjectPatchBody changes the fields it sets.
-type ProjectPatchBody struct {
-	Name    *wire.Title        `json:"name,omitempty"`
-	Paths   *wire.ProjectPaths `json:"paths,omitempty"`
-	Outcome *wire.Text         `json:"outcome,omitempty"`
+// ProjectUpdateBody carries only the fields to change: an omitted field is
+// kept, and Outcome sent as null is cleared.
+type ProjectUpdateBody struct {
+	Name    *wire.Title               `json:"name,omitempty"`
+	Paths   *wire.ProjectPaths        `json:"paths,omitempty"`
+	Outcome wire.Clearable[wire.Text] `json:"outcome,omitzero"`
 }
 
 // ProjectParams names a project.
@@ -43,7 +44,7 @@ type ProjectParams struct {
 }
 
 func projectRows() []httpwire.Endpoint {
-	owners := []*httpwire.Owner{storeOwner}
+	owners := []*httpwire.Owner{store.RowOwner}
 	row := reflect.TypeFor[ProjectRow]()
 	return []httpwire.Endpoint{
 		{
@@ -59,9 +60,9 @@ func projectRows() []httpwire.Endpoint {
 			List: true, Access: accessAgentOrOwner, Owners: owners,
 		},
 		{
-			Name: "projects.patch", Method: http.MethodPatch, Path: "/projects/{id}", Summary: "Change a project",
-			Description: "Changes the name, paths or outcome set, if If-Match is the project's tag.",
-			Params:      reflect.TypeFor[ProjectParams](), Request: reflect.TypeFor[ProjectPatchBody](), Response: row,
+			Name: "projects.update", Method: http.MethodPost, Path: "/projects/{id}/update", Summary: "Change a project",
+			Description: "Changes the name, paths or outcome sent, keeping every omitted one and clearing an outcome sent as null, if If-Match is the project's tag.",
+			Params:      reflect.TypeFor[ProjectParams](), Request: reflect.TypeFor[ProjectUpdateBody](), Response: row,
 			IfMatch: true, Access: accessAgentOrOwner, Owners: owners,
 		},
 	}
@@ -71,7 +72,7 @@ func (s *Server) projectBindings() []httpwire.Binding {
 	return []httpwire.Binding{
 		httpwire.Bind("projects.create", s.createProject),
 		httpwire.Bind("projects.list", s.projects),
-		httpwire.Bind("projects.patch", s.patchProject),
+		httpwire.Bind("projects.update", s.updateProject),
 	}
 }
 
@@ -99,18 +100,18 @@ func (s *Server) projects(ctx context.Context, c httpwire.Call[httpwire.None, Pa
 	return listOf(c.SealNext, c.SealPrev, rows, &p)
 }
 
-func (s *Server) patchProject(ctx context.Context, c httpwire.Call[ProjectParams, httpwire.None, ProjectPatchBody, httpwire.None]) (ProjectRow, error) {
-	var p store.ProjectPatch
+func (s *Server) updateProject(ctx context.Context, c httpwire.Call[ProjectParams, httpwire.None, ProjectUpdateBody, httpwire.None]) (ProjectRow, error) {
+	u := &store.ProjectUpdate{ClearOutcome: c.Body.Outcome.Null}
 	if c.Body.Name != nil {
-		p.Name = new(string(*c.Body.Name))
+		u.Name = new(string(*c.Body.Name))
 	}
 	if c.Body.Paths != nil {
-		p.Paths = new([]wire.WorkPath(*c.Body.Paths))
+		u.Paths = new([]wire.WorkPath(*c.Body.Paths))
 	}
-	if c.Body.Outcome != nil {
-		p.Outcome = new(string(*c.Body.Outcome))
+	if c.Body.Outcome.Set && !c.Body.Outcome.Null {
+		u.Outcome = new(string(c.Body.Outcome.Value))
 	}
-	got, err := s.stores.Tasks.PatchProject(ctx, c.Params.ID, c.IfMatch, p)
+	got, err := s.stores.Tasks.UpdateProject(ctx, c.Params.ID, c.IfMatch, u)
 	if err != nil {
 		return ProjectRow{}, err
 	}

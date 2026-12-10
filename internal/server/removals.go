@@ -17,23 +17,8 @@ type ThreadParams struct {
 	ID wire.ThreadID `json:"id"`
 }
 
-// removalOwner answers the message store's removal refusals as wire codes.
-var removalOwner = &httpwire.Owner{
-	Name: "removal",
-	Sentinels: map[string]error{
-		"ErrRetractClosed": store.ErrRetractClosed,
-		"ErrNotSender":     store.ErrNotSender,
-		"ErrTaskThread":    store.ErrTaskThread,
-	},
-	Codes: []httpwire.OwnerCode{
-		{Err: store.ErrRetractClosed, Code: grelotCode(wire.CodeRetractClosed)},
-		{Err: store.ErrNotSender, Code: grelotCode(wire.CodeNotSender)},
-		{Err: store.ErrTaskThread, Code: grelotCode(wire.CodeTaskThread)},
-	},
-}
-
 func removalRows() []httpwire.Endpoint {
-	owners := []*httpwire.Owner{storeOwner, removalOwner}
+	owners := []*httpwire.Owner{store.RowOwner, store.RemovalOwner}
 	personOnly := httpwire.Access{Class: httpwire.Session, PersonOnly: true}
 	row := reflect.TypeFor[MessageRow]()
 	del := func(name, path, summary, desc string) httpwire.Endpoint {
@@ -46,7 +31,7 @@ func removalRows() []httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodPost, Path: path, Summary: summary, Description: desc,
 			Params: reflect.TypeFor[MessageParams](), Response: row, Access: accessAgent, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeRetractClosed), grelotCode(wire.CodeNotSender)},
+			Codes: []httpserver.ErrorCode{grelotCode(store.CodeRetractClosed), grelotCode(store.CodeNotSender)},
 		}
 	}
 	return []httpwire.Endpoint{
@@ -58,7 +43,7 @@ func removalRows() []httpwire.Endpoint {
 			Name: "threads.delete", Method: http.MethodDelete, Path: "/threads/{id}", Summary: "Delete a thread",
 			Description: "The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.",
 			Params:      reflect.TypeFor[ThreadParams](), Access: personOnly, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(wire.CodeTaskThread)},
+			Codes: []httpserver.ErrorCode{grelotCode(store.CodeTaskThread)},
 		},
 		retract("posts.retract", "/posts/{id}/retract", "Retract a message",
 			"The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone."),
