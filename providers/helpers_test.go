@@ -143,6 +143,21 @@ type outcome struct {
 	Code     int
 }
 
+// loadShipped loads the embedded provider set once for the test binary:
+// under -race its YAML parse costs more than the command a test runs.
+var loadShipped = sync.OnceValues(func() (*provider.Set, error) { return provider.LoadSet(providers.FS) })
+
+// shippedSet is the embedded provider set. Every test shares it: one that
+// changed a provider in it would change it for every later test.
+func shippedSet(t *testing.T) *provider.Set {
+	t.Helper()
+	set, err := loadShipped()
+	if err != nil {
+		t.Fatalf("LoadSet: %v", err)
+	}
+	return set
+}
+
 // run runs one grelot command in the shell with stdin as its input.
 func (s *shell) run(stdin string, args ...string) outcome {
 	s.t.Helper()
@@ -152,10 +167,7 @@ func (s *shell) run(stdin string, args ...string) outcome {
 // runCtx is run under ctx, for a test that cancels the command.
 func (s *shell) runCtx(ctx context.Context, stdin string, args ...string) outcome {
 	s.t.Helper()
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		s.t.Fatalf("LoadSet: %v", err)
-	}
+	set := shippedSet(s.t)
 	var stdout, stderr bytes.Buffer
 	before := s.srv.count()
 	code := cli.Run(ctx, &cli.Env{
@@ -403,10 +415,7 @@ func sameWiring(got, want []wire) bool {
 // with "|", which both hosts read as those tool names.
 func wantWiring(t *testing.T, name string, timeouts map[string]int) []wire {
 	t.Helper()
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := shippedSet(t)
 	p, err := set.Get(name)
 	if err != nil {
 		t.Fatal(err)

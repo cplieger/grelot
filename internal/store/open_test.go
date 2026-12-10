@@ -256,8 +256,7 @@ func TestOpen_compactsAFileMostlyFreeAndKeepsItsRows(t *testing.T) {
 	// About 40 MiB of messages: bbolt grows the file in 16 MiB steps whose
 	// unwritten tail is not free, so the burst must be well past one step
 	// for its expiry to free half the file.
-	p := posting(sess("alpha"), Target{Agent: "bravo"})
-	p.Body = strings.Repeat("x", maxBody)
+	p := bulkPost()
 	for range 640 {
 		mustPost(t, s, p)
 	}

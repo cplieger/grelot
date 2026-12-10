@@ -271,12 +271,11 @@ func inUse(n int64) func() (bolttable.Space, error) {
 	return func() (bolttable.Space, error) { return bolttable.Space{FileBytes: n, InUseBytes: n}, nil }
 }
 
-// fillUntilFull posts 64 KiB messages from alpha to bravo until a post is
-// refused as nearly full; it fails the test if none is by limit posts.
+// fillUntilFull posts 64 KiB messages from alpha to bravo's path until a
+// post is refused as nearly full; it fails the test if none is by limit posts.
 func fillUntilFull(t *testing.T, s *Store, limit int) Space {
 	t.Helper()
-	p := posting(sess("alpha"), Target{Agent: "bravo"})
-	p.Body = strings.Repeat("x", maxBody)
+	p := bulkPost()
 	for range limit {
 		_, _, err := s.Post(t.Context(), Keyed{}, &p)
 		if err != nil {
@@ -286,6 +285,15 @@ func fillUntilFull(t *testing.T, s *Store, limit int) Space {
 	}
 	t.Fatalf("no post refused after %d posts of 64 KiB", limit)
 	return Space{}
+}
+
+// bulkPost is a 64 KiB post from alpha to bravo's path thread. A path post,
+// because each direct post's copy scan decodes up to copyScanCap earlier
+// posts, which for a burst of 64 KiB ones costs minutes under -race.
+func bulkPost() Posting {
+	p := posting(sess("alpha"), Target{Path: "/workspace/bravo"})
+	p.Body = strings.Repeat("x", maxBody)
+	return p
 }
 
 const testMaxBytes = 32 << 20
