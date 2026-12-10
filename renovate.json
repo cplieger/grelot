@@ -1,10 +1,1 @@
-{
-  "extends": ["github>cplieger/.github:two-branch"],
-  "packageRules": [
-    {
-      "description": "httpclient v2.0.0-dev.3 stops following HTTPS_PROXY; grelot's CLI must pass the proxy explicitly in the same change, so this bump never merges on its own.",
-      "matchPackageNames": ["github.com/cplieger/go/httpclient/v2"],
-      "automerge": false
-    }
-  ]
-}
+{ "extends": ["github>cplieger/.github:two-branch"] }
