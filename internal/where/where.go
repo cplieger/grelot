@@ -187,16 +187,26 @@ func loadKey(ctx context.Context, file string, mkdir bool) ([]byte, bool) {
 // exists. The mode is set on the open file before the key is written, since
 // the create mode is narrowed by the umask but can also be widened by an
 // inherited ACL.
-func createKey(file string) ([]byte, error) {
+func createKey(file string) (key []byte, err error) {
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	// A key that did not reach the file whole is removed, so the next run
+	// creates it again rather than reading a short key forever.
+	defer func() {
+		if err != nil {
+			_ = os.Remove(file)
+		}
+	}()
 	_ = f.Chmod(0o600) // Windows ignores it; the file and its key stay.
-	key := make([]byte, 16)
+	key = make([]byte, 16)
 	_, _ = rand.Read(key)
 	if _, err := f.WriteString(hex.EncodeToString(key) + "\n"); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
 		return nil, err
 	}
 	return key, nil
