@@ -79,13 +79,15 @@ func (s *Server) eventBindings(c *httpwire.Catalog) []httpwire.Binding {
 
 func (s *Server) waitWake(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, WaitBody, httpwire.None]) (WaitAnswer, error) {
 	who := callerOf(ctx).ID
-	// The watch is registered before the read, so a wake committed between
-	// the two is still received.
+	// The gate is read before the watch, so a wait already watching when
+	// another wait answers the same wake answers it too.
+	open, lifted := s.marks.open(who)
+	// The watch is registered before the Unread read, so a wake committed
+	// between the two is still received.
 	wake, stop := s.stores.Wakes.Watch(who)
 	defer stop()
 	deadline := time.NewTimer(time.Duration(c.Body.WaitMS) * time.Millisecond)
 	defer deadline.Stop()
-	open, lifted := s.marks.open(who)
 	for {
 		u, err := s.stores.Messages.Unread(ctx, who)
 		if err != nil {
