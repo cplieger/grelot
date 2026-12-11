@@ -28,18 +28,22 @@ func TestCodeSpecs(t *testing.T) {
 	}
 }
 
-// TestOwnersCoverEverySentinel holds the four owners together to the
+// TestOwnersCoverEverySentinel holds the owners together to the
 // package's Err* vars, so a sentinel added without a code fails here.
 func TestOwnersCoverEverySentinel(t *testing.T) {
 	all := &httpwire.Owner{
 		Name:      "store",
 		Sentinels: map[string]error{},
-		Outside:   map[string]string{"ErrNameMismatch": "the transfer handler answers it as a field error on id"},
+		Outside: map[string]string{
+			"ErrNameMismatch": "the transfer handler answers it as a field error on id",
+			"ErrNotDraft":     "the task update handler answers it as a field error on revisit",
+		},
 	}
-	for _, o := range []*httpwire.Owner{RowOwner, RemovalOwner, IdentityOwner, AgentsOwner} {
+	for _, o := range []*httpwire.Owner{RowOwner, FeedOwner, RemovalOwner, IdentityOwner, AgentsOwner} {
 		maps.Copy(all.Sentinels, o.Sentinels)
 		all.Codes = append(all.Codes, o.Codes...)
 	}
 	all.Sentinels["ErrNameMismatch"] = ErrNameMismatch
+	all.Sentinels["ErrNotDraft"] = ErrNotDraft
 	httpwiretest.Sentinels(t, all)
 }

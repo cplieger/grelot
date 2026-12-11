@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -83,8 +83,8 @@ func reservationRows() []httpwire.Endpoint {
 			Name: "reservations.create", Method: http.MethodPost, Path: "/reservations", Summary: "Reserve a path",
 			Description: "Tells other agents the caller works on a path, for a time to live in whole minutes.",
 			Request:     reflect.TypeFor[ReserveBody](), Response: reflect.TypeFor[ReservationRow](),
-			Status: http.StatusCreated, Access: accessAgent, Keyed: true, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(CodeNotWholeMinutes)},
+			Status: http.StatusCreated, Access: accessAgent, Owners: owners,
+			Codes: []errcode.Code{CodeNotWholeMinutes},
 		},
 		{
 			Name: "reservations.list", Method: http.MethodGet, Path: "/reservations", Summary: "List reservations",
@@ -96,14 +96,14 @@ func reservationRows() []httpwire.Endpoint {
 			Name: "reservations.renew", Method: http.MethodPost, Path: "/reservations/{id}/renew", Summary: "Renew a reservation",
 			Description: "Moves the caller's reservation's expiry to a time to live from now.",
 			Params:      reflect.TypeFor[ReservationParams](), Request: reflect.TypeFor[RenewBody](),
-			Response: reflect.TypeFor[ReservationRow](), Access: accessAgent, Keyed: true, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(CodeNotWholeMinutes)},
+			Response: reflect.TypeFor[ReservationRow](), Access: accessAgent, Owners: owners,
+			Codes: []errcode.Code{CodeNotWholeMinutes},
 		},
 		{
 			Name: "reservations.release", Method: http.MethodPost, Path: "/reservations/{id}/release", Summary: "Release a reservation",
 			Description: "Ends the caller's reservation, freeing the path.",
 			Params:      reflect.TypeFor[ReservationParams](),
-			Access:      accessAgent, Keyed: true, Owners: owners,
+			Access:      accessAgent, Owners: owners,
 		},
 		{
 			Name: "holders.list", Method: http.MethodGet, Path: "/holders", Summary: "Who holds these paths",
@@ -116,18 +116,18 @@ func reservationRows() []httpwire.Endpoint {
 
 func (s *Server) reservationBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("reservations.create", s.reserve),
-		httpwire.Bind("reservations.list", s.reservations),
-		httpwire.Bind("reservations.renew", s.renew),
-		httpwire.Bind("reservations.release", s.release),
-		httpwire.Bind("holders.list", s.holders),
+		bind("reservations.create", s.reserve),
+		bind("reservations.list", s.reservations),
+		bind("reservations.renew", s.renew),
+		bind("reservations.release", s.release),
+		bind("holders.list", s.holders),
 	}
 }
 
 // ttl refuses a time to live that is not whole minutes.
 func ttl(ms wire.TTLMS) (time.Duration, error) {
 	if ms%60_000 != 0 {
-		return 0, refuse(grelotCode(CodeNotWholeMinutes), "ttl_ms", FieldNotWholeMinutes, "a time to live is a whole number of minutes")
+		return 0, refuse(CodeNotWholeMinutes, "a time to live is a whole number of minutes", errcode.FieldErrors{{Path: "ttl_ms", Code: CodeNotWholeMinutes}})
 	}
 	return time.Duration(ms) * time.Millisecond, nil
 }

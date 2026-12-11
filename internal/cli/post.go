@@ -16,8 +16,9 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// keyedPost is a post, read back in the agent's own history.
-var keyedPost = &client.Keyed{Op: "posts.create", Check: "grelot history"}
+// checkPost reads back a post whose outcome is unknown, in the agent's own
+// history.
+const checkPost = "grelot history"
 
 func (r *run) post(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
@@ -59,7 +60,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	}
 	finding, local := res.ScanLocal(ctx, body)
 	var got server.PostAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/posts", Body: &b, Keyed: keyedPost}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/posts", Body: &b, Check: checkPost}, &got); err != nil {
 		return replyCommands(err, body)
 	}
 	if b.Target.Kind == rule.ThreadPath || b.Target.Kind == rule.ThreadTask {
@@ -246,9 +247,9 @@ func followTarget(t *server.SubscriptionTarget) string {
 	case t.Path != nil:
 		return safe(string(*t.Path))
 	case t.Task != nil:
-		return "T" + strconv.FormatUint(uint64(*t.Task), 10)
+		return "T" + strconv.FormatInt(int64(*t.Task), 10)
 	case t.Thread != nil:
-		return "--thread " + strconv.FormatUint(uint64(*t.Thread), 10)
+		return "--thread " + strconv.FormatInt(int64(*t.Thread), 10)
 	}
 	return ""
 }

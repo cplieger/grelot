@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cplieger/go/chartdata"
+	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v2"
 	"github.com/cplieger/grelot/v2/internal/store"
@@ -55,13 +55,15 @@ func metaRows() []httpwire.Endpoint {
 			Description: "Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.",
 			Response:    reflect.TypeFor[VersionAnswer](), Access: httpwire.Access{Class: httpwire.Public},
 		},
+		httpwire.DocumentEndpoint("document.get", httpwire.Access{Class: httpwire.Public}),
 	}
 }
 
 func (s *Server) metaBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("stats.get", s.stats),
-		httpwire.Bind("version.get", s.serverVersion),
+		bind("stats.get", s.stats),
+		bind("version.get", s.serverVersion),
+		httpwire.DocumentBinding("document.get"),
 	}
 }
 

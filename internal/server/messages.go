@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/secretwarn"
@@ -116,7 +116,7 @@ type NoticeRow struct {
 	At     time.Time         `json:"at"`
 	Kind   store.RemovalKind `json:"kind"`
 	By     IdentityRef       `json:"by"`
-	ID     uint64            `json:"id"`
+	ID     wire.NoticeID     `json:"id"`
 	Thread wire.ThreadID     `json:"thread"`
 }
 
@@ -130,7 +130,7 @@ type HistoryQuery struct {
 type ConversationRow struct {
 	Thread Thread     `json:"thread"`
 	Last   MessageRow `json:"last"`
-	Unread int64      `json:"unread"`
+	Unread wire.Count `json:"unread"`
 }
 
 // InboxPage is a page of the caller's unread messages in delivery order,
@@ -201,8 +201,8 @@ func messageRows() []httpwire.Endpoint {
 			Name: "posts.create", Method: http.MethodPost, Path: "/posts", Summary: "Post a message",
 			Description: "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
-			Status: http.StatusCreated, Access: accessAgentOrOwner, Keyed: true, Owners: storeOwners, MaxBody: maxPostRequest,
-			Codes: []httpserver.ErrorCode{grelotCode(CodeAnnounceAddressed)},
+			Status: http.StatusCreated, Access: accessAgentOrOwner, Owners: storeOwners, MaxBody: maxPostRequest,
+			Codes: []errcode.Code{CodeAnnounceAddressed, codeBodyFields},
 		},
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Summary: "Read history",
@@ -226,7 +226,7 @@ func messageRows() []httpwire.Endpoint {
 			Name: "inbox.ack", Method: http.MethodPost, Path: "/inbox/ack", Summary: "Mark a page read",
 			Description: "Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
 			Request:     reflect.TypeFor[AckBody](),
-			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []httpserver.ErrorCode{grelotCode(CodeInboxToken)},
+			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{CodeInboxToken},
 		},
 		receipts("posts.receipts", "/posts/{id}/receipts", "Read a message's receipts", "Lists a message's deliveries and who has read it."),
 		receipts("announcements.receipts", "/announcements/{id}/receipts", "Read an announcement's receipts", "Lists an announcement's deliveries and who has read it."),
@@ -234,28 +234,28 @@ func messageRows() []httpwire.Endpoint {
 			Name: "subscriptions.follow", Method: http.MethodPost, Path: "/subscriptions/follow", Summary: "Follow",
 			Description: "Sets the caller's follow of a path, a task or a thread at a wake level.",
 			Request:     reflect.TypeFor[SubscriptionBody](),
-			Access:      accessAgentOrOwner, Owners: storeOwners,
+			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{codeBodyFields},
 		},
 		{
 			Name: "subscriptions.delete", Method: http.MethodDelete, Path: "/subscriptions", Summary: "Unfollow",
 			Description: "Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.",
 			Query:       reflect.TypeFor[SubscriptionTarget](),
-			Access:      accessAgentOrOwner, Owners: storeOwners,
+			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{codeBadQuery},
 		},
 	}
 }
 
 func (s *Server) messageBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("posts.create", s.post),
-		httpwire.Bind("history.list", s.history),
-		httpwire.Bind("conversations.list", s.conversations),
-		httpwire.Bind("inbox.list", s.inbox),
-		httpwire.Bind("inbox.ack", s.ack),
-		httpwire.Bind("posts.receipts", s.receipts(wire.MessagePost)),
-		httpwire.Bind("announcements.receipts", s.receipts(wire.MessageAnnouncement)),
-		httpwire.Bind("subscriptions.follow", s.subscribe),
-		httpwire.Bind("subscriptions.delete", s.unsubscribe),
+		bind("posts.create", s.post),
+		bind("history.list", s.history),
+		bind("conversations.list", s.conversations),
+		bind("inbox.list", s.inbox),
+		bind("inbox.ack", s.ack),
+		bind("posts.receipts", s.receipts(wire.MessagePost)),
+		bind("announcements.receipts", s.receipts(wire.MessageAnnouncement)),
+		bind("subscriptions.follow", s.subscribe),
+		bind("subscriptions.delete", s.unsubscribe),
 	}
 }
 
@@ -295,15 +295,15 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 func postWrite(b *PostBody) (*store.PostWrite, error) {
 	w := &store.PostWrite{Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: b.Names, NotifyRead: b.NotifyRead}
 	t := &b.Target
-	given := map[string]bool{"path": t.Path != nil, "task": t.Task != nil, "name": t.Name != nil}
-	want := map[rule.ThreadKind]string{rule.ThreadPath: "path", rule.ThreadTask: "task", rule.ThreadDirect: "name", rule.ThreadAnnounce: ""}
+	given := map[string]bool{fieldPath: t.Path != nil, "task": t.Task != nil, fieldName: t.Name != nil}
+	want := map[rule.ThreadKind]string{rule.ThreadPath: fieldPath, rule.ThreadTask: "task", rule.ThreadDirect: fieldName, rule.ThreadAnnounce: ""}
 	field, ok := want[t.Kind]
 	if !ok {
-		return nil, refuse(codeBadBody, "target.kind", FieldEnum, "a post goes to a path, a task, a name or announce")
+		return nil, refuse(codeBodyFields, "a post goes to a path, a task, a name or announce", errcode.FieldErrors{{Path: "target.kind", Code: errcode.FieldEnum}})
 	}
 	for f, set := range given {
 		if set != (f == field) {
-			return nil, refuse(codeBadBody, "target."+f, FieldRequired, "a "+string(t.Kind)+" target names "+fieldOrNone(field))
+			return nil, refuse(codeBodyFields, "a "+string(t.Kind)+" target names "+fieldOrNone(field), errcode.FieldErrors{{Path: "target." + f, Code: errcode.FieldRequired}})
 		}
 	}
 	w.Target.Kind = t.Kind
@@ -319,7 +319,7 @@ func postWrite(b *PostBody) (*store.PostWrite, error) {
 		return nil, err
 	}
 	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
-		return nil, refuse(codeBadBody, "by_ms", FieldRequired, "notify_read and by_ms go together")
+		return nil, refuse(codeBodyFields, "notify_read and by_ms go together", errcode.FieldErrors{{Path: "by_ms", Code: errcode.FieldRequired}})
 	}
 	if b.ByMS != nil {
 		w.By = time.Duration(*b.ByMS) * time.Millisecond
@@ -331,13 +331,13 @@ func postWrite(b *PostBody) (*store.PostWrite, error) {
 // announce that names anyone but rule.Everyone.
 func checkWake(b *PostBody) error {
 	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
-		return refuse(codeBadBody, "names", FieldRequired, "a names wake names one name or more")
+		return refuse(codeBodyFields, "a names wake names one name or more", errcode.FieldErrors{{Path: "names", Code: errcode.FieldRequired}})
 	}
 	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
-		return refuse(codeBadBody, "names", FieldEnum, "names go with a names wake only")
+		return refuse(codeBodyFields, "names go with a names wake only", errcode.FieldErrors{{Path: "names", Code: errcode.FieldEnum}})
 	}
 	if b.Target.Kind == rule.ThreadAnnounce && (b.Wake == rule.WakeNames || slices.ContainsFunc(rule.OpeningNames(string(b.Body)), notEveryone)) {
-		return &httpwire.Error{Code: grelotCode(CodeAnnounceAddressed), Message: "this post to announce names someone other than @all, in its wake or its opening names: nothing was posted"}
+		return &httpwire.Error{Code: CodeAnnounceAddressed, Message: "this post to announce names someone other than @all, in its wake or its opening names: nothing was posted"}
 	}
 	return nil
 }
@@ -406,7 +406,7 @@ func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.Non
 	}
 	rows := make([]ConversationRow, len(p.Rows))
 	for i := range p.Rows {
-		rows[i] = ConversationRow{Last: msgs[i], Thread: msgs[i].Thread, Unread: int64(p.Rows[i].Unread)}
+		rows[i] = ConversationRow{Last: msgs[i], Thread: msgs[i].Thread, Unread: wire.Count(p.Rows[i].Unread)}
 	}
 	return listOf(c.SealNext, c.SealPrev, rows, &p)
 }
@@ -462,8 +462,9 @@ func (s *Server) ack(ctx context.Context, c httpwire.Call[httpwire.None, httpwir
 // lowest and highest seq the page listed (0 for none) and its highest
 // notice id.
 type pageToken struct {
-	who             wire.IdentityID
-	lo, hi, notices uint64
+	who     wire.IdentityID
+	lo, hi  uint64
+	notices wire.NoticeID
 }
 
 const (
@@ -476,16 +477,16 @@ const (
 // tokenInvalid answers an ack whose token does not open for this
 // credential, names another identity or covers nothing; it acks nothing.
 func tokenInvalid() *httpwire.Error {
-	return &httpwire.Error{Code: grelotCode(CodeInboxToken), Message: "this inbox page's token does not open for this credential and identity, or has passed its hour: nothing was marked read"}
+	return &httpwire.Error{Code: CodeInboxToken, Message: "this inbox page's token does not open for this credential and identity, or has passed its hour: nothing was marked read"}
 }
 
 func (t pageToken) covers() bool { return t.hi != 0 || t.notices != 0 }
 
 func (t pageToken) seal(ctx context.Context) (wire.PageToken, error) {
-	b := binary.BigEndian.AppendUint64(nil, uint64(t.who))
+	b := binary.BigEndian.AppendUint64(nil, uint64(t.who)) //nolint:gosec // G115: ids are 1 to wire.MaxID.
 	b = binary.BigEndian.AppendUint64(b, t.lo)
 	b = binary.BigEndian.AppendUint64(b, t.hi)
-	b = binary.BigEndian.AppendUint64(b, t.notices)
+	b = binary.BigEndian.AppendUint64(b, uint64(t.notices)) //nolint:gosec // G115: ids are 1 to wire.MaxID.
 	v, err := httpwire.Seal(ctx, pageTokenPurpose, b, pageTokenTTL)
 	return wire.PageToken(v), err
 }
@@ -504,8 +505,9 @@ func openPageToken(ctx context.Context, v wire.PageToken) (pageToken, error) {
 		return pageToken{}, tokenInvalid()
 	}
 	t := pageToken{
-		who: wire.IdentityID(binary.BigEndian.Uint64(b)),
-		lo:  binary.BigEndian.Uint64(b[8:]), hi: binary.BigEndian.Uint64(b[16:]), notices: binary.BigEndian.Uint64(b[24:]),
+		who: wire.IdentityID(binary.BigEndian.Uint64(b)), //nolint:gosec // G115: a sealed id is 1 to wire.MaxID.
+		lo:  binary.BigEndian.Uint64(b[8:]), hi: binary.BigEndian.Uint64(b[16:]),
+		notices: wire.NoticeID(binary.BigEndian.Uint64(b[24:])), //nolint:gosec // G115: a sealed id is 1 to wire.MaxID.
 	}
 	if !t.covers() {
 		return pageToken{}, tokenInvalid()
@@ -542,7 +544,7 @@ func (s *Server) receiptsOf(ctx context.Context, ref wire.MessageRef) (ReceiptsA
 }
 
 func (s *Server) subscribe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, SubscriptionBody, httpwire.None]) (httpwire.None, error) {
-	t, err := subscriptionTarget(&c.Body.Target, codeBadBody, "target.")
+	t, err := subscriptionTarget(&c.Body.Target, codeBodyFields, "target.")
 	if err != nil {
 		return httpwire.None{}, err
 	}
@@ -559,19 +561,19 @@ func (s *Server) unsubscribe(ctx context.Context, c httpwire.Call[httpwire.None,
 
 // subscriptionTarget answers t as the rule package keys it, refusing
 // anything but exactly one of its fields with code c.
-func subscriptionTarget(t *SubscriptionTarget, c httpserver.ErrorCode, at string) (rule.Target, error) {
+func subscriptionTarget(t *SubscriptionTarget, c errcode.Code, at string) (rule.Target, error) {
 	var out []rule.Target
 	if t.Path != nil {
 		out = append(out, rule.Target{Kind: rule.TargetPath, Key: string(*t.Path)})
 	}
 	if t.Task != nil {
-		out = append(out, rule.Target{Kind: rule.TargetTask, Key: strconv.FormatUint(uint64(*t.Task), 10)})
+		out = append(out, rule.Target{Kind: rule.TargetTask, Key: strconv.FormatInt(int64(*t.Task), 10)})
 	}
 	if t.Thread != nil {
-		out = append(out, rule.Target{Kind: rule.TargetThread, Key: strconv.FormatUint(uint64(*t.Thread), 10)})
+		out = append(out, rule.Target{Kind: rule.TargetThread, Key: strconv.FormatInt(int64(*t.Thread), 10)})
 	}
 	if len(out) != 1 {
-		return rule.Target{}, refuse(c, at+"path", FieldRequired, "name exactly one of path, task and thread")
+		return rule.Target{}, refuse(c, "name exactly one of path, task and thread", errcode.FieldErrors{{Path: at + fieldPath, Code: errcode.FieldRequired}})
 	}
 	return out[0], nil
 }

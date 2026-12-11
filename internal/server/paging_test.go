@@ -66,7 +66,7 @@ var listRows = map[string]listRow{
 		target: "/api/v1/reservations", as: asAda, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) {
 			body := map[string]any{"path": fmt.Sprintf("/workspace/x%d", n), "reason": "r", "ttl_ms": 600_000}
-			if rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", body), fmt.Sprint("r", n))); rec.Code != http.StatusCreated {
+			if rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", body)); rec.Code != http.StatusCreated {
 				t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 			}
 		},
@@ -141,8 +141,7 @@ func newListHarness(t *testing.T, name string, n int) (*taskHarness, listRow, in
 	return h, row, max(start, n)
 }
 
-// API-F5: every List row's caller walks more than one page forward and
-// back, and a row added between two pages is answered once, in order,
+// Every List row's caller walks more than one page forward and back, and a row added between two pages is answered once, in order,
 // with nothing repeated or skipped.
 func TestListPaging(t *testing.T) {
 	tb, err := Table()

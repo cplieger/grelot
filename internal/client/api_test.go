@@ -125,9 +125,9 @@ func TestDo_noIdentityHeadersWhenUnset(t *testing.T) {
 	}
 }
 
-// A GET is retried on a 503; a write to an unkeyed row carries no key, so
-// neither this client nor its transport may send it twice.
-func TestDo_retriesAGetAndSendsAnUnkeyedWriteOnce(t *testing.T) {
+// A GET is retried on a 503; a write carries no key, so neither this
+// client nor its transport may send it twice.
+func TestDo_retriesAGetAndSendsAWriteOnce(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		method string
@@ -347,7 +347,7 @@ func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 				if tc.server != "" {
 					w.Header().Set("Grelot-Version", tc.server)
 				}
-				answerJSON(tc.status, envelope("invalid", "this route requires an Idempotency-Key"))(w, r)
+				answerJSON(tc.status, envelope("invalid", "this route no longer takes this body"))(w, r)
 			})
 			a, dir := newTestAPI(t, f.srv.URL, "v1.1.0-dev.24")
 			_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/v1/inbox/ack"}, nil)

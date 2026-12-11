@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 )
 
 const goldenPage = "testdata/page.golden"
@@ -35,7 +35,6 @@ func TestHandler_servesTheGoldenPage(t *testing.T) {
 	m.Posts.Inc("announce")
 	m.Posts.Add(2, "path")
 	m.PostsRefused.Inc(RefusedRateLimited)
-	m.WritesReplayed.Inc()
 	m.PushDoorUp.Set(1, "provider/door")
 	m.PushDoorUp.Set(0, "provider/off")
 	m.PushSends.Add(0, "provider/door", SendRetry)

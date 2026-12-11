@@ -25,9 +25,6 @@ grelot_http_requests_total{code="507",route="/api/v1/posts"} 1
 # HELP grelot_sweep_failures_total Store sweeps that failed.
 # TYPE grelot_sweep_failures_total counter
 grelot_sweep_failures_total 1
-# HELP grelot_writes_replayed_total Writes sent again with their Idempotency-Key and answered their first result, changing nothing.
-# TYPE grelot_writes_replayed_total counter
-grelot_writes_replayed_total 1
 # HELP grelot_push_door_up 1 while a push door sends, 0 once a refused credential turned it off.
 # TYPE grelot_push_door_up gauge
 grelot_push_door_up{door="provider/door"} 1

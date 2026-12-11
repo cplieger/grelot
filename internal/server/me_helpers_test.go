@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -29,7 +28,7 @@ type meFake struct {
 func newMeFake() meFake {
 	return meFake{
 		dormant: map[binding]store.Identity{{"k1", "s-cyd"}: {
-			ID: 5, Name: "cyd", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Created: time.Unix(0, 0).UTC(),
+			ID: 5, Name: "cyd", KeyID: "k1", Generation: 1, Tag: testTag(1), Created: time.Unix(0, 0).UTC(),
 		}},
 		holds:     map[wire.IdentityID]bool{},
 		links:     map[wire.Name]bool{"spare": true},

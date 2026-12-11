@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
@@ -29,8 +29,13 @@ const (
 	StateClosed  StateFilter = "closed"
 )
 
-// MaxBytes is the length the server takes.
-func (StateFilter) MaxBytes() int { return len(StateDropped) }
+// Bytes is the lengths the server takes.
+func (StateFilter) Bytes() (lo, hi int) { return 0, len(StateDropped) }
+
+// Values lists every StateFilter, in the order the document does.
+func (StateFilter) Values() []string {
+	return []string{string(StateOpen), string(StateDraft), string(StateDone), string(StateDropped), string(StateClosed)}
+}
 
 // Known reports whether f is one of the filter's values.
 func (f StateFilter) Known() bool {
@@ -74,15 +79,15 @@ type TaskRow struct {
 	Title         string             `json:"title"`
 	Body          string             `json:"body"`
 	Note          string             `json:"note,omitempty"`
+	Tag           string             `json:"tag"`
 	// Dependants, UnblocksCount and HoldsBack are answered by a blocking
 	// list alone.
-	UnblocksCount *int64         `json:"unblocks_count,omitempty"`
-	HoldsBack     *int64         `json:"holds_back,omitempty"`
+	UnblocksCount *wire.Count    `json:"unblocks_count,omitempty"`
+	HoldsBack     *wire.Count    `json:"holds_back,omitempty"`
 	Refs          []string       `json:"refs"`
 	Needs         []wire.TaskID  `json:"needs"`
 	NeededBy      []wire.TaskID  `json:"needed_by"`
 	Dependants    []DependantRow `json:"dependants,omitempty"`
-	Tag           httpwire.Tag   `json:"tag"`
 	ID            wire.TaskID    `json:"id"`
 	NeedsDone     bool           `json:"needs_done"`
 	Current       bool           `json:"current"`
@@ -116,18 +121,41 @@ type TaskCreateBody struct {
 }
 
 // TaskUpdateBody carries only the fields to change: an omitted field is
-// kept, and Body, Project or Revisit sent as null is cleared. State moves
-// along the transition table, Owner assigns the task as take or give
-// would, and Revisit applies to a draft only.
+// kept, and one Clear names is cleared; a field is never both sent and
+// named in Clear. A field sent as null is read as omitted, so only Clear
+// clears one. State moves along the transition table, Owner assigns
+// the task as take or give would, and Revisit applies to a draft only.
 type TaskUpdateBody struct {
-	Title   *wire.Title                    `json:"title,omitempty"`
-	Refs    *wire.Refs                     `json:"refs,omitempty"`
-	State   *rule.State                    `json:"state,omitempty"`
-	Owner   *wire.Name                     `json:"owner,omitempty"`
-	Revisit wire.Clearable[time.Time]      `json:"revisit,omitzero"`
-	Body    wire.Clearable[wire.Text]      `json:"body,omitzero"`
-	Project wire.Clearable[wire.ProjectID] `json:"project,omitzero"`
+	Title   *wire.Title     `json:"title,omitempty"`
+	Refs    *wire.Refs      `json:"refs,omitempty"`
+	State   *rule.State     `json:"state,omitempty"`
+	Owner   *wire.Name      `json:"owner,omitempty"`
+	Revisit *time.Time      `json:"revisit,omitempty"`
+	Body    *wire.Text      `json:"body,omitempty"`
+	Project *wire.ProjectID `json:"project,omitempty"`
+	Clear   TaskFields      `json:"clear,omitempty"`
 }
+
+// TaskField names a task field an update clears.
+type TaskField string
+
+// The task fields an update clears.
+const (
+	TaskFieldRevisit TaskField = "revisit"
+	TaskFieldBody    TaskField = "body"
+	TaskFieldProject TaskField = "project"
+)
+
+// Values lists every TaskField, in the order the document does.
+func (TaskField) Values() []string {
+	return []string{string(TaskFieldRevisit), string(TaskFieldBody), string(TaskFieldProject)}
+}
+
+// TaskFields is the fields an update clears.
+type TaskFields []TaskField
+
+// Count is the lengths the server takes.
+func (TaskFields) Count() (lo, hi int) { return 0, 3 }
 
 // TaskParams names a task.
 type TaskParams struct {
@@ -194,7 +222,7 @@ type OpenBody struct {
 	Own bool `json:"own,omitempty"`
 }
 
-// TakeNextBody claims the oldest ready task of one path or project.
+// TakeNextBody names the one path or project take-next takes from.
 type TakeNextBody struct {
 	Path    *wire.WorkPath  `json:"path,omitempty"`
 	Project *wire.ProjectID `json:"project,omitempty"`
@@ -204,10 +232,10 @@ type TakeNextBody struct {
 // overviewLimit is the rows one page of an overview group reads.
 const overviewLimit = 50
 
-func ruleCodes(cs ...rule.Code) []httpserver.ErrorCode {
-	out := make([]httpserver.ErrorCode, len(cs))
+func ruleCodes(cs ...rule.Code) []errcode.Code {
+	out := make([]errcode.Code, len(cs))
 	for i, c := range cs {
-		out[i] = httpserver.ErrorCode(c)
+		out[i] = errcode.Code(c)
 	}
 	return out
 }
@@ -227,7 +255,7 @@ func taskRows() []httpwire.Endpoint {
 			Name: "tasks.create", Method: http.MethodPost, Path: "/tasks", Summary: "Create a task",
 			Description: "Records an open task, owned by the caller with own, or a draft, which never has an owner.",
 			Request:     reflect.TypeFor[TaskCreateBody](), Response: row, Status: http.StatusCreated,
-			Access: accessAgentOrOwner, Owners: owners, Codes: ruleCodes(rule.CodeDraft),
+			Access: accessAgentOrOwner, Owners: owners, Codes: append(ruleCodes(rule.CodeDraft), codeBodyFields),
 		},
 		{
 			Name: "tasks.list", Method: http.MethodGet, Path: "/tasks", Summary: "List tasks",
@@ -236,10 +264,10 @@ func taskRows() []httpwire.Endpoint {
 			List: true, Access: accessAgentOrOwner, Owners: owners,
 		},
 		{
-			Name: "tasks.overview", Method: http.MethodGet, Path: "/tasks/overview", Summary: "Overview of work",
+			Name: "overview.get", Method: http.MethodGet, Path: "/overview", Summary: "Overview of work",
 			Description: "Answers one path's or project's tasks the caller owns, the ready ones, the blockers of its waiting tasks and the due drafts.",
 			Query:       reflect.TypeFor[ScopeQuery](), Response: reflect.TypeFor[OverviewAnswer](),
-			Personal: true, Access: accessAgentOrOwner, Owners: owners,
+			Personal: true, Access: accessAgentOrOwner, Owners: owners, Codes: []errcode.Code{codeBadQuery},
 		},
 		{
 			Name: "tasks.get", Method: http.MethodGet, Path: "/tasks/{id}", Summary: "Read a task",
@@ -249,10 +277,10 @@ func taskRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "tasks.update", Method: http.MethodPost, Path: "/tasks/{id}/update", Summary: "Change a task",
-			Description: "Changes the fields sent, keeping every omitted one and clearing one sent as null, with the checks and effects of the action rows, if If-Match is the task's tag.",
+			Description: "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
 			Params:      reflect.TypeFor[TaskParams](), Request: reflect.TypeFor[TaskUpdateBody](), Response: row,
 			IfMatch: true, Access: accessAgentOrOwner, Owners: owners,
-			Codes: ruleCodes(rule.CodeDraft, rule.CodeTaken, rule.CodeNotOwner, rule.CodeClosed, rule.CodeTransition),
+			Codes: append(ruleCodes(rule.CodeDraft, rule.CodeTaken, rule.CodeNotOwner, rule.CodeClosed, rule.CodeTransition), codeBodyFields),
 		},
 		action("take", "Take a task", "Makes the caller the task's owner, and with start its current task.", reflect.TypeFor[TakeBody](), rule.CodeDraft, rule.CodeTaken, rule.CodeClosed),
 		action("give", "Give a task", "Hands the caller's task to another identity.", reflect.TypeFor[GiveBody](), rule.CodeDraft, rule.CodeNotOwner, rule.CodeClosed),
@@ -266,32 +294,32 @@ func taskRows() []httpwire.Endpoint {
 		action("open", "Promote a draft", "Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.", reflect.TypeFor[OpenBody](), rule.CodeAlreadyOpen, rule.CodeTransition),
 		{
 			Name: "tasks.takenext", Method: http.MethodPost, Path: "/tasks/take-next", Summary: "Take the next ready task",
-			Description: "Claims the oldest ready task of a path or project, and with start makes it the caller's current task.",
+			Description: "Not served yet: once the body names exactly one of path and project, answers replay_pending and claims nothing; pick a ready task and take it by id.",
 			Request:     reflect.TypeFor[TakeNextBody](), Response: row,
-			Access: accessAgentOrOwner, Keyed: true, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(CodeReplayPending)},
+			Access: accessAgentOrOwner, Owners: owners,
+			Codes: []errcode.Code{CodeReplayPending, codeBodyFields},
 		},
 	}
 }
 
 func (s *Server) taskBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("tasks.create", s.createTask),
-		httpwire.Bind("tasks.list", s.tasks),
-		httpwire.Bind("tasks.overview", s.overview),
-		httpwire.Bind("tasks.get", s.task),
-		httpwire.Bind("tasks.update", s.updateTask),
-		httpwire.Bind("tasks.take", s.take),
-		httpwire.Bind("tasks.give", s.give),
-		httpwire.Bind("tasks.release", s.act(rule.ActionRelease)),
-		httpwire.Bind("tasks.begin", s.act(rule.ActionStart)),
-		httpwire.Bind("tasks.link", s.link),
-		httpwire.Bind("tasks.unlink", s.unlink),
-		httpwire.Bind("tasks.wait", s.wait),
-		httpwire.Bind("tasks.done", s.close(rule.ActionDone)),
-		httpwire.Bind("tasks.drop", s.close(rule.ActionDrop)),
-		httpwire.Bind("tasks.open", s.open),
-		httpwire.Bind("tasks.takenext", s.takeNext),
+		bind("tasks.create", s.createTask),
+		bind("tasks.list", s.tasks),
+		bind("overview.get", s.overview),
+		bind("tasks.get", s.task),
+		bind("tasks.update", s.updateTask),
+		bind("tasks.take", s.take),
+		bind("tasks.give", s.give),
+		bind("tasks.release", s.act(rule.ActionRelease)),
+		bind("tasks.begin", s.act(rule.ActionStart)),
+		bind("tasks.link", s.link),
+		bind("tasks.unlink", s.unlink),
+		bind("tasks.wait", s.wait),
+		bind("tasks.done", s.close(rule.ActionDone)),
+		bind("tasks.drop", s.close(rule.ActionDrop)),
+		bind("tasks.open", s.open),
+		bind("tasks.takenext", s.takeNext),
 	}
 }
 
@@ -302,11 +330,11 @@ func (s *Server) createTask(ctx context.Context, c httpwire.Call[httpwire.None, 
 		tc.State = *b.State
 	}
 	if tc.State != rule.Open && tc.State != rule.Draft {
-		return TaskRow{}, refuse(codeBadBody, "state", FieldEnum, "a new task is open or a draft")
+		return TaskRow{}, refuse(codeBodyFields, "a new task is open or a draft", errcode.FieldErrors{{Path: "state", Code: errcode.FieldEnum}})
 	}
 	if b.Revisit != nil {
 		if tc.State != rule.Draft {
-			return TaskRow{}, refuse(codeBadBody, "revisit", FieldEnum, "only a draft takes revisit")
+			return TaskRow{}, refuse(codeBodyFields, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
 		}
 		tc.Revisit = *b.Revisit
 	}
@@ -341,11 +369,7 @@ func (s *Server) tasks(ctx context.Context, c httpwire.Call[httpwire.None, TaskL
 func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQuery, error) {
 	q := &store.TaskQuery{States: []rule.State{rule.Open, rule.Draft}, Unowned: lq.Unowned, Due: lq.Due}
 	if lq.State != nil {
-		st, ok := lq.State.states()
-		if !ok {
-			return nil, refuse(codeBadQuery, "state", FieldEnum, "state is open, draft, done, dropped or closed")
-		}
-		q.States = st
+		q.States, _ = lq.State.states()
 	}
 	if lq.Path != nil {
 		q.Path = *lq.Path
@@ -408,7 +432,7 @@ func unknownName(err error) error {
 
 func (s *Server) overview(ctx context.Context, c httpwire.Call[httpwire.None, ScopeQuery, httpwire.None, httpwire.None]) (OverviewAnswer, error) {
 	if (c.Query.Path == nil) == (c.Query.Project == nil) {
-		return OverviewAnswer{}, refuse(codeBadQuery, "path", FieldRequired, "name exactly one of path and project")
+		return OverviewAnswer{}, refuse(codeBadQuery, "name exactly one of path and project", errcode.FieldErrors{{Path: fieldPath, Code: errcode.FieldRequired}})
 	}
 	base := store.TaskQuery{Window: store.Window{Limit: overviewLimit}}
 	if c.Query.Path != nil {
@@ -492,20 +516,19 @@ func (s *Server) task(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 func (s *Server) updateTask(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, TaskUpdateBody, httpwire.None]) (TaskRow, error) {
 	b := &c.Body
 	u := &store.TaskUpdate{
-		By: callerOf(ctx).ID, State: b.State, Owner: b.Owner,
-		ClearBody: b.Body.Null, ClearProject: b.Project.Null, ClearRevisit: b.Revisit.Null,
+		By: callerOf(ctx).ID, State: b.State, Owner: b.Owner, Project: b.Project, Revisit: b.Revisit,
+		ClearBody:    slices.Contains(b.Clear, TaskFieldBody),
+		ClearProject: slices.Contains(b.Clear, TaskFieldProject),
+		ClearRevisit: slices.Contains(b.Clear, TaskFieldRevisit),
+	}
+	if u.ClearBody && b.Body != nil || u.ClearProject && b.Project != nil || u.ClearRevisit && b.Revisit != nil {
+		return TaskRow{}, sentAndCleared()
 	}
 	if b.Title != nil {
 		u.Title = new(string(*b.Title))
 	}
-	if b.Body.Set && !b.Body.Null {
-		u.Body = new(string(b.Body.Value))
-	}
-	if b.Project.Set && !b.Project.Null {
-		u.Project = &b.Project.Value
-	}
-	if b.Revisit.Set && !b.Revisit.Null {
-		u.Revisit = &b.Revisit.Value
+	if b.Body != nil {
+		u.Body = new(string(*b.Body))
 	}
 	if b.Refs != nil {
 		refs := make([]string, len(*b.Refs))
@@ -516,7 +539,7 @@ func (s *Server) updateTask(ctx context.Context, c httpwire.Call[TaskParams, htt
 	}
 	t, err := s.stores.Tasks.UpdateTask(ctx, c.Params.ID, c.IfMatch, u)
 	if errors.Is(err, store.ErrNotDraft) {
-		return TaskRow{}, refuse(codeBadBody, "revisit", FieldEnum, "only a draft takes revisit")
+		return TaskRow{}, refuse(codeBodyFields, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
 	}
 	return s.taskAnswer(ctx, &t, err)
 }
@@ -524,20 +547,20 @@ func (s *Server) updateTask(ctx context.Context, c httpwire.Call[TaskParams, htt
 // act answers the handler of an action row with no body.
 func (s *Server) act(a rule.Action) func(context.Context, httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
 	return func(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
-		t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
+		t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: int64(callerOf(ctx).ID)}, false)
 		return s.taskAnswer(ctx, &t, err)
 	}
 }
 
 func (s *Server) close(a rule.Action) func(context.Context, httpwire.Call[TaskParams, httpwire.None, CloseBody, httpwire.None]) (TaskRow, error) {
 	return func(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, CloseBody, httpwire.None]) (TaskRow, error) {
-		t, err := s.stores.Tasks.Close(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, string(c.Body.Note))
+		t, err := s.stores.Tasks.Close(ctx, c.Params.ID, rule.Call{Action: a, Caller: int64(callerOf(ctx).ID)}, string(c.Body.Note))
 		return s.taskAnswer(ctx, &t, err)
 	}
 }
 
 func (s *Server) take(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, TakeBody, httpwire.None]) (TaskRow, error) {
-	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(callerOf(ctx).ID)}, c.Body.Start)
+	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: rule.ActionTake, Caller: int64(callerOf(ctx).ID)}, c.Body.Start)
 	return s.taskAnswer(ctx, &t, err)
 }
 
@@ -551,7 +574,7 @@ func (s *Server) open(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 	if c.Body.Own {
 		a = rule.ActionOpenOwn
 	}
-	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: uint64(callerOf(ctx).ID)}, false)
+	t, err := s.stores.Tasks.Act(ctx, c.Params.ID, rule.Call{Action: a, Caller: int64(callerOf(ctx).ID)}, false)
 	return s.taskAnswer(ctx, &t, err)
 }
 
@@ -570,14 +593,13 @@ func (s *Server) wait(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 	return s.taskAnswer(ctx, &t, err)
 }
 
-// takeNext claims nothing: a keyed claim's replay is not yet decided by
-// the pinned httpwire tag, so it answers
+// takeNext claims nothing yet, so a resend changes nothing: it answers
 // replay_pending once its body checks pass.
 func (*Server) takeNext(_ context.Context, c httpwire.Call[httpwire.None, httpwire.None, TakeNextBody, httpwire.None]) (TaskRow, error) {
 	if (c.Body.Path == nil) == (c.Body.Project == nil) {
-		return TaskRow{}, refuse(codeBadBody, "path", FieldRequired, "name exactly one of path and project")
+		return TaskRow{}, refuse(codeBodyFields, "name exactly one of path and project", errcode.FieldErrors{{Path: fieldPath, Code: errcode.FieldRequired}})
 	}
-	return TaskRow{}, &httpwire.Error{Code: grelotCode(CodeReplayPending), Message: "take-next is not served yet: pick a ready task and take it by id"}
+	return TaskRow{}, &httpwire.Error{Code: CodeReplayPending, Message: "take-next is not served yet: pick a ready task and take it by id"}
 }
 
 // taskAnswer renders t, or answers err with a rule refusal as its code.
@@ -619,7 +641,7 @@ func (s *Server) taskError(ctx context.Context, err error) error {
 	case rule.CodeCycle:
 		msg = "the link would make the task need itself"
 	}
-	return &httpwire.Error{Code: httpserver.ErrorCode(r.Code), Message: msg}
+	return &httpwire.Error{Code: errcode.Code(r.Code), Message: msg}
 }
 
 // taskRows renders ts with every owner under its current name.
@@ -674,7 +696,7 @@ func taskRowOf(names map[wire.IdentityID]store.Named, t *store.Task, now time.Ti
 		r.Due = new(!t.Revisit.IsZero() && !t.Revisit.After(now))
 	}
 	if t.Dependants != nil {
-		r.UnblocksCount, r.HoldsBack = new(int64(t.UnblocksCount)), new(int64(t.HoldsBack))
+		r.UnblocksCount, r.HoldsBack = new(wire.Count(t.UnblocksCount)), new(wire.Count(t.HoldsBack))
 		r.Dependants = make([]DependantRow, len(t.Dependants))
 		for i, d := range t.Dependants {
 			r.Dependants[i] = DependantRow{ID: d.ID, Title: d.Title, Column: d.Column, Unblocks: d.Unblocks}

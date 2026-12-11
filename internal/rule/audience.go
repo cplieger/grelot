@@ -20,6 +20,11 @@ const (
 	ThreadCards    ThreadKind = "cards"
 )
 
+// Values lists every ThreadKind, in the order the document does.
+func (ThreadKind) Values() []string {
+	return []string{string(ThreadPath), string(ThreadTask), string(ThreadDirect), string(ThreadAnnounce), string(ThreadCards)}
+}
+
 // Wake is a post's wake choice.
 type Wake string
 
@@ -30,6 +35,11 @@ const (
 	WakeAll   Wake = "all"
 )
 
+// Values lists every Wake, in the order the document does.
+func (Wake) Values() []string {
+	return []string{string(WakeNone), string(WakeNames), string(WakeAll)}
+}
+
 // Level is a subscription's wake level.
 type Level string
 
@@ -39,6 +49,11 @@ const (
 	LevelTasks    Level = "tasks"
 	LevelAll      Level = "all"
 )
+
+// Values lists every Level, in the order the document does.
+func (Level) Values() []string {
+	return []string{string(LevelMentions), string(LevelTasks), string(LevelAll)}
+}
 
 // Reason is why a subscription row exists.
 type Reason string
@@ -51,6 +66,11 @@ const (
 	ReasonWait   Reason = "wait"
 	ReasonHold   Reason = "hold"
 )
+
+// Values lists every Reason, in the order the document does.
+func (Reason) Values() []string {
+	return []string{string(ReasonWork), string(ReasonFollow), string(ReasonOwner), string(ReasonWait), string(ReasonHold)}
+}
 
 // TargetKind is what a subscription points at.
 type TargetKind string
@@ -73,7 +93,7 @@ type Subscription struct {
 	Target Target
 	Level  Level
 	Reason Reason
-	Who    uint64
+	Who    int64
 }
 
 // Status is a task status post's kind.
@@ -93,6 +113,11 @@ const (
 	StatusDone     Status = "done"
 	StatusDropped  Status = "dropped"
 )
+
+// Values lists every Status, in the order the document does.
+func (Status) Values() []string {
+	return []string{string(StatusOpened), string(StatusDrafted), string(StatusPromoted), string(StatusReady), string(StatusTaken), string(StatusGiven), string(StatusStarted), string(StatusUnowned), string(StatusDraftDue), string(StatusDone), string(StatusDropped)}
+}
 
 // Quiet reports whether s is posted with wake none, so only an effective
 // all subscription wakes on it.
@@ -119,14 +144,14 @@ type Post struct {
 	Thread string
 	Wake   Wake
 	Status Status
-	Names  []uint64
-	Sender uint64
-	Direct uint64
+	Names  []int64
+	Sender int64
+	Direct int64
 }
 
 // Delivery is one recipient's delivery, woken or quiet.
 type Delivery struct {
-	Who   uint64
+	Who   int64
 	Woken bool
 }
 
@@ -155,9 +180,9 @@ func (r *recipient) level() int {
 
 // audience is every identity a post reaches, before the sender is taken
 // out.
-type audience map[uint64]*recipient
+type audience map[int64]*recipient
 
-func (a audience) at(who uint64) *recipient {
+func (a audience) at(who int64) *recipient {
 	r, ok := a[who]
 	if !ok {
 		r = &recipient{}

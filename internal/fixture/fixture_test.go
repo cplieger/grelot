@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -62,7 +61,7 @@ func TestDraftNeverOwned(t *testing.T) {
 	d := create(t, f, store.TaskCreate{Title: "idea", State: rule.Draft})
 	for _, a := range []rule.Action{rule.ActionTake, rule.ActionGive, rule.ActionStart, rule.ActionRelease, rule.ActionDone} {
 		t.Run(string(a), func(t *testing.T) {
-			_, err := f.Act(ctx, d.ID, rule.Call{Action: a, Caller: uint64(alice), To: uint64(bob)}, false)
+			_, err := f.Act(ctx, d.ID, rule.Call{Action: a, Caller: int64(alice), To: int64(bob)}, false)
 			if refusal(err) != rule.CodeDraft {
 				t.Errorf("%s on a draft = %v, want task_draft", a, err)
 			}
@@ -72,7 +71,7 @@ func TestDraftNeverOwned(t *testing.T) {
 		})
 	}
 	t.Run("take with start", func(t *testing.T) {
-		if _, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true); refusal(err) != rule.CodeDraft {
+		if _, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionTake, Caller: int64(alice)}, true); refusal(err) != rule.CodeDraft {
 			t.Errorf("take start on a draft = %v, want task_draft", err)
 		}
 	})
@@ -95,7 +94,7 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 	if d, err = f.UpdateTask(ctx, d.ID, d.Tag, &store.TaskUpdate{By: alice, Refs: &refs}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: uint64(bob)}, false)
+	got, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: int64(bob)}, false)
 	if err != nil {
 		t.Fatalf("open own: %v", err)
 	}
@@ -107,11 +106,11 @@ func TestPromotionKeepsTheRecord(t *testing.T) {
 		t.Errorf("open own = state %s owner %d, want open owned by %d", got.State, got.Owner, bob)
 	}
 	t.Run("already open", func(t *testing.T) {
-		_, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: uint64(alice)}, false)
+		_, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpenOwn, Caller: int64(alice)}, false)
 		if refusal(err) != rule.CodeAlreadyOpen {
 			t.Errorf("open own on an open task = %v, want task_already_open", err)
 		}
-		same, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpen, Caller: uint64(alice)}, false)
+		same, err := f.Act(ctx, d.ID, rule.Call{Action: rule.ActionOpen, Caller: int64(alice)}, false)
 		if err != nil || same.Tag != got.Tag {
 			t.Errorf("open on an open task = %v, tag %s, want a no-op at %s", err, same.Tag, got.Tag)
 		}
@@ -127,9 +126,9 @@ func TestUpdateTag(t *testing.T) {
 	if err != nil || moved.Title != "b" || moved.Tag == task.Tag {
 		t.Fatalf("UpdateTask = %+v, %v; want title b under a new tag", moved, err)
 	}
-	cases := map[string]httpwire.Tag{
+	cases := map[string]string{
 		"old revision": task.Tag,
-		"other open":   New(nil, people).tag(moved.Tag.Rev),
+		"other open":   New(nil, people).tag(f.tasks[task.ID].rev),
 	}
 	for name, tag := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -185,17 +184,17 @@ func TestStartMovesThePointer(t *testing.T) {
 	f := New(nil, people)
 	a := create(t, f, store.TaskCreate{Title: "a"})
 	b := create(t, f, store.TaskCreate{Title: "b"})
-	if _, err := f.Act(ctx, a.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true); err != nil {
+	if _, err := f.Act(ctx, a.ID, rule.Call{Action: rule.ActionTake, Caller: int64(alice)}, true); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(alice)}, true)
+	got, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: int64(alice)}, true)
 	if err != nil || !got.Current || got.Owner != alice {
 		t.Fatalf("take start b = %+v, %v", got, err)
 	}
 	if first, _ := f.Task(ctx, a.ID); first.Current || first.Owner != alice {
 		t.Errorf("a after starting b: current %v owner %d, want owned and not current", first.Current, first.Owner)
 	}
-	if _, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, false); refusal(err) != rule.CodeTaken {
+	if _, err := f.Act(ctx, b.ID, rule.Call{Action: rule.ActionTake, Caller: int64(bob)}, false); refusal(err) != rule.CodeTaken {
 		t.Errorf("take of another's task = %v, want task_taken", err)
 	}
 }
@@ -314,7 +313,7 @@ func TestQueryFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	at = at.Add(time.Hour)
-	if _, err := f.Act(ctx, free.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, true); err != nil {
+	if _, err := f.Act(ctx, free.ID, rule.Call{Action: rule.ActionTake, Caller: int64(bob)}, true); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {
@@ -382,7 +381,7 @@ func TestWait(t *testing.T) {
 	if got := f.waits[open.ID]; !slices.Equal(got, []wire.IdentityID{bob}) {
 		t.Errorf("waits = %v, want [bob] once", got)
 	}
-	if _, err := f.Act(ctx, open.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(alice)}, false); err != nil {
+	if _, err := f.Act(ctx, open.ID, rule.Call{Action: rule.ActionDrop, Caller: int64(alice)}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Wait(ctx, open.ID, alice); refusal(err) != rule.CodeClosed {
@@ -432,18 +431,18 @@ func TestReleaseKeepsTheLastOwner(t *testing.T) {
 	ctx := t.Context()
 	f := New(nil, people)
 	task := create(t, f, store.TaskCreate{Title: "r", Own: true})
-	released, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionRelease, Caller: uint64(alice)}, false)
+	released, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionRelease, Caller: int64(alice)}, false)
 	if err != nil || released.Owner != 0 || released.LastOwner != alice || released.UnownedReason != store.FreedReleased || released.UnownedSince.IsZero() {
 		t.Fatalf("release = %+v, %v; want alice as the last owner, released", released, err)
 	}
-	taken, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionTake, Caller: uint64(bob)}, false)
+	taken, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionTake, Caller: int64(bob)}, false)
 	if err != nil || taken.LastOwner != 0 || !taken.UnownedSince.IsZero() || taken.UnownedReason != "" {
 		t.Errorf("take = %+v, %v; want the last owner cleared", taken, err)
 	}
-	if _, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionRelease, Caller: uint64(bob)}, false); err != nil {
+	if _, err := f.Act(ctx, task.ID, rule.Call{Action: rule.ActionRelease, Caller: int64(bob)}, false); err != nil {
 		t.Fatal(err)
 	}
-	dropped, err := f.Close(ctx, task.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(bob)}, "")
+	dropped, err := f.Close(ctx, task.ID, rule.Call{Action: rule.ActionDrop, Caller: int64(bob)}, "")
 	if err != nil || dropped.LastOwner != 0 {
 		t.Errorf("drop = %+v, %v; want the last owner cleared", dropped, err)
 	}
@@ -486,7 +485,7 @@ func newBlockingFixture(t *testing.T) *blockingFixture {
 	link(create(t, f, store.TaskCreate{Title: "idea", State: rule.Draft}), b.draft)
 	gone := create(t, f, store.TaskCreate{Title: "gone"})
 	link(gone, closed)
-	if _, err := f.Close(ctx, gone.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(alice)}, ""); err != nil {
+	if _, err := f.Close(ctx, gone.ID, rule.Call{Action: rule.ActionDrop, Caller: int64(alice)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	link(create(t, f, store.TaskCreate{Title: "one"}), b.tie)
@@ -544,7 +543,7 @@ func TestBlockingRead(t *testing.T) {
 		}
 	})
 	t.Run("dropped need", func(t *testing.T) {
-		if _, err := b.f.Close(ctx, b.other.ID, rule.Call{Action: rule.ActionDrop, Caller: uint64(alice)}, ""); err != nil {
+		if _, err := b.f.Close(ctx, b.other.ID, rule.Call{Action: rule.ActionDrop, Caller: int64(alice)}, ""); err != nil {
 			t.Fatal(err)
 		}
 		if shared := read(store.TaskQuery{Blocking: "alice"})[1].Dependants[1]; shared.Unblocks {

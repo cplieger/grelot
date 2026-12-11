@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -23,18 +24,18 @@ func TestReserveTTL(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		code  string
-		field string
+		field errcode.Code
 		ttl   int64
 	}{
 		{name: "whole minutes", ttl: 5 * 60_000},
-		{name: "not whole minutes", ttl: 90_000, code: string(CodeNotWholeMinutes), field: FieldNotWholeMinutes},
-		{name: "below a minute", ttl: 59_000, code: "bad_body", field: FieldRange},
+		{name: "not whole minutes", ttl: 90_000, code: string(CodeNotWholeMinutes), field: CodeNotWholeMinutes},
+		{name: "below a minute", ttl: 59_000, code: "invalid_body", field: errcode.FieldRange},
 		{name: "a day", ttl: 24 * 60 * 60_000},
-		{name: "past a day", ttl: 24*60*60_000 + 60_000, code: "bad_body", field: FieldRange},
+		{name: "past a day", ttl: 24*60*60_000 + 60_000, code: "invalid_body", field: errcode.FieldRange},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(tc.ttl)), "r1"))
+			rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(tc.ttl)))
 			if tc.code == "" {
 				got := decode[ReservationRow](t, rec)
 				want := time.Unix(1000, 0).UTC().Add(time.Duration(tc.ttl) * time.Millisecond)
@@ -43,7 +44,7 @@ func TestReserveTTL(t *testing.T) {
 				}
 				return
 			}
-			if env := envelope(t, rec); env.Code != httpwireCode(tc.code) || !hasField(env, "ttl_ms", tc.field) {
+			if env := envelope(t, rec); env.Code != errcode.Code(tc.code) || !hasField(env, "ttl_ms", tc.field) {
 				t.Errorf("answer %d %s %+v, want %s with a ttl_ms %s field", rec.Code, env.Code, env.Fields, tc.code, tc.field)
 			}
 			if len(h.res.rows) != 0 {
@@ -55,7 +56,7 @@ func TestReserveTTL(t *testing.T) {
 
 func TestReserveNeedsAKey(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "session s1", "", reserveBody(60_000)), "r1"))
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations", "session s1", "", reserveBody(60_000)))
 	if env := envelope(t, rec); env.Code != "auth_key_required" {
 		t.Errorf("answer %d %s, want auth_key_required", rec.Code, env.Code)
 	}
@@ -63,23 +64,23 @@ func TestReserveNeedsAKey(t *testing.T) {
 
 func TestReservationLifecycle(t *testing.T) {
 	h := newHarness(t)
-	got := decode[ReservationRow](t, h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(60_000)), "r1")))
+	got := decode[ReservationRow](t, h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(60_000))))
 	at := "/api/v1/reservations/" + "1"
 	if got.ID != 1 {
 		t.Fatalf("reservation %+v", got)
 	}
-	renewed := decode[ReservationRow](t, h.serve(keyed(req(t, http.MethodPost, at+"/renew", "key k1", "s-ada", map[string]any{"ttl_ms": 120_000}), "r2")))
+	renewed := decode[ReservationRow](t, h.serve(req(t, http.MethodPost, at+"/renew", "key k1", "s-ada", map[string]any{"ttl_ms": 120_000})))
 	if !renewed.Expires.Equal(time.Unix(1120, 0)) {
 		t.Errorf("renewed until %v, want 1120 s", renewed.Expires)
 	}
-	if rec := h.serve(keyed(req(t, http.MethodPost, at+"/renew", "key k2", "s-bob", map[string]any{"ttl_ms": 120_000}), "r3")); rec.Code != http.StatusNotFound {
+	if rec := h.serve(req(t, http.MethodPost, at+"/renew", "key k2", "s-bob", map[string]any{"ttl_ms": 120_000})); rec.Code != http.StatusNotFound {
 		t.Errorf("another identity's renew answered %d, want 404", rec.Code)
 	}
 	l := decode[httpwire.List[ReservationRow]](t, h.serve(req(t, http.MethodGet, "/api/v1/reservations", "key k1", "s-ada", nil)))
 	if len(l.Items) != 1 || l.Total != 1 {
 		t.Errorf("list %+v", l)
 	}
-	if rec := h.serve(keyed(req(t, http.MethodPost, at+"/release", "key k1", "s-ada", nil), "r4")); rec.Code != http.StatusNoContent || len(h.res.rows) != 0 {
+	if rec := h.serve(req(t, http.MethodPost, at+"/release", "key k1", "s-ada", nil)); rec.Code != http.StatusNoContent || len(h.res.rows) != 0 {
 		t.Errorf("release answered %d %s, %d left", rec.Code, rec.Body, len(h.res.rows))
 	}
 }
@@ -93,7 +94,7 @@ func TestHoldersPathBound(t *testing.T) {
 		return "/api/v1/holders?" + v.Encode()
 	}
 	h := newHarness(t)
-	h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(60_000)), "r1"))
+	h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(60_000)))
 	t.Run("256 paths", func(t *testing.T) {
 		got := decode[HoldersAnswer](t, h.serve(req(t, http.MethodGet, query(256), "key k2", "s-bob", nil)))
 		if len(got.Holders) != 1 || got.Holders[0].Holder.Name != "ada" {
@@ -102,7 +103,7 @@ func TestHoldersPathBound(t *testing.T) {
 	})
 	t.Run("257 paths", func(t *testing.T) {
 		rec := h.serve(req(t, http.MethodGet, query(257), "key k2", "s-bob", nil))
-		if env := envelope(t, rec); env.Code != "bad_query" || !hasField(env, "path[256]", FieldRange) {
+		if env := envelope(t, rec); env.Code != "bad_query" || !hasField(env, "path[256]", errcode.FieldRange) {
 			t.Errorf("answer %d %s %+v, want bad_query with a path[256] range field", rec.Code, env.Code, env.Fields)
 		}
 	})
@@ -143,8 +144,8 @@ func TestHolders_skipTheCallerAndItsParent(t *testing.T) {
 func TestReservations_aPathAnswersItsReleasedRows(t *testing.T) {
 	h := newHarness(t)
 	body := map[string]any{"path": "/workspace/lib/retry.go", "reason": "r", "ttl_ms": 600_000}
-	ada := decode[ReservationRow](t, h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", body), "r1")))
-	if rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations/"+strconv.FormatUint(uint64(ada.ID), 10)+"/release", "key k1", "s-ada", nil), "r2")); rec.Code >= 300 {
+	ada := decode[ReservationRow](t, h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", body)))
+	if rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations/"+strconv.FormatUint(uint64(ada.ID), 10)+"/release", "key k1", "s-ada", nil)); rec.Code >= 300 {
 		t.Fatalf("release answered %d %s", rec.Code, rec.Body)
 	}
 	read := func(path string) ReservationsAnswer {
@@ -171,7 +172,7 @@ func TestReservations_aPathAnswersItsReleasedRows(t *testing.T) {
 	if got := read("/workspace/other"); len(got.Items) != 0 || len(got.Released) != 0 {
 		t.Errorf("another path answered %+v", got)
 	}
-	bob := decode[ReservationRow](t, h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k2", "s-bob", map[string]any{"path": "/workspace/lib", "reason": "r", "ttl_ms": 600_000}), "r3")))
+	bob := decode[ReservationRow](t, h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k2", "s-bob", map[string]any{"path": "/workspace/lib", "reason": "r", "ttl_ms": 600_000})))
 	if got := read("/workspace/lib/retry.go"); len(got.Released) != 0 || len(got.Items) != 1 || got.Items[0].ID != bob.ID {
 		t.Errorf("after an overlapping reserve answered %+v, want bob's row and no released one", got)
 	}

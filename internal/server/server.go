@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -19,9 +20,9 @@ type Principal struct {
 	Key bool
 }
 
-// Credential is p as httpwire's WithCredential takes it, qualified by its
-// kind, so a key and a session whose IDs are equal never share a replay
-// slot or a per-credential budget.
+// Credential is p qualified by its kind, the credential httpwire keys
+// sealed handles and the key rate by, so a key and a session whose IDs are
+// equal never share one.
 func (p Principal) Credential() string {
 	if p.Key {
 		return "key:" + p.ID
@@ -29,8 +30,8 @@ func (p Principal) Credential() string {
 	return "session:" + p.ID
 }
 
-// Acting is the identity headers a request names, read raw in the guard
-// step: wiregen v3 writes no row's Headers yet, so no row declares them.
+// Acting is the identity headers a request names, read raw by the guard
+// before any row's binder runs.
 type Acting struct {
 	Session string
 	As      string
@@ -52,9 +53,6 @@ type Stores struct {
 // Config is what a Server is built from.
 type Config struct {
 	Stores Stores
-	// Principal answers the credential the guard admitted for a request's
-	// context; false for none.
-	Principal func(context.Context) (Principal, bool)
 	// Events serves GET /api/v1/events from the change feed; nil answers
 	// store_unavailable.
 	Events http.Handler
@@ -66,12 +64,11 @@ type Config struct {
 
 // Server holds the stores behind grelot's API.
 type Server struct {
-	stores    Stores
-	principal func(context.Context) (Principal, bool)
-	events    http.Handler
-	now       func() time.Time
-	marks     *wakeMarks
-	version   string
+	stores  Stores
+	events  http.Handler
+	now     func() time.Time
+	marks   *wakeMarks
+	version string
 }
 
 // New answers a Server over c.
@@ -80,16 +77,49 @@ func New(c *Config) *Server {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{stores: c.Stores, principal: c.Principal, events: c.Events, now: now, version: c.Version, marks: newWakeMarks()}
+	return &Server{stores: c.Stores, events: c.Events, now: now, version: c.Version, marks: newWakeMarks()}
 }
 
-type callerKey struct{}
+// Decision is an Admitter's answer for one request: a refusal, or Who
+// admitted by Scheme, a table scheme the row's Access names.
+type Decision struct {
+	// Ctx is the context the row runs under, nil for the request's; a
+	// held row's should end when its credential does.
+	Ctx     context.Context
+	Refusal *httpwire.Error
+	// Challenge is the refusal's WWW-Authenticate value, which a 401 needs.
+	Challenge string
+	Scheme    string
+	// Hint is a session's 128-bit base64url account hint.
+	Hint string
+	Who  Principal
+}
 
-// caller is who a call acts as: the identity the guard step resolved, or
-// on a row in unresolved only the identity headers it names.
+// Admitter decides who a request is for the guard API builds around it,
+// which admits a Public row's request as anonymous without asking it.
+type Admitter interface {
+	// Admit decides r on a row with Access a; holds is true on a Held or
+	// Stream row.
+	Admit(r *http.Request, a httpwire.Access, holds bool) Decision
+	// Codes are the refusal codes Admit may answer for a, each PreLookup
+	// in the catalog.
+	Codes(a httpwire.Access) []errcode.Code
+}
+
+// caller is who a call acts as: the identity the guard resolved, or on a
+// row in unresolved only the identity headers it names.
 type caller struct {
 	Acting
 	ID wire.IdentityID
+}
+
+// resolved is every admitted principal's Ext: its credential, the caller
+// the guard resolved for it, and the error its row answers when none could
+// be, since a guard refuses only with codes that run nothing.
+type resolved struct {
+	err    error
+	who    Principal
+	caller caller
 }
 
 // unresolved are the rows a credential calls before any identity acts for
@@ -108,89 +138,113 @@ func shared(ep *httpwire.Endpoint) bool {
 	return ep.Method == http.MethodGet && !ep.Personal
 }
 
-// callerOf answers the caller the guard step resolved for ctx.
-func callerOf(ctx context.Context) caller {
-	c, _ := ctx.Value(callerKey{}).(caller)
-	return c
+func resolvedOf(p httpwire.Principal) resolved {
+	r, _ := p.Ext().(resolved)
+	return r
 }
 
-// Options are the httpwire options that tie the API to s: the guard,
-// wrapped so every admitted call resolves its identity before decoding,
-// the credential and the cursor owner.
-func (s *Server) Options(g httpwire.Guard, catalog *httpwire.Catalog) []httpwire.Option {
+// callerOf answers the caller the guard resolved for ctx.
+func callerOf(ctx context.Context) caller { return resolvedOf(httpwire.PrincipalOf(ctx)).caller }
+
+// principalOf answers the credential ctx's request was admitted with.
+func principalOf(ctx context.Context) Principal { return resolvedOf(httpwire.PrincipalOf(ctx)).who }
+
+// bind binds a JSON row's handler behind its caller's resolution: a call
+// whose identity could not be resolved answers that error and runs nothing.
+func bind[P, Q, B, H, R any](name string, h httpwire.Handler[P, Q, B, H, R]) httpwire.Binding {
+	return httpwire.Bind(name, func(ctx context.Context, c httpwire.Call[P, Q, B, H]) (R, error) {
+		if err := resolvedOf(httpwire.PrincipalOf(ctx)).err; err != nil {
+			var zero R
+			return zero, err
+		}
+		return h(ctx, c)
+	})
+}
+
+// Options are the httpwire options that tie t's API to s: the guard built
+// around g, which resolves every admitted call's identity, and the cursor
+// owner.
+func (s *Server) Options(g Admitter, t *httpwire.Table) []httpwire.Option {
+	reads := map[string]bool{}
+	for i := range t.Endpoints {
+		reads[t.Endpoints[i].Name] = shared(&t.Endpoints[i])
+	}
 	return []httpwire.Option{
-		httpwire.WithGuard(resolving{Guard: g, s: s, catalog: catalog}),
-		httpwire.WithCredential(s.Credential),
-		httpwire.WithCursorOwner(func(r *http.Request) string {
-			c := callerOf(r.Context())
-			if c.ID != 0 {
-				return "identity:" + strconv.FormatUint(uint64(c.ID), 10)
-			}
-			// A shared read by an unregistered key pages under its
-			// credential; httpwire needs an owner for every admitted call.
-			if p, ok := s.principal(r.Context()); ok {
-				return "credential:" + p.Credential()
-			}
-			return ""
-		}),
+		httpwire.WithGuard(resolving{inner: g, s: s, shared: reads}),
+		httpwire.WithCursorOwner(cursorOwner),
 	}
 }
 
-// Credential answers the replay and held-request credential r was
-// admitted with, "" for none.
-func (s *Server) Credential(r *http.Request) string {
-	p, ok := s.principal(r.Context())
-	if !ok {
-		return ""
+// cursorOwner binds a list cursor to the identity that read it, or, for a
+// shared read by a key acting for no identity, to its credential.
+func cursorOwner(p httpwire.Principal) string {
+	if id := resolvedOf(p).caller.ID; id != 0 {
+		return "identity:" + strconv.FormatInt(int64(id), 10)
 	}
-	return p.Credential()
+	return "credential:" + p.Credential()
 }
 
-// KeyID answers the machine key r was admitted with, the key httpwire's
-// WithKeyRate spends a token of; false for a session or none.
-func (s *Server) KeyID(r *http.Request) (string, bool) {
-	p, ok := s.principal(r.Context())
-	return p.ID, ok && p.Key
-}
-
-// resolving is a guard that, once its inner guard admits a call, resolves
-// the identity the call acts as and keeps it in the request's context.
+// resolving is the guard that admits each call through inner, then
+// resolves the identity it acts as into its principal's Ext.
 type resolving struct {
-	httpwire.Guard
-	s       *Server
-	catalog *httpwire.Catalog
+	inner  Admitter
+	s      *Server
+	shared map[string]bool
 }
 
-// Wrap guards ep with the inner guard, then resolves the caller.
-func (g resolving) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
-	if ep.Access.Class == httpwire.Public {
-		return g.Guard.Wrap(ep, next)
+func (g resolving) Codes(a httpwire.Access) []errcode.Code {
+	if a.Class == httpwire.Public {
+		return nil
 	}
-	return g.Guard.Wrap(ep, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, ok := g.s.principal(r.Context())
-		if !ok {
-			g.catalog.WriteError(w, r, &httpwire.Error{Code: codeInternal, Message: "admitted with no principal"})
-			return
-		}
-		a := Acting{Session: r.Header.Get(wire.HeaderSession), As: r.Header.Get(wire.HeaderAs), Self: r.Header.Get(wire.HeaderSelf) == wire.SelfOn}
-		if unresolved[ep.Name] {
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Acting: a})))
-			return
-		}
-		id, err := g.s.stores.Identities.Act(r.Context(), p, a)
-		if errors.Is(err, store.ErrNotFound) && shared(ep) {
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{Session: a.Session})))
-			return
-		}
-		if err != nil {
-			code, msg := codeInternal, "the identity could not be resolved"
-			if errors.Is(err, store.ErrNotFound) {
-				code, msg = codeNotFound, msgNoIdentity
-			}
-			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: msg})
-			return
-		}
-		ctx := context.WithValue(r.Context(), callerKey{}, caller{ID: id})
-		next.ServeHTTP(w, r.WithContext(ctx))
-	}))
+	return g.inner.Codes(a)
+}
+
+func (g resolving) Admit(r *http.Request, row string, a httpwire.Access, holds bool) httpwire.Admission {
+	if a.Class == httpwire.Public {
+		return httpwire.Admitted(r.Context(), httpwire.Anonymous(), "")
+	}
+	d := g.inner.Admit(r, a, holds)
+	if d.Refusal != nil {
+		return httpwire.Refuse(d.principal(&resolved{who: d.Who}), d.Refusal, d.Challenge)
+	}
+	ctx := d.Ctx
+	if ctx == nil {
+		ctx = r.Context()
+	}
+	act := Acting{Session: r.Header.Get(wire.HeaderSession), As: r.Header.Get(wire.HeaderAs), Self: r.Header.Get(wire.HeaderSelf) == wire.SelfOn}
+	res := g.resolve(ctx, row, d.Who, act)
+	return httpwire.Admitted(ctx, d.principal(&res), d.Scheme)
+}
+
+// resolve answers who's caller on row under the headers a.
+func (g resolving) resolve(ctx context.Context, row string, who Principal, a Acting) resolved {
+	res := resolved{who: who}
+	if unresolved[row] {
+		res.caller = caller{Acting: a}
+		return res
+	}
+	id, err := g.s.stores.Identities.Act(ctx, who, a)
+	switch {
+	case err == nil:
+		res.caller = caller{ID: id}
+	case errors.Is(err, store.ErrNotFound) && g.shared[row]:
+		res.caller = caller{Session: a.Session}
+	case errors.Is(err, store.ErrNotFound):
+		res.err = &httpwire.Error{Code: codeNotFound, Message: msgNoIdentity}
+	default:
+		res.err = err
+	}
+	return res
+}
+
+// principal answers d.Who as httpwire's principal carrying ext, the zero
+// Principal, which no row admits, when d names none.
+func (d *Decision) principal(ext *resolved) httpwire.Principal {
+	switch {
+	case d.Who.ID == "":
+		return httpwire.Principal{}
+	case d.Who.Key:
+		return httpwire.KeyPrincipal(d.Who.Credential(), *ext)
+	}
+	return httpwire.SessionPrincipal(d.Who.Credential(), d.Hint, *ext)
 }

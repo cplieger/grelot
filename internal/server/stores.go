@@ -6,7 +6,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -24,7 +23,7 @@ type Identities interface {
 	Act(ctx context.Context, p Principal, a Acting) (wire.IdentityID, error)
 }
 
-// Messages is the message store S3 builds on bolttable.
+// Messages is the message store, built on bolttable.
 type Messages interface {
 	// Post resolves p's names and commits the post in one transaction.
 	Post(ctx context.Context, p *store.PostWrite) (store.Posted, error)
@@ -50,8 +49,8 @@ type Messages interface {
 	Unfollow(ctx context.Context, f store.Follow) error
 }
 
-// Reservations is the reservation store S3 builds on bolttable. A write
-// answers its names with its row, so a committed keyed write reads nothing
+// Reservations is the reservation store, built on bolttable. A write
+// answers its names with its row, so a committed write reads nothing
 // after the commit that could fail it.
 type Reservations interface {
 	Reserve(ctx context.Context, r *store.Reservation) (store.Reserved, error)
@@ -68,8 +67,8 @@ type Reservations interface {
 	Holders(ctx context.Context, paths []wire.WorkPath, by wire.IdentityID) ([]store.Reservation, error)
 }
 
-// Tasks is the task and project store: S4 builds it on bolttable, and
-// before S4 only the fixture under the fixture build tag fills it. Every
+// Tasks is the task and project store, built on bolttable; until that
+// store exists only the fixture under the fixture build tag fills it. Every
 // write runs the rule package's checks in its own transaction and answers
 // a *rule.RefusalError for a refused call, store.ErrNotFound for a missing
 // row, store.ErrStale for a tag that no longer matches and a
@@ -81,7 +80,7 @@ type Tasks interface {
 	// UpdateTask compares tag with the task's current one in the write
 	// that applies u, answering store.ErrStale on a mismatch, and
 	// store.ErrNotDraft for a revisit on an open or closed task.
-	UpdateTask(ctx context.Context, id wire.TaskID, tag httpwire.Tag, u *store.TaskUpdate) (store.Task, error)
+	UpdateTask(ctx context.Context, id wire.TaskID, tag string, u *store.TaskUpdate) (store.Task, error)
 	// Act applies c to the task; start also makes it the caller's current
 	// task in the same write, moving the pointer off the previous one.
 	Act(ctx context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error)
@@ -100,10 +99,10 @@ type Tasks interface {
 	Projects(ctx context.Context, w store.Window) (store.Page[store.Project], error)
 	// UpdateProject compares tag with the project's current one in the
 	// write that applies u, answering store.ErrStale on a mismatch.
-	UpdateProject(ctx context.Context, id wire.ProjectID, tag httpwire.Tag, u *store.ProjectUpdate) (store.Project, error)
+	UpdateProject(ctx context.Context, id wire.ProjectID, tag string, u *store.ProjectUpdate) (store.Project, error)
 }
 
-// Agents is the identity and delegate store S3 builds on bolttable.
+// Agents is the identity and delegate store, built on bolttable.
 type Agents interface {
 	// Delegate mints a delegate link; store.ErrLeasesPending on a build
 	// with no leases.
@@ -117,7 +116,7 @@ type Agents interface {
 	// Transfer resolves t.Name as a current name in its transaction:
 	// a *store.UnknownNameError when it names nobody, store.ErrNameMismatch
 	// when it names another identity than t.ID.
-	Transfer(ctx context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error)
+	Transfer(ctx context.Context, tag string, t *store.Transfer) (store.Identity, error)
 	// Revive makes a dormant identity live for r.Session: store.ErrNotFound
 	// when none is bound to the pair and r.Name names none, a
 	// *store.NameHeldError when its name is held now.

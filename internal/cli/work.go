@@ -20,8 +20,9 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// keyedTakeNext is a take --next, read back in the agent's own tasks.
-var keyedTakeNext = &client.Keyed{Op: "tasks.takenext", Check: "grelot work --mine"}
+// checkTakeNext reads back a take --next whose outcome is unknown, in the
+// agent's own tasks.
+const checkTakeNext = "grelot work --mine"
 
 // workVerbs are grelot work's subcommands; a first argument that is none
 // of them is the path work lists.
@@ -260,7 +261,7 @@ func (r *run) scope(ctx context.Context, rest []string, project string) (url.Val
 		if err != nil {
 			return nil, err
 		}
-		q.Set("project", strconv.FormatUint(uint64(id), 10))
+		q.Set("project", strconv.FormatInt(int64(id), 10))
 	}
 	return q, nil
 }
@@ -326,7 +327,7 @@ func (r *run) taskCall(ctx context.Context, path string, body any, done string) 
 }
 
 func taskPath(id wire.TaskID, verb string) string {
-	p := "/api/v1/tasks/" + strconv.FormatUint(uint64(id), 10)
+	p := "/api/v1/tasks/" + strconv.FormatInt(int64(id), 10)
 	if verb != "" {
 		p += "/" + verb
 	}
@@ -423,13 +424,13 @@ func (r *run) workRevisit(ctx context.Context, args []string) error {
 	}
 	var u server.TaskUpdateBody
 	if rest[1] == noValue {
-		u.Revisit = wire.Clear[time.Time]()
+		u.Clear = server.TaskFields{server.TaskFieldRevisit}
 	} else {
 		at, err := revisitTime(rest[1])
 		if err != nil {
 			return usagef(r.verb, "%v", err)
 		}
-		u.Revisit = wire.To(at)
+		u.Revisit = &at
 	}
 	edit := taskEdit{field: "revisit", value: revisitText, rerun: fmt.Sprintf("grelot work revisit T%d %s", id, rest[1])}
 	return r.updateTask(ctx, id, &u, &edit, "revisit set")
@@ -481,9 +482,9 @@ func (r *run) updateTask(ctx context.Context, id wire.TaskID, u *server.TaskUpda
 	return nil
 }
 
-func (r *run) sendUpdate(ctx context.Context, id wire.TaskID, tag httpwire.Tag, u *server.TaskUpdateBody) (server.TaskRow, error) {
+func (r *run) sendUpdate(ctx context.Context, id wire.TaskID, tag string, u *server.TaskUpdateBody) (server.TaskRow, error) {
 	var got server.TaskRow
-	h := http.Header{"If-Match": {`"` + tag.String() + `"`}}
+	h := http.Header{"If-Match": {`"` + tag + `"`}}
 	err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: taskPath(id, "update"), Header: h, Body: u}, &got)
 	return got, err
 }
@@ -508,7 +509,7 @@ func (r *run) workShow(ctx context.Context, args []string) error {
 	}
 	var posts httpwire.List[server.MessageRow]
 	if t.Thread != nil {
-		q := url.Values{"thread": {strconv.FormatUint(uint64(*t.Thread), 10)}, limitParam: {strconv.Itoa(showPosts)}}
+		q := url.Values{"thread": {strconv.FormatInt(int64(*t.Thread), 10)}, limitParam: {strconv.Itoa(showPosts)}}
 		if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: historyPath, Query: q}, &posts); err != nil {
 			return err
 		}
@@ -587,7 +588,7 @@ func taskList(ids []wire.TaskID) string {
 	}
 	out := make([]string, len(ids))
 	for i, id := range ids {
-		out[i] = "T" + strconv.FormatUint(uint64(id), 10)
+		out[i] = "T" + strconv.FormatInt(int64(id), 10)
 	}
 	return strings.Join(out, ", ")
 }
@@ -621,11 +622,11 @@ func (r *run) workTake(ctx context.Context, args []string) error {
 		b.Path = new(wire.WorkPath(p))
 	}
 	if p := q.Get("project"); p != "" {
-		id, _ := strconv.ParseUint(p, 10, 64)
+		id, _ := strconv.ParseInt(p, 10, 64)
 		b.Project = new(wire.ProjectID(id))
 	}
 	var got server.TaskRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/tasks/take-next", Body: &b, Keyed: keyedTakeNext}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/tasks/take-next", Body: &b, Check: checkTakeNext}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -683,7 +684,7 @@ func workLink(verb string) func(*run, context.Context, []string) error {
 		if !ok {
 			return usagef(r.verb, "%s", usage)
 		}
-		return r.taskCall(ctx, taskPath(id, verb), &server.LinkBody{Needs: n}, verb+"ed to T"+strconv.FormatUint(uint64(n), 10))
+		return r.taskCall(ctx, taskPath(id, verb), &server.LinkBody{Needs: n}, verb+"ed to T"+strconv.FormatInt(int64(n), 10))
 	}
 }
 
@@ -805,7 +806,7 @@ func (r *run) workOverview(ctx context.Context, args []string) error {
 		return err
 	}
 	var got server.OverviewAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/tasks/overview", Query: q}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/overview", Query: q}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {

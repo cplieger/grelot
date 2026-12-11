@@ -16,6 +16,10 @@ export type MessageKind = "post" | "announcement";
 
 export type Presence = "live" | "dormant" | "retired";
 
+export type ProjectField = "outcome";
+
+export type RangeUnit = "value" | "characters" | "bytes" | "items";
+
 export type ReadState = "complete" | "partial" | "blind" | "unread" | "unsupported" | "excluded";
 
 export type Reason = "work" | "follow" | "owner" | "wait" | "hold";
@@ -27,6 +31,8 @@ export type State = "draft" | "open" | "done" | "dropped";
 export type StateFilter = "open" | "draft" | "done" | "dropped" | "closed";
 
 export type Status = "opened" | "drafted" | "promoted" | "ready" | "taken" | "given" | "started" | "unowned" | "draft_due" | "done" | "dropped";
+
+export type TaskField = "revisit" | "body" | "project";
 
 export type ThreadKind = "path" | "task" | "direct" | "announce" | "cards";
 
@@ -41,12 +47,15 @@ export const ENUM_VALUES = {
   LifecycleEvent: ["turn_start", "turn_end", "session_end", "subagent_stop"],
   MessageKind: ["post", "announcement"],
   Presence: ["live", "dormant", "retired"],
+  ProjectField: ["outcome"],
+  RangeUnit: ["value", "characters", "bytes", "items"],
   ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
   Reason: ["work", "follow", "owner", "wait", "hold"],
   RemovalKind: ["deleted", "retracted"],
   State: ["draft", "open", "done", "dropped"],
   StateFilter: ["open", "draft", "done", "dropped", "closed"],
   Status: ["opened", "drafted", "promoted", "ready", "taken", "given", "started", "unowned", "draft_due", "done", "dropped"],
+  TaskField: ["revisit", "body", "project"],
   ThreadKind: ["path", "task", "direct", "announce", "cards"],
   Wake: ["none", "names", "all"],
 } as const;
@@ -131,6 +140,8 @@ export interface Envelope {
   /** RetryAfterMS is the wait before a retry, in milliseconds; 0 is none. */
   retry_after_ms?: number;
   upstream?: Upstream;
+  /** Detail is the code's typed detail, a JSON object, kept undecoded. */
+  detail?: unknown;
   request_id: string;
 }
 
@@ -142,6 +153,19 @@ export interface FieldError {
   path: string;
   code: string;
   message: string;
+  /** Range is set only on a FieldCodeRange refusal. */
+  range?: FieldRange;
+}
+
+/**
+ * FieldRange is the bounds a FieldCodeRange refusal broke; a nil bound is
+ * none. The writer leaves out a range on any other code, one with Min above
+ * Max, a bound past ±(2^53 - 1) or an unknown unit.
+ */
+export interface FieldRange {
+  min?: number;
+  max?: number;
+  of: RangeUnit;
 }
 
 /**
@@ -245,8 +269,8 @@ export interface IdentityRow {
   name: string;
   description: string;
   key_id: string;
-  paths: string[];
   tag: string;
+  paths: string[];
   id: number;
   generation: number;
 }
@@ -284,7 +308,7 @@ export interface LifecycleAnswer {
  * turn or session event says it came from inside a subagent.
  */
 export interface LifecycleBody {
-  agent_id?: string;
+  agent_id?: string | null;
   event: LifecycleEvent;
 }
 
@@ -306,8 +330,9 @@ export interface LinkRow {
  * List is a List row's Response, or embedded in it beside the app's own
  * fields. The binder writes a nil Items as [] and answers internal_error,
  * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
- * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
- * 0, and NextCursor is absent exactly when the page ends at Total.
+ * Offset+len(Items) <= Total, len(Items) <= the request's Limit, PrevCursor
+ * is absent exactly when Offset is 0, NextCursor is absent exactly when the
+ * page ends at Total, and a page naming a NextCursor holds an item.
  */
 export interface List_ConversationRow {
   items: ConversationRow[];
@@ -323,8 +348,9 @@ export interface List_ConversationRow {
  * List is a List row's Response, or embedded in it beside the app's own
  * fields. The binder writes a nil Items as [] and answers internal_error,
  * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
- * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
- * 0, and NextCursor is absent exactly when the page ends at Total.
+ * Offset+len(Items) <= Total, len(Items) <= the request's Limit, PrevCursor
+ * is absent exactly when Offset is 0, NextCursor is absent exactly when the
+ * page ends at Total, and a page naming a NextCursor holds an item.
  */
 export interface List_IdentityRow {
   items: IdentityRow[];
@@ -340,8 +366,9 @@ export interface List_IdentityRow {
  * List is a List row's Response, or embedded in it beside the app's own
  * fields. The binder writes a nil Items as [] and answers internal_error,
  * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
- * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
- * 0, and NextCursor is absent exactly when the page ends at Total.
+ * Offset+len(Items) <= Total, len(Items) <= the request's Limit, PrevCursor
+ * is absent exactly when Offset is 0, NextCursor is absent exactly when the
+ * page ends at Total, and a page naming a NextCursor holds an item.
  */
 export interface List_MessageRow {
   items: MessageRow[];
@@ -357,8 +384,9 @@ export interface List_MessageRow {
  * List is a List row's Response, or embedded in it beside the app's own
  * fields. The binder writes a nil Items as [] and answers internal_error,
  * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
- * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
- * 0, and NextCursor is absent exactly when the page ends at Total.
+ * Offset+len(Items) <= Total, len(Items) <= the request's Limit, PrevCursor
+ * is absent exactly when Offset is 0, NextCursor is absent exactly when the
+ * page ends at Total, and a page naming a NextCursor holds an item.
  */
 export interface List_ProjectRow {
   items: ProjectRow[];
@@ -374,8 +402,9 @@ export interface List_ProjectRow {
  * List is a List row's Response, or embedded in it beside the app's own
  * fields. The binder writes a nil Items as [] and answers internal_error,
  * writing nothing, unless 0 <= Offset <= Total <= 999,999,999,999,999,
- * Offset+len(Items) <= Total, PrevCursor is absent exactly when Offset is
- * 0, and NextCursor is absent exactly when the page ends at Total.
+ * Offset+len(Items) <= Total, len(Items) <= the request's Limit, PrevCursor
+ * is absent exactly when Offset is 0, NextCursor is absent exactly when the
+ * page ends at Total, and a page naming a NextCursor holds an item.
  */
 export interface List_TaskRow {
   items: TaskRow[];
@@ -419,11 +448,11 @@ export interface MeQueryParams {
  * session runs now.
  */
 export interface MeUpdateBody {
-  name?: string;
-  description?: string;
-  paths?: string[];
-  ttl_ms?: number;
-  where?: Where;
+  name?: string | null;
+  description?: string | null;
+  paths?: string[] | null;
+  ttl_ms?: number | null;
+  where?: Where | null;
 }
 
 /** MessageParams names a message. */
@@ -513,7 +542,7 @@ export interface PostAnswer {
  * asks them to confirm their read within ByMS.
  */
 export interface PostBody {
-  by_ms?: number;
+  by_ms?: number | null;
   target: PostTarget;
   subject: string;
   body: string;
@@ -527,9 +556,9 @@ export interface PostBody {
  * direct names Name, and announce names none.
  */
 export interface PostTarget {
-  path?: string;
-  task?: number;
-  name?: string;
+  path?: string | null;
+  task?: number | null;
+  name?: string | null;
   kind: ThreadKind;
 }
 
@@ -548,7 +577,7 @@ export interface PreviousHolder {
 
 /** ProjectBody is a new project. */
 export interface ProjectBody {
-  outcome?: string;
+  outcome?: string | null;
   name: string;
   paths: string[];
 }
@@ -562,8 +591,8 @@ export interface ProjectParams {
 export interface ProjectRow {
   name: string;
   outcome: string;
-  paths: string[];
   tag: string;
+  paths: string[];
   id: number;
   remaining: number;
   ready: number;
@@ -573,12 +602,15 @@ export interface ProjectRow {
 
 /**
  * ProjectUpdateBody carries only the fields to change: an omitted field is
- * kept, and Outcome sent as null is cleared.
+ * kept, and one Clear names is cleared. A field is never both sent and
+ * named in Clear, and one sent as null is read as omitted, so only Clear
+ * clears one.
  */
 export interface ProjectUpdateBody {
-  name?: string;
-  paths?: string[];
+  name?: string | null;
+  paths?: string[] | null;
   outcome?: string | null;
+  clear?: ProjectField[] | null;
 }
 
 /**
@@ -617,11 +649,11 @@ export interface ReceiptsAnswer {
  * name bound to the caller's key from its earlier session.
  */
 export interface RegisterBody {
-  description?: string;
-  delegate?: string;
+  description?: string | null;
+  delegate?: string | null;
   name?: string;
-  where?: Where;
-  paths?: string[];
+  where?: Where | null;
+  paths?: string[] | null;
   take_over?: boolean;
 }
 
@@ -701,7 +733,7 @@ export interface ReservationsQuery {
 
 /** ReserveBody is a new reservation of Path, held TTLMS. */
 export interface ReserveBody {
-  task?: number;
+  task?: number | null;
   path: string;
   reason: string;
   ttl_ms: number;
@@ -723,9 +755,9 @@ export interface ReviveAnswer {
  * default lease.
  */
 export interface ReviveBody {
-  name?: string;
-  ttl_ms?: number;
-  where?: Where;
+  name?: string | null;
+  ttl_ms?: number | null;
+  where?: Where | null;
 }
 
 /**
@@ -803,7 +835,7 @@ export interface StatsQuery {
 
 /** SubscriptionBody is one of the caller's voluntary follows. */
 export interface SubscriptionBody {
-  target: SubscriptionTarget;
+  target: SubscriptionTargetInput;
   level: Level;
 }
 
@@ -814,15 +846,22 @@ export interface SubscriptionTarget {
   thread?: number;
 }
 
+/** SubscriptionTarget names exactly one of a path, a task or a thread. */
+export interface SubscriptionTargetInput {
+  path?: string | null;
+  task?: number | null;
+  thread?: number | null;
+}
+
 /** TakeBody takes a task, and with Start makes it the caller's current one. */
 export interface TakeBody {
   start?: boolean;
 }
 
-/** TakeNextBody claims the oldest ready task of one path or project. */
+/** TakeNextBody names the one path or project take-next takes from. */
 export interface TakeNextBody {
-  path?: string;
-  project?: number;
+  path?: string | null;
+  project?: number | null;
   start?: boolean;
 }
 
@@ -831,10 +870,10 @@ export interface TakeNextBody {
  * takes Revisit and never Own.
  */
 export interface TaskCreateBody {
-  revisit?: string;
-  body?: string;
-  project?: number;
-  state?: State;
+  revisit?: string | null;
+  body?: string | null;
+  project?: number | null;
+  state?: State | null;
   path: string;
   title: string;
   own?: boolean;
@@ -895,6 +934,7 @@ export interface TaskRow {
   title: string;
   body: string;
   note?: string;
+  tag: string;
   /**
    * Dependants, UnblocksCount and HoldsBack are answered by a blocking
    * list alone.
@@ -905,7 +945,6 @@ export interface TaskRow {
   needs: number[];
   needed_by: number[];
   dependants?: DependantRow[];
-  tag: string;
   id: number;
   needs_done: boolean;
   current: boolean;
@@ -913,18 +952,20 @@ export interface TaskRow {
 
 /**
  * TaskUpdateBody carries only the fields to change: an omitted field is
- * kept, and Body, Project or Revisit sent as null is cleared. State moves
- * along the transition table, Owner assigns the task as take or give
- * would, and Revisit applies to a draft only.
+ * kept, and one Clear names is cleared; a field is never both sent and
+ * named in Clear. A field sent as null is read as omitted, so only Clear
+ * clears one. State moves along the transition table, Owner assigns
+ * the task as take or give would, and Revisit applies to a draft only.
  */
 export interface TaskUpdateBody {
-  title?: string;
-  refs?: string[];
-  state?: State;
-  owner?: string;
+  title?: string | null;
+  refs?: string[] | null;
+  state?: State | null;
+  owner?: string | null;
   revisit?: string | null;
   body?: string | null;
   project?: number | null;
+  clear?: TaskField[] | null;
 }
 
 /** Thread is a message's thread as the wire names it. */
@@ -1009,6 +1050,6 @@ export interface WaitBody {
 export interface Where {
   machine?: string;
   environment?: string;
-  checkouts?: Checkout[];
+  checkouts?: Checkout[] | null;
 }
 

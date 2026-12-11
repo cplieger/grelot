@@ -126,7 +126,7 @@ func TestPost_readReceipt(t *testing.T) {
 	}
 }
 
-// The answer's identity lines (ID-4) and the follow hint (FOL-5) print
+// The answer's identity lines and the follow hint print
 // from the answer, each only when the answer carries it.
 func TestPost_printsTheAnswersLines(t *testing.T) {
 	full := `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":["nobody"],` +
@@ -179,8 +179,7 @@ func TestPost_jsonPrintsTheRawAnswer(t *testing.T) {
 	}
 }
 
-// A refusal prints its message, its remediation and each field it names
-// (V5).
+// A refusal prints its message, its remediation and each field it names.
 func TestRefusal_printsTheRemediationAndFields(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
 		"POST /api/v1/reservations": {status: http.StatusBadRequest, body: refusalWith("bad_request", "the reason is too long", "Shorten the reason.",
@@ -247,7 +246,7 @@ func TestRegister_aDelegateClaimSendsNoName(t *testing.T) {
 }
 
 // A warned post prints the rule, the rotate advice and the retract command
-// with its deadline; the owner's, with no deadline, the delete (MSG-R3).
+// with its deadline; the owner's, with no deadline, the delete.
 func TestPost_printsTheSecretWarning(t *testing.T) {
 	for _, c := range []struct {
 		name, warning, want string

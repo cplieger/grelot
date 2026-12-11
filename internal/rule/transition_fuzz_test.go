@@ -17,7 +17,7 @@ func FuzzApply(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s, a, owner, caller, to uint8, current, needsDone bool) {
 		task := Task{
 			State:     allStates[int(s)%len(allStates)],
-			Owner:     uint64(owner % 3),
+			Owner:     int64(owner % 3),
 			Current:   current,
 			NeedsDone: needsDone,
 		}
@@ -29,8 +29,8 @@ func FuzzApply(f *testing.F) {
 		}
 		call := Call{
 			Action: allActions[int(a)%len(allActions)],
-			Caller: uint64(caller % 3),
-			To:     uint64(to % 3),
+			Caller: int64(caller % 3),
+			To:     int64(to % 3),
 		}
 		next, changed, err := Apply(task, call)
 		if err != nil {

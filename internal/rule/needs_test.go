@@ -26,7 +26,7 @@ func TestNeedsDone(t *testing.T) {
 
 // columnOf is the column of an open task owned by owner whose needs are in
 // states needs.
-func columnOf(owner uint64, needs ...State) Column {
+func columnOf(owner int64, needs ...State) Column {
 	return Task{State: Open, Owner: owner, NeedsDone: NeedsDone(needs)}.Column()
 }
 

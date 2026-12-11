@@ -6,46 +6,69 @@ import (
 	"sync"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/server"
 )
 
-// holds caps the requests httpwire holds open, its Held rows and Keyed join
-// waiters, per credential and per server, and ends every one at a stop.
+// holds caps the requests httpwire's Held rows hold open, per credential
+// and per server, and ends every one at a stop.
 type holds struct {
-	credential func(*http.Request) string
-	catalog    *httpwire.Catalog
-	per        map[string]int
-	cancels    map[uint64]context.CancelFunc
-	next       uint64
-	total      int
-	perMax     int
-	totalMax   int
-	mu         sync.Mutex
-	stopped    bool
+	per      map[string]int
+	cancels  map[uint64]context.CancelFunc
+	next     uint64
+	total    int
+	perMax   int
+	totalMax int
+	mu       sync.Mutex
+	stopped  bool
 }
 
-func newHolds(credential func(*http.Request) string, catalog *httpwire.Catalog, perMax, totalMax int) *holds {
-	return &holds{
-		credential: credential, catalog: catalog, perMax: perMax, totalMax: totalMax,
-		per: map[string]int{}, cancels: map[uint64]context.CancelFunc{},
+func newHolds(perMax, totalMax int) *holds {
+	return &holds{perMax: perMax, totalMax: totalMax, per: map[string]int{}, cancels: map[uint64]context.CancelFunc{}}
+}
+
+type cancelKey struct{}
+
+// stopping admits through server.Admitter and runs a held or streaming
+// row under a context of its own. hold registers a Held row's, so a stop
+// ends it; a stream's ends with its request.
+type stopping struct {
+	server.Admitter
+}
+
+func (g stopping) Admit(r *http.Request, a httpwire.Access, held bool) server.Decision {
+	d := g.Admitter.Admit(r, a, held)
+	if !held || d.Refusal != nil {
+		return d
 	}
+	ctx := d.Ctx
+	if ctx == nil {
+		ctx = r.Context()
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	d.Ctx = context.WithValue(ctx, cancelKey{}, cancel)
+	return d
 }
 
-// wrap is httpwire's WithHold: a request past either cap answers held_limit
-// and runs nothing; one admitted after stop runs with its context ended, so
-// it answers at once.
-func (h *holds) wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithCancel(r.Context())
-		defer cancel()
-		cred := h.credential(r)
-		id, ok := h.take(cred, cancel)
-		if !ok {
-			h.catalog.WriteError(w, r, &httpwire.Error{Code: "held_limit", Message: "too many requests are held open for this credential or this server"})
-			return
-		}
-		defer h.give(cred, id)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+// hold is httpwire's WithHold: a request past either cap answers
+// held_limit and runs nothing; one admitted after stop runs with its
+// context ended, so it answers at once.
+func (h *holds) hold(r *http.Request) (release func(), refusal *httpwire.Error) {
+	cancel, ok := r.Context().Value(cancelKey{}).(context.CancelFunc)
+	if !ok {
+		// Only a row stopping admitted can be stopped; httpwire logs this
+		// answer and runs nothing.
+		return nil, &httpwire.Error{Code: "internal_not_run", Message: "the held request has no context of its own"}
+	}
+	cred := httpwire.PrincipalOf(r.Context()).Credential()
+	id, ok := h.take(cred, cancel)
+	if !ok {
+		cancel()
+		return nil, &httpwire.Error{Code: "held_limit", Message: "too many requests are held open for this credential or this server"}
+	}
+	return func() {
+		h.give(cred, id)
+		cancel()
+	}, nil
 }
 
 func (h *holds) take(cred string, cancel context.CancelFunc) (uint64, bool) {

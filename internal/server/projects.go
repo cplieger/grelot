@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"slices"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -14,13 +16,13 @@ import (
 type ProjectRow struct {
 	Name      string          `json:"name"`
 	Outcome   string          `json:"outcome"`
+	Tag       string          `json:"tag"`
 	Paths     []wire.WorkPath `json:"paths"`
-	Tag       httpwire.Tag    `json:"tag"`
 	ID        wire.ProjectID  `json:"id"`
-	Remaining int64           `json:"remaining"`
-	Ready     int64           `json:"ready"`
-	Drafts    int64           `json:"drafts"`
-	Due       int64           `json:"due"`
+	Remaining wire.Count      `json:"remaining"`
+	Ready     wire.Count      `json:"ready"`
+	Drafts    wire.Count      `json:"drafts"`
+	Due       wire.Count      `json:"due"`
 }
 
 // ProjectBody is a new project.
@@ -31,12 +33,30 @@ type ProjectBody struct {
 }
 
 // ProjectUpdateBody carries only the fields to change: an omitted field is
-// kept, and Outcome sent as null is cleared.
+// kept, and one Clear names is cleared. A field is never both sent and
+// named in Clear, and one sent as null is read as omitted, so only Clear
+// clears one.
 type ProjectUpdateBody struct {
-	Name    *wire.Title               `json:"name,omitempty"`
-	Paths   *wire.ProjectPaths        `json:"paths,omitempty"`
-	Outcome wire.Clearable[wire.Text] `json:"outcome,omitzero"`
+	Name    *wire.Title        `json:"name,omitempty"`
+	Paths   *wire.ProjectPaths `json:"paths,omitempty"`
+	Outcome *wire.Text         `json:"outcome,omitempty"`
+	Clear   ProjectFields      `json:"clear,omitempty"`
 }
+
+// ProjectField names a project field an update clears.
+type ProjectField string
+
+// ProjectFieldOutcome is the one project field an update clears.
+const ProjectFieldOutcome ProjectField = "outcome"
+
+// Values lists every ProjectField, in the order the document does.
+func (ProjectField) Values() []string { return []string{string(ProjectFieldOutcome)} }
+
+// ProjectFields is the fields an update clears.
+type ProjectFields []ProjectField
+
+// Count is the lengths the server takes.
+func (ProjectFields) Count() (lo, hi int) { return 0, 1 }
 
 // ProjectParams names a project.
 type ProjectParams struct {
@@ -61,18 +81,18 @@ func projectRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "projects.update", Method: http.MethodPost, Path: "/projects/{id}/update", Summary: "Change a project",
-			Description: "Changes the name, paths or outcome sent, keeping every omitted one and clearing an outcome sent as null, if If-Match is the project's tag.",
+			Description: "Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is read as omitted), if If-Match is the project's tag.",
 			Params:      reflect.TypeFor[ProjectParams](), Request: reflect.TypeFor[ProjectUpdateBody](), Response: row,
-			IfMatch: true, Access: accessAgentOrOwner, Owners: owners,
+			IfMatch: true, Access: accessAgentOrOwner, Owners: owners, Codes: []errcode.Code{codeBodyFields},
 		},
 	}
 }
 
 func (s *Server) projectBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("projects.create", s.createProject),
-		httpwire.Bind("projects.list", s.projects),
-		httpwire.Bind("projects.update", s.updateProject),
+		bind("projects.create", s.createProject),
+		bind("projects.list", s.projects),
+		bind("projects.update", s.updateProject),
 	}
 }
 
@@ -101,15 +121,18 @@ func (s *Server) projects(ctx context.Context, c httpwire.Call[httpwire.None, Pa
 }
 
 func (s *Server) updateProject(ctx context.Context, c httpwire.Call[ProjectParams, httpwire.None, ProjectUpdateBody, httpwire.None]) (ProjectRow, error) {
-	u := &store.ProjectUpdate{ClearOutcome: c.Body.Outcome.Null}
+	u := &store.ProjectUpdate{ClearOutcome: slices.Contains(c.Body.Clear, ProjectFieldOutcome)}
+	if u.ClearOutcome && c.Body.Outcome != nil {
+		return ProjectRow{}, sentAndCleared()
+	}
 	if c.Body.Name != nil {
 		u.Name = new(string(*c.Body.Name))
 	}
 	if c.Body.Paths != nil {
 		u.Paths = new([]wire.WorkPath(*c.Body.Paths))
 	}
-	if c.Body.Outcome.Set && !c.Body.Outcome.Null {
-		u.Outcome = new(string(c.Body.Outcome.Value))
+	if c.Body.Outcome != nil {
+		u.Outcome = new(string(*c.Body.Outcome))
 	}
 	got, err := s.stores.Tasks.UpdateProject(ctx, c.Params.ID, c.IfMatch, u)
 	if err != nil {
@@ -121,6 +144,6 @@ func (s *Server) updateProject(ctx context.Context, c httpwire.Call[ProjectParam
 func projectRow(p *store.Project) ProjectRow {
 	return ProjectRow{
 		Tag: p.Tag, Name: p.Name, Outcome: p.Outcome, Paths: nonNil(p.Paths), ID: p.ID,
-		Remaining: int64(p.Remaining), Ready: int64(p.Ready), Drafts: int64(p.Drafts), Due: int64(p.Due),
+		Remaining: wire.Count(p.Remaining), Ready: wire.Count(p.Ready), Drafts: wire.Count(p.Drafts), Due: wire.Count(p.Due),
 	}
 }

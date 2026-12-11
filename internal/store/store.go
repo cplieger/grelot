@@ -11,7 +11,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -25,6 +24,10 @@ var ErrStale = errors.New("store: stale version")
 
 // ErrNotDraft is a revisit set on a task that is not a draft.
 var ErrNotDraft = errors.New("store: revisit on a task that is not a draft")
+
+// ErrFeedUnserved is never returned: FeedOwner maps it so events.stream's
+// union holds the store_unavailable its stand-in writes.
+var ErrFeedUnserved = errors.New("store: the change feed is not served by this build")
 
 // Window is one page of a list: up to Limit rows after the row whose
 // sort key is After, or before it when Back is set. A nil After starts at
@@ -124,6 +127,11 @@ const (
 	RemovalRetracted RemovalKind = "retracted"
 )
 
+// Values lists every RemovalKind, in the order the document does.
+func (RemovalKind) Values() []string {
+	return []string{string(RemovalDeleted), string(RemovalRetracted)}
+}
+
 // RetractWindow is how long after its posting instant a post may be
 // retracted.
 const RetractWindow = time.Hour
@@ -182,7 +190,7 @@ type Notice struct {
 	At     time.Time
 	Kind   RemovalKind
 	Ref    wire.MessageRef
-	ID     uint64
+	ID     wire.NoticeID
 	Thread wire.ThreadID
 	By     wire.IdentityID
 }
@@ -205,7 +213,7 @@ type Ack struct {
 	At            time.Time
 	Lo            uint64
 	Hi            uint64
-	NoticeThrough uint64
+	NoticeThrough wire.NoticeID
 }
 
 // HistoryQuery selects a thread's messages, or every thread's when Thread
@@ -261,6 +269,11 @@ const (
 	FreedDelegateRevoked FreedReason = "delegate_revoked"
 )
 
+// Values lists every FreedReason, in the order the document does.
+func (FreedReason) Values() []string {
+	return []string{string(FreedReleased), string(FreedExpired), string(FreedLeaseEnded), string(FreedSessionEnded), string(FreedDelegateRevoked)}
+}
+
 // Released is a freed reservation's row under its id: who last held Path,
 // and since when and why it is free.
 type Released struct {
@@ -305,6 +318,7 @@ type Task struct {
 	Title         string
 	Body          string
 	Note          string
+	Tag           string
 	Refs          []string
 	NeededBy      []wire.TaskID
 	Needs         []wire.TaskID
@@ -313,7 +327,6 @@ type Task struct {
 	// one, those it alone holds back, and the distinct open tasks and
 	// drafts that need it directly or through others.
 	Dependants    []Dependant
-	Tag           httpwire.Tag
 	UnblocksCount int
 	HoldsBack     int
 	ID            wire.TaskID
@@ -339,7 +352,7 @@ type Dependant struct {
 
 // Rule is the part of t the rule package reads.
 func (t *Task) Rule() rule.Task {
-	return rule.Task{State: t.State, Owner: uint64(t.Owner), Current: t.Current, NeedsDone: t.NeedsDone}
+	return rule.Task{State: t.State, Owner: int64(t.Owner), Current: t.Current, NeedsDone: t.NeedsDone}
 }
 
 // TaskCreate is a new task by By. Own makes By its owner in the same write.
@@ -399,8 +412,8 @@ type TaskQuery struct {
 type Project struct {
 	Name      string
 	Outcome   string
+	Tag       string
 	Paths     []wire.WorkPath
-	Tag       httpwire.Tag
 	ID        wire.ProjectID
 	Remaining int
 	Ready     int
@@ -473,8 +486,8 @@ type Identity struct {
 	Name        wire.Name
 	Description string
 	KeyID       string
+	Tag         string
 	Paths       []wire.WorkPath
-	Tag         httpwire.Tag
 	ID          wire.IdentityID
 	Generation  wire.Generation
 	Parent      wire.IdentityID
@@ -613,6 +626,11 @@ const (
 	EventSessionEnd   LifecycleEvent = "session_end"
 	EventSubagentStop LifecycleEvent = "subagent_stop"
 )
+
+// Values lists every LifecycleEvent, in the order the document does.
+func (LifecycleEvent) Values() []string {
+	return []string{string(EventTurnStart), string(EventTurnEnd), string(EventSessionEnd), string(EventSubagentStop)}
+}
 
 // Held is a stop hold's answer: Shown is the newest delivery counted, Block
 // says the turn is held for the waking ones, Down that the identity's wake

@@ -52,8 +52,8 @@ func waves() memGraph {
 	return memGraph{"T4": {"T1"}, "T5": {"T4"}, "T6": {"T2", "T3"}}
 }
 
-// shapes holds every shape of section 3.4: a series T3 needs T2 needs T1,
-// a fan-out (T40 and T41 need T32) and a fan-in (T50 needs T40 and T41).
+// shapes holds a series (T3 needs T2 needs T1), a fan-out (T40 and T41
+// need T32) and a fan-in (T50 needs T40 and T41).
 func shapes() memGraph {
 	return memGraph{
 		"T2": {"T1"}, "T3": {"T2"},

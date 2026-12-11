@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 )
@@ -34,7 +35,7 @@ func TestRegister_aNameOrALinkAlone(t *testing.T) {
 		{map[string]any{"delegate": link, "take_over": true}, "take_over"},
 	} {
 		rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", c.body))
-		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || len(env.Fields) != 1 || env.Fields[0].Path != c.field {
+		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeBodyFields || len(env.Fields) != 1 || env.Fields[0].Path != c.field {
 			t.Errorf("%v answered %d %+v, want 400 naming %s", c.body, rec.Code, env, c.field)
 		}
 	}
@@ -77,8 +78,8 @@ func TestDelegateLinkTTL(t *testing.T) {
 			if tc.code == http.StatusCreated {
 				return
 			}
-			if env := envelope(t, rec); !hasField(env, "ttl_ms", FieldRange) {
-				t.Errorf("fields %+v, want a ttl_ms %s field", env.Fields, FieldRange)
+			if env := envelope(t, rec); !hasField(env, "ttl_ms", errcode.FieldRange) {
+				t.Errorf("fields %+v, want a ttl_ms %s field", env.Fields, errcode.FieldRange)
 			}
 		})
 	}
@@ -88,7 +89,7 @@ func TestDelegateLinkWithNoLeases(t *testing.T) {
 	h := newHarness(t)
 	h.agt.leases = false
 	rec := h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
-	if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != httpwireCode(string(store.CodeLeasesPending)) {
+	if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != store.CodeLeasesPending {
 		t.Errorf("answer %d %s, want 503 leases_pending", rec.Code, env.Code)
 	}
 	rec = h.serve(req(t, http.MethodPost, "/api/v1/register", "key k2", "s-new", registerBody("fay", "")))
@@ -116,16 +117,17 @@ func TestRegisterHeldName(t *testing.T) {
 			h := newHarness(t)
 			rec := h.serve(req(t, http.MethodPost, "/api/v1/register", "key k2", "s-new", registerBody(name, "")))
 			env := envelope(t, rec)
-			if rec.Code != http.StatusConflict || env.Code != httpwireCode(string(store.CodeNameHeld)) || env.Reason != reason {
+			if rec.Code != http.StatusConflict || env.Code != store.CodeNameHeld || env.Reason != reason {
 				t.Errorf("answer %d %s reason %q, want 409 name_held reason %s", rec.Code, env.Code, env.Reason, reason)
 			}
 		})
 	}
 }
 
-// TestDelegateLinkIsSpentOnlyByTheClaim is API-O1: a GET and a HEAD on the
-// claim's route leave the link, the POST claim spends it once, a second
-// claim is refused, and a cross-origin POST is refused by the write check.
+// TestDelegateLinkIsSpentOnlyByTheClaim: a GET and a HEAD on the claim's
+// route leave the link, the POST claim spends it once, a second
+// claim is refused, and a cross-origin POST carrying the session cookie is
+// refused by the write check.
 func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 	h := newHarness(t)
 	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
@@ -136,6 +138,7 @@ func TestDelegateLinkIsSpentOnlyByTheClaim(t *testing.T) {
 	}
 	cross := req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link))
 	cross.Header.Set("Sec-Fetch-Site", "cross-site")
+	cross.Header.Set("Cookie", sessionCookie+"=s")
 	if rec := h.serve(cross); rec.Code != http.StatusForbidden || envelope(t, rec).Code != "cross_origin_refused" {
 		t.Errorf("cross-origin claim answered %d %s, want 403 cross_origin_refused", rec.Code, rec.Body)
 	}
@@ -186,7 +189,7 @@ func TestIdentitiesList(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodGet, "/api/v1/identities", "session s1", "", nil))
 	got := decode[httpwire.List[IdentityRow]](t, rec)
-	if rec.Code != http.StatusOK || len(got.Items) != 1 || got.Items[0].KeyID != "k1" || got.Items[0].Tag != (httpwire.Tag{Open: testOpen, Rev: 1}) {
+	if rec.Code != http.StatusOK || len(got.Items) != 1 || got.Items[0].KeyID != "k1" || got.Items[0].Tag != testTag(1) {
 		t.Errorf("answer %d %+v, want ada bound to k1 at rev 1", rec.Code, got)
 	}
 }
@@ -205,7 +208,7 @@ func TestTransferIdentity(t *testing.T) {
 		{name: "current tag", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2},
 		{name: "moved tag", target: "/api/v1/identities/ada/transfer", rev: 2, id: 2, code: "stale_version"},
 		{name: "another generation", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2, gen: 2, code: "stale_version"},
-		{name: "another identity's id", target: "/api/v1/identities/bob/transfer", rev: 1, id: 2, code: "bad_body"},
+		{name: "another identity's id", target: "/api/v1/identities/bob/transfer", rev: 1, id: 2, code: "body_fields_conflict"},
 		{name: "a stale sign-in", p: "session s1 stale", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2, code: "auth_recent_auth_required"},
 		{name: "a key", p: "key k1", target: "/api/v1/identities/ada/transfer", rev: 1, id: 2, code: "person_required"},
 	} {
@@ -220,17 +223,45 @@ func TestTransferIdentity(t *testing.T) {
 				b["generation"] = tc.gen
 			}
 			r := req(t, http.MethodPost, tc.target, p, "", b)
-			r.Header.Set("If-Match", `"`+httpwire.Tag{Open: testOpen, Rev: tc.rev}.String()+`"`)
+			r.Header.Set("If-Match", `"`+testTag(tc.rev)+`"`)
 			rec := h.serve(r)
 			if tc.code != "" {
-				if env := envelope(t, rec); env.Code != httpwireCode(tc.code) || h.agt.rows[0].KeyID != "k1" {
+				if env := envelope(t, rec); env.Code != errcode.Code(tc.code) || h.agt.rows[0].KeyID != "k1" {
 					t.Errorf("answer %d %s, key %s, want %s with ada still on k1", rec.Code, env.Code, h.agt.rows[0].KeyID, tc.code)
 				}
 				return
 			}
 			got := decode[IdentityRow](t, rec)
-			if rec.Code != http.StatusOK || got.KeyID != "k9" || got.Tag.Rev != 2 {
+			if rec.Code != http.StatusOK || got.KeyID != "k9" || got.Tag != testTag(2) {
 				t.Errorf("answer %d %+v, want 200 on k9 at rev 2", rec.Code, got)
+			}
+		})
+	}
+}
+
+// TestCookieWritesNameAnOrigin holds the API to the origins it is built
+// with: a write carrying the session cookie with Origin and no
+// Sec-Fetch-Site passes only from a listed origin, and a write without
+// the cookie passes whatever its fetch headers say.
+func TestCookieWritesNameAnOrigin(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		name, origin string
+		cookie       bool
+		want         int
+	}{
+		{name: "listed origin", origin: testOrigins()[0], cookie: true, want: http.StatusOK},
+		{name: "other origin", origin: "https://other.example", cookie: true, want: http.StatusForbidden},
+		{name: "no cookie", origin: "https://other.example", want: http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-ada", map[string]any{"description": "x"})
+			r.Header.Set("Origin", tc.origin)
+			if tc.cookie {
+				r.Header.Set("Cookie", sessionCookie+"=s")
+			}
+			if rec := h.serve(r); rec.Code != tc.want {
+				t.Errorf("answered %d %s, want %d", rec.Code, rec.Body, tc.want)
 			}
 		})
 	}

@@ -30,8 +30,7 @@ func countingHandler(n *atomic.Int64) http.Handler {
 }
 
 // A request carrying the key to a plain http server is refused before
-// anything is sent, loopback included; only an anonymous read goes out
-// (FA-8).
+// anything is sent, loopback included; only an anonymous read goes out.
 func TestDo_refusesACredentialedRequestOverPlainHTTP(t *testing.T) {
 	var n atomic.Int64
 	srv := httptest.NewServer(countingHandler(&n))
@@ -39,7 +38,7 @@ func TestDo_refusesACredentialedRequestOverPlainHTTP(t *testing.T) {
 	a, _ := newTestAPI(t, srv.URL, "v1.1.0")
 	for _, r := range []*Request{
 		{Method: http.MethodGet, Path: "/api/v1/me"},
-		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Keyed: &Keyed{Op: "posts.create", Check: "x"}},
+		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "x"},
 	} {
 		_, err := a.Do(t.Context(), r, nil)
 		if _, ok := errors.AsType[*PlainHTTPError](err); !ok || !strings.Contains(err.Error(), "set server: https://") {
@@ -105,7 +104,7 @@ func fingerprint(c *x509.Certificate) string {
 
 // A loopback https server is trusted only under the pin: of its root or of
 // its serving certificate. One outside the pin, or with no pin and no
-// public root, is refused before any request reaches it (FA-8).
+// public root, is refused before any request reaches it.
 func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 	ca := newTestCA(t)
 	var n atomic.Int64
@@ -131,7 +130,7 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 			}
 			for _, r := range []*Request{
 				{Method: http.MethodGet, Path: "/api/v1/me"},
-				{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Keyed: &Keyed{Op: "posts.create", Check: "x"}},
+				{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "x"},
 			} {
 				_, err = a.Do(t.Context(), r, nil)
 				if (err == nil) != c.ok {

@@ -61,8 +61,8 @@ func (p *stubProxy) seen() []string {
 	return slices.Clone(p.targets)
 }
 
-// With HTTPS_PROXY set, a call and a keyed write each reach the server
-// through the proxy, asked for the configured host: a name only the proxy
+// With HTTPS_PROXY set, a read and a write each reach the server through
+// the proxy, asked for the configured host: a name only the proxy
 // resolves, since loopback is never proxied.
 func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 	ca := newTestCAFor(t, nil, []string{"grelot.example"})
@@ -80,21 +80,21 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 	}
 	for _, r := range []*Request{
 		{Method: http.MethodGet, Path: "/api/v1/me"},
-		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Keyed: &Keyed{Op: "posts.create", Check: "grelot inbox"}},
+		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "grelot inbox"},
 	} {
 		if _, err := a.Do(t.Context(), r, nil); err != nil {
 			t.Errorf("%s %s: %v", r.Method, r.Path, err)
 		}
 	}
-	if got, want := proxy.seen(), []string{target, target}; !slices.Equal(got, want) {
-		t.Errorf("the proxy was asked for %q, want %q", got, want)
+	if got := proxy.seen(); len(got) == 0 || slices.ContainsFunc(got, func(s string) bool { return s != target }) {
+		t.Errorf("the proxy was asked for %q, want %q alone", got, target)
 	}
 	if got := n.Load(); got != 2 {
 		t.Errorf("the server took %d requests, want 2", got)
 	}
 }
 
-// With nothing set, a call and a keyed write each dial the configured host
+// With nothing set, a read and a write each dial the configured host
 // itself. The host is a name, not loopback, so a proxy would be used were one
 // chosen; the swapped http.DefaultTransport, which NewAPI clones, records each
 // dial and routes the name to the server, so this test must not run in
@@ -129,7 +129,7 @@ func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 	}
 	for _, r := range []*Request{
 		{Method: http.MethodGet, Path: "/api/v1/me"},
-		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Keyed: &Keyed{Op: "posts.create", Check: "grelot inbox"}},
+		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "grelot inbox"},
 	} {
 		if _, err := a.Do(t.Context(), r, nil); err != nil {
 			t.Errorf("%s %s: %v", r.Method, r.Path, err)
@@ -138,8 +138,8 @@ func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 	mu.Lock()
 	got := slices.Clone(dialed)
 	mu.Unlock()
-	if want := []string{target, target}; !slices.Equal(got, want) {
-		t.Errorf("the client dialed %q, want %q", got, want)
+	if len(got) == 0 || slices.ContainsFunc(got, func(s string) bool { return s != target }) {
+		t.Errorf("the client dialed %q, want %q alone", got, target)
 	}
 	if got := n.Load(); got != 2 {
 		t.Errorf("the server took %d requests, want 2", got)

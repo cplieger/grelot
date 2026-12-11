@@ -62,7 +62,7 @@ func TestMaxBody_isThePostBodyBound(t *testing.T) {
 }
 
 // Match answers a rule exactly when it matches, and finds a key on a
-// text's final line whatever line ending precedes it (SS-3).
+// text's final line whatever line ending precedes it.
 func FuzzMatch(f *testing.F) {
 	for _, s := range []string{"the build is green", key, importLine + "\n" + key, importLine + "\r\n" + key + "\r\n", importLine + "\r" + key} {
 		f.Add("status", s)

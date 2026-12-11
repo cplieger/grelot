@@ -1,7 +1,7 @@
 //go:build fixture
 
 // Package fixture is the in-memory task and project store the task rows
-// serve on before S4's bolttable store exists. It is compiled only under
+// serve on before the bolttable store exists. It is compiled only under
 // the fixture build tag, holds no lease, expiry, size gate or key codec,
 // and keeps nothing across a restart.
 package fixture
@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -19,7 +20,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -53,13 +53,13 @@ type Tasks struct {
 	waits    map[wire.TaskID][]wire.IdentityID
 	lastTask wire.TaskID
 	lastProj wire.ProjectID
+	open     string
 	mu       sync.Mutex
-	open     [8]byte
 }
 
 // New answers an empty store whose clock is now, time.Now when nil, whose
-// names resolve through names under the store's lock, as S4's store
-// resolves them in its transaction. Each store is its own open, so a tag
+// names resolve through names under the store's lock, as the bolttable
+// store resolves them in its transaction. Each store is its own open, so a tag
 // read from another store is stale.
 func New(now func() time.Time, names Names) *Tasks {
 	if now == nil {
@@ -68,7 +68,7 @@ func New(now func() time.Time, names Names) *Tasks {
 	var epoch [16]byte
 	_, _ = rand.Read(epoch[:]) // crypto/rand.Read never fails (Go 1.24).
 	return &Tasks{
-		now: now, names: names, open: httpwire.OpenToken(epoch),
+		now: now, names: names, open: hex.EncodeToString(epoch[:]),
 		tasks: map[wire.TaskID]*task{}, projects: map[wire.ProjectID]*project{},
 		waits: map[wire.TaskID][]wire.IdentityID{},
 	}
@@ -247,7 +247,7 @@ func (f *Tasks) column(t *task) rule.Column {
 }
 
 // UpdateTask applies u if tag is the task's current tag.
-func (f *Tasks) UpdateTask(_ context.Context, id wire.TaskID, tag httpwire.Tag, u *store.TaskUpdate) (store.Task, error) {
+func (f *Tasks) UpdateTask(_ context.Context, id wire.TaskID, tag string, u *store.TaskUpdate) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.tasks[id]
@@ -331,16 +331,16 @@ func moved(from *store.Task, p *store.TaskUpdate, owner *wire.IdentityID) (store
 		if !t.State.CanMoveTo(*p.State) {
 			return t, &rule.RefusalError{Code: rule.CodeTransition, From: t.State, To: *p.State}
 		}
-		r, _, err := rule.Apply(t.Rule(), rule.Call{Action: moveAction(*p.State), Caller: uint64(p.By)})
+		r, _, err := rule.Apply(t.Rule(), rule.Call{Action: moveAction(*p.State), Caller: int64(p.By)})
 		if err != nil {
 			return t, err
 		}
 		t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
 	}
 	if owner != nil && *owner != t.Owner {
-		c := rule.Call{Action: rule.ActionGive, Caller: uint64(p.By), To: uint64(*owner)}
+		c := rule.Call{Action: rule.ActionGive, Caller: int64(p.By), To: int64(*owner)}
 		if *owner == p.By {
-			c = rule.Call{Action: rule.ActionTake, Caller: uint64(p.By)}
+			c = rule.Call{Action: rule.ActionTake, Caller: int64(p.By)}
 		}
 		r, _, err := rule.Apply(t.Rule(), c)
 		if err != nil {
@@ -371,7 +371,7 @@ func (f *Tasks) Give(_ context.Context, id wire.TaskID, by wire.IdentityID, to w
 	if err != nil {
 		return store.Task{}, err
 	}
-	return f.act(id, rule.Call{Action: rule.ActionGive, Caller: uint64(by), To: uint64(who)}, false, "")
+	return f.act(id, rule.Call{Action: rule.ActionGive, Caller: int64(by), To: int64(who)}, false, "")
 }
 
 // Act applies c, and with start makes the task the caller's current one.
@@ -499,7 +499,7 @@ func (f *Tasks) Projects(_ context.Context, w store.Window) (store.Page[store.Pr
 }
 
 // UpdateProject applies u if tag is the project's current tag.
-func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag httpwire.Tag, u *store.ProjectUpdate) (store.Project, error) {
+func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag string, u *store.ProjectUpdate) (store.Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.projects[id]
@@ -525,7 +525,9 @@ func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag httpwire
 	return f.projectView(r), nil
 }
 
-func (f *Tasks) tag(rev uint64) httpwire.Tag { return httpwire.Tag{Open: f.open, Rev: rev} }
+// tag is the open's epoch and the row's revision, so a tag read from
+// another open never matches.
+func (f *Tasks) tag(rev uint64) string { return f.open + "." + strconv.FormatUint(rev, 10) }
 
 // touch records a write to t at now: its revision, the closed instant set
 // once, and the ready-since instant kept while it stays ready.
@@ -624,14 +626,14 @@ func (g graph) NeededBy(id string) ([]string, error) {
 }
 
 func (g graph) task(id string) (*task, error) {
-	n, err := strconv.ParseUint(id, 10, 64)
+	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil || g.f.tasks[wire.TaskID(n)] == nil {
 		return nil, fmt.Errorf("task %q: %w", id, store.ErrNotFound)
 	}
 	return g.f.tasks[wire.TaskID(n)], nil
 }
 
-func key(id wire.TaskID) string { return strconv.FormatUint(uint64(id), 10) }
+func key(id wire.TaskID) string { return strconv.FormatInt(int64(id), 10) }
 
 // order is a window's sort: compare is the list order of its keys, and
 // put and get write and read a key as a position of size bytes.
@@ -665,7 +667,7 @@ var blockingOrder = order[store.Task]{
 
 // window answers the page of ids, ascending, that w selects; a position
 // is the row's id as 8 big-endian bytes.
-func window[K ~uint64, T any](ids []K, w store.Window, row func(K) T) (store.Page[T], error) {
+func window[K ~int64, T any](ids []K, w store.Window, row func(K) T) (store.Page[T], error) {
 	return ordered(ids, w, order[K]{
 		compare: cmp.Compare[K],
 		put:     func(k K) []byte { return binary.BigEndian.AppendUint64(nil, uint64(k)) },

@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -57,8 +57,8 @@ type IdentityRow struct {
 	Name        wire.Name       `json:"name"`
 	Description string          `json:"description"`
 	KeyID       string          `json:"key_id"`
+	Tag         string          `json:"tag"`
 	Paths       []wire.WorkPath `json:"paths"`
-	Tag         httpwire.Tag    `json:"tag"`
 	ID          wire.IdentityID `json:"id"`
 	Generation  wire.Generation `json:"generation"`
 }
@@ -80,7 +80,7 @@ type TransferBody struct {
 func accessRows() []httpwire.Endpoint {
 	owners := []*httpwire.Owner{store.RowOwner}
 	row := reflect.TypeFor[IdentityRow]()
-	recentPerson := httpwire.Access{Class: httpwire.Session, PersonOnly: true, RecentAuth: true}
+	recentPerson := httpwire.Access{Class: httpwire.Session, PersonOnly: true, RecentAuth: true, Schemes: []string{schemeSession}}
 	return []httpwire.Endpoint{
 		{
 			Name: "delegates.create", Method: http.MethodPost, Path: "/delegates", Summary: "Make a delegate link",
@@ -94,8 +94,8 @@ func accessRows() []httpwire.Endpoint {
 			Request:     reflect.TypeFor[RegisterBody](), Response: row,
 			Status: http.StatusCreated, Successes: []httpwire.Success{{Status: http.StatusOK, Response: row}},
 			Access: accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
-			Codes:   []httpserver.ErrorCode{grelotCode(store.CodeNameHeld)},
-			Reasons: map[httpserver.ErrorCode]httpwire.ReasonSet{grelotCode(store.CodeNameHeld): {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
+			Codes:   []errcode.Code{store.CodeNameHeld, codeBodyFields},
+			Reasons: map[errcode.Code]httpwire.ReasonSet{store.CodeNameHeld: {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
 			Name: "identities.list", Method: http.MethodGet, Path: "/identities", Summary: "List identities",
@@ -107,17 +107,17 @@ func accessRows() []httpwire.Endpoint {
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
 			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row.",
 			Params:      reflect.TypeFor[IdentityParams](), Request: reflect.TypeFor[TransferBody](), Response: row,
-			IfMatch: true, Access: recentPerson, Owners: owners,
+			IfMatch: true, Access: recentPerson, Owners: owners, Codes: []errcode.Code{codeBodyFields},
 		},
 	}
 }
 
 func (s *Server) accessBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("delegates.create", s.delegate),
-		httpwire.Bind("identities.register", s.register),
-		httpwire.Bind("identities.list", s.identities),
-		httpwire.Bind("identities.transfer", s.transfer),
+		bind("delegates.create", s.delegate),
+		bind("identities.register", s.register),
+		bind("identities.list", s.identities),
+		bind("identities.transfer", s.transfer),
 	}
 }
 
@@ -136,15 +136,15 @@ func (s *Server) delegate(ctx context.Context, c httpwire.Call[httpwire.None, ht
 // register runs before any identity is resolved (server.go unresolved):
 // the caller is the key and the session it names.
 func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, RegisterBody, httpwire.None]) (httpwire.Status[IdentityRow], error) {
-	p, _ := s.principal(ctx)
+	p := principalOf(ctx)
 	b := &c.Body
 	switch {
 	case b.Delegate == nil && b.Name == "":
-		return httpwire.Status[IdentityRow]{}, refuse(codeBadBody, "name", FieldRequired, "name the identity, or send a delegate link")
+		return httpwire.Status[IdentityRow]{}, refuse(codeBodyFields, "name the identity, or send a delegate link", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldRequired}})
 	case b.Delegate != nil && b.Name != "":
-		return httpwire.Status[IdentityRow]{}, refuse(codeBadBody, "name", FieldEnum, "a delegate's name is the handle its link names: send the link alone")
+		return httpwire.Status[IdentityRow]{}, refuse(codeBodyFields, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
 	case b.Delegate != nil && b.TakeOver:
-		return httpwire.Status[IdentityRow]{}, refuse(codeBadBody, "take_over", FieldEnum, "a delegate's name is the handle its link names: send the link alone")
+		return httpwire.Status[IdentityRow]{}, refuse(codeBodyFields, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: "take_over", Code: errcode.FieldEnum}})
 	}
 	r := &store.Registration{Name: b.Name, Session: callerOf(ctx).Session, KeyID: p.ID, Paths: b.Paths, TakeOver: b.TakeOver, Where: b.Where}
 	if b.Description != nil {
@@ -156,7 +156,7 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	got, err := s.stores.Agents.Register(ctx, r)
 	if held, ok := errors.AsType[*store.NameHeldError](err); ok {
 		return httpwire.Status[IdentityRow]{}, &httpwire.Error{
-			Code: grelotCode(store.CodeNameHeld), Reason: held.Reason,
+			Code: store.CodeNameHeld, Reason: held.Reason,
 			Message: "@" + string(b.Name) + " is held by another identity: pick another name",
 		}
 	}
@@ -192,7 +192,7 @@ func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, h
 		Name: c.Params.Name, ID: b.ID, Generation: b.Generation, OldKey: string(b.OldKey), NewKey: string(b.NewKey),
 	})
 	if errors.Is(err, store.ErrNameMismatch) {
-		return IdentityRow{}, refuse(codeBadBody, "id", FieldEnum, "the id is not the identity @"+string(c.Params.Name)+" names")
+		return IdentityRow{}, refuse(codeBodyFields, "the id is not the identity @"+string(c.Params.Name)+" names", errcode.FieldErrors{{Path: "id", Code: errcode.FieldEnum}})
 	}
 	if err != nil {
 		return IdentityRow{}, unknownName(err)

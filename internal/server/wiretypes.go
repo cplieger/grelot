@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -29,6 +28,11 @@ const (
 	PresenceDormant Presence = "dormant"
 	PresenceRetired Presence = "retired"
 )
+
+// Values is the Presence values the server takes, in document order.
+func (Presence) Values() []string {
+	return []string{string(PresenceLive), string(PresenceDormant), string(PresenceRetired)}
+}
 
 // PreviousHolder is a task's last owner or a released reservation's last
 // holder: the identity under its current name, with its presence and, for
@@ -57,19 +61,33 @@ func previousOf(names map[wire.IdentityID]store.Named, id wire.IdentityID) Previ
 // grelot's access classes, as httpwire's classes: agent is a key
 // with the agent scope, agent-or-owner that or a person's session.
 var (
-	accessAgent        = httpwire.Access{Class: httpwire.Key, Scope: scopeAgent}
-	accessAgentOrOwner = httpwire.Access{Class: httpwire.Scoped, Scope: scopeAgent}
+	accessAgent        = httpwire.Access{Class: httpwire.Key, Scope: scopeAgent, Schemes: []string{schemeKey}}
+	accessAgentOrOwner = httpwire.Access{Class: httpwire.Scoped, Scope: scopeAgent, Schemes: []string{schemeSession, schemeKey}}
 )
 
 // scopeAgent is the one scope a machine key carries.
 const scopeAgent = "agent"
 
-// grelotCode is c as httpwire's slots hold it.
-func grelotCode(c errcode.Code) httpserver.ErrorCode { return httpserver.ErrorCode(c) }
+// refuse answers a refusal with code c and message msg, naming each of
+// fields with msg; a refusal of the request as a whole passes none.
+func refuse(c errcode.Code, msg string, fields errcode.FieldErrors) *httpwire.Error {
+	e := &httpwire.Error{Code: c, Message: msg}
+	for _, f := range fields {
+		e.Fields = append(e.Fields, httpwire.FieldError{Path: f.Path, Code: string(f.Code), Message: msg})
+	}
+	return e
+}
 
-// refuse answers a refusal with code c naming one field.
-func refuse(c httpserver.ErrorCode, field, fieldCode, msg string) *httpwire.Error {
-	return &httpwire.Error{Code: c, Message: msg, Fields: []httpwire.FieldError{{Path: field, Code: fieldCode, Message: msg}}}
+// The request members the handlers' own refusals name most.
+const (
+	fieldName = "name"
+	fieldPath = "path"
+)
+
+// sentAndCleared refuses an update body that sends a field and names it
+// in clear.
+func sentAndCleared() *httpwire.Error {
+	return refuse(codeBodyFields, "a field is either sent or named in clear, not both", errcode.FieldErrors{{Path: "clear", Code: errcode.FieldDuplicate}})
 }
 
 // refs renders ids as IdentityRefs under their current names.

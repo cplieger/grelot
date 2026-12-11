@@ -2,16 +2,18 @@ package server
 
 import (
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // The identity and hook rows admit an agent key and refuse a session;
-// me.get admits both (AF-1, AF-2).
+// me.get admits both.
 func TestIdentityAndHookRowsAdmitTheirPrincipals(t *testing.T) {
 	tb, err := Table()
 	if err != nil {
@@ -25,8 +27,8 @@ func TestIdentityAndHookRowsAdmitTheirPrincipals(t *testing.T) {
 	for i := range tb.Endpoints {
 		ep := &tb.Endpoints[i]
 		if a, ok := want[ep.Name]; ok {
-			if ep.Access != a || ep.Keyed {
-				t.Errorf("%s: access %+v keyed %v, want %+v unkeyed", ep.Name, ep.Access, ep.Keyed, a)
+			if !reflect.DeepEqual(ep.Access, a) {
+				t.Errorf("%s: access %+v, want %+v", ep.Name, ep.Access, a)
 			}
 			delete(want, ep.Name)
 		}
@@ -133,11 +135,11 @@ func TestRevive(t *testing.T) {
 	as := req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-ada", map[string]any{})
 	as.Header.Set(wire.HeaderAs, "ada/review")
 	before := len(h.agt.me.revived)
-	if rec := h.serve(as); rec.Code != http.StatusBadRequest || !hasField(envelope(t, rec), wire.HeaderAs, FieldEnum) || len(h.agt.me.revived) != before {
-		t.Errorf("a revive as a delegate answered %d, want 400 naming %s and nothing revived", rec.Code, wire.HeaderAs)
+	if rec := h.serve(as); rec.Code != http.StatusBadRequest || !hasField(envelope(t, rec), "grelot_as", errcode.FieldEnum) || len(h.agt.me.revived) != before {
+		t.Errorf("a revive as a delegate answered %d, want 400 naming grelot_as and nothing revived", rec.Code)
 	}
 	rec = h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-x", map[string]any{"ttl_ms": 90_000}))
-	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != grelotCode(CodeNotWholeMinutes) {
+	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != CodeNotWholeMinutes {
 		t.Errorf("a ttl of 90 s answered %d %s, want duration_not_whole_minutes", rec.Code, env.Code)
 	}
 }
@@ -146,7 +148,7 @@ func TestRevive_aHeldNameIsRefusedWithItsReason(t *testing.T) {
 	h := newHarness(t)
 	h.agt.held["cyd"] = reasonLive
 	rec := h.serve(req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-other", map[string]any{"name": "cyd"}))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(store.CodeNameHeld) || env.Reason != reasonLive {
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeNameHeld || env.Reason != reasonLive {
 		t.Errorf("answered %d %+v, want 409 name_held live", rec.Code, env)
 	}
 }
@@ -162,7 +164,7 @@ func TestUpdateMe(t *testing.T) {
 		t.Errorf("lease %v, want two hours from now", p.Lease)
 	}
 	rec = h.serve(req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-ada", map[string]any{"name": "bob"}))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(store.CodeNameHeld) || env.Reason != reasonLive {
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeNameHeld || env.Reason != reasonLive {
 		t.Errorf("a held name answered %d %+v, want 409 name_held live", rec.Code, env)
 	}
 	rec = h.serve(req(t, http.MethodPost, "/api/v1/me/update", "key k1", "s-ada", map[string]any{"name": "ann"}))
@@ -175,7 +177,7 @@ func TestRetire(t *testing.T) {
 	h := newHarness(t)
 	h.agt.me.holds[6] = true
 	rec := h.serve(req(t, http.MethodDelete, "/api/v1/me", "key k1", "s-ada", nil))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != grelotCode(store.CodeHoldsWork) || env.Remediation == "" {
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeHoldsWork || env.Remediation == "" {
 		t.Errorf("a retire while a delegate holds work answered %d %+v, want 409 identity_holds_work", rec.Code, env)
 	}
 	if len(h.agt.me.retired) != 0 {

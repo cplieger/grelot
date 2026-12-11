@@ -11,7 +11,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 )
 
-// PR-16: one row answers each question for every principal. Every read
+// One row answers each question for every principal. Every read
 // row a session and an agent key both reach, outside the personal rows,
 // answers them the same value, its cursors aside.
 func TestOneRowPerQuestion(t *testing.T) {
@@ -20,7 +20,7 @@ func TestOneRowPerQuestion(t *testing.T) {
 	if rec := h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}}); rec.Code != http.StatusCreated {
 		t.Fatalf("project: %d %s", rec.Code, rec.Body)
 	}
-	if rec := h.serve(keyed(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(600_000)), "r1")); rec.Code != http.StatusCreated {
+	if rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(600_000))); rec.Code != http.StatusCreated {
 		t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 	}
 	targets := map[string]string{

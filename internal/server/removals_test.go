@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
@@ -46,7 +47,7 @@ func TestRemovalRowsAccess(t *testing.T) {
 		t.Run(tc.method+" "+strings.ReplaceAll(tc.target, "/", " "), func(t *testing.T) {
 			h := newHarness(t)
 			rec := h.serve(req(t, tc.method, tc.target, tc.refused, "s-ada", nil))
-			if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != httpwireCode(tc.refusal) {
+			if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != errcode.Code(tc.refusal) {
 				t.Errorf("%s: answer %d %s, want 403 %s", tc.refused, rec.Code, env.Code, tc.refusal)
 			}
 			if len(h.msg.removed)+len(h.msg.deleted) != 0 {
@@ -116,7 +117,7 @@ func TestRetract(t *testing.T) {
 	t.Run("another identity", func(t *testing.T) {
 		h := newHarness(t)
 		rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k2", "s-bob", nil))
-		if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != httpwireCode(string(store.CodeNotSender)) {
+		if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != store.CodeNotSender {
 			t.Errorf("answer %d %s, want 403 post_not_sender", rec.Code, env.Code)
 		}
 		if len(h.msg.removed) != 0 {
@@ -127,7 +128,7 @@ func TestRetract(t *testing.T) {
 		s, h := newServer(nil, time.Unix(4, 0).UTC().Add(store.RetractWindow+time.Second))
 		h.serving(t, s)
 		rec := h.serve(req(t, http.MethodPost, "/api/v1/announcements/5/retract", "key k1", "s-ada", nil))
-		if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(store.CodeRetractClosed)) {
+		if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeRetractClosed {
 			t.Errorf("answer %d %s, want 409 retract_window_closed", rec.Code, env.Code)
 		}
 	})
@@ -136,7 +137,7 @@ func TestRetract(t *testing.T) {
 func TestDeleteThread(t *testing.T) {
 	h := newHarness(t)
 	rec := h.serve(req(t, http.MethodDelete, "/api/v1/threads/9", "session s1", "", nil))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != httpwireCode(string(store.CodeTaskThread)) {
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeTaskThread {
 		t.Errorf("a task's thread answered %d %s, want 409 task_thread", rec.Code, env.Code)
 	}
 	if rec := h.serve(req(t, http.MethodDelete, "/api/v1/threads/7", "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.deleted, []wire.ThreadID{7}) {
@@ -171,7 +172,7 @@ func TestInboxNotices(t *testing.T) {
 
 func TestRetractAReturnedRef(t *testing.T) {
 	h := newHarness(t)
-	posted := decode[PostAnswer](t, h.serve(keyed(req(t, http.MethodPost, "/api/v1/posts", "key k2", "s-bob", postBody(rule.WakeNone)), "p1")))
+	posted := decode[PostAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k2", "s-bob", postBody(rule.WakeNone))))
 	rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/"+strconv.FormatUint(uint64(posted.Ref.ID), 10)+"/retract", "key k2", "s-bob", nil))
 	got := decode[MessageRow](t, rec)
 	if rec.Code != http.StatusOK || got.Ref != posted.Ref || got.Removed == nil || got.Removed.By.ID != 3 {
@@ -195,7 +196,7 @@ func TestRetractRepeatChecksTheSender(t *testing.T) {
 		t.Fatalf("ada's retract answered %d %s", rec.Code, rec.Body)
 	}
 	rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k2", "s-bob", nil))
-	if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != httpwireCode(string(store.CodeNotSender)) {
+	if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != store.CodeNotSender {
 		t.Errorf("bob's repeat answered %d %s, want 403 post_not_sender", rec.Code, env.Code)
 	}
 }

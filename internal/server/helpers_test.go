@@ -3,24 +3,25 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
-
-// principalKey carries the test guard's admitted principal.
-type principalKey struct{}
 
 // The test guard's principal header is "session <id> [stale]" or
 // "key <id> [revoked|all]": a session holds the agent scope through the
@@ -55,61 +56,78 @@ func (p testPrincipal) scopes() []string {
 	return []string{scopeAgent}
 }
 
+// testHint is session id's account hint: 128 bits of base64url.
+func testHint(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
+}
+
 // testGuard admits a row by its Access as httpwiretest.AccessMatrix's rules
 // (docs/testing.md) give the principal header's credential.
-type testGuard struct{ catalog *httpwire.Catalog }
+type testGuard struct{}
 
-func (testGuard) refusal(ep *httpwire.Endpoint, r *http.Request) (httpserver.ErrorCode, bool) {
-	a := ep.Access
-	p, ok := parsePrincipal(r)
+func refusalOf(a httpwire.Access, p testPrincipal, ok bool) errcode.Code {
 	switch {
-	case a.Class == httpwire.Public:
-		return "", ok && p.mark != "revoked"
 	case !ok:
-		return "auth_required", false
+		return "auth_required"
 	case p.Key && p.mark == "revoked":
-		return "auth_key_invalid", false
+		return "auth_key_invalid"
 	case p.Key && a.PersonOnly:
-		return "person_required", false
+		return "person_required"
 	case p.Key && a.Class == httpwire.Session:
-		return "auth_session_required", false
+		return "auth_session_required"
 	case p.Key && a.Scope != "" && !slices.Contains(p.scopes(), a.Scope):
-		return "auth_scope_required", false
+		return "auth_scope_required"
 	case !p.Key && a.Class == httpwire.Key:
-		return "auth_key_required", false
+		return "auth_key_required"
 	case !p.Key && a.RecentAuth && p.mark == "stale":
-		return "auth_recent_auth_required", false
+		return "auth_recent_auth_required"
 	}
-	return "", true
+	return ""
 }
 
-func (g testGuard) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		code, admitted := g.refusal(ep, r)
-		switch code {
-		case "auth_required", "auth_key_invalid":
-			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot"`)
-		case "auth_scope_required":
-			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot", error="insufficient_scope"`)
-		}
-		if code != "" {
-			g.catalog.WriteError(w, r, &httpwire.Error{Code: code, Message: "refused"})
-			return
-		}
-		if admitted {
-			p, _ := parsePrincipal(r)
-			r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (testGuard) Codes(a httpwire.Access) []httpserver.ErrorCode { return GuardCodes(a) }
-
-func (testGuard) Shape(r *http.Request) httpwire.Shape {
+func (testGuard) Admit(r *http.Request, a httpwire.Access, _ bool) Decision {
 	p, ok := parsePrincipal(r)
+	switch code := refusalOf(a, p, ok); code {
+	case "":
+	case "auth_required", "auth_key_invalid":
+		return Decision{Refusal: &httpwire.Error{Code: code, Message: "refused"}, Challenge: `Bearer realm="grelot"`}
+	case "auth_scope_required":
+		return Decision{Refusal: &httpwire.Error{Code: code, Message: "refused"}, Challenge: `Bearer realm="grelot", error="insufficient_scope"`}
+	default:
+		return Decision{Refusal: &httpwire.Error{Code: code, Message: "refused"}}
+	}
+	if p.Key {
+		return Decision{Who: p.Principal, Scheme: schemeKey}
+	}
+	return Decision{Who: p.Principal, Scheme: schemeSession, Hint: testHint(p.ID)}
+}
+
+func (testGuard) Codes(a httpwire.Access) []errcode.Code { return GuardCodes(a) }
+
+// matrixGuard is testGuard as httpwire's guard for AccessMatrix, which
+// needs a ShapeGuard: each principal it admits carries its parsed header.
+type matrixGuard struct{ testGuard }
+
+func (g matrixGuard) Admit(r *http.Request, _ string, a httpwire.Access, holds bool) httpwire.Admission {
+	if a.Class == httpwire.Public {
+		return httpwire.Admitted(r.Context(), httpwire.Anonymous(), "")
+	}
+	d := g.testGuard.Admit(r, a, holds)
+	if d.Refusal != nil {
+		return httpwire.Refuse(httpwire.Principal{}, d.Refusal, d.Challenge)
+	}
+	p, _ := parsePrincipal(r)
+	if p.Key {
+		return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal(p.Credential(), p), d.Scheme)
+	}
+	return httpwire.Admitted(r.Context(), httpwire.SessionPrincipal(p.Credential(), d.Hint, p), d.Scheme)
+}
+
+func (matrixGuard) Shape(pr httpwire.Principal) httpwire.Shape {
+	p, ok := pr.Ext().(testPrincipal)
 	switch {
-	case !ok || p.mark == "revoked":
+	case !ok:
 		return httpwire.Shape{Principal: httpwire.ShapeAnonymous}
 	case p.Key:
 		return httpwire.Shape{Principal: httpwire.ShapeKey, Scopes: p.scopes()}
@@ -117,7 +135,7 @@ func (testGuard) Shape(r *http.Request) httpwire.Shape {
 	return httpwire.Shape{Principal: httpwire.ShapeSession, Scopes: p.scopes()}
 }
 
-func (testGuard) Shapes() []httpwire.Shape {
+func (matrixGuard) Shapes() []httpwire.Shape {
 	return []httpwire.Shape{
 		{Principal: httpwire.ShapeAnonymous},
 		{Principal: httpwire.ShapeSession, Scopes: []string{scopeAgent}},
@@ -126,7 +144,7 @@ func (testGuard) Shapes() []httpwire.Shape {
 	}
 }
 
-func (testGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
+func (matrixGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
 	switch {
 	case a.Class == httpwire.Public:
 		return true
@@ -136,18 +154,6 @@ func (testGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
 		return a.Class != httpwire.Session && !a.PersonOnly && (a.Scope == "" || slices.Contains(s.Scopes, a.Scope))
 	}
 	return a.Class != httpwire.Key
-}
-
-func (testGuard) Person(ctx context.Context) error {
-	if p, ok := ctx.Value(principalKey{}).(testPrincipal); ok && !p.Key && p.mark != "stale" {
-		return nil
-	}
-	return &httpwire.Error{Code: "person_required", Message: "refused"}
-}
-
-func principalOf(ctx context.Context) (Principal, bool) {
-	p, ok := ctx.Value(principalKey{}).(testPrincipal)
-	return p.Principal, ok
 }
 
 // binding is the (key id, agent session) pair an identity is bound to.
@@ -691,17 +697,17 @@ func testOptions(t testing.TB) []httpwire.Option {
 		t.Fatal(err)
 	}
 	return []httpwire.Option{
-		httpwire.WithKeyRate(l, func(r *http.Request) (string, bool) {
-			p, ok := principalOf(r.Context())
-			return p.ID, ok && p.Key
-		}),
-		httpwire.WithHold(func(next http.Handler) http.Handler { return next }),
+		httpwire.WithKeyRate(l),
+		httpwire.WithHold(func(*http.Request) (func(), *httpwire.Error) { return nil, nil }),
 		httpwire.WithClientFloor(httpwire.ClientFloor{
 			Below:   func(v string) bool { return v == "1.0.0" },
 			Message: func(string) string { return "install grelot 2" },
 		}),
 	}
 }
+
+// testOrigins is the origin a test browser reaches the server at.
+func testOrigins() []string { return []string{"https://grelot.example"} }
 
 // testVersion is the build version a test Server answers.
 const testVersion = "v2.0.0"
@@ -720,9 +726,8 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
 			Agents: h.agt, Wakes: h.wakes, Hooks: h.hooks, Stats: fakeStats{},
 		},
-		Principal: principalOf,
-		Now:       func() time.Time { return now },
-		Version:   testVersion,
+		Now:     func() time.Time { return now },
+		Version: testVersion,
 	})
 	return s, h
 }
@@ -730,11 +735,8 @@ func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
 // serving builds h's API over s.
 func (h *harness) serving(t testing.TB, s *Server) *harness {
 	t.Helper()
-	tb, err := Table()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h.api, err = s.API(testGuard{catalog: tb.Catalog}, testOptions(t)...); err != nil {
+	var err error
+	if h.api, err = s.API(testGuard{}, testOrigins, testOptions(t)...); err != nil {
 		t.Fatalf("API: %v", err)
 	}
 	h.handler = h.api
@@ -747,8 +749,14 @@ func newHarness(t testing.TB) *harness {
 	return h.serving(t, s)
 }
 
-// testOpen is the open every fake tag is read under.
-var testOpen = httpwire.OpenToken([16]byte{1})
+// testTag is the fake stores' tag at revision rev, under one open.
+func testTag(rev uint64) string { return "open1." + strconv.FormatUint(rev, 10) }
+
+// nextTag is the tag one revision past tag.
+func nextTag(tag string) string {
+	rev, _ := strconv.ParseUint(strings.TrimPrefix(tag, "open1."), 10, 64)
+	return testTag(rev + 1)
+}
 
 // fakeAgents keeps identities and delegate links in memory: the session
 // s-ada is registered as ada (2); a link is spent once, by its parent's
@@ -771,7 +779,7 @@ func newAgents() *fakeAgents {
 	return &fakeAgents{
 		links: map[store.LinkHash]wire.IdentityID{}, leases: true, me: newMeFake(),
 		held: map[wire.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
-		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Created: time.Unix(0, 0).UTC()}},
+		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: testTag(1), Created: time.Unix(0, 0).UTC()}},
 	}
 }
 
@@ -812,7 +820,7 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 	}
 	id := store.Identity{
 		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
-		Tag: httpwire.Tag{Open: testOpen, Rev: 1}, Paths: r.Paths, Description: r.Description,
+		Tag: testTag(1), Paths: r.Paths, Description: r.Description,
 	}
 	f.rows = append(f.rows, id)
 	f.ids.acts[binding{r.KeyID, r.Session}] = id.ID
@@ -834,7 +842,7 @@ func (f *fakeAgents) Identities(_ context.Context, w store.Window) (store.Page[s
 	return pageOf(slices.Clone(f.rows), w, func(i store.Identity) uint64 { return uint64(i.ID) }), nil
 }
 
-func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Transfer) (store.Identity, error) {
+func (f *fakeAgents) Transfer(_ context.Context, tag string, t *store.Transfer) (store.Identity, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id, _, ok := f.ids.resolve(t.Name, true)
@@ -854,7 +862,7 @@ func (f *fakeAgents) Transfer(_ context.Context, tag httpwire.Tag, t *store.Tran
 			f.ids.acts[binding{t.NewKey, b.session}] = id
 		}
 	}
-	row.KeyID, row.Tag.Rev = t.NewKey, row.Tag.Rev+1
+	row.KeyID, row.Tag = t.NewKey, nextTag(row.Tag)
 	return *row, nil
 }
 
@@ -928,15 +936,14 @@ func req(t testing.TB, method, target, p, session string, body any) *http.Reques
 	if p != "" {
 		r.Header.Set("Principal", p)
 	}
+	// A session's write names the account it was built for (httpwire's
+	// Account-Expect), as the web UI's client sends it.
+	if f := strings.Fields(p); len(f) > 1 && f[0] == "session" && method != http.MethodGet {
+		r.Header.Set("Account-Expect", strconv.Quote(testHint(f[1])))
+	}
 	if session != "" {
 		r.Header.Set(wire.HeaderSession, session)
 	}
-	return r
-}
-
-// keyed marks r a keyed write under key k.
-func keyed(r *http.Request, k string) *http.Request {
-	r.Header.Set("Idempotency-Key", `"`+k+`"`)
 	return r
 }
 
@@ -947,12 +954,19 @@ func (h *harness) serve(r *http.Request) *httptest.ResponseRecorder {
 	return rec
 }
 
-// envelope decodes a refusal's body.
+// envelope decodes a refusal's body, failing t on a field whose path or
+// code is outside errcode's grammar; a refusal of the body's root names
+// the empty path.
 func envelope(t testing.TB, rec *httptest.ResponseRecorder) httpwire.Envelope {
 	t.Helper()
 	env, err := httpwire.DecodeEnvelope(rec.Body.Bytes())
 	if err != nil {
 		t.Fatalf("envelope of %d %s: %v", rec.Code, rec.Body, err)
+	}
+	for _, f := range env.Fields {
+		if f.Path != "" && !(errcode.Field{Path: f.Path, Code: errcode.Code(f.Code)}).Valid() {
+			t.Errorf("%s refusal field %q code %q is outside errcode's grammar", env.Code, f.Path, f.Code)
+		}
 	}
 	return env
 }
@@ -966,5 +980,3 @@ func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
 	}
 	return v
 }
-
-func httpwireCode(s string) httpserver.ErrorCode { return httpserver.ErrorCode(s) }

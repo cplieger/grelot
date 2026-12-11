@@ -3,9 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/tls"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,7 +34,6 @@ const (
 	headerAs      = wire.HeaderAs
 	headerSelf    = wire.HeaderSelf
 	headerStatus  = "Grelot-Status"
-	headerKey     = "Idempotency-Key"
 	headerWire    = "Wire-Version"
 )
 
@@ -57,8 +54,6 @@ const clientTimeout = 2 * time.Minute
 // As and Self are the delegate headers, Grelot-As and Grelot-Self.
 type API struct {
 	http      *http.Client
-	keyed     *http.Client
-	windows   map[string]time.Duration
 	server    string
 	token     string
 	version   string
@@ -71,9 +66,9 @@ type API struct {
 // NewAPI builds the API for cfg. clientVersion goes out as Grelot-Version; the
 // server version an answer names is cached under configDir. A GET is retried
 // with backoff on a network error or a retryable status other than 429,
-// which answers at once naming its wait; a write is sent once, and a keyed
-// write as Request.Keyed says. No redirect is followed, since one would
-// carry the bearer and the key elsewhere. lookup supplies the proxy settings
+// which answers at once naming its wait; a write is sent once, and one
+// with Request.Check as it says. No redirect is followed, since one would
+// carry the bearer elsewhere. lookup supplies the proxy settings
 // envx.Proxy reads, none meaning a direct dial; its refusal is returned as given.
 func NewAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool)) (*API, error) {
 	return newAPI(cfg, clientVersion, configDir, lookup, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
@@ -122,61 +117,12 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	}
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout
-	keyed, err := keyedClient(tlsConf, proxy)
-	if err != nil {
-		return nil, err
-	}
-	return &API{
-		http: c, keyed: keyed, windows: keyedWindows(), server: cfg.Server, token: cfg.Token,
-		version: clientVersion, configDir: configDir,
-	}, nil
+	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
 }
-
-// keyedClient sends keyed writes. go/httpclient retries any request
-// carrying an Idempotency-Key, and net/http replays one on its own when
-// a reused connection fails, so each attempt takes a fresh HTTP/1.1
-// connection and only doKeyed resends.
-func keyedClient(tlsConf *tls.Config, proxy func(*http.Request) (*url.URL, error)) (*http.Client, error) {
-	t, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(proxy))
-	if err != nil {
-		return nil, err
-	}
-	if tlsConf != nil {
-		t.TLSClientConfig = tlsConf.Clone()
-	}
-	t.DisableKeepAlives = true
-	t.Protocols = new(http.Protocols)
-	t.Protocols.SetHTTP1(true)
-	return &http.Client{Transport: t, Timeout: clientTimeout, CheckRedirect: httpclient.RefuseAllRedirects}, nil
-}
-
-// keyedWindows is each keyed row's idempotency window by operation id,
-// from the document this client was built with.
-var keyedWindows = sync.OnceValue(func() map[string]time.Duration {
-	var doc struct {
-		Paths map[string]map[string]struct {
-			Idempotency *struct {
-				WindowS int64 `json:"window_s"`
-			} `json:"x-idempotency"`
-			OperationID string `json:"operationId"`
-		} `json:"paths"`
-	}
-	out := map[string]time.Duration{}
-	if json.Unmarshal(docs.OpenAPI, &doc) != nil {
-		return out
-	}
-	for _, ops := range doc.Paths {
-		for _, op := range ops {
-			if op.Idempotency != nil {
-				out[op.OperationID] = time.Duration(op.Idempotency.WindowS) * time.Second
-			}
-		}
-	}
-	return out
-})
 
 // wireVersion is the Wire-Version of the document this client was built
-// with: a server serving another answers a keyed write wire_mismatch.
+// with: a server serving another answers a write that names it
+// wire_mismatch, before anything runs.
 var wireVersion = sync.OnceValue(func() string { return httpwire.WireVersion(docs.OpenAPI) })
 
 // retryDelay is the first backoff of a retried call: a command waits on
@@ -186,29 +132,25 @@ const retryDelay = 250 * time.Millisecond
 // Request is one API call. Path is the route under the server URL, such as
 // /api/v1/me; Header adds to the identity headers; Body, when not nil, goes out
 // as JSON. Timeout bounds the call with its retries, defaultTimeout when
-// zero. Keyed is set for a write to a keyed row, the only requests that
-// carry an Idempotency-Key. Anonymous sends no bearer, no Grelot-Version
-// and no identity header, for a public row: the client floor refuses only
-// a request naming a version, so a client below it still reads the row.
+// zero. Anonymous sends no bearer, no Grelot-Version and no identity
+// header, for a public row: the client floor refuses only a request naming
+// a version, so a client below it still reads the row.
 type Request struct {
-	Query     url.Values
-	Header    http.Header
-	Body      any
-	Keyed     *Keyed
-	Method    string
-	Path      string
+	Query  url.Values
+	Header http.Header
+	Body   any
+	Method string
+	Path   string
+	// Check is the command that reads a write's result, set on the writes
+	// that take an Idempotency-Key once the server serves keyed rows. Such a
+	// write goes out with this client's Wire-Version, since httpwire refuses
+	// a keyed write naming none; another write names none, so a server
+	// release never refuses it as wire_mismatch. One with Check that may
+	// have reached the server without a definite answer is an *OutcomeError
+	// naming Check.
+	Check     string
 	Timeout   time.Duration
 	Anonymous bool
-}
-
-// Keyed names a keyed write: Op is its row's operation id, Check the
-// command that reads its result. One call carries one new key and its
-// bytes on each send; it is resent once, and only when a send got no
-// answer at all, inside the row's window. Any answer ends the call,
-// reported as the result, a refusal or an *OutcomeError.
-type Keyed struct {
-	Op    string
-	Check string
 }
 
 // Response is an answer: its status line and the server version it names,
@@ -289,29 +231,23 @@ func (e *UnreachableError) Error() string {
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
 
-// OutcomeError is a keyed write that may have run: no send was answered,
-// or the answer could not say. Running the command again sends a new
-// key, so it could run twice; Check reads the result first, after Wait
-// when the first send is still running.
+// OutcomeError is a write with Request.Check that may have run: it was
+// sent and no answer said whether it ran. Running the command again could
+// run it twice, so Check reads the result first.
 type OutcomeError struct {
 	Why   string
 	Check string
-	Wait  time.Duration
 }
 
 func (e *OutcomeError) Error() string {
-	check := e.Check
-	if e.Wait > 0 {
-		check = fmt.Sprintf("%s in %s", check, e.Wait)
-	}
-	return fmt.Sprintf("grelot: %s, so the outcome is unknown: check %s before you try again", e.Why, check)
+	return fmt.Sprintf("grelot: %s, so the outcome is unknown: check %s before you try again", e.Why, e.Check)
 }
 
 // Do sends r and decodes a 2xx JSON body into out when out is not nil. A
 // non-2xx answer is an *APIError, a call that got no answer an
-// *UnreachableError (for a keyed write, one never sent), a keyed write
-// that may have run an *OutcomeError, and ctx's own end otherwise is ctx's
-// error.
+// *UnreachableError (for a write with Check, one never sent), a write with
+// Check that may have run an *OutcomeError, and ctx's own end otherwise is
+// ctx's error.
 func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 	timeout := r.Timeout
 	if timeout <= 0 {
@@ -323,130 +259,88 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	if r.Keyed != nil {
-		return a.doKeyed(ctx, callCtx, r, data, out)
-	}
-	req, err := a.request(callCtx, r, data, "")
+	// A send counts as sent once its headers were written: a send refused
+	// at connect reached no server.
+	var sent atomic.Bool
+	sendCtx := httptrace.WithClientTrace(callCtx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
+	req, err := a.request(sendCtx, r, data)
 	if err != nil {
 		return Response{}, err
 	}
 	resp, err := a.http.Do(req)
 	if err != nil {
-		if ctx.Err() != nil {
-			return Response{}, ctx.Err()
-		}
-		timedOut := httpclient.CauseOf(err) == httpclient.CauseTimeout
-		return Response{}, &UnreachableError{Server: a.server, Timeout: timedOut, Err: httpclient.LogSafeError(err)}
-	}
-	defer resp.Body.Close()
-	body, err := httpclient.ReadLimitedBody(resp.Body, maxResponse)
-	if err != nil {
-		if ctx.Err() != nil {
-			return Response{}, ctx.Err()
-		}
-		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
-	}
-	got, server := a.response(resp, body)
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		err := a.refusal(&got, resp, server)
-		return got, err
-	}
-	return got, decode(r, body, out)
-}
-
-// doKeyed sends a keyed write as Keyed says. A send counts as sent once
-// its headers were written: a send refused at connect reached no server.
-func (a *API) doKeyed(ctx, callCtx context.Context, r *Request, data []byte, out any) (Response, error) {
-	window, ok := a.windows[r.Keyed.Op]
-	if !ok {
-		return Response{}, fmt.Errorf("grelot: %s is no keyed row of this client's API", r.Keyed.Op)
-	}
-	key, first := newKey(), time.Now()
-	var sent atomic.Bool
-	trace := httptrace.WithClientTrace(callCtx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
-	for resend := false; ; resend = true {
-		req, err := a.request(trace, r, data, key)
-		if err != nil {
-			return Response{}, err
-		}
-		resp, err := a.keyed.Do(req)
-		if err == nil {
-			return a.keyedAnswer(ctx, r, resp, out)
-		}
-		if !resend && callCtx.Err() == nil && time.Since(first) < window {
-			continue
-		}
 		return Response{}, a.unanswered(ctx, callCtx, r, sent.Load(), err)
 	}
-}
-
-// unanswered is the error of a keyed write whose last send got no answer;
-// sent is whether any send went out.
-func (a *API) unanswered(ctx, callCtx context.Context, r *Request, sent bool, err error) error {
-	switch {
-	case ctx.Err() != nil && sent:
-		return &OutcomeError{Why: whyStopped, Check: r.Keyed.Check}
-	case ctx.Err() != nil:
-		return ctx.Err()
-	case !sent:
-		return &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
-	}
-	why := "the server did not answer"
-	if callCtx.Err() != nil {
-		why += " in time"
-	}
-	return &OutcomeError{Why: why, Check: r.Keyed.Check}
-}
-
-// whyStopped is a keyed write whose command ended after a send went out.
-const whyStopped = "the command was stopped before the server answered"
-
-// The refusal codes only a keyed write answers.
-const (
-	codeInFlight          = "idempotency_in_flight"
-	codeOutcomeUnknown    = "outcome_unknown"
-	codeCredentialChanged = "idempotency_credential_changed" //nolint:gosec // G101: an error code, not a credential
-	codeAnswerTooLarge    = "idempotency_answer_too_large"
-)
-
-// keyedAnswer reads the answer to a keyed write, reporting by what
-// arrived: never resent, since the server answered it.
-func (a *API) keyedAnswer(ctx context.Context, r *Request, resp *http.Response, out any) (Response, error) {
 	defer resp.Body.Close()
 	body, err := httpclient.ReadLimitedBody(resp.Body, maxResponse)
-	if err != nil {
+	switch {
+	case err != nil && r.Check != "":
 		why := "the server's answer was cut off"
 		if ctx.Err() != nil {
 			why = whyStopped
 		}
-		return Response{}, &OutcomeError{Why: why, Check: r.Keyed.Check}
+		return Response{}, &OutcomeError{Why: why, Check: r.Check}
+	case err != nil && ctx.Err() != nil:
+		return Response{}, ctx.Err()
+	case err != nil:
+		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
 	}
 	got, server := a.response(resp, body)
 	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
 		return got, decode(r, body, out)
 	}
-	if err = keyedRefusal(r, &got, resp); err == nil {
+	if err = unknownOutcome(r, &got); err == nil {
 		err = a.refusal(&got, resp, server)
 	}
 	return got, err
 }
 
-// keyedRefusal is the error of a refusal only a keyed write answers, nil
-// for any other refusal.
-func keyedRefusal(r *Request, got *Response, resp *http.Response) error {
-	env, err := httpwire.DecodeEnvelope(got.Body)
-	enveloped := err == nil
+// unanswered is the error of a call that got no answer; sent is whether
+// its send went out.
+func (a *API) unanswered(ctx, callCtx context.Context, r *Request, sent bool, err error) error {
 	switch {
-	case enveloped && env.Code == codeInFlight:
-		return &OutcomeError{Why: "the first send of this command is still running on the server", Check: r.Keyed.Check, Wait: retryAfter(resp, &env)}
+	case r.Check != "" && sent && ctx.Err() != nil:
+		return &OutcomeError{Why: whyStopped, Check: r.Check}
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case r.Check == "" || !sent:
+		timedOut := callCtx.Err() != nil || httpclient.CauseOf(err) == httpclient.CauseTimeout
+		return &UnreachableError{Server: a.server, Timeout: timedOut, Err: httpclient.LogSafeError(err)}
+	}
+	why := "the server did not answer"
+	if callCtx.Err() != nil {
+		why += " in time"
+	}
+	return &OutcomeError{Why: why, Check: r.Check}
+}
+
+// whyStopped is a write whose command ended after its send went out.
+const whyStopped = "the command was stopped before the server answered"
+
+// codeOutcomeUnknown is the server's refusal of a write it cannot say ran,
+// and codeInternal its failure of one that may have run: httpwire answers
+// internal_not_run for a failure before the handler ran.
+const (
+	codeOutcomeUnknown = "outcome_unknown"
+	codeInternal       = "internal_error"
+)
+
+// unknownOutcome is the error of a write with Check whose refusal cannot
+// say whether it ran, nil for any other answer.
+func unknownOutcome(r *Request, got *Response) error {
+	if r.Check == "" {
+		return nil
+	}
+	env, err := httpwire.DecodeEnvelope(got.Body)
+	switch enveloped := err == nil; {
 	case enveloped && env.Code == codeOutcomeUnknown:
-		return &OutcomeError{Why: "the server could not tell whether this command ran", Check: r.Keyed.Check}
-	case enveloped && env.Code == codeCredentialChanged:
-		return &OutcomeError{Why: "the credential changed between sends of this command", Check: r.Keyed.Check}
-	case enveloped && env.Code == codeAnswerTooLarge:
-		return &APIError{Status: got.Status, HTTP: got.Code, Code: codeAnswerTooLarge, Msg: "the server ran this command but no longer keeps its answer: read the result with " + r.Keyed.Check}
+		return &OutcomeError{Why: "the server could not tell whether this command ran", Check: r.Check}
+	case enveloped && env.Code == codeInternal:
+		return &OutcomeError{Why: "the server failed after it may have run this command", Check: r.Check}
+	case !enveloped && got.Code == http.StatusInternalServerError:
+		return &OutcomeError{Why: fmt.Sprintf("the server answered %d %s", got.Code, http.StatusText(got.Code)), Check: r.Check}
 	case !enveloped && (got.Code == http.StatusBadGateway || got.Code == http.StatusGatewayTimeout):
-		return &OutcomeError{Why: fmt.Sprintf("a gateway answered %d %s for the server", got.Code, http.StatusText(got.Code)), Check: r.Keyed.Check}
+		return &OutcomeError{Why: fmt.Sprintf("a gateway answered %d %s for the server", got.Code, http.StatusText(got.Code)), Check: r.Check}
 	}
 	return nil
 }
@@ -491,9 +385,9 @@ func (r *Request) bytes() ([]byte, error) {
 	return json.Marshal(r.Body)
 }
 
-// request is one send of r with data; key, when set, goes out with the
+// request is r's send with data; one with Check goes out with the
 // Wire-Version of this client's document.
-func (a *API) request(ctx context.Context, r *Request, data []byte, key string) (*http.Request, error) {
+func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Request, error) {
 	if !r.Anonymous && strings.HasPrefix(strings.ToLower(a.server), "http://") {
 		return nil, &PlainHTTPError{Server: a.server}
 	}
@@ -531,19 +425,10 @@ func (a *API) request(ctx context.Context, r *Request, data []byte, key string) 
 	if a.Self {
 		req.Header.Set(headerSelf, wire.SelfOn)
 	}
-	if key != "" {
-		req.Header.Set(headerKey, key)
+	if r.Check != "" {
 		req.Header.Set(headerWire, wireVersion())
 	}
 	return req, nil
-}
-
-// newKey is a fresh Idempotency-Key: 16 random bytes as base64url, quoted
-// as the RFC 8941 String the header carries.
-func newKey() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b) // crypto/rand.Read never returns an error.
-	return `"` + base64.RawURLEncoding.EncodeToString(b) + `"`
 }
 
 // oneLine is s on one line with the bearer redacted, raw or percent-encoded:

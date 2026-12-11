@@ -272,8 +272,8 @@ func plantTree(t *testing.T, files map[string]string) string {
 }
 
 // The shipped code imports no code generator, no generator registration and
-// no fixture: PR-19's import half and PD3. Only the generator's own command
-// and its registration package may.
+// no fixture. Only the generator's own command and its registration package
+// may.
 var (
 	generatorPackages = []string{"github.com/cplieger/grelot/v2/cmd/wiregen", "github.com/cplieger/grelot/v2/internal/wirespec"}
 	forbiddenImports  = []string{"github.com/cplieger/go/wiregen/", "github.com/cplieger/grelot/v2/internal/wirespec", "github.com/cplieger/grelot/v2/internal/fixture"}
@@ -349,7 +349,7 @@ func TestForbiddenDeps(t *testing.T) {
 	}
 }
 
-// sharedPiece matches a type name of a piece httpwire owns (API-B2): a route
+// sharedPiece matches a type name of a piece httpwire owns: a route
 // table or router, a binder, an envelope, a cursor, a field error.
 var sharedPiece = regexp.MustCompile(`(?i)route|binder|envelope|cursor|fielderr`)
 

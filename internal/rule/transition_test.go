@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	w1 uint64 = 1
-	w2 uint64 = 2
+	w1 int64 = 1
+	w2 int64 = 2
 )
 
 var allStates = []State{Draft, Open, Done, Dropped}

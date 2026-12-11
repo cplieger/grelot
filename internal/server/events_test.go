@@ -71,8 +71,8 @@ func TestEventsTableDeclaresTheFeed(t *testing.T) {
 				t.Errorf("events.stream: kind %d events %+v, want a Stream of changed", ep.Kind, ep.Events)
 			}
 		case "events.wait":
-			if !ep.Held || ep.Keyed {
-				t.Errorf("events.wait: held %v keyed %v, want a held unkeyed row", ep.Held, ep.Keyed)
+			if !ep.Held {
+				t.Error("events.wait is not held")
 			}
 		}
 	}
@@ -89,8 +89,8 @@ func TestEventsWaitBounds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
 			rec := h.serve(req(t, http.MethodPost, "/api/v1/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": tc.waitMS}))
-			if env := envelope(t, rec); env.Code != httpwireCode("bad_body") || !hasField(env, "wait_ms", "range") {
-				t.Errorf("answer %d %s %+v, want bad_body with a wait_ms range field", rec.Code, env.Code, env.Fields)
+			if env := envelope(t, rec); env.Code != "invalid_body" || !hasField(env, "wait_ms", "range") {
+				t.Errorf("answer %d %s %+v, want invalid_body with a wait_ms range field", rec.Code, env.Code, env.Fields)
 			}
 			if len(h.wakes.watched) != 0 {
 				t.Error("a refused wait registered a watch")
@@ -234,7 +234,7 @@ func TestEventsWait(t *testing.T) {
 		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
-		h.serving(t, New(&Config{Stores: s.stores, Principal: principalOf, Now: s.now, Version: testVersion}))
+		h.serving(t, New(&Config{Stores: s.stores, Now: s.now, Version: testVersion}))
 		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
 			t.Errorf("the first wait after a restart answered %+v, want a wake", got)
 		}

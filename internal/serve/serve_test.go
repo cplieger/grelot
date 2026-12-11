@@ -9,13 +9,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/rule"
@@ -24,20 +26,10 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-type principalKey struct{}
-
 // guard admits the Principal header "key <id>" or "session <id>" on every
 // row that is not Public, refusing a key on a session or person row and a
 // session on a key row.
 type guard struct{}
-
-// refusedClass reports whether a's class refuses p.
-func refusedClass(p server.Principal, a httpwire.Access) bool {
-	if p.Key {
-		return a.Class == httpwire.Session || a.PersonOnly
-	}
-	return a.Class == httpwire.Key
-}
 
 func parse(r *http.Request) (server.Principal, bool) {
 	f := strings.Fields(r.Header.Get("Principal"))
@@ -47,55 +39,30 @@ func parse(r *http.Request) (server.Principal, bool) {
 	return server.Principal{ID: f[1], Key: f[0] == "key"}, true
 }
 
-func (guard) Wrap(ep *httpwire.Endpoint, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, ok := parse(r)
-		switch {
-		case ep.Access.Class == httpwire.Public:
-		case !ok:
-			http.Error(w, "refused", http.StatusUnauthorized)
-			return
-		case refusedClass(p, ep.Access):
-			http.Error(w, "refused", http.StatusForbidden)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
-	})
-}
-
-func (guard) Codes(a httpwire.Access) []httpserver.ErrorCode { return server.GuardCodes(a) }
-
-func (guard) Shape(r *http.Request) httpwire.Shape {
+func (guard) Admit(r *http.Request, a httpwire.Access, _ bool) server.Decision {
 	p, ok := parse(r)
+	refuse := func(code errcode.Code) server.Decision {
+		return server.Decision{Refusal: &httpwire.Error{Code: code, Message: "refused"}, Challenge: `Bearer realm="grelot"`}
+	}
 	switch {
 	case !ok:
-		return httpwire.Shape{Principal: httpwire.ShapeAnonymous}
+		return refuse("auth_required")
+	case p.Key && a.PersonOnly:
+		return refuse("person_required")
+	case p.Key && a.Class == httpwire.Session:
+		return refuse("auth_session_required")
+	case !p.Key && a.Class == httpwire.Key:
+		return refuse("auth_key_required")
 	case p.Key:
-		return httpwire.Shape{Principal: httpwire.ShapeKey, Scopes: []string{"agent"}}
+		return server.Decision{Who: p, Scheme: "key"}
 	}
-	return httpwire.Shape{Principal: httpwire.ShapeSession}
+	return server.Decision{Who: p, Scheme: "session", Hint: sessionHint}
 }
 
-func (guard) Shapes() []httpwire.Shape {
-	return []httpwire.Shape{{Principal: httpwire.ShapeAnonymous}, {Principal: httpwire.ShapeSession}, {Principal: httpwire.ShapeKey, Scopes: []string{"agent"}}}
-}
+// sessionHint is every test session's account hint.
+const sessionHint = "AAAAAAAAAAAAAAAAAAAAAA"
 
-func (guard) Admits(s httpwire.Shape, a httpwire.Access) bool {
-	switch {
-	case a.Class == httpwire.Public:
-		return true
-	case s.Principal == httpwire.ShapeAnonymous:
-		return false
-	}
-	return !refusedClass(server.Principal{Key: s.Principal == httpwire.ShapeKey}, a)
-}
-
-func (guard) Person(context.Context) error { return nil }
-
-func principalOf(ctx context.Context) (server.Principal, bool) {
-	p, ok := ctx.Value(principalKey{}).(server.Principal)
-	return p, ok && p.ID != ""
-}
+func (guard) Codes(a httpwire.Access) []errcode.Code { return server.GuardCodes(a) }
 
 // everyone acts as identity 1.
 type everyone struct{ server.Identities }
@@ -127,14 +94,16 @@ func (nothingUnread) Unread(context.Context, wire.IdentityID) (store.Unread, err
 	return store.Unread{}, nil
 }
 
+// origins is the origin a test browser reaches the server at.
+func origins() []string { return []string{"https://grelot.example"} }
+
 func newAPI(t *testing.T, l Limits) (*API, heldWakes) {
 	t.Helper()
 	bell := heldWakes{held: make(chan struct{}, 16)}
 	s := server.New(&server.Config{
-		Stores:    server.Stores{Identities: everyone{}, Messages: nothingUnread{}, Wakes: bell, Stats: noStats{}},
-		Principal: principalOf,
+		Stores: server.Stores{Identities: everyone{}, Messages: nothingUnread{}, Wakes: bell, Stats: noStats{}},
 	})
-	a, err := NewAPI(s, guard{}, httpwire.ClientFloor{
+	a, err := NewAPI(s, guard{}, origins, httpwire.ClientFloor{
 		Below: func(string) bool { return false }, Message: func(string) string { return "" },
 	}, l)
 	if err != nil {
@@ -151,6 +120,9 @@ func waitRequest(ctx context.Context, t *testing.T, base, principal string) *htt
 	}
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Principal", principal)
+	if strings.HasPrefix(principal, "session ") {
+		r.Header.Set("Account-Expect", strconv.Quote(sessionHint))
+	}
 	return r
 }
 
@@ -253,8 +225,8 @@ func TestHeldCaps(t *testing.T) {
 		}
 	})
 	t.Run("negative", func(t *testing.T) {
-		s := server.New(&server.Config{Principal: principalOf})
-		if _, err := NewAPI(s, guard{}, httpwire.ClientFloor{}, Limits{HeldTotal: -1}); err == nil {
+		s := server.New(&server.Config{})
+		if _, err := NewAPI(s, guard{}, origins, httpwire.ClientFloor{}, Limits{HeldTotal: -1}); err == nil {
 			t.Error("a negative cap built an API")
 		}
 	})
@@ -406,7 +378,7 @@ func TestServeAPIFailureStopsBoth(t *testing.T) {
 	}
 }
 
-// PR-21: a rate refusal's Retry-After is the wait rounded up to whole
+// A rate refusal's Retry-After is the wait rounded up to whole
 // seconds, at least 1 (RFC 9110 section 10.2.3 takes whole seconds).
 func TestRetryAfterRoundsUp(t *testing.T) {
 	for _, tc := range []struct {
@@ -452,10 +424,9 @@ func (m removals) DeleteThread(context.Context, store.ThreadDelete) error {
 func TestGuardRefusesByClass(t *testing.T) {
 	var calls atomic.Int32
 	s := server.New(&server.Config{
-		Stores:    server.Stores{Identities: everyone{}, Messages: removals{calls: &calls}, Stats: noStats{}},
-		Principal: principalOf,
+		Stores: server.Stores{Identities: everyone{}, Messages: removals{calls: &calls}, Stats: noStats{}},
 	})
-	a, err := NewAPI(s, guard{}, httpwire.ClientFloor{
+	a, err := NewAPI(s, guard{}, origins, httpwire.ClientFloor{
 		Below: func(string) bool { return false }, Message: func(string) string { return "" },
 	}, Limits{})
 	if err != nil {

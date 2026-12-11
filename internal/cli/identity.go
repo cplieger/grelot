@@ -391,7 +391,7 @@ func (r *run) renewReservation(ctx context.Context, id, ttl string) error {
 		return err
 	}
 	var got server.ReservationRow
-	req := &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + id + "/renew", Body: &server.RenewBody{TTLMS: d}, Keyed: keyedRenew}
+	req := &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + id + "/renew", Body: &server.RenewBody{TTLMS: d}, Check: checkReservations}
 	if err := r.call(ctx, req, &got); err != nil {
 		return err
 	}

@@ -26,8 +26,8 @@ var (
 )
 
 // fuzzWho maps a byte onto five agents and the sender.
-func fuzzWho(b byte) uint64 {
-	if id := uint64(b % 6); id != 0 {
+func fuzzWho(b byte) int64 {
+	if id := int64(b % 6); id != 0 {
 		return id
 	}
 	return sender
@@ -91,7 +91,7 @@ func FuzzAudience_oneDeliveryPerRecipient(f *testing.F) {
 		if err != nil {
 			t.Fatalf("%+v: %v", p, err)
 		}
-		woken := map[uint64]bool{}
+		woken := map[int64]bool{}
 		for i, d := range got {
 			if i > 0 && got[i-1].Who >= d.Who {
 				t.Fatalf("deliveries not one per recipient in order: %+v", got)

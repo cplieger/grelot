@@ -5,16 +5,13 @@
 package wire
 
 import (
-	"bytes"
-	"encoding/json"
 	"strconv"
 	"time"
 )
 
 // The headers grelot's client sends beside httpwire's own: its version,
-// and the identity headers the server's guard step reads raw, no row
-// declaring them until the wiregen tag that writes row Headers is pinned.
-// HeaderSelf is SelfOn or absent.
+// and the identity headers the server's guard reads raw, before any row's
+// binder runs. HeaderSelf is SelfOn or absent.
 const (
 	HeaderVersion = "Grelot-Version"
 	HeaderSession = "Grelot-Session"
@@ -34,7 +31,7 @@ func NotAgent(name Name) string {
 }
 
 // MessageID is a message's id, 1 to MaxID.
-type MessageID uint64
+type MessageID int64
 
 // MessageKind is the sequence a message's id is drawn from: posts and
 // announcements are numbered apart, so both can hold id 7.
@@ -46,6 +43,11 @@ const (
 	MessageAnnouncement MessageKind = "announcement"
 )
 
+// Values is the kinds the server takes.
+func (MessageKind) Values() []string {
+	return []string{string(MessagePost), string(MessageAnnouncement)}
+}
+
 // MessageRef names one removable message by its kind and its id.
 type MessageRef struct {
 	Kind MessageKind `json:"kind"`
@@ -54,24 +56,31 @@ type MessageRef struct {
 
 // String is r as the CLI and the log name it, post:7 or announcement:7.
 func (r MessageRef) String() string {
-	return string(r.Kind) + ":" + strconv.FormatUint(uint64(r.ID), 10)
+	return string(r.Kind) + ":" + strconv.FormatInt(int64(r.ID), 10)
 }
 
 // ThreadID is a thread's id, 1 to MaxID.
-type ThreadID uint64
+type ThreadID int64
 
 // ReservationID is a reservation's id, 1 to MaxID.
-type ReservationID uint64
+type ReservationID int64
 
 // ProjectID is a project's id, 1 to MaxID.
-type ProjectID uint64
+type ProjectID int64
 
 // TaskID is a task's id, 1 to MaxID; the CLI shows it as T<id>.
-type TaskID uint64
+type TaskID int64
+
+// NoticeID is a removal notice's id, 1 to MaxID; it orders an identity's
+// notices.
+type NoticeID int64
+
+// Range is the ids the server answers.
+func (NoticeID) Range() (lo, hi int64) { return 1, MaxID }
 
 // IdentityID is an identity's id, 1 to MaxID: everything grelot stores
 // about an identity is keyed by it, never by its name.
-type IdentityID uint64
+type IdentityID int64
 
 // Range is the ids the server takes.
 func (MessageID) Range() (lo, hi int64) { return 1, MaxID }
@@ -117,20 +126,20 @@ const (
 // Name is an identity's name.
 type Name string
 
-// MaxBytes is the length the server takes.
-func (Name) MaxBytes() int { return MaxNameBytes }
+// Bytes is the lengths the server takes.
+func (Name) Bytes() (lo, hi int) { return 0, MaxNameBytes }
 
 // Handle is a delegate's handle, which Grelot-As names.
 type Handle string
 
-// MaxBytes is the length the server takes.
-func (Handle) MaxBytes() int { return MaxHandleBytes }
+// Bytes is the lengths the server takes.
+func (Handle) Bytes() (lo, hi int) { return 0, MaxHandleBytes }
 
 // WorkPath is a canonical path: absolute, clean, with no "..".
 type WorkPath string
 
-// MaxBytes is the length the server takes.
-func (WorkPath) MaxBytes() int { return MaxPathBytes }
+// Bytes is the lengths the server takes.
+func (WorkPath) Bytes() (lo, hi int) { return 0, MaxPathBytes }
 
 // The byte bounds of free text, each a character limit at four bytes per
 // character, the most UTF-8 spends on one (RFC 3629 section 3).
@@ -149,38 +158,38 @@ const MaxPostBytes = 64 << 10
 // PostText is a post's body.
 type PostText string
 
-// MaxBytes is the length the server takes.
-func (PostText) MaxBytes() int { return MaxPostBytes }
+// Bytes is the lengths the server takes.
+func (PostText) Bytes() (lo, hi int) { return 0, MaxPostBytes }
 
 // Subject is a post's one-line subject.
 type Subject string
 
-// MaxBytes is the length the server takes.
-func (Subject) MaxBytes() int { return MaxSubjectBytes }
+// Bytes is the lengths the server takes.
+func (Subject) Bytes() (lo, hi int) { return 0, MaxSubjectBytes }
 
 // Reason is why a reservation is held.
 type Reason string
 
-// MaxBytes is the length the server takes.
-func (Reason) MaxBytes() int { return MaxReasonBytes }
+// Bytes is the lengths the server takes.
+func (Reason) Bytes() (lo, hi int) { return 0, MaxReasonBytes }
 
 // Note is a closed task's one-line note.
 type Note string
 
-// MaxBytes is the length the server takes.
-func (Note) MaxBytes() int { return MaxNoteBytes }
+// Bytes is the lengths the server takes.
+func (Note) Bytes() (lo, hi int) { return 0, MaxNoteBytes }
 
 // Title is a task's or a project's one-line title.
 type Title string
 
-// MaxBytes is the length the server takes.
-func (Title) MaxBytes() int { return MaxTitleBytes }
+// Bytes is the lengths the server takes.
+func (Title) Bytes() (lo, hi int) { return 0, MaxTitleBytes }
 
 // Text is a post's, a task's or a project's body.
 type Text string
 
-// MaxBytes is the length the server takes.
-func (Text) MaxBytes() int { return MaxTextBytes }
+// Bytes is the lengths the server takes.
+func (Text) Bytes() (lo, hi int) { return 0, MaxTextBytes }
 
 // The bounds of a reservation's or a delegate link's time to live. The
 // upper one is an identity's longest lease: a reservation ends with its
@@ -206,8 +215,8 @@ func (Names) Count() (lo, hi int) { return 1, 100 }
 // WorkPaths is a holders query's paths, sent once per path.
 type WorkPaths []WorkPath
 
-// MaxItems is the paths one query names.
-func (WorkPaths) MaxItems() int { return 256 }
+// Count is the paths one query names.
+func (WorkPaths) Count() (lo, hi int) { return 0, 256 }
 
 // Refs is a task's references, such as links or file paths.
 type Refs []Ref
@@ -218,8 +227,8 @@ func (Refs) Count() (lo, hi int) { return 0, 64 }
 // Ref is one task reference.
 type Ref string
 
-// MaxBytes is the length the server takes.
-func (Ref) MaxBytes() int { return MaxPathBytes }
+// Bytes is the lengths the server takes.
+func (Ref) Bytes() (lo, hi int) { return 0, MaxPathBytes }
 
 // ProjectPaths is the paths a project spans, one or more.
 type ProjectPaths []WorkPath
@@ -233,8 +242,14 @@ type StaleMS int64
 // Range is the ages the server takes.
 func (StaleMS) Range() (lo, hi int64) { return 1, MaxByMS }
 
+// Count is a number of things an answer counts, 0 to MaxID.
+type Count int64
+
+// Range is the counts an answer holds.
+func (Count) Range() (lo, hi int64) { return 0, MaxID }
+
 // Generation is an identity's generation, which a revive of its name moves.
-type Generation uint64
+type Generation int64
 
 // Range is the generations the server takes.
 func (Generation) Range() (lo, hi int64) { return 1, MaxID }
@@ -242,20 +257,20 @@ func (Generation) Range() (lo, hi int64) { return 1, MaxID }
 // KeyID is a machine key's id as access answers it.
 type KeyID string
 
-// MaxBytes is the length the server takes.
-func (KeyID) MaxBytes() int { return 20 }
+// Bytes is the lengths the server takes.
+func (KeyID) Bytes() (lo, hi int) { return 0, 20 }
 
 // Link is a delegate link's secret.
 type Link string
 
-// MaxBytes is the length the server takes.
-func (Link) MaxBytes() int { return 128 }
+// Bytes is the lengths the server takes.
+func (Link) Bytes() (lo, hi int) { return 0, 128 }
 
 // PageToken is an inbox page's sealed token as the ack carries it back.
 type PageToken string
 
-// MaxBytes is the length httpwire's sealed handles take, its Cursor bound.
-func (PageToken) MaxBytes() int { return 1416 }
+// Bytes is the lengths httpwire's sealed handles take, its Cursor bound.
+func (PageToken) Bytes() (lo, hi int) { return 0, 1416 }
 
 // Paths is a registration's paths.
 type Paths []WorkPath
@@ -278,22 +293,22 @@ func (WaitMS) Range() (lo, hi int64) { return MinWaitMS, MaxWaitMS }
 // Proc names a CLI process, for GET /api/v1/me's take-over hint.
 type Proc string
 
-// MaxBytes is the length the server takes.
-func (Proc) MaxBytes() int { return 512 }
+// Bytes is the lengths the server takes.
+func (Proc) Bytes() (lo, hi int) { return 0, 512 }
 
 // AgentID is the id a host gives a subagent inside a session.
 type AgentID string
 
-// MaxBytes is the length the server takes.
-func (AgentID) MaxBytes() int { return 256 }
+// Bytes is the lengths the server takes.
+func (AgentID) Bytes() (lo, hi int) { return 0, 256 }
 
 // PlaceID is a machine, environment, checkout or remote value a client
 // sends about where it runs: a kind prefix and a keyed hash, never a raw
 // value.
 type PlaceID string
 
-// MaxBytes is the length the server takes.
-func (PlaceID) MaxBytes() int { return 128 }
+// Bytes is the lengths the server takes.
+func (PlaceID) Bytes() (lo, hi int) { return 0, 128 }
 
 // Checkout is the working tree of the repo whose canonical root is Repo:
 // ID its checkout id, Remote the hash of its remote's key.
@@ -316,42 +331,3 @@ type Where struct {
 	Environment PlaceID   `json:"environment,omitempty"`
 	Checkouts   Checkouts `json:"checkouts,omitempty"`
 }
-
-// Clearable is an optional field of an update body. Set is false when the
-// key is absent, so the field is kept; Null is true when the key is the
-// literal null, so the field is cleared; otherwise Value is the new value.
-// Its schema and TS type are wirespec's Mappings, since encoding/json reads
-// an absent key and null into a pointer alike.
-type Clearable[T any] struct {
-	Value T
-	Set   bool
-	Null  bool
-}
-
-// Clear answers a Clearable sent as null.
-func Clear[T any]() Clearable[T] { return Clearable[T]{Set: true, Null: true} }
-
-// To answers a Clearable sent as v.
-func To[T any](v T) Clearable[T] { return Clearable[T]{Value: v, Set: true} }
-
-// UnmarshalJSON reads null as a clear and any other value as T.
-func (c *Clearable[T]) UnmarshalJSON(b []byte) error {
-	var zero T
-	c.Value, c.Set, c.Null = zero, true, bytes.Equal(bytes.TrimSpace(b), []byte("null"))
-	if c.Null {
-		return nil
-	}
-	return json.Unmarshal(b, &c.Value)
-}
-
-// MarshalJSON writes null for a clear, else the value; omitzero leaves an
-// unset one out through IsZero.
-func (c Clearable[T]) MarshalJSON() ([]byte, error) {
-	if c.Null {
-		return []byte("null"), nil
-	}
-	return json.Marshal(c.Value)
-}
-
-// IsZero reports an unset field, which an update keeps.
-func (c Clearable[T]) IsZero() bool { return !c.Set }

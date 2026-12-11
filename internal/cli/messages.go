@@ -370,7 +370,7 @@ func refPath(ref wire.MessageRef) string {
 	if ref.Kind == wire.MessageAnnouncement {
 		kind = "announcements"
 	}
-	return "/api/v1/" + kind + "/" + strconv.FormatUint(uint64(ref.ID), 10)
+	return "/api/v1/" + kind + "/" + strconv.FormatInt(int64(ref.ID), 10)
 }
 
 func (r *run) receipts(ctx context.Context, args []string) error {

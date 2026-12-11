@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/cplieger/go/wiregen/v3"
 	"github.com/cplieger/grelot/v2/internal/wirespec"
@@ -14,7 +15,7 @@ import (
 func main() {
 	r, err := wirespec.Registry()
 	if err == nil {
-		err = r.Generate(context.Background(), options()...)
+		err = r.Generate(context.Background(), options(".")...)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wiregen:", err)
@@ -22,8 +23,11 @@ func main() {
 	}
 }
 
-// options are the generator's options, the same for Generate and the
-// freshness test's Check.
-func options() []wiregen.Option {
-	return []wiregen.Option{wiregen.WithTSDir(wirespec.TSDir), wiregen.WithOpenAPIFiles(wirespec.DocumentFile)}
+// options write every output under root, the module root for the
+// committed files and a scratch directory for the freshness test.
+func options(root string) []wiregen.Option {
+	return []wiregen.Option{
+		wiregen.WithTSDir(filepath.Join(root, wirespec.TSDir)),
+		wiregen.WithOpenAPIFiles(filepath.Join(root, wirespec.DocumentFile)),
+	}
 }

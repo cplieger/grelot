@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -19,7 +19,7 @@ type ThreadParams struct {
 
 func removalRows() []httpwire.Endpoint {
 	owners := []*httpwire.Owner{store.RowOwner, store.RemovalOwner}
-	personOnly := httpwire.Access{Class: httpwire.Session, PersonOnly: true}
+	personOnly := httpwire.Access{Class: httpwire.Session, PersonOnly: true, Schemes: []string{schemeSession}}
 	row := reflect.TypeFor[MessageRow]()
 	del := func(name, path, summary, desc string) httpwire.Endpoint {
 		return httpwire.Endpoint{
@@ -31,7 +31,7 @@ func removalRows() []httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodPost, Path: path, Summary: summary, Description: desc,
 			Params: reflect.TypeFor[MessageParams](), Response: row, Access: accessAgent, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(store.CodeRetractClosed), grelotCode(store.CodeNotSender)},
+			Codes: []errcode.Code{store.CodeRetractClosed, store.CodeNotSender},
 		}
 	}
 	return []httpwire.Endpoint{
@@ -43,7 +43,7 @@ func removalRows() []httpwire.Endpoint {
 			Name: "threads.delete", Method: http.MethodDelete, Path: "/threads/{id}", Summary: "Delete a thread",
 			Description: "The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.",
 			Params:      reflect.TypeFor[ThreadParams](), Access: personOnly, Owners: owners,
-			Codes: []httpserver.ErrorCode{grelotCode(store.CodeTaskThread)},
+			Codes: []errcode.Code{store.CodeTaskThread},
 		},
 		retract("posts.retract", "/posts/{id}/retract", "Retract a message",
 			"The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone."),
@@ -54,11 +54,11 @@ func removalRows() []httpwire.Endpoint {
 
 func (s *Server) removalBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.Bind("posts.delete", s.remove(store.RemovalDeleted, wire.MessagePost)),
-		httpwire.Bind("announcements.delete", s.remove(store.RemovalDeleted, wire.MessageAnnouncement)),
-		httpwire.Bind("threads.delete", s.deleteThread),
-		httpwire.Bind("posts.retract", s.remove(store.RemovalRetracted, wire.MessagePost)),
-		httpwire.Bind("announcements.retract", s.remove(store.RemovalRetracted, wire.MessageAnnouncement)),
+		bind("posts.delete", s.remove(store.RemovalDeleted, wire.MessagePost)),
+		bind("announcements.delete", s.remove(store.RemovalDeleted, wire.MessageAnnouncement)),
+		bind("threads.delete", s.deleteThread),
+		bind("posts.retract", s.remove(store.RemovalRetracted, wire.MessagePost)),
+		bind("announcements.retract", s.remove(store.RemovalRetracted, wire.MessageAnnouncement)),
 	}
 }
 

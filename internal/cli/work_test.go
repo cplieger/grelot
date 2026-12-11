@@ -104,7 +104,7 @@ func TestWork_jsonPrintsTheServersRows(t *testing.T) {
 }
 
 // work revisit sends only the revisit to tasks.update under If-Match, none
-// as null. A 412 rereads the task once and resends under the new tag while
+// as a clear of it. A 412 rereads the task once and resends under the new tag while
 // the revisit still holds what was first read; one that moved prints the
 // conflict and sends no second update.
 func TestWork_revisitUpdatesOnlyTheRevisit(t *testing.T) {
@@ -144,15 +144,15 @@ func TestWork_revisitUpdatesOnlyTheRevisit(t *testing.T) {
 	stale := routeAnswer{status: http.StatusPreconditionFailed, body: envelope("stale_version", "the task changed since it was read")}
 	set := `,"state":"draft","revisit":"2027-01-11T00:00:00Z"`
 
-	t.Run("none sends null", func(t *testing.T) {
+	t.Run("none clears it", func(t *testing.T) {
 		rs := serve(t, &step{reads: []string{tagged("1", set)}, updates: []routeAnswer{{body: tagged("2", `,"state":"draft"`)}}})
 		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 		if code, out, errOut := a.run("work", "revisit", "T31", "none"); code != 0 {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
 		sent := rs.sent(update)
-		if len(sent) != 1 || sent[0].body != `{"revisit":null}` || sent[0].header.Get("If-Match") != `"0000000000000001.1"` {
-			t.Errorf("sent %+v, want one update of {\"revisit\":null} under the read tag", sent)
+		if len(sent) != 1 || sent[0].body != `{"clear":["revisit"]}` || sent[0].header.Get("If-Match") != `"0000000000000001.1"` {
+			t.Errorf("sent %+v, want one update of {\"clear\":[\"revisit\"]} under the read tag", sent)
 		}
 	})
 	t.Run("stale and unmoved resends once", func(t *testing.T) {
@@ -165,7 +165,7 @@ func TestWork_revisitUpdatesOnlyTheRevisit(t *testing.T) {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
 		sent := rs.sent(update)
-		if len(sent) != 2 || sent[1].header.Get("If-Match") != `"0000000000000001.2"` || sent[1].body != `{"revisit":null}` {
+		if len(sent) != 2 || sent[1].header.Get("If-Match") != `"0000000000000001.2"` || sent[1].body != `{"clear":["revisit"]}` {
 			t.Errorf("sent %+v, want the update resent once under the reread tag", sent)
 		}
 	})
@@ -225,8 +225,9 @@ func TestWork_openAndDraftCreateTasks(t *testing.T) {
 	}
 }
 
-// take --next sends one keyed tasks.takenext with the scope and start.
-func TestWork_takeNextIsKeyed(t *testing.T) {
+// take --next sends one tasks.takenext with the scope and start, and no
+// Idempotency-Key.
+func TestWork_takeNextIsSentOnce(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/tasks/take-next": {body: taskRow(33, "next", "")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("work", "take", "--next", "/workspace/lib", "--start")
@@ -234,8 +235,11 @@ func TestWork_takeNextIsKeyed(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	sent := rs.sent("POST /api/v1/tasks/take-next")
-	if len(sent) != 1 || sent[0].header.Get("Idempotency-Key") == "" {
-		t.Fatalf("sent %v, want one keyed take-next", sent)
+	if len(sent) != 1 {
+		t.Fatalf("sent %v, want one take-next", sent)
+	}
+	if _, keyed := sent[0].header["Idempotency-Key"]; keyed {
+		t.Errorf("take-next sent an Idempotency-Key")
 	}
 	if b := sent[0].body; b != `{"path":"/workspace/lib","start":true}` {
 		t.Errorf("body %s", b)

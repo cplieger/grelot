@@ -15,16 +15,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/docs"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 type (
 	ranger    interface{ Range() (lo, hi int64) }
-	byteBound interface{ MaxBytes() int }
+	byteBound interface{ Bytes() (lo, hi int) }
 	counter   interface{ Count() (lo, hi int) }
-	itemBound interface{ MaxItems() int }
 )
 
 // bound is one statically bounded member of a row's request.
@@ -36,7 +35,7 @@ type bound struct {
 func (b bound) name() string { return strings.Join(b.path, ".") }
 
 func isBounded(t reflect.Type) bool {
-	return slices.ContainsFunc([]reflect.Type{reflect.TypeFor[ranger](), reflect.TypeFor[byteBound](), reflect.TypeFor[counter](), reflect.TypeFor[itemBound]()}, t.Implements)
+	return slices.ContainsFunc([]reflect.Type{reflect.TypeFor[ranger](), reflect.TypeFor[byteBound](), reflect.TypeFor[counter]()}, t.Implements)
 }
 
 // bounds walks t's JSON members, embedded structs flattened and nested
@@ -57,9 +56,6 @@ func bounds(t reflect.Type, prefix []string) []bound {
 			continue
 		}
 		path := append(append([]string{}, prefix...), name)
-		if v, ok := clearableValue(ft); ok {
-			ft = v
-		}
 		switch {
 		case isBounded(ft):
 			out = append(out, bound{t: ft, path: path})
@@ -71,16 +67,6 @@ func bounds(t reflect.Type, prefix []string) []bound {
 	return out
 }
 
-// clearableValue answers the type a wire.Clearable field holds, whose
-// bound the document publishes and the binder holds on the field itself.
-func clearableValue(t reflect.Type) (reflect.Type, bool) {
-	if t.PkgPath() != reflect.TypeFor[wire.Text]().PkgPath() || !strings.HasPrefix(t.Name(), "Clearable[") {
-		return nil, false
-	}
-	f, _ := t.FieldByName("Value")
-	return f.Type, true
-}
-
 // past answers a JSON value past b's bound, false when b's bound has none
 // a test can build (a count of struct items).
 func past(b bound) (any, bool) {
@@ -90,7 +76,8 @@ func past(b bound) (any, bool) {
 		_, hi := x.Range()
 		return hi + 1, true
 	case byteBound:
-		return strings.Repeat("a", x.MaxBytes()+1), true
+		_, hi := x.Bytes()
+		return strings.Repeat("a", hi+1), true
 	case counter:
 		_, hi := x.Count()
 		items := make([]any, hi+1)
@@ -99,7 +86,7 @@ func past(b bound) (any, bool) {
 			for i := range items {
 				items[i] = "/workspace/a" + strconv.Itoa(i)
 			}
-		case reflect.Uint64:
+		case reflect.Int64:
 			for i := range items {
 				items[i] = i + 1
 			}
@@ -149,15 +136,11 @@ func published(t *testing.T, at string, b bound, s map[string]any) {
 	case ranger:
 		want["minimum"], want["maximum"] = x.Range()
 	case byteBound:
-		want["maxLength"] = int64(x.MaxBytes())
+		_, hi := x.Bytes()
+		want["maxLength"] = int64(hi)
 	case counter:
 		lo, hi := x.Count()
 		want["minItems"], want["maxItems"] = int64(lo), int64(hi)
-		if lo == 0 {
-			delete(want, "minItems")
-		}
-	case itemBound:
-		want["maxItems"] = int64(x.MaxItems())
 	}
 	if s["type"] == "array" && b.t.Kind() != reflect.Slice {
 		s = s["items"].(map[string]any)
@@ -212,16 +195,13 @@ func boundRequest(t *testing.T, ep *httpwire.Endpoint, part string, b bound, val
 		p, session = "session s1", ""
 	}
 	r := req(t, ep.Method, target, p, session, body)
-	if ep.Keyed {
-		r = keyed(r, "bound")
-	}
 	if ep.IfMatch {
-		r.Header.Set("If-Match", `"`+httpwire.Tag{Open: testOpen, Rev: 1}.String()+`"`)
+		r.Header.Set("If-Match", `"`+testTag(1)+`"`)
 	}
 	return r
 }
 
-// PR-6's train-1 half: every static bound of every row is published in
+// Every static bound of every row is published in
 // the document and refused at decode as a fields[] item; a path bound is
 // published only, since a path past it matches no row.
 func TestStaticBounds(t *testing.T) {
@@ -260,7 +240,11 @@ func TestStaticBounds(t *testing.T) {
 						}
 						return
 					}
-					if rec.Code != http.StatusBadRequest || !hasField(env, b.name(), FieldRange) {
+					// A query list past its count names its first extra value.
+					ranged := func(f httpwire.FieldError) bool {
+						return f.Code == string(errcode.FieldRange) && (f.Path == b.name() || strings.HasPrefix(f.Path, b.name()+"["))
+					}
+					if rec.Code != http.StatusBadRequest || !slices.ContainsFunc(env.Fields, ranged) {
 						t.Errorf("%s past its bound answered %d %s %+v, want 400 with a %s range field", at, rec.Code, env.Code, env.Fields, b.name())
 					}
 				})

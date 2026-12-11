@@ -3,8 +3,12 @@ package server
 import (
 	"bytes"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/docs"
 )
 
 func TestStatsFrames(t *testing.T) {
@@ -69,5 +73,36 @@ func TestVersionBelowTheFloorIsRefused(t *testing.T) {
 	r.Header.Set("Grelot-Version", "1.0.0")
 	if env := envelope(t, h.serve(r)); env.Code != "upgrade_required" || env.Message != "install grelot 2" {
 		t.Errorf("below the floor: %s %q, want upgrade_required naming the install line", env.Code, env.Message)
+	}
+}
+
+func TestDocumentRowServesTheSchema(t *testing.T) {
+	h := newHarness(t)
+	rec := h.serve(req(t, http.MethodGet, "/api/v1/openapi.json", "", "", nil))
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), docs.OpenAPI) {
+		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(docs.OpenAPI))
+	}
+}
+
+// TestResolvingRowsAnswerNotFound holds every row whose caller the guard
+// resolves to a union holding not_found, the answer of a call no identity
+// acts for.
+func TestResolvingRowsAnswerNotFound(t *testing.T) {
+	tb, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := httpwire.Derive(tb, GuardCodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range d.Endpoints {
+		ep := &d.Endpoints[i]
+		if ep.Access.Class == httpwire.Public || unresolved[ep.Name] || shared(ep) {
+			continue
+		}
+		if !slices.Contains(ep.Errors, codeNotFound) {
+			t.Errorf("%s: union %v holds no not_found", ep.Name, ep.Errors)
+		}
 	}
 }

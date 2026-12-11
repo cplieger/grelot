@@ -1,37 +1,40 @@
 package server
 
 import (
-	"errors"
-	"maps"
 	"net/http"
 	"slices"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
+// sessionCookie is the session cookie a person's browser carries, the
+// table's one ambient credential: httpwire checks every write carrying it
+// for a cross-origin request.
+const sessionCookie = "__Host-auth_session"
+
+// The table's schemes: a person's session cookie and a machine key.
+const (
+	schemeSession = "session"
+	schemeKey     = "key"
+)
+
+var schemes = []httpwire.Scheme{
+	{Name: schemeSession, Param: sessionCookie, Kind: httpwire.SchemeAPIKeyCookie},
+	{Name: schemeKey, Kind: httpwire.SchemeBearer},
+}
+
 // Table answers a fresh copy of grelot's API table, every row under /api/v1.
 func Table() (*httpwire.Table, error) {
-	c := httpwire.NewCatalog()
-	var errs []error
-	for _, set := range []map[errcode.Code]errcode.Spec{rule.CodeSpecs(), store.CodeSpecs(), codeSpecs} {
-		for _, code := range slices.Sorted(maps.Keys(set)) {
-			s := set[code]
-			errs = append(errs, c.Add(httpserver.ErrorCode(code), httpserver.CodeSpec{Remediation: s.Remediation, Status: s.Status, NoEffect: s.NoEffect}))
-		}
-	}
-	for _, code := range slices.Sorted(maps.Keys(guardSpecs)) {
-		errs = append(errs, c.Add(code, guardSpecs[code]))
-	}
-	if err := errors.Join(errs...); err != nil {
+	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(rule.CodeSpecs()), httpwire.PlainSpecs(store.CodeSpecs()), httpwire.PlainSpecs(codeSpecs), guardSpecs)
+	if err != nil {
 		return nil, err
 	}
 	return &httpwire.Table{
-		Catalog: c, Prefix: "/api/v1", ClientHeader: wire.HeaderVersion,
+		Catalog: c, Prefix: "/api/v1", ClientHeader: wire.HeaderVersion, Schemes: schemes,
 		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
 		Sources:   feedSources, Kinds: feedKinds,
 	}, nil
@@ -45,23 +48,24 @@ func (s *Server) Bindings(c *httpwire.Catalog) []httpwire.Binding {
 }
 
 // guardSpecs are the refusals of the guard that admits a row, as
-// httpwiretest.AccessMatrix names them.
-var guardSpecs = map[httpserver.ErrorCode]httpserver.CodeSpec{
-	"auth_required":             {Status: http.StatusUnauthorized, Remediation: "Send a machine key, or sign in.", NoEffect: true},
-	"auth_key_invalid":          {Status: http.StatusUnauthorized, Remediation: "Create a new machine key; this one is revoked or expired.", NoEffect: true},
-	"auth_session_required":     {Status: http.StatusForbidden, Remediation: "Do this from a signed-in session; a machine key cannot.", NoEffect: true},
-	"auth_key_required":         {Status: http.StatusForbidden, Remediation: "Do this with a machine key; a session cannot.", NoEffect: true},
-	"auth_scope_required":       {Status: http.StatusForbidden, Remediation: "Use a key with the scope this needs.", NoEffect: true},
-	"auth_recent_auth_required": {Status: http.StatusForbidden, Remediation: "Sign in again, then retry.", NoEffect: true},
-	"auth_forbidden":            {Status: http.StatusForbidden, Remediation: "Your account cannot do this.", NoEffect: true},
+// httpwiretest.AccessMatrix names them; httpwire requires PreLookup on
+// every guard code.
+var guardSpecs = map[errcode.Code]httpwire.Spec{
+	"auth_required":             {Status: http.StatusUnauthorized, Remediation: "Send a machine key, or sign in.", NoEffect: true, PreLookup: true},
+	"auth_key_invalid":          {Status: http.StatusUnauthorized, Remediation: "Create a new machine key; this one is revoked or expired.", NoEffect: true, PreLookup: true},
+	"auth_session_required":     {Status: http.StatusForbidden, Remediation: "Do this from a signed-in session; a machine key cannot.", NoEffect: true, PreLookup: true},
+	"auth_key_required":         {Status: http.StatusForbidden, Remediation: "Do this with a machine key; a session cannot.", NoEffect: true, PreLookup: true},
+	"auth_scope_required":       {Status: http.StatusForbidden, Remediation: "Use a key with the scope this needs.", NoEffect: true, PreLookup: true},
+	"auth_recent_auth_required": {Status: http.StatusForbidden, Remediation: "Sign in again, then retry.", NoEffect: true, PreLookup: true},
+	"auth_forbidden":            {Status: http.StatusForbidden, Remediation: "Your account cannot do this.", NoEffect: true, PreLookup: true},
 }
 
 // GuardCodes are the codes the guard may answer for a row with Access a.
-func GuardCodes(a httpwire.Access) []httpserver.ErrorCode {
+func GuardCodes(a httpwire.Access) []errcode.Code {
 	if a.Class == httpwire.Public {
 		return nil
 	}
-	codes := []httpserver.ErrorCode{"auth_required", "auth_key_invalid"}
+	codes := []errcode.Code{"auth_required", "auth_key_invalid"}
 	switch a.Class {
 	case httpwire.Session:
 		codes = append(codes, "auth_session_required")

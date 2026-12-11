@@ -15,13 +15,8 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// The keyed reservation writes, each read back with grelot reservations.
-var (
-	keyedReserve = &client.Keyed{Op: "reservations.create", Check: checkReservations}
-	keyedRenew   = &client.Keyed{Op: "reservations.renew", Check: checkReservations}
-	keyedRelease = &client.Keyed{Op: "reservations.release", Check: checkReservations}
-)
-
+// checkReservations reads back a reservation write whose outcome is
+// unknown.
 const checkReservations = "grelot reservations"
 
 func (r *run) reserve(ctx context.Context, args []string) error {
@@ -53,7 +48,7 @@ func (r *run) reserve(ctx context.Context, args []string) error {
 		body.Task = &id
 	}
 	var got server.ReservationRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations", Body: &body, Keyed: keyedReserve}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations", Body: &body, Check: checkReservations}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -69,7 +64,7 @@ func forTask(t *wire.TaskID) string {
 	if t == nil {
 		return ""
 	}
-	return " for T" + strconv.FormatUint(uint64(*t), 10)
+	return " for T" + strconv.FormatInt(int64(*t), 10)
 }
 
 // ttlMS reads a --ttl=<d> of whole minutes, 1 minute to 24 hours, as the
@@ -90,7 +85,7 @@ func (r *run) release(ctx context.Context, args []string) error {
 	if len(rest) != 1 || !isID(rest[0]) {
 		return usagef(r.verb, "name one reservation id: grelot release <reservation id>, from grelot reservations")
 	}
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + rest[0] + "/release", Keyed: keyedRelease}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + rest[0] + "/release", Check: checkReservations}, nil); err != nil {
 		return err
 	}
 	fmt.Fprintf(r.Stdout, "grelot: reservation %s released\n", rest[0])

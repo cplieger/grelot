@@ -20,11 +20,16 @@ const (
 	Dropped State = "dropped"
 )
 
+// Values lists every State, in the order the document does.
+func (State) Values() []string {
+	return []string{string(Draft), string(Open), string(Done), string(Dropped)}
+}
+
 // Task is the part of a task row the rules read. Owner is an identity id,
 // 0 for none.
 type Task struct {
 	State State
-	Owner uint64
+	Owner int64
 	// Current is true while the task is its owner's current task.
 	Current bool
 	// NeedsDone is true when every need of the task is done.
@@ -49,8 +54,8 @@ const (
 // Call is one action by one caller; To is the new owner of a give.
 type Call struct {
 	Action Action
-	Caller uint64
-	To     uint64
+	Caller int64
+	To     int64
 }
 
 // Code names why a call is refused.
@@ -82,7 +87,7 @@ type RefusalError struct {
 	From State
 	To   State
 	// Owner is the winner CodeTaken names.
-	Owner uint64
+	Owner int64
 }
 
 // Error names the refusal's code.

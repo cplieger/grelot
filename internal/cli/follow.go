@@ -55,9 +55,9 @@ func (r *run) unfollow(ctx context.Context, args []string) error {
 	case t.Path != nil:
 		q.Set(pathParam, string(*t.Path))
 	case t.Task != nil:
-		q.Set("task", strconv.FormatUint(uint64(*t.Task), 10))
+		q.Set("task", strconv.FormatInt(int64(*t.Task), 10))
 	case t.Thread != nil:
-		q.Set("thread", strconv.FormatUint(uint64(*t.Thread), 10))
+		q.Set("thread", strconv.FormatInt(int64(*t.Thread), 10))
 	}
 	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/api/v1/subscriptions", Query: q}, nil); err != nil {
 		return err

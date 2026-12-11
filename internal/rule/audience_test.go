@@ -8,35 +8,35 @@ import (
 )
 
 const (
-	w3      uint64 = 3
-	w4      uint64 = 4
-	release uint64 = 5
-	sender  uint64 = 9
+	w3      int64 = 3
+	w4      int64 = 4
+	release int64 = 5
+	sender  int64 = 9
 )
 
-func pathRow(who uint64, p string, l Level, r Reason) Subscription {
+func pathRow(who int64, p string, l Level, r Reason) Subscription {
 	return Subscription{Who: who, Target: Target{Kind: TargetPath, Key: p}, Level: l, Reason: r}
 }
 
-func taskRow(who uint64, id string, l Level, r Reason) Subscription {
+func taskRow(who int64, id string, l Level, r Reason) Subscription {
 	return Subscription{Who: who, Target: Target{Kind: TargetTask, Key: id}, Level: l, Reason: r}
 }
 
-func threadRow(who uint64, id string, l Level, r Reason) Subscription {
+func threadRow(who int64, id string, l Level, r Reason) Subscription {
 	return Subscription{Who: who, Target: Target{Kind: TargetThread, Key: id}, Level: l, Reason: r}
 }
 
-func taskPost(st Status, wake Wake, names ...uint64) Post {
+func taskPost(st Status, wake Wake, names ...int64) Post {
 	return Post{Kind: ThreadTask, Sender: sender, Thread: "th88", Task: "T88", Path: "/workspace/app/x", Status: st, Wake: wake, Names: names}
 }
 
-func deliveries(t *testing.T, p Post, subs []Subscription) map[uint64]bool {
+func deliveries(t *testing.T, p Post, subs []Subscription) map[int64]bool {
 	t.Helper()
 	got, err := Audience(&p, subs)
 	if err != nil {
 		t.Fatalf("Audience: %v", err)
 	}
-	out := map[uint64]bool{}
+	out := map[int64]bool{}
 	for _, d := range got {
 		if _, dup := out[d.Who]; dup {
 			t.Fatalf("two deliveries to %d in %+v", d.Who, got)
@@ -46,7 +46,7 @@ func deliveries(t *testing.T, p Post, subs []Subscription) map[uint64]bool {
 	return out
 }
 
-func checkDeliveries(t *testing.T, got, want map[uint64]bool) {
+func checkDeliveries(t *testing.T, got, want map[int64]bool) {
 	t.Helper()
 	for who, woken := range want {
 		g, in := got[who]
@@ -75,21 +75,21 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		post Post
-		want map[uint64]bool
+		want map[int64]bool
 	}{
-		{name: "drafted wakes only all", post: taskPost(StatusDrafted, WakeNone), want: map[uint64]bool{w1: false, w2: false, w3: true}},
-		{name: "started wakes only all", post: taskPost(StatusStarted, WakeNone), want: map[uint64]bool{w1: false, w2: false, w3: true}},
+		{name: "drafted wakes only all", post: taskPost(StatusDrafted, WakeNone), want: map[int64]bool{w1: false, w2: false, w3: true}},
+		{name: "started wakes only all", post: taskPost(StatusStarted, WakeNone), want: map[int64]bool{w1: false, w2: false, w3: true}},
 		{
 			name: "draft_due wakes its named followers",
 			post: taskPost(StatusDraftDue, WakeNames, w1, w2, w3),
-			want: map[uint64]bool{w1: true, w2: true, w3: true},
+			want: map[int64]bool{w1: true, w2: true, w3: true},
 		},
 		{
 			name: "draft_due leaves an unnamed mentions follower quiet",
 			post: taskPost(StatusDraftDue, WakeNames, w2),
-			want: map[uint64]bool{w1: false, w2: true, w3: true},
+			want: map[int64]bool{w1: false, w2: true, w3: true},
 		},
-		{name: "ready wakes tasks and all", post: taskPost(StatusReady, WakeNone), want: map[uint64]bool{w1: false, w2: true, w3: true}},
+		{name: "ready wakes tasks and all", post: taskPost(StatusReady, WakeNone), want: map[int64]bool{w1: false, w2: true, w3: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checkDeliveries(t, deliveries(t, tc.post, subs), tc.want)
@@ -99,7 +99,7 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 	t.Run("a draft body quoting all wakes nobody by it", func(t *testing.T) {
 		// The body is never read for names, so the post's wake choice stays none.
 		got := deliveries(t, taskPost(StatusDrafted, WakeNone), subs[:2])
-		checkDeliveries(t, got, map[uint64]bool{w1: false, w2: false})
+		checkDeliveries(t, got, map[int64]bool{w1: false, w2: false})
 	})
 	t.Run("a quiet status post naming anyone is a bad call", func(t *testing.T) {
 		for _, st := range []Status{StatusDrafted, StatusStarted} {
@@ -132,10 +132,10 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 				wake = WakeAll
 			}
 			want := st == StatusDone || st == StatusDropped
-			checkDeliveries(t, deliveries(t, taskPost(st, wake), wait), map[uint64]bool{w4: want})
+			checkDeliveries(t, deliveries(t, taskPost(st, wake), wait), map[int64]bool{w4: want})
 		}
 		agentPost := Post{Kind: ThreadTask, Sender: sender, Thread: "th88", Task: "T88", Path: "/workspace/app/x", Wake: WakeAll}
-		checkDeliveries(t, deliveries(t, agentPost, wait), map[uint64]bool{w4: false})
+		checkDeliveries(t, deliveries(t, agentPost, wait), map[int64]bool{w4: false})
 	})
 	t.Run("a tasks follower with a creator's follow on its planned task", func(t *testing.T) {
 		// The planner opened T88, so it
@@ -146,7 +146,7 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 		}
 		for st, want := range map[Status]bool{StatusReady: true, StatusDone: true, StatusStarted: false, StatusDrafted: false} {
 			t.Run(string(st), func(t *testing.T) {
-				checkDeliveries(t, deliveries(t, taskPost(st, WakeNone), rows), map[uint64]bool{w4: want})
+				checkDeliveries(t, deliveries(t, taskPost(st, WakeNone), rows), map[int64]bool{w4: want})
 			})
 		}
 	})
@@ -155,7 +155,7 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 			taskRow(w4, "T88", LevelMentions, ReasonWait),
 			pathRow(w4, "/workspace/app", LevelTasks, ReasonFollow),
 		}
-		checkDeliveries(t, deliveries(t, taskPost(StatusReady, WakeNone), rows), map[uint64]bool{w4: true})
+		checkDeliveries(t, deliveries(t, taskPost(StatusReady, WakeNone), rows), map[int64]bool{w4: true})
 	})
 }
 
@@ -168,8 +168,8 @@ func TestAudience_mentionOutsideOwnFolder(t *testing.T) {
 		pathRow(w1, "/workspace/lib", LevelAll, ReasonFollow),
 		pathRow(w2, "/workspace/lib", LevelMentions, ReasonWork),
 	}
-	post := Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/lib", Wake: WakeNames, Names: []uint64{release}}
-	checkDeliveries(t, deliveries(t, post, subs), map[uint64]bool{release: true, w1: true, w2: false})
+	post := Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/lib", Wake: WakeNames, Names: []int64{release}}
+	checkDeliveries(t, deliveries(t, post, subs), map[int64]bool{release: true, w1: true, w2: false})
 
 	t.Run("removing a follow keeps the owner and wait rows", func(t *testing.T) {
 		rows := []Subscription{
@@ -177,7 +177,7 @@ func TestAudience_mentionOutsideOwnFolder(t *testing.T) {
 			taskRow(w4, "T88", LevelMentions, ReasonWait),
 		}
 		got := deliveries(t, taskPost(StatusDone, WakeNames, w3, w4), rows)
-		checkDeliveries(t, got, map[uint64]bool{w3: true, w4: true})
+		checkDeliveries(t, got, map[int64]bool{w3: true, w4: true})
 	})
 }
 
@@ -186,7 +186,7 @@ func TestAudience_routes(t *testing.T) {
 		name string
 		post Post
 		subs []Subscription
-		want map[uint64]bool
+		want map[int64]bool
 	}{
 		{
 			name: "a path post matches its path and above, never below",
@@ -197,7 +197,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w3, "/workspace/app/lib/deep", LevelMentions, ReasonWork),
 				pathRow(w4, "/workspace/application", LevelMentions, ReasonWork),
 			},
-			want: map[uint64]bool{w1: true, w2: true},
+			want: map[int64]bool{w1: true, w2: true},
 		},
 		{
 			name: "a task post matches the task and its home path's audience",
@@ -208,7 +208,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w3, "/workspace/app", LevelMentions, ReasonFollow),
 				pathRow(w4, "/workspace/app/x/y", LevelAll, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: true, w3: false},
+			want: map[int64]bool{w1: true, w3: false},
 		},
 		{
 			name: "a thread post matches the thread's rows only",
@@ -219,7 +219,7 @@ func TestAudience_routes(t *testing.T) {
 				threadRow(w3, "cards", LevelAll, ReasonFollow),
 				pathRow(w4, "/", LevelAll, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: false, w2: true},
+			want: map[int64]bool{w1: false, w2: true},
 		},
 		{
 			name: "wake none still wakes an all subscriber",
@@ -229,17 +229,17 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w2, "/workspace/app", LevelTasks, ReasonFollow),
 				pathRow(w3, "/workspace/app", LevelMentions, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: true, w2: false, w3: false},
+			want: map[int64]bool{w1: true, w2: false, w3: false},
 		},
 		{
 			name: "names wake only the named",
-			post: Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeNames, Names: []uint64{w2}},
+			post: Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeNames, Names: []int64{w2}},
 			subs: []Subscription{
 				pathRow(w1, "/workspace/app", LevelMentions, ReasonFollow),
 				pathRow(w2, "/workspace/app", LevelMentions, ReasonFollow),
 				pathRow(w3, "/workspace/app", LevelTasks, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: false, w2: true, w3: false},
+			want: map[int64]bool{w1: false, w2: true, w3: false},
 		},
 		{
 			name: "all wakes every subscriber",
@@ -248,7 +248,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w1, "/workspace/app", LevelMentions, ReasonFollow),
 				pathRow(w2, "/workspace/app", LevelTasks, ReasonHold),
 			},
-			want: map[uint64]bool{w1: true, w2: true},
+			want: map[int64]bool{w1: true, w2: true},
 		},
 		{
 			name: "the most specific path's level wins",
@@ -259,7 +259,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w2, "/workspace", LevelMentions, ReasonFollow),
 				pathRow(w2, "/workspace/app", LevelAll, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: false, w2: true},
+			want: map[int64]bool{w1: false, w2: true},
 		},
 		{
 			name: "a task row never lowers a path follow's level",
@@ -268,7 +268,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w1, "/workspace/app/x", LevelAll, ReasonFollow),
 				taskRow(w1, "T88", LevelMentions, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 		{
 			name: "a task row raises a path follow's level",
@@ -277,7 +277,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w1, "/workspace/app", LevelMentions, ReasonFollow),
 				taskRow(w1, "T88", LevelAll, ReasonOwner),
 			},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 		{
 			name: "a task row raises a more specific path row's level",
@@ -287,7 +287,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w1, "/workspace/app", LevelMentions, ReasonWork),
 				taskRow(w1, "T88", LevelTasks, ReasonOwner),
 			},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 		{
 			name: "a thread's rows take the highest level",
@@ -296,7 +296,7 @@ func TestAudience_routes(t *testing.T) {
 				threadRow(w1, "announce", LevelAll, ReasonFollow),
 				threadRow(w1, "announce", LevelMentions, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 		{
 			name: "rows at one target take the highest level",
@@ -305,19 +305,19 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w1, "/workspace/app", LevelMentions, ReasonWork),
 				pathRow(w1, "/workspace/app", LevelAll, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 		{
 			name: "a direct post wakes its recipient",
 			post: Post{Kind: ThreadDirect, Sender: sender, Thread: "d:2:9", Direct: w2, Wake: WakeNone},
 			subs: []Subscription{threadRow(sender, "d:2:9", LevelMentions, ReasonFollow)},
-			want: map[uint64]bool{w2: true},
+			want: map[int64]bool{w2: true},
 		},
 		{
 			name: "the sender gets no delivery, even named",
-			post: Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeNames, Names: []uint64{sender, w1}},
+			post: Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeNames, Names: []int64{sender, w1}},
 			subs: []Subscription{pathRow(sender, "/workspace/app", LevelAll, ReasonFollow)},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 		{
 			name: "a ready post reaches only its own project's followers",
@@ -326,7 +326,7 @@ func TestAudience_routes(t *testing.T) {
 				pathRow(w1, "/workspace/cli", LevelTasks, ReasonFollow),
 				pathRow(w2, "/workspace/web", LevelTasks, ReasonFollow),
 			},
-			want: map[uint64]bool{w1: true},
+			want: map[int64]bool{w1: true},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -341,15 +341,15 @@ func TestAudience_sortedByRecipient(t *testing.T) {
 		pathRow(w1, "/workspace", LevelMentions, ReasonFollow),
 		pathRow(w3, "/workspace", LevelMentions, ReasonFollow),
 	}
-	got, err := Audience(&Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace", Wake: WakeNames, Names: []uint64{w2}}, subs)
+	got, err := Audience(&Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace", Wake: WakeNames, Names: []int64{w2}}, subs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids := make([]uint64, 0, len(got))
+	ids := make([]int64, 0, len(got))
 	for _, d := range got {
 		ids = append(ids, d.Who)
 	}
-	if want := []uint64{w1, w2, w3, w4}; !slices.Equal(ids, want) {
+	if want := []int64{w1, w2, w3, w4}; !slices.Equal(ids, want) {
 		t.Errorf("recipients = %v; want %v", ids, want)
 	}
 }
@@ -368,16 +368,16 @@ func TestAudience_sameRowsAnyOrder(t *testing.T) {
 		taskRow(w3, "T88", LevelAll, ReasonWait),
 		threadRow(w3, "th88", LevelTasks, ReasonFollow),
 	}
-	agentPost := func(names ...uint64) Post { return taskPost("", WakeNames, names...) }
+	agentPost := func(names ...int64) Post { return taskPost("", WakeNames, names...) }
 	for _, tc := range []struct {
-		want map[uint64]bool
+		want map[int64]bool
 		name string
 		post Post
 	}{
-		{name: "started", post: taskPost(StatusStarted, WakeNone), want: map[uint64]bool{w1: true, w2: false, w3: false}},
-		{name: "ready", post: taskPost(StatusReady, WakeNone), want: map[uint64]bool{w1: true, w2: true, w3: true}},
-		{name: "done", post: taskPost(StatusDone, WakeNone), want: map[uint64]bool{w1: true, w2: true, w3: true}},
-		{name: "an agent post naming the waiter", post: agentPost(w3), want: map[uint64]bool{w1: true, w2: false, w3: true}},
+		{name: "started", post: taskPost(StatusStarted, WakeNone), want: map[int64]bool{w1: true, w2: false, w3: false}},
+		{name: "ready", post: taskPost(StatusReady, WakeNone), want: map[int64]bool{w1: true, w2: true, w3: true}},
+		{name: "done", post: taskPost(StatusDone, WakeNone), want: map[int64]bool{w1: true, w2: true, w3: true}},
+		{name: "an agent post naming the waiter", post: agentPost(w3), want: map[int64]bool{w1: true, w2: false, w3: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			eachOrder(slices.Clone(rows), func(order []Subscription) {
@@ -426,7 +426,7 @@ func TestAudience_badCalls(t *testing.T) {
 		{name: "thread post without a thread", edit: func(p *Post) { p.Kind = ThreadCards; p.Path, p.Thread = "", "" }},
 		{name: "direct post without a recipient", edit: func(p *Post) { p.Kind = ThreadDirect; p.Thread = "d" }},
 		{name: "unknown wake", edit: func(p *Post) { p.Wake = "some" }},
-		{name: "names without wake names", edit: func(p *Post) { p.Names = []uint64{w1} }},
+		{name: "names without wake names", edit: func(p *Post) { p.Names = []int64{w1} }},
 		{name: "path post without a thread", edit: func(p *Post) { p.Thread = "" }},
 		{name: "task post without a thread", edit: func(p *Post) { *p = taskPost("", WakeNone); p.Thread = "" }},
 		{name: "a status outside a task thread", edit: func(p *Post) { p.Status = StatusReady }},
@@ -472,20 +472,20 @@ func TestAudience_namesThatAllMiss(t *testing.T) {
 		pathRow(w2, "/workspace/app", LevelAll, ReasonFollow),
 		pathRow(w4, "/workspace/app", LevelTasks, ReasonFollow),
 	}
-	post := func(names ...uint64) Post {
+	post := func(names ...int64) Post {
 		return Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeNames, Names: names}
 	}
 	t.Run("an unknown name only", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, post(), subs), map[uint64]bool{w1: false, w2: true, w4: false})
+		checkDeliveries(t, deliveries(t, post(), subs), map[int64]bool{w1: false, w2: true, w4: false})
 	})
 	t.Run("a known and an unknown name", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, post(w3), subs), map[uint64]bool{w1: false, w2: true, w3: true, w4: false})
+		checkDeliveries(t, deliveries(t, post(w3), subs), map[int64]bool{w1: false, w2: true, w3: true, w4: false})
 	})
 	t.Run("in a task thread", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, taskPost("", WakeNames), subs), map[uint64]bool{w1: false, w2: true, w4: false})
+		checkDeliveries(t, deliveries(t, taskPost("", WakeNames), subs), map[int64]bool{w1: false, w2: true, w4: false})
 	})
 	t.Run("a status post keeps the tasks level", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, taskPost(StatusReady, WakeNames), subs), map[uint64]bool{w1: false, w2: true, w4: true})
+		checkDeliveries(t, deliveries(t, taskPost(StatusReady, WakeNames), subs), map[int64]bool{w1: false, w2: true, w4: true})
 	})
 }
 
@@ -498,27 +498,27 @@ func TestAudience_threadRowsInEveryKind(t *testing.T) {
 		threadRow(w2, "th88", LevelAll, ReasonFollow),
 	}
 	t.Run("the task thread's next post", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, taskPost(StatusStarted, WakeNone), task), map[uint64]bool{w1: false, w2: true})
+		checkDeliveries(t, deliveries(t, taskPost(StatusStarted, WakeNone), task), map[int64]bool{w1: false, w2: true})
 	})
 	t.Run("the task's recreated thread", func(t *testing.T) {
 		p := taskPost(StatusStarted, WakeNone)
 		p.Thread = "th90"
-		checkDeliveries(t, deliveries(t, p, task), map[uint64]bool{w1: false})
+		checkDeliveries(t, deliveries(t, p, task), map[int64]bool{w1: false})
 	})
 
 	path := []Subscription{threadRow(w3, "pth", LevelMentions, ReasonFollow)}
 	p := Post{Kind: ThreadPath, Sender: sender, Thread: "pth", Path: "/workspace/app", Wake: WakeAll}
 	t.Run("the path thread's next post", func(t *testing.T) {
-		checkDeliveries(t, deliveries(t, p, path), map[uint64]bool{w3: true})
+		checkDeliveries(t, deliveries(t, p, path), map[int64]bool{w3: true})
 	})
 	t.Run("a post below the path", func(t *testing.T) {
 		below := p
 		below.Thread, below.Path = "pth-x", "/workspace/app/x"
-		checkDeliveries(t, deliveries(t, below, path), map[uint64]bool{})
+		checkDeliveries(t, deliveries(t, below, path), map[int64]bool{})
 	})
 	t.Run("the path's recreated thread", func(t *testing.T) {
 		again := p
 		again.Thread = "pth2"
-		checkDeliveries(t, deliveries(t, again, path), map[uint64]bool{})
+		checkDeliveries(t, deliveries(t, again, path), map[int64]bool{})
 	})
 }

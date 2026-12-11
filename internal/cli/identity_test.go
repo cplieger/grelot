@@ -205,7 +205,7 @@ func TestReservationRenewAndRelease_sendTheirRows(t *testing.T) {
 }
 
 // A plain http server URL with a key configured is refused before any
-// request, loopback included (FA-8).
+// request, loopback included.
 func TestCommands_refuseAPlainHTTPServer(t *testing.T) {
 	var n atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n.Add(1) }))

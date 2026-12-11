@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/httpserver/v2"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -38,13 +37,18 @@ var RowOwner = &httpwire.Owner{
 	Sentinels: map[string]error{
 		"ErrNotFound": ErrNotFound,
 		"ErrStale":    ErrStale,
-		"ErrNotDraft": ErrNotDraft,
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrNotFound, Code: httpserver.ErrorCode("not_found")},
-		{Err: ErrStale, Code: httpserver.ErrorCode("stale_version")},
-		{Err: ErrNotDraft, Code: httpserver.ErrorCode("bad_body")},
+		{Err: ErrNotFound, Code: "not_found"},
+		{Err: ErrStale, Code: "stale_version"},
 	},
+}
+
+// FeedOwner puts store_unavailable in the change feed row's union.
+var FeedOwner = &httpwire.Owner{
+	Name:      "feed",
+	Sentinels: map[string]error{"ErrFeedUnserved": ErrFeedUnserved},
+	Codes:     []httpwire.OwnerCode{{Err: ErrFeedUnserved, Code: "store_unavailable"}},
 }
 
 // RemovalOwner answers the message store's removal refusals. It is apart
@@ -58,9 +62,9 @@ var RemovalOwner = &httpwire.Owner{
 		"ErrTaskThread":    ErrTaskThread,
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrRetractClosed, Code: httpserver.ErrorCode(CodeRetractClosed)},
-		{Err: ErrNotSender, Code: httpserver.ErrorCode(CodeNotSender)},
-		{Err: ErrTaskThread, Code: httpserver.ErrorCode(CodeTaskThread)},
+		{Err: ErrRetractClosed, Code: CodeRetractClosed},
+		{Err: ErrNotSender, Code: CodeNotSender},
+		{Err: ErrTaskThread, Code: CodeTaskThread},
 	},
 }
 
@@ -68,12 +72,12 @@ var RemovalOwner = &httpwire.Owner{
 var IdentityOwner = &httpwire.Owner{
 	Name:      "identity",
 	Sentinels: map[string]error{"ErrHoldsWork": ErrHoldsWork},
-	Codes:     []httpwire.OwnerCode{{Err: ErrHoldsWork, Code: httpserver.ErrorCode(CodeHoldsWork)}},
+	Codes:     []httpwire.OwnerCode{{Err: ErrHoldsWork, Code: CodeHoldsWork}},
 }
 
 // AgentsOwner answers the identity store's delegate-link refusal.
 var AgentsOwner = &httpwire.Owner{
 	Name:      "agents",
 	Sentinels: map[string]error{"ErrLeasesPending": ErrLeasesPending},
-	Codes:     []httpwire.OwnerCode{{Err: ErrLeasesPending, Code: httpserver.ErrorCode(CodeLeasesPending)}},
+	Codes:     []httpwire.OwnerCode{{Err: ErrLeasesPending, Code: CodeLeasesPending}},
 }

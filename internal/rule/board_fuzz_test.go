@@ -18,7 +18,7 @@ func FuzzTask_Column(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s, owner uint8, current, needsDone bool) {
 		task := Task{
 			State:     allStates[int(s)%len(allStates)],
-			Owner:     uint64(owner % 3),
+			Owner:     int64(owner % 3),
 			Current:   current,
 			NeedsDone: needsDone,
 		}

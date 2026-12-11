@@ -185,8 +185,7 @@ func TestWait_readsTheInboxOnceItRings(t *testing.T) {
 }
 
 // retract within the hour prints the tombstone and the rotate advice;
-// after it the refusal; a bare number is refused naming both forms
-// (MSG-R3).
+// after it the refusal; a bare number is refused naming both forms.
 func TestRetract(t *testing.T) {
 	tomb := `{"at":"2026-11-05T09:00:00Z","wake":"none","thread":{"kind":"path","id":4,"path":"/workspace/a"},"ref":{"kind":"announcement","id":7},` +
 		`"sender":{"id":2,"name":"ada","registered":true},"removed":{"at":"2026-11-05T09:20:00Z","kind":"retracted","by":{"id":2,"name":"ada","registered":true}}}`
@@ -213,7 +212,7 @@ func TestRetract(t *testing.T) {
 }
 
 // A direct post to a name of no agent prints the server's line naming
-// grelot who; a held name prints who holds it (ID-4).
+// grelot who; a held name prints who holds it.
 func TestIdentityLines_fromTheRefusals(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
 		"POST /api/v1/posts": {status: http.StatusNotFound, body: envelope("not_found", "@nobody is not an agent: grelot who lists every agent")},

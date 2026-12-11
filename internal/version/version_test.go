@@ -107,7 +107,7 @@ func TestInstall(t *testing.T) {
 }
 
 // The install line of a v2 release names the module path the checkout
-// declares, which go install resolves at that tag (PD2).
+// declares, which go install resolves at that tag.
 func TestInstall_namesTheCheckoutsModulePath(t *testing.T) {
 	data, err := os.ReadFile("../../go.mod")
 	if err != nil {

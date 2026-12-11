@@ -7,7 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -30,8 +32,8 @@ var feedKinds = []httpwire.FeedKind{
 // ChangedEvent says which kinds changed at a revision; it carries no row
 // and no id, so a reader re-reads each kind's view.
 type ChangedEvent struct {
-	Kinds    []string `json:"kinds"`
-	Revision uint64   `json:"revision"`
+	Kinds    []string   `json:"kinds"`
+	Revision wire.Count `json:"revision"`
 }
 
 // WaitBody is a held wait: the most it holds before answering with no
@@ -52,14 +54,14 @@ func eventRows() []httpwire.Endpoint {
 		{
 			Name: "events.stream", Method: http.MethodGet, Path: "/events", Summary: "Stream changes",
 			Description: "Streams a changed event naming the kinds a commit changed, so the reader re-reads their views.",
-			Kind:        httpwire.Stream, Access: accessAgentOrOwner,
+			Kind:        httpwire.Stream, Feed: true, Access: accessAgentOrOwner, Owners: []*httpwire.Owner{store.FeedOwner},
 			Events: []httpwire.Event{{Name: "changed", Data: reflect.TypeFor[ChangedEvent]()}},
 		},
 		{
 			Name: "events.wait", Method: http.MethodPost, Path: "/events/wait", Summary: "Wait for a wake",
 			Description: "Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.",
 			Request:     reflect.TypeFor[WaitBody](), Response: reflect.TypeFor[WaitAnswer](),
-			Held: true, Personal: true, Access: accessAgentOrOwner,
+			Held: true, Personal: true, Access: accessAgentOrOwner, Codes: []errcode.Code{codeNotFound},
 		},
 	}
 }
@@ -73,7 +75,7 @@ func (s *Server) eventBindings(c *httpwire.Catalog) []httpwire.Binding {
 	}
 	return []httpwire.Binding{
 		httpwire.BindStream("events.stream", stream),
-		httpwire.Bind("events.wait", s.waitWake),
+		bind("events.wait", s.waitWake),
 	}
 }
 
