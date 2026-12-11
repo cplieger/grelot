@@ -6,7 +6,9 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/textproto"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/pathinside"
 	"github.com/cplieger/grelot/internal/protopath"
@@ -25,7 +28,10 @@ import (
 // Config is the server's configuration, read from the environment once at
 // startup.
 type Config struct {
-	Token     masked.Secret
+	Token masked.Secret
+	// Proxy chooses the proxy of the server's outbound requests, the push
+	// doors' sends; nil dials every host direct.
+	Proxy     func(*http.Request) (*url.URL, error)
 	PathRoot  string
 	StorePath string
 	// ProvidersDir is the folder of the provider files whose http doors
@@ -126,6 +132,11 @@ func LoadConfig() (Config, error) {
 	if !path.IsAbs(c.ProvidersDir) || !pathinside.IsCanonical(c.ProvidersDir) {
 		errs = append(errs, fmt.Errorf("%s must be a clean absolute path such as /providers", keyProvidersDir))
 	}
+	proxy, err := envx.Proxy(httpclient.ProxyFunc)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	c.Proxy = proxy
 	errs = append(errs, c.readLimits()...)
 	return c, errors.Join(errs...)
 }

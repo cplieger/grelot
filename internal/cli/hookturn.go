@@ -452,7 +452,7 @@ func (h *hookCall) sessionAPI(stdin string) (*client.API, error) {
 	if err != nil {
 		return nil, err
 	}
-	api, err := client.NewOnceAPI(cfg, h.Version, h.ConfigDir)
+	api, err := client.NewOnceAPI(cfg, h.Lookup, h.Version, h.ConfigDir)
 	if err != nil {
 		return nil, err
 	}

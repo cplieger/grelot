@@ -94,7 +94,7 @@ type sendKey struct {
 func startHostPush(s *Server, doors *provider.ServerDoors) *hostPush {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &hostPush{
-		s: s, client: transport.NewHTTP(), doors: doors, cancel: cancel,
+		s: s, client: transport.NewHTTP(s.cfg.Proxy), doors: doors, cancel: cancel,
 		done: make(chan struct{}), kick: make(chan struct{}, 1),
 		ids: map[uint64]*pushee{}, doorOff: map[*provider.Door]bool{}, marks: map[uint64]struct{}{},
 	}

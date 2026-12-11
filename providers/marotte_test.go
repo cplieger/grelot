@@ -153,7 +153,7 @@ func TestMarotteNotify_outcomes(t *testing.T) {
 			t.Cleanup(srv.Close)
 			_, door := loadMarotte(t, marotteAt(t, srv.URL))
 
-			res, err := transport.NewHTTP().Send(t.Context(), door, marotteNudge())
+			res, err := transport.NewHTTP(nil).Send(t.Context(), door, marotteNudge())
 			if err != nil {
 				t.Fatal(err)
 			}

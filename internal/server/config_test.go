@@ -23,6 +23,7 @@ func clearConfigEnv(t *testing.T) {
 	for _, k := range []string{
 		"GRELOT_TOKEN", "GRELOT_TOKEN_FILE", "GRELOT_PATH_ROOT", "STORE_PATH",
 		"STORE_MAX_BYTES", "THREAD_TTL", "DORMANT_TTL", "RESERVATION_MAX_TTL", "PROVIDERS_DIR",
+		"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY",
 	} {
 		t.Setenv(k, "")
 		if err := os.Unsetenv(k); err != nil {
@@ -49,7 +50,10 @@ func TestLoadConfig_defaults(t *testing.T) {
 	if printed := fmt.Sprintf("%+v %#v", c, c); strings.Contains(printed, "test-token") {
 		t.Errorf("a printed config shows the token: %s", printed)
 	}
-	if c.Token = (masked.Secret{}); !reflect.DeepEqual(c, want) {
+	if got := proxyFor(t, c, "https://door.example/notify"); got != "" {
+		t.Errorf("proxy %q with nothing set, want a direct dial", got)
+	}
+	if c.Token, c.Proxy = (masked.Secret{}), nil; !reflect.DeepEqual(c, want) {
 		t.Errorf("config %+v, want %+v", c, want)
 	}
 	if want.MaxBytes != store.DefaultMaxBytes {
@@ -173,6 +177,7 @@ func TestLoadConfig_readsEachKey(t *testing.T) {
 	t.Setenv("DORMANT_TTL", "12h")
 	t.Setenv("RESERVATION_MAX_TTL", "2h")
 	t.Setenv("PROVIDERS_DIR", "/etc/grelot/providers")
+	t.Setenv("HTTPS_PROXY", "http://proxy.example:3128")
 	c, err := LoadConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -185,8 +190,66 @@ func TestLoadConfig_readsEachKey(t *testing.T) {
 	if got := c.Token.Reveal(); got != "file-token" {
 		t.Errorf("token %q, want file-token trimmed", got)
 	}
-	if c.Token = (masked.Secret{}); !reflect.DeepEqual(c, want) {
+	if got := proxyFor(t, c, "https://door.example/notify"); got != "http://proxy.example:3128" {
+		t.Errorf("proxy %q, want HTTPS_PROXY's", got)
+	}
+	if c.Token, c.Proxy = (masked.Secret{}), nil; !reflect.DeepEqual(c, want) {
 		t.Errorf("config %+v, want %+v", c, want)
+	}
+}
+
+// proxyFor is the proxy c sends a request for target through, "" for a
+// direct dial, which a nil Proxy also means.
+func proxyFor(t *testing.T, c Config, target string) string {
+	t.Helper()
+	if c.Proxy == nil {
+		return ""
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, target, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := c.Proxy(req)
+	if err != nil {
+		t.Fatalf("proxy for %s: %v", target, err)
+	}
+	if u == nil {
+		return ""
+	}
+	return u.String()
+}
+
+// TestLoadConfig_aMalformedProxyNamesTheKey proves a proxy value
+// httpclient refuses stops the start naming the variable and the rule,
+// never the value, which can carry a password.
+func TestLoadConfig_takesASOCKSProxy(t *testing.T) {
+	for _, proxy := range []string{"socks5://proxy.example:1080", "socks5h://proxy.example:1080"} {
+		t.Run(proxy, func(t *testing.T) {
+			clearConfigEnv(t)
+			t.Setenv("GRELOT_TOKEN", "a-good-token")
+			t.Setenv("HTTPS_PROXY", proxy)
+			c, err := LoadConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := proxyFor(t, c, "https://door.example/notify"); got != proxy {
+				t.Errorf("proxy %q, want %q", got, proxy)
+			}
+		})
+	}
+}
+
+func TestLoadConfig_aMalformedProxyNamesTheKey(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("GRELOT_TOKEN", "a-good-token")
+	const password = "proxy-pass-91c"
+	t.Setenv("https_proxy", "http://user:"+password+"@proxy.example:99999")
+	_, err := LoadConfig()
+	if err == nil || !strings.Contains(err.Error(), "environment variable https_proxy: bad_port") {
+		t.Fatalf("err %v, want https_proxy named with bad_port", err)
+	}
+	if msg := err.Error(); strings.Contains(msg, password) || strings.Contains(msg, "proxy.example") {
+		t.Errorf("err %q carries the value", msg)
 	}
 }
 

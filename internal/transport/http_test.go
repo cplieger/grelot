@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/grelot/internal/provider"
 )
@@ -71,7 +72,7 @@ func TestHTTPAccepted(t *testing.T) {
 		t.Fatalf("ResolveSecrets: %v", err)
 	}
 
-	res, err := NewHTTP().Send(t.Context(), door, nudgeData())
+	res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
@@ -97,11 +98,41 @@ func TestHTTPAccepted(t *testing.T) {
 	}
 }
 
+// TestHTTPSendsThroughTheProxy proves the sender sends a door's request
+// through the proxy it was given, for a host the proxy rules do not exempt.
+func TestHTTPSendsThroughTheProxy(t *testing.T) {
+	asked := make(chan string, 1)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.RequestURI
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(proxy.Close)
+	choose, err := httpclient.ProxyFunc(proxy.URL, "", "")
+	if err != nil {
+		t.Fatalf("ProxyFunc: %v", err)
+	}
+	res, err := NewHTTP(choose).Send(t.Context(), loadDoor(t, httpFile("http://door.invalid", "")), nudgeData())
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if res.Outcome != Accepted || res.Status != http.StatusAccepted {
+		t.Errorf("result = %+v, want Accepted with status 202", res)
+	}
+	select {
+	case uri := <-asked:
+		if want := "http://door.invalid/notify/a%2Fb%3Fc%25"; uri != want {
+			t.Errorf("the proxy was asked for %q, want %q", uri, want)
+		}
+	default:
+		t.Error("the proxy saw no request")
+	}
+}
+
 func TestHTTPAnyTwoXXAccepted(t *testing.T) {
 	for _, status := range []int{200, 201, 204, 299} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			srv, _ := statusServer(t, status, "")
-			res, err := NewHTTP().Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
+			res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
 			if err != nil || res.Outcome != Accepted || res.Status != status {
 				t.Errorf("Send = %+v, %v; want Accepted with status %d", res, err, status)
 			}
@@ -133,7 +164,7 @@ func TestHTTPRetryLater(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			srv, _ := statusServer(t, c.status, c.retryAfter)
-			res, err := NewHTTP().Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
+			res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
 			if err != nil {
 				t.Fatalf("Send: %v", err)
 			}
@@ -146,7 +177,7 @@ func TestHTTPRetryLater(t *testing.T) {
 
 func TestHTTPRetryAfterDate(t *testing.T) {
 	srv, _ := statusServer(t, 503, time.Now().Add(40*time.Second).UTC().Format(http.TimeFormat))
-	res, err := NewHTTP().Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
+	res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
@@ -159,7 +190,7 @@ func TestHTTPGiveUp(t *testing.T) {
 	for _, status := range []int{400, 401, 403, 404, 418, 499} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			srv, _ := statusServer(t, status, "30")
-			res, err := NewHTTP().Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
+			res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
 			if err != nil || res.Outcome != GiveUp || res.Status != status || res.RetryAfter != 0 {
 				t.Errorf("Send = %+v, %v; want GiveUp with status %d", res, err, status)
 			}
@@ -176,7 +207,7 @@ func TestHTTPGone(t *testing.T) {
 		t.Run(strconv.Itoa(c.status), func(t *testing.T) {
 			srv, _ := statusServer(t, c.status, "")
 			door := loadDoor(t, httpFile(srv.URL, "    gone: [404, 410]\n"))
-			res, err := NewHTTP().Send(t.Context(), door, nudgeData())
+			res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
 			if err != nil || res.Outcome != c.want || res.Status != c.status {
 				t.Errorf("Send = %+v, %v; want %s with status %d", res, err, c.want, c.status)
 			}
@@ -194,7 +225,7 @@ func TestHTTPRedirectNotFollowed(t *testing.T) {
 	if err := door.ResolveSecrets(func(string) (masked.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
 		t.Fatalf("ResolveSecrets: %v", err)
 	}
-	res, err := NewHTTP().Send(t.Context(), door, nudgeData())
+	res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
 	if err != nil || res.Outcome != GiveUp || res.Status != http.StatusFound {
 		t.Errorf("Send = %+v, %v; want GiveUp with status 302", res, err)
 	}
@@ -228,7 +259,7 @@ func droppingURL(t *testing.T) string {
 
 func TestHTTPNetworkError(t *testing.T) {
 	door := loadDoor(t, httpFile(droppingURL(t), ""))
-	res, err := NewHTTP().Send(t.Context(), door, nudgeData())
+	res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
@@ -244,7 +275,7 @@ func TestHTTPTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
-	res, err := NewHTTP().Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
+	res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
@@ -268,7 +299,7 @@ func TestHTTPReadsNoBody(t *testing.T) {
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
 	start := time.Now()
-	res, err := NewHTTP().Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
+	res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
 	if err != nil || res.Outcome != Accepted {
 		t.Errorf("Send = %+v, %v; want Accepted", res, err)
 	}
@@ -281,7 +312,7 @@ func TestHTTPCallerContextEnded(t *testing.T) {
 	srv, hits := statusServer(t, 200, "")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if res, err := NewHTTP().Send(ctx, loadDoor(t, httpFile(srv.URL, "")), nudgeData()); err == nil {
+	if res, err := NewHTTP(nil).Send(ctx, loadDoor(t, httpFile(srv.URL, "")), nudgeData()); err == nil {
 		t.Errorf("Send = %+v with no error, want the context's error", res)
 	}
 	if n := hits.Load(); n != 0 {
@@ -293,13 +324,13 @@ func TestHTTPRefusesUnsendable(t *testing.T) {
 	srv, hits := statusServer(t, 200, "")
 	t.Run("unresolved secret", func(t *testing.T) {
 		door := loadDoor(t, httpFile(srv.URL, "    headers:\n      Authorization: 'Bearer {{secret \"test_token\"}}'\n"))
-		if res, err := NewHTTP().Send(t.Context(), door, nudgeData()); err == nil {
+		if res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData()); err == nil {
 			t.Errorf("Send = %+v with no error, want the render error", res)
 		}
 	})
 	t.Run("not an http door", func(t *testing.T) {
 		door := loadDoor(t, "name: testhost\ndoors:\n  - name: watch\n    layer: 2\n    transport: stdout\n")
-		if res, err := NewHTTP().Send(t.Context(), door, nudgeData()); err == nil {
+		if res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData()); err == nil {
 			t.Errorf("Send = %+v with no error, want a refusal", res)
 		}
 	})

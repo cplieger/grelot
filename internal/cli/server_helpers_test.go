@@ -125,11 +125,14 @@ func (ts *testServer) last(t *testing.T, method, route string) sent {
 	return sent{}
 }
 
+// noEnv is an environment with nothing set.
+func noEnv(string) (string, bool) { return "", false }
+
 // call sends one request as session, with Grelot-Self when self, for a
 // step the test takes outside the verbs under test.
 func (ts *testServer) call(t *testing.T, session string, self bool, req *client.Request, out any) {
 	t.Helper()
-	a, err := client.NewAPI(&client.Config{Server: ts.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
+	a, err := client.NewAPI(&client.Config{Server: ts.URL, Token: "test-token"}, noEnv, "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

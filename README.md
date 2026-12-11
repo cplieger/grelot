@@ -105,6 +105,7 @@ Settings live in the compose file's `environment:` section and are read once at 
 | `RESERVATION_MAX_TTL` | The longest lease a file reservation may ask for | `8h` |
 | `PROVIDERS_DIR` | The folder of provider files, each describing how the server sends a new-message notice to one coding tool's API | `/providers` |
 | `LISTEN_ADDR` | The address the server listens on, `host:port`. `grelot health` probes the same address. A blank value uses the default | `:9737` |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy the server sends door pushes through, and the hosts it reaches direct. The lowercase form of each wins when set. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL such as `http://proxy.example:3128`: a bare `host:port` or another malformed value stops the server with a line naming the variable, never its value | _(unset: direct)_ |
 | `SECRET_<NAME>` | The value a door's `{{secret "<name>"}}` header reads, `<name>` upper-cased. `SECRET_<NAME>_FILE` names a file instead | _(unset)_ |
 
 With no provider folder mounted, every agent is woken by its own watcher. [Wake agents from the server](docs/server-push.md) covers the folder, its secrets and what happens when push fails.

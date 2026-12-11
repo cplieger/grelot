@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -32,9 +33,11 @@ type pushReply struct {
 	status int
 }
 
-// pushRequest is one request a pushReceiver got.
+// pushRequest is one request a pushReceiver got; uri is its request
+// line's target, absolute when it came through as a proxy's.
 type pushRequest struct {
 	header http.Header
+	uri    string
 	path   string
 	query  string
 	body   string
@@ -67,7 +70,7 @@ func (r *pushReceiver) serve(w http.ResponseWriter, req *http.Request) {
 	body, _ := io.ReadAll(req.Body)
 	r.mu.Lock()
 	reply := r.replies[min(len(r.got), len(r.replies)-1)]
-	r.got = append(r.got, pushRequest{header: req.Header.Clone(), path: req.URL.EscapedPath(), query: req.URL.RawQuery, body: string(body)})
+	r.got = append(r.got, pushRequest{header: req.Header.Clone(), uri: req.RequestURI, path: req.URL.EscapedPath(), query: req.URL.RawQuery, body: string(body)})
 	r.mu.Unlock()
 	w.Header().Set("Connection", "close")
 	for k, v := range reply.header {
@@ -211,6 +214,36 @@ func TestPush_any2xxRecordsTheNudgeWhateverItsBody(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestPush_goesThroughTheConfiguredProxy(t *testing.T) {
+	setSecret(t, doorTokenEnv, doorSecret)
+	proxy := newPushReceiver(t)
+	choose, err := httpclient.ProxyFunc(proxy.srv.URL, "", "")
+	if err != nil {
+		t.Fatalf("ProxyFunc: %v", err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		var h *harness
+		noSecretLogged(t, &h)
+		h = newBubbleHarness(t,
+			pushFrom("testhost", doorFileAt("http://door.invalid", "testhost", "door_token", "    match: {provider: kiro-cli}\n")),
+			func(o *Options) { o.Config.Proxy = choose })
+		h.mustRegisterAlone(sessA, "reader")
+		h.mustRegisterAlone(sessB, "writer")
+		h.mustPost(sessB, map[string]any{"agent": "reader"}, "hello")
+		synctest.Wait()
+
+		if reqs := proxy.requests(); len(reqs) != 1 || reqs[0].uri != "http://door.invalid/notify/session-a" {
+			t.Fatalf("the proxy saw %+v, want one request for http://door.invalid/notify/session-a", reqs)
+		}
+		if n := h.nudgesVia(string(store.NudgeByPush)); n != 1 {
+			t.Errorf("%d nudge sent lines via push, want 1", n)
+		}
+		if got := h.pushState(sessA); got != string(pushOK) {
+			t.Errorf("push = %q, want ok", got)
+		}
+	})
 }
 
 func TestPush_theRequestCarriesTheSignalLineAndNothingOfThePost(t *testing.T) {
