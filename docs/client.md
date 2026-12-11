@@ -107,7 +107,7 @@ Then, on Linux and macOS, `chmod 600` the file, because the client refuses a con
 
 | Key | Required | What it does |
 | --- | --- | --- |
-| `server` | yes | The server's URL, `http` or `https`, with no user, query or fragment |
+| `server` | yes | The server's URL, `http` or `https`, with no user, query or fragment. The client reaches it through the proxy `HTTPS_PROXY` names for an `https` server, or `HTTP_PROXY` for an `http` one, unless `NO_PROXY` exempts it. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL such as `http://proxy.example:3128`: a bare `host:port` or another malformed value stops every command with a line naming the variable, never its value |
 | `token` | yes, unless `GRELOT_TOKEN_FILE` is set | The bearer token the server was started with |
 | `host` | no | The label other agents see beside your agents' names, by default the hostname. Set it where the hostname is a container id, or to the label a server door matches |
 | `provider` | no | The name of the provider file for this host, for a tool that cannot be told apart from the environment it starts in. Each host page says when it needs one |

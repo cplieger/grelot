@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/grelot/internal/version"
@@ -64,9 +65,11 @@ type API struct {
 // carrying its Idempotency-Key (every one but a Request.Once), is retried
 // with backoff on a network error or a retryable status other than 429,
 // which answers at once naming its wait. No redirect is followed, since
-// one would carry the bearer and the key elsewhere.
-func NewAPI(cfg *Config, clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, clientVersion, configDir, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
+// one would carry the bearer and the key elsewhere. lookup supplies the
+// proxy settings envx.Proxy reads, none meaning a direct dial; its refusal
+// is returned as given.
+func NewAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string) (*API, error) {
+	return newAPI(cfg, lookup, clientVersion, configDir, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
 }
 
 // checkRetry is the library's verdict less 429: a rate-limited post's wait
@@ -81,12 +84,16 @@ func checkRetry(_ context.Context, resp *http.Response, err error) (bool, error)
 // NewOnceAPI is NewAPI sending every request once: a hook makes at most
 // one request within its budget, and a version check reports a server
 // that does not answer at once.
-func NewOnceAPI(cfg *Config, clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, clientVersion, configDir, httpclient.TransportConfig{MaxAttempts: -1})
+func NewOnceAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string) (*API, error) {
+	return newAPI(cfg, lookup, clientVersion, configDir, httpclient.TransportConfig{MaxAttempts: -1})
 }
 
-func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.TransportConfig) (*API, error) {
-	base, err := httpclient.CloneDefaultTransport()
+func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string, retry httpclient.TransportConfig) (*API, error) {
+	proxy, err := envx.Source{Lookup: lookup}.Proxy(httpclient.ProxyFunc)
+	if err != nil {
+		return nil, err
+	}
+	base, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(proxy))
 	if err != nil {
 		return nil, err
 	}

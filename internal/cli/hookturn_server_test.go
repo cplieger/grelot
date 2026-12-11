@@ -990,7 +990,7 @@ func TestHookPrompt_aDoorGoneAfterARestoredEndNamesTheStartLine(t *testing.T) {
 	b.postTo("@toolbelt-dev", "a question")
 	mustPushRead(t, ts, &tries, "ok", 1)
 	a.must("inbox")
-	api, err := client.NewAPI(&client.Config{Server: ts.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
+	api, err := client.NewAPI(&client.Config{Server: ts.URL, Token: "test-token"}, noEnv, "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

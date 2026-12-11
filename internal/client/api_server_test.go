@@ -155,7 +155,7 @@ func TestDo_oldClientGetsThe426(t *testing.T) {
 }
 
 func TestDo_wrongTokenIsRefused(t *testing.T) {
-	a, err := NewAPI(&Config{Server: realServer(t), Token: "wrong"}, "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: realServer(t), Token: "wrong"}, env(), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

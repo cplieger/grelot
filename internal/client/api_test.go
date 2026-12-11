@@ -54,7 +54,7 @@ func (f *fakeServer) requests() []captured {
 func newTestAPI(t *testing.T, server, version string) (*API, string) {
 	t.Helper()
 	dir := t.TempDir()
-	a, err := NewAPI(&Config{Server: server, Token: "test-token"}, version, dir)
+	a, err := NewAPI(&Config{Server: server, Token: "test-token"}, env(), version, dir)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -207,7 +207,7 @@ func TestDo_a429IsNotRetried(t *testing.T) {
 
 func TestNewOnceAPI_sendsAKeyedWriteOnce(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"store unavailable","code":"unavailable"}`))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
+	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestNewOnceAPI_sendsAKeyedWriteOnce(t *testing.T) {
 
 func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"store unavailable","code":"unavailable"}`))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, "v1.1.0", t.TempDir())
+	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 		msg, _ := json.Marshal(map[string]string{"error": "refused " + got + " / " + url.PathEscape(got), "code": got})
 		answerJSON(http.StatusUnauthorized, string(msg))(w, r)
 	})
-	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, env(), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
