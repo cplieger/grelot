@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 )
 
 var testNow = time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
