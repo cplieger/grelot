@@ -40,7 +40,7 @@ type ProjectUpdateBody struct {
 	Name    *wire.Title        `json:"name,omitempty"`
 	Paths   *wire.ProjectPaths `json:"paths,omitempty"`
 	Outcome *wire.Text         `json:"outcome,omitempty"`
-	Clear   ProjectFields      `json:"clear,omitempty"`
+	Clear   projectFields      `json:"clear,omitempty"`
 }
 
 // ProjectField names a project field an update clears.
@@ -52,11 +52,11 @@ const ProjectFieldOutcome ProjectField = "outcome"
 // Values lists every ProjectField, in the order the document does.
 func (ProjectField) Values() []string { return []string{string(ProjectFieldOutcome)} }
 
-// ProjectFields is the fields an update clears.
-type ProjectFields []ProjectField
+// projectFields is the fields an update clears.
+type projectFields []ProjectField
 
 // Count is the lengths the server takes.
-func (ProjectFields) Count() (lo, hi int) { return 0, 1 }
+func (projectFields) Count() (lo, hi int) { return 0, 1 }
 
 // ProjectParams names a project.
 type ProjectParams struct {
