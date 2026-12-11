@@ -1,6 +1,6 @@
 package rule
 
-// Column is a task's board column (design section 3.8). It is derived from
+// Column is a task's board column. It is derived from
 // the row on every read, never stored.
 type Column string
 
@@ -59,7 +59,7 @@ func (t Task) Claimed() bool {
 }
 
 // NeedsDone reports whether every need, given by its state, is done. A
-// dropped or draft need never satisfies (design section 3.4).
+// dropped or draft need never satisfies.
 func NeedsDone(needs []State) bool {
 	for _, s := range needs {
 		if s != Done {

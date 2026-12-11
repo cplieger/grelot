@@ -64,8 +64,8 @@ func checkDeliveries(t *testing.T, got, want map[uint64]bool) {
 	}
 }
 
-// TestAudience_quietAndReminderWakes is the rule half of design section 10
-// "Reminder and quiet-post wakes".
+// TestAudience_quietAndReminderWakes checks which followers the quiet task
+// posts and the draft reminder wake.
 func TestAudience_quietAndReminderWakes(t *testing.T) {
 	subs := []Subscription{
 		pathRow(w1, "/workspace/app", LevelMentions, ReasonFollow),
@@ -138,7 +138,7 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 		checkDeliveries(t, deliveries(t, agentPost, wait), map[uint64]bool{w4: false})
 	})
 	t.Run("a tasks follower with a creator's follow on its planned task", func(t *testing.T) {
-		// Design section 3.9 steps 4 and 5: the planner opened T88, so it
+		// The planner opened T88, so it
 		// holds the creator's mentions follow beside its tasks follow.
 		rows := []Subscription{
 			pathRow(w4, "/workspace/app", LevelTasks, ReasonFollow),
@@ -159,8 +159,8 @@ func TestAudience_quietAndReminderWakes(t *testing.T) {
 	})
 }
 
-// TestAudience_mentionOutsideOwnFolder is the rule half of design section 10
-// "A mention outside one's own folder".
+// TestAudience_mentionOutsideOwnFolder checks that a mention reaches an
+// agent outside its own folder.
 func TestAudience_mentionOutsideOwnFolder(t *testing.T) {
 	subs := []Subscription{
 		pathRow(sender, "/workspace/app", LevelMentions, ReasonWork),
@@ -354,7 +354,7 @@ func TestAudience_sortedByRecipient(t *testing.T) {
 	}
 }
 
-// TestAudience_sameRowsAnyOrder checks design section 2.2's tie rule over
+// TestAudience_sameRowsAnyOrder checks the tie rule over
 // every order of one identity's equally specific work and follow rows, a
 // broader follow, a task owner row, task waits and a task thread's row.
 func TestAudience_sameRowsAnyOrder(t *testing.T) {
@@ -463,7 +463,7 @@ func TestStatus_Quiet(t *testing.T) {
 	}
 }
 
-// TestAudience_namesThatAllMiss is design section 2.2's "No names": an
+// TestAudience_namesThatAllMiss is the no-names case: an
 // unmatched name adds no wake target and matching subscriptions keep their
 // levels. The post's answer, not the audience, reports the unmatched names.
 func TestAudience_namesThatAllMiss(t *testing.T) {

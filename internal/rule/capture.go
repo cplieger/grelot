@@ -1,8 +1,7 @@
 package rule
 
 // CaptureHelp is the capture rule as grelot help states it: its first
-// paragraph holds design section 3.10's words, which the manual must
-// repeat unchanged.
+// paragraph is fixed text, which the manual must repeat unchanged.
 const CaptureHelp = `**Record the owner's ideas as drafts.** When the human owner floats an uncommitted idea, record a draft, quote the relevant words in its body, identify the chat and date, and tell the owner the draft ID.
 
 - An uncommitted idea sounds like "we should probably", "later" or "in a few weeks".

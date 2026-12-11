@@ -217,7 +217,7 @@ func TestPost_anAddressedAnnouncementPrintsEachReply(t *testing.T) {
 }
 
 // --notify-read all asks every recipient's receipt; a new --name renames
-// the identity through POST /api/v1/me/update before the post (S1-10).
+// the identity through POST /api/v1/me/update before the post.
 func TestPost_notifyAllAndARename(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -234,7 +234,7 @@ func TestPost_notifyAllAndARename(t *testing.T) {
 	}
 }
 
-// A delegate's claim sends the link alone: its name is its handle (S1-6).
+// A delegate's claim sends the link alone: its name is its handle.
 func TestRegister_aDelegateClaimSendsNoName(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/register": {status: http.StatusCreated, body: identityRow("ada/review")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")

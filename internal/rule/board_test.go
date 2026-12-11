@@ -79,7 +79,7 @@ func TestColumns(t *testing.T) {
 	}
 }
 
-// TestBoard_moves is the rule half of design section 10 "The board".
+// TestBoard_moves checks how a task moves across the board's columns.
 func TestBoard_moves(t *testing.T) {
 	apply := func(t *testing.T, task Task, c Call) Task {
 		t.Helper()
@@ -130,8 +130,7 @@ func TestBoard_moves(t *testing.T) {
 	})
 }
 
-// TestBoard_blockedCurrentTask is the rule half of design section 10 "A
-// blocked current task".
+// TestBoard_blockedCurrentTask checks the column of a blocked current task.
 func TestBoard_blockedCurrentTask(t *testing.T) {
 	t32 := Task{State: Open, Owner: w1, Current: true}
 	t33 := Task{State: Open, Owner: w1, NeedsDone: true}

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// FuzzApply checks the enforcement invariants of design section 0 over any
+// FuzzApply checks the server's enforcement invariants over any
 // task and call: state moves only along the table, a draft never has an
 // owner, the draft check runs first, and a current task is open and owned.
 func FuzzApply(f *testing.F) {

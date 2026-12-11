@@ -138,7 +138,7 @@ func Apply(t Task, c Call) (next Task, changed bool, err error) {
 }
 
 // touchesOwner lists the actions the draft check refuses on a draft,
-// before any ownership check (design section 0).
+// before any ownership check.
 func touchesOwner(a Action) bool {
 	switch a {
 	case ActionTake, ActionGive, ActionStart, ActionRelease, ActionDone:

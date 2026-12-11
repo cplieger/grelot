@@ -63,8 +63,8 @@ func fuzzPost(kind, wake, status, names, direct byte) Post {
 	return p
 }
 
-// FuzzAudience_oneDeliveryPerRecipient checks design section 2.1's steps 3
-// and 4 over any rows: one delivery per recipient, none to the
+// FuzzAudience_oneDeliveryPerRecipient checks the delivery steps over any
+// rows: one delivery per recipient, none to the
 // sender, the same answer under any permutation and repeat of the rows,
 // and every eligible explicit target delivered and woken. It also checks
 // that a task row added at any level never turns a woken recipient quiet.

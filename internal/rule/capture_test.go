@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// TestCaptureHelp is the rule half of design section 10 "The capture rule
-// is discoverable": the help text states section 3.10's rule in its words.
+// TestCaptureHelp checks that the capture rule is discoverable: the help
+// text states the rule in its fixed words.
 func TestCaptureHelp(t *testing.T) {
 	const words = "When the human owner floats an uncommitted idea, record a draft, " +
 		"quote the relevant words in its body, identify the chat and date, " +

@@ -137,8 +137,8 @@ func TestManual_everyCommandHasOneSectionWithAnExample(t *testing.T) {
 	}
 }
 
-// The manual carries the capture rule in the design's words, the removal
-// text and the follow text (design 3.10, MSG-R3, FOL-5).
+// The manual carries the capture rule in its fixed words, the removal
+// text and the follow text.
 func TestManual_carriesTheCaptureRemovalAndFollowRules(t *testing.T) {
 	for _, want := range []string{
 		"When the human owner floats an uncommitted idea, record a draft, quote the relevant words in its body, identify the chat and date, and tell the owner the draft ID.",
@@ -159,8 +159,7 @@ func TestManual_carriesTheCaptureRemovalAndFollowRules(t *testing.T) {
 }
 
 // The inbox text says the page's ack marks it read, a page of notices
-// alone included, and that the turn's line shows the last read (design 5
-// "The guarded ack" and "The status line's last read").
+// alone included, and that the turn's line shows the last read.
 func TestManual_inboxSaysOnlyTheAckMarksAPageRead(t *testing.T) {
 	for _, want := range []string{
 		"a page of those lines alone is marked read too",

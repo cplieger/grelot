@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// FuzzTask_Column checks design section 3.8 over any task: it lands in
+// FuzzTask_Column checks the board columns over any task: it lands in
 // exactly one column, the one whose row it satisfies, and counts as
 // remaining and claimed by that column alone.
 func FuzzTask_Column(f *testing.F) {

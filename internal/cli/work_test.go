@@ -281,8 +281,7 @@ func TestWork_listSendsTheFiltersAndPrintsCompactLines(t *testing.T) {
 
 // --blocking='@me' sends @me for the server to resolve, and a name without
 // its @; each listed task prints, in the server's order, what it holds
-// back and unblocks and one line per dependant (design 10 "An owner's own
-// blocking list").
+// back and unblocks and one line per dependant.
 func TestWork_blockingPrintsEachTasksDependants(t *testing.T) {
 	ada := `{"id":2,"name":"ada","registered":true}`
 	t1 := taskRow(1, "store", `,"owner":`+ada+`,"holds_back":3,"unblocks_count":2,"dependants":[`+

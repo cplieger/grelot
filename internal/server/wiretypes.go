@@ -54,7 +54,7 @@ func previousOf(names map[wire.IdentityID]store.Named, id wire.IdentityID) Previ
 	return p
 }
 
-// The access classes of design 5, as httpwire's classes: agent is a key
+// grelot's access classes, as httpwire's classes: agent is a key
 // with the agent scope, agent-or-owner that or a person's session.
 var (
 	accessAgent        = httpwire.Access{Class: httpwire.Key, Scope: scopeAgent}

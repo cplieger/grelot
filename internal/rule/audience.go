@@ -169,7 +169,7 @@ func (a audience) at(who uint64) *recipient {
 // add counts row s, matched at rank. The most specific path row sets the
 // path level, the highest among rows at one path; task and thread rows
 // keep their highest level apart, so a task row raises the effective level
-// and never lowers it, since design section 2.2 ranks paths only.
+// and never lowers it, since only path rows are ranked by specificity.
 func (a audience) add(s *Subscription, rank int) {
 	r := a.at(s.Who)
 	switch {
@@ -184,7 +184,7 @@ func (a audience) add(s *Subscription, rank int) {
 	}
 }
 
-// Audience computes p's deliveries by design section 2.1's steps over the
+// Audience computes p's deliveries over the
 // subscription rows the caller read for it; a row whose target p does not
 // match is ignored. The answer holds one delivery per recipient in id
 // order, never the sender's. A malformed post or row is ErrBadCall.
@@ -233,7 +233,7 @@ func (p *Post) matches(t Target) (rank int, ok bool) {
 	return 0, t.Key == p.Thread
 }
 
-// wakes applies design section 2.2 to one recipient. A wait row alone
+// wakes decides whether p wakes one recipient. A wait row alone
 // wakes only on done or dropped, and never sets the level.
 func (p *Post) wakes(r *recipient) bool {
 	switch {

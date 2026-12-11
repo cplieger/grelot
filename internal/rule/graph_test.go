@@ -46,7 +46,7 @@ func (g failGraph) NeededBy(id string) ([]string, error) {
 	return g.memGraph.NeededBy(id)
 }
 
-// waves is design section 3.9's example: T4 needs T1, T5 needs T4, and T6
+// waves is a planned graph: T4 needs T1, T5 needs T4, and T6
 // needs T2 and T3, across two repos' ids.
 func waves() memGraph {
 	return memGraph{"T4": {"T1"}, "T5": {"T4"}, "T6": {"T2", "T3"}}

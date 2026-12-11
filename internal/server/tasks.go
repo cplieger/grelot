@@ -571,7 +571,7 @@ func (s *Server) wait(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 }
 
 // takeNext claims nothing: a keyed claim's replay is not yet decided by
-// the pinned httpwire tag (design section 3.3), so it answers
+// the pinned httpwire tag, so it answers
 // replay_pending once its body checks pass.
 func (*Server) takeNext(_ context.Context, c httpwire.Call[httpwire.None, httpwire.None, TakeNextBody, httpwire.None]) (TaskRow, error) {
 	if (c.Body.Path == nil) == (c.Body.Project == nil) {

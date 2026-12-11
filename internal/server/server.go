@@ -21,7 +21,7 @@ type Principal struct {
 
 // Credential is p as httpwire's WithCredential takes it, qualified by its
 // kind, so a key and a session whose IDs are equal never share a replay
-// slot or a per-credential budget (PLAN section 8 answer 13).
+// slot or a per-credential budget.
 func (p Principal) Credential() string {
 	if p.Key {
 		return "key:" + p.ID

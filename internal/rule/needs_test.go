@@ -30,8 +30,8 @@ func columnOf(owner uint64, needs ...State) Column {
 	return Task{State: Open, Owner: owner, NeedsDone: NeedsDone(needs)}.Column()
 }
 
-// TestBoard_droppedNeed is the rule half of design section 10 "A dropped
-// dependency" and "Unlinking a dropped task".
+// TestBoard_droppedNeed checks a dropped dependency and unlinking a dropped
+// task.
 func TestBoard_droppedNeed(t *testing.T) {
 	if got := columnOf(0, Dropped); got != ColumnWaiting {
 		t.Errorf("unowned, its need dropped: %q; want waiting", got)
@@ -47,9 +47,8 @@ func TestBoard_droppedNeed(t *testing.T) {
 	}
 }
 
-// TestBoard_twoWaitingOnOneDeploy is the rule half of design section 10
-// "two tasks waiting on one deploy task" and of a task needing a draft
-// (design 3.4).
+// TestBoard_twoWaitingOnOneDeploy checks two tasks waiting on one deploy
+// task, and a task needing a draft.
 func TestBoard_twoWaitingOnOneDeploy(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -73,8 +72,8 @@ func TestBoard_twoWaitingOnOneDeploy(t *testing.T) {
 	}
 }
 
-// TestBoard_blockedOnUser is the column half of design section 10 "The
-// @user blocking view": T31 and T32 need T90, owned by @user, and T32 also
+// TestBoard_blockedOnUser checks the columns behind the @user blocking
+// view: T31 and T32 need T90, owned by @user, and T32 also
 // needs T33.
 func TestBoard_blockedOnUser(t *testing.T) {
 	for _, tc := range []struct {
