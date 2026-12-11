@@ -24,7 +24,7 @@ func FuzzTask_Column(f *testing.F) {
 		}
 		col := task.Column()
 		if n := countColumn(col); n != 1 {
-			t.Fatalf("%+v: column %q appears %d times in Columns()", task, col, n)
+			t.Fatalf("%+v: column %q appears %d times in Values()", task, col, n)
 		}
 		open := task.State == Open
 		rows := map[Column]bool{
@@ -38,11 +38,11 @@ func FuzzTask_Column(f *testing.F) {
 		if !rows[col] {
 			t.Fatalf("%+v is in %q but does not satisfy its row", task, col)
 		}
-		for _, earlier := range Columns() {
-			if earlier == col {
+		for _, earlier := range Column("").Values() {
+			if Column(earlier) == col {
 				break
 			}
-			if rows[earlier] {
+			if rows[Column(earlier)] {
 				t.Fatalf("%+v is in %q but the earlier row %q matches", task, col, earlier)
 			}
 		}
@@ -63,8 +63,8 @@ func FuzzTask_Column(f *testing.F) {
 
 func countColumn(c Column) int {
 	n := 0
-	for _, col := range Columns() {
-		if col == c {
+	for _, col := range Column("").Values() {
+		if Column(col) == c {
 			n++
 		}
 	}

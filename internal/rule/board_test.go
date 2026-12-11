@@ -1,6 +1,9 @@
 package rule
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestTask_Column(t *testing.T) {
 	for _, tc := range []struct {
@@ -59,23 +62,15 @@ func TestTask_RemainingAndClaimed(t *testing.T) {
 	}
 }
 
-func TestColumns(t *testing.T) {
-	want := []Column{
-		ColumnDrafts, ColumnClosed, ColumnWaiting,
-		ColumnInProgress, ColumnQueued, ColumnAvailable,
+func TestColumnValues(t *testing.T) {
+	want := []string{"drafts", "closed", "waiting", "in_progress", "queued", "available"}
+	got := Column("").Values()
+	if !slices.Equal(got, want) {
+		t.Fatalf("Values() = %q; want %q", got, want)
 	}
-	got := Columns()
-	if len(got) != len(want) {
-		t.Fatalf("Columns() = %q; want %q", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("Columns()[%d] = %q; want %q", i, got[i], want[i])
-		}
-	}
-	got[0] = ColumnAvailable
-	if Columns()[0] != ColumnDrafts {
-		t.Error("Columns shares its slice with callers")
+	got[0] = "available"
+	if Column("").Values()[0] != "drafts" {
+		t.Error("Values shares its slice with callers")
 	}
 }
 

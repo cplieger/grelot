@@ -14,17 +14,10 @@ const (
 	ColumnAvailable  Column = "available"
 )
 
-// Values lists every Column, in the order the document does.
+// Values lists every Column in precedence order, the order the document
+// lists them in, as a new slice per call.
 func (Column) Values() []string {
 	return []string{string(ColumnDrafts), string(ColumnClosed), string(ColumnWaiting), string(ColumnInProgress), string(ColumnQueued), string(ColumnAvailable)}
-}
-
-// Columns returns the columns in precedence order, a new slice per call.
-func Columns() []Column {
-	return []Column{
-		ColumnDrafts, ColumnClosed, ColumnWaiting,
-		ColumnInProgress, ColumnQueued, ColumnAvailable,
-	}
 }
 
 // Column returns the first column in precedence order whose row t matches,
