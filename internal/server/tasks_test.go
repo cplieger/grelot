@@ -57,7 +57,7 @@ func (h *taskHarness) call(t testing.TB, who, method, target string, body any) *
 }
 
 // update serves a POST to an update row carrying If-Match: tag.
-func (h *taskHarness) update(t testing.TB, who, target string, tag string, body any) *httptest.ResponseRecorder {
+func (h *taskHarness) update(t testing.TB, who, target, tag string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	p, session, _ := strings.Cut(who, "|")
 	r := req(t, http.MethodPost, target, p, session, body)

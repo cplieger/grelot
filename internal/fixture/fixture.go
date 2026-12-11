@@ -51,9 +51,9 @@ type Tasks struct {
 	tasks    map[wire.TaskID]*task
 	projects map[wire.ProjectID]*project
 	waits    map[wire.TaskID][]wire.IdentityID
+	open     string
 	lastTask wire.TaskID
 	lastProj wire.ProjectID
-	open     string
 	mu       sync.Mutex
 }
 
