@@ -1,0 +1,147 @@
+package client
+
+import (
+	"context"
+	"crypto/tls"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+// stubProxy tunnels every CONNECT to backend, whatever host it names, and
+// keeps the hosts it was asked for.
+type stubProxy struct {
+	srv     *httptest.Server
+	targets []string
+	mu      sync.Mutex
+}
+
+func newStubProxy(t *testing.T, backend string) *stubProxy {
+	t.Helper()
+	p := &stubProxy{}
+	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
+			return
+		}
+		p.mu.Lock()
+		p.targets = append(p.targets, r.Host)
+		p.mu.Unlock()
+		up, err := net.Dial("tcp", backend)
+		if err != nil {
+			http.Error(w, "backend down", http.StatusBadGateway)
+			return
+		}
+		conn, rw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			_ = up.Close()
+			return
+		}
+		defer conn.Close()
+		_, _ = rw.WriteString("HTTP/1.1 200 Connection established\r\n\r\n")
+		_ = rw.Flush()
+		go func() {
+			_, _ = io.Copy(up, rw)
+			_ = up.Close()
+		}()
+		_, _ = io.Copy(conn, up)
+	}))
+	t.Cleanup(p.srv.Close)
+	return p
+}
+
+func (p *stubProxy) seen() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.targets)
+}
+
+// With HTTPS_PROXY set, a call and a keyed write each reach the server
+// through the proxy, asked for the configured host: a name only the proxy
+// resolves, since loopback is never proxied.
+func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
+	ca := newTestCAFor(t, nil, []string{"grelot.example"})
+	var n atomic.Int64
+	srv := httptest.NewUnstartedServer(countingHandler(&n))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	proxy := newStubProxy(t, srv.Listener.Addr().String())
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	target := net.JoinHostPort("grelot.example", port)
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.srv.URL))
+	if err != nil {
+		t.Fatalf("NewAPI: %v", err)
+	}
+	for _, r := range []*Request{
+		{Method: http.MethodGet, Path: "/api/v1/me"},
+		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Keyed: &Keyed{Op: "posts.create", Check: "grelot inbox"}},
+	} {
+		if _, err := a.Do(t.Context(), r, nil); err != nil {
+			t.Errorf("%s %s: %v", r.Method, r.Path, err)
+		}
+	}
+	if got, want := proxy.seen(), []string{target, target}; !slices.Equal(got, want) {
+		t.Errorf("the proxy was asked for %q, want %q", got, want)
+	}
+	if got := n.Load(); got != 2 {
+		t.Errorf("the server took %d requests, want 2", got)
+	}
+}
+
+// With nothing set, a call and a keyed write each dial the configured host
+// itself. The host is a name, not loopback, so a proxy would be used were one
+// chosen; the swapped http.DefaultTransport, which NewAPI clones, records each
+// dial and routes the name to the server, so this test must not run in
+// parallel.
+func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
+	ca := newTestCAFor(t, nil, []string{"grelot.example"})
+	var n atomic.Int64
+	srv := httptest.NewUnstartedServer(countingHandler(&n))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	target := net.JoinHostPort("grelot.example", port)
+	orig := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = orig })
+	tr := orig.(*http.Transport).Clone()
+	var mu sync.Mutex
+	var dialed []string
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		mu.Lock()
+		dialed = append(dialed, addr)
+		mu.Unlock()
+		if addr == target {
+			addr = srv.Listener.Addr().String()
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	http.DefaultTransport = tr
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env())
+	if err != nil {
+		t.Fatalf("NewAPI: %v", err)
+	}
+	for _, r := range []*Request{
+		{Method: http.MethodGet, Path: "/api/v1/me"},
+		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Keyed: &Keyed{Op: "posts.create", Check: "grelot inbox"}},
+	} {
+		if _, err := a.Do(t.Context(), r, nil); err != nil {
+			t.Errorf("%s %s: %v", r.Method, r.Path, err)
+		}
+	}
+	mu.Lock()
+	got := slices.Clone(dialed)
+	mu.Unlock()
+	if want := []string{target, target}; !slices.Equal(got, want) {
+		t.Errorf("the client dialed %q, want %q", got, want)
+	}
+	if got := n.Load(); got != 2 {
+		t.Errorf("the server took %d requests, want 2", got)
+	}
+}

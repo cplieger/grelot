@@ -74,7 +74,7 @@ func (r *run) serverVersion(ctx context.Context, anonymous bool) (string, error)
 	if err != nil {
 		return "", err
 	}
-	a, err := client.NewOnceAPI(cfg, r.Version, r.ConfigDir)
+	a, err := client.NewOnceAPI(cfg, r.Version, r.ConfigDir, r.Lookup)
 	if err != nil {
 		return "", err
 	}

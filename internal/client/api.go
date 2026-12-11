@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/textsafe"
@@ -72,9 +73,10 @@ type API struct {
 // with backoff on a network error or a retryable status other than 429,
 // which answers at once naming its wait; a write is sent once, and a keyed
 // write as Request.Keyed says. No redirect is followed, since one would
-// carry the bearer and the key elsewhere.
-func NewAPI(cfg *Config, clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, clientVersion, configDir, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
+// carry the bearer and the key elsewhere. lookup supplies the proxy settings
+// envx.Proxy reads, none meaning a direct dial; its refusal is returned as given.
+func NewAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool)) (*API, error) {
+	return newAPI(cfg, clientVersion, configDir, lookup, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
 }
 
 // checkRetry is the library's verdict less 429: a rate-limited call's wait
@@ -89,11 +91,11 @@ func checkRetry(_ context.Context, resp *http.Response, err error) (bool, error)
 // NewOnceAPI is NewAPI sending a GET once too: a hook makes at most one
 // request within its budget, and a version check reports a server that
 // does not answer at once.
-func NewOnceAPI(cfg *Config, clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, clientVersion, configDir, httpclient.TransportConfig{MaxAttempts: -1})
+func NewOnceAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool)) (*API, error) {
+	return newAPI(cfg, clientVersion, configDir, lookup, httpclient.TransportConfig{MaxAttempts: -1})
 }
 
-func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.TransportConfig) (*API, error) {
+func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool), retry httpclient.TransportConfig) (*API, error) {
 	var tlsConf *tls.Config
 	if cfg.Pin != "" {
 		pin, err := ParsePin(cfg.Pin)
@@ -107,7 +109,11 @@ func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.Trans
 		}
 		tlsConf = pinnedTLS(pin, u.Hostname())
 	}
-	base, err := httpclient.CloneDefaultTransport()
+	proxy, err := envx.Source{Lookup: lookup}.Proxy(httpclient.ProxyFunc)
+	if err != nil {
+		return nil, err
+	}
+	base, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(proxy))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +122,7 @@ func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.Trans
 	}
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout
-	keyed, err := keyedClient(tlsConf)
+	keyed, err := keyedClient(tlsConf, proxy)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +136,8 @@ func newAPI(cfg *Config, clientVersion, configDir string, retry httpclient.Trans
 // carrying an Idempotency-Key, and net/http replays one on its own when
 // a reused connection fails, so each attempt takes a fresh HTTP/1.1
 // connection and only doKeyed resends.
-func keyedClient(tlsConf *tls.Config) (*http.Client, error) {
-	t, err := httpclient.CloneDefaultTransport()
+func keyedClient(tlsConf *tls.Config, proxy func(*http.Request) (*url.URL, error)) (*http.Client, error) {
+	t, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(proxy))
 	if err != nil {
 		return nil, err
 	}

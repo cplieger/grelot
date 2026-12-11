@@ -52,7 +52,7 @@ func (f *fakeServer) requests() []captured {
 func newTestAPI(t *testing.T, server, version string) (*API, string) {
 	t.Helper()
 	dir := t.TempDir()
-	a, err := NewAPI(&Config{Server: server, Token: "test-token", Pin: pinOf(server)}, version, dir)
+	a, err := NewAPI(&Config{Server: server, Token: "test-token", Pin: pinOf(server)}, version, dir, env())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestDo_a429IsNotRetried(t *testing.T) {
 
 func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, envelope("unavailable", "store unavailable")))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token", Pin: pinOf(f.srv.URL)}, "v1.1.0", t.TempDir())
+	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token", Pin: pinOf(f.srv.URL)}, "v1.1.0", t.TempDir(), env())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 		w.Header().Set("Grelot-Version", got)
 		answerJSON(http.StatusUnauthorized, envelope("auth_required", "refused "+got+" / "+url.PathEscape(got)))(w, r)
 	})
-	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer, Pin: pinOf(f.srv.URL)}, "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer, Pin: pinOf(f.srv.URL)}, "v1.1.0", t.TempDir(), env())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}

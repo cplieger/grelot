@@ -336,7 +336,7 @@ func (h *hookCall) childStart(ctx context.Context, c hook.Class, subagent bool, 
 	if err != nil {
 		return failLine(err, budget)
 	}
-	api, err := client.NewOnceAPI(cfg, h.Version, h.ConfigDir)
+	api, err := client.NewOnceAPI(cfg, h.Version, h.ConfigDir, h.Lookup)
 	if err != nil {
 		return failLine(err, budget)
 	}

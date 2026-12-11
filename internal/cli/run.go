@@ -110,7 +110,7 @@ func (r *run) client(identity bool) (*client.API, error) {
 	if r.verb == verbHook {
 		newAPI = client.NewOnceAPI
 	}
-	a, err := newAPI(cfg, r.Version, r.ConfigDir)
+	a, err := newAPI(cfg, r.Version, r.ConfigDir, r.Lookup)
 	if err != nil {
 		return nil, err
 	}

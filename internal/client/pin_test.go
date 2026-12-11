@@ -125,7 +125,7 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			before := n.Load()
-			a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token", Pin: c.pin}, "v1.1.0", t.TempDir())
+			a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token", Pin: c.pin}, "v1.1.0", t.TempDir(), env())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -166,7 +166,7 @@ func TestDo_thePinnedServerMustNameTheHost(t *testing.T) {
 			srv.StartTLS()
 			t.Cleanup(srv.Close)
 			_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-			a, err := NewAPI(&Config{Server: "https://" + net.JoinHostPort(c.host, port), Token: "test-token", Pin: fingerprint(c.ca.root)}, "v1.1.0", t.TempDir())
+			a, err := NewAPI(&Config{Server: "https://" + net.JoinHostPort(c.host, port), Token: "test-token", Pin: fingerprint(c.ca.root)}, "v1.1.0", t.TempDir(), env())
 			if err != nil {
 				t.Fatal(err)
 			}
