@@ -179,6 +179,31 @@ func TestUpdateTag(t *testing.T) {
 	})
 }
 
+// The secret flags are stored per field, kept by an update that leaves
+// the field, set from the new text's match by one that replaces it, and
+// dropped by a clear.
+func TestSecretFlags(t *testing.T) {
+	ctx := t.Context()
+	f := New(nil, people)
+	task := create(t, f, store.TaskCreate{Title: "a", Body: "b", SecretWarnedBody: true})
+	if !task.SecretWarnedBody || task.SecretWarnedTitle {
+		t.Fatalf("created %+v, want the body flagged alone", task)
+	}
+	title := "t"
+	got, err := f.UpdateTask(ctx, task.ID, task.Tag, &store.TaskUpdate{By: alice, Title: &title, SecretWarnedTitle: true})
+	if err != nil || !got.SecretWarnedTitle || !got.SecretWarnedBody {
+		t.Fatalf("title update = %+v, %v; want both flagged", got, err)
+	}
+	got, err = f.UpdateTask(ctx, task.ID, got.Tag, &store.TaskUpdate{By: alice, Title: &title})
+	if err != nil || got.SecretWarnedTitle || !got.SecretWarnedBody {
+		t.Fatalf("clean title = %+v, %v; want the title's flag dropped, the body's kept", got, err)
+	}
+	got, err = f.UpdateTask(ctx, task.ID, got.Tag, &store.TaskUpdate{By: alice, ClearBody: true})
+	if err != nil || got.SecretWarnedBody {
+		t.Errorf("clear body = %+v, %v; want the body's flag dropped", got, err)
+	}
+}
+
 func TestStartMovesThePointer(t *testing.T) {
 	ctx := t.Context()
 	f := New(nil, people)

@@ -24,6 +24,10 @@ func Match(subject, body string) (rule string, ok bool) {
 	return match(body)
 }
 
+// MatchText answers the id of the secret pattern one text matched, as
+// Match judges each of its two; s must be at most MaxBody bytes.
+func MatchText(s string) (rule string, ok bool) { return match(s) }
+
 // match is secretscan.Match of s, then, for a multiline s that comes back
 // clear, of its final line alone, since a gitleaks line allowlist can be
 // silenced by an earlier line such as an import. A line ends at LF, CRLF

@@ -817,3 +817,143 @@ func TestTheUserBlockingView(t *testing.T) {
 		wantCode(t, h.call(t, "key k1|s-nobody", http.MethodGet, "/api/v1/tasks?blocking=@me", nil), http.StatusNotFound, "not_found")
 	})
 }
+
+// history.list?about=task:<n> answers the task's row as tasks.get answers
+// it and its opening post's row in opened; a task gone from work answers
+// no root.
+func TestHistoryAboutATask(t *testing.T) {
+	h := newTaskHarness(t)
+	task := h.create(t, map[string]any{"title": "retry loops forever on 503"})
+	opened := store.Message{
+		ID: 40, Thread: 7, At: testNow, Wake: rule.WakeAll, Actor: 2, Status: rule.StatusOpened,
+		About: store.About{Kind: rule.AboutNone}, Target: store.Target{Kind: rule.ThreadPath, Path: "/workspace/grelot"},
+		Opens: []store.Opened{{ID: task.ID, Title: "retry loops forever on 503", Ready: true}},
+	}
+	h.msg.root = &store.HistoryRoot{Task: task.ID, Opened: &opened}
+	h.msg.polls = []store.PollLink{{Ref: wire.MessageRef{Kind: wire.MessagePoll, ID: 41}, Question: "ship it?", ClosesAt: testNow.Add(time.Hour)}}
+	got := decode[HistoryPage](t, h.call(t, asAda, http.MethodGet, fmt.Sprintf("/api/v1/history?about=task:%d", task.ID), nil))
+	want := decode[TaskAnswer](t, h.call(t, asAda, http.MethodGet, taskURL(task.ID, ""), nil))
+	switch r := got.Root; {
+	case r == nil || r.Kind != rule.AboutTask || r.Task == nil || r.Message != nil:
+		t.Fatalf("root %+v, want kind task with the task's row", r)
+	case r.Task.ID != want.ID || r.Task.Title != want.Title || r.Task.Tag != want.Tag:
+		t.Errorf("root task %+v, want tasks.get's %+v", *r.Task, want)
+	case !slices.Equal(r.Task.Polls, want.Polls) || len(r.Task.Polls) != 1 || r.Task.Polls[0].Ref.ID != 41:
+		t.Errorf("root task polls %+v, want tasks.get's %+v", r.Task.Polls, want.Polls)
+	case r.Opened == nil || r.Opened.Ref != (wire.MessageRef{Kind: wire.MessagePost, ID: 40}) || r.Opened.Status == nil || *r.Opened.Status != rule.StatusOpened:
+		t.Errorf("opened %+v, want post:40's opened row", r.Opened)
+	}
+	h.msg.root = &store.HistoryRoot{Task: 999}
+	if got := decode[HistoryPage](t, h.call(t, asAda, http.MethodGet, "/api/v1/history?about=task:999", nil)); got.Root != nil {
+		t.Errorf("root %+v for a task gone from work, want none", got.Root)
+	}
+}
+
+// tasks.get answers every live poll linked to the task as the message
+// store lists them, 25 of them with no cap and no total.
+func TestTaskPolls(t *testing.T) {
+	h := newTaskHarness(t)
+	task := h.create(t, map[string]any{"title": "retry loops forever on 503"})
+	closes := testNow.Add(time.Hour)
+	for i := range 25 {
+		h.msg.polls = append(h.msg.polls, store.PollLink{Ref: wire.MessageRef{Kind: wire.MessagePoll, ID: wire.MessageID(100 - i)}, Question: fmt.Sprintf("q%d", i), ClosesAt: closes, Closed: i == 24})
+	}
+	rec := h.call(t, asAda, http.MethodGet, taskURL(task.ID, ""), nil)
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("answer %d %s: %v", rec.Code, rec.Body, err)
+	}
+	var polls []PollLinkRow
+	if err := json.Unmarshal(got["polls"], &polls); err != nil || len(polls) != 25 {
+		t.Fatalf("polls %s: %v, want 25", got["polls"], err)
+	}
+	if polls[0].Ref != (wire.MessageRef{Kind: wire.MessagePoll, ID: 100}) || polls[0].Question != "q0" || polls[0].State != PollOpen || !polls[0].ClosesAt.Equal(closes) {
+		t.Errorf("first poll %+v, want poll:100 q0, open, closing %v", polls[0], closes)
+	}
+	if polls[24].State != PollClosed {
+		t.Errorf("last poll %+v, want closed", polls[24])
+	}
+	if got["total"] != nil || got["polls_total"] != nil {
+		t.Errorf("answer %s carries a total", rec.Body)
+	}
+	if l := h.call(t, asAda, http.MethodGet, "/api/v1/tasks", nil); l.Code != http.StatusOK || !strings.Contains(l.Body.String(), task.Title) || strings.Contains(l.Body.String(), `"polls"`) {
+		t.Errorf("tasks.list answer %d %s, want the task's row with no polls", l.Code, l.Body)
+	}
+}
+
+// A task's secret-shaped title or body is warned, never refused: the
+// write's answer names the rule and the field to its caller, every read
+// carries a generic flag with the field and no rule, and an update that
+// clears or replaces the field drops it.
+func TestTaskSecretWarning(t *testing.T) {
+	h := newTaskHarness(t)
+	rec := h.call(t, asAda, http.MethodPost, "/api/v1/tasks", map[string]any{"path": "/workspace/grelot", "title": "rotate", "body": secretBody})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create answered %d %s, want 201", rec.Code, rec.Body)
+	}
+	created := decode[TaskRow](t, rec)
+	if w := created.SecretWarning; w == nil || w.Rule == nil || *w.Rule != "github-pat" || w.Generic != nil || w.Field != SecretFieldBody {
+		t.Errorf("create answered secret_warning %s, want {rule: github-pat, field: body}", rec.Body)
+	}
+	read := h.call(t, asBob, http.MethodGet, taskURL(created.ID, ""), nil)
+	if b := read.Body.String(); !strings.Contains(b, `"secret_warning":{"generic":true,"field":"body"}`) || strings.Contains(b, "github-pat") {
+		t.Errorf("another caller's read %s, want {generic: true, field: body} and no rule", b)
+	}
+	list := h.call(t, asBob, http.MethodGet, "/api/v1/tasks", nil)
+	if b := list.Body.String(); !strings.Contains(b, `"secret_warning":{"generic":true,"field":"body"}`) || strings.Contains(b, "github-pat") {
+		t.Errorf("the list %s, want the generic flag and no rule", b)
+	}
+	t.Run("an update leaving the field keeps the generic flag", func(t *testing.T) {
+		got := decode[TaskRow](t, h.update(t, asBob, taskURL(created.ID, "update"), created.Tag, map[string]any{"refs": []string{"PR 7"}}))
+		if w := got.SecretWarning; w == nil || w.Rule != nil || w.Generic == nil || !*w.Generic || w.Field != SecretFieldBody {
+			t.Errorf("update answered %+v, want the generic flag on body", got.SecretWarning)
+		}
+		created = got
+	})
+	t.Run("a secret-shaped title wins over the body", func(t *testing.T) {
+		rec := h.update(t, asBob, taskURL(created.ID, "update"), created.Tag, map[string]any{"title": secretBody[:len(secretBody)-1] + "6"})
+		got := decode[TaskRow](t, rec)
+		if w := got.SecretWarning; w == nil || w.Rule == nil || *w.Rule != "github-pat" || w.Field != SecretFieldTitle {
+			t.Errorf("update answered %s, want {rule: github-pat, field: title}", rec.Body)
+		}
+		got = decode[TaskRow](t, h.update(t, asBob, taskURL(created.ID, "update"), got.Tag, map[string]any{"title": "rotate"}))
+		if w := got.SecretWarning; w == nil || w.Rule != nil || w.Field != SecretFieldBody {
+			t.Errorf("a clean title answered %+v, want the body's generic flag left", got.SecretWarning)
+		}
+		created = got
+	})
+	t.Run("a write whose title and body both match names the title", func(t *testing.T) {
+		rec := h.call(t, asAda, http.MethodPost, "/api/v1/tasks", map[string]any{"path": "/workspace/grelot", "title": secretBody, "body": secretBody})
+		if w := decode[TaskRow](t, rec).SecretWarning; w == nil || w.Rule == nil || w.Field != SecretFieldTitle {
+			t.Errorf("create answered %s, want {rule, field: title}", rec.Body)
+		}
+	})
+	t.Run("clearing the body drops the flag", func(t *testing.T) {
+		rec := h.update(t, asBob, taskURL(created.ID, "update"), created.Tag, map[string]any{"clear": []string{"body"}})
+		if strings.Contains(rec.Body.String(), "secret_warning") {
+			t.Errorf("clear answered %s, want no secret_warning", rec.Body)
+		}
+		if b := h.call(t, asAda, http.MethodGet, taskURL(created.ID, ""), nil).Body.String(); strings.Contains(b, "secret_warning") {
+			t.Errorf("read after the clear %s, want no secret_warning", b)
+		}
+	})
+	t.Run("a clean task carries none", func(t *testing.T) {
+		rec := h.call(t, asAda, http.MethodPost, "/api/v1/tasks", map[string]any{"path": "/workspace/grelot", "title": "clean", "body": "words"})
+		if strings.Contains(rec.Body.String(), "secret_warning") || strings.Contains(rec.Body.String(), `"opened"`) {
+			t.Errorf("a clean create answered %s, want no secret_warning and, on the fixture, no opened", rec.Body)
+		}
+	})
+}
+
+// An open task's row carries the ref of the opening post its write
+// returned; a draft's and the fixture's carry none.
+func TestTaskRowCarriesOpened(t *testing.T) {
+	ref := wire.MessageRef{Kind: wire.MessagePost, ID: 10551}
+	got := taskRowOf(nil, &store.Task{ID: 31, State: rule.Open, Opened: &ref}, testNow)
+	if got.Opened == nil || *got.Opened != ref {
+		t.Errorf("row opened = %v, want %v", got.Opened, ref)
+	}
+	if got := taskRowOf(nil, &store.Task{ID: 32, State: rule.Draft}, testNow); got.Opened != nil {
+		t.Errorf("a draft's row opened = %v, want none", got.Opened)
+	}
+}

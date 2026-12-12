@@ -40,7 +40,9 @@ func TestPathTargets_refuseWhatNamesNoPath(t *testing.T) {
 		hint       string
 		takesEmpty bool
 	}{
-		"post":           {func(p string) []string { return append([]string{"post", p, "Question: shape"}, keep...) }, post, true},
+		"post": {func(p string) []string {
+			return append([]string{"post", p, "Question: shape", "--about=none"}, keep...)
+		}, post, true},
 		"follow":         {func(p string) []string { return []string{"follow", p} }, thread, true},
 		"unfollow":       {func(p string) []string { return []string{"unfollow", p} }, thread, true},
 		"reserve":        {func(p string) []string { return []string{"reserve", p, "--ttl=1h", "--reason", "x"} }, file, true},

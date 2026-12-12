@@ -100,7 +100,7 @@ func TestGuard_twoSessions(t *testing.T) {
 	writer.wd = clone
 	in, _ := json.Marshal(map[string]any{"session_id": "bob", "tool_name": "Write", "tool_input": map[string]string{"file_path": filepath.Join(clone, "retry.go")}})
 	code, out := writer.hook("guard", string(in))
-	want := "grelot: @ada holds /workspace/lib/retry.go until 2030-01-01 00:00 UTC (refactor); your write goes ahead. Coordinate with grelot post '@ada' or reserve it after them."
+	want := "grelot: @ada holds /workspace/lib/retry.go until 2030-01-01 00:00 UTC (refactor); your write goes ahead. Coordinate with grelot post '@ada' --about=none or reserve it after them."
 	if code != 0 || !strings.Contains(out, want) {
 		t.Errorf("the second session's guard: exit %d, stdout %q, want %q", code, out, want)
 	}

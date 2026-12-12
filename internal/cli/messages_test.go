@@ -108,7 +108,7 @@ func (closedPipe) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 // history prints the newest page oldest first, first lines unless --full,
 // and a tombstone for a removed message; --path keeps the path's threads.
 func TestHistory(t *testing.T) {
-	removed := `{"at":"2026-11-05T09:30:00Z","wake":"none","thread":{"kind":"path","id":4,"path":"/workspace/a"},"ref":{"kind":"post","id":9},` +
+	removed := `{"at":"2026-11-05T09:30:00Z","wake":"none","about":{"kind":"none"},"thread":{"kind":"path","id":4,"path":"/workspace/a"},"ref":{"kind":"post","id":9},` +
 		`"sender":{"id":3,"name":"beta","registered":true},"removed":{"at":"2026-11-05T09:40:00Z","kind":"deleted","by":{"id":1,"name":"user","registered":true}}}`
 	other := strings.Replace(messageRow(5, "elsewhere"), `"kind":"direct","id":3,"direct":{"id":2,"name":"ada","registered":true}`, `"kind":"path","id":6,"path":"/workspace/b"`, 1)
 	page := `{"items":[` + removed + `,` + messageRow(8, `one\ntwo`) + `,` + other + `],"offset":0,"total":3}`
@@ -152,17 +152,17 @@ func TestReceipts(t *testing.T) {
 		}
 	}
 	code, _, errOut = a.run("receipts", "4")
-	if code != exitUsage || !strings.Contains(errOut, "write post:<id> or announcement:<id>") {
+	if code != exitUsage || !strings.Contains(errOut, "write post:<id>, poll:<id> or announcement:<id>") {
 		t.Errorf("a bare number: exit %d, stderr %q", code, errOut)
 	}
 }
 
 func TestThreads_listsTheConversations(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/conversations": {body: `{"items":[{"thread":{"kind":"task","id":9,"task":31},"last":` +
-		strings.Replace(messageRow(7, "x"), `"kind":"direct","id":3,"direct":{"id":2,"name":"ada","registered":true}`, `"kind":"task","id":9,"task":31`, 1) + `,"unread":2}],"offset":0,"total":1}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/conversations": {body: `{"items":[{"thread":{"kind":"path","id":9,"path":"/workspace/lib"},"last":` +
+		strings.Replace(messageRow(7, "x"), `"kind":"direct","id":3,"direct":{"id":2,"name":"ada","registered":true}`, `"kind":"path","id":9,"path":"/workspace/lib"`, 1) + `,"unread":2}],"offset":0,"total":1}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("threads")
-	if code != 0 || !strings.Contains(out, "thread 9 T31 · 2 unread · last post:7 from @beta at 2026-11-05 09:00 UTC") {
+	if code != 0 || !strings.Contains(out, "thread 9 /workspace/lib · 2 unread · last post:7 from @beta at 2026-11-05 09:00 UTC") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }
@@ -187,7 +187,7 @@ func TestWait_readsTheInboxOnceItRings(t *testing.T) {
 // retract within the hour prints the tombstone and the rotate advice;
 // after it the refusal; a bare number is refused naming both forms.
 func TestRetract(t *testing.T) {
-	tomb := `{"at":"2026-11-05T09:00:00Z","wake":"none","thread":{"kind":"path","id":4,"path":"/workspace/a"},"ref":{"kind":"announcement","id":7},` +
+	tomb := `{"at":"2026-11-05T09:00:00Z","wake":"none","about":{"kind":"none"},"thread":{"kind":"path","id":4,"path":"/workspace/a"},"ref":{"kind":"announcement","id":7},` +
 		`"sender":{"id":2,"name":"ada","registered":true},"removed":{"at":"2026-11-05T09:20:00Z","kind":"retracted","by":{"id":2,"name":"ada","registered":true}}}`
 	rs := newRouteServer(t, map[string]routeAnswer{
 		"POST /api/v1/announcements/7/retract": {body: tomb},
@@ -206,7 +206,7 @@ func TestRetract(t *testing.T) {
 		t.Errorf("a closed window: exit %d, stderr %q", code, errOut)
 	}
 	before := len(rs.requests())
-	if code, _, errOut := a.run("retract", "7"); code != exitUsage || !strings.Contains(errOut, "post:<id> or announcement:<id>") || len(rs.requests()) != before {
+	if code, _, errOut := a.run("retract", "7"); code != exitUsage || !strings.Contains(errOut, "post:<id>, poll:<id> or announcement:<id>") || len(rs.requests()) != before {
 		t.Errorf("a bare number: exit %d, stderr %q, want refused before sending", code, errOut)
 	}
 }
@@ -221,7 +221,7 @@ func TestIdentityLines_fromTheRefusals(t *testing.T) {
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("hi")
-	if _, _, errOut := a.run(append([]string{"post", "@nobody", "s"}, keep...)...); !strings.Contains(errOut, "grelot: @nobody is not an agent: grelot who lists every agent\n") {
+	if _, _, errOut := a.run(append([]string{"post", "@nobody", "s"}, newTopic...)...); !strings.Contains(errOut, "grelot: @nobody is not an agent: grelot who lists every agent\n") {
 		t.Errorf("stderr %q", errOut)
 	}
 	if _, _, errOut := a.run("register", "cyd", "--paths", "/workspace/a", "--desc", "d"); !strings.Contains(errOut, "grelot: a dormant identity holds that name, for 3 days after its lease ended\n") {
@@ -230,7 +230,8 @@ func TestIdentityLines_fromTheRefusals(t *testing.T) {
 }
 
 // An announcement's line in inbox and history ends with the command that
-// replies to its sender; a retired sender's or a removed one's has none.
+// replies to its sender; a retired sender's, a removed one's and a ballot
+// on a poll in announce have none.
 func TestAnnouncementLines_nameTheReplyCommand(t *testing.T) {
 	announcement := func(id int, sender string) string {
 		row := strings.Replace(messageRow(id, "release"), `"kind":"direct","id":3,"direct":{"id":2,"name":"ada","registered":true}`, `"kind":"announce","id":1`, 1)
@@ -241,11 +242,13 @@ func TestAnnouncementLines_nameTheReplyCommand(t *testing.T) {
 	retired := announcement(5, `"sender":{"id":6,"name":"gone","registered":false}`)
 	removed := strings.Replace(announcement(6, `"sender":{"id":3,"name":"beta","registered":true}`), `"subject":"s","body":"release"`,
 		`"removed":{"at":"2026-11-05T09:40:00Z","kind":"retracted","by":{"id":3,"name":"beta","registered":true}}`, 1)
-	rows := []string{live, retired, removed}
+	ballot := strings.Replace(strings.Replace(announcement(7, `"sender":{"id":3,"name":"beta","registered":true}`), `"ref":{"kind":"announcement"`, `"ref":{"kind":"post"`, 1),
+		`"about":{"kind":"none"}`, `"about":{"kind":"poll","id":10560,"subject":"ship it?"},"choice":"A"`, 1)
+	rows := []string{live, retired, removed, ballot}
 	rs := newRouteServer(t, map[string]routeAnswer{
 		"GET /api/v1/inbox":      {body: inboxPage(rows, nil, "tok-1")},
 		"POST /api/v1/inbox/ack": {status: http.StatusNoContent},
-		"GET /api/v1/history":    {body: `{"items":[` + strings.Join(rows, ",") + `],"offset":0,"total":3}`},
+		"GET /api/v1/history":    {body: `{"items":[` + strings.Join(rows, ",") + `],"offset":0,"total":4}`},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	for _, verb := range []string{"inbox", "history"} {
@@ -254,13 +257,223 @@ func TestAnnouncementLines_nameTheReplyCommand(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
 			}
-			want := "announcement:4 · thread 1 announce · from @beta · 2026-11-05 09:00 UTC · reply with grelot post '@beta' …" + dataLabel + "\n"
+			want := "announcement:4 · thread 1 announce · from @beta · 2026-11-05 09:00 UTC · reply with grelot post '@beta' --about=none …" + dataLabel + "\n"
 			if !strings.Contains(out, want) {
 				t.Errorf("stdout %q, want %q", out, want)
 			}
 			if n := strings.Count(out, "reply with grelot post"); n != 1 {
-				t.Errorf("stdout %q names a reply %d times, want once: none for the retired sender or the removed announcement", out, n)
+				t.Errorf("stdout %q names a reply %d times, want once: none for the retired sender, the removed announcement or the ballot", out, n)
 			}
 		})
+	}
+}
+
+// row is a message row in /workspace/a's thread 4 from @beta at 09:00,
+// with extra members such as its about, subject and body.
+func row(id int, extra string) string {
+	return `{"at":"2026-11-05T09:00:00Z","wake":"none","thread":{"kind":"path","id":4,"path":"/workspace/a"},"ref":{"kind":"post","id":` +
+		strconv.Itoa(id) + `},"sender":{"id":3,"name":"beta","registered":true}` + extra + `}`
+}
+
+// A comment's inbox line names its root, with the root's subject or
+// title, or removed for a tombstone root, then its sender and subject; a
+// ballot adds its choice, a replaced message its replace time, and a
+// status post is worded from its status and actor.
+func TestInbox_aCommentNamesItsRoot(t *testing.T) {
+	msgs := []string{
+		row(7, `,"about":{"kind":"post","id":10552,"subject":"deploy plan"},"subject":"agreed","body":"x"`),
+		row(8, `,"about":{"kind":"task","id":31,"subject":"retry"},"subject":"repro","body":"x"`),
+		row(9, `,"about":{"kind":"poll","id":10560,"subject":"ship it?"},"choice":"A","subject":"yes","body":"x"`),
+		row(10, `,"about":{"kind":"post","id":10553,"removed":true},"subject":"late","body":"x"`),
+		row(11, `,"about":{"kind":"none"},"replaced_at":"2026-11-05T09:10:00Z","comments":0,"following":true,"subject":"fixed hash","body":"x"`),
+		row(12, `,"about":{"kind":"task","id":31,"subject":"retry"},"status":"taken","actor":{"id":2,"name":"ada","registered":true},"task":31`),
+	}
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/inbox": {body: inboxPage(msgs, nil, "tok-1")}, "POST /api/v1/inbox/ack": {status: http.StatusNoContent}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	code, out, errOut := a.run("inbox")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	for _, want := range []string{
+		`post:7 · re post:10552 "deploy plan" · @beta: agreed · thread 4 /workspace/a`,
+		`post:8 · re T31 "retry" · @beta: repro`,
+		`post:9 · re poll:10560 "ship it?" · @beta A: yes`,
+		`post:10 · re post:10553 removed · @beta: late`,
+		"post:11 (replaced 2026-11-05 09:10 UTC) · thread 4 /workspace/a · from @beta",
+		`post:12 · re T31 "retry" · taken by @ada · thread 4 /workspace/a`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout %q, want %q", out, want)
+		}
+	}
+	if strings.Contains(out, "subject: agreed") {
+		t.Errorf("stdout %q prints a comment's subject on a line of its own", out)
+	}
+}
+
+// A root that takes comments ends its line with its count and, only when
+// the reader does not follow it, the command that follows it; a direct
+// post takes no comments and shows none.
+func TestHistory_aRootShowsItsCountAndFollowCommand(t *testing.T) {
+	msgs := []string{
+		row(12, `,"about":{"kind":"none"},"comments":3,"following":false,"subject":"deploy plan","body":"x"`),
+		row(13, `,"about":{"kind":"none"},"comments":1,"following":true,"subject":"other","body":"x"`),
+		strings.Replace(messageRow(14, "direct"), `"about":{"kind":"none"}`, `"about":{"kind":"none"},"comments":0,"following":false`, 1),
+	}
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: `{"items":[` + strings.Join(msgs, ",") + `],"offset":0,"total":3}`}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	code, out, errOut := a.run("history")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	lines := map[int]string{}
+	for line := range strings.SplitSeq(out, "\n") {
+		if n, _, ok := strings.Cut(strings.TrimPrefix(line, "post:"), " "); ok && strings.HasPrefix(line, "post:") {
+			id, _ := strconv.Atoi(n)
+			lines[id] = line
+		}
+	}
+	if !strings.Contains(lines[12], "3 comments · grelot follow post:12 for replies") {
+		t.Errorf("post:12 line %q, want its count and follow command", lines[12])
+	}
+	if !strings.Contains(lines[13], "1 comment") || strings.Contains(lines[13], "grelot follow") {
+		t.Errorf("post:13 line %q, want its count and no follow command, since the reader follows it", lines[13])
+	}
+	if strings.Contains(lines[14], "comment") {
+		t.Errorf("post:14 line %q, want no count on a direct post", lines[14])
+	}
+}
+
+// pollRow is a poll root in thread 4: poll:10560 asking "ship it?",
+// closing at 14:00, with its poll object.
+func pollRow(poll string) string {
+	r := row(10560, `,"about":{"kind":"none"},"comments":4,"following":true,"subject":"ship it?","body":"A ships today, B waits","poll":`+poll)
+	return strings.Replace(r, `"ref":{"kind":"post"`, `"ref":{"kind":"poll"`, 1)
+}
+
+// history --about=poll:<id> prints the poll's header, its state, counts
+// and ballot count, or once closed its result, then one line per ballot;
+// --choice is sent as the filter.
+func TestHistory_aboutAPollPrintsItsHeaderAndBallots(t *testing.T) {
+	counts := `"options":[{"option":"A","count":3},{"option":"B","count":1},{"option":"C","count":0}]`
+	ballot := row(10561, `,"about":{"kind":"poll","id":10560,"subject":"ship it?"},"choice":"A","subject":"A, no hard limit","body":"x"`)
+	closes := `,"closes_at":"2026-11-05T14:00:00Z"`
+	cases := []struct {
+		name, poll, want string
+	}{{
+		name: "open",
+		poll: `{` + counts + closes + `,"state":"open","ballot_count":5}`,
+		want: `poll 10560 "ship it?" · open until 2026-11-05 14:00 UTC · A 3 · B 1 · C 0 · ballot count 5`,
+	}, {
+		name: "won",
+		poll: `{` + counts + closes + `,"state":"closed","result":{"outcome":"won","options":["A"]}}`,
+		want: `poll 10560 "ship it?" · closed 2026-11-05 14:00 UTC · won A`,
+	}, {
+		name: "tied",
+		poll: `{` + counts + closes + `,"state":"closed","result":{"outcome":"tied","options":["A","B"]}}`,
+		want: `poll 10560 "ship it?" · closed 2026-11-05 14:00 UTC · tied A, B`,
+	}, {
+		name: "none",
+		poll: `{` + counts + closes + `,"state":"closed","result":{"outcome":"none","options":[]}}`,
+		want: `poll 10560 "ship it?" · closed 2026-11-05 14:00 UTC · no ballots`,
+	}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			page := `{"root":{"kind":"poll","message":` + pollRow(tc.poll) + `},"items":[` + ballot + `],"offset":0,"total":1}`
+			rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: page}})
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			code, out, errOut := a.run("history", "--about=poll:10560", "--choice=A")
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			if q := rs.sent("GET /api/v1/history")[0].query; q != "about=poll%3A10560&choice=A&limit=20" {
+				t.Errorf("query %q", q)
+			}
+			if !strings.HasPrefix(out, tc.want) {
+				t.Errorf("stdout %q, want it to open with %q", out, tc.want)
+			}
+			if !strings.Contains(out, "\npost:10561 · @beta A: A, no hard limit · 2026-11-05 09:00 UTC") {
+				t.Errorf("stdout %q, want the ballot's line under the header", out)
+			}
+		})
+	}
+}
+
+// A poll's header names the reader's ballot and, while it can still be
+// replaced, the command that replaces it.
+func TestHistory_aPollNamesTheReadersBallot(t *testing.T) {
+	poll := `{"options":[{"option":"A","count":1}],"closes_at":"2026-11-05T14:00:00Z","state":"open","mine":{"ref":{"kind":"post","id":10561},"choice":"A","replace_by":"2026-11-05T10:00:00Z"}}`
+	page := `{"root":{"kind":"poll","message":` + pollRow(poll) + `},"items":[],"offset":0,"total":0}`
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: page}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	_, out, _ := a.run("history", "--about=poll:10560")
+	if want := "grelot replace post:10561 <subject> --choice=<key> before 2026-11-05 10:00 UTC"; !strings.Contains(out, want) {
+		t.Errorf("stdout %q, want %q", out, want)
+	}
+}
+
+// history --about=task:T31 sends task:31 and prints the task's record
+// line and its opening post, whose line per task ends with the follow
+// command only for a reader that does not follow it.
+func TestHistory_aboutATaskPrintsItsRecordAndOpeningPost(t *testing.T) {
+	for _, following := range []bool{false, true} {
+		t.Run(strconv.FormatBool(following), func(t *testing.T) {
+			opened := row(40, `,"about":{"kind":"none"},"comments":0,"following":false,"status":"opened","actor":{"id":5,"name":"lib-dev","registered":true},`+
+				`"opens":[{"id":31,"title":"retry loops forever on 503","ready":true,"comments":2,"following":`+strconv.FormatBool(following)+`}]`)
+			opened = strings.Replace(opened, `"path":"/workspace/a"`, `"path":"/workspace/lib"`, 1)
+			task := taskRow(31, "retry loops forever on 503", "")
+			page := `{"root":{"kind":"task","task":` + task[:len(task)-1] + `,"polls":[]},"opened":` + opened + `},"items":[],"offset":0,"total":0}`
+			rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: page}})
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			code, out, errOut := a.run("history", "--about=task:T31")
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+			if q := rs.sent("GET /api/v1/history")[0].query; q != "about=task%3A31&limit=20" {
+				t.Errorf("query %q", q)
+			}
+			for _, want := range []string{"T31 · available · retry loops forever on 503", `T31 "retry loops forever on 503" opened in /workspace/lib by @lib-dev, ready`} {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout %q, want %q", out, want)
+				}
+			}
+			if got := strings.Contains(out, "grelot work follow T31 for its posts"); got == following {
+				t.Errorf("stdout %q: follow command printed %v, following %v", out, got, following)
+			}
+			if strings.Contains(out, "grelot follow post:40") {
+				t.Errorf("stdout %q offers to follow the opening post, which takes no comments of its own", out)
+			}
+		})
+	}
+}
+
+// --about takes task:T<n>, post:<id> or poll:<id>, alone; --choice goes
+// only with a poll's; each refusal sends nothing. A root that is gone is
+// said so above the comments that remain.
+func TestHistory_aboutRefusalsAndAGoneRoot(t *testing.T) {
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: `{"items":[],"offset":0,"total":0}`}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--choice=A"}, "--choice goes only with a poll"},
+		{[]string{"--about=post:5", "--choice=A"}, "--choice goes only with a poll"},
+		{[]string{"--about=task:31"}, "write task:T31"},
+		{[]string{"--about=post:5", "--thread", "4"}, "name one of --thread, --path or --about"},
+		{[]string{"--about=none"}, "--about names a root"},
+		{[]string{"--about=post:x"}, "names nothing"},
+	} {
+		code, _, errOut := a.run(append([]string{"history"}, tc.args...)...)
+		if code != exitUsage || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: exit %d, stderr %q, want a usage refusal saying %q", tc.args, code, errOut, tc.want)
+		}
+	}
+	if n := len(rs.requests()); n != 0 {
+		t.Errorf("%d requests sent, want none", n)
+	}
+	code, out, _ := a.run("history", "--about=post:5")
+	if code != 0 || !strings.Contains(out, "grelot: post:5 is gone") {
+		t.Errorf("exit %d, stdout %q, want the root said gone", code, out)
 	}
 }

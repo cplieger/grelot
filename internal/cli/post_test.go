@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,10 @@ import (
 // keep is a post's identity flags, each kept.
 var keep = []string{"--name", "no change", "--paths", "no change", "--desc", "no change"}
 
-const postedAnswer = `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"renamed":[]}`
+// newTopic is a root post's about with the identity flags kept.
+var newTopic = append([]string{"--about=none"}, keep...)
+
+const postedAnswer = `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"renamed":[],"about":{"kind":"none"}}`
 
 func postServer(t *testing.T, answer string) *routeServer {
 	t.Helper()
@@ -31,7 +35,6 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 		names          []any
 	}{
 		{name: "an agent", to: "@bob", body: "hi", target: map[string]any{"kind": "direct", "name": "bob"}, wake: "none"},
-		{name: "a task", to: "T31", body: "found it", target: map[string]any{"kind": "task", "task": float64(31)}, wake: "none"},
 		{name: "announce", to: "announce", body: "@all: release", target: map[string]any{"kind": "announce"}, wake: "all"},
 		{name: "opening names", to: "@bob", body: "@ada, @cy-dev and @ada/review: look", target: map[string]any{"kind": "direct", "name": "bob"}, wake: "names", names: []any{"ada", "cy-dev", "ada/review"}},
 		{name: "a quoted name wakes nobody", to: "@bob", body: "see > @ada", target: map[string]any{"kind": "direct", "name": "bob"}, wake: "none"},
@@ -41,7 +44,7 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 			rs := postServer(t, postedAnswer)
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 			a.env.Stdin = strings.NewReader(c.body)
-			code, out, errOut := a.run(append([]string{"post", c.to, "subject"}, keep...)...)
+			code, out, errOut := a.run(append([]string{"post", c.to, "subject"}, newTopic...)...)
 			if code != 0 {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 			}
@@ -69,6 +72,32 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 	}
 }
 
+// A task is no post target and no follow target: each is refused before
+// any request, naming the form that fits.
+func TestTaskTargetsAreRefused(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		args       []string
+	}{
+		{name: "post", args: append([]string{"post", "T31", "found it"}, newTopic...), want: "--about=task:T31"},
+		{name: "follow", args: []string{"follow", "T31"}, want: "grelot work follow T31"},
+		{name: "unfollow", args: []string{"unfollow", "T31"}, want: "grelot work follow T31"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rs := postServer(t, postedAnswer)
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			a.env.Stdin = strings.NewReader("found it")
+			code, _, errOut := a.run(c.args...)
+			if code == 0 || !strings.Contains(errOut, c.want) {
+				t.Errorf("exit %d, stderr %q, want a refusal naming %q", code, errOut, c.want)
+			}
+			if n := len(rs.sent("POST /api/v1/posts")); n != 0 {
+				t.Errorf("%d posts sent, want none", n)
+			}
+		})
+	}
+}
+
 func mustJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -83,7 +112,7 @@ func TestPost_newIdentityFieldsGoThroughMe(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("hi")
-	code, _, errOut := a.run("post", "@bob", "s", "--name", "no change", "--paths", "no change", "--desc", "reviewing the CLI")
+	code, _, errOut := a.run("post", "@bob", "s", "--about=none", "--name", "no change", "--paths", "no change", "--desc", "reviewing the CLI")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -102,7 +131,7 @@ func TestPost_readReceipt(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("freeze")
-	code, _, errOut := a.run(append([]string{"post", "@bob", "s", "--notify-read", "@ada,@bob", "--by=2h"}, keep...)...)
+	code, _, errOut := a.run(append([]string{"post", "@bob", "s", "--notify-read", "@ada,@bob", "--by=2h"}, newTopic...)...)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -116,7 +145,7 @@ func TestPost_readReceipt(t *testing.T) {
 	for _, args := range [][]string{{"--notify-read", "all"}, {"--by=2h"}} {
 		rs := postServer(t, postedAnswer)
 		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
-		code, _, errOut := a.run(append(append([]string{"post", "@bob", "s"}, args...), keep...)...)
+		code, _, errOut := a.run(append(append([]string{"post", "@bob", "s"}, args...), newTopic...)...)
 		if code != exitUsage || !strings.Contains(errOut, "go together") {
 			t.Errorf("%v: exit %d, stderr %q, want a usage refusal", args, code, errOut)
 		}
@@ -131,11 +160,11 @@ func TestPost_readReceipt(t *testing.T) {
 func TestPost_printsTheAnswersLines(t *testing.T) {
 	full := `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":["nobody"],` +
 		`"renamed":[{"name":"amy","now":{"id":2,"name":"ada","registered":true}},{"name":"old","now":{"id":4,"name":"zed","registered":false}}],` +
-		`"follow_hint":{"path":"/workspace/grelot"}}`
+		`"follow_hint":{"path":"/workspace/grelot"},"about":{"kind":"none"}}`
 	rs := postServer(t, full)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("@nobody: hi")
-	code, out, errOut := a.run(append([]string{"post", "/workspace/grelot", "s"}, keep...)...)
+	code, out, errOut := a.run(append([]string{"post", "/workspace/grelot", "s"}, newTopic...)...)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -144,7 +173,7 @@ func TestPost_printsTheAnswersLines(t *testing.T) {
 		"grelot: @nobody is not an agent: grelot who lists every agent\n",
 		"grelot: @amy is now @ada\n",
 		"grelot: @old is now @zed (no longer registered)\n",
-		"grelot: replies that name you still reach you; `grelot follow /workspace/grelot` gets every post\n",
+		"grelot: replies that name you still reach you; `grelot follow /workspace/grelot` gets its topics\n",
 	} {
 		if strings.Count(out, want) != 1 {
 			t.Errorf("stdout %q, want %q once", out, want)
@@ -153,7 +182,7 @@ func TestPost_printsTheAnswersLines(t *testing.T) {
 	rs = postServer(t, postedAnswer)
 	a = newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("hi")
-	_, out, _ = a.run(append([]string{"post", "/workspace/grelot", "s"}, keep...)...)
+	_, out, _ = a.run(append([]string{"post", "/workspace/grelot", "s"}, newTopic...)...)
 	for _, absent := range []string{"is not an agent", "is now", "replies that name you"} {
 		if strings.Contains(out, absent) {
 			t.Errorf("stdout %q carries %q with no answer field for it", out, absent)
@@ -166,7 +195,7 @@ func TestPost_jsonPrintsTheRawAnswer(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("hi")
-	code, out, errOut := a.run(append([]string{"post", "@bob", "s", "--json"}, keep...)...)
+	code, out, errOut := a.run(append([]string{"post", "@bob", "s", "--json"}, newTopic...)...)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -204,12 +233,12 @@ func TestPost_anAddressedAnnouncementPrintsEachReply(t *testing.T) {
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("@all, @bo and @ada/review: thanks")
-	code, _, errOut := a.run(append([]string{"post", "announce", "thanks"}, keep...)...)
+	code, _, errOut := a.run(append([]string{"post", "announce", "thanks"}, newTopic...)...)
 	if code != exitFailed {
 		t.Fatalf("exit %d, want %d", code, exitFailed)
 	}
 	want := "grelot: this post to announce names someone\ngrelot: Send a reply to an announcement to its sender.\n" +
-		"grelot: send it to @bo with grelot post '@bo' …\ngrelot: send it to @ada/review with grelot post '@ada/review' …\n"
+		"grelot: send it to @bo with grelot post '@bo' --about=none …\ngrelot: send it to @ada/review with grelot post '@ada/review' --about=none …\n"
 	if !strings.Contains(errOut, want) || strings.Contains(errOut, "'@all'") {
 		t.Errorf("stderr %q, want %q and no line for @all", errOut, want)
 	}
@@ -221,7 +250,7 @@ func TestPost_notifyAllAndARename(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("freeze")
-	code, _, errOut := a.run("post", "announce", "s", "--notify-read", "all", "--by=1d", "--name", "ann", "--paths", "no change", "--desc", "no change")
+	code, _, errOut := a.run("post", "announce", "s", "--about=none", "--notify-read", "all", "--by=1d", "--name", "ann", "--paths", "no change", "--desc", "no change")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -261,10 +290,10 @@ func TestPost_printsTheSecretWarning(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			rs := postServer(t, `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"renamed":[],"secret_warning":`+c.warning+`}`)
+			rs := postServer(t, `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"renamed":[],"about":{"kind":"none"},"secret_warning":`+c.warning+`}`)
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 			a.env.Stdin = strings.NewReader("token")
-			if _, out, _ := a.run(append([]string{"post", "@bob", "s"}, keep...)...); !strings.Contains(out, c.want) {
+			if _, out, _ := a.run(append([]string{"post", "@bob", "s"}, newTopic...)...); !strings.Contains(out, c.want) {
 				t.Errorf("stdout %q, want %q", out, c.want)
 			}
 		})
@@ -272,7 +301,7 @@ func TestPost_printsTheSecretWarning(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("hi")
-	if _, out, _ := a.run(append([]string{"post", "@bob", "s"}, keep...)...); strings.Contains(out, "secret") {
+	if _, out, _ := a.run(append([]string{"post", "@bob", "s"}, newTopic...)...); strings.Contains(out, "secret") {
 		t.Errorf("a clean post printed %q", out)
 	}
 }
@@ -284,5 +313,160 @@ func TestHistory_aWarnedPostSaysSo(t *testing.T) {
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if _, out, _ := a.run("history"); !strings.Contains(out, " · looks like it holds a secret"+dataLabel) {
 		t.Errorf("stdout %q", out)
+	}
+}
+
+// Each --about form goes out as posts.create's about: a root with its
+// target, a comment with none since the server derives its thread, and a
+// ballot with its choice and wake none whatever its body opens with.
+func TestPost_sendsTheAbout(t *testing.T) {
+	cases := []struct {
+		name, body string
+		args       []string
+		about      string
+		target     bool
+		wake       string
+		names      []any
+		choice     any
+	}{
+		{name: "a root", args: []string{"@bob", "s", "--about=none"}, body: "hi", about: `{"kind":"none"}`, target: true, wake: "none"},
+		{name: "a task comment", args: []string{"s", "--about=task:T31"}, body: "@ada: found it", about: `{"id":31,"kind":"task"}`, wake: "names", names: []any{"ada"}},
+		{name: "a post comment", args: []string{"--about=post:10552", "s"}, body: "agreed", about: `{"id":10552,"kind":"post"}`, wake: "none"},
+		{name: "a ballot", args: []string{"s", "--about=poll:10560", "--choice=A2"}, body: "@all, @ada: A2, no hard limit", about: `{"id":10560,"kind":"poll"}`, wake: "none", choice: "A2"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rs := postServer(t, postedAnswer)
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			a.env.Stdin = strings.NewReader(c.body)
+			code, out, errOut := a.run(append(append([]string{"post"}, c.args...), keep...)...)
+			if code != 0 {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+			}
+			b := bodyOf(t, rs.sent("POST /api/v1/posts")[0])
+			if got := mustJSON(b["about"]); got != c.about {
+				t.Errorf("about %s, want %s", got, c.about)
+			}
+			if _, has := b["target"]; has != c.target {
+				t.Errorf("target %v sent, want a target %v", b["target"], c.target)
+			}
+			if b["wake"] != c.wake {
+				t.Errorf("wake %v, want %s", b["wake"], c.wake)
+			}
+			if got, _ := b["names"].([]any); !slices.Equal(got, c.names) {
+				t.Errorf("names %v, want %v", got, c.names)
+			}
+			if b["choice"] != c.choice {
+				t.Errorf("choice %v, want %v", b["choice"], c.choice)
+			}
+		})
+	}
+}
+
+// Every about mistake the CLI can see is refused before any request, with
+// the sentence that names the fix.
+func TestPost_aboutRefusals(t *testing.T) {
+	for _, c := range []struct {
+		name, body, want string
+		args             []string
+	}{
+		{
+			name: "no about", args: []string{"/workspace/a", "s"},
+			want: "every post says what it is about: --about=none for a new topic, or --about=task:T<n>, --about=post:<id> or --about=poll:<id> to comment on one",
+		},
+		{name: "a bare task number", args: []string{"s", "--about=task:31"}, want: "write task:T31"},
+		{name: "a comment with a target", args: []string{"/workspace/a", "s", "--about=post:10552"}, want: "a comment goes to its root's thread: leave the target out"},
+		{
+			name: "a comment to everyone", args: []string{"s", "--about=task:T31"}, body: "@all: heads up",
+			want: "a comment already reaches its root's author, its followers and the agents it names: post with --about=none to reach the whole path",
+		},
+		{name: "a choice on a comment", args: []string{"s", "--about=post:10552", "--choice=A"}, want: "--choice goes only with a ballot"},
+		{name: "a choice on a root", args: []string{"/workspace/a", "s", "--about=none", "--choice=A"}, want: "--choice goes only with a ballot"},
+		{name: "a ballot with no choice", args: []string{"s", "--about=poll:10560"}, want: "--choice=<key>"},
+		{name: "an unknown kind", args: []string{"s", "--about=thread:4"}, want: "--about=thread:4 names nothing"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rs := postServer(t, postedAnswer)
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			a.env.Stdin = strings.NewReader(c.body)
+			code, _, errOut := a.run(append(append([]string{"post"}, c.args...), keep...)...)
+			if code != exitUsage || !strings.Contains(errOut, c.want) {
+				t.Errorf("exit %d, stderr %q, want a usage refusal naming %q", code, errOut, c.want)
+			}
+			if n := len(rs.requests()); n != 0 {
+				t.Errorf("%d requests sent, want none", n)
+			}
+		})
+	}
+}
+
+// A comment's refusal that carries a detail prints the one command that
+// fits it: the about form of the root the id belongs to, the ballot to
+// replace, or the poll's options.
+func TestPost_aRootRefusalPrintsTheFittingCommand(t *testing.T) {
+	for _, c := range []struct {
+		name, code, detail, want string
+		args                     []string
+	}{
+		{name: "a task's post", code: "root_kind_mismatch", detail: `{"root":{"kind":"task","id":31}}`, args: []string{"--about=post:10552", "s"}, want: "--about=task:T31"},
+		{name: "a poll", code: "root_kind_mismatch", detail: `{"root":{"kind":"poll","id":10560}}`, args: []string{"--about=post:10560", "s"}, want: "--about=poll:10560 --choice=<key>"},
+		{name: "a post", code: "root_kind_mismatch", detail: `{"root":{"kind":"post","id":10552}}`, args: []string{"--about=poll:10552", "--choice=A", "s"}, want: "--about=post:10552"},
+		{name: "a second ballot", code: "poll_voted", detail: `{"ballot":{"kind":"post","id":10571}}`, args: []string{"--about=poll:10560", "--choice=A", "s"}, want: "grelot replace post:10571 <subject> --choice=<key>"},
+		{name: "an unknown option", code: "poll_choice_unknown", detail: `{"options":["A","B2"]}`, args: []string{"--about=poll:10560", "--choice=C", "s"}, want: "options are A, B2"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			body := `{"code":"` + c.code + `","message":"refused","remediation":"r","request_id":"r1","detail":` + c.detail + `}`
+			rs := newRouteServer(t, map[string]routeAnswer{
+				"POST /api/v1/posts":     {status: http.StatusBadRequest, body: body},
+				"POST /api/v1/me/update": {body: `{}`},
+			})
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			a.env.Stdin = strings.NewReader("x")
+			if code, _, errOut := a.run(append(append([]string{"post"}, c.args...), keep...)...); code != exitFailed || !strings.Contains(errOut, c.want) {
+				t.Errorf("exit %d, stderr %q, want a line naming %q", code, errOut, c.want)
+			}
+		})
+	}
+}
+
+// A comment's answer prints its root, the root's count and, only when the
+// poster does not follow the root, the command that delivers its later
+// comments.
+func TestPost_printsTheCommentsRoot(t *testing.T) {
+	for _, c := range []struct {
+		name, about, following, want, absent string
+		comments                             int
+	}{
+		{
+			name: "a post, not followed", about: `{"kind":"post","id":10552,"subject":"retry shape"}`, following: "false", comments: 3,
+			want: "grelot: post:7 posted re post:10552 \"retry shape\" (thread 3)\ngrelot: 3 comments · grelot follow post:10552 for replies\n",
+		},
+		{
+			name: "a post, followed", about: `{"kind":"post","id":10552,"subject":"retry shape"}`, following: "true", comments: 1,
+			want: "grelot: 1 comment\n", absent: "grelot follow",
+		},
+		{
+			name: "a task", about: `{"kind":"task","id":31,"subject":"retry loops"}`, following: "false", comments: 2,
+			want: "grelot: post:7 posted re T31 \"retry loops\" (thread 3)\ngrelot: 2 comments · grelot work follow T31 for its posts\n",
+		},
+		{
+			name: "a removed root", about: `{"kind":"post","id":10552,"removed":true}`, following: "false", comments: 0,
+			want: "posted re post:10552 removed (thread 3)\n",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			answer := `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"renamed":[],"about":` + c.about +
+				`,"comments":` + strconv.Itoa(c.comments) + `,"following":` + c.following + `}`
+			rs := postServer(t, answer)
+			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+			a.env.Stdin = strings.NewReader("agreed")
+			code, out, errOut := a.run(append([]string{"post", "s", "--about=post:10552"}, keep...)...)
+			if code != 0 || !strings.Contains(out, c.want) {
+				t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, out, errOut, c.want)
+			}
+			if c.absent != "" && strings.Contains(out, c.absent) {
+				t.Errorf("stdout %q carries %q", out, c.absent)
+			}
+		})
 	}
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/rule"
+	"github.com/cplieger/grelot/v2/internal/secretwarn"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -72,14 +74,17 @@ type TaskRow struct {
 	UnownedSince  *time.Time         `json:"unowned_since,omitempty"`
 	UnownedReason *store.FreedReason `json:"unowned_reason,omitempty"`
 	Project       *wire.ProjectID    `json:"project,omitempty"`
-	Thread        *wire.ThreadID     `json:"thread,omitempty"`
-	State         rule.State         `json:"state"`
-	Column        rule.Column        `json:"column"`
-	Path          wire.WorkPath      `json:"path"`
-	Title         string             `json:"title"`
-	Body          string             `json:"body"`
-	Note          string             `json:"note,omitempty"`
-	Tag           string             `json:"tag"`
+	// SecretWarning names the rule only on the answer of the write whose
+	// text matched, to its caller; every read carries the generic flag.
+	SecretWarning *TaskSecretRow   `json:"secret_warning,omitempty"`
+	Opened        *wire.MessageRef `json:"opened,omitempty"`
+	State         rule.State       `json:"state"`
+	Column        rule.Column      `json:"column"`
+	Path          wire.WorkPath    `json:"path"`
+	Title         string           `json:"title"`
+	Body          string           `json:"body"`
+	Note          string           `json:"note,omitempty"`
+	Tag           string           `json:"tag"`
 	// Dependants, UnblocksCount and HoldsBack are answered by a blocking
 	// list alone.
 	UnblocksCount *wire.Count    `json:"unblocks_count,omitempty"`
@@ -91,6 +96,36 @@ type TaskRow struct {
 	ID            wire.TaskID    `json:"id"`
 	NeedsDone     bool           `json:"needs_done"`
 	Current       bool           `json:"current"`
+}
+
+// TaskSecretRow is a task's secret warning: Rule on the matching write's
+// answer, or Generic on every read, and the field that matched, the
+// title's when both did.
+type TaskSecretRow struct {
+	Rule    *string     `json:"rule,omitempty"`
+	Generic *bool       `json:"generic,omitempty"`
+	Field   SecretField `json:"field"`
+}
+
+// SecretField names the task field a secret warning is about.
+type SecretField string
+
+// The task fields a secret warning names.
+const (
+	SecretFieldTitle SecretField = "title"
+	SecretFieldBody  SecretField = "body"
+)
+
+// Values lists every SecretField, in the order the document does.
+func (SecretField) Values() []string {
+	return []string{string(SecretFieldTitle), string(SecretFieldBody)}
+}
+
+// TaskAnswer is one task's row and every live poll linked to it, newest
+// first, read after the task.
+type TaskAnswer struct {
+	Polls []PollLinkRow `json:"polls"`
+	TaskRow
 }
 
 // DependantRow is an open task or draft that directly needs a blocking
@@ -271,8 +306,8 @@ func taskRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "tasks.get", Method: http.MethodGet, Path: "/tasks/{id}", Summary: "Read a task",
-			Description: "Answers one task with its tag.",
-			Params:      reflect.TypeFor[TaskParams](), Response: row,
+			Description: "Answers one task with its tag and every live poll linked to it, newest first.",
+			Params:      reflect.TypeFor[TaskParams](), Response: reflect.TypeFor[TaskAnswer](),
 			Access: accessAgentOrOwner, Owners: owners,
 		},
 		{
@@ -344,8 +379,47 @@ func (s *Server) createTask(ctx context.Context, c httpwire.Call[httpwire.None, 
 	if b.Project != nil {
 		tc.Project = *b.Project
 	}
+	w := taskSecrets(&tc.Title, &tc.Body)
+	tc.SecretWarnedTitle, tc.SecretWarnedBody = w.title, w.body
 	t, err := s.stores.Tasks.CreateTask(ctx, tc)
-	return s.taskAnswer(ctx, &t, err)
+	return s.warnedAnswer(ctx, w, &t, err)
+}
+
+// taskSecret is the secret match of the title and the body a task write
+// sends, the rule being the title's when both match.
+type taskSecret struct {
+	rule        string
+	title, body bool
+}
+
+// taskSecrets matches the texts that are sent, a nil one being kept.
+func taskSecrets(title, body *string) taskSecret {
+	var w taskSecret
+	var r string
+	if body != nil {
+		w.rule, w.body = secretwarn.MatchText(*body)
+	}
+	if title != nil {
+		if r, w.title = secretwarn.MatchText(*title); w.title {
+			w.rule = r
+		}
+	}
+	return w
+}
+
+// warnedAnswer is taskAnswer with the write's own match, rule and field,
+// on its row.
+func (s *Server) warnedAnswer(ctx context.Context, w taskSecret, t *store.Task, err error) (TaskRow, error) {
+	row, err := s.taskAnswer(ctx, t, err)
+	if err != nil || !w.title && !w.body {
+		return row, err
+	}
+	row.SecretWarning = &TaskSecretRow{Rule: &w.rule, Field: SecretFieldBody}
+	if w.title {
+		row.SecretWarning.Field = SecretFieldTitle
+	}
+	slog.WarnContext(ctx, "task matched a secret pattern", "task", int64(row.ID), "field", string(row.SecretWarning.Field))
+	return row, nil
 }
 
 func (s *Server) tasks(ctx context.Context, c httpwire.Call[httpwire.None, TaskListQuery, httpwire.None, httpwire.None]) (httpwire.List[TaskRow], error) {
@@ -508,9 +582,30 @@ func (s *Server) blockers(ctx context.Context, mine []store.Task) ([]store.Task,
 	return out, nil
 }
 
-func (s *Server) task(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskRow, error) {
+func (s *Server) task(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, httpwire.None, httpwire.None]) (TaskAnswer, error) {
 	t, err := s.stores.Tasks.Task(ctx, c.Params.ID)
-	return s.taskAnswer(ctx, &t, err)
+	row, err := s.taskAnswer(ctx, &t, err)
+	if err != nil {
+		return TaskAnswer{}, err
+	}
+	return s.withPolls(ctx, &row)
+}
+
+// withPolls is row with every live poll linked to its task, read after
+// the task.
+func (s *Server) withPolls(ctx context.Context, row *TaskRow) (TaskAnswer, error) {
+	ls, err := s.stores.Messages.TaskPolls(ctx, row.ID)
+	if err != nil {
+		return TaskAnswer{}, err
+	}
+	out := TaskAnswer{TaskRow: *row, Polls: make([]PollLinkRow, len(ls))}
+	for i, l := range ls {
+		out.Polls[i] = PollLinkRow{Ref: l.Ref, Question: l.Question, ClosesAt: l.ClosesAt, State: PollOpen}
+		if l.Closed {
+			out.Polls[i].State = PollClosed
+		}
+	}
+	return out, nil
 }
 
 func (s *Server) updateTask(ctx context.Context, c httpwire.Call[TaskParams, httpwire.None, TaskUpdateBody, httpwire.None]) (TaskRow, error) {
@@ -537,11 +632,13 @@ func (s *Server) updateTask(ctx context.Context, c httpwire.Call[TaskParams, htt
 		}
 		u.Refs = &refs
 	}
+	w := taskSecrets(u.Title, u.Body)
+	u.SecretWarnedTitle, u.SecretWarnedBody = w.title, w.body
 	t, err := s.stores.Tasks.UpdateTask(ctx, c.Params.ID, c.IfMatch, u)
 	if errors.Is(err, store.ErrNotDraft) {
 		return TaskRow{}, refuse(codeBodyFields, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
 	}
-	return s.taskAnswer(ctx, &t, err)
+	return s.warnedAnswer(ctx, w, &t, err)
 }
 
 // act answers the handler of an action row with no body.
@@ -689,8 +786,14 @@ func taskRowOf(names map[wire.IdentityID]store.Named, t *store.Task, now time.Ti
 	if t.Project != 0 {
 		r.Project = new(t.Project)
 	}
-	if t.Thread != 0 {
-		r.Thread = new(t.Thread)
+	switch {
+	case t.SecretWarnedTitle:
+		r.SecretWarning = &TaskSecretRow{Generic: new(true), Field: SecretFieldTitle}
+	case t.SecretWarnedBody:
+		r.SecretWarning = &TaskSecretRow{Generic: new(true), Field: SecretFieldBody}
+	}
+	if t.Opened != nil {
+		r.Opened = new(*t.Opened)
 	}
 	if t.State == rule.Draft {
 		r.Due = new(!t.Revisit.IsZero() && !t.Revisit.After(now))

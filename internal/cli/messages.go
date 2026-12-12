@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -173,6 +174,8 @@ func (r *run) history(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
 	thread := fs.String("thread", "", "")
 	path := fs.String("path", "", "")
+	about := fs.String("about", "", "")
+	choice := fs.String("choice", "", "")
 	limit := fs.Int(limitParam, historyLimit, "")
 	full := fs.Bool("full", false, "")
 	fs.BoolVar(&r.jsonOut, "json", false, "")
@@ -182,11 +185,15 @@ func (r *run) history(ctx context.Context, args []string) error {
 	}
 	switch {
 	case len(rest) > 0:
-		return usagef(r.verb, "unexpected %q: grelot history takes only --thread, --path, --limit, --full and --json", rest[0])
-	case *thread != "" && *path != "":
-		return usagef(r.verb, "name --thread or --path, not both")
+		return usagef(r.verb, "unexpected %q: grelot history takes only --thread, --path, --about, --choice, --limit, --full and --json", rest[0])
+	case *thread != "" && *path != "", *about != "" && (*thread != "" || *path != ""):
+		return usagef(r.verb, "name one of --thread, --path or --about")
 	case *limit < 1:
 		return usagef(r.verb, "--limit takes a count of 1 or more")
+	case *about != "":
+		return r.aboutHistory(ctx, *about, *choice, *limit, *full)
+	case *choice != "":
+		return usagef(r.verb, "--choice goes only with a poll: --about=poll:<id> --choice=<key>")
 	}
 	msgs, err := r.historyRows(ctx, *thread, *path, *limit)
 	if err != nil {
@@ -203,6 +210,88 @@ func (r *run) history(ctx context.Context, args []string) error {
 		writeMessage(r.Stdout, &msgs[i], *full)
 	}
 	return nil
+}
+
+// aboutHistory prints one root's header, then its newest limit comments,
+// newest last; choice keeps a poll's ballots of that option.
+func (r *run) aboutHistory(ctx context.Context, arg, choice string, limit int, full bool) error {
+	about, err := r.aboutArg(arg)
+	switch {
+	case err != nil:
+		return err
+	case about.Kind == rule.AboutNone:
+		return usagef(r.verb, "--about names a root: task:T<n>, post:<id> or poll:<id>; leave it out to list the roots")
+	case choice != "" && about.Kind != rule.AboutPoll:
+		return usagef(r.verb, "--choice goes only with a poll: --about=poll:<id> --choice=<key>")
+	}
+	page, err := r.aboutPage(ctx, &about, choice, limit)
+	if err != nil {
+		return err
+	}
+	if r.jsonOut {
+		return r.printJSON(page)
+	}
+	if !r.writeRoot(page.Root, full) {
+		fmt.Fprintf(r.Stdout, "grelot: %s is gone; its comments that remain follow\n", rootName(about.Kind, about.ID))
+	}
+	if len(page.Items) == 0 {
+		fmt.Fprintln(r.Stdout, "grelot: no comments")
+	}
+	for i := len(page.Items) - 1; i >= 0; i-- {
+		writeRow(r.Stdout, &page.Items[i], full, true)
+	}
+	return nil
+}
+
+// aboutPage reads the newest limit comments on about's root, and the
+// root, in one history read.
+func (r *run) aboutPage(ctx context.Context, about *server.PostAbout, choice string, limit int) (*server.HistoryPage, error) {
+	q := url.Values{limitParam: {strconv.Itoa(limit)}, "about": {string(about.Kind) + ":" + strconv.FormatInt(int64(*about.ID), 10)}}
+	if choice != "" {
+		q.Set("choice", choice)
+	}
+	var page server.HistoryPage
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: historyPath, Query: q}, &page); err != nil {
+		return nil, err
+	}
+	return &page, nil
+}
+
+// writeRoot prints an about read's root: a task's record line and its
+// opening post, a poll's header, or a post; false when the root is gone.
+func (r *run) writeRoot(root *server.HistoryRoot, full bool) bool {
+	switch {
+	case root == nil:
+		return false
+	case root.Task != nil:
+		r.writeTask(r.Stdout, &root.Task.TaskRow)
+		if root.Opened != nil {
+			writeMessage(r.Stdout, root.Opened, full)
+		}
+	case root.Message != nil && root.Message.Poll != nil && root.Message.Removed == nil:
+		writePollHeader(r.Stdout, root.Message, full)
+	case root.Message != nil:
+		writeMessage(r.Stdout, root.Message, full)
+	default:
+		return false
+	}
+	return true
+}
+
+// writePollHeader prints a poll as its list's header: poll <id>, its
+// question, its state and counts, then its row's line, the reader's
+// ballot and the context.
+func writePollHeader(w io.Writer, m *server.MessageRow, full bool) {
+	question := ""
+	if m.Subject != nil {
+		question = " " + strconv.Quote(safe(*m.Subject))
+	}
+	rest := strings.TrimPrefix(messageHead(m, false), m.Ref.String()+" · ")
+	fmt.Fprintf(w, "poll %d%s · %s · %s\n", m.Ref.ID, question, pollSummary(m.Poll), rest)
+	writeMine(w, m.Poll)
+	if m.Body != nil {
+		writeBody(w, *m.Body, full)
+	}
 }
 
 // historyRows reads the newest limit messages of the thread or the path
@@ -288,37 +377,225 @@ const maxDays = 3650
 // only. An announcement's header names the command that replies to its
 // sender. A removed message prints as its tombstone.
 func writeMessage(w io.Writer, m *server.MessageRow, full bool) {
-	head := []string{m.Ref.String(), threadLabel(&m.Thread), "from " + refName(m.Sender), stamp(m.At)}
-	if m.Status != nil {
-		head = append(head, "status "+string(*m.Status))
+	writeRow(w, m, full, false)
+}
+
+// writeRow prints m as writeMessage does; inList prints a comment under
+// its root's header, so its line names neither the root nor the thread.
+func writeRow(w io.Writer, m *server.MessageRow, full, inList bool) {
+	fmt.Fprintln(w, messageHead(m, inList))
+	if m.Removed != nil {
+		return
 	}
+	for i := range m.Opens {
+		fmt.Fprintln(w, "  "+openedLine(&m.Opens[i], m))
+	}
+	if m.About.Kind == rule.AboutNone && m.Subject != nil && *m.Subject != "" {
+		fmt.Fprintf(w, "  subject: %s\n", safe(*m.Subject))
+	}
+	if p := m.Poll; p != nil {
+		fmt.Fprintln(w, "  poll: "+pollSummary(p))
+		writeMine(w, p)
+	}
+	if m.Body != nil {
+		writeBody(w, *m.Body, full)
+	}
+}
+
+// messageHead is a message's header line: its reference, marked when the
+// reader's copy was replaced; a comment's root and its sender's line; a
+// server post's words; the thread, unless inList; the time; and the data
+// label, absent on a tombstone. A root that takes comments ends with its
+// count and, when the reader does not follow it, the follow command.
+func messageHead(m *server.MessageRow, inList bool) string {
+	head := append(headWho(m, inList), stamp(m.At))
 	if rm := m.Removed; rm != nil {
 		head = append(head, fmt.Sprintf("%s by %s at %s", rm.Kind, refName(rm.By), stamp(rm.At)))
-		fmt.Fprintln(w, strings.Join(head, " · "))
-		return
+		return strings.Join(head, " · ")
 	}
 	if m.SecretWarning != nil {
 		head = append(head, "looks like it holds a secret")
 	}
-	if m.Thread.Kind == rule.ThreadAnnounce && m.Sender.Registered {
-		head = append(head, fmt.Sprintf("reply with grelot post '@%s' …", safe(string(m.Sender.Name))))
+	if m.Thread.Kind == rule.ThreadAnnounce && m.Sender.Registered && m.Poll == nil && m.About.Kind == rule.AboutNone {
+		head = append(head, fmt.Sprintf("reply with grelot post '@%s' --about=none …", safe(string(m.Sender.Name))))
 	}
-	fmt.Fprintln(w, strings.Join(head, " · ")+dataLabel)
-	if m.Subject != nil && *m.Subject != "" {
-		fmt.Fprintf(w, "  subject: %s\n", safe(*m.Subject))
+	if takesComments(m) {
+		kind := rule.AboutPost
+		if m.Poll != nil {
+			kind = rule.AboutPoll
+		}
+		id := wire.RootID(m.Ref.ID)
+		head = append(head, commentsLine(kind, &id, *m.Comments, m.Following != nil && *m.Following))
 	}
-	if m.Body == nil {
+	return strings.Join(head, " · ") + dataLabel
+}
+
+// headWho is a header line's reference, root, sender or words, and
+// thread: a root names its thread before its sender, a comment after.
+func headWho(m *server.MessageRow, inList bool) []string {
+	ref := m.Ref.String()
+	if m.ReplacedAt != nil {
+		ref += " (replaced " + stamp(*m.ReplacedAt) + ")"
+	}
+	head := []string{ref}
+	comment := m.About.Kind != rule.AboutNone
+	if comment && !inList {
+		head = append(head, reLabel(&m.About))
+	}
+	who := "from " + refName(m.Sender)
+	switch {
+	case m.Status != nil:
+		who = statusWords(m)
+	case comment && m.Removed == nil:
+		who = said(m)
+	}
+	switch {
+	case inList:
+		head = append(head, who)
+	case comment || m.Status != nil:
+		head = append(head, who, threadLabel(&m.Thread))
+	default:
+		head = append(head, threadLabel(&m.Thread), who)
+	}
+	return slices.DeleteFunc(head, func(s string) bool { return s == "" })
+}
+
+// takesComments is whether m is a root other posts may comment on: an
+// agent's post in a path thread, or a poll wherever it is.
+func takesComments(m *server.MessageRow) bool {
+	return m.Comments != nil && m.Status == nil && m.About.Kind == rule.AboutNone &&
+		(m.Poll != nil || m.Thread.Kind == rule.ThreadPath)
+}
+
+// said is a comment's sender and subject, a ballot's choice between them.
+func said(m *server.MessageRow) string {
+	line := refName(m.Sender)
+	if m.Choice != nil {
+		line += " " + safe(string(*m.Choice))
+	}
+	if m.Subject != nil {
+		line += ": " + safe(*m.Subject)
+	}
+	return line
+}
+
+// statusWords words a server post from its status and fact; an opening
+// post's words are its task lines.
+func statusWords(m *server.MessageRow) string {
+	by := ""
+	if m.Actor != nil {
+		by = " by " + refName(*m.Actor)
+	}
+	switch *m.Status {
+	case rule.StatusOpened, rule.StatusPromoted:
+		return ""
+	case rule.StatusGiven:
+		if m.To != nil {
+			return "given to " + refName(*m.To) + by
+		}
+	case rule.StatusUnowned:
+		if m.Reason != nil {
+			return "unowned, " + freedPhrase[*m.Reason]
+		}
+	case rule.StatusDraftDue:
+		return "its revisit date is due"
+	case rule.StatusPollReached:
+		if m.Count != nil {
+			return fmt.Sprintf("reached %d ballots · %s", *m.Count, tally(m.Counts))
+		}
+	case rule.StatusPollClosed:
+		return "closed · " + outcome(m.Result) + " · " + tally(m.Counts)
+	}
+	return string(*m.Status) + by
+}
+
+// openedLine is one task an opening post opens, with its comment count
+// and, when the reader does not follow it, the follow command.
+func openedLine(o *server.OpenedRow, m *server.MessageRow) string {
+	line := fmt.Sprintf("T%d %s %s", o.ID, strconv.Quote(safe(o.Title)), *m.Status)
+	if m.Thread.Path != nil {
+		line += " in " + safe(string(*m.Thread.Path))
+	}
+	if m.Actor != nil {
+		line += " by " + refName(*m.Actor)
+	}
+	if o.Ready {
+		line += ", ready"
+	} else {
+		line += ", not ready"
+	}
+	id := wire.RootID(o.ID)
+	return line + " · " + commentsLine(rule.AboutTask, &id, o.Comments, o.Following)
+}
+
+// pollSummary is a poll's state and close, each option's count and the
+// ballot count that wakes its author, or once closed its result.
+func pollSummary(p *server.PollRow) string {
+	parts := []string{"open until " + stamp(p.ClosesAt)}
+	if p.State == server.PollClosed {
+		parts = []string{"closed " + stamp(p.ClosesAt), outcome(p.Result)}
+	}
+	parts = append(parts, tally(p.Options))
+	if p.BallotCount != nil && p.State == server.PollOpen {
+		parts = append(parts, fmt.Sprintf("ballot count %d", *p.BallotCount))
+	}
+	if p.Task != nil {
+		parts = append(parts, fmt.Sprintf("about T%d", p.Task.ID))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// writeMine prints the reader's live ballot in a poll and, while its
+// window lasts, the command that replaces it.
+func writeMine(w io.Writer, p *server.PollRow) {
+	b := p.Mine
+	if b == nil {
 		return
 	}
-	body := strings.TrimRight(strings.ReplaceAll(*m.Body, "\r\n", "\n"), "\n")
-	lines := strings.Split(body, "\n")
-	if body == "" {
-		lines = nil
+	line := fmt.Sprintf("  your ballot: %s %s", b.Ref, safe(string(b.Choice)))
+	if b.ReplaceBy != nil {
+		line += fmt.Sprintf(" · change it with grelot replace %s <subject> --choice=<key> before %s", b.Ref, stamp(*b.ReplaceBy))
 	}
-	for i, line := range lines {
+	fmt.Fprintln(w, line)
+}
+
+// tally is each option's count in declared order: A 3 · B 1 · C 0.
+func tally(counts []server.OptionCountRow) string {
+	parts := make([]string, len(counts))
+	for i, c := range counts {
+		parts[i] = fmt.Sprintf("%s %d", safe(string(c.Option)), c.Count)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// outcome words a closed poll's result: won A, tied A, B or no ballots.
+func outcome(r *server.PollResultRow) string {
+	if r == nil {
+		return "no result"
+	}
+	keys := make([]string, len(r.Options))
+	for i, k := range r.Options {
+		keys[i] = safe(string(k))
+	}
+	switch r.Outcome {
+	case rule.OutcomeWon:
+		return "won " + strings.Join(keys, ", ")
+	case rule.OutcomeTied:
+		return "tied " + strings.Join(keys, ", ")
+	}
+	return "no ballots"
+}
+
+// writeBody prints body quoted with "|", its first line only unless full.
+func writeBody(w io.Writer, body string, full bool) {
+	body = strings.TrimRight(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	if body == "" {
+		return
+	}
+	for i, line := range strings.Split(body, "\n") {
 		if i == 1 && !full {
 			fmt.Fprintln(w, "  (first line only: add --full for the whole body)")
-			break
+			return
 		}
 		if line = safe(line); strings.TrimSpace(line) == "" {
 			fmt.Fprintln(w, "  |")
@@ -334,8 +611,6 @@ func threadLabel(t *server.Thread) string {
 	switch {
 	case t.Kind == rule.ThreadPath && t.Path != nil:
 		return label + " " + safe(string(*t.Path))
-	case t.Kind == rule.ThreadTask && t.Task != nil:
-		return fmt.Sprintf("%s T%d", label, *t.Task)
 	case t.Kind == rule.ThreadDirect && t.Direct != nil:
 		return label + " direct with " + refName(*t.Direct)
 	}
@@ -352,19 +627,25 @@ func writeNotice(w io.Writer, n *server.NoticeRow) {
 	fmt.Fprintf(w, "grelot: %s, which you read, was %s by %s at %s\n", what, n.Kind, refName(n.By), stamp(n.At))
 }
 
-// parseRef reads post:<id> or announcement:<id>. Posts and announcements
-// are numbered apart, so a bare number is refused naming both forms.
-func (r *run) parseRef(s string) (wire.MessageRef, error) {
+// refForms names every message reference, for a refusal of a bare
+// number or an unknown kind.
+const refForms = "post:<id>, poll:<id> or announcement:<id>"
+
+// parseRef reads post:<id>, poll:<id> or announcement:<id>. Posts and
+// announcements are numbered apart, so a bare number is refused naming
+// forms.
+func (r *run) parseRef(s, forms string) (wire.MessageRef, error) {
 	kind, n, ok := strings.Cut(s, ":")
 	id, err := strconv.ParseUint(n, 10, 64)
 	k := wire.MessageKind(kind)
-	if !ok || (k != wire.MessagePost && k != wire.MessageAnnouncement) || !isID(n) || err != nil || id == 0 || id > wire.MaxID {
-		return wire.MessageRef{}, usagef(r.verb, "%s names no message: write post:<id> or announcement:<id>, as grelot inbox and history print them", safe(s))
+	if !ok || !slices.Contains(k.Values(), kind) || !isID(n) || err != nil || id == 0 || id > wire.MaxID {
+		return wire.MessageRef{}, usagef(r.verb, "%s names no message: write %s, as grelot inbox and history print them", safe(s), forms)
 	}
 	return wire.MessageRef{Kind: k, ID: wire.MessageID(id)}, nil
 }
 
-// refPath is the route of the message ref names, under /api/v1.
+// refPath is the route of the message ref names, under /api/v1; a poll is
+// a post there.
 func refPath(ref wire.MessageRef) string {
 	kind := "posts"
 	if ref.Kind == wire.MessageAnnouncement {
@@ -381,9 +662,9 @@ func (r *run) receipts(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) != 1 {
-		return usagef(r.verb, "name one message: grelot receipts post:<id> or announcement:<id>")
+		return usagef(r.verb, "name one message: grelot receipts post:<id>, poll:<id> or announcement:<id>")
 	}
-	ref, err := r.parseRef(rest[0])
+	ref, err := r.parseRef(rest[0], refForms)
 	if err != nil {
 		return err
 	}
@@ -452,9 +733,9 @@ func (r *run) retract(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) != 1 {
-		return usagef(r.verb, "name one message: grelot retract post:<id> or announcement:<id>")
+		return usagef(r.verb, "name one message: grelot retract post:<id>, poll:<id> or announcement:<id>")
 	}
-	ref, err := r.parseRef(rest[0])
+	ref, err := r.parseRef(rest[0], refForms)
 	if err != nil {
 		return err
 	}

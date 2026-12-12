@@ -24,6 +24,7 @@ import (
 
 func postBody(wake rule.Wake, names ...wire.Name) map[string]any {
 	b := map[string]any{
+		"about":   map[string]any{"kind": "none"},
 		"target":  map[string]any{"kind": "path", "path": "/workspace/x"},
 		"subject": "s", "body": "b", "wake": wake,
 	}
@@ -90,11 +91,11 @@ func TestPostChecks(t *testing.T) {
 	}{
 		{name: "names wake with no names", body: postBody(rule.WakeNames), code: "body_fields_conflict", field: "names"},
 		{name: "names without a names wake", body: postBody(rule.WakeAll, "bob"), code: "body_fields_conflict", field: "names"},
-		{name: "path kind naming a task", body: func() map[string]any {
+		{name: "path kind naming a name", body: func() map[string]any {
 			b := postBody(rule.WakeNone)
-			b["target"] = map[string]any{"kind": "path", "path": "/workspace/x", "task": 4}
+			b["target"] = map[string]any{"kind": "path", "path": "/workspace/x", "name": "bob"}
 			return b
-		}(), code: "body_fields_conflict", field: "target.task"},
+		}(), code: "body_fields_conflict", field: "target.name"},
 		{name: "notify_read without by_ms", body: func() map[string]any {
 			b := postBody(rule.WakeNone)
 			b["notify_read"] = []string{"bob"}
@@ -142,8 +143,8 @@ func TestAReplyToAnAnnouncement(t *testing.T) {
 			h := newHarness(t)
 			rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k2", "s-bob", tc.body))
 			env := envelope(t, rec)
-			if rec.Code != http.StatusBadRequest || env.Code != CodeAnnounceAddressed || !strings.Contains(env.Remediation, "grelot post '@<name>'") {
-				t.Errorf("answer %d %s %q, want 400 announce_addressed naming grelot post '@<name>'", rec.Code, env.Code, env.Remediation)
+			if rec.Code != http.StatusBadRequest || env.Code != CodeAnnounceAddressed || !strings.Contains(env.Remediation, "grelot post '@<name>' --about=none") {
+				t.Errorf("answer %d %s %q, want 400 announce_addressed naming grelot post '@<name>' --about=none", rec.Code, env.Code, env.Remediation)
 			}
 			if len(h.msg.posts) != 0 {
 				t.Errorf("%d posts stored, want none", len(h.msg.posts))
@@ -327,17 +328,16 @@ func TestIDBound(t *testing.T) {
 	}{{name: "largest", id: wire.MaxID, ok: true}, {name: "past the bound", id: wire.MaxID + 1}, {name: "zero", id: 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			body := postBody(rule.WakeNone)
-			body["target"] = map[string]any{"kind": "task", "task": tc.id}
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", body))
+			body := map[string]any{"target": map[string]any{"kind": "thread", "id": tc.id}, "level": "all"}
+			rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", body))
 			if tc.ok {
-				if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || h.msg.posts[0].Target.Task != wire.TaskID(tc.id) {
-					t.Errorf("answer %d %s, posts %+v", rec.Code, rec.Body, h.msg.posts)
+				if rec.Code != http.StatusNoContent || len(h.msg.follows) != 1 || h.msg.follows[0].Target.Key != strconv.FormatUint(tc.id, 10) {
+					t.Errorf("answer %d %s, follows %+v", rec.Code, rec.Body, h.msg.follows)
 				}
 				return
 			}
-			if env := envelope(t, rec); env.Code != "invalid_body" || !hasField(env, "target.task", errcode.FieldRange) {
-				t.Errorf("answer %d %s %+v, want invalid_body with a target.task range field", rec.Code, env.Code, env.Fields)
+			if env := envelope(t, rec); env.Code != "invalid_body" || !hasField(env, "target.id", errcode.FieldRange) {
+				t.Errorf("answer %d %s %+v, want invalid_body with a target.id range field", rec.Code, env.Code, env.Fields)
 			}
 		})
 	}
@@ -352,19 +352,19 @@ func TestIDBound(t *testing.T) {
 
 func TestSubscriptions(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"task": 9}, "level": "all"}))
-	want := store.Follow{Target: rule.Target{Kind: rule.TargetTask, Key: "9"}, Level: rule.LevelAll, Who: 2}
+	rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "thread", "id": 9}, "level": "all"}))
+	want := store.Follow{Target: rule.Target{Kind: rule.TargetThread, Key: "9"}, Level: rule.LevelAll, Who: 2}
 	if rec.Code != http.StatusNoContent || !slices.Equal(h.msg.follows, []store.Follow{want}) {
 		t.Fatalf("answer %d %s, follows %+v", rec.Code, rec.Body, h.msg.follows)
 	}
-	rec = h.serve(req(t, http.MethodDelete, "/api/v1/subscriptions?task=9", "key k1", "s-ada", nil))
+	rec = h.serve(req(t, http.MethodDelete, "/api/v1/subscriptions?kind=thread&id=9", "key k1", "s-ada", nil))
 	if rec.Code != http.StatusNoContent || len(h.msg.follows) != 0 {
 		t.Errorf("answer %d %s, follows %+v", rec.Code, rec.Body, h.msg.follows)
 	}
 	for _, tc := range []struct {
 		name   string
 		target map[string]any
-	}{{name: "none", target: map[string]any{}}, {name: "two", target: map[string]any{"task": 9, "path": "/workspace/x"}}} {
+	}{{name: "none", target: map[string]any{"kind": "thread"}}, {name: "two", target: map[string]any{"kind": "thread", "id": 9, "path": "/workspace/x"}}} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": tc.target, "level": "all"}))
 			if env := envelope(t, rec); env.Code != codeBodyFields {
@@ -449,7 +449,7 @@ func TestInboxAck(t *testing.T) {
 		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 		}
-		if want := []store.Ack{{At: fakeNow, Lo: 4, Hi: 4}}; !slices.Equal(h.msg.acks, want) {
+		if want := []store.Ack{{At: fakeNow, ServedAt: fakeNow, Lo: 4, Hi: 4}}; !slices.Equal(h.msg.acks, want) {
 			t.Errorf("acks %+v, want %+v", h.msg.acks, want)
 		}
 		if next := readInbox(t, h, "/api/v1/inbox"); !slices.Equal(seqs(&next), []wire.MessageID{5}) {
@@ -468,7 +468,7 @@ func TestInboxAck(t *testing.T) {
 		if in.Token == "" || len(in.Notices) != 2 || in.Notices[1].ID != 7 {
 			t.Fatalf("inbox %+v, want both notices and a token", in)
 		}
-		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.acks, []store.Ack{{At: fakeNow, NoticeThrough: 7}}) {
+		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.acks, []store.Ack{{At: fakeNow, ServedAt: fakeNow, NoticeThrough: 7}}) {
 			t.Fatalf("ack answered %d %s with acks %+v, want the notices through 7", rec.Code, rec.Body, h.msg.acks)
 		}
 		if again := readInbox(t, h, "/api/v1/inbox"); len(again.Notices) != 0 || again.Token != "" {
@@ -523,7 +523,7 @@ func TestInboxPagesAckApart(t *testing.T) {
 		if rec := ackAs(t, h, "key k1", "s-ada", p2.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack: %d %s", rec.Code, rec.Body)
 		}
-		if want := []store.Ack{{At: fakeNow, Lo: 54, Hi: 103}}; !slices.Equal(h.msg.acks, want) {
+		if want := []store.Ack{{At: fakeNow, ServedAt: fakeNow, Lo: 54, Hi: 103}}; !slices.Equal(h.msg.acks, want) {
 			t.Errorf("acks %+v, want %+v", h.msg.acks, want)
 		}
 		again := readInbox(t, h, "/api/v1/inbox?limit=50")
@@ -645,8 +645,7 @@ func TestPostFollowHint(t *testing.T) {
 		want *SubscriptionTarget
 		name string
 	}{
-		{name: "path", hint: &store.Target{Kind: rule.ThreadPath, Path: "/workspace/x"}, want: &SubscriptionTarget{Path: new(wire.WorkPath("/workspace/x"))}},
-		{name: "task", hint: &store.Target{Kind: rule.ThreadTask, Task: 31}, want: &SubscriptionTarget{Task: new(wire.TaskID(31))}},
+		{name: "path", hint: &store.Target{Kind: rule.ThreadPath, Path: "/workspace/x"}, want: &SubscriptionTarget{Kind: rule.TargetPath, Path: new(wire.WorkPath("/workspace/x"))}},
 		{name: "none"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -771,8 +770,8 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 	if p := sc["NoticeRow"].Properties; p["message"] != nil {
 		t.Error("NoticeRow names its message by a bare id; a notice names it by ref")
 	}
-	if got := sc["MessageKind"].Enum; !slices.Equal(got, []string{"post", "announcement"}) {
-		t.Errorf("message kinds %v, want post and announcement", got)
+	if got := sc["MessageKind"].Enum; !slices.Equal(got, []string{"post", "announcement", "poll"}) {
+		t.Errorf("message kinds %v, want post, announcement and poll", got)
 	}
 	if got := sc["RemovalKind"].Enum; !slices.Equal(got, []string{"deleted", "retracted"}) {
 		t.Errorf("removal kinds %v, want deleted and retracted", got)

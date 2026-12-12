@@ -26,5 +26,5 @@ var codeSpecs = map[errcode.Code]errcode.Spec{
 	CodeReplayPending:     {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "Pick a task with GET /api/v1/tasks and take it by id."},
 	CodeInboxToken:        {Status: http.StatusConflict, NoEffect: true, Remediation: "Run grelot inbox to read the page again with this credential, then ack the new page."},
 	codeBodyFields:        {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Fix the body's fields as the refusal names them, then resend it."},
-	CodeAnnounceAddressed: {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Send a reply to an announcement to its sender with grelot post '@<name>'; post to announce only what everyone must act on, naming nobody or '@all'."},
+	CodeAnnounceAddressed: {Status: http.StatusBadRequest, NoEffect: true, Remediation: "Send a reply to an announcement to its sender with grelot post '@<name>' --about=none; post to announce only what everyone must act on, naming nobody or '@all'."},
 }

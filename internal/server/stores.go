@@ -31,10 +31,14 @@ type Messages interface {
 	// true; a repeat answers the tombstone unchanged with first false.
 	Remove(ctx context.Context, r store.Remove) (m store.Message, first bool, err error)
 	// DeleteThread removes a thread with its posts in one write;
-	// store.ErrTaskThread for a task's thread, store.ErrNotFound for a
-	// missing or already deleted one, so a repeat is never counted again.
+	// store.ErrNotFound for a missing or already deleted one, so a repeat
+	// is never counted again.
 	DeleteThread(ctx context.Context, d store.ThreadDelete) error
-	History(ctx context.Context, q *store.HistoryQuery) (store.Page[store.Message], error)
+	// Replace commits r in one write and answers the row as its sender
+	// reads it; a repeat answers Changed false and writes nothing.
+	Replace(ctx context.Context, r store.Replace) (store.Replaced, error)
+	// History answers q's page and, on an About read, its root.
+	History(ctx context.Context, q *store.HistoryQuery) (store.HistoryPage, error)
 	Conversations(ctx context.Context, who wire.IdentityID, w store.Window) (store.Page[store.Conversation], error)
 	// Inbox answers who's unread deliveries in w and its removal notices,
 	// writing nothing; Ack applies one page's ack to who in one write.
@@ -45,8 +49,13 @@ type Messages interface {
 	// Receipts answers the deliveries of the one message ref names;
 	// store.ErrNotFound when it names none.
 	Receipts(ctx context.Context, ref wire.MessageRef) ([]store.Receipt, error)
+	// Follow and Unfollow resolve a task or post target to its root, a
+	// *store.RootError when none fits.
 	Follow(ctx context.Context, f store.Follow) error
 	Unfollow(ctx context.Context, f store.Follow) error
+	// TaskPolls answers every live poll linked to task, newest first, in
+	// a read of its own: a missing task answers none.
+	TaskPolls(ctx context.Context, task wire.TaskID) ([]store.PollLink, error)
 }
 
 // Reservations is the reservation store, built on bolttable. A write

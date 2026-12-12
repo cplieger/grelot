@@ -25,6 +25,10 @@ var ErrStale = errors.New("store: stale version")
 // ErrNotDraft is a revisit set on a task that is not a draft.
 var ErrNotDraft = errors.New("store: revisit on a task that is not a draft")
 
+// ErrChoiceNotBallot is a replace carrying a choice for a post that is not
+// a ballot.
+var ErrChoiceNotBallot = errors.New("store: a choice on a post that is not a ballot")
+
 // ErrFeedUnserved is never returned: FeedOwner maps it so events.stream's
 // union holds the store_unavailable its stand-in writes.
 var ErrFeedUnserved = errors.New("store: the change feed is not served by this build")
@@ -51,12 +55,11 @@ type Page[T any] struct {
 }
 
 // Target is where a post goes. Kind picks the field that is set: Path for
-// a path thread, Task for a task thread, Direct for a direct thread; a
-// PostWrite names a direct thread by To instead.
+// a path thread, Direct for a direct thread; a PostWrite names a direct
+// thread by To instead.
 type Target struct {
 	Kind   rule.ThreadKind
 	Path   wire.WorkPath
-	Task   wire.TaskID
 	Direct wire.IdentityID
 }
 
@@ -65,19 +68,86 @@ type Target struct {
 // and NotifyRead the names asked to confirm their read within By. Post
 // resolves each in its write transaction, an old name in its window to
 // the renamed identity; a To that matches nobody is an *UnknownNameError.
+// About says what the post is about; Target is set only on a root, since
+// a comment goes to its root's thread. Poll makes a root a poll, and
+// Choice is a ballot's option.
 type PostWrite struct {
+	Poll       *PollWrite
 	Subject    string
 	Body       string
 	Wake       rule.Wake
 	To         wire.Name
+	Choice     string
 	Names      []wire.Name
 	NotifyRead []wire.Name
 	Target     Target
+	About      About
 	Sender     wire.IdentityID
 	By         time.Duration
 	// SecretWarned records that the post matched a secret pattern, never
 	// which one: every reader but its author gets a generic warning.
 	SecretWarned bool
+}
+
+// About is a post's root, its Kind none on a root itself. ID is the task's
+// number or the root post's id. A read resolves Subject, the root post's
+// subject or the task's title, and Removed, set when the root is a
+// tombstone.
+type About struct {
+	Subject string
+	Kind    rule.AboutKind
+	ID      int64
+	Removed bool
+}
+
+// PollWrite is a new poll: its option keys in order, how long it stays
+// open, the live ballot count that wakes its author (0 for none) and the
+// task it is about (0 for none).
+type PollWrite struct {
+	Options     []string
+	ClosesIn    time.Duration
+	BallotCount int
+	Task        wire.TaskID
+}
+
+// Poll is a poll as one reader reads it: every option's live count in
+// declared order, its close, whether that has passed at the read, its
+// result once closed and the reader's own live ballot.
+type Poll struct {
+	ClosesAt    time.Time
+	Result      *rule.PollResult
+	Mine        *MyBallot
+	Options     []rule.OptionCount
+	BallotCount int
+	Task        wire.TaskID
+	Closed      bool
+}
+
+// MyBallot is the reader's live ballot in a poll. ReplaceBy is when it
+// can no longer be replaced, the earlier of its retract window and the
+// poll's close; zero once passed.
+type MyBallot struct {
+	ReplaceBy time.Time
+	Choice    string
+	Ref       wire.MessageRef
+}
+
+// PollLink is one live poll linked to a task: the poll, its question, its
+// close and whether that has passed at the read.
+type PollLink struct {
+	ClosesAt time.Time
+	Question string
+	Ref      wire.MessageRef
+	Closed   bool
+}
+
+// Opened is one task an opening post opens, as the read finds it.
+type Opened struct {
+	Title     string
+	ID        wire.TaskID
+	Comments  int
+	Ready     bool
+	Following bool
 }
 
 // UnknownNameError is a name that matches no identity where one must.
@@ -89,30 +159,53 @@ func (e *UnknownNameError) Error() string {
 	return "store: @" + string(e.Name) + " matches no identity"
 }
 
-// Message is a stored post. A removed post keeps its row as a tombstone:
-// Removal is set, and Subject and Body are empty.
+// Message is a stored post as one reader reads it. A removed post keeps
+// its row as a tombstone: Removal is set, and Subject and Body are empty.
+// A server post has Status, Actor (0 for none) and the fact fields its
+// kind carries: Task, Opens, To, Reason, Count, Counts and Result. A root
+// carries Comments, its live agent comments, and Following, whether the
+// reader follows it or wrote it. ReplacedAt is set when the reader's
+// delivery was re-armed by a replace, or the reader is the sender.
 type Message struct {
-	At      time.Time
-	Removal *Removal
-	Subject string
-	Body    string
-	Wake    rule.Wake
-	Status  rule.Status
-	Target  Target
-	ID      wire.MessageID
-	Thread  wire.ThreadID
-	Sender  wire.IdentityID
+	At         time.Time
+	ReplacedAt time.Time
+	Removal    *Removal
+	Poll       *Poll
+	Result     *rule.PollResult
+	Subject    string
+	Body       string
+	Choice     string
+	Wake       rule.Wake
+	Status     rule.Status
+	Reason     FreedReason
+	Target     Target
+	Opens      []Opened
+	Counts     []rule.OptionCount
+	About      About
+	ID         wire.MessageID
+	Thread     wire.ThreadID
+	Sender     wire.IdentityID
+	Actor      wire.IdentityID
+	To         wire.IdentityID
+	Task       wire.TaskID
+	Comments   int
+	Count      int
 	// Seq is the message's place in its readers' delivery order, the key
 	// an inbox page sorts and acks by: posts and announcements number
 	// their ids apart, so the id is not that order.
 	Seq          uint64
 	SecretWarned bool
+	Following    bool
 }
 
-// Ref is m's typed reference: an announce thread's message is an
-// announcement, any other a post.
+// Ref is m's typed reference: a poll is a poll wherever it is posted, a
+// root in announce an announcement, any other message a post, a ballot or
+// status post on a poll in announce included.
 func (m *Message) Ref() wire.MessageRef {
-	if m.Target.Kind == rule.ThreadAnnounce {
+	switch {
+	case m.Poll != nil:
+		return wire.MessageRef{Kind: wire.MessagePoll, ID: m.ID}
+	case m.Target.Kind == rule.ThreadAnnounce && m.About.Kind == rule.AboutNone:
 		return wire.MessageRef{Kind: wire.MessageAnnouncement, ID: m.ID}
 	}
 	return wire.MessageRef{Kind: wire.MessagePost, ID: m.ID}
@@ -143,14 +236,14 @@ type Removal struct {
 	By   wire.IdentityID
 }
 
-// Posted is a post's answer. FollowHint is the thread's canonical target,
-// a path or a task, on an agent's first post in a path or task thread
-// none of its rows match, nil otherwise. RetractBy is the instant
-// the sender's retract window closes, zero on a post by @user, which no
-// agent retracts. Unmatched are the request's names that matched nobody
-// and Renamed its old names, in request order, as resolved in the post's
-// transaction; Names holds the current name of each Renamed id, read in
-// that transaction too.
+// Posted is a post's answer. FollowHint is the thread's path on an
+// agent's first post in a path thread none of its rows match, else nil.
+// RetractBy is when the sender's retract window closes, zero on a post by
+// @user, which no agent retracts. Unmatched are the request's names that
+// matched nobody and Renamed its old names, in request order; Names holds
+// each Renamed id's current name; all three as resolved in the post's
+// transaction. On a comment, Comments and Following are its root's, read
+// in that transaction too.
 type Posted struct {
 	RetractBy  time.Time
 	FollowHint *Target
@@ -158,15 +251,76 @@ type Posted struct {
 	Unmatched  []wire.Name
 	Renamed    []Renamed
 	Message    Message
+	Comments   int
+	Following  bool
 }
 
-// Removal answers: a retract past RetractWindow, a retract by anyone but
-// the sender or its delegate's parent, and a delete of a task's thread.
+// Removal answers: a retract or replace past RetractWindow, one by anyone
+// but the sender or its delegate's parent, a replace of a tombstone and a
+// replace of a poll.
 var (
-	ErrRetractClosed = errors.New("store: the retract window has closed")
-	ErrNotSender     = errors.New("store: not the message's sender")
-	ErrTaskThread    = errors.New("store: a task's thread is not deleted")
+	ErrRetractClosed  = errors.New("store: the retract window has closed")
+	ErrNotSender      = errors.New("store: not the message's sender")
+	ErrReplaceRemoved = errors.New("store: the message was removed")
+	ErrReplacePoll    = errors.New("store: a poll is not replaced")
 )
+
+// Root answers: a ref that names nothing live, a root of another kind than
+// the ref names, a root that takes no comments; and on a ballot, a closed
+// poll, a voter the poll did not reach, a choice it does not declare and a
+// second live ballot.
+var (
+	ErrRootUnknown       = errors.New("store: nothing live has that id")
+	ErrRootKindMismatch  = errors.New("store: the id's root is another kind")
+	ErrRootElsewhere     = errors.New("store: the root takes no comments")
+	ErrPollClosed        = errors.New("store: the poll has closed")
+	ErrPollUnreached     = errors.New("store: the poll did not reach the voter")
+	ErrPollChoiceUnknown = errors.New("store: the poll has no such option")
+	ErrPollVoted         = errors.New("store: the voter already voted")
+)
+
+// RootRef is a root as a refusal's detail names it.
+type RootRef struct {
+	Kind rule.AboutKind `json:"kind"`
+	ID   wire.RootID    `json:"id"`
+}
+
+// RootError is one of the root answers above with the fact its code's
+// detail carries: Root for ErrRootKindMismatch, ClosesAt for
+// ErrPollClosed, Options for ErrPollChoiceUnknown and Ballot for
+// ErrPollVoted.
+type RootError struct {
+	ClosesAt time.Time
+	Err      error
+	Root     *RootRef
+	Ballot   *wire.MessageRef
+	Options  []string
+}
+
+func (e *RootError) Error() string { return e.Err.Error() }
+
+func (e *RootError) Unwrap() error { return e.Err }
+
+// Replace is the sender By's replace of the message Ref names, within
+// RetractWindow; Choice, set only on a ballot, changes its option.
+type Replace struct {
+	Choice       *string
+	Subject      string
+	Body         string
+	Ref          wire.MessageRef
+	By           wire.IdentityID
+	SecretWarned bool
+}
+
+// Replaced is a replace's answer: the row as its sender reads it, how many
+// read deliveries it re-armed, and the instant the retract window closes.
+// Changed is false for a repeat, which writes nothing.
+type Replaced struct {
+	RetractBy time.Time
+	Message   Message
+	Rearmed   int
+	Changed   bool
+}
 
 // Remove is a removal of the message Ref names by By: Kind deleted is the
 // owner's, any message at any time; Kind retracted is the sender's within
@@ -208,19 +362,42 @@ type InboxPage struct {
 
 // Ack is an ack of one inbox page, in one write: it marks read the
 // deliveries from seq Lo to Hi (none when both are 0), deletes the
-// notices up to NoticeThrough and records At as the last read.
+// notices up to NoticeThrough and records At as the last read. ServedAt
+// is when the page was read: a post replaced after it stays unread.
 type Ack struct {
 	At            time.Time
+	ServedAt      time.Time
 	Lo            uint64
 	Hi            uint64
 	NoticeThrough wire.NoticeID
 }
 
-// HistoryQuery selects a thread's messages, or every thread's when Thread
-// is 0, newest first.
+// HistoryQuery selects the roots of a thread, or of every thread when
+// Thread is 0, or with About set the comments on that root, newest first;
+// Choice keeps a poll's ballots of one option.
 type HistoryQuery struct {
+	Choice string
+	About  About
 	Window Window
 	Thread wire.ThreadID
+	// Reader is the reading identity, whose follows, ballots and reads
+	// decide each row's following, poll.mine and replaced_at.
+	Reader wire.IdentityID
+}
+
+// HistoryPage is a history read. Root is set on an About read while the
+// root lives: its post or poll's row, or for a task its id and its opening
+// post while that lives.
+type HistoryPage struct {
+	Root *HistoryRoot
+	Page Page[Message]
+}
+
+// HistoryRoot is an About read's root.
+type HistoryRoot struct {
+	Message *Message
+	Opened  *Message
+	Task    wire.TaskID
 }
 
 // Conversation is a thread as the caller sees it: its last message and
@@ -311,7 +488,10 @@ type Task struct {
 	// UnownedSince and UnownedReason are when and why the task lost
 	// LastOwner, the owner it last had; a take, a done or a drop clears
 	// the three.
-	UnownedSince  time.Time
+	UnownedSince time.Time
+	// Opened is set only on the answer of the write that opened the task:
+	// the ref of the opening post it wrote.
+	Opened        *wire.MessageRef
 	State         rule.State
 	UnownedReason FreedReason
 	Path          wire.WorkPath
@@ -334,9 +514,12 @@ type Task struct {
 	Owner     wire.IdentityID
 	LastOwner wire.IdentityID
 	Project   wire.ProjectID
-	Thread    wire.ThreadID
 	NeedsDone bool
 	Current   bool
+	// SecretWarnedTitle and SecretWarnedBody record that the field matched
+	// a secret pattern, never which one.
+	SecretWarnedTitle bool
+	SecretWarnedBody  bool
 }
 
 // Dependant is an open task or draft that directly needs a blocking
@@ -365,6 +548,10 @@ type TaskCreate struct {
 	By      wire.IdentityID
 	Project wire.ProjectID
 	Own     bool
+	// SecretWarnedTitle and SecretWarnedBody are the fields' secret
+	// matches, stored on the row.
+	SecretWarnedTitle bool
+	SecretWarnedBody  bool
 }
 
 // TaskUpdate changes the fields that are set, and a Clear field removes
@@ -384,6 +571,10 @@ type TaskUpdate struct {
 	ClearBody    bool
 	ClearProject bool
 	ClearRevisit bool
+	// SecretWarnedTitle applies with Title and SecretWarnedBody with Body,
+	// each the new text's secret match; ClearBody clears the body's.
+	SecretWarnedTitle bool
+	SecretWarnedBody  bool
 }
 
 // TaskQuery selects tasks, by id ascending. A zero field selects all:

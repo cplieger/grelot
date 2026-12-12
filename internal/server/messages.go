@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -19,39 +20,146 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// PostTarget is where a post goes: kind path names Path, task names Task,
-// direct names Name, and announce names none.
+// PostTarget is where a post goes: kind path names Path, direct names
+// Name, and announce names none.
 type PostTarget struct {
 	Path *wire.WorkPath  `json:"path,omitempty"`
-	Task *wire.TaskID    `json:"task,omitempty"`
 	Name *wire.Name      `json:"name,omitempty"`
 	Kind rule.ThreadKind `json:"kind"`
 }
 
-// PostBody is a post. Names are the names a names wake wakes; NotifyRead
-// asks them to confirm their read within ByMS.
-type PostBody struct {
-	ByMS       *wire.ByMS    `json:"by_ms,omitempty"`
-	Target     PostTarget    `json:"target"`
-	Subject    wire.Subject  `json:"subject"`
-	Body       wire.PostText `json:"body"`
-	Wake       rule.Wake     `json:"wake"`
-	Names      wire.Names    `json:"names,omitempty"`
-	NotifyRead wire.Names    `json:"notify_read,omitempty"`
+// PostAbout is what a post is about: kind none for a root, or the root a
+// comment is on, by its id.
+type PostAbout struct {
+	ID   *wire.RootID   `json:"id,omitempty"`
+	Kind rule.AboutKind `json:"kind"`
 }
 
-// PostAnswer is a post's reference and thread, the names that matched nobody and
-// the old names that resolved to a renamed identity. FollowHint is the
-// thread's canonical target on an agent's first post in a path or task
-// thread none of its subscriptions match; SecretWarning is set when the
-// post matched a secret pattern, which never refuses it.
+// PostBody is a post. About is required; Target is required on a root and
+// refused on a comment, whose thread is its root's. Poll makes a root a
+// poll, its subject the question; Choice is a ballot's option. Names are
+// the names a names wake wakes; NotifyRead asks them to confirm their read
+// within ByMS.
+type PostBody struct {
+	ByMS       *wire.ByMS      `json:"by_ms,omitempty"`
+	About      *PostAbout      `json:"about,omitempty"`
+	Poll       *PollBody       `json:"poll,omitempty"`
+	Target     *PostTarget     `json:"target,omitempty"`
+	Choice     *wire.OptionKey `json:"choice,omitempty"`
+	Subject    wire.Subject    `json:"subject"`
+	Body       wire.PostText   `json:"body"`
+	Wake       rule.Wake       `json:"wake"`
+	Names      wire.Names      `json:"names,omitempty"`
+	NotifyRead wire.Names      `json:"notify_read,omitempty"`
+}
+
+// PollBody is a new poll: its option keys, its time to the close in whole
+// minutes, the live ballot count that wakes its author and the task it is
+// about.
+type PollBody struct {
+	ClosesInMS  *wire.ClosesInMS  `json:"closes_in_ms,omitempty"`
+	BallotCount *wire.BallotCount `json:"ballot_count,omitempty"`
+	Task        *wire.RootID      `json:"task,omitempty"`
+	Options     wire.PollOptions  `json:"options"`
+}
+
+// PostAnswer is a post's reference, what it is about and the thread it
+// went to, the names that matched nobody and the old names that resolved
+// to a renamed identity. A comment's answer carries its root's Comments
+// and Following; FollowHint is set only on a root, an agent's first post
+// in a path thread none of its subscriptions match. SecretWarning is set
+// when the post matched a secret pattern, which never refuses it. A
+// poll's answer carries its ClosesAt.
 type PostAnswer struct {
+	ClosesAt      *time.Time          `json:"closes_at,omitempty"`
 	FollowHint    *SubscriptionTarget `json:"follow_hint,omitempty"`
 	SecretWarning *SecretWarning      `json:"secret_warning,omitempty"`
+	Comments      *wire.Count         `json:"comments,omitempty"`
+	Following     *bool               `json:"following,omitempty"`
 	Unmatched     []wire.Name         `json:"unmatched"`
 	Renamed       []RenamedName       `json:"renamed"`
+	About         AboutRow            `json:"about"`
 	Ref           wire.MessageRef     `json:"ref"`
 	Thread        wire.ThreadID       `json:"thread"`
+}
+
+// AboutRow is what a message is about: kind none on a root; on a comment
+// the root's kind and id, the root post's subject or the task's title, and
+// Removed in place of the subject when the root is a tombstone.
+type AboutRow struct {
+	ID      *wire.RootID   `json:"id,omitempty"`
+	Subject *string        `json:"subject,omitempty"`
+	Removed *bool          `json:"removed,omitempty"`
+	Kind    rule.AboutKind `json:"kind"`
+}
+
+// OpenedRow is one task an opening post opens, as the read finds it.
+type OpenedRow struct {
+	Title     string      `json:"title"`
+	ID        wire.TaskID `json:"id"`
+	Comments  wire.Count  `json:"comments"`
+	Ready     bool        `json:"ready"`
+	Following bool        `json:"following"`
+}
+
+// OptionCountRow is one poll option's count of live ballots.
+type OptionCountRow struct {
+	Option wire.OptionKey `json:"option"`
+	Count  wire.Count     `json:"count"`
+}
+
+// PollState is whether a poll still takes ballots at the read.
+type PollState string
+
+// The poll states.
+const (
+	PollOpen   PollState = "open"
+	PollClosed PollState = "closed"
+)
+
+// Values lists every PollState, in the order the document does.
+func (PollState) Values() []string { return []string{string(PollOpen), string(PollClosed)} }
+
+// PollRow is a poll as one reader reads it: every option's live count in
+// declared order, its close and state, its ballot count, the task it is
+// about, its result once closed and the reader's own live ballot.
+type PollRow struct {
+	ClosesAt    time.Time         `json:"closes_at"`
+	BallotCount *wire.BallotCount `json:"ballot_count,omitempty"`
+	Task        *TaskLink         `json:"task,omitempty"`
+	Result      *PollResultRow    `json:"result,omitempty"`
+	Mine        *MyBallotRow      `json:"mine,omitempty"`
+	State       PollState         `json:"state"`
+	Options     []OptionCountRow  `json:"options"`
+}
+
+// TaskLink is the task a poll is about; Kind is always task.
+type TaskLink struct {
+	Kind rule.AboutKind `json:"kind"`
+	ID   wire.TaskID    `json:"id"`
+}
+
+// PollResultRow is a closed poll's outcome and the options it names, in
+// declared order.
+type PollResultRow struct {
+	Outcome rule.PollOutcome `json:"outcome"`
+	Options []wire.OptionKey `json:"options"`
+}
+
+// MyBallotRow is the reader's live ballot; ReplaceBy is set while a
+// replace can still succeed.
+type MyBallotRow struct {
+	ReplaceBy *time.Time      `json:"replace_by,omitempty"`
+	Choice    wire.OptionKey  `json:"choice"`
+	Ref       wire.MessageRef `json:"ref"`
+}
+
+// PollLinkRow is one live poll linked to a task.
+type PollLinkRow struct {
+	ClosesAt time.Time       `json:"closes_at"`
+	Question string          `json:"question"`
+	State    PollState       `json:"state"`
+	Ref      wire.MessageRef `json:"ref"`
 }
 
 // RenamedName is an old name a post spelled, and the identity it named,
@@ -79,26 +187,43 @@ type SecretFlag struct {
 // Thread is a message's thread as the wire names it.
 type Thread struct {
 	Path   *wire.WorkPath  `json:"path,omitempty"`
-	Task   *wire.TaskID    `json:"task,omitempty"`
 	Direct *IdentityRef    `json:"direct,omitempty"`
 	Kind   rule.ThreadKind `json:"kind"`
 	ID     wire.ThreadID   `json:"id"`
 }
 
-// MessageRow is a stored message, its sender under the current name. A
-// removed message is its tombstone: Removed is set, Subject and Body are
-// absent.
+// MessageRow is a stored message, its identities under their current
+// names. A removed message is its tombstone: Removed is set, Subject and
+// Body are absent. A server post carries Status, Actor and its kind's
+// fact fields, Task, Opens, To, Reason, Count, Counts and Result, and no
+// Subject or Body. A root carries Comments and Following, a poll Poll and
+// a ballot Choice. ReplacedAt is set when the reader's delivery was made
+// unread again by a replace, or the reader is the sender.
 type MessageRow struct {
-	At            time.Time       `json:"at"`
-	Status        *rule.Status    `json:"status,omitempty"`
-	Removed       *RemovalRow     `json:"removed,omitempty"`
-	SecretWarning *SecretFlag     `json:"secret_warning,omitempty"`
-	Subject       *string         `json:"subject,omitempty"`
-	Body          *string         `json:"body,omitempty"`
-	Wake          rule.Wake       `json:"wake"`
-	Thread        Thread          `json:"thread"`
-	Ref           wire.MessageRef `json:"ref"`
-	Sender        IdentityRef     `json:"sender"`
+	At            time.Time          `json:"at"`
+	ReplacedAt    *time.Time         `json:"replaced_at,omitempty"`
+	Status        *rule.Status       `json:"status,omitempty"`
+	Poll          *PollRow           `json:"poll,omitempty"`
+	Result        *PollResultRow     `json:"result,omitempty"`
+	Removed       *RemovalRow        `json:"removed,omitempty"`
+	SecretWarning *SecretFlag        `json:"secret_warning,omitempty"`
+	Subject       *string            `json:"subject,omitempty"`
+	Body          *string            `json:"body,omitempty"`
+	Choice        *wire.OptionKey    `json:"choice,omitempty"`
+	Comments      *wire.Count        `json:"comments,omitempty"`
+	Following     *bool              `json:"following,omitempty"`
+	Actor         *IdentityRef       `json:"actor,omitempty"`
+	Task          *wire.TaskID       `json:"task,omitempty"`
+	To            *IdentityRef       `json:"to,omitempty"`
+	Reason        *store.FreedReason `json:"reason,omitempty"`
+	Count         *wire.Count        `json:"count,omitempty"`
+	Opens         []OpenedRow        `json:"opens,omitempty"`
+	Counts        []OptionCountRow   `json:"counts,omitempty"`
+	Wake          rule.Wake          `json:"wake"`
+	About         AboutRow           `json:"about"`
+	Thread        Thread             `json:"thread"`
+	Ref           wire.MessageRef    `json:"ref"`
+	Sender        IdentityRef        `json:"sender"`
 }
 
 // RemovalRow is how a message was removed, by whom and when.
@@ -120,10 +245,31 @@ type NoticeRow struct {
 	Thread wire.ThreadID     `json:"thread"`
 }
 
-// HistoryQuery is a history page, of one thread or of every thread.
+// HistoryQuery is a history page of roots, of one thread or of every
+// thread, or with About the comments on one root; Choice keeps a poll's
+// ballots of that option.
 type HistoryQuery struct {
-	Thread *wire.ThreadID `json:"thread,omitempty"`
+	Thread *wire.ThreadID  `json:"thread,omitempty"`
+	About  *wire.AboutRef  `json:"about,omitempty"`
+	Choice *wire.OptionKey `json:"choice,omitempty"`
 	httpwire.Page
+}
+
+// HistoryPage is a history page; on an about read Root is the root its
+// comments are on, absent once that root is gone.
+type HistoryPage struct {
+	Root *HistoryRoot `json:"root,omitempty"`
+	httpwire.List[MessageRow]
+}
+
+// HistoryRoot is an about read's root by Kind: a post's or poll's
+// Message, or a task's Task as tasks.get answers it, with its opening
+// post, Opened, while that post lives.
+type HistoryRoot struct {
+	Message *MessageRow    `json:"message,omitempty"`
+	Task    *TaskAnswer    `json:"task,omitempty"`
+	Opened  *MessageRow    `json:"opened,omitempty"`
+	Kind    rule.AboutKind `json:"kind"`
 }
 
 // ConversationRow is a thread as the caller sees it.
@@ -169,17 +315,21 @@ type ReceiptsAnswer struct {
 	Receipts []ReceiptRow `json:"receipts"`
 }
 
-// SubscriptionTarget names exactly one of a path, a task or a thread.
+// SubscriptionTarget is what a follow points at: kind path names Path;
+// thread, task and post name ID, the thread's id, the task's number or
+// the root post's or poll's id.
 type SubscriptionTarget struct {
-	Path   *wire.WorkPath `json:"path,omitempty"`
-	Task   *wire.TaskID   `json:"task,omitempty"`
-	Thread *wire.ThreadID `json:"thread,omitempty"`
+	Path *wire.WorkPath  `json:"path,omitempty"`
+	ID   *wire.RootID    `json:"id,omitempty"`
+	Kind rule.TargetKind `json:"kind"`
 }
 
-// SubscriptionBody is one of the caller's voluntary follows.
+// SubscriptionBody is one of the caller's voluntary follows. Level is
+// required on a path or thread follow and refused on a task or post
+// follow, which wakes on every comment.
 type SubscriptionBody struct {
+	Level  *rule.Level        `json:"level,omitempty"`
 	Target SubscriptionTarget `json:"target"`
-	Level  rule.Level         `json:"level"`
 }
 
 // maxPostRequest is a post request's byte bound: a body of
@@ -189,6 +339,8 @@ const maxPostRequest = 7 * wire.MaxPostBytes
 
 func messageRows() []httpwire.Endpoint {
 	storeOwners := []*httpwire.Owner{store.RowOwner}
+	rootOwners := []*httpwire.Owner{store.RowOwner, store.RootOwner}
+	postOwners := []*httpwire.Owner{store.RowOwner, store.RootOwner, store.PollOwner}
 	receipts := func(name, path, summary, desc string) httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodGet, Path: path, Summary: summary, Description: desc,
@@ -199,20 +351,20 @@ func messageRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "posts.create", Method: http.MethodPost, Path: "/posts", Summary: "Post a message",
-			Description: "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
+			Description: "Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
-			Status: http.StatusCreated, Access: accessAgentOrOwner, Owners: storeOwners, MaxBody: maxPostRequest,
-			Codes: []errcode.Code{CodeAnnounceAddressed, codeBodyFields},
+			Status: http.StatusCreated, Access: accessAgentOrOwner, Owners: postOwners, MaxBody: maxPostRequest,
+			Codes: []errcode.Code{CodeAnnounceAddressed, codeBodyFields, CodeNotWholeMinutes},
 		},
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Summary: "Read history",
-			Description: "Lists one thread's messages, or every thread's, newest first.",
-			Query:       reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[httpwire.List[MessageRow]](),
-			List: true, Access: accessAgentOrOwner, Owners: storeOwners,
+			Description: "Lists the root posts of one thread, or of every thread, each with its comment count, newest first; with about, lists that root's comments newest first and answers the root beside them.",
+			Query:       reflect.TypeFor[HistoryQuery](), Response: reflect.TypeFor[HistoryPage](),
+			List: true, Access: accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{codeBadQuery},
 		},
 		{
 			Name: "conversations.list", Method: http.MethodGet, Path: "/conversations", Summary: "List conversations",
-			Description: "Lists the caller's threads with their last message and unread count, newest first.",
+			Description: "Lists the caller's threads with their newest root post and the caller's unread count, comments included, newest first.",
 			Query:       reflect.TypeFor[PageQuery](), Response: reflect.TypeFor[httpwire.List[ConversationRow]](),
 			List: true, Personal: true, Access: accessAgentOrOwner, Owners: storeOwners,
 		},
@@ -232,15 +384,15 @@ func messageRows() []httpwire.Endpoint {
 		receipts("announcements.receipts", "/announcements/{id}/receipts", "Read an announcement's receipts", "Lists an announcement's deliveries and who has read it."),
 		{
 			Name: "subscriptions.follow", Method: http.MethodPost, Path: "/subscriptions/follow", Summary: "Follow",
-			Description: "Sets the caller's follow of a path, a task or a thread at a wake level.",
+			Description: "Sets the caller's follow of a path or a thread at a wake level, or of a task or a root post or poll, which wakes on every comment on it.",
 			Request:     reflect.TypeFor[SubscriptionBody](),
-			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{codeBodyFields},
+			Access:      accessAgentOrOwner, Owners: rootOwners, Codes: []errcode.Code{codeBodyFields},
 		},
 		{
 			Name: "subscriptions.delete", Method: http.MethodDelete, Path: "/subscriptions", Summary: "Unfollow",
-			Description: "Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.",
+			Description: "Ends the caller's follow of a path, a thread, a task or a root post or poll; a missing one changes nothing.",
 			Query:       reflect.TypeFor[SubscriptionTarget](),
-			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{codeBadQuery},
+			Access:      accessAgentOrOwner, Owners: rootOwners, Codes: []errcode.Code{codeBadQuery},
 		},
 	}
 }
@@ -270,17 +422,20 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 	w.SecretWarned = warned
 	p, err := s.stores.Messages.Post(ctx, w)
 	if err != nil {
-		return PostAnswer{}, unknownName(err)
-	}
-	a := PostAnswer{Ref: p.Message.Ref(), Thread: p.Message.Thread, Unmatched: union(nil, p.Unmatched), Renamed: renamedOf(p.Names, p.Renamed)}
-	if h := p.FollowHint; h != nil {
-		a.FollowHint = &SubscriptionTarget{}
-		switch h.Kind {
-		case rule.ThreadPath:
-			a.FollowHint.Path = new(h.Path)
-		case rule.ThreadTask:
-			a.FollowHint.Task = new(h.Task)
+		field := "about.id"
+		if w.Poll != nil {
+			field = "poll.task"
 		}
+		return PostAnswer{}, rootRefusal(unknownName(err), field)
+	}
+	a := PostAnswer{Ref: p.Message.Ref(), About: aboutRow(&p.Message.About), Thread: p.Message.Thread, Unmatched: union(nil, p.Unmatched), Renamed: renamedOf(p.Names, p.Renamed)}
+	if w.About.Kind != rule.AboutNone {
+		a.Comments, a.Following = new(wire.Count(p.Comments)), new(p.Following)
+	} else if h := p.FollowHint; h != nil {
+		a.FollowHint = &SubscriptionTarget{Kind: rule.TargetPath, Path: new(h.Path)}
+	}
+	if pl := p.Message.Poll; pl != nil {
+		a.ClosesAt = new(pl.ClosesAt)
 	}
 	if warned {
 		a.SecretWarning = &SecretWarning{Rule: secret, Ref: a.Ref, RetractBy: instant(p.RetractBy)}
@@ -290,34 +445,108 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 }
 
 // postWrite answers b as the store writes it, its names as spelled,
-// refusing a target or wake whose fields do not go together and a post to
-// announce that names anyone but rule.Everyone, before any name resolves.
+// refusing an about, target, wake or choice whose fields do not go
+// together and a post to announce that names anyone but rule.Everyone,
+// before any name resolves.
 func postWrite(b *PostBody) (*store.PostWrite, error) {
 	w := &store.PostWrite{Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: b.Names, NotifyRead: b.NotifyRead}
-	t := &b.Target
-	given := map[string]bool{fieldPath: t.Path != nil, "task": t.Task != nil, fieldName: t.Name != nil}
-	want := map[rule.ThreadKind]string{rule.ThreadPath: fieldPath, rule.ThreadTask: "task", rule.ThreadDirect: fieldName, rule.ThreadAnnounce: ""}
+	if b.Poll != nil && b.About != nil && b.About.Kind != rule.AboutNone {
+		return nil, refuse(codeBodyFields, "a poll is a root: send about none", errcode.FieldErrors{{Path: "about.kind", Code: errcode.FieldEnum}})
+	}
+	if err := checkAbout(b); err != nil {
+		return nil, err
+	}
+	w.About.Kind = b.About.Kind
+	if b.Choice != nil {
+		w.Choice = string(*b.Choice)
+	}
+	if b.About.Kind != rule.AboutNone {
+		w.About.ID = int64(*b.About.ID)
+		if err := checkWake(b); err != nil {
+			return nil, err
+		}
+		return withReceipt(w, b)
+	}
+	if err := setRootTarget(w, b); err != nil {
+		return nil, err
+	}
+	if err := checkWake(b); err != nil {
+		return nil, err
+	}
+	return withReceipt(w, b)
+}
+
+// setRootTarget sets a root's target and poll on w, refusing a target kind
+// without its one field, and a poll to a direct thread.
+func setRootTarget(w *store.PostWrite, b *PostBody) error {
+	t := b.Target
+	given := map[string]bool{fieldPath: t.Path != nil, fieldName: t.Name != nil}
+	want := map[rule.ThreadKind]string{rule.ThreadPath: fieldPath, rule.ThreadDirect: fieldName, rule.ThreadAnnounce: ""}
 	field, ok := want[t.Kind]
 	if !ok {
-		return nil, refuse(codeBodyFields, "a post goes to a path, a task, a name or announce", errcode.FieldErrors{{Path: "target.kind", Code: errcode.FieldEnum}})
+		return refuse(codeBodyFields, "a post goes to a path, a name or announce", errcode.FieldErrors{{Path: "target.kind", Code: errcode.FieldEnum}})
 	}
 	for f, set := range given {
 		if set != (f == field) {
-			return nil, refuse(codeBodyFields, "a "+string(t.Kind)+" target names "+fieldOrNone(field), errcode.FieldErrors{{Path: "target." + f, Code: errcode.FieldRequired}})
+			return refuse(codeBodyFields, "a "+string(t.Kind)+" target names "+fieldOrNone(field), errcode.FieldErrors{{Path: "target." + f, Code: errcode.FieldRequired}})
+		}
+	}
+	if b.Poll != nil {
+		if t.Kind == rule.ThreadDirect {
+			return refuse(codeBodyFields, "polls go to a path or to announce: name the voters with @names in the poll", errcode.FieldErrors{{Path: "target", Code: errcode.FieldEnum}})
+		}
+		var err error
+		if w.Poll, err = pollWrite(b.Poll); err != nil {
+			return err
 		}
 	}
 	w.Target.Kind = t.Kind
 	switch t.Kind {
 	case rule.ThreadPath:
 		w.Target.Path = *t.Path
-	case rule.ThreadTask:
-		w.Target.Task = *t.Task
 	case rule.ThreadDirect:
 		w.To = *t.Name
 	}
-	if err := checkWake(b); err != nil {
-		return nil, err
+	return nil
+}
+
+// pollWrite answers p as the store writes it, refusing a key outside
+// rule.ValidOption's grammar, a repeated key and a close missing or not in
+// whole minutes, in that order.
+func pollWrite(p *PollBody) (*store.PollWrite, error) {
+	field := func(path string, c errcode.Code, msg string) error {
+		return refuse(codeBodyFields, msg, errcode.FieldErrors{{Path: path, Code: c}})
 	}
+	w := &store.PollWrite{Options: make([]string, len(p.Options))}
+	for i, o := range p.Options {
+		at := "poll.options[" + strconv.Itoa(i) + "]"
+		switch {
+		case !rule.ValidOption(string(o)):
+			return nil, field(at, errcode.FieldPattern, "an option key is A-Z, a-z, 0-9, '.', '_' and '-', starting with a letter or a digit")
+		case slices.Contains(w.Options[:i], string(o)):
+			return nil, field(at, errcode.FieldDuplicate, "each option key is distinct")
+		}
+		w.Options[i] = string(o)
+	}
+	switch {
+	case p.ClosesInMS == nil:
+		return nil, field("poll.closes_in_ms", errcode.FieldRequired, "a poll names its close, closes_in_ms")
+	case *p.ClosesInMS%60_000 != 0:
+		return nil, refuse(CodeNotWholeMinutes, "a poll's close is a whole number of minutes", errcode.FieldErrors{{Path: "poll.closes_in_ms", Code: CodeNotWholeMinutes}})
+	}
+	w.ClosesIn = time.Duration(*p.ClosesInMS) * time.Millisecond
+	if p.BallotCount != nil {
+		w.BallotCount = int(*p.BallotCount)
+	}
+	if p.Task != nil {
+		w.Task = wire.TaskID(*p.Task)
+	}
+	return w, nil
+}
+
+// withReceipt sets w's read receipt deadline, refusing notify_read and
+// by_ms sent apart.
+func withReceipt(w *store.PostWrite, b *PostBody) (*store.PostWrite, error) {
 	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
 		return nil, refuse(codeBodyFields, "notify_read and by_ms go together", errcode.FieldErrors{{Path: "by_ms", Code: errcode.FieldRequired}})
 	}
@@ -327,8 +556,86 @@ func postWrite(b *PostBody) (*store.PostWrite, error) {
 	return w, nil
 }
 
-// checkWake refuses b's wake when its names do not go with it, and a post to
-// announce that names anyone but rule.Everyone.
+// checkAbout refuses a missing about, an id its kind does not take and a
+// target on a comment or none on a root, in that order, then
+// checkCommentWake's refusals.
+func checkAbout(b *PostBody) error {
+	field := func(path string, c errcode.Code, msg string) error {
+		return refuse(codeBodyFields, msg, errcode.FieldErrors{{Path: path, Code: c}})
+	}
+	a := b.About
+	switch {
+	case a == nil:
+		return field("about", errcode.FieldRequired, "every post says what it is about: none for a new topic, or the task, post or poll it comments on")
+	case a.Kind != rule.AboutNone && a.ID == nil:
+		return field("about.id", errcode.FieldRequired, "a comment names its root's id")
+	case a.Kind == rule.AboutNone && a.ID != nil:
+		return field("about.id", errcode.FieldUnknown, "a root names no id")
+	case a.Kind == rule.AboutNone && b.Target == nil:
+		return field("target", errcode.FieldRequired, "a root names its target")
+	case a.Kind != rule.AboutNone && b.Target != nil:
+		return field("target", errcode.FieldUnknown, "a comment goes to its root's thread: leave the target out")
+	}
+	return checkCommentWake(b, field)
+}
+
+// checkCommentWake refuses a wake a comment or a ballot does not take and
+// a choice off a ballot, in that order.
+func checkCommentWake(b *PostBody, field func(string, errcode.Code, string) error) error {
+	a := b.About
+	switch {
+	case a.Kind == rule.AboutPoll && b.Wake != rule.WakeNone:
+		return field("wake", errcode.FieldEnum, "a ballot wakes no one: send wake none")
+	case a.Kind != rule.AboutNone && b.Wake == rule.WakeAll:
+		return field("wake", errcode.FieldEnum, "a comment reaches its root's author, its followers and the agents it names: post with about none to reach the whole path")
+	case a.Kind == rule.AboutPoll && b.Choice == nil:
+		return field("choice", errcode.FieldRequired, "a ballot names one of the poll's options")
+	case a.Kind != rule.AboutPoll && b.Choice != nil:
+		return field("choice", errcode.FieldUnknown, "only a ballot carries a choice")
+	}
+	return nil
+}
+
+// rootRefusal answers a store's root refusal as its code, with the detail
+// that code declares and a field error on field (none when field is
+// empty), or on choice for an unknown choice; any other error passes
+// through.
+func rootRefusal(err error, field string) error {
+	var code errcode.Code
+	for _, c := range slices.Concat(store.RootOwner.Codes, store.PollOwner.Codes) {
+		if errors.Is(err, c.Err) {
+			code = c.Code
+		}
+	}
+	if code == "" {
+		return err
+	}
+	if code == store.CodePollChoiceUnknown {
+		field = "choice"
+	}
+	msg := strings.TrimPrefix(err.Error(), "store: ")
+	var fields errcode.FieldErrors
+	if field != "" {
+		fields = errcode.FieldErrors{{Path: field, Code: code}}
+	}
+	e := refuse(code, msg, fields)
+	rr, ok := errors.AsType[*store.RootError](err)
+	switch {
+	case !ok:
+	case code == store.CodeRootKindMismatch && rr.Root != nil:
+		e.Detail = store.RootDetail{Root: *rr.Root}
+	case code == store.CodePollClosed:
+		e.Detail = store.ClosedDetail{ClosesAt: rr.ClosesAt}
+	case code == store.CodePollChoiceUnknown:
+		e.Detail = store.OptionsDetail{Options: rr.Options}
+	case code == store.CodePollVoted && rr.Ballot != nil:
+		e.Detail = store.BallotDetail{Ballot: *rr.Ballot}
+	}
+	return e
+}
+
+// checkWake refuses b's wake when its names do not go with it, and a root
+// to announce that names anyone but rule.Everyone.
 func checkWake(b *PostBody) error {
 	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
 		return refuse(codeBodyFields, "a names wake names one name or more", errcode.FieldErrors{{Path: "names", Code: errcode.FieldRequired}})
@@ -336,7 +643,7 @@ func checkWake(b *PostBody) error {
 	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
 		return refuse(codeBodyFields, "names go with a names wake only", errcode.FieldErrors{{Path: "names", Code: errcode.FieldEnum}})
 	}
-	if b.Target.Kind == rule.ThreadAnnounce && (b.Wake == rule.WakeNames || slices.ContainsFunc(rule.OpeningNames(string(b.Body)), notEveryone)) {
+	if b.Target != nil && b.Target.Kind == rule.ThreadAnnounce && (b.Wake == rule.WakeNames || slices.ContainsFunc(rule.OpeningNames(string(b.Body)), notEveryone)) {
 		return &httpwire.Error{Code: CodeAnnounceAddressed, Message: "this post to announce names someone other than @all, in its wake or its opening names: nothing was posted"}
 	}
 	return nil
@@ -359,7 +666,7 @@ func renamedOf(names map[wire.IdentityID]store.Named, rs []store.Renamed) []Rena
 
 func fieldOrNone(f string) string {
 	if f == "" {
-		return "no path, task or name"
+		return "no path or name"
 	}
 	return "its " + f + " and nothing else"
 }
@@ -375,20 +682,116 @@ func union(a, b []wire.Name) []wire.Name {
 	return out
 }
 
-func (s *Server) history(ctx context.Context, c httpwire.Call[httpwire.None, HistoryQuery, httpwire.None, httpwire.None]) (httpwire.List[MessageRow], error) {
-	q := &store.HistoryQuery{Window: window(c.Position, c.Backward, c.Limit)}
-	if c.Query.Thread != nil {
-		q.Thread = *c.Query.Thread
+func (s *Server) history(ctx context.Context, c httpwire.Call[httpwire.None, HistoryQuery, httpwire.None, httpwire.None]) (HistoryPage, error) {
+	q, err := historyQuery(&c.Query)
+	if err != nil {
+		return HistoryPage{}, err
 	}
+	q.Window = window(c.Position, c.Backward, c.Limit)
+	q.Reader = callerOf(ctx).ID
 	p, err := s.stores.Messages.History(ctx, q)
 	if err != nil {
-		return httpwire.List[MessageRow]{}, err
+		return HistoryPage{}, err
 	}
-	rows, err := s.messageRows(ctx, p.Rows)
+	ms := p.Page.Rows
+	if r := p.Root; r != nil {
+		for _, m := range []*store.Message{r.Message, r.Opened} {
+			if m != nil {
+				ms = append(slices.Clip(ms), *m)
+			}
+		}
+	}
+	rows, err := s.messageRows(ctx, ms)
 	if err != nil {
-		return httpwire.List[MessageRow]{}, err
+		return HistoryPage{}, err
 	}
-	return listOf(c.SealNext, c.SealPrev, rows, &p)
+	n := len(p.Page.Rows)
+	var out HistoryPage
+	if out.List, err = listOf(c.SealNext, c.SealPrev, rows[:n:n], &p.Page); err != nil {
+		return HistoryPage{}, err
+	}
+	out.Root, err = s.historyRoot(ctx, p.Root, rows[n:])
+	return out, err
+}
+
+// historyQuery answers q as the store reads it, refusing an about that
+// does not parse or comes with a thread, and a choice off a poll's list.
+func historyQuery(q *HistoryQuery) (*store.HistoryQuery, error) {
+	field := func(path string, c errcode.Code, msg string) error {
+		return refuse(codeBadQuery, msg, errcode.FieldErrors{{Path: path, Code: c}})
+	}
+	out := &store.HistoryQuery{}
+	if q.Thread != nil {
+		out.Thread = *q.Thread
+	}
+	if q.About != nil {
+		a, ok := parseAbout(string(*q.About))
+		switch {
+		case !ok:
+			return nil, field("about", errcode.FieldMalformed, "about names a root as task:<n>, post:<id> or poll:<id>")
+		case q.Thread != nil:
+			return nil, field("about", errcode.FieldDuplicate, "about reads one root's comments: leave the thread out")
+		}
+		out.About = a
+	}
+	if q.Choice != nil {
+		if out.About.Kind != rule.AboutPoll {
+			return nil, field("choice", errcode.FieldUnknown, "choice filters a poll's ballots: read the poll with about poll:<id>")
+		}
+		out.Choice = string(*q.Choice)
+	}
+	return out, nil
+}
+
+// parseAbout reads <kind>:<id>, kind task, post or poll and id 1 to
+// wire.MaxID.
+func parseAbout(v string) (store.About, bool) {
+	k, id, ok := strings.Cut(v, ":")
+	n, err := strconv.ParseInt(id, 10, 64)
+	switch kind := rule.AboutKind(k); {
+	case !ok || err != nil || n < 1 || n > wire.MaxID || id != strconv.FormatInt(n, 10):
+	case kind == rule.AboutTask, kind == rule.AboutPost, kind == rule.AboutPoll:
+		return store.About{Kind: kind, ID: n}, true
+	}
+	return store.About{}, false
+}
+
+// historyRoot renders an about read's root, rows holding r's Message
+// then its Opened as rendered: a task's row is read after the page, and a
+// task gone from work answers no root.
+func (s *Server) historyRoot(ctx context.Context, r *store.HistoryRoot, rows []MessageRow) (*HistoryRoot, error) {
+	switch {
+	case r == nil:
+		return nil, nil
+	case r.Task == 0 && r.Message != nil:
+		out := &HistoryRoot{Kind: rule.AboutPost, Message: &rows[0]}
+		if r.Message.Poll != nil {
+			out.Kind = rule.AboutPoll
+		}
+		return out, nil
+	case r.Task == 0:
+		return nil, nil
+	}
+	t, err := s.stores.Tasks.Task(ctx, r.Task)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	task, err := s.taskRows(ctx, []store.Task{t})
+	if err != nil {
+		return nil, err
+	}
+	answer, err := s.withPolls(ctx, &task[0])
+	if err != nil {
+		return nil, err
+	}
+	out := &HistoryRoot{Kind: rule.AboutTask, Task: &answer}
+	if r.Opened != nil {
+		out.Opened = &rows[len(rows)-1]
+	}
+	return out, nil
 }
 
 func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.None, PageQuery, httpwire.None, httpwire.None]) (httpwire.List[ConversationRow], error) {
@@ -413,6 +816,9 @@ func (s *Server) conversations(ctx context.Context, c httpwire.Call[httpwire.Non
 
 func (s *Server) inbox(ctx context.Context, c httpwire.Call[httpwire.None, InboxQuery, httpwire.None, httpwire.None]) (InboxPage, error) {
 	who := callerOf(ctx).ID
+	// Read before the page, so a replace committed while it renders is
+	// newer than the token's served_at and is not acked as seen.
+	servedAt := s.now()
 	in, err := s.stores.Messages.Inbox(ctx, who, window(c.Position, c.Backward, c.Limit))
 	if err != nil {
 		return InboxPage{}, err
@@ -422,7 +828,7 @@ func (s *Server) inbox(ctx context.Context, c httpwire.Call[httpwire.None, Inbox
 		return InboxPage{}, err
 	}
 	out := InboxPage{List: l, Notices: make([]NoticeRow, len(in.Notices))}
-	t := pageToken{who: who}
+	t := pageToken{who: who, servedAt: servedAt}
 	for i := range in.Notices {
 		n := &in.Notices[i]
 		out.Notices[i] = NoticeRow{ID: n.ID, At: n.At, Kind: n.Kind, By: refOf(in.Names, n.By), Thread: n.Thread}
@@ -451,7 +857,7 @@ func (s *Server) ack(ctx context.Context, c httpwire.Call[httpwire.None, httpwir
 	if t.who != who {
 		return httpwire.None{}, tokenInvalid()
 	}
-	if err := s.stores.Messages.Ack(ctx, who, store.Ack{At: s.now(), Lo: t.lo, Hi: t.hi, NoticeThrough: t.notices}); err != nil {
+	if err := s.stores.Messages.Ack(ctx, who, store.Ack{At: s.now(), ServedAt: t.servedAt, Lo: t.lo, Hi: t.hi, NoticeThrough: t.notices}); err != nil {
 		return httpwire.None{}, err
 	}
 	s.marks.lift(who)
@@ -459,17 +865,18 @@ func (s *Server) ack(ctx context.Context, c httpwire.Call[httpwire.None, httpwir
 }
 
 // pageToken is what an inbox page's ack covers: the reading identity, the
-// lowest and highest seq the page listed (0 for none) and its highest
-// notice id.
+// lowest and highest seq the page listed (0 for none), its highest notice
+// id and when the page was read, so a replace after it stays unread.
 type pageToken struct {
-	who     wire.IdentityID
-	lo, hi  uint64
-	notices wire.NoticeID
+	servedAt time.Time
+	who      wire.IdentityID
+	lo, hi   uint64
+	notices  wire.NoticeID
 }
 
 const (
 	pageTokenPurpose = "inbox.page"
-	pageTokenLen     = 32
+	pageTokenLen     = 40
 	// pageTokenTTL bounds how long a printed page waits for its ack.
 	pageTokenTTL = time.Hour
 )
@@ -487,6 +894,7 @@ func (t pageToken) seal(ctx context.Context) (wire.PageToken, error) {
 	b = binary.BigEndian.AppendUint64(b, t.lo)
 	b = binary.BigEndian.AppendUint64(b, t.hi)
 	b = binary.BigEndian.AppendUint64(b, uint64(t.notices)) //nolint:gosec // G115: ids are 1 to wire.MaxID.
+	b = binary.BigEndian.AppendUint64(b, uint64(t.servedAt.UnixNano()))
 	v, err := httpwire.Seal(ctx, pageTokenPurpose, b, pageTokenTTL)
 	return wire.PageToken(v), err
 }
@@ -507,7 +915,8 @@ func openPageToken(ctx context.Context, v wire.PageToken) (pageToken, error) {
 	t := pageToken{
 		who: wire.IdentityID(binary.BigEndian.Uint64(b)), //nolint:gosec // G115: a sealed id is 1 to wire.MaxID.
 		lo:  binary.BigEndian.Uint64(b[8:]), hi: binary.BigEndian.Uint64(b[16:]),
-		notices: wire.NoticeID(binary.BigEndian.Uint64(b[24:])), //nolint:gosec // G115: a sealed id is 1 to wire.MaxID.
+		notices:  wire.NoticeID(binary.BigEndian.Uint64(b[24:])),             //nolint:gosec // G115: a sealed id is 1 to wire.MaxID.
+		servedAt: time.Unix(0, int64(binary.BigEndian.Uint64(b[32:]))).UTC(), //nolint:gosec // G115: sealed from a read instant after 1970.
 	}
 	if !t.covers() {
 		return pageToken{}, tokenInvalid()
@@ -544,11 +953,21 @@ func (s *Server) receiptsOf(ctx context.Context, ref wire.MessageRef) (ReceiptsA
 }
 
 func (s *Server) subscribe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, SubscriptionBody, httpwire.None]) (httpwire.None, error) {
-	t, err := subscriptionTarget(&c.Body.Target, codeBodyFields, "target.")
+	b := &c.Body
+	t, err := subscriptionTarget(&b.Target, codeBodyFields, "target.")
 	if err != nil {
 		return httpwire.None{}, err
 	}
-	return httpwire.None{}, s.stores.Messages.Follow(ctx, store.Follow{Target: t, Level: c.Body.Level, Who: callerOf(ctx).ID})
+	f := store.Follow{Target: t, Who: callerOf(ctx).ID}
+	switch root := rootTarget(t.Kind); {
+	case root && b.Level != nil:
+		return httpwire.None{}, refuse(codeBodyFields, "a task or post follow wakes on every comment and takes no level", errcode.FieldErrors{{Path: "level", Code: errcode.FieldUnknown}})
+	case !root && b.Level == nil:
+		return httpwire.None{}, refuse(codeBodyFields, "a path or thread follow names its wake level", errcode.FieldErrors{{Path: "level", Code: errcode.FieldRequired}})
+	case !root:
+		f.Level = *b.Level
+	}
+	return httpwire.None{}, rootRefusal(s.stores.Messages.Follow(ctx, f), "target.id")
 }
 
 func (s *Server) unsubscribe(ctx context.Context, c httpwire.Call[httpwire.None, SubscriptionTarget, httpwire.None, httpwire.None]) (httpwire.None, error) {
@@ -556,26 +975,32 @@ func (s *Server) unsubscribe(ctx context.Context, c httpwire.Call[httpwire.None,
 	if err != nil {
 		return httpwire.None{}, err
 	}
-	return httpwire.None{}, s.stores.Messages.Unfollow(ctx, store.Follow{Target: t, Who: callerOf(ctx).ID})
+	return httpwire.None{}, rootRefusal(s.stores.Messages.Unfollow(ctx, store.Follow{Target: t, Who: callerOf(ctx).ID}), "id")
 }
 
-// subscriptionTarget answers t as the rule package keys it, refusing
-// anything but exactly one of its fields with code c.
+func rootTarget(k rule.TargetKind) bool { return k == rule.TargetTask || k == rule.TargetPost }
+
+// subscriptionTarget answers t as the rule package keys it, refusing with
+// code c a path kind without its path or with an id, and any other kind
+// without its id or with a path; at prefixes each field's path.
 func subscriptionTarget(t *SubscriptionTarget, c errcode.Code, at string) (rule.Target, error) {
-	var out []rule.Target
-	if t.Path != nil {
-		out = append(out, rule.Target{Kind: rule.TargetPath, Key: string(*t.Path)})
+	field := func(f string, fc errcode.Code) error {
+		return refuse(c, "a path target names its path, and a thread, task or post target its id", errcode.FieldErrors{{Path: at + f, Code: fc}})
 	}
-	if t.Task != nil {
-		out = append(out, rule.Target{Kind: rule.TargetTask, Key: strconv.FormatInt(int64(*t.Task), 10)})
+	isPath := t.Kind == rule.TargetPath
+	switch {
+	case isPath && t.Path == nil:
+		return rule.Target{}, field(fieldPath, errcode.FieldRequired)
+	case isPath && t.ID != nil:
+		return rule.Target{}, field("id", errcode.FieldUnknown)
+	case isPath:
+		return rule.Target{Kind: t.Kind, Key: string(*t.Path)}, nil
+	case t.ID == nil:
+		return rule.Target{}, field("id", errcode.FieldRequired)
+	case t.Path != nil:
+		return rule.Target{}, field(fieldPath, errcode.FieldUnknown)
 	}
-	if t.Thread != nil {
-		out = append(out, rule.Target{Kind: rule.TargetThread, Key: strconv.FormatInt(int64(*t.Thread), 10)})
-	}
-	if len(out) != 1 {
-		return rule.Target{}, refuse(c, "name exactly one of path, task and thread", errcode.FieldErrors{{Path: at + fieldPath, Code: errcode.FieldRequired}})
-	}
-	return out[0], nil
+	return rule.Target{Kind: t.Kind, Key: strconv.FormatInt(int64(*t.ID), 10)}, nil
 }
 
 // messageRows renders ms with every identity under its current name.
@@ -583,6 +1008,12 @@ func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]Message
 	ids := make([]wire.IdentityID, 0, 2*len(ms))
 	for i := range ms {
 		ids = append(ids, ms[i].Sender)
+		if ms[i].Actor != 0 {
+			ids = append(ids, ms[i].Actor)
+		}
+		if ms[i].To != 0 {
+			ids = append(ids, ms[i].To)
+		}
 		if ms[i].Target.Kind == rule.ThreadDirect {
 			ids = append(ids, ms[i].Target.Direct)
 		}
@@ -598,26 +1029,116 @@ func (s *Server) messageRows(ctx context.Context, ms []store.Message) ([]Message
 }
 
 // messageRowsOf renders ms under the names names holds, a removed message
-// as its tombstone.
+// as its tombstone and a server post as its status and fact.
 func messageRowsOf(names map[wire.IdentityID]store.Named, ms []store.Message) []MessageRow {
 	ref := func(id wire.IdentityID) IdentityRef { return refOf(names, id) }
 	rows := make([]MessageRow, len(ms))
 	for i := range ms {
 		m := &ms[i]
-		rows[i] = MessageRow{At: m.At, Sender: ref(m.Sender), Wake: m.Wake, Ref: m.Ref(), Thread: threadOf(m.Thread, m.Target, ref)}
-		if r := m.Removal; r != nil {
-			rows[i].Removed = &RemovalRow{At: r.At, Kind: r.Kind, By: ref(r.By)}
-		} else {
-			rows[i].Subject, rows[i].Body = new(m.Subject), new(m.Body)
+		r := &rows[i]
+		*r = MessageRow{
+			At: m.At, ReplacedAt: instant(m.ReplacedAt), Sender: ref(m.Sender), Wake: m.Wake, Ref: m.Ref(),
+			About: aboutRow(&m.About), Thread: threadOf(m.Thread, m.Target, ref),
 		}
-		if m.Status != "" {
-			rows[i].Status = new(m.Status)
+		switch {
+		case m.Removal != nil:
+			r.Removed = &RemovalRow{At: m.Removal.At, Kind: m.Removal.Kind, By: ref(m.Removal.By)}
+		case m.Status != "":
+			factOf(r, m, ref)
+		default:
+			r.Subject, r.Body = new(m.Subject), new(m.Body)
+		}
+		if m.About.Kind == rule.AboutNone {
+			r.Comments, r.Following = new(wire.Count(m.Comments)), new(m.Following)
+		}
+		if m.Choice != "" {
+			r.Choice = new(wire.OptionKey(m.Choice))
+		}
+		if m.Poll != nil {
+			r.Poll = pollRow(m.Poll)
 		}
 		if m.SecretWarned {
-			rows[i].SecretWarning = &SecretFlag{Generic: true}
+			r.SecretWarning = &SecretFlag{Generic: true}
 		}
 	}
 	return rows
+}
+
+// factOf sets a server post's status and the fact fields its kind holds.
+func factOf(r *MessageRow, m *store.Message, ref func(wire.IdentityID) IdentityRef) {
+	r.Status = new(m.Status)
+	if m.Actor != 0 {
+		r.Actor = new(ref(m.Actor))
+	}
+	if m.Task != 0 {
+		r.Task = new(m.Task)
+	}
+	if m.To != 0 {
+		r.To = new(ref(m.To))
+	}
+	if m.Reason != "" {
+		r.Reason = new(m.Reason)
+	}
+	for _, o := range m.Opens {
+		r.Opens = append(r.Opens, OpenedRow{ID: o.ID, Title: o.Title, Ready: o.Ready, Comments: wire.Count(o.Comments), Following: o.Following})
+	}
+	if m.Status == rule.StatusPollReached {
+		r.Count = new(wire.Count(m.Count))
+	}
+	r.Counts = countRows(m.Counts)
+	r.Result = resultRow(m.Result)
+}
+
+// pollRow renders p, its state read from Closed.
+func pollRow(p *store.Poll) *PollRow {
+	r := &PollRow{ClosesAt: p.ClosesAt, State: PollOpen, Options: countRows(p.Options), Result: resultRow(p.Result)}
+	if p.Closed {
+		r.State = PollClosed
+	}
+	if p.BallotCount != 0 {
+		r.BallotCount = new(wire.BallotCount(p.BallotCount))
+	}
+	if p.Task != 0 {
+		r.Task = &TaskLink{Kind: rule.AboutTask, ID: p.Task}
+	}
+	if b := p.Mine; b != nil {
+		r.Mine = &MyBallotRow{Ref: b.Ref, Choice: wire.OptionKey(b.Choice), ReplaceBy: instant(b.ReplaceBy)}
+	}
+	return r
+}
+
+func resultRow(p *rule.PollResult) *PollResultRow {
+	if p == nil {
+		return nil
+	}
+	r := &PollResultRow{Outcome: p.Outcome, Options: make([]wire.OptionKey, len(p.Options))}
+	for i, o := range p.Options {
+		r.Options[i] = wire.OptionKey(o)
+	}
+	return r
+}
+
+func countRows(cs []rule.OptionCount) []OptionCountRow {
+	out := make([]OptionCountRow, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, OptionCountRow{Option: wire.OptionKey(c.Option), Count: wire.Count(c.Count)})
+	}
+	return out
+}
+
+// aboutRow renders a's root, kind none alone on a root.
+func aboutRow(a *store.About) AboutRow {
+	out := AboutRow{Kind: a.Kind}
+	if a.Kind == rule.AboutNone {
+		return out
+	}
+	out.ID = new(wire.RootID(a.ID))
+	if a.Removed {
+		out.Removed = new(true)
+	} else if a.Subject != "" {
+		out.Subject = new(a.Subject)
+	}
+	return out
 }
 
 func threadOf(id wire.ThreadID, t store.Target, ref func(wire.IdentityID) IdentityRef) Thread {
@@ -626,9 +1147,6 @@ func threadOf(id wire.ThreadID, t store.Target, ref func(wire.IdentityID) Identi
 	case rule.ThreadPath:
 		p := t.Path
 		th.Path = &p
-	case rule.ThreadTask:
-		task := t.Task
-		th.Task = &task
 	case rule.ThreadDirect:
 		d := ref(t.Direct)
 		th.Direct = &d

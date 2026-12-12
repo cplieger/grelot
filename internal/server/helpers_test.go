@@ -272,7 +272,9 @@ type routedPost struct {
 // fakeMessages records posts, follows, removals and acks. hint is the
 // follow hint the next post answers; beforeWrite runs inside a post's
 // write before its names resolve; removed holds the tombstones of msgs
-// and announcements; now is the server's clock. Every identity reads one
+// and announcements; root is the root an about read answers; followErr
+// is what every follow and unfollow answers when set; now is the server's
+// clock. Every identity reads one
 // delivery log: messages 1 to 3 are read, and read and lastRead hold
 // what the acks marked.
 type fakeMessages struct {
@@ -280,7 +282,18 @@ type fakeMessages struct {
 	mu          sync.Mutex
 	ids         *fakeIdentities
 	beforeWrite func()
+	onInbox     func()
 	hint        *store.Target
+	root        *store.HistoryRoot
+	comments    []store.Message
+	polls       []store.PollLink
+	postErr     error
+	replaceErr  error
+	replaces    []store.Replace
+	rearmed     int
+	unchanged   bool
+	followErr   error
+	queries     []store.HistoryQuery
 	posts       []routedPost
 	follows     []store.Follow
 	removed     map[wire.MessageRef]*store.Removal
@@ -305,6 +318,9 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 	if f.beforeWrite != nil {
 		f.beforeWrite()
 	}
+	if f.postErr != nil {
+		return store.Posted{}, f.postErr
+	}
 	out := store.Posted{FollowHint: f.hint}
 	var ids []wire.IdentityID
 	r := routedPost{PostWrite: *p}
@@ -323,7 +339,18 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 	f.posts = append(f.posts, r)
 	at := time.Unix(0, 0).UTC()
 	log := f.log()
-	out.Message = store.Message{ID: log[len(log)-1].ID + 1, Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Wake: p.Wake, At: at, SecretWarned: p.SecretWarned}
+	out.Message = store.Message{ID: log[len(log)-1].ID + 1, Thread: 7, Sender: p.Sender, Target: r.Target, Subject: p.Subject, Body: p.Body, Choice: p.Choice, About: p.About, Wake: p.Wake, At: at, SecretWarned: p.SecretWarned}
+	if p.About.Kind != rule.AboutNone {
+		out.Message.About.Subject = "s"
+		out.Comments = 1
+	}
+	if pw := p.Poll; pw != nil {
+		pl := &store.Poll{ClosesAt: at.Add(pw.ClosesIn), BallotCount: pw.BallotCount, Task: pw.Task}
+		for _, o := range pw.Options {
+			pl.Options = append(pl.Options, rule.OptionCount{Option: o})
+		}
+		out.Message.Poll = pl
+	}
 	if p.Sender != 1 {
 		out.RetractBy = at.Add(store.RetractWindow)
 	}
@@ -368,15 +395,11 @@ func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message,
 	return m, true, nil
 }
 
-// DeleteThread refuses thread 9, a task's thread, and answers a deleted
-// one store.ErrNotFound.
+// DeleteThread answers a deleted thread store.ErrNotFound.
 func (f *fakeMessages) DeleteThread(_ context.Context, d store.ThreadDelete) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	switch {
-	case d.ID == 9:
-		return store.ErrTaskThread
-	case slices.Contains(f.deleted, d.ID):
+	if slices.Contains(f.deleted, d.ID) {
 		return store.ErrNotFound
 	}
 	f.deleted = append(f.deleted, d.ID)
@@ -412,6 +435,31 @@ func announcements() []store.Message {
 	return out
 }
 
+// Replace answers replaceErr when set, else the message with r's text as
+// its sender reads it, rearmed re-armed and Changed unless unchanged.
+func (f *fakeMessages) Replace(_ context.Context, r store.Replace) (store.Replaced, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.replaces = append(f.replaces, r)
+	if f.replaceErr != nil {
+		return store.Replaced{}, f.replaceErr
+	}
+	ms := f.log()
+	if r.Ref.Kind == wire.MessageAnnouncement {
+		ms = f.applied(announcements())
+	}
+	i := slices.IndexFunc(ms, func(m store.Message) bool { return m.Ref() == r.Ref })
+	if i < 0 {
+		return store.Replaced{}, store.ErrNotFound
+	}
+	m := ms[i]
+	m.Subject, m.Body, m.SecretWarned, m.ReplacedAt = r.Subject, r.Body, r.SecretWarned, f.now
+	if r.Choice != nil {
+		m.Choice = *r.Choice
+	}
+	return store.Replaced{Message: m, Rearmed: f.rearmed, Changed: !f.unchanged, RetractBy: m.At.Add(store.RetractWindow)}, nil
+}
+
 // fakeNow is newHarness's clock.
 var fakeNow = time.Unix(1000, 0).UTC()
 
@@ -419,15 +467,24 @@ var fakeNow = time.Unix(1000, 0).UTC()
 func msgs() []store.Message {
 	out := make([]store.Message, 5)
 	for i := range out {
-		out[i] = store.Message{ID: wire.MessageID(i + 1), Thread: 7, Sender: 2, Subject: "s", Body: "b", Wake: "none", Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(i), 0).UTC()}
+		out[i] = store.Message{ID: wire.MessageID(i + 1), Thread: 7, Sender: 2, Subject: "s", Body: "b", Wake: "none", About: store.About{Kind: rule.AboutNone}, Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(i), 0).UTC()}
 	}
 	return out
 }
 
-func (f *fakeMessages) History(_ context.Context, q *store.HistoryQuery) (store.Page[store.Message], error) {
+// History pages over the log, and on an about read over comments, the
+// ballots of q's choice alone when it names one, answering root; it
+// records each query.
+func (f *fakeMessages) History(_ context.Context, q *store.HistoryQuery) (store.HistoryPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return pageOf(f.log(), q.Window, func(m store.Message) uint64 { return uint64(m.ID) }), nil
+	f.queries = append(f.queries, *q)
+	rows := f.log()
+	if q.About.Kind != "" {
+		cs := slices.DeleteFunc(slices.Clone(f.comments), func(m store.Message) bool { return q.Choice != "" && m.Choice != q.Choice })
+		return store.HistoryPage{Root: f.root, Page: pageOf(cs, q.Window, func(m store.Message) uint64 { return uint64(m.ID) })}, nil
+	}
+	return store.HistoryPage{Page: pageOf(rows, q.Window, func(m store.Message) uint64 { return uint64(m.ID) })}, nil
 }
 
 func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w store.Window) (store.Page[store.Conversation], error) {
@@ -446,6 +503,9 @@ func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w sto
 func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, w store.Window) (store.InboxPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onInbox != nil {
+		f.onInbox()
+	}
 	unread := slices.DeleteFunc(f.log()[3:], func(m store.Message) bool { return f.read[m.Seq] })
 	in := store.InboxPage{Page: pageOf(unread, w, func(m store.Message) uint64 { return m.Seq }), Notices: slices.Clone(f.notices)}
 	var ids []wire.IdentityID
@@ -522,6 +582,9 @@ func (*fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store.R
 func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.followErr != nil {
+		return f.followErr
+	}
 	f.follows = append(f.follows, fl)
 	return nil
 }
@@ -529,8 +592,18 @@ func (f *fakeMessages) Follow(_ context.Context, fl store.Follow) error {
 func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.followErr != nil {
+		return f.followErr
+	}
 	f.follows = slices.DeleteFunc(f.follows, func(g store.Follow) bool { return g.Target == fl.Target && g.Who == fl.Who })
 	return nil
+}
+
+// TaskPolls answers the configured links, whatever the task.
+func (f *fakeMessages) TaskPolls(context.Context, wire.TaskID) ([]store.PollLink, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.polls), nil
 }
 
 // fakeReservations keeps reservations in memory.

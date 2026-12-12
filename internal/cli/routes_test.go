@@ -103,6 +103,6 @@ func refusalWith(code, message, remediation, fields string) string {
 // messageRow is a history or inbox row: post id from @beta in a direct
 // thread, its subject and body text.
 func messageRow(id int, text string) string {
-	return `{"at":"2026-11-05T09:00:00Z","wake":"none","thread":{"kind":"direct","id":3,"direct":{"id":2,"name":"ada","registered":true}},` +
+	return `{"at":"2026-11-05T09:00:00Z","wake":"none","about":{"kind":"none"},"thread":{"kind":"direct","id":3,"direct":{"id":2,"name":"ada","registered":true}},` +
 		`"ref":{"kind":"post","id":` + strconv.Itoa(id) + `},"sender":{"id":3,"name":"beta","registered":true},"subject":"s","body":"` + text + `"}`
 }

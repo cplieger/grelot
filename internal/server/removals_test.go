@@ -136,14 +136,13 @@ func TestRetract(t *testing.T) {
 
 func TestDeleteThread(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodDelete, "/api/v1/threads/9", "session s1", "", nil))
-	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeTaskThread {
-		t.Errorf("a task's thread answered %d %s, want 409 task_thread", rec.Code, env.Code)
+	for _, id := range []wire.ThreadID{9, 7} {
+		target := "/api/v1/threads/" + strconv.FormatInt(int64(id), 10)
+		if rec := h.serve(req(t, http.MethodDelete, target, "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Contains(h.msg.deleted, id) {
+			t.Errorf("thread %d answered %d, deleted %v, want 204", id, rec.Code, h.msg.deleted)
+		}
 	}
-	if rec := h.serve(req(t, http.MethodDelete, "/api/v1/threads/7", "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.deleted, []wire.ThreadID{7}) {
-		t.Errorf("answer %d, deleted %v, want 204 and thread 7", rec.Code, h.msg.deleted)
-	}
-	rec = h.serve(req(t, http.MethodDelete, "/api/v1/threads/7", "session s1", "", nil))
+	rec := h.serve(req(t, http.MethodDelete, "/api/v1/threads/7", "session s1", "", nil))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
 		t.Errorf("a repeat answered %d %s, want 404 not_found", rec.Code, env.Code)
 	}

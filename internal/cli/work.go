@@ -29,7 +29,7 @@ const checkTakeNext = "grelot work --mine"
 var workVerbs = map[string]func(*run, context.Context, []string) error{
 	"open":     (*run).workOpen,
 	"draft":    (*run).workDraft,
-	"revisit":  (*run).workRevisit,
+	"edit":     (*run).workEdit,
 	"show":     (*run).workShow,
 	"take":     (*run).workTake,
 	"give":     (*run).workGive,
@@ -43,6 +43,8 @@ var workVerbs = map[string]func(*run, context.Context, []string) error{
 	"drop":     workClose("drop"),
 	"overview": (*run).workOverview,
 	"project":  (*run).workProject,
+	"follow":   (*run).workFollow,
+	"unfollow": (*run).workUnfollow,
 }
 
 func (r *run) work(ctx context.Context, args []string) error {
@@ -148,7 +150,7 @@ func (r *run) workList(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) > 1 {
-		return usagef("work", "name at most one path: grelot work [<path>], or a subcommand such as grelot work show T<n>")
+		return usagef("work", "%s is no subcommand, and grelot work takes at most one path: grelot work [<path>], or a subcommand such as grelot work show T<n>", safe(rest[0]))
 	}
 	q, err := r.scope(ctx, rest, *l.project)
 	if err != nil {
@@ -312,7 +314,45 @@ func (r *run) task(rest []string, want int, usage string) (wire.TaskID, error) {
 	return id, nil
 }
 
-// taskCall posts one task write and prints the task it answers.
+// workFollow follows a task: every comment about it reaches the caller and
+// wakes it.
+func (r *run) workFollow(ctx context.Context, args []string) error {
+	t, err := r.taskTarget(args)
+	if err != nil {
+		return err
+	}
+	body := server.SubscriptionBody{Target: t}
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/subscriptions/follow", Body: &body}, nil); err != nil {
+		return err
+	}
+	r.followed()
+	fmt.Fprintf(r.Stdout, "grelot: following %s\n", followTarget(&t))
+	return nil
+}
+
+func (r *run) workUnfollow(ctx context.Context, args []string) error {
+	t, err := r.taskTarget(args)
+	if err != nil {
+		return err
+	}
+	return r.unsubscribe(ctx, &t)
+}
+
+// taskTarget is the task a work follow or unfollow names.
+func (r *run) taskTarget(args []string) (server.SubscriptionTarget, error) {
+	rest, err := parse(flags(r.verb), args)
+	if err != nil {
+		return server.SubscriptionTarget{}, err
+	}
+	id, err := r.task(rest, 1, "name one task: grelot "+r.verb+" T<n>")
+	if err != nil {
+		return server.SubscriptionTarget{}, err
+	}
+	return server.SubscriptionTarget{Kind: rule.TargetTask, ID: new(wire.RootID(id))}, nil
+}
+
+// taskCall posts one task write and prints the task it answers, the
+// opening post it wrote and its secret warning.
 func (r *run) taskCall(ctx context.Context, path string, body any, done string) error {
 	var got server.TaskRow
 	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: path, Body: body}, &got); err != nil {
@@ -323,6 +363,10 @@ func (r *run) taskCall(ctx context.Context, path string, body any, done string) 
 	}
 	fmt.Fprintf(r.Stdout, "grelot: T%d %s\n", got.ID, done)
 	r.writeTask(r.Stdout, &got)
+	if got.Opened != nil {
+		fmt.Fprintf(r.Stdout, "grelot: its opening post is %s\n", got.Opened)
+	}
+	r.taskSecret(&got)
 	return nil
 }
 
@@ -413,35 +457,126 @@ func revisitTime(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%s is not a date (YYYY-MM-DD) or an RFC 3339 instant", safe(s))
 }
 
-func (r *run) workRevisit(ctx context.Context, args []string) error {
-	rest, err := parse(r.jsonFlags(), args)
+func (r *run) workEdit(ctx context.Context, args []string) error {
+	fs := r.jsonFlags()
+	title := fs.String("title", "", "")
+	revisit := fs.String("revisit", "", "")
+	var body bodyFlag
+	fs.Var(&body, "body", "")
+	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	id, err := r.task(rest, 2, "name the draft and the date: grelot work revisit T<n> <YYYY-MM-DD>|none")
+	id, err := r.task(rest, 1, "name the task: grelot work edit T<n> [--title <title>] [--body|--body=none] [--revisit <date>|none]")
 	if err != nil {
 		return err
 	}
 	var u server.TaskUpdateBody
-	if rest[1] == noValue {
-		u.Clear = server.TaskFields{server.TaskFieldRevisit}
-	} else {
-		at, err := revisitTime(rest[1])
-		if err != nil {
-			return usagef(r.verb, "%v", err)
-		}
-		u.Revisit = &at
+	rerun := []string{fmt.Sprintf("grelot work edit T%d", id)}
+	var edited []taskField
+	if *title != "" {
+		u.Title = new(wire.Title(*title))
+		rerun = append(rerun, "--title <title>")
+		edited = append(edited, taskField{name: "title", value: func(t *server.TaskRow) string { return t.Title }, shown: true})
 	}
-	edit := taskEdit{field: "revisit", value: revisitText, rerun: fmt.Sprintf("grelot work revisit T%d %s", id, rest[1])}
-	return r.updateTask(ctx, id, &u, &edit, "revisit set")
+	switch body {
+	case "":
+	case noValue:
+		u.Clear = append(u.Clear, server.TaskFieldBody)
+	default:
+		text, rerr := readBody(r.Stdin)
+		if rerr != nil {
+			return rerr
+		}
+		u.Body = new(wire.Text(text))
+	}
+	if body != "" {
+		rerun = append(rerun, body.String())
+		edited = append(edited, taskField{name: "body", value: func(t *server.TaskRow) string { return t.Body }})
+	}
+	if *revisit != "" {
+		if rerr := setRevisit(&u, *revisit); rerr != nil {
+			return usagef(r.verb, "%v", rerr)
+		}
+		rerun = append(rerun, "--revisit "+safe(*revisit))
+		edited = append(edited, taskField{name: "revisit", value: revisitText, shown: true})
+	}
+	if len(edited) == 0 {
+		return usagef(r.verb, "name what changes: grelot work edit T<n> [--title <title>] [--body|--body=none] [--revisit <date>|none], a new body on stdin")
+	}
+	return r.updateTask(ctx, id, &u, &taskEdit{fields: edited, rerun: strings.Join(rerun, " ")}, "edited")
 }
 
-// taskEdit is the one field an update changes: its wire name, its value as
-// a task row shows it, and the command that sends the update again.
+// bodyFlag is --body, which takes the new body on stdin, or --body=none,
+// which clears it.
+type bodyFlag string
+
+func (b *bodyFlag) String() string {
+	if *b == noValue {
+		return "--body=none"
+	}
+	return "--body"
+}
+
+func (b *bodyFlag) Set(v string) error {
+	switch v {
+	case "true":
+		*b = "stdin"
+	case noValue:
+		*b = noValue
+	default:
+		return fmt.Errorf("--body=%s: write --body for the body on stdin, or --body=none to clear it", safe(v))
+	}
+	return nil
+}
+
+// IsBoolFlag lets --body stand without a value.
+func (*bodyFlag) IsBoolFlag() bool { return true }
+
+// setRevisit sets u's revisit date from v, or clears it for none.
+func setRevisit(u *server.TaskUpdateBody, v string) error {
+	if v == noValue {
+		u.Clear = append(u.Clear, server.TaskFieldRevisit)
+		return nil
+	}
+	at, err := revisitTime(v)
+	if err != nil {
+		return err
+	}
+	u.Revisit = &at
+	return nil
+}
+
+// taskEdit is the fields an update changes and the command that sends the
+// update again.
 type taskEdit struct {
+	rerun  string
+	fields []taskField
+}
+
+// taskField is one edited field: its name, its value as a task row holds
+// it, and whether a conflict prints that value.
+type taskField struct {
 	value func(*server.TaskRow) string
-	field string
-	rerun string
+	name  string
+	shown bool
+}
+
+// moved names each edited field whose value differs between read and now,
+// with its value now when it is shown; empty when none moved.
+func (e *taskEdit) moved(read, now *server.TaskRow) []string {
+	var out []string
+	for _, f := range e.fields {
+		v := f.value(now)
+		switch {
+		case v == f.value(read):
+		case f.shown:
+			out = append(out, fmt.Sprintf("%s is now %s", f.name, safe(v)))
+		default:
+			out = append(out, f.name+" changed")
+		}
+	}
+	return out
 }
 
 func revisitText(t *server.TaskRow) string {
@@ -452,9 +587,9 @@ func revisitText(t *server.TaskRow) string {
 }
 
 // updateTask reads the task's tag, then sends u under If-Match on it. A
-// stale tag rereads the task once and resends u under the new tag when the
-// edited field still holds the value first read; otherwise it writes
-// nothing and answers the conflict.
+// stale tag rereads the task once and resends u under the new tag when
+// every edited field still holds the value first read; otherwise it
+// writes nothing and answers the conflict.
 func (r *run) updateTask(ctx context.Context, id wire.TaskID, u *server.TaskUpdateBody, e *taskEdit, done string) error {
 	var read server.TaskRow
 	if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &read); err != nil {
@@ -466,8 +601,8 @@ func (r *run) updateTask(ctx context.Context, id wire.TaskID, u *server.TaskUpda
 		if perr := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &now); perr != nil {
 			return perr
 		}
-		if v := e.value(&now); v != e.value(&read) {
-			return fmt.Errorf("grelot: T%d's %s changed since it was read and is now %s; nothing was written. To set yours over it, run %s", id, e.field, v, e.rerun)
+		if moved := e.moved(&read, &now); len(moved) > 0 {
+			return fmt.Errorf("grelot: T%d changed since it was read (%s); nothing was written. To set yours over it, run %s", id, strings.Join(moved, "; "), e.rerun)
 		}
 		got, err = r.sendUpdate(ctx, id, now.Tag, u)
 	}
@@ -479,7 +614,22 @@ func (r *run) updateTask(ctx context.Context, id wire.TaskID, u *server.TaskUpda
 	}
 	fmt.Fprintf(r.Stdout, "grelot: T%d %s\n", got.ID, done)
 	r.writeTask(r.Stdout, &got)
+	r.taskSecret(&got)
 	return nil
+}
+
+// taskSecret prints the warning a task write's answer carries when its
+// title or body matched a secret pattern, with the edit that clears it.
+func (r *run) taskSecret(t *server.TaskRow) {
+	w := t.SecretWarning
+	if w == nil || w.Rule == nil {
+		return
+	}
+	fix := fmt.Sprintf("grelot work edit T%d --body=none", t.ID)
+	if w.Field == server.SecretFieldTitle {
+		fix = fmt.Sprintf("grelot work edit T%d --title <title>", t.ID)
+	}
+	fmt.Fprintf(r.Stdout, "grelot: T%d's %s looks like it holds a secret (%s): rotate the secret first, since every reader keeps what it read, then run %s\n", t.ID, w.Field, safe(*w.Rule), fix)
 }
 
 func (r *run) sendUpdate(ctx context.Context, id wire.TaskID, tag string, u *server.TaskUpdateBody) (server.TaskRow, error) {
@@ -488,9 +638,6 @@ func (r *run) sendUpdate(ctx context.Context, id wire.TaskID, tag string, u *ser
 	err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: taskPath(id, "update"), Header: h, Body: u}, &got)
 	return got, err
 }
-
-// showPosts is the latest posts work show prints of a task's thread.
-const showPosts = 5
 
 func (r *run) workShow(ctx context.Context, args []string) error {
 	fs := flags(r.verb)
@@ -503,27 +650,40 @@ func (r *run) workShow(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	var t server.TaskRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: taskPath(id, "")}, &t); err != nil {
+	rid := wire.RootID(id)
+	page, err := r.aboutPage(ctx, &server.PostAbout{Kind: rule.AboutTask, ID: &rid}, "", showComments)
+	if err != nil {
 		return err
 	}
-	var posts httpwire.List[server.MessageRow]
-	if t.Thread != nil {
-		q := url.Values{"thread": {strconv.FormatInt(int64(*t.Thread), 10)}, limitParam: {strconv.Itoa(showPosts)}}
-		if err := r.peek(ctx, &client.Request{Method: http.MethodGet, Path: historyPath, Query: q}, &posts); err != nil {
-			return err
-		}
+	if page.Root == nil || page.Root.Task == nil {
+		return fmt.Errorf("grelot: T%d is not in work: grelot work lists the tasks", id)
 	}
 	if r.jsonOut {
-		return r.printJSON(map[string]any{"task": &t, "posts": posts.Items})
+		return r.printJSON(map[string]any{"task": page.Root.Task, "comments": page.Items})
 	}
-	r.writeShow(&t, posts.Items)
+	r.writeShow(&page.Root.Task.TaskRow)
+	for _, p := range page.Root.Task.Polls {
+		state := "open until"
+		if p.State == server.PollClosed {
+			state = "closed"
+		}
+		fmt.Fprintf(r.Stdout, "  poll: %s %s · %s %s\n", p.Ref, strconv.Quote(safe(p.Question)), state, stamp(p.ClosesAt))
+	}
+	for i := len(page.Items) - 1; i >= 0; i-- {
+		fmt.Fprintln(r.Stdout, "  "+strings.TrimSuffix(messageHead(&page.Items[i], true), dataLabel))
+	}
+	if len(page.Items) > 0 {
+		fmt.Fprintf(r.Stdout, "  grelot history --about=task:T%d reads every comment\n", id)
+	}
 	return nil
 }
 
-// writeShow prints a task's record in about 20 lines: its header, state,
-// owner, links both ways, the body's first lines and the latest posts.
-func (r *run) writeShow(t *server.TaskRow, posts []server.MessageRow) {
+// showComments is the latest comments work show prints, one line each.
+const showComments = 3
+
+// writeShow prints a task's record: its header, state, owner, links both
+// ways and the body's first lines.
+func (r *run) writeShow(t *server.TaskRow) {
 	w := r.Stdout
 	fmt.Fprintf(w, "T%d · %s%s\n", t.ID, safe(t.Title), dataLabel)
 	fmt.Fprintf(w, "  %s · %s · %s · updated %s ago\n", t.State, t.Column, safe(string(t.Path)), ago(max(0, r.now().Sub(t.Updated))))
@@ -548,14 +708,6 @@ func (r *run) writeShow(t *server.TaskRow, posts []server.MessageRow) {
 		fmt.Fprintf(w, "  note: %s\n", safe(t.Note))
 	}
 	writeQuoted(w, t.Body, showBodyLines)
-	for i := len(posts) - 1; i >= 0; i-- {
-		m := &posts[i]
-		subject := "(removed)"
-		if m.Subject != nil {
-			subject = safe(*m.Subject)
-		}
-		fmt.Fprintf(w, "  %s · %s · %s: %s\n", m.Ref, stamp(m.At), refName(m.Sender), subject)
-	}
 }
 
 // showBodyLines is the body lines work show prints before it cuts.

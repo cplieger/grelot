@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -36,6 +37,36 @@ func TestRowsStoreNoName(t *testing.T) {
 				if holds != resolved[row.Name()+"."+f.Name] {
 					t.Errorf("%s.%s (%s): holds a name %v, want %v", row.Name(), f.Name, f.Type, holds, !holds)
 				}
+			}
+		})
+	}
+}
+
+// TestMessageRef pins how a stored message is referenced: a poll is a
+// poll wherever it is posted, a root in announce an announcement, and a
+// ballot or status post on a poll in announce a post.
+func TestMessageRef(t *testing.T) {
+	announce := Target{Kind: rule.ThreadAnnounce}
+	none := About{Kind: rule.AboutNone}
+	poll := About{Kind: rule.AboutPoll, ID: 10560}
+	cases := map[string]struct {
+		m    Message
+		want wire.MessageKind
+	}{
+		"poll in announce":       {Message{Target: announce, About: none, Poll: &Poll{}}, wire.MessagePoll},
+		"poll in a path":         {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: none, Poll: &Poll{}}, wire.MessagePoll},
+		"announcement":           {Message{Target: announce, About: none}, wire.MessageAnnouncement},
+		"ballot in announce":     {Message{Target: announce, About: poll, Choice: "A"}, wire.MessagePost},
+		"poll_reached":           {Message{Target: announce, About: poll, Status: rule.StatusPollReached}, wire.MessagePost},
+		"poll_closed":            {Message{Target: announce, About: poll, Status: rule.StatusPollClosed}, wire.MessagePost},
+		"path post":              {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: none}, wire.MessagePost},
+		"comment on a path post": {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: About{Kind: rule.AboutPost, ID: 7}}, wire.MessagePost},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			c.m.ID = 11
+			if got := c.m.Ref(); got != (wire.MessageRef{Kind: c.want, ID: 11}) {
+				t.Errorf("Ref() = %v, want %s:11", got, c.want)
 			}
 		})
 	}

@@ -33,19 +33,21 @@ func NotAgent(name Name) string {
 // MessageID is a message's id, 1 to MaxID.
 type MessageID int64
 
-// MessageKind is the sequence a message's id is drawn from: posts and
-// announcements are numbered apart, so both can hold id 7.
+// MessageKind is what a message is: posts and announcements are numbered
+// apart, so both can hold id 7, while a poll takes its id from the posts'
+// sequence wherever it is posted.
 type MessageKind string
 
 // The message kinds.
 const (
 	MessagePost         MessageKind = "post"
 	MessageAnnouncement MessageKind = "announcement"
+	MessagePoll         MessageKind = "poll"
 )
 
 // Values is the kinds the server takes.
 func (MessageKind) Values() []string {
-	return []string{string(MessagePost), string(MessageAnnouncement)}
+	return []string{string(MessagePost), string(MessageAnnouncement), string(MessagePoll)}
 }
 
 // MessageRef names one removable message by its kind and its id.
@@ -54,7 +56,8 @@ type MessageRef struct {
 	ID   MessageID   `json:"id"`
 }
 
-// String is r as the CLI and the log name it, post:7 or announcement:7.
+// String is r as the CLI and the log name it: post:7, announcement:7 or
+// poll:7.
 func (r MessageRef) String() string {
 	return string(r.Kind) + ":" + strconv.FormatInt(int64(r.ID), 10)
 }
@@ -70,6 +73,20 @@ type ProjectID int64
 
 // TaskID is a task's id, 1 to MaxID; the CLI shows it as T<id>.
 type TaskID int64
+
+// RootID is the id of a root a comment or a follow names: a task's number,
+// or a post's or poll's id, 1 to MaxID.
+type RootID int64
+
+// Range is the ids the server takes.
+func (RootID) Range() (lo, hi int64) { return 1, MaxID }
+
+// AboutRef names a root as <kind>:<id>, task:31, post:10552 or
+// poll:10560; the server parses it.
+type AboutRef string
+
+// Bytes is the lengths the server takes: poll: and a 16-digit id.
+func (AboutRef) Bytes() (lo, hi int) { return 1, 21 }
 
 // NoticeID is a removal notice's id, 1 to MaxID; it orders an identity's
 // notices.
@@ -204,6 +221,41 @@ type TTLMS int64
 
 // Range is the times to live the server takes.
 func (TTLMS) Range() (lo, hi int64) { return MinTTLMS, MaxTTLMS }
+
+// MaxOptionBytes bounds a poll option key.
+const MaxOptionBytes = 24
+
+// OptionKey is a poll option's key; rule.ValidOption holds its grammar.
+type OptionKey string
+
+// Bytes is the lengths the server takes.
+func (OptionKey) Bytes() (lo, hi int) { return 1, MaxOptionBytes }
+
+// PollOptions is a poll's option keys in the order every read counts
+// them.
+type PollOptions []OptionKey
+
+// Count is the options one poll takes.
+func (PollOptions) Count() (lo, hi int) { return 2, 10 }
+
+// The bounds of a poll's time to its close: a minute, and the
+// announcements' default retention, the longest a discussion is kept.
+const (
+	MinClosesInMS = 60 * 1000
+	MaxClosesInMS = 7 * 24 * 60 * 60 * 1000
+)
+
+// ClosesInMS is how long a poll stays open, in milliseconds.
+type ClosesInMS int64
+
+// Range is the durations the server takes.
+func (ClosesInMS) Range() (lo, hi int64) { return MinClosesInMS, MaxClosesInMS }
+
+// BallotCount is the live ballot count that wakes a poll's author.
+type BallotCount int64
+
+// Range is the counts the server takes.
+func (BallotCount) Range() (lo, hi int64) { return 1, 1000 }
 
 // Names is the names a post wakes or asks to confirm their read, one or
 // more, so an empty list is refused at decode.

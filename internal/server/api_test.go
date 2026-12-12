@@ -55,3 +55,10 @@ func TestAV1PathIsNotFound(t *testing.T) {
 		}
 	}
 }
+
+// A thread delete deletes any thread: no refusal names a task's thread.
+func TestDocumentHasNoTaskThread(t *testing.T) {
+	if strings.Contains(string(docs.OpenAPI), `"task_thread"`) {
+		t.Error("the document still names the task_thread code")
+	}
+}

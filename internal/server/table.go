@@ -29,7 +29,7 @@ var schemes = []httpwire.Scheme{
 
 // Table answers a fresh copy of grelot's API table, every row under /api/v1.
 func Table() (*httpwire.Table, error) {
-	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(rule.CodeSpecs()), httpwire.PlainSpecs(store.CodeSpecs()), httpwire.PlainSpecs(codeSpecs), guardSpecs)
+	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(rule.CodeSpecs()), store.CodeSpecs(), httpwire.PlainSpecs(codeSpecs), guardSpecs)
 	if err != nil {
 		return nil, err
 	}

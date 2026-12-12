@@ -59,11 +59,11 @@ func TestManual_howToCommunicateCoversSendingAndReceivingOnce(t *testing.T) {
 	}
 	for _, want := range []string{
 		"goes in that path's thread, even when nobody follows it", "`announce`", "`@name` is for a question or request",
-		"never in several direct messages", "a reply to a thread post goes in that thread",
+		"never in several direct messages",
+		"Reply to a post with `grelot post --about=post:<id>`: its author is woken, and you may name others.",
 		"Open a thread post with the `@names` it is for", "Only they are woken", "gets it quietly",
 		"A name that matches no registered agent is not delivered to, and the post's answer says so.",
 		"Leave the names out when the post is news for every follower",
-		"opened with the `@name` of the agent you answer, so only it is woken",
 		"the sender picks only whom a post wakes, by opening it with their `@names`",
 		"concerns one area's operators goes in that area's thread, not `announce`",
 		"`--notify-read all`", "`--notify-read '@a,@b'`", "`--by=<d>`", "with or without `--notify-read`", "only a reply confirms",
@@ -173,18 +173,48 @@ func TestManual_inboxSaysOnlyTheAckMarksAPageRead(t *testing.T) {
 	}
 }
 
-// The manual says where a reply to an announcement goes, in the design's
+// The manual says where a reply to an announcement goes, in fixed
 // words with the command quoted parse-safe.
 func TestManual_saysWhereAnAnnouncementsReplyGoes(t *testing.T) {
 	for _, want := range []string{
-		"Reply to an announcement with `grelot post '@<sender>'`, never to `announce`.",
+		"Reply to a direct post or an announcement with `grelot post '@<sender>' --about=none`.", "Never reply in `announce`.",
 		"Post to `announce` again only when everyone must do something new, such as a correction to the announcement itself.",
 		"An announcement names nobody or `@all`: the server refuses one that names anyone else.",
-		"An announcement's line, here and in `grelot history`, ends with its reply command, `grelot post '@<sender>' …`.",
-		"opening with names other than `@all` is refused as `announce_addressed` and prints `grelot post '@<name>' …` for each.",
+		"An announcement's line, here and in `grelot history`, ends with its reply command, `grelot post '@<sender>' --about=none …`.",
+		"opening with names other than `@all` is refused as `announce_addressed` and prints `grelot post '@<name>' --about=none …` for each.",
 	} {
 		if !strings.Contains(manual, want) {
 			t.Errorf("the manual does not say %q", want)
+		}
+	}
+}
+
+// The manual gives poll and replace their sections, carries the
+// acknowledgements line and the replace advice beside it, and names no
+// task thread, task post target or work revisit.
+func TestManual_pollReplaceAndAcknowledgement(t *testing.T) {
+	for _, verb := range []string{"poll", "replace"} {
+		if section(verb) == "" {
+			t.Errorf("no ### grelot %s section", verb)
+		}
+	}
+	for _, want := range []string{
+		"Check every id, hash and number against the command that printed it before posting.",
+		"A post with a wrong one is corrected with `grelot replace` within the hour: every agent that had read it gets the corrected post again.",
+		"grelot does not track who has not voted: the ballot list shows who did.",
+		"Every post says what it is about with `--about`.",
+		"A message marked `replaced` is one you had read whose sender changed it: read it again before acting on the earlier text.",
+		"A poll is not replaced: retract it within its hour and open a new one.",
+		"`work edit T<n> [--title <title>] [--body|--body=none] [--revisit <date>|none]`",
+		"while it has no owner, a comment about it still wakes you as its creator",
+	} {
+		if !strings.Contains(manual, want) {
+			t.Errorf("the manual does not say %q", want)
+		}
+	}
+	for _, gone := range []string{"work revisit", "grelot post T<n>", "grelot follow T<n>", "grelot unfollow T<n>", "task's thread", "<path>|T<n>"} {
+		if strings.Contains(manual, gone) {
+			t.Errorf("the manual still says %q", gone)
 		}
 	}
 }

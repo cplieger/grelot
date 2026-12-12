@@ -4,8 +4,8 @@ import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ClientResult, EndpointSpec } from "@cplieger/reactive/fetch";
 import { ifMatchHeader } from "@cplieger/httpwire";
 import { checkCount } from "./validators.gen.js";
-import { decodeDelegateAnswer, decodeHoldAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxPage, decodeLifecycleAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_MessageRow, decodeList_ProjectRow, decodeList_TaskRow, decodeMeAnswer, decodeMessageRow, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReservationRow, decodeReservationsAnswer, decodeReviveAnswer, decodeRevokeAnswer, decodeStatsAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
-import type { AckBody, CloseBody, DelegateAnswer, DelegateBody, GiveBody, HoldAnswer, HoldBody, HoldersAnswer, IdentityRow, InboxPage, LifecycleAnswer, LifecycleBody, LinkBody, List_ConversationRow, List_IdentityRow, List_MessageRow, List_ProjectRow, List_TaskRow, MeAnswer, MeUpdateBody, MessageRow, OpenBody, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectRow, ProjectUpdateBody, ReceiptsAnswer, RegisterBody, RenewBody, ReservationRow, ReservationsAnswer, ReserveBody, ReviveAnswer, ReviveBody, RevokeAnswer, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TaskCreateBody, TaskRow, TaskUpdateBody, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
+import { decodeBallotDetail, decodeClosedDetail, decodeDelegateAnswer, decodeHistoryPage, decodeHoldAnswer, decodeHoldersAnswer, decodeIdentityRow, decodeInboxPage, decodeLifecycleAnswer, decodeList_ConversationRow, decodeList_IdentityRow, decodeList_ProjectRow, decodeList_TaskRow, decodeMeAnswer, decodeMessageRow, decodeOptionsDetail, decodeOverviewAnswer, decodePostAnswer, decodeProjectRow, decodeReceiptsAnswer, decodeReplaceAnswer, decodeReservationRow, decodeReservationsAnswer, decodeReviveAnswer, decodeRevokeAnswer, decodeRootDetail, decodeStatsAnswer, decodeTaskAnswer, decodeTaskRow, decodeVersionAnswer, decodeWaitAnswer } from "./decoders.gen.js";
+import type { AckBody, BallotDetail, CloseBody, ClosedDetail, DelegateAnswer, DelegateBody, GiveBody, HistoryPage, HoldAnswer, HoldBody, HoldersAnswer, IdentityRow, InboxPage, LifecycleAnswer, LifecycleBody, LinkBody, List_ConversationRow, List_IdentityRow, List_ProjectRow, List_TaskRow, MeAnswer, MeUpdateBody, MessageRow, OpenBody, OptionsDetail, OverviewAnswer, PostAnswer, PostBody, ProjectBody, ProjectRow, ProjectUpdateBody, ReceiptsAnswer, RegisterBody, RenewBody, ReplaceAnswer, ReplaceBody, ReservationRow, ReservationsAnswer, ReserveBody, ReviveAnswer, ReviveBody, RevokeAnswer, RootDetail, StateFilter, StatsAnswer, SubscriptionBody, TakeBody, TakeNextBody, TargetKind, TaskAnswer, TaskCreateBody, TaskRow, TaskUpdateBody, TransferBody, VersionAnswer, WaitAnswer, WaitBody } from "./types.gen.js";
 
 /** Options of every generated client function, which it hands the transport unchanged: key is a Keyed row's Idempotency-Key, expect the Account-Expect value. */
 export interface ClientOpts {
@@ -57,6 +57,41 @@ function decodeBlob(v: unknown): globalThis.Blob {
   return v;
 }
 
+/** Each error code's typed detail, for the codes that declare one. */
+export interface ErrorDetails {
+  readonly "root_kind_mismatch": RootDetail;
+  readonly "poll_closed": ClosedDetail;
+  readonly "poll_choice_unknown": OptionsDetail;
+  readonly "poll_voted": BallotDetail;
+}
+
+type DetailArm<R, C> = C extends keyof ErrorDetails
+  ? globalThis.Omit<R, "code" | "detail"> & { readonly code: C; readonly detail?: ErrorDetails[C] }
+  : globalThis.Omit<R, "code"> & { readonly code: C };
+
+/** R with an http failure's detail typed by its code. */
+export type Detailed<R> = R extends { readonly failure: "http"; readonly code: infer C } ? DetailArm<R, C> : R;
+
+async function withDetail<R>(answer: globalThis.Promise<R>): globalThis.Promise<Detailed<R>> {
+  const r = await answer;
+  const v = r as { readonly failure?: unknown; readonly code?: unknown; readonly status?: unknown; readonly headers?: unknown; readonly envelope?: { readonly detail?: unknown } };
+  const entry = v.failure === "http" && typeof v.code === "string" && globalThis.Object.hasOwn(ERROR_CODES, v.code)
+    ? (ERROR_CODES as globalThis.Record<string, { readonly detail?: (d: unknown) => unknown }>)[v.code]
+    : undefined;
+  const raw = v.envelope?.detail;
+  if (entry === undefined || raw === undefined) {
+    return r as unknown as Detailed<R>;
+  }
+  try {
+    if (entry.detail === undefined) {
+      throw new globalThis.TypeError("$.detail: the code declares no detail");
+    }
+    return { ...r, detail: entry.detail(raw) } as unknown as Detailed<R>;
+  } catch {
+    return { ok: false, failure: "decode", status: v.status, headers: v.headers } as unknown as Detailed<R>;
+  }
+}
+
 async function noDetail<R>(answer: globalThis.Promise<R>): globalThis.Promise<R> {
   const r = await answer;
   const v = r as { readonly failure?: unknown; readonly status?: unknown; readonly headers?: unknown; readonly envelope?: { readonly detail?: unknown } };
@@ -69,7 +104,7 @@ export interface AnnouncementsDeleteArgs {
   readonly id: number;
 }
 
-const announcementsDeleteCodes = ["not_found", "stale_version", "retract_window_closed", "post_not_sender", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
@@ -94,7 +129,7 @@ export const announcementsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
-      noEffect: ["stale_version", "retract_window_closed", "post_not_sender", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -165,11 +200,63 @@ export function announcementsReceipts(args: AnnouncementsReceiptsArgs, opts?: Cl
   return noDetail(clientRequest<ReceiptsAnswer, AnnouncementsReceiptsError, 200>(buildSpec(() => announcementsReceiptsEndpoint.request(args)), announcementsReceiptsEndpoint.decode, opts));
 }
 
+export interface AnnouncementsReplaceArgs {
+  readonly id: number;
+  readonly body: ReplaceBody;
+}
+
+const announcementsReplaceCodes = ["body_fields_conflict", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+
+export type AnnouncementsReplaceError = (typeof announcementsReplaceCodes)[number];
+
+/**
+ * Replace an announcement
+ *
+ * The sender, or its delegate's parent, replaces an announcement's subject and body within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A repeat changes nothing.
+ */
+export const announcementsReplaceEndpoint = {
+  name: "announcements.replace",
+  method: "POST",
+  path: "/api/v1/announcements/{id}/replace",
+  codes: announcementsReplaceCodes,
+  statuses: [200],
+  request(args: AnnouncementsReplaceArgs): EndpointSpec<200, "POST"> {
+    const seg0 = args.id;
+    return {
+      method: "POST",
+      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/replace`,
+      operation: "announcements.replace",
+      route: "POST /api/v1/announcements/{id}/replace",
+      wire: WIRE_VERSION,
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: announcementsReplaceCodes,
+      noEffect: ["body_fields_conflict", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+    };
+  },
+  decode: (v: unknown, status: number): ReplaceAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeReplaceAnswer(v);
+  },
+} as const;
+
+/**
+ * Replace an announcement
+ *
+ * The sender, or its delegate's parent, replaces an announcement's subject and body within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A repeat changes nothing.
+ */
+export function announcementsReplace(args: AnnouncementsReplaceArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReplaceAnswer, AnnouncementsReplaceError, 200>> {
+  return noDetail(clientRequest<ReplaceAnswer, AnnouncementsReplaceError, 200>(buildSpec(() => announcementsReplaceEndpoint.request(args)), announcementsReplaceEndpoint.decode, opts));
+}
+
 export interface AnnouncementsRetractArgs {
   readonly id: number;
 }
 
-const announcementsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
 
@@ -194,7 +281,7 @@ export const announcementsRetractEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsRetractCodes,
-      noEffect: ["retract_window_closed", "post_not_sender", "stale_version", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["retract_window_closed", "post_not_sender", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -227,7 +314,7 @@ export type ConversationsListError = (typeof conversationsListCodes)[number];
 /**
  * List conversations
  *
- * Lists the caller's threads with their last message and unread count, newest first.
+ * Lists the caller's threads with their newest root post and the caller's unread count, comments included, newest first.
  */
 export const conversationsListEndpoint = {
   name: "conversations.list",
@@ -259,7 +346,7 @@ export const conversationsListEndpoint = {
 /**
  * List conversations
  *
- * Lists the caller's threads with their last message and unread count, newest first.
+ * Lists the caller's threads with their newest root post and the caller's unread count, comments included, newest first.
  */
 export function conversationsList(args: ConversationsListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_ConversationRow, ConversationsListError, 200>> {
   return noDetail(clientRequest<List_ConversationRow, ConversationsListError, 200>(buildSpec(() => conversationsListEndpoint.request(args)), conversationsListEndpoint.decode, opts));
@@ -551,18 +638,20 @@ export function eventsWait(args: EventsWaitArgs, opts?: ClientOpts): globalThis.
 
 export interface HistoryListArgs {
   readonly thread?: number;
+  readonly about?: string;
+  readonly choice?: string;
   readonly cursor?: string;
   readonly limit?: number;
 }
 
-const historyListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const historyListCodes = ["bad_query", "not_found", "stale_version", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type HistoryListError = (typeof historyListCodes)[number];
 
 /**
  * Read history
  *
- * Lists one thread's messages, or every thread's, newest first.
+ * Lists the root posts of one thread, or of every thread, each with its comment count, newest first; with about, lists that root's comments newest first and answers the root beside them.
  */
 export const historyListEndpoint = {
   name: "history.list",
@@ -573,31 +662,31 @@ export const historyListEndpoint = {
   request(args: HistoryListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/history" + qs([["thread", globalThis.Object.hasOwn(args, "thread") ? args.thread : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/v1/history" + qs([["thread", globalThis.Object.hasOwn(args, "thread") ? args.thread : undefined], ["about", globalThis.Object.hasOwn(args, "about") ? args.about : undefined], ["choice", globalThis.Object.hasOwn(args, "choice") ? args.choice : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "history.list",
       route: "GET /api/v1/history",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: historyListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["bad_query", "stale_version", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
-  decode: (v: unknown, status: number): List_MessageRow => {
+  decode: (v: unknown, status: number): HistoryPage => {
     if (status !== 200) {
       throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
     }
-    return decodeList_MessageRow(v);
+    return decodeHistoryPage(v);
   },
 } as const;
 
 /**
  * Read history
  *
- * Lists one thread's messages, or every thread's, newest first.
+ * Lists the root posts of one thread, or of every thread, each with its comment count, newest first; with about, lists that root's comments newest first and answers the root beside them.
  */
-export function historyList(args: HistoryListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<List_MessageRow, HistoryListError, 200>> {
-  return noDetail(clientRequest<List_MessageRow, HistoryListError, 200>(buildSpec(() => historyListEndpoint.request(args)), historyListEndpoint.decode, opts));
+export function historyList(args: HistoryListArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<HistoryPage, HistoryListError, 200>> {
+  return noDetail(clientRequest<HistoryPage, HistoryListError, 200>(buildSpec(() => historyListEndpoint.request(args)), historyListEndpoint.decode, opts));
 }
 
 export interface HoldersListArgs {
@@ -1231,14 +1320,14 @@ export interface PostsCreateArgs {
   readonly body: PostBody;
 }
 
-const postsCreateCodes = ["announce_addressed", "body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsCreateCodes = ["announce_addressed", "body_fields_conflict", "duration_not_whole_minutes", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsCreateError = (typeof postsCreateCodes)[number];
 
 /**
  * Post a message
  *
- * Posts to a path, a task, a name or announce; the answer names the names that matched nobody.
+ * Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.
  */
 export const postsCreateEndpoint = {
   name: "posts.create",
@@ -1256,7 +1345,7 @@ export const postsCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: postsCreateCodes,
-      noEffect: ["announce_addressed", "body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["announce_addressed", "body_fields_conflict", "duration_not_whole_minutes", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1271,17 +1360,17 @@ export const postsCreateEndpoint = {
 /**
  * Post a message
  *
- * Posts to a path, a task, a name or announce; the answer names the names that matched nobody.
+ * Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.
  */
-export function postsCreate(args: PostsCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<PostAnswer, PostsCreateError, 201>> {
-  return noDetail(clientRequest<PostAnswer, PostsCreateError, 201>(buildSpec(() => postsCreateEndpoint.request(args)), postsCreateEndpoint.decode, opts));
+export function postsCreate(args: PostsCreateArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<PostAnswer, PostsCreateError, 201>>> {
+  return withDetail(clientRequest<PostAnswer, PostsCreateError, 201>(buildSpec(() => postsCreateEndpoint.request(args)), postsCreateEndpoint.decode, opts));
 }
 
 export interface PostsDeleteArgs {
   readonly id: number;
 }
 
-const postsDeleteCodes = ["not_found", "stale_version", "retract_window_closed", "post_not_sender", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
@@ -1306,7 +1395,7 @@ export const postsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
-      noEffect: ["stale_version", "retract_window_closed", "post_not_sender", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1377,11 +1466,63 @@ export function postsReceipts(args: PostsReceiptsArgs, opts?: ClientOpts): globa
   return noDetail(clientRequest<ReceiptsAnswer, PostsReceiptsError, 200>(buildSpec(() => postsReceiptsEndpoint.request(args)), postsReceiptsEndpoint.decode, opts));
 }
 
+export interface PostsReplaceArgs {
+  readonly id: number;
+  readonly body: ReplaceBody;
+}
+
+const postsReplaceCodes = ["body_fields_conflict", "replace_poll", "poll_closed", "poll_choice_unknown", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+
+export type PostsReplaceError = (typeof postsReplaceCodes)[number];
+
+/**
+ * Replace a message
+ *
+ * The sender, or its delegate's parent, replaces a message's subject and body, and a ballot's choice while its poll is open, within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A poll is not replaced. A repeat changes nothing.
+ */
+export const postsReplaceEndpoint = {
+  name: "posts.replace",
+  method: "POST",
+  path: "/api/v1/posts/{id}/replace",
+  codes: postsReplaceCodes,
+  statuses: [200],
+  request(args: PostsReplaceArgs): EndpointSpec<200, "POST"> {
+    const seg0 = args.id;
+    return {
+      method: "POST",
+      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/replace`,
+      operation: "posts.replace",
+      route: "POST /api/v1/posts/{id}/replace",
+      wire: WIRE_VERSION,
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: postsReplaceCodes,
+      noEffect: ["body_fields_conflict", "replace_poll", "poll_closed", "poll_choice_unknown", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+    };
+  },
+  decode: (v: unknown, status: number): ReplaceAnswer => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeReplaceAnswer(v);
+  },
+} as const;
+
+/**
+ * Replace a message
+ *
+ * The sender, or its delegate's parent, replaces a message's subject and body, and a ballot's choice while its poll is open, within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A poll is not replaced. A repeat changes nothing.
+ */
+export function postsReplace(args: PostsReplaceArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<ReplaceAnswer, PostsReplaceError, 200>>> {
+  return withDetail(clientRequest<ReplaceAnswer, PostsReplaceError, 200>(buildSpec(() => postsReplaceEndpoint.request(args)), postsReplaceEndpoint.decode, opts));
+}
+
 export interface PostsRetractArgs {
   readonly id: number;
 }
 
-const postsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsRetractError = (typeof postsRetractCodes)[number];
 
@@ -1406,7 +1547,7 @@ export const postsRetractEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsRetractCodes,
-      noEffect: ["retract_window_closed", "post_not_sender", "stale_version", "task_thread", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["retract_window_closed", "post_not_sender", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1842,18 +1983,18 @@ export function statsGet(args: StatsGetArgs = {}, opts?: ClientOpts): globalThis
 
 export interface SubscriptionsDeleteArgs {
   readonly path?: string;
-  readonly task?: number;
-  readonly thread?: number;
+  readonly id?: number;
+  readonly kind: TargetKind;
 }
 
-const subscriptionsDeleteCodes = ["bad_query", "not_found", "stale_version", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const subscriptionsDeleteCodes = ["bad_query", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type SubscriptionsDeleteError = (typeof subscriptionsDeleteCodes)[number];
 
 /**
  * Unfollow
  *
- * Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.
+ * Ends the caller's follow of a path, a thread, a task or a root post or poll; a missing one changes nothing.
  */
 export const subscriptionsDeleteEndpoint = {
   name: "subscriptions.delete",
@@ -1864,13 +2005,13 @@ export const subscriptionsDeleteEndpoint = {
   request(args: SubscriptionsDeleteArgs): EndpointSpec<204, "DELETE"> {
     return {
       method: "DELETE",
-      path: "/api/v1/subscriptions" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["task", globalThis.Object.hasOwn(args, "task") ? args.task : undefined], ["thread", globalThis.Object.hasOwn(args, "thread") ? args.thread : undefined]]),
+      path: "/api/v1/subscriptions" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["id", globalThis.Object.hasOwn(args, "id") ? args.id : undefined], ["kind", args.kind]]),
       operation: "subscriptions.delete",
       route: "DELETE /api/v1/subscriptions",
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: subscriptionsDeleteCodes,
-      noEffect: ["bad_query", "stale_version", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["bad_query", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1885,24 +2026,24 @@ export const subscriptionsDeleteEndpoint = {
 /**
  * Unfollow
  *
- * Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.
+ * Ends the caller's follow of a path, a thread, a task or a root post or poll; a missing one changes nothing.
  */
-export function subscriptionsDelete(args: SubscriptionsDeleteArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, SubscriptionsDeleteError, 204>> {
-  return noDetail(clientRequest<undefined, SubscriptionsDeleteError, 204>(buildSpec(() => subscriptionsDeleteEndpoint.request(args)), subscriptionsDeleteEndpoint.decode, opts));
+export function subscriptionsDelete(args: SubscriptionsDeleteArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<undefined, SubscriptionsDeleteError, 204>>> {
+  return withDetail(clientRequest<undefined, SubscriptionsDeleteError, 204>(buildSpec(() => subscriptionsDeleteEndpoint.request(args)), subscriptionsDeleteEndpoint.decode, opts));
 }
 
 export interface SubscriptionsFollowArgs {
   readonly body: SubscriptionBody;
 }
 
-const subscriptionsFollowCodes = ["body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const subscriptionsFollowCodes = ["body_fields_conflict", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type SubscriptionsFollowError = (typeof subscriptionsFollowCodes)[number];
 
 /**
  * Follow
  *
- * Sets the caller's follow of a path, a task or a thread at a wake level.
+ * Sets the caller's follow of a path or a thread at a wake level, or of a task or a root post or poll, which wakes on every comment on it.
  */
 export const subscriptionsFollowEndpoint = {
   name: "subscriptions.follow",
@@ -1920,7 +2061,7 @@ export const subscriptionsFollowEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: subscriptionsFollowCodes,
-      noEffect: ["body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["body_fields_conflict", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1935,10 +2076,10 @@ export const subscriptionsFollowEndpoint = {
 /**
  * Follow
  *
- * Sets the caller's follow of a path, a task or a thread at a wake level.
+ * Sets the caller's follow of a path or a thread at a wake level, or of a task or a root post or poll, which wakes on every comment on it.
  */
-export function subscriptionsFollow(args: SubscriptionsFollowArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, SubscriptionsFollowError, 204>> {
-  return noDetail(clientRequest<undefined, SubscriptionsFollowError, 204>(buildSpec(() => subscriptionsFollowEndpoint.request(args)), subscriptionsFollowEndpoint.decode, opts));
+export function subscriptionsFollow(args: SubscriptionsFollowArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<undefined, SubscriptionsFollowError, 204>>> {
+  return withDetail(clientRequest<undefined, SubscriptionsFollowError, 204>(buildSpec(() => subscriptionsFollowEndpoint.request(args)), subscriptionsFollowEndpoint.decode, opts));
 }
 
 export interface TasksBeginArgs {
@@ -2156,7 +2297,7 @@ export type TasksGetError = (typeof tasksGetCodes)[number];
 /**
  * Read a task
  *
- * Answers one task with its tag.
+ * Answers one task with its tag and every live poll linked to it, newest first.
  */
 export const tasksGetEndpoint = {
   name: "tasks.get",
@@ -2178,21 +2319,21 @@ export const tasksGetEndpoint = {
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
-  decode: (v: unknown, status: number): TaskRow => {
+  decode: (v: unknown, status: number): TaskAnswer => {
     if (status !== 200) {
       throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
     }
-    return decodeTaskRow(v);
+    return decodeTaskAnswer(v);
   },
 } as const;
 
 /**
  * Read a task
  *
- * Answers one task with its tag.
+ * Answers one task with its tag and every live poll linked to it, newest first.
  */
-export function tasksGet(args: TasksGetArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksGetError, 200>> {
-  return noDetail(clientRequest<TaskRow, TasksGetError, 200>(buildSpec(() => tasksGetEndpoint.request(args)), tasksGetEndpoint.decode, opts));
+export function tasksGet(args: TasksGetArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskAnswer, TasksGetError, 200>> {
+  return noDetail(clientRequest<TaskAnswer, TasksGetError, 200>(buildSpec(() => tasksGetEndpoint.request(args)), tasksGetEndpoint.decode, opts));
 }
 
 export interface TasksGiveArgs {
@@ -2733,14 +2874,14 @@ export interface ThreadsDeleteArgs {
   readonly id: number;
 }
 
-const threadsDeleteCodes = ["task_thread", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const threadsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
 /**
  * Delete a thread
  *
- * The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.
+ * The owner deletes a thread with its messages, task comments and opening posts included; every task stays in work. A repeat answers not_found.
  */
 export const threadsDeleteEndpoint = {
   name: "threads.delete",
@@ -2758,7 +2899,7 @@ export const threadsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
-      noEffect: ["task_thread", "stale_version", "retract_window_closed", "post_not_sender", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2773,7 +2914,7 @@ export const threadsDeleteEndpoint = {
 /**
  * Delete a thread
  *
- * The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.
+ * The owner deletes a thread with its messages, task comments and opening posts included; every task stays in work. A repeat answers not_found.
  */
 export function threadsDelete(args: ThreadsDeleteArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, ThreadsDeleteError, 204>> {
   return noDetail(clientRequest<undefined, ThreadsDeleteError, 204>(buildSpec(() => threadsDeleteEndpoint.request(args)), threadsDeleteEndpoint.decode, opts));
@@ -2828,6 +2969,7 @@ export function versionGet(opts?: ClientOpts): globalThis.Promise<ClientResult<V
 export const ENDPOINTS = {
   "announcements.delete": announcementsDeleteEndpoint,
   "announcements.receipts": announcementsReceiptsEndpoint,
+  "announcements.replace": announcementsReplaceEndpoint,
   "announcements.retract": announcementsRetractEndpoint,
   "conversations.list": conversationsListEndpoint,
   "delegates.create": delegatesCreateEndpoint,
@@ -2852,6 +2994,7 @@ export const ENDPOINTS = {
   "posts.create": postsCreateEndpoint,
   "posts.delete": postsDeleteEndpoint,
   "posts.receipts": postsReceiptsEndpoint,
+  "posts.replace": postsReplaceEndpoint,
   "posts.retract": postsRetractEndpoint,
   "projects.create": projectsCreateEndpoint,
   "projects.list": projectsListEndpoint,
@@ -2886,9 +3029,6 @@ export const ENDPOINTS = {
 export const ERROR_CODES = {
   "not_found": { status: 404, remediation: "Check the path; nothing is served at it.", noEffect: false, preLookup: false },
   "stale_version": { status: 412, remediation: "Read the row again, reapply the change, and resend with the new tag.", noEffect: true, preLookup: false },
-  "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it.", noEffect: true, preLookup: false },
-  "post_not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.", noEffect: true, preLookup: false },
-  "task_thread": { status: 409, remediation: "A task's thread is not deleted: delete its messages one at a time, or drop the task.", noEffect: true, preLookup: false },
   "invalid_path": { status: 404, remediation: "Check the path's values; nothing is served at them.", noEffect: true, preLookup: false },
   "idempotency_key_unsupported": { status: 400, remediation: "Resend without the Idempotency-Key header; this endpoint does not take one.", noEffect: true, preLookup: true },
   "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded.", noEffect: true, preLookup: true },
@@ -2906,20 +3046,23 @@ export const ERROR_CODES = {
   "rate_limited": { status: 429, remediation: "Wait for the Retry-After delay, then retry.", noEffect: true, preLookup: true },
   "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs.", noEffect: true, preLookup: true },
   "auth_forbidden": { status: 403, remediation: "Your account cannot do this.", noEffect: true, preLookup: true },
+  "body_fields_conflict": { status: 400, remediation: "Fix the body's fields as the refusal names them, then resend it.", noEffect: true, preLookup: false },
+  "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it.", noEffect: true, preLookup: false },
+  "post_not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.", noEffect: true, preLookup: false },
+  "replace_removed": { status: 409, remediation: "That post was removed: post the text again.", noEffect: true, preLookup: false },
+  "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json.", noEffect: true, preLookup: true },
+  "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it.", noEffect: true, preLookup: true },
+  "body_too_large": { status: 413, remediation: "Send a smaller request body.", noEffect: true, preLookup: true },
+  "invalid_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it under a new key.", noEffect: true, preLookup: false },
   "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot.", noEffect: true, preLookup: true },
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request.", noEffect: true, preLookup: false },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor.", noEffect: true, preLookup: true },
   "sealing_key_unavailable": { status: 503, remediation: "Wait for the server's sealing key to load, then retry.", noEffect: true, preLookup: true },
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link.", noEffect: true, preLookup: false },
-  "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json.", noEffect: true, preLookup: true },
-  "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it.", noEffect: true, preLookup: true },
-  "body_too_large": { status: 413, remediation: "Send a smaller request body.", noEffect: true, preLookup: true },
-  "invalid_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it under a new key.", noEffect: true, preLookup: false },
   "http11_required": { status: 426, remediation: "Retry over HTTP/1.1 or HTTP/2.", noEffect: true, preLookup: true },
   "store_unavailable": { status: 503, remediation: "Wait for the server's data store to open, then retry.", noEffect: true, preLookup: false },
   "held_limit": { status: 429, remediation: "Wait for an open request to end, then retry.", noEffect: true, preLookup: true },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use.", noEffect: true, preLookup: false },
-  "body_fields_conflict": { status: 400, remediation: "Fix the body's fields as the refusal names them, then resend it.", noEffect: true, preLookup: false },
   "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes.", noEffect: true, preLookup: false },
   "bad_header": { status: 400, remediation: "Fix the request headers as the fields describe, then resend the request.", noEffect: true, preLookup: false },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned.", noEffect: true, preLookup: true },
@@ -2927,7 +3070,15 @@ export const ERROR_CODES = {
   "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry.", noEffect: true, preLookup: true },
   "inbox_token_invalid": { status: 409, remediation: "Run grelot inbox to read the page again with this credential, then ack the new page.", noEffect: true, preLookup: false },
   "identity_holds_work": { status: 409, remediation: "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again.", noEffect: true, preLookup: false },
-  "announce_addressed": { status: 400, remediation: "Send a reply to an announcement to its sender with grelot post '@<name>'; post to announce only what everyone must act on, naming nobody or '@all'.", noEffect: true, preLookup: false },
+  "announce_addressed": { status: 400, remediation: "Send a reply to an announcement to its sender with grelot post '@<name>' --about=none; post to announce only what everyone must act on, naming nobody or '@all'.", noEffect: true, preLookup: false },
+  "root_unknown": { status: 404, remediation: "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks.", noEffect: true, preLookup: false },
+  "root_kind_mismatch": { status: 400, remediation: "That id belongs to another kind of root: comment on or follow a task with task:T<n> and grelot work follow, vote with --about=poll:<id> --choice=<key>.", noEffect: true, preLookup: false, detail: decodeRootDetail },
+  "root_elsewhere": { status: 400, remediation: "Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '@<name>' --about=none.", noEffect: true, preLookup: false },
+  "poll_closed": { status: 409, remediation: "The poll has closed; read its result with grelot history --about=poll:<id>.", noEffect: true, preLookup: false, detail: decodeClosedDetail },
+  "poll_unreached": { status: 403, remediation: "Only an agent the poll reached votes in it; ask its author to name you in a new poll.", noEffect: true, preLookup: false },
+  "poll_choice_unknown": { status: 400, remediation: "That is not one of the poll's options; its options are in the detail and in grelot history --about=poll:<id>.", noEffect: true, preLookup: false, detail: decodeOptionsDetail },
+  "poll_voted": { status: 409, remediation: "You already voted in this poll: replace your ballot with grelot replace post:<ballot> <subject> --choice=<key> while its hour lasts.", noEffect: true, preLookup: false, detail: decodeBallotDetail },
+  "replace_poll": { status: 409, remediation: "A poll is not replaced: retract it within its hour and open a new one.", noEffect: true, preLookup: false },
   "task_draft": { status: 409, remediation: "Promote the draft with open first; a draft has no owner.", noEffect: true, preLookup: false },
   "task_not_owner": { status: 409, remediation: "Only the task's owner can do this; take the task first.", noEffect: true, preLookup: false },
   "task_closed": { status: 409, remediation: "The task is done or dropped; open a new task instead.", noEffect: true, preLookup: false },
@@ -2954,7 +3105,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "2167a3b2a956226f";
+export const WIRE_VERSION = "3f3c7dacd159d206";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

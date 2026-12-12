@@ -47,7 +47,7 @@ func TestAccessMatrix(t *testing.T) {
 }
 
 // The removal rows' access: every delete row admits only a
-// session, every retract row an agent key.
+// session, every retract and replace row an agent key.
 func TestRemovalRowsAdmitTheirPrincipals(t *testing.T) {
 	tb, err := Table()
 	if err != nil {
@@ -59,6 +59,8 @@ func TestRemovalRowsAdmitTheirPrincipals(t *testing.T) {
 		"threads.delete":        {Class: httpwire.Session, PersonOnly: true},
 		"posts.retract":         {Class: httpwire.Key, Scope: scopeAgent},
 		"announcements.retract": {Class: httpwire.Key, Scope: scopeAgent},
+		"posts.replace":         {Class: httpwire.Key, Scope: scopeAgent},
+		"announcements.replace": {Class: httpwire.Key, Scope: scopeAgent},
 	}
 	for i := range tb.Endpoints {
 		ep := &tb.Endpoints[i]
@@ -102,8 +104,10 @@ func TestContract(t *testing.T) {
 		{Row: "inbox.ack", Request: ada(http.MethodPost, "/api/v1/inbox/ack", map[string]any{"token": page.Token})},
 		{Row: "posts.receipts", Request: ada(http.MethodGet, "/api/v1/posts/1/receipts", nil)},
 		{Row: "announcements.receipts", Request: ada(http.MethodGet, "/api/v1/announcements/1/receipts", nil)},
-		{Row: "subscriptions.follow", Request: ada(http.MethodPost, "/api/v1/subscriptions/follow", map[string]any{"target": map[string]any{"task": a.ID}, "level": "all"})},
-		{Row: "subscriptions.delete", Request: ada(http.MethodDelete, fmt.Sprintf("/api/v1/subscriptions?task=%d", a.ID), nil)},
+		{Row: "subscriptions.follow", Request: ada(http.MethodPost, "/api/v1/subscriptions/follow", map[string]any{"target": map[string]any{"kind": "path", "path": "/workspace/grelot"}, "level": "all"})},
+		{Row: "subscriptions.delete", Request: ada(http.MethodDelete, "/api/v1/subscriptions?kind=path&path=/workspace/grelot", nil)},
+		{Row: "posts.replace", Request: ada(http.MethodPost, "/api/v1/posts/1/replace", map[string]any{"subject": "fixed", "body": "the right hash"})},
+		{Row: "announcements.replace", Request: ada(http.MethodPost, "/api/v1/announcements/5/replace", map[string]any{"subject": "fixed"})},
 		{Row: "posts.retract", Request: ada(http.MethodPost, "/api/v1/posts/1/retract", nil)},
 		{Row: "announcements.retract", Request: ada(http.MethodPost, "/api/v1/announcements/5/retract", nil)},
 		{Row: "posts.delete", Request: user(http.MethodDelete, "/api/v1/posts/2", nil)},

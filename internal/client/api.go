@@ -163,14 +163,16 @@ type Response struct {
 	Code    int
 }
 
-// APIError is a non-2xx answer. Msg is the server's reason, one line naming
-// the fix; Code is its error code, such as conflict or the store's why.
-// Upgrade is set when a server newer than this client refused a request it
-// may have refused for that reason: the line naming the client to install.
-// Wait is the delay the answer asks before a retry, also named in Msg; 0
-// when it asks none. Remediation is the envelope's fix, Reason its reason
-// and Fields its field errors, each sanitized to one line.
+// APIError is a non-2xx answer. Msg is the server's one-line reason naming
+// the fix, Code its error code, such as conflict or the store's why.
+// Upgrade, set when a newer server refused the request, perhaps for being
+// newer, names the client to install. Wait is the retry delay the answer
+// asks, also named in Msg, 0 for none. Remediation, Reason and Fields are
+// the envelope's, each sanitized to one line. DetailJSON is the code's
+// typed detail as sent, unchecked: a reader decodes it into the type the
+// code declares and sanitizes what it prints.
 type APIError struct {
+	DetailJSON  json.RawMessage
 	Status      string
 	Msg         string
 	Code        string
@@ -475,6 +477,7 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 	location := resp.Header.Get("Location")
 	if err == nil {
 		ae.Msg, ae.Code, ae.Remediation, ae.Reason = a.oneLine(env.Message), a.oneLine(string(env.Code)), a.oneLine(env.Remediation), a.oneLine(env.Reason)
+		ae.DetailJSON = env.Detail
 		for _, f := range env.Fields {
 			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(f.Code), Message: a.oneLine(f.Message)})
 		}

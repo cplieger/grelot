@@ -13,8 +13,10 @@ var (
 		{Kind: TargetPath, Key: "/workspace/app"},
 		{Kind: TargetPath, Key: "/workspace/app/x"},
 		{Kind: TargetPath, Key: "/workspace/lib"},
-		{Kind: TargetTask, Key: "T88"},
-		{Kind: TargetTask, Key: "T89"},
+		{Kind: TargetTask, Key: "88"},
+		{Kind: TargetTask, Key: "89"},
+		{Kind: TargetPost, Key: "88"},
+		{Kind: TargetPost, Key: "10552"},
 		{Kind: TargetThread, Key: "th"},
 	}
 	fuzzLevels  = []Level{LevelMentions, LevelTasks, LevelAll}
@@ -23,6 +25,7 @@ var (
 		"", StatusOpened, StatusDrafted, StatusPromoted, StatusReady, StatusTaken, StatusGiven,
 		StatusStarted, StatusUnowned, StatusDraftDue, StatusDone, StatusDropped,
 	}
+	fuzzPollStatus = []Status{"", StatusPollReached, StatusPollClosed}
 )
 
 // fuzzWho maps a byte onto five agents and the sender.
@@ -35,22 +38,36 @@ func fuzzWho(b byte) int64 {
 
 // fuzzPost builds a valid post from the fuzzer's choices.
 func fuzzPost(kind, wake, status, names, direct byte) Post {
-	p := Post{Sender: sender, Wake: []Wake{WakeNone, WakeNames, WakeAll}[wake%3]}
-	switch kind % 4 {
+	p := Post{Sender: sender, About: AboutNone, Wake: []Wake{WakeNone, WakeNames, WakeAll}[wake%3]}
+	switch kind % 7 {
 	case 0:
 		p.Kind, p.Path, p.Thread = ThreadPath, "/workspace/app", "th"
 	case 1:
-		p.Kind, p.Path, p.Task, p.Thread = ThreadTask, "/workspace/app/x", "T88", "th"
-		p.Status = fuzzStatus[int(status)%len(fuzzStatus)]
+		p.Kind, p.Path, p.About, p.Root, p.Thread = ThreadPath, "/workspace/app/x", AboutTask, "88", "th"
+		p.Author = fuzzWho(status >> 4)
+		if p.Status = fuzzStatus[int(status)%len(fuzzStatus)]; p.Status == StatusOpened || p.Status == StatusPromoted {
+			p.About, p.Root, p.Author, p.Opens, p.Wake = AboutNone, "", 0, 1, WakeAll
+		}
+		p.Server = p.Status != ""
 	case 2:
 		p.Kind, p.Thread = ThreadAnnounce, "th"
+	case 3:
+		p.Kind, p.Path, p.About, p.Root, p.Thread = ThreadPath, "/workspace/app", AboutPost, "10552", "th"
+		p.Author = fuzzWho(status)
+	case 4:
+		p.Kind, p.Thread, p.About, p.Root, p.Wake = ThreadAnnounce, "th", AboutPoll, "88", WakeNone
+		p.Author = fuzzWho(status)
+		p.Status = fuzzPollStatus[int(status)%len(fuzzPollStatus)]
+		p.Server = p.Status != ""
+	case 5:
+		p.Kind, p.Path, p.About, p.Root, p.Thread = ThreadPath, "/workspace/app", AboutPost, "88", "th"
 	default:
 		p.Kind, p.Thread, p.Direct = ThreadDirect, "th", fuzzWho(direct)
 		if p.Direct == sender {
 			p.Direct = w1
 		}
 	}
-	if p.Status.Quiet() {
+	if p.Status.Quiet() || (p.About != AboutNone && !p.Server && p.Wake == WakeAll) {
 		p.Wake = WakeNone
 	}
 	if p.Wake == WakeNames {
@@ -67,7 +84,7 @@ func fuzzPost(kind, wake, status, names, direct byte) Post {
 // rows: one delivery per recipient, none to the
 // sender, the same answer under any permutation and repeat of the rows,
 // and every eligible explicit target delivered and woken. It also checks
-// that a task row added at any level never turns a woken recipient quiet.
+// that an added task follow never turns a woken recipient quiet.
 func FuzzAudience_oneDeliveryPerRecipient(f *testing.F) {
 	f.Add([]byte{1, 2, 0, 2, 2, 5, 3, 5, 14}, byte(1), byte(1), byte(9), byte(0b110), byte(2), byte(0x10))
 	f.Add([]byte{0, 0, 2, 4, 3, 1}, byte(0), byte(1), byte(0), byte(0b1), byte(0), byte(0x21))
@@ -75,16 +92,24 @@ func FuzzAudience_oneDeliveryPerRecipient(f *testing.F) {
 	f.Add([]byte{1, 5, 12, 1, 3, 12}, byte(1), byte(2), byte(10), byte(0), byte(0), byte(0x0d))
 	f.Add([]byte{1, 3, 2}, byte(1), byte(0), byte(7), byte(0), byte(0), byte(0x01))
 	f.Add([]byte{1, 2, 0, 1, 2, 5}, byte(1), byte(0), byte(7), byte(0), byte(0), byte(0x00))
+	f.Add([]byte{1, 6, 0, 2, 5, 0, 3, 3, 4}, byte(3), byte(1), byte(6), byte(0b10), byte(0), byte(0x11))
+	f.Add([]byte{1, 7, 0, 2, 4, 2, 6, 7, 1}, byte(4), byte(0), byte(2), byte(0), byte(0), byte(0x06))
+	f.Add([]byte{1, 7, 0, 2, 7, 1}, byte(5), byte(2), byte(1), byte(0b1001), byte(0), byte(0x20))
+	f.Add([]byte{6, 5, 0, 1, 3, 2, 2, 1, 1}, byte(1), byte(0), byte(0x6a), byte(0), byte(0), byte(0x43))
 	f.Fuzz(func(t *testing.T, rows []byte, kind, wake, status, names, direct, extra byte) {
 		p := fuzzPost(kind, wake, status, names, direct)
 		var subs []Subscription
 		for i := 0; i+2 < len(rows) && len(subs) < 64; i += 3 {
-			subs = append(subs, Subscription{
+			s := Subscription{
 				Who:    fuzzWho(rows[i]),
 				Target: fuzzTargets[int(rows[i+1])%len(fuzzTargets)],
 				Level:  fuzzLevels[int(rows[i+2])%len(fuzzLevels)],
 				Reason: fuzzReasons[int(rows[i+2]/3)%len(fuzzReasons)],
-			})
+			}
+			if s.Target.Kind.root() {
+				s.Level = ""
+			}
+			subs = append(subs, s)
 		}
 
 		got, err := Audience(&p, subs)
@@ -134,8 +159,7 @@ func FuzzAudience_oneDeliveryPerRecipient(f *testing.F) {
 
 		row := Subscription{
 			Who:    fuzzWho(extra),
-			Target: Target{Kind: TargetTask, Key: "T88"},
-			Level:  fuzzLevels[int(extra>>4)%len(fuzzLevels)],
+			Target: Target{Kind: TargetTask, Key: "88"},
 			Reason: fuzzReasons[int(extra>>4)%len(fuzzReasons)],
 		}
 		raised, err := Audience(&p, append(slices.Clone(subs), row))

@@ -73,6 +73,8 @@ var verbs = map[string]func(*run, context.Context, []string) error{
 	"path":         (*run).path,
 	"help":         (*run).help,
 	"post":         (*run).post,
+	"poll":         (*run).poll,
+	"replace":      (*run).replace,
 	"inbox":        (*run).inbox,
 	"history":      (*run).history,
 	"receipts":     (*run).receipts,

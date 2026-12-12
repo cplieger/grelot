@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "AboutKind": {
+        "enum": [
+          "none",
+          "task",
+          "post",
+          "poll"
+        ],
+        "type": "string"
+      },
+      "AboutRow": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "AckBody": {
         "additionalProperties": false,
         "properties": {
@@ -12,6 +44,18 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "BallotDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "ballot": {
+            "$ref": "#/components/schemas/MessageRef"
+          }
+        },
+        "required": [
+          "ballot"
         ],
         "type": "object"
       },
@@ -74,6 +118,19 @@
             "x-max-bytes": 1120
           }
         },
+        "type": "object"
+      },
+      "ClosedDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "closes_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "closes_at"
+        ],
         "type": "object"
       },
       "Column": {
@@ -186,6 +243,816 @@
           "column",
           "id",
           "unblocks"
+        ],
+        "type": "object"
+      },
+      "Envelope.account_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "account_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.announce_addressed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "announce_addressed",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.bad_body": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "bad_body",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.bad_query": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "bad_query",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.body_fields_conflict": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "body_fields_conflict",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.duration_not_whole_minutes": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "duration_not_whole_minutes",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.idempotency_key_unsupported": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "idempotency_key_unsupported",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.invalid_body": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "invalid_body",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.poll_choice_unknown": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "poll_choice_unknown",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/OptionsDetail"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.poll_closed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "poll_closed",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ClosedDetail"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.poll_voted": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "poll_voted",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/BallotDetail"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.replace_poll": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "replace_poll",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.replace_removed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "replace_removed",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.retract_window_closed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "retract_window_closed",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.root_elsewhere": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "root_elsewhere",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.root_kind_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "root_kind_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/RootDetail"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.upgrade_required": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "upgrade_required",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.wire_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "wire_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
         ],
         "type": "object"
       },
@@ -329,6 +1196,66 @@
         },
         "required": [
           "to"
+        ],
+        "type": "object"
+      },
+      "HistoryPage": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MessageRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "root": {
+            "$ref": "#/components/schemas/HistoryRoot"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "HistoryRoot": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          },
+          "message": {
+            "$ref": "#/components/schemas/MessageRow"
+          },
+          "opened": {
+            "$ref": "#/components/schemas/MessageRow"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskAnswer"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -684,42 +1611,6 @@
         ],
         "type": "object"
       },
-      "List_MessageRow": {
-        "additionalProperties": true,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/MessageRow"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "offset": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prev_cursor": {
-            "type": "string"
-          },
-          "total": {
-            "maximum": 999999999999999,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "offset",
-          "total"
-        ],
-        "type": "object"
-      },
       "List_ProjectRow": {
         "additionalProperties": true,
         "properties": {
@@ -921,7 +1812,8 @@
       "MessageKind": {
         "enum": [
           "post",
-          "announcement"
+          "announcement",
+          "poll"
         ],
         "type": "string"
       },
@@ -946,6 +1838,12 @@
       "MessageRow": {
         "additionalProperties": true,
         "properties": {
+          "about": {
+            "$ref": "#/components/schemas/AboutRow"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
           "at": {
             "format": "date-time",
             "type": "string"
@@ -953,11 +1851,55 @@
           "body": {
             "type": "string"
           },
+          "choice": {
+            "maxLength": 24,
+            "type": "string",
+            "x-max-bytes": 24,
+            "x-min-bytes": 1
+          },
+          "comments": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCountRow"
+            },
+            "type": "array"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "opens": {
+            "items": {
+              "$ref": "#/components/schemas/OpenedRow"
+            },
+            "type": "array"
+          },
+          "poll": {
+            "$ref": "#/components/schemas/PollRow"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FreedReason"
+          },
           "ref": {
             "$ref": "#/components/schemas/MessageRef"
           },
           "removed": {
             "$ref": "#/components/schemas/RemovalRow"
+          },
+          "replaced_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/PollResultRow"
           },
           "secret_warning": {
             "$ref": "#/components/schemas/SecretFlag"
@@ -971,8 +1913,16 @@
           "subject": {
             "type": "string"
           },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "thread": {
             "$ref": "#/components/schemas/Thread"
+          },
+          "to": {
+            "$ref": "#/components/schemas/IdentityRef"
           },
           "wake": {
             "$ref": "#/components/schemas/Wake"
@@ -981,9 +1931,33 @@
         "required": [
           "at",
           "wake",
+          "about",
           "thread",
           "ref",
           "sender"
+        ],
+        "type": "object"
+      },
+      "MyBallotRow": {
+        "additionalProperties": true,
+        "properties": {
+          "choice": {
+            "maxLength": 24,
+            "type": "string",
+            "x-max-bytes": 24,
+            "x-min-bytes": 1
+          },
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "replace_by": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice",
+          "ref"
         ],
         "type": "object"
       },
@@ -1030,6 +2004,77 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "OpenedRow": {
+        "additionalProperties": true,
+        "properties": {
+          "comments": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "id",
+          "comments",
+          "ready",
+          "following"
+        ],
+        "type": "object"
+      },
+      "OptionCountRow": {
+        "additionalProperties": true,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "option": {
+            "maxLength": 24,
+            "type": "string",
+            "x-max-bytes": 24,
+            "x-min-bytes": 1
+          }
+        },
+        "required": [
+          "option",
+          "count"
+        ],
+        "type": "object"
+      },
+      "OptionsDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "options"
+        ],
         "type": "object"
       },
       "OverviewAnswer": {
@@ -1080,11 +2125,196 @@
         ],
         "type": "object"
       },
+      "PollBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ballot_count": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "closes_in_ms": {
+            "maximum": 604800000,
+            "minimum": 60000,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "options": {
+            "items": {
+              "maxLength": 24,
+              "type": "string",
+              "x-max-bytes": 24,
+              "x-min-bytes": 1
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "type": "array"
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "type": "object"
+      },
+      "PollLinkRow": {
+        "additionalProperties": true,
+        "properties": {
+          "closes_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PollState"
+          }
+        },
+        "required": [
+          "closes_at",
+          "question",
+          "state",
+          "ref"
+        ],
+        "type": "object"
+      },
+      "PollOutcome": {
+        "enum": [
+          "won",
+          "tied",
+          "none"
+        ],
+        "type": "string"
+      },
+      "PollResultRow": {
+        "additionalProperties": true,
+        "properties": {
+          "options": {
+            "items": {
+              "maxLength": 24,
+              "type": "string",
+              "x-max-bytes": 24,
+              "x-min-bytes": 1
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PollOutcome"
+          }
+        },
+        "required": [
+          "outcome",
+          "options"
+        ],
+        "type": "object"
+      },
+      "PollRow": {
+        "additionalProperties": true,
+        "properties": {
+          "ballot_count": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "closes_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mine": {
+            "$ref": "#/components/schemas/MyBallotRow"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCountRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/PollResultRow"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PollState"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskLink"
+          }
+        },
+        "required": [
+          "closes_at",
+          "state",
+          "options"
+        ],
+        "type": "object"
+      },
+      "PollState": {
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "type": "string"
+      },
+      "PostAbout": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "PostAnswer": {
         "additionalProperties": true,
         "properties": {
+          "about": {
+            "$ref": "#/components/schemas/AboutRow"
+          },
+          "closes_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "comments": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
           "follow_hint": {
             "$ref": "#/components/schemas/SubscriptionTarget"
+          },
+          "following": {
+            "type": "boolean"
           },
           "ref": {
             "$ref": "#/components/schemas/MessageRef"
@@ -1121,6 +2351,7 @@
         "required": [
           "unmatched",
           "renamed",
+          "about",
           "ref",
           "thread"
         ],
@@ -1129,6 +2360,16 @@
       "PostBody": {
         "additionalProperties": false,
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostAbout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "body": {
             "maxLength": 65536,
             "type": "string",
@@ -1141,6 +2382,15 @@
               "integer",
               "null"
             ]
+          },
+          "choice": {
+            "maxLength": 24,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 24,
+            "x-min-bytes": 1
           },
           "names": {
             "items": {
@@ -1162,20 +2412,36 @@
             "minItems": 1,
             "type": "array"
           },
+          "poll": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "subject": {
             "maxLength": 480,
             "type": "string",
             "x-max-bytes": 480
           },
           "target": {
-            "$ref": "#/components/schemas/PostTarget"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "wake": {
             "$ref": "#/components/schemas/Wake"
           }
         },
         "required": [
-          "target",
           "subject",
           "body",
           "wake"
@@ -1203,14 +2469,6 @@
               "null"
             ],
             "x-max-bytes": 1024
-          },
-          "task": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": [
-              "integer",
-              "null"
-            ]
           }
         },
         "required": [
@@ -1646,6 +2904,146 @@
         ],
         "type": "object"
       },
+      "ReplaceAnswer": {
+        "additionalProperties": true,
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/AboutRow"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "choice": {
+            "maxLength": 24,
+            "type": "string",
+            "x-max-bytes": 24,
+            "x-min-bytes": 1
+          },
+          "comments": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionCountRow"
+            },
+            "type": "array"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "opens": {
+            "items": {
+              "$ref": "#/components/schemas/OpenedRow"
+            },
+            "type": "array"
+          },
+          "poll": {
+            "$ref": "#/components/schemas/PollRow"
+          },
+          "rearmed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FreedReason"
+          },
+          "ref": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/RemovalRow"
+          },
+          "replaced_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/PollResultRow"
+          },
+          "secret_warning": {
+            "$ref": "#/components/schemas/SecretWarning"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "task": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          },
+          "to": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "wake": {
+            "$ref": "#/components/schemas/Wake"
+          }
+        },
+        "required": [
+          "at",
+          "wake",
+          "about",
+          "thread",
+          "ref",
+          "sender",
+          "rearmed"
+        ],
+        "type": "object"
+      },
+      "ReplaceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "maxLength": 65536,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 65536
+          },
+          "choice": {
+            "maxLength": 24,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-max-bytes": 24,
+            "x-min-bytes": 1
+          },
+          "subject": {
+            "maxLength": 480,
+            "type": "string",
+            "x-max-bytes": 480
+          }
+        },
+        "required": [
+          "subject"
+        ],
+        "type": "object"
+      },
       "ReservationRow": {
         "additionalProperties": true,
         "properties": {
@@ -1840,6 +3238,43 @@
         ],
         "type": "object"
       },
+      "RootDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "root": {
+            "$ref": "#/components/schemas/RootRef"
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "type": "object"
+      },
+      "RootRef": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "SecretField": {
+        "enum": [
+          "title",
+          "body"
+        ],
+        "type": "string"
+      },
       "SecretFlag": {
         "additionalProperties": true,
         "properties": {
@@ -1988,7 +3423,9 @@
           "unowned",
           "draft_due",
           "done",
-          "dropped"
+          "dropped",
+          "poll_reached",
+          "poll_closed"
         ],
         "type": "string"
       },
@@ -1996,42 +3433,60 @@
         "additionalProperties": false,
         "properties": {
           "level": {
-            "$ref": "#/components/schemas/Level"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "target": {
             "$ref": "#/components/schemas/SubscriptionTargetInput"
           }
         },
         "required": [
-          "target",
-          "level"
+          "target"
         ],
         "type": "object"
       },
       "SubscriptionTarget": {
         "additionalProperties": true,
         "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TargetKind"
+          },
           "path": {
             "maxLength": 1024,
             "type": "string",
             "x-max-bytes": 1024
-          },
-          "task": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "thread": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
           }
         },
+        "required": [
+          "kind"
+        ],
         "type": "object"
       },
       "SubscriptionTargetInput": {
         "additionalProperties": false,
         "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TargetKind"
+          },
           "path": {
             "maxLength": 1024,
             "type": [
@@ -2039,24 +3494,11 @@
               "null"
             ],
             "x-max-bytes": 1024
-          },
-          "task": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "thread": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": [
-              "integer",
-              "null"
-            ]
           }
         },
+        "required": [
+          "kind"
+        ],
         "type": "object"
       },
       "TakeBody": {
@@ -2091,6 +3533,175 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "TargetKind": {
+        "enum": [
+          "path",
+          "thread",
+          "task",
+          "post"
+        ],
+        "type": "string"
+      },
+      "TaskAnswer": {
+        "additionalProperties": true,
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "closed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "column": {
+            "$ref": "#/components/schemas/Column"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "dependants": {
+            "items": {
+              "$ref": "#/components/schemas/DependantRow"
+            },
+            "type": "array"
+          },
+          "due": {
+            "type": "boolean"
+          },
+          "holds_back": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "last_owner": {
+            "$ref": "#/components/schemas/PreviousHolder"
+          },
+          "needed_by": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "needs": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "needs_done": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "opened": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/IdentityRef"
+          },
+          "path": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollLinkRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "project": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ready_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "revisit": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "secret_warning": {
+            "$ref": "#/components/schemas/TaskSecretRow"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unblocks_count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unowned_reason": {
+            "$ref": "#/components/schemas/FreedReason"
+          },
+          "unowned_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "polls",
+          "created",
+          "updated",
+          "state",
+          "column",
+          "path",
+          "title",
+          "body",
+          "tag",
+          "refs",
+          "needs",
+          "needed_by",
+          "id",
+          "needs_done",
+          "current"
+        ],
         "type": "object"
       },
       "TaskCreateBody": {
@@ -2156,6 +3767,24 @@
           "project"
         ],
         "type": "string"
+      },
+      "TaskLink": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AboutKind"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
       },
       "TaskRow": {
         "additionalProperties": true,
@@ -2227,6 +3856,9 @@
           "note": {
             "type": "string"
           },
+          "opened": {
+            "$ref": "#/components/schemas/MessageRef"
+          },
           "owner": {
             "$ref": "#/components/schemas/IdentityRef"
           },
@@ -2257,16 +3889,14 @@
             "format": "date-time",
             "type": "string"
           },
+          "secret_warning": {
+            "$ref": "#/components/schemas/TaskSecretRow"
+          },
           "state": {
             "$ref": "#/components/schemas/State"
           },
           "tag": {
             "type": "string"
-          },
-          "thread": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
           },
           "title": {
             "type": "string"
@@ -2303,6 +3933,24 @@
           "id",
           "needs_done",
           "current"
+        ],
+        "type": "object"
+      },
+      "TaskSecretRow": {
+        "additionalProperties": true,
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/SecretField"
+          },
+          "generic": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
         ],
         "type": "object"
       },
@@ -2403,11 +4051,6 @@
             "maxLength": 1024,
             "type": "string",
             "x-max-bytes": 1024
-          },
-          "task": {
-            "maximum": 9007199254740991,
-            "minimum": 1,
-            "type": "integer"
           }
         },
         "required": [
@@ -2419,7 +4062,6 @@
       "ThreadKind": {
         "enum": [
           "path",
-          "task",
           "direct",
           "announce",
           "cards"
@@ -2800,7 +4442,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "post_not_sender",
                         "cross_origin_refused",
                         "auth_session_required",
                         "person_required",
@@ -2848,7 +4489,7 @@
                 }
               }
             },
-            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
               "auth_session_required": {
                 "no_effect": true,
@@ -2871,11 +4512,6 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Do this from a signed-in session; an API key cannot.",
-                "status": 403
-              },
-              "post_not_sender": {
-                "no_effect": true,
-                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
               }
             }
@@ -3016,8 +4652,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "retract_window_closed",
-                        "task_thread",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -3063,22 +4697,12 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch, account_mismatch",
+            "description": "Conflict: wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
-              "retract_window_closed": {
-                "no_effect": true,
-                "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
-                "status": 409
-              },
-              "task_thread": {
-                "no_effect": true,
-                "remediation": "A task's thread is not deleted: delete its messages one at a time, or drop the task.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -3885,6 +5509,858 @@
         }
       }
     },
+    "/api/v1/announcements/{id}/replace": {
+      "post": {
+        "description": "The sender, or its delegate's parent, replaces an announcement's subject and body within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A repeat changes nothing.",
+        "operationId": "announcements.replace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_fields_conflict",
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported",
+                        "upgrade_required"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "body_fields_conflict": {
+                "no_effect": true,
+                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "invalid_body": {
+                "no_effect": true,
+                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_key_invalid"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "post_not_sender",
+                        "cross_origin_refused",
+                        "auth_key_required",
+                        "auth_scope_required",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "x-error-codes": {
+              "auth_key_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Do this with a machine key; a session cannot.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              },
+              "post_not_sender": {
+                "no_effect": true,
+                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found",
+                        "invalid_path"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found: not_found, invalid_path",
+            "x-error-codes": {
+              "invalid_path": {
+                "no_effect": true,
+                "remediation": "Check the path's values; nothing is served at them.",
+                "status": 404
+              },
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "retract_window_closed",
+                        "replace_removed",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict: retract_window_closed, replace_removed, wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "replace_removed": {
+                "no_effect": true,
+                "remediation": "That post was removed: post the text again.",
+                "status": 409
+              },
+              "retract_window_closed": {
+                "no_effect": true,
+                "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": true,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Replace an announcement",
+        "x-access": {
+          "class": "key",
+          "scope": "agent"
+        }
+      }
+    },
     "/api/v1/announcements/{id}/retract": {
       "post": {
         "description": "The sender, or its delegate's parent, retracts an announcement within 1 hour of posting; a repeat answers the tombstone.",
@@ -4306,7 +6782,6 @@
                     "code": {
                       "enum": [
                         "retract_window_closed",
-                        "task_thread",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -4352,7 +6827,7 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch, account_mismatch",
+            "description": "Conflict: retract_window_closed, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -4363,11 +6838,6 @@
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
-                "status": 409
-              },
-              "task_thread": {
-                "no_effect": true,
-                "remediation": "A task's thread is not deleted: delete its messages one at a time, or drop the task.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -4586,7 +7056,7 @@
     },
     "/api/v1/conversations": {
       "get": {
-        "description": "Lists the caller's threads with their last message and unread count, newest first.",
+        "description": "Lists the caller's threads with their newest root post and the caller's unread count, comments included, newest first.",
         "operationId": "conversations.list",
         "parameters": [
           {
@@ -9087,7 +11557,7 @@
     },
     "/api/v1/history": {
       "get": {
-        "description": "Lists one thread's messages, or every thread's, newest first.",
+        "description": "Lists the root posts of one thread, or of every thread, each with its comment count, newest first; with about, lists that root's comments newest first and answers the root beside them.",
         "operationId": "history.list",
         "parameters": [
           {
@@ -9098,6 +11568,28 @@
               "maximum": 9007199254740991,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "about",
+            "required": false,
+            "schema": {
+              "maxLength": 21,
+              "type": "string",
+              "x-max-bytes": 21,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "choice",
+            "required": false,
+            "schema": {
+              "maxLength": 24,
+              "type": "string",
+              "x-max-bytes": 24,
+              "x-min-bytes": 1
             }
           },
           {
@@ -9135,7 +11627,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_MessageRow"
+                  "$ref": "#/components/schemas/HistoryPage"
                 }
               }
             },
@@ -17646,7 +20138,7 @@
     },
     "/api/v1/posts": {
       "post": {
-        "description": "Posts to a path, a task, a name or announce; the answer names the names that matched nobody.",
+        "description": "Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.",
         "operationId": "posts.create",
         "parameters": [
           {
@@ -17706,64 +20198,61 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "announce_addressed",
-                        "body_fields_conflict",
-                        "bad_body",
-                        "invalid_body",
-                        "idempotency_key_unsupported",
-                        "upgrade_required"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "announce_addressed": "#/components/schemas/Envelope.announce_addressed",
+                      "bad_body": "#/components/schemas/Envelope.bad_body",
+                      "body_fields_conflict": "#/components/schemas/Envelope.body_fields_conflict",
+                      "duration_not_whole_minutes": "#/components/schemas/Envelope.duration_not_whole_minutes",
+                      "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "invalid_body": "#/components/schemas/Envelope.invalid_body",
+                      "poll_choice_unknown": "#/components/schemas/Envelope.poll_choice_unknown",
+                      "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
+                      "root_kind_mismatch": "#/components/schemas/Envelope.root_kind_mismatch",
+                      "upgrade_required": "#/components/schemas/Envelope.upgrade_required"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/FieldError"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.announce_addressed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.body_fields_conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.duration_not_whole_minutes"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.root_kind_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.root_elsewhere"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.poll_choice_unknown"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.bad_body"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.invalid_body"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Bad Request: announce_addressed, body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: announce_addressed, body_fields_conflict, duration_not_whole_minutes, root_kind_mismatch, root_elsewhere, poll_choice_unknown, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "announce_addressed": {
                 "no_effect": true,
-                "remediation": "Send a reply to an announcement to its sender with grelot post '@<name>'; post to announce only what everyone must act on, naming nobody or '@all'.",
+                "remediation": "Send a reply to an announcement to its sender with grelot post '@<name>' --about=none; post to announce only what everyone must act on, naming nobody or '@all'.",
                 "status": 400
               },
               "bad_body": {
@@ -17777,6 +20266,11 @@
                 "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
+              "duration_not_whole_minutes": {
+                "no_effect": true,
+                "remediation": "Send the duration as a whole number of minutes.",
+                "status": 400
+              },
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
@@ -17786,6 +20280,21 @@
               "invalid_body": {
                 "no_effect": true,
                 "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              },
+              "poll_choice_unknown": {
+                "no_effect": true,
+                "remediation": "That is not one of the poll's options; its options are in the detail and in grelot history --about=poll:<id>.",
+                "status": 400
+              },
+              "root_elsewhere": {
+                "no_effect": true,
+                "remediation": "Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '@<name>' --about=none.",
+                "status": 400
+              },
+              "root_kind_mismatch": {
+                "no_effect": true,
+                "remediation": "That id belongs to another kind of root: comment on or follow a task with task:T<n> and grelot work follow, vote with --about=poll:<id> --choice=<key>.",
                 "status": 400
               },
               "upgrade_required": {
@@ -17873,6 +20382,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "poll_unreached",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_forbidden",
@@ -17920,7 +20430,7 @@
                 }
               }
             },
-            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: poll_unreached, cross_origin_refused, auth_scope_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -17944,6 +20454,11 @@
                 "no_effect": false,
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
+              },
+              "poll_unreached": {
+                "no_effect": true,
+                "remediation": "Only an agent the poll reached votes in it; ask its author to name you in a new poll.",
+                "status": 403
               }
             }
           },
@@ -17955,7 +20470,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_found"
+                        "not_found",
+                        "root_unknown"
                       ],
                       "type": "string"
                     },
@@ -17999,11 +20515,16 @@
                 }
               }
             },
-            "description": "Not Found: not_found",
+            "description": "Not Found: not_found, root_unknown",
             "x-error-codes": {
               "not_found": {
                 "no_effect": false,
                 "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              },
+              "root_unknown": {
+                "no_effect": true,
+                "remediation": "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks.",
                 "status": 404
               }
             }
@@ -18073,61 +20594,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "poll_closed": "#/components/schemas/Envelope.poll_closed",
+                      "poll_voted": "#/components/schemas/Envelope.poll_voted",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/FieldError"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.poll_closed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.poll_voted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: poll_closed, poll_voted, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "poll_closed": {
+                "no_effect": true,
+                "remediation": "The poll has closed; read its result with grelot history --about=poll:<id>.",
+                "status": 409
+              },
+              "poll_voted": {
+                "no_effect": true,
+                "remediation": "You already voted in this poll: replace your ballot with grelot replace post:<ballot> <subject> --choice=<key> while its hour lasts.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -18677,7 +21185,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "post_not_sender",
                         "cross_origin_refused",
                         "auth_session_required",
                         "person_required",
@@ -18725,7 +21232,7 @@
                 }
               }
             },
-            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
               "auth_session_required": {
                 "no_effect": true,
@@ -18748,11 +21255,6 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Do this from a signed-in session; an API key cannot.",
-                "status": 403
-              },
-              "post_not_sender": {
-                "no_effect": true,
-                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
               }
             }
@@ -18893,8 +21395,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "retract_window_closed",
-                        "task_thread",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -18940,22 +21440,12 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch, account_mismatch",
+            "description": "Conflict: wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
-              "retract_window_closed": {
-                "no_effect": true,
-                "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
-                "status": 409
-              },
-              "task_thread": {
-                "no_effect": true,
-                "remediation": "A task's thread is not deleted: delete its messages one at a time, or drop the task.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -19762,6 +22252,838 @@
         }
       }
     },
+    "/api/v1/posts/{id}/replace": {
+      "post": {
+        "description": "The sender, or its delegate's parent, replaces a message's subject and body, and a ballot's choice while its poll is open, within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A poll is not replaced. A repeat changes nothing.",
+        "operationId": "posts.replace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Grelot-Version",
+            "required": false,
+            "schema": {
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bad_body": "#/components/schemas/Envelope.bad_body",
+                      "body_fields_conflict": "#/components/schemas/Envelope.body_fields_conflict",
+                      "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "invalid_body": "#/components/schemas/Envelope.invalid_body",
+                      "poll_choice_unknown": "#/components/schemas/Envelope.poll_choice_unknown",
+                      "upgrade_required": "#/components/schemas/Envelope.upgrade_required"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.body_fields_conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.poll_choice_unknown"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.bad_body"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.invalid_body"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Bad Request: body_fields_conflict, poll_choice_unknown, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "x-error-codes": {
+              "bad_body": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "body_fields_conflict": {
+                "no_effect": true,
+                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "invalid_body": {
+                "no_effect": true,
+                "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              },
+              "poll_choice_unknown": {
+                "no_effect": true,
+                "remediation": "That is not one of the poll's options; its options are in the detail and in grelot history --about=poll:<id>.",
+                "status": 400
+              },
+              "upgrade_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Install the client release the message names.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_key_invalid"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_key_invalid",
+            "x-error-codes": {
+              "auth_key_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Create a new machine key; this one is revoked or expired.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a machine key, or sign in.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "post_not_sender",
+                        "cross_origin_refused",
+                        "auth_key_required",
+                        "auth_scope_required",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_key_required, auth_scope_required, host_not_allowed",
+            "x-error-codes": {
+              "auth_key_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Do this with a machine key; a session cannot.",
+                "status": 403
+              },
+              "auth_scope_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Use a key with the scope this needs.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": false,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              },
+              "post_not_sender": {
+                "no_effect": true,
+                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found",
+                        "invalid_path"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found: not_found, invalid_path",
+            "x-error-codes": {
+              "invalid_path": {
+                "no_effect": true,
+                "remediation": "Check the path's values; nothing is served at them.",
+                "status": 404
+              },
+              "not_found": {
+                "no_effect": false,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "poll_closed": "#/components/schemas/Envelope.poll_closed",
+                      "replace_poll": "#/components/schemas/Envelope.replace_poll",
+                      "replace_removed": "#/components/schemas/Envelope.replace_removed",
+                      "retract_window_closed": "#/components/schemas/Envelope.retract_window_closed",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.replace_poll"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.poll_closed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.retract_window_closed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.replace_removed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Conflict: replace_poll, poll_closed, retract_window_closed, replace_removed, wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "poll_closed": {
+                "no_effect": true,
+                "remediation": "The poll has closed; read its result with grelot history --about=poll:<id>.",
+                "status": 409
+              },
+              "replace_poll": {
+                "no_effect": true,
+                "remediation": "A poll is not replaced: retract it within its hour and open a new one.",
+                "status": 409
+              },
+              "replace_removed": {
+                "no_effect": true,
+                "remediation": "That post was removed: post the text again.",
+                "status": 409
+              },
+              "retract_window_closed": {
+                "no_effect": true,
+                "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": true,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too Many Requests: rate_limited",
+            "x-error-codes": {
+              "rate_limited": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Wait for the Retry-After delay, then retry.",
+                "status": 429
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/FieldError"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "key": [
+              "agent"
+            ]
+          }
+        ],
+        "summary": "Replace a message",
+        "x-access": {
+          "class": "key",
+          "scope": "agent"
+        }
+      }
+    },
     "/api/v1/posts/{id}/retract": {
       "post": {
         "description": "The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone.",
@@ -20183,7 +23505,6 @@
                     "code": {
                       "enum": [
                         "retract_window_closed",
-                        "task_thread",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -20229,7 +23550,7 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, task_thread, wire_mismatch, account_mismatch",
+            "description": "Conflict: retract_window_closed, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -20240,11 +23561,6 @@
               "retract_window_closed": {
                 "no_effect": true,
                 "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
-                "status": 409
-              },
-              "task_thread": {
-                "no_effect": true,
-                "remediation": "A task's thread is not deleted: delete its messages one at a time, or drop the task.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -28381,7 +31697,7 @@
     },
     "/api/v1/subscriptions": {
       "delete": {
-        "description": "Ends the caller's follow of a path, a task or a thread; a missing one changes nothing.",
+        "description": "Ends the caller's follow of a path, a thread, a task or a root post or poll; a missing one changes nothing.",
         "operationId": "subscriptions.delete",
         "parameters": [
           {
@@ -28396,7 +31712,7 @@
           },
           {
             "in": "query",
-            "name": "task",
+            "name": "id",
             "required": false,
             "schema": {
               "maximum": 9007199254740991,
@@ -28406,12 +31722,10 @@
           },
           {
             "in": "query",
-            "name": "thread",
-            "required": false,
+            "name": "kind",
+            "required": true,
             "schema": {
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "type": "integer"
+              "$ref": "#/components/schemas/TargetKind"
             }
           },
           {
@@ -28454,57 +31768,37 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "bad_query",
-                        "idempotency_key_unsupported",
-                        "upgrade_required"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_query": "#/components/schemas/Envelope.bad_query",
+                      "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
+                      "root_kind_mismatch": "#/components/schemas/Envelope.root_kind_mismatch",
+                      "upgrade_required": "#/components/schemas/Envelope.upgrade_required"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/FieldError"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.bad_query"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.root_kind_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.root_elsewhere"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, root_kind_mismatch, root_elsewhere, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -28515,6 +31809,16 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "root_elsewhere": {
+                "no_effect": true,
+                "remediation": "Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '@<name>' --about=none.",
+                "status": 400
+              },
+              "root_kind_mismatch": {
+                "no_effect": true,
+                "remediation": "That id belongs to another kind of root: comment on or follow a task with task:T<n> and grelot work follow, vote with --about=poll:<id> --choice=<key>.",
                 "status": 400
               },
               "upgrade_required": {
@@ -28684,7 +31988,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_found"
+                        "not_found",
+                        "root_unknown"
                       ],
                       "type": "string"
                     },
@@ -28728,11 +32033,16 @@
                 }
               }
             },
-            "description": "Not Found: not_found",
+            "description": "Not Found: not_found, root_unknown",
             "x-error-codes": {
               "not_found": {
                 "no_effect": false,
                 "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              },
+              "root_unknown": {
+                "no_effect": true,
+                "remediation": "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks.",
                 "status": 404
               }
             }
@@ -29080,7 +32390,7 @@
     },
     "/api/v1/subscriptions/follow": {
       "post": {
-        "description": "Sets the caller's follow of a path, a task or a thread at a wake level.",
+        "description": "Sets the caller's follow of a path or a thread at a wake level, or of a task or a root post or poll, which wakes on every comment on it.",
         "operationId": "subscriptions.follow",
         "parameters": [
           {
@@ -29133,59 +32443,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
-                        "invalid_body",
-                        "idempotency_key_unsupported",
-                        "upgrade_required"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "bad_body": "#/components/schemas/Envelope.bad_body",
+                      "body_fields_conflict": "#/components/schemas/Envelope.body_fields_conflict",
+                      "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "invalid_body": "#/components/schemas/Envelope.invalid_body",
+                      "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
+                      "root_kind_mismatch": "#/components/schemas/Envelope.root_kind_mismatch",
+                      "upgrade_required": "#/components/schemas/Envelope.upgrade_required"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/FieldError"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.body_fields_conflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.root_kind_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.root_elsewhere"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.bad_body"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.invalid_body"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: body_fields_conflict, root_kind_mismatch, root_elsewhere, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -29207,6 +32503,16 @@
               "invalid_body": {
                 "no_effect": true,
                 "remediation": "Fix the request body as the fields describe, then resend it under a new key.",
+                "status": 400
+              },
+              "root_elsewhere": {
+                "no_effect": true,
+                "remediation": "Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '@<name>' --about=none.",
+                "status": 400
+              },
+              "root_kind_mismatch": {
+                "no_effect": true,
+                "remediation": "That id belongs to another kind of root: comment on or follow a task with task:T<n> and grelot work follow, vote with --about=poll:<id> --choice=<key>.",
                 "status": 400
               },
               "upgrade_required": {
@@ -29376,7 +32682,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "not_found"
+                        "not_found",
+                        "root_unknown"
                       ],
                       "type": "string"
                     },
@@ -29420,11 +32727,16 @@
                 }
               }
             },
-            "description": "Not Found: not_found",
+            "description": "Not Found: not_found, root_unknown",
             "x-error-codes": {
               "not_found": {
                 "no_effect": false,
                 "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              },
+              "root_unknown": {
+                "no_effect": true,
+                "remediation": "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks.",
                 "status": 404
               }
             }
@@ -32449,7 +35761,7 @@
     },
     "/api/v1/tasks/{id}": {
       "get": {
-        "description": "Answers one task with its tag.",
+        "description": "Answers one task with its tag and every live poll linked to it, newest first.",
         "operationId": "tasks.get",
         "parameters": [
           {
@@ -32477,7 +35789,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskRow"
+                  "$ref": "#/components/schemas/TaskAnswer"
                 }
               }
             },
@@ -42048,7 +45360,7 @@
     },
     "/api/v1/threads/{id}": {
       "delete": {
-        "description": "The owner deletes a thread with its messages; a task's thread is refused, and a repeat answers not_found.",
+        "description": "The owner deletes a thread with its messages, task comments and opening posts included; every task stays in work. A repeat answers not_found.",
         "operationId": "threads.delete",
         "parameters": [
           {
@@ -42243,7 +45555,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "post_not_sender",
                         "cross_origin_refused",
                         "auth_session_required",
                         "person_required",
@@ -42291,7 +45602,7 @@
                 }
               }
             },
-            "description": "Forbidden: post_not_sender, cross_origin_refused, auth_session_required, person_required, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_session_required, person_required, host_not_allowed",
             "x-error-codes": {
               "auth_session_required": {
                 "no_effect": true,
@@ -42314,11 +45625,6 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Do this from a signed-in session; an API key cannot.",
-                "status": 403
-              },
-              "post_not_sender": {
-                "no_effect": true,
-                "remediation": "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.",
                 "status": 403
               }
             }
@@ -42459,8 +45765,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "task_thread",
-                        "retract_window_closed",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -42506,22 +45810,12 @@
                 }
               }
             },
-            "description": "Conflict: task_thread, retract_window_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
-                "status": 409
-              },
-              "retract_window_closed": {
-                "no_effect": true,
-                "remediation": "A message is retracted within 1 hour of posting; ask the owner to delete it.",
-                "status": 409
-              },
-              "task_thread": {
-                "no_effect": true,
-                "remediation": "A task's thread is not deleted: delete its messages one at a time, or drop the task.",
                 "status": 409
               },
               "wire_mismatch": {

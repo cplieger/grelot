@@ -22,7 +22,7 @@ import (
 // rest went unchecked. A host may show them after the write's result, so
 // they read true before and after it.
 const (
-	lineGuardHeld   = "grelot: @%s holds %s until %s (%s); your write goes ahead. Coordinate with grelot post '@%s' or reserve it after them."
+	lineGuardHeld   = "grelot: @%s holds %s until %s (%s); your write goes ahead. Coordinate with grelot post '@%s' --about=none or reserve it after them."
 	lineGuardMore   = "grelot: other agents hold more reservations over files in this write, %d not shown; grelot reservations lists them."
 	lineGuardCount  = "grelot: other agents hold reservations over files in this write, %d not shown; grelot reservations lists them."
 	lineGuardCapped = "grelot: files after the first %d in this write were not checked for other agents' reservations."

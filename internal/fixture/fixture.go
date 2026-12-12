@@ -95,6 +95,7 @@ func (f *Tasks) CreateTask(_ context.Context, c *store.TaskCreate) (store.Task, 
 	t := &task{
 		ID: f.lastTask, Path: c.Path, Title: c.Title, Body: c.Body, Project: c.Project,
 		State: c.State, Revisit: c.Revisit, Created: now, Updated: now,
+		SecretWarnedTitle: c.SecretWarnedTitle, SecretWarnedBody: c.SecretWarnedBody,
 	}
 	if c.Own {
 		t.Owner = c.By
@@ -293,9 +294,9 @@ func edited(t *store.Task, u *store.TaskUpdate) {
 	}
 	switch {
 	case u.ClearBody:
-		t.Body = ""
+		t.Body, t.SecretWarnedBody = "", false
 	case u.Body != nil:
-		t.Body = *u.Body
+		t.Body, t.SecretWarnedBody = *u.Body, u.SecretWarnedBody
 	}
 	switch {
 	case u.ClearProject:
@@ -304,7 +305,7 @@ func edited(t *store.Task, u *store.TaskUpdate) {
 		t.Project = *u.Project
 	}
 	if u.Title != nil {
-		t.Title = *u.Title
+		t.Title, t.SecretWarnedTitle = *u.Title, u.SecretWarnedTitle
 	}
 	if u.Refs != nil {
 		t.Refs = slices.Clone(*u.Refs)

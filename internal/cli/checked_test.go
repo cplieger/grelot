@@ -16,7 +16,7 @@ func TestCheckedCommands_noAnswerSaysTheOutcomeIsUnknown(t *testing.T) {
 		check string
 		args  []string
 	}{
-		{name: "post", check: "grelot history", args: []string{"post", "@bob", "hello", "--name", "no change", "--paths", "no change", "--desc", "no change"}},
+		{name: "post", check: "grelot history", args: []string{"post", "@bob", "hello", "--about=none", "--name", "no change", "--paths", "no change", "--desc", "no change"}},
 		{name: "reserve", check: "grelot reservations", args: []string{"reserve", "/workspace/a", "--ttl=30m", "--reason", "editing"}},
 		{name: "renew", check: "grelot reservations", args: []string{"renew", "5", "--ttl=30m"}},
 		{name: "release", check: "grelot reservations", args: []string{"release", "5"}},
