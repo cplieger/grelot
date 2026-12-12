@@ -245,7 +245,7 @@ func TestMarks(t *testing.T) {
 	if m.Has(MarkOnce, "b") || m.Has(markReplaced, "a") {
 		t.Error("a mark is set for another key or kind")
 	}
-	if !NewMarks(dir, time.Now).Has(MarkOnce, "a") {
+	if !NewMarks(dir, func() time.Time { return at }).Has(MarkOnce, "a") {
 		t.Error("a second process does not see the mark")
 	}
 }
