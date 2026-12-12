@@ -224,15 +224,15 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 // state is the census the /metrics gauges read; false when the store
 // cannot count, which leaves them off that scrape.
-func (s *Server) state(ctx context.Context) (obs.State, bool) {
+func (s *Server) state(ctx context.Context) (obs.State, error) {
 	c, err := s.store.Census(ctx, s.onlineAt(s.now()))
 	if err != nil {
-		return obs.State{}, false
+		return obs.State{}, err
 	}
 	return obs.State{
 		Oldest: c.Oldest, Live: c.Live, Dormant: c.Dormant, Online: c.Online,
 		Announce: c.Threads.Announce, Path: c.Threads.Path, Direct: c.Threads.Direct, Cards: c.Threads.Cards,
 		Held: c.Held, Queued: c.Queued, Unread: c.Unread,
 		FileBytes: c.Space.FileBytes, FreeBytes: c.Space.FreeBytes, InUse: c.Space.InUseBytes, MaxBytes: c.MaxBytes,
-	}, true
+	}, nil
 }
