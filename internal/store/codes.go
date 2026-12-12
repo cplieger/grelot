@@ -18,11 +18,11 @@ const (
 	CodeNotSender     errcode.Code = "post_not_sender"
 	CodeHoldsWork     errcode.Code = "identity_holds_work"
 
-	CodeRootUnknown       errcode.Code = "root_unknown"
+	codeRootUnknown       errcode.Code = "root_unknown"
 	CodeRootKindMismatch  errcode.Code = "root_kind_mismatch"
 	CodeRootElsewhere     errcode.Code = "root_elsewhere"
 	CodePollClosed        errcode.Code = "poll_closed"
-	CodePollUnreached     errcode.Code = "poll_unreached"
+	codePollUnreached     errcode.Code = "poll_unreached"
 	CodePollChoiceUnknown errcode.Code = "poll_choice_unknown"
 	CodePollVoted         errcode.Code = "poll_voted"
 	CodeReplaceRemoved    errcode.Code = "replace_removed"
@@ -59,7 +59,7 @@ func CodeSpecs() map[errcode.Code]httpwire.Spec {
 		CodeNotSender:     {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},
 		CodeHoldsWork:     {Status: http.StatusConflict, NoEffect: true, Remediation: "Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again."},
 
-		CodeRootUnknown: {Status: http.StatusNotFound, NoEffect: true, Remediation: "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks."},
+		codeRootUnknown: {Status: http.StatusNotFound, NoEffect: true, Remediation: "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks."},
 		CodeRootKindMismatch: {
 			Status: http.StatusBadRequest, NoEffect: true, Detail: reflect.TypeFor[RootDetail](),
 			Remediation: "That id belongs to another kind of root: comment on or follow a task with task:T<n> and grelot work follow, vote with --about=poll:<id> --choice=<key>.",
@@ -69,7 +69,7 @@ func CodeSpecs() map[errcode.Code]httpwire.Spec {
 			Status: http.StatusConflict, NoEffect: true, Detail: reflect.TypeFor[ClosedDetail](),
 			Remediation: "The poll has closed; read its result with grelot history --about=poll:<id>.",
 		},
-		CodePollUnreached: {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only an agent the poll reached votes in it; ask its author to name you in a new poll."},
+		codePollUnreached: {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only an agent the poll reached votes in it; ask its author to name you in a new poll."},
 		CodePollChoiceUnknown: {
 			Status: http.StatusBadRequest, NoEffect: true, Detail: reflect.TypeFor[OptionsDetail](),
 			Remediation: "That is not one of the poll's options; its options are in the detail and in grelot history --about=poll:<id>.",
@@ -138,7 +138,7 @@ var RootOwner = &httpwire.Owner{
 		"ErrRootElsewhere":    ErrRootElsewhere,
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrRootUnknown, Code: CodeRootUnknown},
+		{Err: ErrRootUnknown, Code: codeRootUnknown},
 		{Err: ErrRootKindMismatch, Code: CodeRootKindMismatch},
 		{Err: ErrRootElsewhere, Code: CodeRootElsewhere},
 	},
@@ -155,7 +155,7 @@ var PollOwner = &httpwire.Owner{
 	},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrPollClosed, Code: CodePollClosed},
-		{Err: ErrPollUnreached, Code: CodePollUnreached},
+		{Err: ErrPollUnreached, Code: codePollUnreached},
 		{Err: ErrPollChoiceUnknown, Code: CodePollChoiceUnknown},
 		{Err: ErrPollVoted, Code: CodePollVoted},
 	},

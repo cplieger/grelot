@@ -94,10 +94,3 @@ func Result(counts []OptionCount) PollResult {
 	}
 	return r
 }
-
-// Reached reports whether a ballot that moved the live count from before
-// to after owes the runner its one ballot-count wake: the count reaches
-// target and no earlier ballot reached it.
-func Reached(before, after, target int, notified bool) bool {
-	return !notified && target > 0 && before == target-1 && after == target
-}

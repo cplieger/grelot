@@ -70,28 +70,6 @@ func TestTallyAndResult(t *testing.T) {
 	}
 }
 
-func TestReached(t *testing.T) {
-	for _, tc := range []struct {
-		name                  string
-		before, after, target int
-		notified, want        bool
-	}{
-		{name: "the ballot that reaches the count", before: 4, after: 5, target: 5, want: true},
-		{name: "already told", before: 4, after: 5, target: 5, notified: true},
-		{name: "one short", before: 3, after: 4, target: 5},
-		{name: "past the count", before: 5, after: 6, target: 5},
-		{name: "a retract dropping below it", before: 5, after: 4, target: 5},
-		{name: "a count of one", before: 0, after: 1, target: 1, want: true},
-		{name: "no count set", before: 0, after: 1, target: 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := Reached(tc.before, tc.after, tc.target, tc.notified); got != tc.want {
-				t.Errorf("Reached(%d, %d, %d, %v) = %v; want %v", tc.before, tc.after, tc.target, tc.notified, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestPollOutcomeValues(t *testing.T) {
 	if got, want := PollOutcome("").Values(), []string{"won", "tied", "none"}; !slices.Equal(got, want) {
 		t.Errorf("Values() = %q; want %q", got, want)
