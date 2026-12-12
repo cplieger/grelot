@@ -22,12 +22,12 @@ const goldenPage = "testdata/page.golden"
 func TestHandler_servesTheGoldenPage(t *testing.T) {
 	m := New()
 	m.ServeBuildInfo("v1.2.3")
-	m.ServeState(func(context.Context) (State, bool) {
+	m.ServeState(func(context.Context) (State, error) {
 		return State{
 			Oldest: testNow.Add(-90 * time.Second), Live: 3, Dormant: 2, Online: 1,
 			Announce: 1, Path: 4, Direct: 5, Cards: 6, Held: 7, Queued: 8, Unread: 9,
 			FileBytes: 4096, FreeBytes: 1024, InUse: 3072, MaxBytes: 512 << 20,
-		}, true
+		}, nil
 	}, func() time.Time { return testNow })
 	m.SweepLastSuccess.Set(float64(testNow.Unix()))
 	m.SweepFailures.Inc()

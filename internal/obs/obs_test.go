@@ -2,13 +2,14 @@ package obs
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 )
 
 var testNow = time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
@@ -38,7 +39,7 @@ func value(t *testing.T, f measure.Family, vals ...string) float64 {
 
 func TestNew_servesEverySeriesOfTheSeriesList(t *testing.T) {
 	m := New()
-	m.ServeState(func(context.Context) (State, bool) { return State{}, true }, func() time.Time { return testNow })
+	m.ServeState(func(context.Context) (State, error) { return State{}, nil }, func() time.Time { return testNow })
 	fams := gather(t, m)
 	series := []struct {
 		name   string
@@ -119,7 +120,7 @@ func TestServeState_readsTheStoreAtEachScrape(t *testing.T) {
 		Announce: 1, Path: 4, Direct: 5, Cards: 6, Held: 7, Queued: 8, Unread: 9,
 		FileBytes: 4096, FreeBytes: 1024, InUse: 3072, MaxBytes: 512 << 20,
 	}
-	m.ServeState(func(context.Context) (State, bool) { return st, true }, func() time.Time { return testNow })
+	m.ServeState(func(context.Context) (State, error) { return st, nil }, func() time.Time { return testNow })
 	fams := gather(t, m)
 	for _, c := range []struct {
 		name string
@@ -153,11 +154,33 @@ func TestServeState_readsTheStoreAtEachScrape(t *testing.T) {
 	}
 }
 
-func TestServeState_aFailedCountLeavesTheGaugesOut(t *testing.T) {
+func TestServeState_aFailedFirstCountLeavesTheGaugesOut(t *testing.T) {
 	m := New()
-	m.ServeState(func(context.Context) (State, bool) { return State{}, false }, func() time.Time { return testNow })
+	m.ServeState(func(context.Context) (State, error) { return State{}, errors.New("census failed") }, func() time.Time { return testNow })
 	if n := len(gather(t, m)["grelot_identities"].Samples); n != 0 {
 		t.Errorf("%d identity samples from a failed count, want none", n)
+	}
+}
+
+// A failed count after a good one serves the good one again, so a store
+// near its limit keeps its alert firing through a read that failed.
+func TestServeState_aFailedCountServesTheLastGoodOne(t *testing.T) {
+	m := New()
+	st, fail := State{Live: 3, InUse: 900, MaxBytes: 1000}, false
+	m.ServeState(func(context.Context) (State, error) {
+		if fail {
+			return State{}, errors.New("census failed")
+		}
+		return st, nil
+	}, func() time.Time { return testNow })
+	gather(t, m)
+	fail = true
+	fams := gather(t, m)
+	if got := value(t, fams["grelot_store_in_use_bytes"]); got != 900 {
+		t.Errorf("in use after a failed count = %v, want the last good 900", got)
+	}
+	if got := value(t, fams["grelot_identities"], "live"); got != 3 {
+		t.Errorf("live identities after a failed count = %v, want the last good 3", got)
 	}
 }
 

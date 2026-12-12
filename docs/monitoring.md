@@ -60,7 +60,7 @@ The image's healthcheck runs `grelot health` every 30 seconds. That command requ
 | `grelot_http_requests_total{route,code}` | counter | Requests by route pattern and status code. An unknown path counts as `unmatched` |
 | `grelot_http_request_duration_seconds{route}` | histogram | Request latency by route pattern |
 
-A `door` label is `<provider>/<door>`, the provider file's name and the door's name. The gauges from `grelot_identities` to `grelot_store_free_bytes` are read from the store at each scrape. A scrape that cannot read the store leaves them out. Every `reason` of the two refusal and started-empty counters starts at 0, so `increase()` sees the first one after a restart.
+A `door` label is `<provider>/<door>`, the provider file's name and the door's name. The gauges from `grelot_identities` to `grelot_store_free_bytes` are read from the store at each scrape. A scrape that cannot read the store serves the last values it read, or leaves them out before the first read, so a failed read never resolves `GrelotStoreNearlyFull` or `GrelotStoreFull`. Every `reason` of the two refusal and started-empty counters starts at 0, so `increase()` sees the first one after a restart.
 
 ## Store full
 

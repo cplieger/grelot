@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 )
 
 // The bounded label values the record paths take.
@@ -115,10 +115,11 @@ type State struct {
 	MaxBytes                      int64
 }
 
-// ServeState registers the gauges read at each scrape from read, which
-// reports false when it cannot count; the page then leaves them out. now
-// is the clock the oldest unread age is taken against. Call it once.
-func (m *Metrics) ServeState(read func(context.Context) (State, bool), now func() time.Time) {
+// ServeState registers the gauges read at each scrape from read. When read
+// fails, the page serves the last good count again, or nothing before the
+// first, so a failed read never resolves a store-full alert. now is the
+// clock the oldest unread age is taken against. Call it once.
+func (m *Metrics) ServeState(read func(context.Context) (State, error), now func() time.Time) {
 	identities := measure.NewGaugeDesc("identities", "Identities, live or dormant.", measure.UnitCount, []string{"state"})
 	online := measure.NewGaugeDesc("identities_online", "Live identities online now.", measure.UnitCount, nil)
 	threads := measure.NewGaugeDesc("threads", "Live threads, by kind.", measure.UnitCount, []string{"kind"})
@@ -129,10 +130,10 @@ func (m *Metrics) ServeState(read func(context.Context) (State, bool), now func(
 	file := measure.NewGaugeDesc("store_file_bytes", "Store file size, which stays near its high-water mark.", measure.UnitBytes, nil)
 	free := measure.NewGaugeDesc("store_free_bytes", "Store bytes in free and pending pages.", measure.UnitBytes, nil)
 	maxBytes := measure.NewGaugeDesc("store_max_bytes", "STORE_MAX_BYTES, the ceiling on bytes in use; new posts, identities, follows, work paths, reservations and delegate links are refused past 90 % of it.", measure.UnitBytes, nil)
-	m.reg.MustRegister(measure.NewCollector(func(ctx context.Context, e *measure.Emitter) {
-		st, ok := read(ctx)
-		if !ok {
-			return
+	m.reg.MustRegister(measure.NewCollector(func(ctx context.Context, e *measure.Emitter) error {
+		st, err := read(ctx)
+		if err != nil {
+			return err
 		}
 		e.Emit(identities, float64(st.Live), "live")
 		e.Emit(identities, float64(st.Dormant), "dormant")
@@ -153,5 +154,6 @@ func (m *Metrics) ServeState(read func(context.Context) (State, bool), now func(
 		e.Emit(file, float64(st.FileBytes))
 		e.Emit(free, float64(st.FreeBytes))
 		e.Emit(maxBytes, float64(st.MaxBytes))
+		return nil
 	}, identities, online, threads, reservations, unread, oldest, inUse, file, free, maxBytes))
 }
