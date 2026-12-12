@@ -58,12 +58,12 @@ type PollOutcome string
 const (
 	OutcomeWon  PollOutcome = "won"
 	OutcomeTied PollOutcome = "tied"
-	OutcomeNone PollOutcome = "none"
+	outcomeNone PollOutcome = "none"
 )
 
 // Values lists every PollOutcome, in the order the document does.
 func (PollOutcome) Values() []string {
-	return []string{string(OutcomeWon), string(OutcomeTied), string(OutcomeNone)}
+	return []string{string(OutcomeWon), string(OutcomeTied), string(outcomeNone)}
 }
 
 // PollResult is a closed poll's outcome and the options it names, in
@@ -79,7 +79,7 @@ func Result(counts []OptionCount) PollResult {
 	for _, c := range counts {
 		top = max(top, c.Count)
 	}
-	r := PollResult{Outcome: OutcomeNone, Options: []string{}}
+	r := PollResult{Outcome: outcomeNone, Options: []string{}}
 	if top == 0 {
 		return r
 	}

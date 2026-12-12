@@ -892,7 +892,7 @@ func TestTaskSecretWarning(t *testing.T) {
 		t.Fatalf("create answered %d %s, want 201", rec.Code, rec.Body)
 	}
 	created := decode[TaskRow](t, rec)
-	if w := created.SecretWarning; w == nil || w.Rule == nil || *w.Rule != "github-pat" || w.Generic != nil || w.Field != SecretFieldBody {
+	if w := created.SecretWarning; w == nil || w.Rule == nil || *w.Rule != "github-pat" || w.Generic != nil || w.Field != secretFieldBody {
 		t.Errorf("create answered secret_warning %s, want {rule: github-pat, field: body}", rec.Body)
 	}
 	read := h.call(t, asBob, http.MethodGet, taskURL(created.ID, ""), nil)
@@ -905,7 +905,7 @@ func TestTaskSecretWarning(t *testing.T) {
 	}
 	t.Run("an update leaving the field keeps the generic flag", func(t *testing.T) {
 		got := decode[TaskRow](t, h.update(t, asBob, taskURL(created.ID, "update"), created.Tag, map[string]any{"refs": []string{"PR 7"}}))
-		if w := got.SecretWarning; w == nil || w.Rule != nil || w.Generic == nil || !*w.Generic || w.Field != SecretFieldBody {
+		if w := got.SecretWarning; w == nil || w.Rule != nil || w.Generic == nil || !*w.Generic || w.Field != secretFieldBody {
 			t.Errorf("update answered %+v, want the generic flag on body", got.SecretWarning)
 		}
 		created = got
@@ -917,7 +917,7 @@ func TestTaskSecretWarning(t *testing.T) {
 			t.Errorf("update answered %s, want {rule: github-pat, field: title}", rec.Body)
 		}
 		got = decode[TaskRow](t, h.update(t, asBob, taskURL(created.ID, "update"), got.Tag, map[string]any{"title": "rotate"}))
-		if w := got.SecretWarning; w == nil || w.Rule != nil || w.Field != SecretFieldBody {
+		if w := got.SecretWarning; w == nil || w.Rule != nil || w.Field != secretFieldBody {
 			t.Errorf("a clean title answered %+v, want the body's generic flag left", got.SecretWarning)
 		}
 		created = got

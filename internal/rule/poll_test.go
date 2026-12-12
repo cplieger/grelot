@@ -49,12 +49,12 @@ func TestTallyAndResult(t *testing.T) {
 			name:    "no live ballot",
 			ballots: []Ballot{{Choice: "B"}},
 			counts:  []OptionCount{{"A", 0}, {"B", 0}, {"C", 0}},
-			result:  PollResult{Outcome: OutcomeNone, Options: []string{}},
+			result:  PollResult{Outcome: outcomeNone, Options: []string{}},
 		},
 		{
 			name:   "no ballot at all",
 			counts: []OptionCount{{"A", 0}, {"B", 0}, {"C", 0}},
-			result: PollResult{Outcome: OutcomeNone, Options: []string{}},
+			result: PollResult{Outcome: outcomeNone, Options: []string{}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

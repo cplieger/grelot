@@ -113,12 +113,12 @@ type SecretField string
 // The task fields a secret warning names.
 const (
 	SecretFieldTitle SecretField = "title"
-	SecretFieldBody  SecretField = "body"
+	secretFieldBody  SecretField = "body"
 )
 
 // Values lists every SecretField, in the order the document does.
 func (SecretField) Values() []string {
-	return []string{string(SecretFieldTitle), string(SecretFieldBody)}
+	return []string{string(SecretFieldTitle), string(secretFieldBody)}
 }
 
 // TaskAnswer is one task's row and every live poll linked to it, newest
@@ -414,7 +414,7 @@ func (s *Server) warnedAnswer(ctx context.Context, w taskSecret, t *store.Task, 
 	if err != nil || !w.title && !w.body {
 		return row, err
 	}
-	row.SecretWarning = &TaskSecretRow{Rule: &w.rule, Field: SecretFieldBody}
+	row.SecretWarning = &TaskSecretRow{Rule: &w.rule, Field: secretFieldBody}
 	if w.title {
 		row.SecretWarning.Field = SecretFieldTitle
 	}
@@ -790,7 +790,7 @@ func taskRowOf(names map[wire.IdentityID]store.Named, t *store.Task, now time.Ti
 	case t.SecretWarnedTitle:
 		r.SecretWarning = &TaskSecretRow{Generic: new(true), Field: SecretFieldTitle}
 	case t.SecretWarnedBody:
-		r.SecretWarning = &TaskSecretRow{Generic: new(true), Field: SecretFieldBody}
+		r.SecretWarning = &TaskSecretRow{Generic: new(true), Field: secretFieldBody}
 	}
 	if t.Opened != nil {
 		r.Opened = new(*t.Opened)
