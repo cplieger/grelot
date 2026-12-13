@@ -210,6 +210,8 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 		return nil
 	case hook.Child:
 		return h.emit(out, h.childStart(ctx, c, h.in.String(role.Stdin.AgentID) != "", role.Budget))
+	case hook.SameAgent:
+		// A same-agent session starts as its parent does, below.
 	}
 	key := h.onceKey(roleSessionStart, c)
 	if role.Once && h.marks.Has(hook.MarkOnce, key) {

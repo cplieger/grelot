@@ -406,8 +406,9 @@ func sendOutcome(o transport.Outcome) string {
 		return obs.SendRetry
 	case transport.Gone:
 		return obs.SendGone
+	default:
+		return obs.SendGaveUp
 	}
-	return obs.SendGaveUp
 }
 
 // counted counts one push try through d.
