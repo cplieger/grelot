@@ -157,9 +157,10 @@ type TaskCreateBody struct {
 
 // TaskUpdateBody carries only the fields to change: an omitted field is
 // kept, and one Clear names is cleared; a field is never both sent and
-// named in Clear. A field sent as null is read as omitted, so only Clear
-// clears one. State moves along the transition table, Owner assigns
-// the task as take or give would, and Revisit applies to a draft only.
+// named in Clear. A field sent as null is refused as invalid_body, so
+// only Clear clears one. State moves along the transition table, Owner
+// assigns the task as take or give would, and Revisit applies to a draft
+// only.
 type TaskUpdateBody struct {
 	Title   *wire.Title     `json:"title,omitempty"`
 	Refs    *wire.Refs      `json:"refs,omitempty"`
@@ -312,7 +313,7 @@ func taskRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "tasks.update", Method: http.MethodPost, Path: "/tasks/{id}/update", Summary: "Change a task",
-			Description: "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
+			Description: "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is refused as invalid_body, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
 			Params:      reflect.TypeFor[TaskParams](), Request: reflect.TypeFor[TaskUpdateBody](), Response: row,
 			IfMatch: true, Access: accessAgentOrOwner, Owners: owners,
 			Codes: append(ruleCodes(rule.CodeDraft, rule.CodeTaken, rule.CodeNotOwner, rule.CodeClosed, rule.CodeTransition), codeInvalidBody),

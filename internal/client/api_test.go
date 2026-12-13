@@ -420,6 +420,24 @@ func TestDo_refusalCarriesTheRemediationAndFields(t *testing.T) {
 	}
 }
 
+// A field carrying its row code's remediation, as httpwire's envelope
+// does, prints the remediation once.
+func TestDo_fieldMessageRepeatingTheRemediationIsLeftOut(t *testing.T) {
+	body := `{"code":"duration_not_whole_minutes","message":"a time to live is a whole number of minutes","remediation":"Send the duration as a whole number of minutes.","request_id":"r1",` +
+		`"fields":[{"path":"ttl_ms","code":"duration_not_whole_minutes","message":"Send the duration as a whole number of minutes."}]}`
+	f := newFake(t, answerJSON(http.StatusBadRequest, body))
+	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/reservations"}, nil)
+	var ae *APIError
+	if !errors.As(err, &ae) {
+		t.Fatalf("err = %v, want an *APIError", err)
+	}
+	want := []string{"grelot: Send the duration as a whole number of minutes.", "grelot: field ttl_ms (duration_not_whole_minutes)"}
+	if got := ae.Detail(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("Detail() = %q, want %q", got, want)
+	}
+}
+
 func TestAPIError_detailIsEmptyWithoutRemediationOrFields(t *testing.T) {
 	if d := (&APIError{Msg: "x"}).Detail(); d != nil {
 		t.Errorf("Detail() = %q, want none", d)

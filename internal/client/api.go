@@ -196,7 +196,7 @@ func (e *APIError) Error() string { return "grelot: " + e.Msg }
 
 // Detail is the lines printed under the refusal's message: the
 // remediation, then one line per field, its message left out where it
-// repeats the refusal's.
+// repeats the refusal's message or remediation.
 func (e *APIError) Detail() []string {
 	var out []string
 	if e.Remediation != "" {
@@ -204,7 +204,7 @@ func (e *APIError) Detail() []string {
 	}
 	for _, f := range e.Fields {
 		line := "grelot: field " + f.Path
-		if f.Message != "" && f.Message != e.Msg {
+		if f.Message != "" && f.Message != e.Msg && f.Message != e.Remediation {
 			line += ": " + f.Message
 		}
 		if f.Code != "" {

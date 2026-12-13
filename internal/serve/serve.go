@@ -29,6 +29,7 @@ const (
 	SettingPlainAddr = "PLAIN_LISTEN_ADDR"
 	SettingOpsAddr   = "OPS_LISTEN_ADDR"
 	SettingOpsHosts  = "ALLOWED_HOSTS"
+	SettingDataDir   = "DATA_DIR"
 )
 
 // The held-request caps a zero Limits field takes. One machine key carries
@@ -101,8 +102,9 @@ func (a *API) Handler() http.Handler { return a.handler }
 type Config struct {
 	Metrics *obs.Metrics
 	Logger  *slog.Logger
-	// DataDir is DATA_DIR. The listener keeps its private key files in
-	// tls/ and writes its public trust bundle to tls-public/bundle.pem.
+	// DataDir is DATA_DIR, an absolute path; another is refused. The
+	// listener keeps its private key files in tls/ and writes its public
+	// trust bundle to tls-public/bundle.pem.
 	DataDir string
 	// Addr is LISTEN_ADDR's value (the HTTPS port), PlainAddr is
 	// PLAIN_LISTEN_ADDR's (the HTTP port), and OpsAddr is
@@ -115,7 +117,7 @@ type Config struct {
 	OpsHosts []string
 	// TrustedProxies, PublicURLs and Aliases are httpserver's settings
 	// of those names. A refused entry is logged by position and never
-	// stops Listen; while a proxy entry is refused, no proxy is trusted.
+	// stops Listen.
 	TrustedProxies []string
 	PublicURLs     []string
 	Aliases        []string
@@ -152,11 +154,14 @@ func Listen(ctx context.Context, c *Config, a *API) (*Listeners, error) {
 	if err := httpserver.CheckListenAddrs(https, plain, httpserver.ListenSetting{Name: SettingOpsAddr, Addr: c.OpsAddr}); err != nil {
 		return nil, err
 	}
+	if !filepath.IsAbs(c.DataDir) {
+		return nil, fmt.Errorf("serve: %s %q is not an absolute path", SettingDataDir, c.DataDir)
+	}
 	logger := cmp.Or(c.Logger, slog.Default())
 	trusted, proxyRefused := httpserver.NewTrustedProxies(ctx, c.TrustedProxies, logger)
 	authorities, hostsRefused := httpserver.NewAuthorities(c.PublicURLs, c.Aliases)
 	if len(proxyRefused) > 0 {
-		logger.Warn("trusted proxy entries refused; no proxy is trusted", "positions", proxyRefused)
+		logger.Warn("trusted proxy entries refused", "positions", proxyRefused)
 	}
 	if len(hostsRefused.PublicURLs)+len(hostsRefused.Aliases) > 0 {
 		logger.Warn("host list entries refused", "public_urls", hostsRefused.PublicURLs, "aliases", hostsRefused.Aliases)

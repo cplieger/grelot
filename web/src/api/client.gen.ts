@@ -1746,7 +1746,7 @@ export type ProjectsUpdateFieldCode = ProjectsUpdateError | "malformed" | "requi
 /**
  * Change a project
  *
- * Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is read as omitted), if If-Match is the project's tag.
+ * Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is refused as invalid_body), if If-Match is the project's tag.
  */
 export const projectsUpdateEndpoint = {
   name: "projects.update",
@@ -1787,7 +1787,7 @@ export const projectsUpdateEndpoint = {
 /**
  * Change a project
  *
- * Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is read as omitted), if If-Match is the project's tag.
+ * Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is refused as invalid_body), if If-Match is the project's tag.
  */
 export function projectsUpdate(args: ProjectsUpdateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ProjectRow, ProjectsUpdateError, 200>> {
   return noDetail(clientRequest<ProjectRow, ProjectsUpdateError, 200>(buildSpec(() => projectsUpdateEndpoint.request(args)), projectsUpdateEndpoint.decode, opts));
@@ -2879,7 +2879,7 @@ export type TasksUpdateFieldCode = TasksUpdateError | "malformed" | "required" |
 /**
  * Change a task
  *
- * Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.
+ * Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is refused as invalid_body, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.
  */
 export const tasksUpdateEndpoint = {
   name: "tasks.update",
@@ -2920,7 +2920,7 @@ export const tasksUpdateEndpoint = {
 /**
  * Change a task
  *
- * Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.
+ * Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is refused as invalid_body, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.
  */
 export function tasksUpdate(args: TasksUpdateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksUpdateError, 200>> {
   return noDetail(clientRequest<TaskRow, TasksUpdateError, 200>(buildSpec(() => tasksUpdateEndpoint.request(args)), tasksUpdateEndpoint.decode, opts));
@@ -3216,7 +3216,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "26dc2cf14376ceeb";
+export const WIRE_VERSION = "f5f531a8b3be32f3";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

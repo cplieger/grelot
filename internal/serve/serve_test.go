@@ -376,6 +376,20 @@ func TestServe(t *testing.T) {
 	if env, err := httpwire.DecodeEnvelope([]byte(res.body)); res.status != http.StatusForbidden || err != nil || env.Code != "auth_https_required" {
 		t.Errorf("a POST on the HTTP port answered %d %s, want 403 auth_https_required", res.status, res.body)
 	}
+	cookie, err := http.NewRequestWithContext(t.Context(), http.MethodGet, plain+"/api/stats", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie.Header.Set("Cookie", "__Host-auth_session=x")
+	if res, err := http.DefaultTransport.RoundTrip(cookie); err != nil {
+		t.Errorf("a GET with the session cookie on the HTTP port failed: %v", err)
+	} else {
+		b, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if env, err := httpwire.DecodeEnvelope(b); res.StatusCode != http.StatusForbidden || err != nil || env.Code != "auth_https_required" {
+			t.Errorf("a GET with the session cookie on the HTTP port answered %d %s, want 403 auth_https_required", res.StatusCode, b)
+		}
+	}
 	if code, body := get(t, http.DefaultTransport, ops+"/healthz"); code != http.StatusOK || body != "ok\n" {
 		t.Errorf("/healthz answered %d %q", code, body)
 	}
@@ -432,6 +446,20 @@ func freeAddr(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return addr
+}
+
+func TestListenRefusesARelativeDataDir(t *testing.T) {
+	a, _ := newAPI(t, Limits{})
+	wd := t.TempDir()
+	t.Chdir(wd)
+	c := testConfig(t)
+	c.DataDir = ""
+	if _, err := Listen(t.Context(), c, a); err == nil || !strings.Contains(err.Error(), SettingDataDir) {
+		t.Errorf("Listen = %v, want a refusal naming %s", err, SettingDataDir)
+	}
+	if entries, _ := os.ReadDir(wd); len(entries) != 0 {
+		t.Errorf("a refused Listen left %d entries in the working directory, want none", len(entries))
+	}
 }
 
 func TestListenRefusesABadAllowedHost(t *testing.T) {

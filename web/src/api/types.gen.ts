@@ -766,8 +766,8 @@ export interface ProjectRow {
 /**
  * ProjectUpdateBody carries only the fields to change: an omitted field is
  * kept, and one Clear names is cleared. A field is never both sent and
- * named in Clear, and one sent as null is read as omitted, so only Clear
- * clears one.
+ * named in Clear, and one sent as null is refused as invalid_body, so only
+ * Clear clears one.
  */
 export interface ProjectUpdateBody {
   name?: string;
@@ -1244,9 +1244,10 @@ export interface TaskSecretRow {
 /**
  * TaskUpdateBody carries only the fields to change: an omitted field is
  * kept, and one Clear names is cleared; a field is never both sent and
- * named in Clear. A field sent as null is read as omitted, so only Clear
- * clears one. State moves along the transition table, Owner assigns
- * the task as take or give would, and Revisit applies to a draft only.
+ * named in Clear. A field sent as null is refused as invalid_body, so
+ * only Clear clears one. State moves along the transition table, Owner
+ * assigns the task as take or give would, and Revisit applies to a draft
+ * only.
  */
 export interface TaskUpdateBody {
   title?: string;

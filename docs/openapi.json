@@ -25425,7 +25425,7 @@
     },
     "/api/projects/{id}/update": {
       "post": {
-        "description": "Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is read as omitted), if If-Match is the project's tag.",
+        "description": "Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is refused as invalid_body), if If-Match is the project's tag.",
         "operationId": "projects.update",
         "parameters": [
           {
@@ -44103,7 +44103,7 @@
     },
     "/api/tasks/{id}/update": {
       "post": {
-        "description": "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
+        "description": "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is refused as invalid_body, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
         "operationId": "tasks.update",
         "parameters": [
           {

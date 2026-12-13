@@ -275,6 +275,13 @@ func TestAnEditKeepsWhatItDidNotSend(t *testing.T) {
 		}
 		kept(t, got, "the body")
 	})
+	t.Run("a member sent as null is refused and kept", func(t *testing.T) {
+		env := wantCode(t, h.update(t, asAda, taskURL(t1.ID, "update"), read().Tag, json.RawMessage(`{"body":null}`)), http.StatusBadRequest, "invalid_body")
+		if !slices.ContainsFunc(env.Fields, func(f httpwire.EnvelopeField) bool { return f.Path == "body" && f.Code == "malformed" }) {
+			t.Errorf("fields %+v, want body malformed", env.Fields)
+		}
+		kept(t, read(), "the body")
+	})
 	t.Run("c: a second update from one tag on another field writes nothing", func(t *testing.T) {
 		from := read()
 		decode[TaskRow](t, h.update(t, asAda, taskURL(t1.ID, "update"), from.Tag, map[string]any{"title": "by A"}))
@@ -315,6 +322,15 @@ func TestAnEditKeepsWhatItDidNotSend(t *testing.T) {
 		got := decode[ProjectRow](t, h.update(t, asAda, url, readProject().Tag, json.RawMessage(`{"name":"v2b"}`)))
 		if got.Name != "v2b" || got.Outcome != "ship" {
 			t.Errorf("project = %+v, want the new name and the outcome kept", got)
+		}
+	})
+	t.Run("null on projects", func(t *testing.T) {
+		env := wantCode(t, h.update(t, asAda, url, readProject().Tag, json.RawMessage(`{"outcome":null}`)), http.StatusBadRequest, "invalid_body")
+		if !slices.ContainsFunc(env.Fields, func(f httpwire.EnvelopeField) bool { return f.Path == "outcome" && f.Code == "malformed" }) {
+			t.Errorf("fields %+v, want outcome malformed", env.Fields)
+		}
+		if got := readProject(); got.Outcome != "ship" {
+			t.Errorf("project = %+v, want the outcome kept", got)
 		}
 	})
 	t.Run("c on projects", func(t *testing.T) {
