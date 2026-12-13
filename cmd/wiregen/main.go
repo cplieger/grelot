@@ -1,5 +1,5 @@
-// Command wiregen writes grelot's OpenAPI document and TypeScript client
-// from its API table. Run it from the module root.
+// Command wiregen writes grelot's OpenAPI document, API reference and
+// TypeScript client from its API table. Run it from the module root.
 package main
 
 import (
@@ -29,5 +29,6 @@ func options(root string) []wiregen.Option {
 	return []wiregen.Option{
 		wiregen.WithTSDir(filepath.Join(root, wirespec.TSDir)),
 		wiregen.WithOpenAPIFiles(filepath.Join(root, wirespec.DocumentFile)),
+		wiregen.WithReferenceFiles(filepath.Join(root, wirespec.ReferenceHTML), filepath.Join(root, wirespec.ReferenceMarkdown)),
 	}
 }

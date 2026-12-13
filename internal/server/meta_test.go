@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,6 +82,14 @@ func TestDocumentRowServesTheSchema(t *testing.T) {
 	rec := h.serve(req(t, http.MethodGet, "/api/openapi.json", "", "", nil))
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), docs.OpenAPI) {
 		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(docs.OpenAPI))
+	}
+}
+
+func TestReferenceRowServesThePage(t *testing.T) {
+	h := newHarness(t)
+	rec := h.serve(req(t, http.MethodGet, "/api/reference", "", "", nil))
+	if ct := rec.Header().Get("Content-Type"); rec.Code != http.StatusOK || !strings.HasPrefix(ct, "text/html") || !bytes.Equal(rec.Body.Bytes(), docs.Reference) {
+		t.Errorf("the reference row answered %d %q with %d bytes, want 200 text/html and the %d bytes passed to WithReference", rec.Code, ct, rec.Body.Len(), len(docs.Reference))
 	}
 }
 

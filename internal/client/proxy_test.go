@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 // stubProxy tunnels every CONNECT to backend, whatever host it names, and
@@ -96,9 +98,8 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 
 // With nothing set, a read and a write each dial the configured host
 // itself. The host is a name, not loopback, so a proxy would be used were one
-// chosen; the swapped http.DefaultTransport, which NewAPI clones, records each
-// dial and routes the name to the server, so this test must not run in
-// parallel.
+// chosen; the swapped newTransport records each dial and routes the name to
+// the server, so this test must not run in parallel.
 func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 	ca := newTestCAFor(t, nil, []string{"grelot.example"})
 	var n atomic.Int64
@@ -108,21 +109,23 @@ func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 	t.Cleanup(srv.Close)
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	target := net.JoinHostPort("grelot.example", port)
-	orig := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = orig })
-	tr := orig.(*http.Transport).Clone()
+	orig := newTransport
+	t.Cleanup(func() { newTransport = orig })
 	var mu sync.Mutex
 	var dialed []string
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		mu.Lock()
-		dialed = append(dialed, addr)
-		mu.Unlock()
-		if addr == target {
-			addr = srv.Listener.Addr().String()
+	newTransport = func(opts ...httpclient.TransportOption) *http.Transport {
+		tr := orig(opts...)
+		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			mu.Lock()
+			dialed = append(dialed, addr)
+			mu.Unlock()
+			if addr == target {
+				addr = srv.Listener.Addr().String()
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		}
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
+		return tr
 	}
-	http.DefaultTransport = tr
 	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)

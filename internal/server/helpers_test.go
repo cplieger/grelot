@@ -18,16 +18,17 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // The test guard's principal header is "session <id> [stale]" or
-// "key <id> [revoked|all]": a session holds the agent scope through the
-// person's role and is recent unless stale; a key holds the agent scope, or
-// every scope with all (scopeOther standing in for a scope another
-// library registers), and a revoked key is refused.
+// "key <id> [revoked|all|other]": a session holds the agent scope through
+// the person's role and is recent unless stale; a key holds the agent scope,
+// every scope with all, or only scopeOther with other (scopeOther standing
+// in for a scope another library registers), and a revoked key is refused.
 const scopeOther = "other"
 
 // testPrincipal is a parsed principal header.
@@ -50,8 +51,11 @@ func parsePrincipal(r *http.Request) (testPrincipal, bool) {
 }
 
 func (p testPrincipal) scopes() []string {
-	if p.mark == "all" {
+	switch p.mark {
+	case "all":
 		return []string{scopeAgent, scopeOther}
+	case "other":
+		return []string{scopeOther}
 	}
 	return []string{scopeAgent}
 }
@@ -62,8 +66,8 @@ func testHint(id string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:16])
 }
 
-// testGuard admits a row by its Access as httpwiretest.AccessMatrix's rules
-// (docs/testing.md) give the principal header's credential.
+// testGuard admits a row by its Access for the principal header's
+// credential.
 type testGuard struct{}
 
 func refusalOf(a httpwire.Access, p testPrincipal, ok bool) errcode.Code {
@@ -122,6 +126,31 @@ func (g matrixGuard) Admit(r *http.Request, _ string, a httpwire.Access, holds b
 		return httpwire.Admitted(r.Context(), httpwire.KeyPrincipal(p.Credential(), p), d.Scheme)
 	}
 	return httpwire.Admitted(r.Context(), httpwire.SessionPrincipal(p.Credential(), d.Hint, p), d.Scheme)
+}
+
+// matrixExpect is testGuard's policy as AccessMatrix's Expect: the
+// credential c stands for the principal its Apply header carries.
+func matrixExpect(a httpwire.Access, c httpwiretest.Credential) errcode.Code {
+	if a.Class == httpwire.Public {
+		return ""
+	}
+	var p testPrincipal
+	ok := true
+	switch c.Kind {
+	case httpwiretest.None:
+		ok = false
+	case httpwiretest.KeyInvalid:
+		p.Key, p.mark = true, "revoked"
+	case httpwiretest.Key:
+		p.Key = true
+		if slices.Contains(c.Scopes, scopeOther) {
+			p.mark = "all"
+		}
+	case httpwiretest.Session:
+		p.mark = "stale"
+	case httpwiretest.SessionRecent:
+	}
+	return refusalOf(a, p, ok)
 }
 
 func (matrixGuard) Shape(pr httpwire.Principal) httpwire.Shape {

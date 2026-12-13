@@ -55,7 +55,9 @@ func metaRows() []httpwire.Endpoint {
 			Description: "Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.",
 			Response:    reflect.TypeFor[VersionAnswer](), Access: httpwire.Access{Class: httpwire.Public},
 		},
-		httpwire.DocumentEndpoint("document.get", httpwire.Access{Class: httpwire.Public}),
+		httpwire.DocumentEndpoint("document.get"),
+		httpwire.ReferenceEndpoint("document.reference"),
+		httpwire.APICatalogEndpoint("document.catalog"),
 	}
 }
 
@@ -64,6 +66,8 @@ func (s *Server) metaBindings() []httpwire.Binding {
 		bind("stats.get", s.stats),
 		bind("version.get", s.serverVersion),
 		httpwire.DocumentBinding("document.get"),
+		httpwire.ReferenceBinding("document.reference"),
+		httpwire.APICatalogBinding("document.catalog"),
 	}
 }
 

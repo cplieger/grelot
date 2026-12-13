@@ -1,7 +1,7 @@
 // Package wirespec is the wiregen registry of grelot's API table: the
-// generator writes the OpenAPI document and the TypeScript client from it,
-// and the freshness test compares the committed files with it. Build
-// time only: the server binary never imports it.
+// generator writes the OpenAPI document, its reference and the TypeScript
+// client from it, and the freshness test compares the committed files
+// with it. Build time only: the server binary never imports it.
 package wirespec
 
 import (
@@ -17,8 +17,10 @@ import (
 
 // The generated files, relative to the module root.
 const (
-	DocumentFile = "docs/openapi.json"
-	TSDir        = "web/src/api"
+	DocumentFile      = "docs/openapi.json"
+	ReferenceHTML     = "docs/api-reference.html"
+	ReferenceMarkdown = "docs/api-reference.md"
+	TSDir             = "web/src/api"
 )
 
 // Registry answers the registry of grelot's derived table.

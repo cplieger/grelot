@@ -62,3 +62,16 @@ func TestDocumentHasNoTaskThread(t *testing.T) {
 		t.Error("the document still names the task_thread code")
 	}
 }
+
+// A key lacking the row's scope is refused with the insufficient_scope
+// challenge, which AccessMatrix leaves to the guard's owner.
+func TestScopeRefusalCarriesItsChallenge(t *testing.T) {
+	h := newHarness(t)
+	rec := h.serve(req(t, http.MethodGet, "/api/stats", "key k1 other", "s-ada", nil))
+	if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != "auth_scope_required" {
+		t.Fatalf("answer %d %s, want 403 auth_scope_required", rec.Code, env.Code)
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); !strings.Contains(got, `error="insufficient_scope"`) {
+		t.Errorf("WWW-Authenticate %q, want the insufficient_scope challenge", got)
+	}
+}

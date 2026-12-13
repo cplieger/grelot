@@ -13,6 +13,8 @@ export interface ClientOpts {
   readonly timeoutMs?: number;
   readonly key?: string;
   readonly expect?: string;
+  /** Sends the request with fetch's keepalive, so it can outlive the page; a body over 64 KiB is refused with nothing sent. */
+  readonly keepalive?: true;
 }
 
 function qs(entries: readonly (readonly [string, string | number | boolean | readonly (string | number | boolean)[] | undefined])[]): string {
@@ -469,6 +471,53 @@ export function delegatesRevoke(args: DelegatesRevokeArgs, opts?: ClientOpts): g
   return noDetail(clientRequest<RevokeAnswer, DelegatesRevokeError, 200>(buildSpec(() => delegatesRevokeEndpoint.request(args)), delegatesRevokeEndpoint.decode, opts));
 }
 
+const documentCatalogCodes = ["http11_required", "idempotency_key_unsupported", "upgrade_required", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed"] as const;
+
+export type DocumentCatalogError = (typeof documentCatalogCodes)[number];
+
+export type DocumentCatalogFieldCode = DocumentCatalogError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
+/**
+ * Read the API catalog
+ *
+ * Answers the RFC 9727 API catalog, which links this API's document and reference.
+ */
+export const documentCatalogEndpoint = {
+  name: "document.catalog",
+  method: "GET",
+  path: "/api/.well-known/api-catalog",
+  codes: documentCatalogCodes,
+  statuses: [200],
+  request(): EndpointSpec<200, "GET"> {
+    return {
+      method: "GET",
+      path: "/api/.well-known/api-catalog",
+      operation: "document.catalog",
+      route: "GET /api/.well-known/api-catalog",
+      wire: WIRE_VERSION,
+      answers: { 200: { body: "bytes", types: ["application/linkset+json"] } },
+      codes: documentCatalogCodes,
+      noEffect: ["http11_required", "idempotency_key_unsupported", "upgrade_required", "internal_not_run"],
+      preLookup: ["http11_required", "idempotency_key_unsupported", "upgrade_required", "internal_not_run"],
+    };
+  },
+  decode: (v: unknown, status: number): globalThis.Blob => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeBlob(v);
+  },
+} as const;
+
+/**
+ * Read the API catalog
+ *
+ * Answers the RFC 9727 API catalog, which links this API's document and reference.
+ */
+export function documentCatalog(opts?: ClientOpts): globalThis.Promise<ClientResult<globalThis.Blob, DocumentCatalogError, 200>> {
+  return noDetail(clientRequest<globalThis.Blob, DocumentCatalogError, 200>(buildSpec(() => documentCatalogEndpoint.request()), documentCatalogEndpoint.decode, opts));
+}
+
 const documentGetCodes = ["http11_required", "idempotency_key_unsupported", "upgrade_required", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed"] as const;
 
 export type DocumentGetError = (typeof documentGetCodes)[number];
@@ -514,6 +563,53 @@ export const documentGetEndpoint = {
  */
 export function documentGet(opts?: ClientOpts): globalThis.Promise<ClientResult<globalThis.Blob, DocumentGetError, 200>> {
   return noDetail(clientRequest<globalThis.Blob, DocumentGetError, 200>(buildSpec(() => documentGetEndpoint.request()), documentGetEndpoint.decode, opts));
+}
+
+const documentReferenceCodes = ["http11_required", "idempotency_key_unsupported", "upgrade_required", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed"] as const;
+
+export type DocumentReferenceError = (typeof documentReferenceCodes)[number];
+
+export type DocumentReferenceFieldCode = DocumentReferenceError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
+/**
+ * Read the API reference
+ *
+ * Answers the reference page rendered from this API's OpenAPI document.
+ */
+export const documentReferenceEndpoint = {
+  name: "document.reference",
+  method: "GET",
+  path: "/api/reference",
+  codes: documentReferenceCodes,
+  statuses: [200],
+  request(): EndpointSpec<200, "GET"> {
+    return {
+      method: "GET",
+      path: "/api/reference",
+      operation: "document.reference",
+      route: "GET /api/reference",
+      wire: WIRE_VERSION,
+      answers: { 200: { body: "bytes", types: ["text/html"] } },
+      codes: documentReferenceCodes,
+      noEffect: ["http11_required", "idempotency_key_unsupported", "upgrade_required", "internal_not_run"],
+      preLookup: ["http11_required", "idempotency_key_unsupported", "upgrade_required", "internal_not_run"],
+    };
+  },
+  decode: (v: unknown, status: number): globalThis.Blob => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeBlob(v);
+  },
+} as const;
+
+/**
+ * Read the API reference
+ *
+ * Answers the reference page rendered from this API's OpenAPI document.
+ */
+export function documentReference(opts?: ClientOpts): globalThis.Promise<ClientResult<globalThis.Blob, DocumentReferenceError, 200>> {
+  return noDetail(clientRequest<globalThis.Blob, DocumentReferenceError, 200>(buildSpec(() => documentReferenceEndpoint.request()), documentReferenceEndpoint.decode, opts));
 }
 
 export interface EventsHoldArgs {
@@ -3086,7 +3182,9 @@ export const ENDPOINTS = {
   "conversations.list": conversationsListEndpoint,
   "delegates.create": delegatesCreateEndpoint,
   "delegates.revoke": delegatesRevokeEndpoint,
+  "document.catalog": documentCatalogEndpoint,
   "document.get": documentGetEndpoint,
+  "document.reference": documentReferenceEndpoint,
   "events.hold": eventsHoldEndpoint,
   "events.stream": eventsStreamEndpoint,
   "events.wait": eventsWaitEndpoint,
@@ -3216,7 +3314,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "f5f531a8b3be32f3";
+export const WIRE_VERSION = "c36731601a20414c";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

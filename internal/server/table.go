@@ -36,8 +36,32 @@ func Table() (*httpwire.Table, error) {
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/api", ClientHeader: wire.HeaderVersion, Schemes: schemes,
 		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
-		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner},
+		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner}, Areas: areas,
 	}, nil
+}
+
+// areas describe each first row-name segment of the table.
+var areas = []httpwire.Area{
+	{Name: "announcements", Description: "Announcements sent to every identity: their receipts, deletion, retraction and replacement."},
+	{Name: "conversations", Description: "The caller's threads, each with its newest root post and unread count."},
+	{Name: "delegates", Description: "One-time links a subagent registers with, and revoking a delegate."},
+	{Name: "document", Description: "This API's OpenAPI document, its rendered reference and its API catalog."},
+	{Name: "events", Description: "The change stream, the wake wait and the stop hook's hold."},
+	{Name: "history", Description: "The root posts of threads and their comments."},
+	{Name: "holders", Description: "Who holds a reservation on the given paths."},
+	{Name: "identities", Description: "Identities: registering, reviving, listing and transferring them."},
+	{Name: "inbox", Description: "The caller's unread messages and marking them read."},
+	{Name: "lifecycle", Description: "Session and turn boundaries a client reports."},
+	{Name: "me", Description: "The identity the caller acts as: reading, changing and retiring it."},
+	{Name: "overview", Description: "One path's or project's tasks the caller owns, with the ready ones, the blockers and the due drafts."},
+	{Name: "posts", Description: "Posts: sending one, its receipts, deletion, retraction and replacement."},
+	{Name: "projects", Description: "Projects, each over one path or more, with an optional outcome."},
+	{Name: "reservations", Description: "Path reservations: taking, listing, renewing and releasing them."},
+	{Name: "stats", Description: "The statistics screen's chart frames."},
+	{Name: "subscriptions", Description: "Following and unfollowing threads."},
+	{Name: "tasks", Description: "Tasks and their lifecycle, from creation to taking the next ready one."},
+	{Name: "threads", Description: "Deleting a whole thread."},
+	{Name: "version", Description: "The server's build version."},
 }
 
 // Bindings answers the handler of every row of Table; c answers the
@@ -47,9 +71,8 @@ func (s *Server) Bindings(c *httpwire.Catalog) []httpwire.Binding {
 		s.eventBindings(c), s.accessBindings(), s.meBindings(), s.hookBindings(), s.metaBindings())
 }
 
-// guardSpecs are the refusals of the guard that admits a row, as
-// httpwiretest.AccessMatrix names them; httpwire requires PreLookup on
-// every guard code.
+// guardSpecs are the refusals of the guard that admits a row; httpwire
+// requires PreLookup on every guard code.
 var guardSpecs = map[errcode.Code]httpwire.Spec{
 	"auth_required":             {Status: http.StatusUnauthorized, Remediation: "Send a machine key, or sign in.", NoEffect: true, PreLookup: true},
 	"auth_key_invalid":          {Status: http.StatusUnauthorized, Remediation: "Create a new machine key; this one is revoked or expired.", NoEffect: true, PreLookup: true},

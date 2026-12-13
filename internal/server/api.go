@@ -23,6 +23,6 @@ func (s *Server) API(g Admitter, origins func() []string, opts ...httpwire.Optio
 	if err != nil {
 		return nil, err
 	}
-	all := slices.Concat(s.Options(g, t), []httpwire.Option{httpwire.WithSchema(docs.OpenAPI), httpwire.WithOrigins(origins)}, opts)
+	all := slices.Concat(s.Options(g, t), []httpwire.Option{httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithOrigins(origins)}, opts)
 	return httpwire.New(t, s.Bindings(t.Catalog), all...)
 }

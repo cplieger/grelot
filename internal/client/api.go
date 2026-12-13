@@ -108,10 +108,7 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	if err != nil {
 		return nil, err
 	}
-	base, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(proxy))
-	if err != nil {
-		return nil, err
-	}
+	base := newTransport(httpclient.WithProxy(proxy))
 	if tlsConf != nil {
 		base.TLSClientConfig = tlsConf.Clone()
 	}
@@ -119,6 +116,10 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	c.Timeout = clientTimeout
 	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
 }
+
+// newTransport builds NewAPI's base transport; a test replaces it to
+// reach the dialer.
+var newTransport = httpclient.Transport
 
 // wireVersion is the Wire-Version of the document this client was built
 // with: a server serving another answers a write that names it

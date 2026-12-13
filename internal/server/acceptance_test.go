@@ -43,7 +43,7 @@ func TestAccessMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := append(s.Options(testGuard{}, tb), httpwire.WithSchema(docs.OpenAPI), httpwire.WithOrigins(testOrigins))
-	httpwiretest.AccessMatrix(t, tb, matrixGuard{}, matrixCredentials, append(opts, testOptions(t)...)...)
+	httpwiretest.AccessMatrix(t, tb, matrixGuard{}, matrixCredentials, matrixExpect, append(opts, testOptions(t)...)...)
 }
 
 // The removal rows' access: every delete row admits only a
@@ -145,6 +145,8 @@ func TestContract(t *testing.T) {
 		{Row: "stats.get", Request: user(http.MethodGet, "/api/stats?days=3", nil)},
 		{Row: "version.get", Request: req(t, http.MethodGet, "/api/version", "", "", nil)},
 		{Row: "document.get", Request: req(t, http.MethodGet, "/api/openapi.json", "", "", nil)},
+		{Row: "document.reference", Request: req(t, http.MethodGet, "/api/reference", "", "", nil)},
+		{Row: "document.catalog", Request: req(t, http.MethodGet, httpwire.APICatalogPath, "", "", nil)},
 		{Row: "identities.revive", Request: req(t, http.MethodPost, "/api/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 600_000})},
 		{Row: "me.get", Request: ada(http.MethodGet, "/api/me", nil)},
 		{Row: "me.update", Request: ada(http.MethodPost, "/api/me/update", map[string]any{"description": "contract"})},
