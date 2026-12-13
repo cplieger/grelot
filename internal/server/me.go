@@ -224,7 +224,7 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 	return out, nil
 }
 
-// meQuery is who a GET /api/v1/me asks about: a key's credential and session,
+// meQuery is who a GET /api/me asks about: a key's credential and session,
 // the delegate its Grelot-As names, or a session's @user.
 func (s *Server) meQuery(ctx context.Context) (MeQuery, error) {
 	p := principalOf(ctx)

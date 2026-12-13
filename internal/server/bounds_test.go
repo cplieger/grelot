@@ -166,7 +166,7 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 // boundRequest answers a request to ep whose only member set is value at
 // b, as a principal ep admits.
 func boundRequest(t *testing.T, ep *httpwire.Endpoint, part string, b bound, value any, n int) *http.Request {
-	target := "/api/v1" + pathParam.ReplaceAllString(ep.Path, "1")
+	target := "/api" + pathParam.ReplaceAllString(ep.Path, "1")
 	var body any
 	switch part {
 	case "query":

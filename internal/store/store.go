@@ -758,7 +758,7 @@ type Unread struct {
 	Quiet int
 }
 
-// The identity states GET /api/v1/me answers.
+// The identity states GET /api/me answers.
 const (
 	StateLive    = "live"
 	StateDormant = "dormant"
@@ -773,7 +773,7 @@ type MeQuery struct {
 	Proc    string
 }
 
-// Me is GET /api/v1/me's row. State none has only Hint, the take-over line
+// Me is GET /api/me's row. State none has only Hint, the take-over line
 // when Proc named an identity's earlier process.
 type Me struct {
 	Identity *Identity

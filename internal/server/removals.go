@@ -60,7 +60,7 @@ func removalRows() []httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodPost, Path: path, Summary: summary, Description: desc,
 			Params: reflect.TypeFor[MessageParams](), Request: reflect.TypeFor[ReplaceBody](), Response: reflect.TypeFor[ReplaceAnswer](),
-			Access: accessAgent, Owners: replaceOwners, MaxBody: maxPostRequest, Codes: append([]errcode.Code{codeBodyFields}, codes...),
+			Access: accessAgent, Owners: replaceOwners, MaxBody: maxPostRequest, Codes: append([]errcode.Code{codeInvalidBody}, codes...),
 		}
 	}
 	return []httpwire.Endpoint{
@@ -157,7 +157,7 @@ func replaceError(err error, msgKind wire.MessageKind) error {
 
 // choiceNotBallot refuses a replace's choice on anything but a ballot.
 func choiceNotBallot() error {
-	return refuse(codeBodyFields, "only a ballot takes a choice", errcode.FieldErrors{{Path: "choice", Code: errcode.FieldUnknown}})
+	return refuse(codeInvalidBody, "only a ballot takes a choice", errcode.FieldErrors{{Path: "choice", Code: errcode.FieldUnknown}})
 }
 
 // remove answers the handler that removes a message of msgKind as kind.

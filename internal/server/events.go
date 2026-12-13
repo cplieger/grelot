@@ -17,7 +17,7 @@ import (
 // source's kinds are access's, registered with its rows.
 const sourceProduct = "product"
 
-// feedSources are the sources of GET /api/v1/events.
+// feedSources are the sources of GET /api/events.
 var feedSources = []httpwire.FeedSource{{Name: sourceProduct, Log: true}}
 
 // feedKinds are grelot's change kinds.

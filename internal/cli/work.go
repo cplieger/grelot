@@ -159,7 +159,7 @@ func (r *run) workList(ctx context.Context, args []string) error {
 	if qerr := l.query(q); qerr != nil {
 		return qerr
 	}
-	rows, err := everyPage[server.TaskRow](ctx, r, "/api/v1/tasks", q)
+	rows, err := everyPage[server.TaskRow](ctx, r, "/api/tasks", q)
 	if err != nil {
 		return err
 	}
@@ -276,7 +276,7 @@ func (r *run) projectID(ctx context.Context, p string) (wire.ProjectID, error) {
 			return wire.ProjectID(id), nil
 		}
 	}
-	rows, err := everyPage[server.ProjectRow](ctx, r, "/api/v1/projects", url.Values{})
+	rows, err := everyPage[server.ProjectRow](ctx, r, "/api/projects", url.Values{})
 	if err != nil {
 		return 0, err
 	}
@@ -322,7 +322,7 @@ func (r *run) workFollow(ctx context.Context, args []string) error {
 		return err
 	}
 	body := server.SubscriptionBody{Target: t}
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/subscriptions/follow", Body: &body}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/subscriptions/follow", Body: &body}, nil); err != nil {
 		return err
 	}
 	r.followed()
@@ -371,7 +371,7 @@ func (r *run) taskCall(ctx context.Context, path string, body any, done string) 
 }
 
 func taskPath(id wire.TaskID, verb string) string {
-	p := "/api/v1/tasks/" + strconv.FormatInt(int64(id), 10)
+	p := "/api/tasks/" + strconv.FormatInt(int64(id), 10)
 	if verb != "" {
 		p += "/" + verb
 	}
@@ -442,7 +442,7 @@ func (r *run) createTask(ctx context.Context, rest []string, project string, sta
 		}
 		b.Project = &id
 	}
-	return r.taskCall(ctx, "/api/v1/tasks", &b, "recorded as "+string(state))
+	return r.taskCall(ctx, "/api/tasks", &b, "recorded as "+string(state))
 }
 
 // revisitTime reads a revisit date, YYYY-MM-DD as midnight UTC, or an RFC
@@ -778,7 +778,7 @@ func (r *run) workTake(ctx context.Context, args []string) error {
 		b.Project = new(wire.ProjectID(id))
 	}
 	var got server.TaskRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/tasks/take-next", Body: &b, Check: checkTakeNext}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/tasks/take-next", Body: &b, Check: checkTakeNext}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -958,7 +958,7 @@ func (r *run) workOverview(ctx context.Context, args []string) error {
 		return err
 	}
 	var got server.OverviewAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/overview", Query: q}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/overview", Query: q}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -1005,7 +1005,7 @@ func (r *run) workProject(ctx context.Context, args []string) error {
 		b.Outcome = new(wire.Text(*outcome))
 	}
 	var got server.ProjectRow
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/projects", Body: &b}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/projects", Body: &b}, &got); err != nil {
 		return err
 	}
 	if r.jsonOut {
@@ -1016,7 +1016,7 @@ func (r *run) workProject(ctx context.Context, args []string) error {
 }
 
 func (r *run) listProjects(ctx context.Context) error {
-	rows, err := everyPage[server.ProjectRow](ctx, r, "/api/v1/projects", url.Values{})
+	rows, err := everyPage[server.ProjectRow](ctx, r, "/api/projects", url.Values{})
 	if err != nil {
 		return err
 	}

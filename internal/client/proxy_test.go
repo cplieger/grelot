@@ -79,8 +79,8 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 		t.Fatalf("NewAPI: %v", err)
 	}
 	for _, r := range []*Request{
-		{Method: http.MethodGet, Path: "/api/v1/me"},
-		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "grelot inbox"},
+		{Method: http.MethodGet, Path: "/api/me"},
+		{Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{}, Check: "grelot inbox"},
 	} {
 		if _, err := a.Do(t.Context(), r, nil); err != nil {
 			t.Errorf("%s %s: %v", r.Method, r.Path, err)
@@ -128,8 +128,8 @@ func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 		t.Fatalf("NewAPI: %v", err)
 	}
 	for _, r := range []*Request{
-		{Method: http.MethodGet, Path: "/api/v1/me"},
-		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "grelot inbox"},
+		{Method: http.MethodGet, Path: "/api/me"},
+		{Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{}, Check: "grelot inbox"},
 	} {
 		if _, err := a.Do(t.Context(), r, nil); err != nil {
 			t.Errorf("%s %s: %v", r.Method, r.Path, err)

@@ -22,7 +22,7 @@ const check = "grelot history"
 // postChecked is a post, which a second send would repeat.
 func postChecked() *Request {
 	return &Request{
-		Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{"subject": "hello"}, Check: check,
+		Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{"subject": "hello"}, Check: check,
 	}
 }
 
@@ -95,7 +95,7 @@ func TestDoChecked_sendsTheDocumentsWireVersionAndNoKey(t *testing.T) {
 	if _, err := a.Do(t.Context(), postChecked(), nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/v1/inbox/ack"}, nil); err != nil {
+	if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/inbox/ack"}, nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
 	seen := k.requests()
@@ -217,7 +217,7 @@ func TestDoChecked_aRedirectIsNotFollowed(t *testing.T) {
 			other := newTLS(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Add(1) }))
 			t.Cleanup(other.Close)
 			k := newDropServer(t, 0, func(w http.ResponseWriter, r *http.Request) {
-				http.Redirect(w, r, other.URL+"/api/v1/posts", status)
+				http.Redirect(w, r, other.URL+"/api/posts", status)
 			})
 			a, _ := newTestAPI(t, k.srv.URL, "v1.1.0")
 			_, err := a.Do(t.Context(), postChecked(), nil)
@@ -225,7 +225,7 @@ func TestDoChecked_aRedirectIsNotFollowed(t *testing.T) {
 			if !ok || ae.HTTP != status {
 				t.Fatalf("err = %v, want the %d as an *APIError", err, status)
 			}
-			if !strings.Contains(ae.Msg, "a redirect to "+other.URL+"/api/v1/posts") {
+			if !strings.Contains(ae.Msg, "a redirect to "+other.URL+"/api/posts") {
 				t.Errorf("msg = %q, want it to name the redirect", ae.Msg)
 			}
 			if n := len(k.requests()); n != 1 {

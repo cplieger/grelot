@@ -20,8 +20,8 @@ const postedAnswer = `{"ref":{"kind":"post","id":7},"thread":3,"unmatched":[],"r
 func postServer(t *testing.T, answer string) *routeServer {
 	t.Helper()
 	return newRouteServer(t, map[string]routeAnswer{
-		"POST /api/v1/posts":     {status: http.StatusCreated, body: answer},
-		"POST /api/v1/me/update": {body: `{}`},
+		"POST /api/posts":     {status: http.StatusCreated, body: answer},
+		"POST /api/me/update": {body: `{}`},
 	})
 }
 
@@ -48,7 +48,7 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 			}
-			sent := rs.sent("POST /api/v1/posts")
+			sent := rs.sent("POST /api/posts")
 			if len(sent) != 1 {
 				t.Fatalf("posts sent %d, want 1", len(sent))
 			}
@@ -65,8 +65,8 @@ func TestPost_sendsTheTargetAndTheWake(t *testing.T) {
 			if b["subject"] != "subject" || b["body"] != c.body {
 				t.Errorf("subject %v body %v", b["subject"], b["body"])
 			}
-			if n := len(rs.sent("POST /api/v1/me/update")); n != 0 {
-				t.Errorf("POST /api/v1/me/update sent %d times for no change, want none", n)
+			if n := len(rs.sent("POST /api/me/update")); n != 0 {
+				t.Errorf("POST /api/me/update sent %d times for no change, want none", n)
 			}
 		})
 	}
@@ -91,7 +91,7 @@ func TestTaskTargetsAreRefused(t *testing.T) {
 			if code == 0 || !strings.Contains(errOut, c.want) {
 				t.Errorf("exit %d, stderr %q, want a refusal naming %q", code, errOut, c.want)
 			}
-			if n := len(rs.sent("POST /api/v1/posts")); n != 0 {
+			if n := len(rs.sent("POST /api/posts")); n != 0 {
 				t.Errorf("%d posts sent, want none", n)
 			}
 		})
@@ -106,7 +106,7 @@ func mustJSON(v any) string {
 	return string(b)
 }
 
-// A post declaring new identity fields sends them through POST /api/v1/me/update
+// A post declaring new identity fields sends them through POST /api/me/update
 // before the post.
 func TestPost_newIdentityFieldsGoThroughMe(t *testing.T) {
 	rs := postServer(t, postedAnswer)
@@ -117,8 +117,8 @@ func TestPost_newIdentityFieldsGoThroughMe(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	got := rs.requests()
-	if len(got) != 2 || got[0].method+" "+got[0].path != "POST /api/v1/me/update" || got[1].path != "/api/v1/posts" {
-		t.Fatalf("requests %v, want POST /api/v1/me/update then the post", got)
+	if len(got) != 2 || got[0].method+" "+got[0].path != "POST /api/me/update" || got[1].path != "/api/posts" {
+		t.Fatalf("requests %v, want POST /api/me/update then the post", got)
 	}
 	if b := bodyOf(t, got[0]); len(b) != 1 || b["description"] != "reviewing the CLI" {
 		t.Errorf("update body %v, want only the description", b)
@@ -135,7 +135,7 @@ func TestPost_readReceipt(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	b := bodyOf(t, rs.sent("POST /api/v1/posts")[0])
+	b := bodyOf(t, rs.sent("POST /api/posts")[0])
 	if mustJSON(b["notify_read"]) != `["ada","bob"]` {
 		t.Errorf("notify_read %v", b["notify_read"])
 	}
@@ -211,7 +211,7 @@ func TestPost_jsonPrintsTheRawAnswer(t *testing.T) {
 // A refusal prints its message, its remediation and each field it names.
 func TestRefusal_printsTheRemediationAndFields(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /api/v1/reservations": {status: http.StatusBadRequest, body: refusalWith("bad_request", "the reason is too long", "Shorten the reason.",
+		"POST /api/reservations": {status: http.StatusBadRequest, body: refusalWith("bad_request", "the reason is too long", "Shorten the reason.",
 			`[{"path":"reason","code":"range","message":"at most 280 characters"}]`)},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -229,7 +229,7 @@ func TestRefusal_printsTheRemediationAndFields(t *testing.T) {
 // the command that sends the reply to each name the body opened with.
 func TestPost_anAddressedAnnouncementPrintsEachReply(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /api/v1/posts": {status: http.StatusBadRequest, body: refusalWith("announce_addressed", "this post to announce names someone", "Send a reply to an announcement to its sender.", `[]`)},
+		"POST /api/posts": {status: http.StatusBadRequest, body: refusalWith("announce_addressed", "this post to announce names someone", "Send a reply to an announcement to its sender.", `[]`)},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("@all, @bo and @ada/review: thanks")
@@ -245,7 +245,7 @@ func TestPost_anAddressedAnnouncementPrintsEachReply(t *testing.T) {
 }
 
 // --notify-read all asks every recipient's receipt; a new --name renames
-// the identity through POST /api/v1/me/update before the post.
+// the identity through POST /api/me/update before the post.
 func TestPost_notifyAllAndARename(t *testing.T) {
 	rs := postServer(t, postedAnswer)
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -254,22 +254,22 @@ func TestPost_notifyAllAndARename(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if b := bodyOf(t, rs.sent("POST /api/v1/posts")[0]); mustJSON(b["notify_read"]) != `["all"]` || b["by_ms"] != float64(86_400_000) {
+	if b := bodyOf(t, rs.sent("POST /api/posts")[0]); mustJSON(b["notify_read"]) != `["all"]` || b["by_ms"] != float64(86_400_000) {
 		t.Errorf("post body %v", b)
 	}
-	if b := bodyOf(t, rs.sent("POST /api/v1/me/update")[0]); mustJSON(b) != `{"name":"ann"}` {
+	if b := bodyOf(t, rs.sent("POST /api/me/update")[0]); mustJSON(b) != `{"name":"ann"}` {
 		t.Errorf("rename body %v", b)
 	}
 }
 
 // A delegate's claim sends the link alone: its name is its handle.
 func TestRegister_aDelegateClaimSendsNoName(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/v1/register": {status: http.StatusCreated, body: identityRow("ada/review")}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/register": {status: http.StatusCreated, body: identityRow("ada/review")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if code, _, errOut := a.run("register", "--delegate", "the-link", "--desc", "reviewing"); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if b := rs.sent("POST /api/v1/register")[0].body; b != `{"description":"reviewing","delegate":"the-link"}` {
+	if b := rs.sent("POST /api/register")[0].body; b != `{"description":"reviewing","delegate":"the-link"}` {
 		t.Errorf("body %s", b)
 	}
 }
@@ -309,7 +309,7 @@ func TestPost_printsTheSecretWarning(t *testing.T) {
 // A read of a warned post says so, naming no rule.
 func TestHistory_aWarnedPostSaysSo(t *testing.T) {
 	row := strings.Replace(messageRow(7, "x"), `"subject":"s"`, `"secret_warning":{"generic":true},"subject":"s"`, 1)
-	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/v1/history": {body: `{"items":[` + row + `],"offset":0,"total":1}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"GET /api/history": {body: `{"items":[` + row + `],"offset":0,"total":1}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	if _, out, _ := a.run("history"); !strings.Contains(out, " · looks like it holds a secret"+dataLabel) {
 		t.Errorf("stdout %q", out)
@@ -343,7 +343,7 @@ func TestPost_sendsTheAbout(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 			}
-			b := bodyOf(t, rs.sent("POST /api/v1/posts")[0])
+			b := bodyOf(t, rs.sent("POST /api/posts")[0])
 			if got := mustJSON(b["about"]); got != c.about {
 				t.Errorf("about %s, want %s", got, c.about)
 			}
@@ -417,8 +417,8 @@ func TestPost_aRootRefusalPrintsTheFittingCommand(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			body := `{"code":"` + c.code + `","message":"refused","remediation":"r","request_id":"r1","detail":` + c.detail + `}`
 			rs := newRouteServer(t, map[string]routeAnswer{
-				"POST /api/v1/posts":     {status: http.StatusBadRequest, body: body},
-				"POST /api/v1/me/update": {body: `{}`},
+				"POST /api/posts":     {status: http.StatusBadRequest, body: body},
+				"POST /api/me/update": {body: `{}`},
 			})
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 			a.env.Stdin = strings.NewReader("x")

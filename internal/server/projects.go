@@ -83,7 +83,7 @@ func projectRows() []httpwire.Endpoint {
 			Name: "projects.update", Method: http.MethodPost, Path: "/projects/{id}/update", Summary: "Change a project",
 			Description: "Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is read as omitted), if If-Match is the project's tag.",
 			Params:      reflect.TypeFor[ProjectParams](), Request: reflect.TypeFor[ProjectUpdateBody](), Response: row,
-			IfMatch: true, Access: accessAgentOrOwner, Owners: owners, Codes: []errcode.Code{codeBodyFields},
+			IfMatch: true, Access: accessAgentOrOwner, Owners: owners, Codes: []errcode.Code{codeInvalidBody},
 		},
 	}
 }

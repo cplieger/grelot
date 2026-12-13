@@ -8,4 +8,5 @@ const (
 	codeBadQuery    errcode.Code = "bad_query"
 	codeBadHeader   errcode.Code = "bad_header"
 	codeUnavailable errcode.Code = "store_unavailable"
+	codeInvalidBody errcode.Code = "invalid_body"
 )

@@ -87,7 +87,7 @@ func (r *run) registerIdentity(ctx context.Context, b *server.RegisterBody, path
 }
 
 // mePath is the caller's own identity row.
-const mePath = "/api/v1/me"
+const mePath = "/api/me"
 
 // codeNotFound is httpwire's code for a row that names nothing, which a
 // 404 from something other than grelot's server does not carry.
@@ -120,7 +120,7 @@ func (r *run) sendRegister(ctx context.Context, b *server.RegisterBody) (*regist
 		return nil, err
 	}
 	var got registeredRow
-	resp, err := a.Do(ctx, r.bounded(&client.Request{Method: http.MethodPost, Path: "/api/v1/register", Body: b}), &got.row)
+	resp, err := a.Do(ctx, r.bounded(&client.Request{Method: http.MethodPost, Path: "/api/register", Body: b}), &got.row)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (r *run) revive(ctx context.Context, args []string) error {
 		return err
 	}
 	var got server.ReviveAnswer
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/revive", Body: &b}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/revive", Body: &b}, &got); err != nil {
 		return err
 	}
 	if got.Moved {
@@ -227,7 +227,7 @@ func (r *run) revive(ctx context.Context, args []string) error {
 	return nil
 }
 
-// fetchMe reads GET /api/v1/me with q.
+// fetchMe reads GET /api/me with q.
 func fetchMe(ctx context.Context, api *client.API, q url.Values) (*server.MeAnswer, client.Response, error) {
 	var me server.MeAnswer
 	resp, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: mePath, Query: q}, &me)
@@ -391,7 +391,7 @@ func (r *run) renewReservation(ctx context.Context, id, ttl string) error {
 		return err
 	}
 	var got server.ReservationRow
-	req := &client.Request{Method: http.MethodPost, Path: "/api/v1/reservations/" + id + "/renew", Body: &server.RenewBody{TTLMS: d}, Check: checkReservations}
+	req := &client.Request{Method: http.MethodPost, Path: "/api/reservations/" + id + "/renew", Body: &server.RenewBody{TTLMS: d}, Check: checkReservations}
 	if err := r.call(ctx, req, &got); err != nil {
 		return err
 	}
@@ -438,10 +438,10 @@ func (r *run) bye(ctx context.Context, args []string) error {
 
 // listHolds prints, after a bye refused with identity_holds_work, each hold with
 // the command that clears it, read from the caller's open tasks and its
-// GET /api/v1/me, then fails the command.
+// GET /api/me, then fails the command.
 func (r *run) listHolds(ctx context.Context) error {
 	fmt.Fprintln(r.Stdout, "grelot: nothing was retired: this identity or one of its delegates still holds work")
-	tasks, err := everyPage[server.TaskRow](ctx, r, "/api/v1/tasks", url.Values{mineParam: {"true"}, "state": {string(server.StateOpen)}})
+	tasks, err := everyPage[server.TaskRow](ctx, r, "/api/tasks", url.Values{mineParam: {"true"}, "state": {string(server.StateOpen)}})
 	if err != nil {
 		return err
 	}

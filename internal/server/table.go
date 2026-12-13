@@ -27,14 +27,14 @@ var schemes = []httpwire.Scheme{
 	{Name: schemeKey, Kind: httpwire.SchemeBearer},
 }
 
-// Table answers a fresh copy of grelot's API table, every row under /api/v1.
+// Table answers a fresh copy of grelot's API table, every row under /api.
 func Table() (*httpwire.Table, error) {
 	c, err := httpwire.NewCatalog(httpwire.PlainSpecs(rule.CodeSpecs()), store.CodeSpecs(), httpwire.PlainSpecs(codeSpecs), guardSpecs)
 	if err != nil {
 		return nil, err
 	}
 	return &httpwire.Table{
-		Catalog: c, Prefix: "/api/v1", ClientHeader: wire.HeaderVersion, Schemes: schemes,
+		Catalog: c, Prefix: "/api", ClientHeader: wire.HeaderVersion, Schemes: schemes,
 		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
 		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner},
 	}, nil

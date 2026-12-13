@@ -118,16 +118,16 @@ export type AnnouncementsDeleteFieldCode = AnnouncementsDeleteError | "malformed
 export const announcementsDeleteEndpoint = {
   name: "announcements.delete",
   method: "DELETE",
-  path: "/api/v1/announcements/{id}",
+  path: "/api/announcements/{id}",
   codes: announcementsDeleteCodes,
   statuses: [200],
   request(args: AnnouncementsDeleteArgs): EndpointSpec<200, "DELETE"> {
     const seg0 = args.id;
     return {
       method: "DELETE",
-      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
+      path: `/api/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
       operation: "announcements.delete",
-      route: "DELETE /api/v1/announcements/{id}",
+      route: "DELETE /api/announcements/{id}",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
@@ -170,16 +170,16 @@ export type AnnouncementsReceiptsFieldCode = AnnouncementsReceiptsError | "malfo
 export const announcementsReceiptsEndpoint = {
   name: "announcements.receipts",
   method: "GET",
-  path: "/api/v1/announcements/{id}/receipts",
+  path: "/api/announcements/{id}/receipts",
   codes: announcementsReceiptsCodes,
   statuses: [200],
   request(args: AnnouncementsReceiptsArgs): EndpointSpec<200, "GET"> {
     const seg0 = args.id;
     return {
       method: "GET",
-      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/receipts`,
+      path: `/api/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/receipts`,
       operation: "announcements.receipts",
-      route: "GET /api/v1/announcements/{id}/receipts",
+      route: "GET /api/announcements/{id}/receipts",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsReceiptsCodes,
@@ -209,7 +209,7 @@ export interface AnnouncementsReplaceArgs {
   readonly body: ReplaceBody;
 }
 
-const announcementsReplaceCodes = ["body_fields_conflict", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsReplaceCodes = ["invalid_body", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsReplaceError = (typeof announcementsReplaceCodes)[number];
 
@@ -223,21 +223,21 @@ export type AnnouncementsReplaceFieldCode = AnnouncementsReplaceError | "malform
 export const announcementsReplaceEndpoint = {
   name: "announcements.replace",
   method: "POST",
-  path: "/api/v1/announcements/{id}/replace",
+  path: "/api/announcements/{id}/replace",
   codes: announcementsReplaceCodes,
   statuses: [200],
   request(args: AnnouncementsReplaceArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/replace`,
+      path: `/api/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/replace`,
       operation: "announcements.replace",
-      route: "POST /api/v1/announcements/{id}/replace",
+      route: "POST /api/announcements/{id}/replace",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: announcementsReplaceCodes,
-      noEffect: ["body_fields_conflict", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -276,16 +276,16 @@ export type AnnouncementsRetractFieldCode = AnnouncementsRetractError | "malform
 export const announcementsRetractEndpoint = {
   name: "announcements.retract",
   method: "POST",
-  path: "/api/v1/announcements/{id}/retract",
+  path: "/api/announcements/{id}/retract",
   codes: announcementsRetractCodes,
   statuses: [200],
   request(args: AnnouncementsRetractArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/retract`,
+      path: `/api/announcements/${globalThis.encodeURIComponent(globalThis.String(seg0))}/retract`,
       operation: "announcements.retract",
-      route: "POST /api/v1/announcements/{id}/retract",
+      route: "POST /api/announcements/{id}/retract",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsRetractCodes,
@@ -329,15 +329,15 @@ export type ConversationsListFieldCode = ConversationsListError | "malformed" | 
 export const conversationsListEndpoint = {
   name: "conversations.list",
   method: "GET",
-  path: "/api/v1/conversations",
+  path: "/api/conversations",
   codes: conversationsListCodes,
   statuses: [200],
   request(args: ConversationsListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/conversations" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/conversations" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "conversations.list",
-      route: "GET /api/v1/conversations",
+      route: "GET /api/conversations",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: conversationsListCodes,
@@ -375,20 +375,20 @@ export type DelegatesCreateFieldCode = DelegatesCreateError | "malformed" | "req
 /**
  * Make a delegate link
  *
- * Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.
+ * Makes a one-time link a subagent registers with; only POST /api/register spends it.
  */
 export const delegatesCreateEndpoint = {
   name: "delegates.create",
   method: "POST",
-  path: "/api/v1/delegates",
+  path: "/api/delegates",
   codes: delegatesCreateCodes,
   statuses: [201],
   request(args: DelegatesCreateArgs): EndpointSpec<201, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/delegates",
+      path: "/api/delegates",
       operation: "delegates.create",
-      route: "POST /api/v1/delegates",
+      route: "POST /api/delegates",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
@@ -408,7 +408,7 @@ export const delegatesCreateEndpoint = {
 /**
  * Make a delegate link
  *
- * Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.
+ * Makes a one-time link a subagent registers with; only POST /api/register spends it.
  */
 export function delegatesCreate(args: DelegatesCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<DelegateAnswer, DelegatesCreateError, 201>> {
   return noDetail(clientRequest<DelegateAnswer, DelegatesCreateError, 201>(buildSpec(() => delegatesCreateEndpoint.request(args)), delegatesCreateEndpoint.decode, opts));
@@ -432,7 +432,7 @@ export type DelegatesRevokeFieldCode = DelegatesRevokeError | "malformed" | "req
 export const delegatesRevokeEndpoint = {
   name: "delegates.revoke",
   method: "POST",
-  path: "/api/v1/delegates/{label}/revoke",
+  path: "/api/delegates/{label}/revoke",
   codes: delegatesRevokeCodes,
   statuses: [200],
   request(args: DelegatesRevokeArgs): EndpointSpec<200, "POST"> | undefined {
@@ -442,9 +442,9 @@ export const delegatesRevokeEndpoint = {
     }
     return {
       method: "POST",
-      path: `/api/v1/delegates/${globalThis.encodeURIComponent(globalThis.String(seg0))}/revoke`,
+      path: `/api/delegates/${globalThis.encodeURIComponent(globalThis.String(seg0))}/revoke`,
       operation: "delegates.revoke",
-      route: "POST /api/v1/delegates/{label}/revoke",
+      route: "POST /api/delegates/{label}/revoke",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: delegatesRevokeCodes,
@@ -483,15 +483,15 @@ export type DocumentGetFieldCode = DocumentGetError | "malformed" | "required" |
 export const documentGetEndpoint = {
   name: "document.get",
   method: "GET",
-  path: "/api/v1/openapi.json",
+  path: "/api/openapi.json",
   codes: documentGetCodes,
   statuses: [200],
   request(): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/openapi.json",
+      path: "/api/openapi.json",
       operation: "document.get",
-      route: "GET /api/v1/openapi.json",
+      route: "GET /api/openapi.json",
       wire: WIRE_VERSION,
       answers: { 200: { body: "bytes", types: ["application/json"] } },
       codes: documentGetCodes,
@@ -534,15 +534,15 @@ export type EventsHoldFieldCode = EventsHoldError | "malformed" | "required" | "
 export const eventsHoldEndpoint = {
   name: "events.hold",
   method: "POST",
-  path: "/api/v1/events/hold",
+  path: "/api/events/hold",
   codes: eventsHoldCodes,
   statuses: [200],
   request(args: EventsHoldArgs): EndpointSpec<200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/events/hold",
+      path: "/api/events/hold",
       operation: "events.hold",
-      route: "POST /api/v1/events/hold",
+      route: "POST /api/events/hold",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -582,15 +582,15 @@ export type EventsStreamFieldCode = EventsStreamError | "malformed" | "required"
 export const eventsStreamEndpoint = {
   name: "events.stream",
   method: "GET",
-  path: "/api/v1/events",
+  path: "/api/events",
   codes: eventsStreamCodes,
   statuses: [200],
   request(): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/events",
+      path: "/api/events",
       operation: "events.stream",
-      route: "GET /api/v1/events",
+      route: "GET /api/events",
       wire: WIRE_VERSION,
       answers: { 200: { body: "bytes", types: ["text/event-stream"] } },
       codes: eventsStreamCodes,
@@ -624,15 +624,15 @@ export type EventsWaitFieldCode = EventsWaitError | "malformed" | "required" | "
 export const eventsWaitEndpoint = {
   name: "events.wait",
   method: "POST",
-  path: "/api/v1/events/wait",
+  path: "/api/events/wait",
   codes: eventsWaitCodes,
   statuses: [200],
   request(args: EventsWaitArgs): EndpointSpec<200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/events/wait",
+      path: "/api/events/wait",
       operation: "events.wait",
-      route: "POST /api/v1/events/wait",
+      route: "POST /api/events/wait",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -680,15 +680,15 @@ export type HistoryListFieldCode = HistoryListError | "malformed" | "required" |
 export const historyListEndpoint = {
   name: "history.list",
   method: "GET",
-  path: "/api/v1/history",
+  path: "/api/history",
   codes: historyListCodes,
   statuses: [200],
   request(args: HistoryListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/history" + qs([["thread", globalThis.Object.hasOwn(args, "thread") ? args.thread : undefined], ["about", globalThis.Object.hasOwn(args, "about") ? args.about : undefined], ["choice", globalThis.Object.hasOwn(args, "choice") ? args.choice : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/history" + qs([["thread", globalThis.Object.hasOwn(args, "thread") ? args.thread : undefined], ["about", globalThis.Object.hasOwn(args, "about") ? args.about : undefined], ["choice", globalThis.Object.hasOwn(args, "choice") ? args.choice : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "history.list",
-      route: "GET /api/v1/history",
+      route: "GET /api/history",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: historyListCodes,
@@ -731,7 +731,7 @@ export type HoldersListFieldCode = HoldersListError | "malformed" | "required" |
 export const holdersListEndpoint = {
   name: "holders.list",
   method: "GET",
-  path: "/api/v1/holders",
+  path: "/api/holders",
   codes: holdersListCodes,
   statuses: [200],
   request(args: HoldersListArgs): EndpointSpec<200, "GET"> | undefined {
@@ -741,9 +741,9 @@ export const holdersListEndpoint = {
     }
     return {
       method: "GET",
-      path: "/api/v1/holders" + qs([["path", qry0]]),
+      path: "/api/holders" + qs([["path", qry0]]),
       operation: "holders.list",
-      route: "GET /api/v1/holders",
+      route: "GET /api/holders",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: holdersListCodes,
@@ -787,15 +787,15 @@ export type IdentitiesListFieldCode = IdentitiesListError | "malformed" | "requi
 export const identitiesListEndpoint = {
   name: "identities.list",
   method: "GET",
-  path: "/api/v1/identities",
+  path: "/api/identities",
   codes: identitiesListCodes,
   statuses: [200],
   request(args: IdentitiesListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/identities" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/identities" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "identities.list",
-      route: "GET /api/v1/identities",
+      route: "GET /api/identities",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: identitiesListCodes,
@@ -824,7 +824,7 @@ export interface IdentitiesRegisterArgs {
   readonly body: RegisterBody;
 }
 
-const identitiesRegisterCodes = ["name_held", "body_fields_conflict", "not_found", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesRegisterCodes = ["name_held", "invalid_body", "not_found", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesRegisterError = (typeof identitiesRegisterCodes)[number];
 
@@ -842,20 +842,20 @@ export interface IdentitiesRegisterReasons {
 export const identitiesRegisterEndpoint = {
   name: "identities.register",
   method: "POST",
-  path: "/api/v1/register",
+  path: "/api/register",
   codes: identitiesRegisterCodes,
   statuses: [201, 200],
   request(args: IdentitiesRegisterArgs): EndpointSpec<201 | 200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/register",
+      path: "/api/register",
       operation: "identities.register",
-      route: "POST /api/v1/register",
+      route: "POST /api/register",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" }, 200: { body: "json" } },
       codes: identitiesRegisterCodes,
-      noEffect: ["name_held", "body_fields_conflict", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["name_held", "invalid_body", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -902,15 +902,15 @@ export interface IdentitiesReviveReasons {
 export const identitiesReviveEndpoint = {
   name: "identities.revive",
   method: "POST",
-  path: "/api/v1/revive",
+  path: "/api/revive",
   codes: identitiesReviveCodes,
   statuses: [200],
   request(args: IdentitiesReviveArgs): EndpointSpec<200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/revive",
+      path: "/api/revive",
       operation: "identities.revive",
-      route: "POST /api/v1/revive",
+      route: "POST /api/revive",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -943,7 +943,7 @@ export interface IdentitiesTransferArgs {
   readonly ifMatch: string;
 }
 
-const identitiesTransferCodes = ["body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesTransferCodes = ["invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesTransferError = (typeof identitiesTransferCodes)[number];
 
@@ -957,7 +957,7 @@ export type IdentitiesTransferFieldCode = IdentitiesTransferError | "malformed" 
 export const identitiesTransferEndpoint = {
   name: "identities.transfer",
   method: "POST",
-  path: "/api/v1/identities/{name}/transfer",
+  path: "/api/identities/{name}/transfer",
   codes: identitiesTransferCodes,
   statuses: [200],
   request(args: IdentitiesTransferArgs): EndpointSpec<200, "POST"> | undefined {
@@ -973,15 +973,15 @@ export const identitiesTransferEndpoint = {
     headers["If-Match"] = ifMatch;
     return {
       method: "POST",
-      path: `/api/v1/identities/${globalThis.encodeURIComponent(globalThis.String(seg0))}/transfer`,
+      path: `/api/identities/${globalThis.encodeURIComponent(globalThis.String(seg0))}/transfer`,
       operation: "identities.transfer",
-      route: "POST /api/v1/identities/{name}/transfer",
+      route: "POST /api/identities/{name}/transfer",
       wire: WIRE_VERSION,
       headers,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: identitiesTransferCodes,
-      noEffect: ["body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1020,15 +1020,15 @@ export type InboxAckFieldCode = InboxAckError | "malformed" | "required" | "unkn
 export const inboxAckEndpoint = {
   name: "inbox.ack",
   method: "POST",
-  path: "/api/v1/inbox/ack",
+  path: "/api/inbox/ack",
   codes: inboxAckCodes,
   statuses: [204],
   request(args: InboxAckArgs): EndpointSpec<204, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/inbox/ack",
+      path: "/api/inbox/ack",
       operation: "inbox.ack",
-      route: "POST /api/v1/inbox/ack",
+      route: "POST /api/inbox/ack",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
@@ -1073,15 +1073,15 @@ export type InboxListFieldCode = InboxListError | "malformed" | "required" | "un
 export const inboxListEndpoint = {
   name: "inbox.list",
   method: "GET",
-  path: "/api/v1/inbox",
+  path: "/api/inbox",
   codes: inboxListCodes,
   statuses: [200],
   request(args: InboxListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/inbox" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/inbox" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "inbox.list",
-      route: "GET /api/v1/inbox",
+      route: "GET /api/inbox",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: inboxListCodes,
@@ -1124,15 +1124,15 @@ export type LifecycleReportFieldCode = LifecycleReportError | "malformed" | "req
 export const lifecycleReportEndpoint = {
   name: "lifecycle.report",
   method: "POST",
-  path: "/api/v1/lifecycle/report",
+  path: "/api/lifecycle/report",
   codes: lifecycleReportCodes,
   statuses: [200],
   request(args: LifecycleReportArgs): EndpointSpec<200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/lifecycle/report",
+      path: "/api/lifecycle/report",
       operation: "lifecycle.report",
-      route: "POST /api/v1/lifecycle/report",
+      route: "POST /api/lifecycle/report",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -1172,15 +1172,15 @@ export type MeDeleteFieldCode = MeDeleteError | "malformed" | "required" | "unkn
 export const meDeleteEndpoint = {
   name: "me.delete",
   method: "DELETE",
-  path: "/api/v1/me",
+  path: "/api/me",
   codes: meDeleteCodes,
   statuses: [204],
   request(): EndpointSpec<204, "DELETE"> {
     return {
       method: "DELETE",
-      path: "/api/v1/me",
+      path: "/api/me",
       operation: "me.delete",
-      route: "DELETE /api/v1/me",
+      route: "DELETE /api/me",
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: meDeleteCodes,
@@ -1223,15 +1223,15 @@ export type MeGetFieldCode = MeGetError | "malformed" | "required" | "unknown" |
 export const meGetEndpoint = {
   name: "me.get",
   method: "GET",
-  path: "/api/v1/me",
+  path: "/api/me",
   codes: meGetCodes,
   statuses: [200],
   request(args: MeGetArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/me" + qs([["proc", globalThis.Object.hasOwn(args, "proc") ? args.proc : undefined]]),
+      path: "/api/me" + qs([["proc", globalThis.Object.hasOwn(args, "proc") ? args.proc : undefined]]),
       operation: "me.get",
-      route: "GET /api/v1/me",
+      route: "GET /api/me",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: meGetCodes,
@@ -1278,15 +1278,15 @@ export interface MeUpdateReasons {
 export const meUpdateEndpoint = {
   name: "me.update",
   method: "POST",
-  path: "/api/v1/me/update",
+  path: "/api/me/update",
   codes: meUpdateCodes,
   statuses: [200],
   request(args: MeUpdateArgs): EndpointSpec<200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/me/update",
+      path: "/api/me/update",
       operation: "me.update",
-      route: "POST /api/v1/me/update",
+      route: "POST /api/me/update",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -1331,15 +1331,15 @@ export type OverviewGetFieldCode = OverviewGetError | "malformed" | "required" |
 export const overviewGetEndpoint = {
   name: "overview.get",
   method: "GET",
-  path: "/api/v1/overview",
+  path: "/api/overview",
   codes: overviewGetCodes,
   statuses: [200],
   request(args: OverviewGetArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/overview" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["project", globalThis.Object.hasOwn(args, "project") ? args.project : undefined]]),
+      path: "/api/overview" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["project", globalThis.Object.hasOwn(args, "project") ? args.project : undefined]]),
       operation: "overview.get",
-      route: "GET /api/v1/overview",
+      route: "GET /api/overview",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: overviewGetCodes,
@@ -1368,7 +1368,7 @@ export interface PostsCreateArgs {
   readonly body: PostBody;
 }
 
-const postsCreateCodes = ["announce_addressed", "body_fields_conflict", "duration_not_whole_minutes", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsCreateCodes = ["announce_addressed", "invalid_body", "duration_not_whole_minutes", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsCreateError = (typeof postsCreateCodes)[number];
 
@@ -1382,20 +1382,20 @@ export type PostsCreateFieldCode = PostsCreateError | "malformed" | "required" |
 export const postsCreateEndpoint = {
   name: "posts.create",
   method: "POST",
-  path: "/api/v1/posts",
+  path: "/api/posts",
   codes: postsCreateCodes,
   statuses: [201],
   request(args: PostsCreateArgs): EndpointSpec<201, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/posts",
+      path: "/api/posts",
       operation: "posts.create",
-      route: "POST /api/v1/posts",
+      route: "POST /api/posts",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: postsCreateCodes,
-      noEffect: ["announce_addressed", "body_fields_conflict", "duration_not_whole_minutes", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["announce_addressed", "invalid_body", "duration_not_whole_minutes", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1434,16 +1434,16 @@ export type PostsDeleteFieldCode = PostsDeleteError | "malformed" | "required" |
 export const postsDeleteEndpoint = {
   name: "posts.delete",
   method: "DELETE",
-  path: "/api/v1/posts/{id}",
+  path: "/api/posts/{id}",
   codes: postsDeleteCodes,
   statuses: [200],
   request(args: PostsDeleteArgs): EndpointSpec<200, "DELETE"> {
     const seg0 = args.id;
     return {
       method: "DELETE",
-      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
+      path: `/api/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
       operation: "posts.delete",
-      route: "DELETE /api/v1/posts/{id}",
+      route: "DELETE /api/posts/{id}",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
@@ -1486,16 +1486,16 @@ export type PostsReceiptsFieldCode = PostsReceiptsError | "malformed" | "require
 export const postsReceiptsEndpoint = {
   name: "posts.receipts",
   method: "GET",
-  path: "/api/v1/posts/{id}/receipts",
+  path: "/api/posts/{id}/receipts",
   codes: postsReceiptsCodes,
   statuses: [200],
   request(args: PostsReceiptsArgs): EndpointSpec<200, "GET"> {
     const seg0 = args.id;
     return {
       method: "GET",
-      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/receipts`,
+      path: `/api/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/receipts`,
       operation: "posts.receipts",
-      route: "GET /api/v1/posts/{id}/receipts",
+      route: "GET /api/posts/{id}/receipts",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsReceiptsCodes,
@@ -1525,7 +1525,7 @@ export interface PostsReplaceArgs {
   readonly body: ReplaceBody;
 }
 
-const postsReplaceCodes = ["body_fields_conflict", "replace_poll", "poll_closed", "poll_choice_unknown", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsReplaceCodes = ["invalid_body", "replace_poll", "poll_closed", "poll_choice_unknown", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsReplaceError = (typeof postsReplaceCodes)[number];
 
@@ -1539,21 +1539,21 @@ export type PostsReplaceFieldCode = PostsReplaceError | "malformed" | "required"
 export const postsReplaceEndpoint = {
   name: "posts.replace",
   method: "POST",
-  path: "/api/v1/posts/{id}/replace",
+  path: "/api/posts/{id}/replace",
   codes: postsReplaceCodes,
   statuses: [200],
   request(args: PostsReplaceArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/replace`,
+      path: `/api/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/replace`,
       operation: "posts.replace",
-      route: "POST /api/v1/posts/{id}/replace",
+      route: "POST /api/posts/{id}/replace",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: postsReplaceCodes,
-      noEffect: ["body_fields_conflict", "replace_poll", "poll_closed", "poll_choice_unknown", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "replace_poll", "poll_closed", "poll_choice_unknown", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1592,16 +1592,16 @@ export type PostsRetractFieldCode = PostsRetractError | "malformed" | "required"
 export const postsRetractEndpoint = {
   name: "posts.retract",
   method: "POST",
-  path: "/api/v1/posts/{id}/retract",
+  path: "/api/posts/{id}/retract",
   codes: postsRetractCodes,
   statuses: [200],
   request(args: PostsRetractArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/retract`,
+      path: `/api/posts/${globalThis.encodeURIComponent(globalThis.String(seg0))}/retract`,
       operation: "posts.retract",
-      route: "POST /api/v1/posts/{id}/retract",
+      route: "POST /api/posts/{id}/retract",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsRetractCodes,
@@ -1644,15 +1644,15 @@ export type ProjectsCreateFieldCode = ProjectsCreateError | "malformed" | "requi
 export const projectsCreateEndpoint = {
   name: "projects.create",
   method: "POST",
-  path: "/api/v1/projects",
+  path: "/api/projects",
   codes: projectsCreateCodes,
   statuses: [201],
   request(args: ProjectsCreateArgs): EndpointSpec<201, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/projects",
+      path: "/api/projects",
       operation: "projects.create",
-      route: "POST /api/v1/projects",
+      route: "POST /api/projects",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
@@ -1697,15 +1697,15 @@ export type ProjectsListFieldCode = ProjectsListError | "malformed" | "required"
 export const projectsListEndpoint = {
   name: "projects.list",
   method: "GET",
-  path: "/api/v1/projects",
+  path: "/api/projects",
   codes: projectsListCodes,
   statuses: [200],
   request(args: ProjectsListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/projects" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/projects" + qs([["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "projects.list",
-      route: "GET /api/v1/projects",
+      route: "GET /api/projects",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: projectsListCodes,
@@ -1737,7 +1737,7 @@ export interface ProjectsUpdateArgs {
   readonly ifMatch: string;
 }
 
-const projectsUpdateCodes = ["body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const projectsUpdateCodes = ["invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ProjectsUpdateError = (typeof projectsUpdateCodes)[number];
 
@@ -1751,7 +1751,7 @@ export type ProjectsUpdateFieldCode = ProjectsUpdateError | "malformed" | "requi
 export const projectsUpdateEndpoint = {
   name: "projects.update",
   method: "POST",
-  path: "/api/v1/projects/{id}/update",
+  path: "/api/projects/{id}/update",
   codes: projectsUpdateCodes,
   statuses: [200],
   request(args: ProjectsUpdateArgs): EndpointSpec<200, "POST"> | undefined {
@@ -1764,15 +1764,15 @@ export const projectsUpdateEndpoint = {
     headers["If-Match"] = ifMatch;
     return {
       method: "POST",
-      path: `/api/v1/projects/${globalThis.encodeURIComponent(globalThis.String(seg0))}/update`,
+      path: `/api/projects/${globalThis.encodeURIComponent(globalThis.String(seg0))}/update`,
       operation: "projects.update",
-      route: "POST /api/v1/projects/{id}/update",
+      route: "POST /api/projects/{id}/update",
       wire: WIRE_VERSION,
       headers,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: projectsUpdateCodes,
-      noEffect: ["body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1811,15 +1811,15 @@ export type ReservationsCreateFieldCode = ReservationsCreateError | "malformed" 
 export const reservationsCreateEndpoint = {
   name: "reservations.create",
   method: "POST",
-  path: "/api/v1/reservations",
+  path: "/api/reservations",
   codes: reservationsCreateCodes,
   statuses: [201],
   request(args: ReservationsCreateArgs): EndpointSpec<201, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/reservations",
+      path: "/api/reservations",
       operation: "reservations.create",
-      route: "POST /api/v1/reservations",
+      route: "POST /api/reservations",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
@@ -1865,15 +1865,15 @@ export type ReservationsListFieldCode = ReservationsListError | "malformed" | "r
 export const reservationsListEndpoint = {
   name: "reservations.list",
   method: "GET",
-  path: "/api/v1/reservations",
+  path: "/api/reservations",
   codes: reservationsListCodes,
   statuses: [200],
   request(args: ReservationsListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/reservations" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
+      path: "/api/reservations" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined]]),
       operation: "reservations.list",
-      route: "GET /api/v1/reservations",
+      route: "GET /api/reservations",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: reservationsListCodes,
@@ -1916,16 +1916,16 @@ export type ReservationsReleaseFieldCode = ReservationsReleaseError | "malformed
 export const reservationsReleaseEndpoint = {
   name: "reservations.release",
   method: "POST",
-  path: "/api/v1/reservations/{id}/release",
+  path: "/api/reservations/{id}/release",
   codes: reservationsReleaseCodes,
   statuses: [204],
   request(args: ReservationsReleaseArgs): EndpointSpec<204, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/reservations/${globalThis.encodeURIComponent(globalThis.String(seg0))}/release`,
+      path: `/api/reservations/${globalThis.encodeURIComponent(globalThis.String(seg0))}/release`,
       operation: "reservations.release",
-      route: "POST /api/v1/reservations/{id}/release",
+      route: "POST /api/reservations/{id}/release",
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: reservationsReleaseCodes,
@@ -1969,16 +1969,16 @@ export type ReservationsRenewFieldCode = ReservationsRenewError | "malformed" | 
 export const reservationsRenewEndpoint = {
   name: "reservations.renew",
   method: "POST",
-  path: "/api/v1/reservations/{id}/renew",
+  path: "/api/reservations/{id}/renew",
   codes: reservationsRenewCodes,
   statuses: [200],
   request(args: ReservationsRenewArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/reservations/${globalThis.encodeURIComponent(globalThis.String(seg0))}/renew`,
+      path: `/api/reservations/${globalThis.encodeURIComponent(globalThis.String(seg0))}/renew`,
       operation: "reservations.renew",
-      route: "POST /api/v1/reservations/{id}/renew",
+      route: "POST /api/reservations/{id}/renew",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2022,15 +2022,15 @@ export type StatsGetFieldCode = StatsGetError | "malformed" | "required" | "unkn
 export const statsGetEndpoint = {
   name: "stats.get",
   method: "GET",
-  path: "/api/v1/stats",
+  path: "/api/stats",
   codes: statsGetCodes,
   statuses: [200],
   request(args: StatsGetArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/stats" + qs([["days", globalThis.Object.hasOwn(args, "days") ? args.days : undefined]]),
+      path: "/api/stats" + qs([["days", globalThis.Object.hasOwn(args, "days") ? args.days : undefined]]),
       operation: "stats.get",
-      route: "GET /api/v1/stats",
+      route: "GET /api/stats",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: statsGetCodes,
@@ -2075,15 +2075,15 @@ export type SubscriptionsDeleteFieldCode = SubscriptionsDeleteError | "malformed
 export const subscriptionsDeleteEndpoint = {
   name: "subscriptions.delete",
   method: "DELETE",
-  path: "/api/v1/subscriptions",
+  path: "/api/subscriptions",
   codes: subscriptionsDeleteCodes,
   statuses: [204],
   request(args: SubscriptionsDeleteArgs): EndpointSpec<204, "DELETE"> {
     return {
       method: "DELETE",
-      path: "/api/v1/subscriptions" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["id", globalThis.Object.hasOwn(args, "id") ? args.id : undefined], ["kind", args.kind]]),
+      path: "/api/subscriptions" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["id", globalThis.Object.hasOwn(args, "id") ? args.id : undefined], ["kind", args.kind]]),
       operation: "subscriptions.delete",
-      route: "DELETE /api/v1/subscriptions",
+      route: "DELETE /api/subscriptions",
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: subscriptionsDeleteCodes,
@@ -2112,7 +2112,7 @@ export interface SubscriptionsFollowArgs {
   readonly body: SubscriptionBody;
 }
 
-const subscriptionsFollowCodes = ["body_fields_conflict", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const subscriptionsFollowCodes = ["invalid_body", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type SubscriptionsFollowError = (typeof subscriptionsFollowCodes)[number];
 
@@ -2126,20 +2126,20 @@ export type SubscriptionsFollowFieldCode = SubscriptionsFollowError | "malformed
 export const subscriptionsFollowEndpoint = {
   name: "subscriptions.follow",
   method: "POST",
-  path: "/api/v1/subscriptions/follow",
+  path: "/api/subscriptions/follow",
   codes: subscriptionsFollowCodes,
   statuses: [204],
   request(args: SubscriptionsFollowArgs): EndpointSpec<204, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/subscriptions/follow",
+      path: "/api/subscriptions/follow",
       operation: "subscriptions.follow",
-      route: "POST /api/v1/subscriptions/follow",
+      route: "POST /api/subscriptions/follow",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: subscriptionsFollowCodes,
-      noEffect: ["body_fields_conflict", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2178,16 +2178,16 @@ export type TasksBeginFieldCode = TasksBeginError | "malformed" | "required" | "
 export const tasksBeginEndpoint = {
   name: "tasks.begin",
   method: "POST",
-  path: "/api/v1/tasks/{id}/begin",
+  path: "/api/tasks/{id}/begin",
   codes: tasksBeginCodes,
   statuses: [200],
   request(args: TasksBeginArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/begin`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/begin`,
       operation: "tasks.begin",
-      route: "POST /api/v1/tasks/{id}/begin",
+      route: "POST /api/tasks/{id}/begin",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksBeginCodes,
@@ -2216,7 +2216,7 @@ export interface TasksCreateArgs {
   readonly body: TaskCreateBody;
 }
 
-const tasksCreateCodes = ["task_draft", "body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksCreateCodes = ["task_draft", "invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksCreateError = (typeof tasksCreateCodes)[number];
 
@@ -2230,20 +2230,20 @@ export type TasksCreateFieldCode = TasksCreateError | "malformed" | "required" |
 export const tasksCreateEndpoint = {
   name: "tasks.create",
   method: "POST",
-  path: "/api/v1/tasks",
+  path: "/api/tasks",
   codes: tasksCreateCodes,
   statuses: [201],
   request(args: TasksCreateArgs): EndpointSpec<201, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/tasks",
+      path: "/api/tasks",
       operation: "tasks.create",
-      route: "POST /api/v1/tasks",
+      route: "POST /api/tasks",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: tasksCreateCodes,
-      noEffect: ["task_draft", "body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2283,16 +2283,16 @@ export type TasksDoneFieldCode = TasksDoneError | "malformed" | "required" | "un
 export const tasksDoneEndpoint = {
   name: "tasks.done",
   method: "POST",
-  path: "/api/v1/tasks/{id}/done",
+  path: "/api/tasks/{id}/done",
   codes: tasksDoneCodes,
   statuses: [200],
   request(args: TasksDoneArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/done`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/done`,
       operation: "tasks.done",
-      route: "POST /api/v1/tasks/{id}/done",
+      route: "POST /api/tasks/{id}/done",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2337,16 +2337,16 @@ export type TasksDropFieldCode = TasksDropError | "malformed" | "required" | "un
 export const tasksDropEndpoint = {
   name: "tasks.drop",
   method: "POST",
-  path: "/api/v1/tasks/{id}/drop",
+  path: "/api/tasks/{id}/drop",
   codes: tasksDropCodes,
   statuses: [200],
   request(args: TasksDropArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/drop`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/drop`,
       operation: "tasks.drop",
-      route: "POST /api/v1/tasks/{id}/drop",
+      route: "POST /api/tasks/{id}/drop",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2390,16 +2390,16 @@ export type TasksGetFieldCode = TasksGetError | "malformed" | "required" | "unkn
 export const tasksGetEndpoint = {
   name: "tasks.get",
   method: "GET",
-  path: "/api/v1/tasks/{id}",
+  path: "/api/tasks/{id}",
   codes: tasksGetCodes,
   statuses: [200],
   request(args: TasksGetArgs): EndpointSpec<200, "GET"> {
     const seg0 = args.id;
     return {
       method: "GET",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
       operation: "tasks.get",
-      route: "GET /api/v1/tasks/{id}",
+      route: "GET /api/tasks/{id}",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksGetCodes,
@@ -2443,16 +2443,16 @@ export type TasksGiveFieldCode = TasksGiveError | "malformed" | "required" | "un
 export const tasksGiveEndpoint = {
   name: "tasks.give",
   method: "POST",
-  path: "/api/v1/tasks/{id}/give",
+  path: "/api/tasks/{id}/give",
   codes: tasksGiveCodes,
   statuses: [200],
   request(args: TasksGiveArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/give`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/give`,
       operation: "tasks.give",
-      route: "POST /api/v1/tasks/{id}/give",
+      route: "POST /api/tasks/{id}/give",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2497,16 +2497,16 @@ export type TasksLinkFieldCode = TasksLinkError | "malformed" | "required" | "un
 export const tasksLinkEndpoint = {
   name: "tasks.link",
   method: "POST",
-  path: "/api/v1/tasks/{id}/link",
+  path: "/api/tasks/{id}/link",
   codes: tasksLinkCodes,
   statuses: [200],
   request(args: TasksLinkArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/link`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/link`,
       operation: "tasks.link",
-      route: "POST /api/v1/tasks/{id}/link",
+      route: "POST /api/tasks/{id}/link",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2564,15 +2564,15 @@ export type TasksListFieldCode = TasksListError | "malformed" | "required" | "un
 export const tasksListEndpoint = {
   name: "tasks.list",
   method: "GET",
-  path: "/api/v1/tasks",
+  path: "/api/tasks",
   codes: tasksListCodes,
   statuses: [200],
   request(args: TasksListArgs): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/tasks" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["project", globalThis.Object.hasOwn(args, "project") ? args.project : undefined], ["state", globalThis.Object.hasOwn(args, "state") ? args.state : undefined], ["blocking", globalThis.Object.hasOwn(args, "blocking") ? args.blocking : undefined], ["stale_ms", globalThis.Object.hasOwn(args, "stale_ms") ? args.stale_ms : undefined], ["since", globalThis.Object.hasOwn(args, "since") ? args.since : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined], ["ready", globalThis.Object.hasOwn(args, "ready") ? args.ready : undefined], ["unowned", globalThis.Object.hasOwn(args, "unowned") ? args.unowned : undefined], ["mine", globalThis.Object.hasOwn(args, "mine") ? args.mine : undefined], ["waiting", globalThis.Object.hasOwn(args, "waiting") ? args.waiting : undefined], ["queued", globalThis.Object.hasOwn(args, "queued") ? args.queued : undefined], ["in_progress", globalThis.Object.hasOwn(args, "in_progress") ? args.in_progress : undefined], ["due", globalThis.Object.hasOwn(args, "due") ? args.due : undefined]]),
+      path: "/api/tasks" + qs([["path", globalThis.Object.hasOwn(args, "path") ? args.path : undefined], ["project", globalThis.Object.hasOwn(args, "project") ? args.project : undefined], ["state", globalThis.Object.hasOwn(args, "state") ? args.state : undefined], ["blocking", globalThis.Object.hasOwn(args, "blocking") ? args.blocking : undefined], ["stale_ms", globalThis.Object.hasOwn(args, "stale_ms") ? args.stale_ms : undefined], ["since", globalThis.Object.hasOwn(args, "since") ? args.since : undefined], ["cursor", globalThis.Object.hasOwn(args, "cursor") ? args.cursor : undefined], ["limit", globalThis.Object.hasOwn(args, "limit") ? args.limit : undefined], ["ready", globalThis.Object.hasOwn(args, "ready") ? args.ready : undefined], ["unowned", globalThis.Object.hasOwn(args, "unowned") ? args.unowned : undefined], ["mine", globalThis.Object.hasOwn(args, "mine") ? args.mine : undefined], ["waiting", globalThis.Object.hasOwn(args, "waiting") ? args.waiting : undefined], ["queued", globalThis.Object.hasOwn(args, "queued") ? args.queued : undefined], ["in_progress", globalThis.Object.hasOwn(args, "in_progress") ? args.in_progress : undefined], ["due", globalThis.Object.hasOwn(args, "due") ? args.due : undefined]]),
       operation: "tasks.list",
-      route: "GET /api/v1/tasks",
+      route: "GET /api/tasks",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksListCodes,
@@ -2616,16 +2616,16 @@ export type TasksOpenFieldCode = TasksOpenError | "malformed" | "required" | "un
 export const tasksOpenEndpoint = {
   name: "tasks.open",
   method: "POST",
-  path: "/api/v1/tasks/{id}/open",
+  path: "/api/tasks/{id}/open",
   codes: tasksOpenCodes,
   statuses: [200],
   request(args: TasksOpenArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/open`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/open`,
       operation: "tasks.open",
-      route: "POST /api/v1/tasks/{id}/open",
+      route: "POST /api/tasks/{id}/open",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2669,16 +2669,16 @@ export type TasksReleaseFieldCode = TasksReleaseError | "malformed" | "required"
 export const tasksReleaseEndpoint = {
   name: "tasks.release",
   method: "POST",
-  path: "/api/v1/tasks/{id}/release",
+  path: "/api/tasks/{id}/release",
   codes: tasksReleaseCodes,
   statuses: [200],
   request(args: TasksReleaseArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/release`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/release`,
       operation: "tasks.release",
-      route: "POST /api/v1/tasks/{id}/release",
+      route: "POST /api/tasks/{id}/release",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksReleaseCodes,
@@ -2722,16 +2722,16 @@ export type TasksTakeFieldCode = TasksTakeError | "malformed" | "required" | "un
 export const tasksTakeEndpoint = {
   name: "tasks.take",
   method: "POST",
-  path: "/api/v1/tasks/{id}/take",
+  path: "/api/tasks/{id}/take",
   codes: tasksTakeCodes,
   statuses: [200],
   request(args: TasksTakeArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/take`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/take`,
       operation: "tasks.take",
-      route: "POST /api/v1/tasks/{id}/take",
+      route: "POST /api/tasks/{id}/take",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2757,38 +2757,38 @@ export function tasksTake(args: TasksTakeArgs, opts?: ClientOpts): globalThis.Pr
   return noDetail(clientRequest<TaskRow, TasksTakeError, 200>(buildSpec(() => tasksTakeEndpoint.request(args)), tasksTakeEndpoint.decode, opts));
 }
 
-export interface TasksTakenextArgs {
+export interface TasksTakeNextArgs {
   readonly body: TakeNextBody;
 }
 
-const tasksTakenextCodes = ["replay_pending", "body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksTakeNextCodes = ["replay_pending", "invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
-export type TasksTakenextError = (typeof tasksTakenextCodes)[number];
+export type TasksTakeNextError = (typeof tasksTakeNextCodes)[number];
 
-export type TasksTakenextFieldCode = TasksTakenextError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+export type TasksTakeNextFieldCode = TasksTakeNextError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Take the next ready task
  *
  * Not served yet: once the body names exactly one of path and project, answers replay_pending and claims nothing; pick a ready task and take it by id.
  */
-export const tasksTakenextEndpoint = {
-  name: "tasks.takenext",
+export const tasksTakeNextEndpoint = {
+  name: "tasks.take_next",
   method: "POST",
-  path: "/api/v1/tasks/take-next",
-  codes: tasksTakenextCodes,
+  path: "/api/tasks/take-next",
+  codes: tasksTakeNextCodes,
   statuses: [200],
-  request(args: TasksTakenextArgs): EndpointSpec<200, "POST"> {
+  request(args: TasksTakeNextArgs): EndpointSpec<200, "POST"> {
     return {
       method: "POST",
-      path: "/api/v1/tasks/take-next",
-      operation: "tasks.takenext",
-      route: "POST /api/v1/tasks/take-next",
+      path: "/api/tasks/take-next",
+      operation: "tasks.take_next",
+      route: "POST /api/tasks/take-next",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
-      codes: tasksTakenextCodes,
-      noEffect: ["replay_pending", "body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      codes: tasksTakeNextCodes,
+      noEffect: ["replay_pending", "invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2805,8 +2805,8 @@ export const tasksTakenextEndpoint = {
  *
  * Not served yet: once the body names exactly one of path and project, answers replay_pending and claims nothing; pick a ready task and take it by id.
  */
-export function tasksTakenext(args: TasksTakenextArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksTakenextError, 200>> {
-  return noDetail(clientRequest<TaskRow, TasksTakenextError, 200>(buildSpec(() => tasksTakenextEndpoint.request(args)), tasksTakenextEndpoint.decode, opts));
+export function tasksTakeNext(args: TasksTakeNextArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<TaskRow, TasksTakeNextError, 200>> {
+  return noDetail(clientRequest<TaskRow, TasksTakeNextError, 200>(buildSpec(() => tasksTakeNextEndpoint.request(args)), tasksTakeNextEndpoint.decode, opts));
 }
 
 export interface TasksUnlinkArgs {
@@ -2828,16 +2828,16 @@ export type TasksUnlinkFieldCode = TasksUnlinkError | "malformed" | "required" |
 export const tasksUnlinkEndpoint = {
   name: "tasks.unlink",
   method: "POST",
-  path: "/api/v1/tasks/{id}/unlink",
+  path: "/api/tasks/{id}/unlink",
   codes: tasksUnlinkCodes,
   statuses: [200],
   request(args: TasksUnlinkArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/unlink`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/unlink`,
       operation: "tasks.unlink",
-      route: "POST /api/v1/tasks/{id}/unlink",
+      route: "POST /api/tasks/{id}/unlink",
       wire: WIRE_VERSION,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
@@ -2870,7 +2870,7 @@ export interface TasksUpdateArgs {
   readonly ifMatch: string;
 }
 
-const tasksUpdateCodes = ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksUpdateCodes = ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksUpdateError = (typeof tasksUpdateCodes)[number];
 
@@ -2884,7 +2884,7 @@ export type TasksUpdateFieldCode = TasksUpdateError | "malformed" | "required" |
 export const tasksUpdateEndpoint = {
   name: "tasks.update",
   method: "POST",
-  path: "/api/v1/tasks/{id}/update",
+  path: "/api/tasks/{id}/update",
   codes: tasksUpdateCodes,
   statuses: [200],
   request(args: TasksUpdateArgs): EndpointSpec<200, "POST"> | undefined {
@@ -2897,15 +2897,15 @@ export const tasksUpdateEndpoint = {
     headers["If-Match"] = ifMatch;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/update`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/update`,
       operation: "tasks.update",
-      route: "POST /api/v1/tasks/{id}/update",
+      route: "POST /api/tasks/{id}/update",
       wire: WIRE_VERSION,
       headers,
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksUpdateCodes,
-      noEffect: ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "body_fields_conflict", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2944,16 +2944,16 @@ export type TasksWaitFieldCode = TasksWaitError | "malformed" | "required" | "un
 export const tasksWaitEndpoint = {
   name: "tasks.wait",
   method: "POST",
-  path: "/api/v1/tasks/{id}/wait",
+  path: "/api/tasks/{id}/wait",
   codes: tasksWaitCodes,
   statuses: [200],
   request(args: TasksWaitArgs): EndpointSpec<200, "POST"> {
     const seg0 = args.id;
     return {
       method: "POST",
-      path: `/api/v1/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/wait`,
+      path: `/api/tasks/${globalThis.encodeURIComponent(globalThis.String(seg0))}/wait`,
       operation: "tasks.wait",
-      route: "POST /api/v1/tasks/{id}/wait",
+      route: "POST /api/tasks/{id}/wait",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksWaitCodes,
@@ -2996,16 +2996,16 @@ export type ThreadsDeleteFieldCode = ThreadsDeleteError | "malformed" | "require
 export const threadsDeleteEndpoint = {
   name: "threads.delete",
   method: "DELETE",
-  path: "/api/v1/threads/{id}",
+  path: "/api/threads/{id}",
   codes: threadsDeleteCodes,
   statuses: [204],
   request(args: ThreadsDeleteArgs): EndpointSpec<204, "DELETE"> {
     const seg0 = args.id;
     return {
       method: "DELETE",
-      path: `/api/v1/threads/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
+      path: `/api/threads/${globalThis.encodeURIComponent(globalThis.String(seg0))}`,
       operation: "threads.delete",
-      route: "DELETE /api/v1/threads/{id}",
+      route: "DELETE /api/threads/{id}",
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
@@ -3044,15 +3044,15 @@ export type VersionGetFieldCode = VersionGetError | "malformed" | "required" | "
 export const versionGetEndpoint = {
   name: "version.get",
   method: "GET",
-  path: "/api/v1/version",
+  path: "/api/version",
   codes: versionGetCodes,
   statuses: [200],
   request(): EndpointSpec<200, "GET"> {
     return {
       method: "GET",
-      path: "/api/v1/version",
+      path: "/api/version",
       operation: "version.get",
-      route: "GET /api/v1/version",
+      route: "GET /api/version",
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: versionGetCodes,
@@ -3129,7 +3129,7 @@ export const ENDPOINTS = {
   "tasks.open": tasksOpenEndpoint,
   "tasks.release": tasksReleaseEndpoint,
   "tasks.take": tasksTakeEndpoint,
-  "tasks.takenext": tasksTakenextEndpoint,
+  "tasks.take_next": tasksTakeNextEndpoint,
   "tasks.unlink": tasksUnlinkEndpoint,
   "tasks.update": tasksUpdateEndpoint,
   "tasks.wait": tasksWaitEndpoint,
@@ -3158,14 +3158,13 @@ export const ERROR_CODES = {
   "rate_limited": { status: 429, remediation: "Wait for the Retry-After delay, then retry.", noEffect: true, preLookup: true },
   "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs.", noEffect: true, preLookup: true },
   "auth_forbidden": { status: 403, remediation: "Your account cannot do this.", noEffect: true, preLookup: true },
-  "body_fields_conflict": { status: 400, remediation: "Fix the body's fields as the refusal names them, then resend it.", noEffect: true, preLookup: false },
+  "invalid_body": { status: 400, remediation: "Fix the fields the error names, then send the request again.", noEffect: true, preLookup: false },
   "retract_window_closed": { status: 409, remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it.", noEffect: true, preLookup: false },
   "post_not_sender": { status: 403, remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it.", noEffect: true, preLookup: false },
   "replace_removed": { status: 409, remediation: "That post was removed: post the text again.", noEffect: true, preLookup: false },
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json.", noEffect: true, preLookup: true },
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it.", noEffect: true, preLookup: true },
   "body_too_large": { status: 413, remediation: "Send a smaller request body.", noEffect: true, preLookup: true },
-  "invalid_body": { status: 400, remediation: "Fix the fields the error names, then send the request again.", noEffect: true, preLookup: false },
   "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot.", noEffect: true, preLookup: true },
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request.", noEffect: true, preLookup: false },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor.", noEffect: true, preLookup: true },
@@ -3198,7 +3197,7 @@ export const ERROR_CODES = {
   "task_cycle": { status: 409, remediation: "The link would make the task need itself; link another task.", noEffect: true, preLookup: false },
   "task_already_open": { status: 409, remediation: "The task is already open; use take to own it.", noEffect: true, preLookup: false },
   "task_taken": { status: 409, remediation: "Another identity owns the task; ask its owner to give it, or pick another.", noEffect: true, preLookup: false },
-  "replay_pending": { status: 503, remediation: "Pick a task with GET /api/v1/tasks and take it by id.", noEffect: true, preLookup: false },
+  "replay_pending": { status: 503, remediation: "Pick a task with GET /api/tasks and take it by id.", noEffect: true, preLookup: false },
 } as const;
 
 /** Each change kind's feed source. */
@@ -3217,7 +3216,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "7cf0770edb126269";
+export const WIRE_VERSION = "26dc2cf14376ceeb";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

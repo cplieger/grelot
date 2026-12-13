@@ -82,12 +82,12 @@ func TestContract(t *testing.T) {
 	b := h.create(t, map[string]any{"title": "b"})
 	c := h.create(t, map[string]any{"title": "c"})
 	d := h.create(t, map[string]any{"title": "d", "state": "draft", "revisit": testNow.Add(time.Hour).Format(time.RFC3339)})
-	pr := h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}})
+	pr := h.call(t, asAda, http.MethodPost, "/api/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}})
 	if pr.Code != http.StatusCreated {
 		t.Fatalf("project: %d %s", pr.Code, pr.Body)
 	}
 	project := decode[ProjectRow](t, pr)
-	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
 	ada := func(m, target string, body any) *http.Request { return req(t, m, target, "key k1", "s-ada", body) }
 	user := func(m, target string, body any) *http.Request { return req(t, m, target, "session s1", "", body) }
 	tagged := func(r *http.Request, tag string) *http.Request {
@@ -95,32 +95,32 @@ func TestContract(t *testing.T) {
 		return r
 	}
 	ident := h.agt.rows[0]
-	page := decode[InboxPage](t, h.serve(ada(http.MethodGet, "/api/v1/inbox", nil)))
+	page := decode[InboxPage](t, h.serve(ada(http.MethodGet, "/api/inbox", nil)))
 	cases := []httpwiretest.Case{
-		{Row: "posts.create", Request: ada(http.MethodPost, "/api/v1/posts", postBody("names", "bob", "nobody"))},
-		{Row: "history.list", Request: ada(http.MethodGet, "/api/v1/history?limit=2", nil)},
-		{Row: "conversations.list", Request: ada(http.MethodGet, "/api/v1/conversations", nil)},
-		{Row: "inbox.list", Request: ada(http.MethodGet, "/api/v1/inbox", nil)},
-		{Row: "inbox.ack", Request: ada(http.MethodPost, "/api/v1/inbox/ack", map[string]any{"token": page.Token})},
-		{Row: "posts.receipts", Request: ada(http.MethodGet, "/api/v1/posts/1/receipts", nil)},
-		{Row: "announcements.receipts", Request: ada(http.MethodGet, "/api/v1/announcements/1/receipts", nil)},
-		{Row: "subscriptions.follow", Request: ada(http.MethodPost, "/api/v1/subscriptions/follow", map[string]any{"target": map[string]any{"kind": "path", "path": "/workspace/grelot"}, "level": "all"})},
-		{Row: "subscriptions.delete", Request: ada(http.MethodDelete, "/api/v1/subscriptions?kind=path&path=/workspace/grelot", nil)},
-		{Row: "posts.replace", Request: ada(http.MethodPost, "/api/v1/posts/1/replace", map[string]any{"subject": "fixed", "body": "the right hash"})},
-		{Row: "announcements.replace", Request: ada(http.MethodPost, "/api/v1/announcements/5/replace", map[string]any{"subject": "fixed"})},
-		{Row: "posts.retract", Request: ada(http.MethodPost, "/api/v1/posts/1/retract", nil)},
-		{Row: "announcements.retract", Request: ada(http.MethodPost, "/api/v1/announcements/5/retract", nil)},
-		{Row: "posts.delete", Request: user(http.MethodDelete, "/api/v1/posts/2", nil)},
-		{Row: "announcements.delete", Request: user(http.MethodDelete, "/api/v1/announcements/1", nil)},
-		{Row: "threads.delete", Request: user(http.MethodDelete, "/api/v1/threads/7", nil)},
-		{Row: "reservations.create", Request: ada(http.MethodPost, "/api/v1/reservations", reserveBody(600_000))},
-		{Row: "reservations.list", Request: ada(http.MethodGet, "/api/v1/reservations", nil)},
-		{Row: "reservations.renew", Request: ada(http.MethodPost, "/api/v1/reservations/1/renew", map[string]any{"ttl_ms": 600_000})},
-		{Row: "holders.list", Request: ada(http.MethodGet, "/api/v1/holders?path=/workspace/grelot", nil)},
-		{Row: "reservations.release", Request: ada(http.MethodPost, "/api/v1/reservations/1/release", nil)},
-		{Row: "tasks.create", Request: ada(http.MethodPost, "/api/v1/tasks", map[string]any{"title": "e", "path": "/workspace/grelot"})},
-		{Row: "tasks.list", Request: ada(http.MethodGet, "/api/v1/tasks?limit=2", nil)},
-		{Row: "overview.get", Request: ada(http.MethodGet, "/api/v1/overview", nil)},
+		{Row: "posts.create", Request: ada(http.MethodPost, "/api/posts", postBody("names", "bob", "nobody"))},
+		{Row: "history.list", Request: ada(http.MethodGet, "/api/history?limit=2", nil)},
+		{Row: "conversations.list", Request: ada(http.MethodGet, "/api/conversations", nil)},
+		{Row: "inbox.list", Request: ada(http.MethodGet, "/api/inbox", nil)},
+		{Row: "inbox.ack", Request: ada(http.MethodPost, "/api/inbox/ack", map[string]any{"token": page.Token})},
+		{Row: "posts.receipts", Request: ada(http.MethodGet, "/api/posts/1/receipts", nil)},
+		{Row: "announcements.receipts", Request: ada(http.MethodGet, "/api/announcements/1/receipts", nil)},
+		{Row: "subscriptions.follow", Request: ada(http.MethodPost, "/api/subscriptions/follow", map[string]any{"target": map[string]any{"kind": "path", "path": "/workspace/grelot"}, "level": "all"})},
+		{Row: "subscriptions.delete", Request: ada(http.MethodDelete, "/api/subscriptions?kind=path&path=/workspace/grelot", nil)},
+		{Row: "posts.replace", Request: ada(http.MethodPost, "/api/posts/1/replace", map[string]any{"subject": "fixed", "body": "the right hash"})},
+		{Row: "announcements.replace", Request: ada(http.MethodPost, "/api/announcements/5/replace", map[string]any{"subject": "fixed"})},
+		{Row: "posts.retract", Request: ada(http.MethodPost, "/api/posts/1/retract", nil)},
+		{Row: "announcements.retract", Request: ada(http.MethodPost, "/api/announcements/5/retract", nil)},
+		{Row: "posts.delete", Request: user(http.MethodDelete, "/api/posts/2", nil)},
+		{Row: "announcements.delete", Request: user(http.MethodDelete, "/api/announcements/1", nil)},
+		{Row: "threads.delete", Request: user(http.MethodDelete, "/api/threads/7", nil)},
+		{Row: "reservations.create", Request: ada(http.MethodPost, "/api/reservations", reserveBody(600_000))},
+		{Row: "reservations.list", Request: ada(http.MethodGet, "/api/reservations", nil)},
+		{Row: "reservations.renew", Request: ada(http.MethodPost, "/api/reservations/1/renew", map[string]any{"ttl_ms": 600_000})},
+		{Row: "holders.list", Request: ada(http.MethodGet, "/api/holders?path=/workspace/grelot", nil)},
+		{Row: "reservations.release", Request: ada(http.MethodPost, "/api/reservations/1/release", nil)},
+		{Row: "tasks.create", Request: ada(http.MethodPost, "/api/tasks", map[string]any{"title": "e", "path": "/workspace/grelot"})},
+		{Row: "tasks.list", Request: ada(http.MethodGet, "/api/tasks?limit=2", nil)},
+		{Row: "overview.get", Request: ada(http.MethodGet, "/api/overview", nil)},
 		{Row: "tasks.get", Request: ada(http.MethodGet, taskURL(a.ID, ""), nil)},
 		{Row: "tasks.update", Request: tagged(ada(http.MethodPost, taskURL(a.ID, "update"), map[string]any{"title": "a2"}), a.Tag)},
 		{Row: "tasks.take", Request: ada(http.MethodPost, taskURL(a.ID, "take"), map[string]any{})},
@@ -133,25 +133,25 @@ func TestContract(t *testing.T) {
 		{Row: "tasks.done", Request: ada(http.MethodPost, taskURL(b.ID, "done"), map[string]any{})},
 		{Row: "tasks.drop", Request: ada(http.MethodPost, taskURL(c.ID, "drop"), map[string]any{})},
 		{Row: "tasks.open", Request: ada(http.MethodPost, taskURL(d.ID, "open"), nil)},
-		{Row: "tasks.takenext", Request: ada(http.MethodPost, "/api/v1/tasks/take-next", map[string]any{"path": "/workspace/grelot"})},
-		{Row: "projects.create", Request: ada(http.MethodPost, "/api/v1/projects", map[string]any{"name": "q", "paths": []string{"/workspace/grelot"}})},
-		{Row: "projects.list", Request: ada(http.MethodGet, "/api/v1/projects", nil)},
-		{Row: "projects.update", Request: tagged(ada(http.MethodPost, fmt.Sprintf("/api/v1/projects/%d/update", project.ID), map[string]any{"outcome": "shipped"}), project.Tag)},
-		{Row: "events.wait", Request: ada(http.MethodPost, "/api/v1/events/wait", map[string]any{"wait_ms": 1000})},
-		{Row: "delegates.create", Request: ada(http.MethodPost, "/api/v1/delegates", map[string]any{"label": "other", "ttl_ms": 600_000})},
-		{Row: "identities.register", Request: req(t, http.MethodPost, "/api/v1/register", "key k1", "s-sub", registerBody("", link))},
-		{Row: "identities.list", Request: user(http.MethodGet, "/api/v1/identities", nil)},
-		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/api/v1/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
-		{Row: "stats.get", Request: user(http.MethodGet, "/api/v1/stats?days=3", nil)},
-		{Row: "version.get", Request: req(t, http.MethodGet, "/api/v1/version", "", "", nil)},
-		{Row: "document.get", Request: req(t, http.MethodGet, "/api/v1/openapi.json", "", "", nil)},
-		{Row: "identities.revive", Request: req(t, http.MethodPost, "/api/v1/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 600_000})},
-		{Row: "me.get", Request: ada(http.MethodGet, "/api/v1/me", nil)},
-		{Row: "me.update", Request: ada(http.MethodPost, "/api/v1/me/update", map[string]any{"description": "contract"})},
-		{Row: "delegates.revoke", Request: ada(http.MethodPost, "/api/v1/delegates/spare/revoke", nil)},
-		{Row: "lifecycle.report", Request: ada(http.MethodPost, "/api/v1/lifecycle/report", map[string]any{"event": "turn_end"})},
-		{Row: "events.hold", Request: ada(http.MethodPost, "/api/v1/events/hold", map[string]any{"for": "stop"})},
-		{Row: "me.delete", Request: req(t, http.MethodDelete, "/api/v1/me", "key k2", "s-bob", nil)},
+		{Row: "tasks.take_next", Request: ada(http.MethodPost, "/api/tasks/take-next", map[string]any{"path": "/workspace/grelot"})},
+		{Row: "projects.create", Request: ada(http.MethodPost, "/api/projects", map[string]any{"name": "q", "paths": []string{"/workspace/grelot"}})},
+		{Row: "projects.list", Request: ada(http.MethodGet, "/api/projects", nil)},
+		{Row: "projects.update", Request: tagged(ada(http.MethodPost, fmt.Sprintf("/api/projects/%d/update", project.ID), map[string]any{"outcome": "shipped"}), project.Tag)},
+		{Row: "events.wait", Request: ada(http.MethodPost, "/api/events/wait", map[string]any{"wait_ms": 1000})},
+		{Row: "delegates.create", Request: ada(http.MethodPost, "/api/delegates", map[string]any{"label": "other", "ttl_ms": 600_000})},
+		{Row: "identities.register", Request: req(t, http.MethodPost, "/api/register", "key k1", "s-sub", registerBody("", link))},
+		{Row: "identities.list", Request: user(http.MethodGet, "/api/identities", nil)},
+		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/api/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
+		{Row: "stats.get", Request: user(http.MethodGet, "/api/stats?days=3", nil)},
+		{Row: "version.get", Request: req(t, http.MethodGet, "/api/version", "", "", nil)},
+		{Row: "document.get", Request: req(t, http.MethodGet, "/api/openapi.json", "", "", nil)},
+		{Row: "identities.revive", Request: req(t, http.MethodPost, "/api/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 600_000})},
+		{Row: "me.get", Request: ada(http.MethodGet, "/api/me", nil)},
+		{Row: "me.update", Request: ada(http.MethodPost, "/api/me/update", map[string]any{"description": "contract"})},
+		{Row: "delegates.revoke", Request: ada(http.MethodPost, "/api/delegates/spare/revoke", nil)},
+		{Row: "lifecycle.report", Request: ada(http.MethodPost, "/api/lifecycle/report", map[string]any{"event": "turn_end"})},
+		{Row: "events.hold", Request: ada(http.MethodPost, "/api/events/hold", map[string]any{"for": "stop"})},
+		{Row: "me.delete", Request: req(t, http.MethodDelete, "/api/me", "key k2", "s-bob", nil)},
 	}
 	// Every row but the Stream row, which Contract does not serve, has a
 	// case.

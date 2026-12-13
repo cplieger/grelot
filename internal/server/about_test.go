@@ -26,20 +26,18 @@ func commentBody(kind string, id int, wake rule.Wake, names ...wire.Name) map[st
 }
 
 // Every shape refusal of about, target, wake and choice answers its field
-// error under body_fields_conflict, or under invalid_body
-// where the decoder holds the field's enum; nothing is posted.
+// error under invalid_body; nothing is posted.
 func TestPostAboutShape(t *testing.T) {
 	edit := func(b map[string]any, f func(map[string]any)) map[string]any { f(b); return b }
 	for _, tc := range []struct {
 		body        map[string]any
 		name, field string
-		envelope    errcode.Code
 		code        errcode.Code
 	}{
 		{name: "no about", body: edit(postBody(rule.WakeNone), func(b map[string]any) { delete(b, "about") }), field: "about", code: errcode.FieldRequired},
 		{name: "a task with no id", body: edit(commentBody("task", 3, rule.WakeNone), func(b map[string]any) { b["about"] = map[string]any{"kind": "task"} }), field: "about.id", code: errcode.FieldRequired},
 		{name: "none with an id", body: edit(postBody(rule.WakeNone), func(b map[string]any) { b["about"] = map[string]any{"kind": "none", "id": 3} }), field: "about.id", code: errcode.FieldUnknown},
-		{name: "an unknown kind", body: edit(postBody(rule.WakeNone), func(b map[string]any) { b["about"] = map[string]any{"kind": "x"} }), field: "about.kind", code: errcode.FieldEnum, envelope: "invalid_body"},
+		{name: "an unknown kind", body: edit(postBody(rule.WakeNone), func(b map[string]any) { b["about"] = map[string]any{"kind": "x"} }), field: "about.kind", code: errcode.FieldEnum},
 		{name: "none with no target", body: edit(postBody(rule.WakeNone), func(b map[string]any) { delete(b, "target") }), field: "target", code: errcode.FieldRequired},
 		{name: "a comment with a target", body: edit(commentBody("post", 5, rule.WakeNone), func(b map[string]any) {
 			b["target"] = map[string]any{"kind": "path", "path": "/workspace/x"}
@@ -53,13 +51,9 @@ func TestPostAboutShape(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", tc.body))
-			want := tc.envelope
-			if want == "" {
-				want = codeBodyFields
-			}
-			if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != want || !hasField(env, tc.field, tc.code) {
-				t.Errorf("answer %d %s %+v, want 400 %s with {%s, %s}", rec.Code, env.Code, env.Fields, want, tc.field, tc.code)
+			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", tc.body))
+			if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, tc.field, tc.code) {
+				t.Errorf("answer %d %s %+v, want 400 invalid_body with {%s, %s}", rec.Code, env.Code, env.Fields, tc.field, tc.code)
 			}
 			if len(h.msg.posts) != 0 {
 				t.Errorf("%d posts stored, want none", len(h.msg.posts))
@@ -74,7 +68,7 @@ func TestPostAboutShape(t *testing.T) {
 func TestPostComment(t *testing.T) {
 	h := newHarness(t)
 	h.msg.hint = &store.Target{Kind: rule.ThreadPath, Path: "/workspace/x"}
-	rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", commentBody("poll", 10560, rule.WakeNone)))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", commentBody("poll", 10560, rule.WakeNone)))
 	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
 		t.Fatalf("answer %d %s, posts %+v", rec.Code, rec.Body, h.msg.posts)
 	}
@@ -129,7 +123,7 @@ func TestPostRootRefusals(t *testing.T) {
 		t.Run(string(tc.code), func(t *testing.T) {
 			h := newHarness(t)
 			h.msg.postErr = tc.err
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", commentBody("poll", 10560, rule.WakeNone)))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", commentBody("poll", 10560, rule.WakeNone)))
 			env := envelope(t, rec)
 			if rec.Code != tc.status || env.Code != tc.code || !hasField(env, tc.field, tc.code) {
 				t.Errorf("answer %d %s %+v, want %d %s with {%s, %s}", rec.Code, env.Code, env.Fields, tc.status, tc.code, tc.field, tc.code)
@@ -160,7 +154,7 @@ func TestRowsOfServerPostsAndComments(t *testing.T) {
 			About: store.About{Kind: rule.AboutPost, ID: 4, Removed: true}, Subject: "late", Body: "b",
 		},
 	}
-	rec := h.serve(req(t, http.MethodGet, "/api/v1/history?limit=10", "key k1", "s-ada", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/history?limit=10", "key k1", "s-ada", nil))
 	var page struct {
 		Items []map[string]json.RawMessage `json:"items"`
 	}

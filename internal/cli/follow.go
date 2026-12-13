@@ -44,7 +44,7 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	default:
 		return usagef(r.verb, "--wake=%s is not a level: --wake=mentions, --wake=tasks or --wake=all", safe(*level))
 	}
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/subscriptions/follow", Body: &body}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/subscriptions/follow", Body: &body}, nil); err != nil {
 		return rootHint(err)
 	}
 	r.followed()
@@ -75,7 +75,7 @@ func (r *run) unsubscribe(ctx context.Context, t *server.SubscriptionTarget) err
 	case t.ID != nil:
 		q.Set("id", strconv.FormatInt(int64(*t.ID), 10))
 	}
-	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/api/v1/subscriptions", Query: q}, nil); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodDelete, Path: "/api/subscriptions", Query: q}, nil); err != nil {
 		return rootHint(err)
 	}
 	fmt.Fprintf(r.Stdout, "grelot: no longer following %s\n", followTarget(t))

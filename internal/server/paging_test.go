@@ -31,7 +31,7 @@ func refID(item map[string]any) float64 { return itemID(item["ref"].(map[string]
 
 var listRows = map[string]listRow{
 	"history.list": {
-		target: "/api/v1/history", as: asAda, id: refID,
+		target: "/api/history", as: asAda, id: refID,
 		add: func(_ *testing.T, h *taskHarness, n int) {
 			h.msg.mu.Lock()
 			defer h.msg.mu.Unlock()
@@ -42,7 +42,7 @@ var listRows = map[string]listRow{
 		},
 	},
 	"inbox.list": {
-		target: "/api/v1/inbox", as: asAda, id: refID,
+		target: "/api/inbox", as: asAda, id: refID,
 		add: func(_ *testing.T, h *taskHarness, n int) {
 			h.msg.mu.Lock()
 			defer h.msg.mu.Unlock()
@@ -52,7 +52,7 @@ var listRows = map[string]listRow{
 		},
 	},
 	"conversations.list": {
-		target: "/api/v1/conversations", as: asAda,
+		target: "/api/conversations", as: asAda,
 		id: func(item map[string]any) float64 { return item["thread"].(map[string]any)["id"].(float64) },
 		add: func(_ *testing.T, h *taskHarness, n int) {
 			h.msg.mu.Lock()
@@ -63,31 +63,31 @@ var listRows = map[string]listRow{
 		},
 	},
 	"reservations.list": {
-		target: "/api/v1/reservations", as: asAda, id: itemID,
+		target: "/api/reservations", as: asAda, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) {
 			body := map[string]any{"path": fmt.Sprintf("/workspace/x%d", n), "reason": "r", "ttl_ms": 600_000}
-			if rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", body)); rec.Code != http.StatusCreated {
+			if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "s-ada", body)); rec.Code != http.StatusCreated {
 				t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 			}
 		},
 	},
 	"tasks.list": {
-		target: "/api/v1/tasks", as: asAda, id: itemID,
+		target: "/api/tasks", as: asAda, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) { h.create(t, map[string]any{"title": fmt.Sprint("t", n)}) },
 	},
 	"projects.list": {
-		target: "/api/v1/projects", as: asAda, id: itemID,
+		target: "/api/projects", as: asAda, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) {
 			body := map[string]any{"name": fmt.Sprint("p", n), "paths": []string{"/workspace/grelot"}}
-			if rec := h.call(t, asAda, http.MethodPost, "/api/v1/projects", body); rec.Code != http.StatusCreated {
+			if rec := h.call(t, asAda, http.MethodPost, "/api/projects", body); rec.Code != http.StatusCreated {
 				t.Fatalf("project: %d %s", rec.Code, rec.Body)
 			}
 		},
 	},
 	"identities.list": {
-		target: "/api/v1/identities", as: asUser, id: itemID,
+		target: "/api/identities", as: asUser, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) {
-			r := req(t, http.MethodPost, "/api/v1/register", fmt.Sprint("key n", n), fmt.Sprint("s-n", n), registerBody(fmt.Sprint("n", n), ""))
+			r := req(t, http.MethodPost, "/api/register", fmt.Sprint("key n", n), fmt.Sprint("s-n", n), registerBody(fmt.Sprint("n", n), ""))
 			if rec := h.serve(r); rec.Code != http.StatusCreated {
 				t.Fatalf("register: %d %s", rec.Code, rec.Body)
 			}

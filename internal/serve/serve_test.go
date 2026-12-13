@@ -114,7 +114,7 @@ func newAPI(t *testing.T, l Limits) (*API, heldWakes) {
 
 func waitRequest(ctx context.Context, t *testing.T, base, principal string) *http.Request {
 	t.Helper()
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/events/wait", bytes.NewReader([]byte(`{"wait_ms":600000}`)))
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/events/wait", bytes.NewReader([]byte(`{"wait_ms":600000}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestHeldCaps(t *testing.T) {
 func TestKeyRate(t *testing.T) {
 	a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: time.Hour}})
 	get := func(principal string) *httptest.ResponseRecorder {
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/stats", http.NoBody)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/stats", http.NoBody)
 		r.Header.Set("Principal", principal)
 		rec := httptest.NewRecorder()
 		a.Handler().ServeHTTP(rec, r)
@@ -298,7 +298,7 @@ func TestServe(t *testing.T) {
 	served := make(chan error, 1)
 	go func() { served <- l.Serve(ctx) }()
 
-	if code, body := get(t, api+"/api/v1/stats"); code != http.StatusOK || !strings.Contains(body, `"posts"`) {
+	if code, body := get(t, api+"/api/stats"); code != http.StatusOK || !strings.Contains(body, `"posts"`) {
 		t.Errorf("the API answered %d %s", code, body)
 	}
 	if code, _ := get(t, api+"/healthz"); code != http.StatusNotFound {
@@ -310,7 +310,7 @@ func TestServe(t *testing.T) {
 	if code, body := get(t, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_posts_refused_total") {
 		t.Errorf("/metrics answered %d", code)
 	}
-	if code, _ := get(t, ops+"/api/v1/stats"); code != http.StatusNotFound {
+	if code, _ := get(t, ops+"/api/stats"); code != http.StatusNotFound {
 		t.Errorf("the API on the operations port answered %d, want 404", code)
 	}
 
@@ -393,7 +393,7 @@ func TestRetryAfterRoundsUp(t *testing.T) {
 			a, _ := newAPI(t, Limits{KeyRate: httpserver.KeyedRate{Burst: 1, Interval: tc.interval}})
 			var rec *httptest.ResponseRecorder
 			for range 2 {
-				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/stats", http.NoBody)
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/stats", http.NoBody)
 				r.Header.Set("Principal", "key k1")
 				rec = httptest.NewRecorder()
 				a.Handler().ServeHTTP(rec, r)
@@ -433,8 +433,8 @@ func TestGuardRefusesByClass(t *testing.T) {
 		t.Fatalf("NewAPI: %v", err)
 	}
 	for _, tc := range []struct{ principal, method, target string }{
-		{"key k1", http.MethodDelete, "/api/v1/threads/7"},
-		{"session s1", http.MethodPost, "/api/v1/posts/1/retract"},
+		{"key k1", http.MethodDelete, "/api/threads/7"},
+		{"session s1", http.MethodPost, "/api/posts/1/retract"},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, http.NoBody)
 		r.Header.Set("Principal", tc.principal)

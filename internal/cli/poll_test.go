@@ -39,7 +39,7 @@ func TestPoll_sendsThePoll(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 			}
-			sent := rs.sent("POST /api/v1/posts")
+			sent := rs.sent("POST /api/posts")
 			if len(sent) != 1 {
 				t.Fatalf("posts sent %d, want 1", len(sent))
 			}
@@ -119,8 +119,8 @@ func TestPoll_printsTheVoteAndReadCommands(t *testing.T) {
 // CLI adds no direct-post reply, since a poll has no direct form.
 func TestPoll_anAddressedAnnouncementPrintsNoReply(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /api/v1/posts":     {status: http.StatusBadRequest, body: envelope("announce_addressed", "an announcement names nobody or @all")},
-		"POST /api/v1/me/update": {body: `{}`},
+		"POST /api/posts":     {status: http.StatusBadRequest, body: envelope("announce_addressed", "an announcement names nobody or @all")},
+		"POST /api/me/update": {body: `{}`},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	a.env.Stdin = strings.NewReader("@ada: vote")

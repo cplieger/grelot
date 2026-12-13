@@ -83,7 +83,7 @@ const (
 // sentAndCleared refuses an update body that sends a field and names it
 // in clear.
 func sentAndCleared() *httpwire.Error {
-	return refuse(codeBodyFields, "a field is either sent or named in clear, not both", errcode.FieldErrors{{Path: "clear", Code: errcode.FieldDuplicate}})
+	return refuse(codeInvalidBody, "a field is either sent or named in clear, not both", errcode.FieldErrors{{Path: "clear", Code: errcode.FieldDuplicate}})
 }
 
 // refs renders ids as IdentityRefs under their current names.

@@ -130,7 +130,7 @@ var wireVersion = sync.OnceValue(func() string { return httpwire.WireVersion(doc
 const retryDelay = 250 * time.Millisecond
 
 // Request is one API call. Path is the route under the server URL, such as
-// /api/v1/me; Header adds to the identity headers; Body, when not nil, goes out
+// /api/me; Header adds to the identity headers; Body, when not nil, goes out
 // as JSON. Timeout bounds the call with its retries, defaultTimeout when
 // zero. Anonymous sends no bearer, no Grelot-Version and no identity
 // header, for a public row: the client floor refuses only a request naming

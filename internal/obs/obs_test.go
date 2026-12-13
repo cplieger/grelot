@@ -184,19 +184,19 @@ func TestServeState_aFailedCountServesTheLastGoodOne(t *testing.T) {
 
 func TestRecordHTTP_labelsByRouteAndCode(t *testing.T) {
 	m := New()
-	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/v1/me", Status: 200, Latency: 30 * time.Millisecond})
-	m.RecordHTTP(httpserver.RequestMetric{Method: "PATCH", Path: "/api/v1/me", Status: 200, Latency: time.Millisecond})
-	m.RecordHTTP(httpserver.RequestMetric{Method: "POST", Path: "/api/v1/posts", Status: 507})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/me", Status: 200, Latency: 30 * time.Millisecond})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "PATCH", Path: "/api/me", Status: 200, Latency: time.Millisecond})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "POST", Path: "/api/posts", Status: 507})
 	fams := gather(t, m)
-	if v := value(t, fams["grelot_http_requests_total"], "/api/v1/me", "200"); v != 2 {
-		t.Errorf("/api/v1/me 200 = %v, want 2", v)
+	if v := value(t, fams["grelot_http_requests_total"], "/api/me", "200"); v != 2 {
+		t.Errorf("/api/me 200 = %v, want 2", v)
 	}
-	if v := value(t, fams["grelot_http_requests_total"], "/api/v1/posts", "507"); v != 1 {
-		t.Errorf("/api/v1/posts 507 = %v, want 1", v)
+	if v := value(t, fams["grelot_http_requests_total"], "/api/posts", "507"); v != 1 {
+		t.Errorf("/api/posts 507 = %v, want 1", v)
 	}
 	for _, s := range fams["grelot_http_request_duration_seconds"].Samples {
-		if s.Labels[0].Value == "/api/v1/me" && s.Histogram.Count != 2 {
-			t.Errorf("/api/v1/me latency count %d, want 2", s.Histogram.Count)
+		if s.Labels[0].Value == "/api/me" && s.Histogram.Count != 2 {
+			t.Errorf("/api/me latency count %d, want 2", s.Histogram.Count)
 		}
 	}
 }

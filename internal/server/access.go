@@ -84,7 +84,7 @@ func accessRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "delegates.create", Method: http.MethodPost, Path: "/delegates", Summary: "Make a delegate link",
-			Description: "Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.",
+			Description: "Makes a one-time link a subagent registers with; only POST /api/register spends it.",
 			Request:     reflect.TypeFor[DelegateBody](), Response: reflect.TypeFor[DelegateAnswer](),
 			Status: http.StatusCreated, Access: accessAgent, ShownOnce: true, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
 		},
@@ -94,7 +94,7 @@ func accessRows() []httpwire.Endpoint {
 			Request:     reflect.TypeFor[RegisterBody](), Response: row,
 			Status: http.StatusCreated, Successes: []httpwire.Success{{Status: http.StatusOK, Response: row}},
 			Access: accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
-			Codes:   []errcode.Code{store.CodeNameHeld, codeBodyFields},
+			Codes:   []errcode.Code{store.CodeNameHeld, codeInvalidBody},
 			Reasons: map[errcode.Code]httpwire.ReasonSet{store.CodeNameHeld: {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
@@ -107,7 +107,7 @@ func accessRows() []httpwire.Endpoint {
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
 			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row.",
 			Params:      reflect.TypeFor[IdentityParams](), Request: reflect.TypeFor[TransferBody](), Response: row,
-			IfMatch: true, Access: recentPerson, Owners: owners, Codes: []errcode.Code{codeBodyFields},
+			IfMatch: true, Access: recentPerson, Owners: owners, Codes: []errcode.Code{codeInvalidBody},
 		},
 	}
 }
@@ -140,11 +140,11 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	b := &c.Body
 	switch {
 	case b.Delegate == nil && b.Name == "":
-		return httpwire.Status[IdentityRow]{}, refuse(codeBodyFields, "name the identity, or send a delegate link", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldRequired}})
+		return httpwire.Status[IdentityRow]{}, refuse(codeInvalidBody, "name the identity, or send a delegate link", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldRequired}})
 	case b.Delegate != nil && b.Name != "":
-		return httpwire.Status[IdentityRow]{}, refuse(codeBodyFields, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
+		return httpwire.Status[IdentityRow]{}, refuse(codeInvalidBody, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
 	case b.Delegate != nil && b.TakeOver:
-		return httpwire.Status[IdentityRow]{}, refuse(codeBodyFields, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: "take_over", Code: errcode.FieldEnum}})
+		return httpwire.Status[IdentityRow]{}, refuse(codeInvalidBody, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: "take_over", Code: errcode.FieldEnum}})
 	}
 	r := &store.Registration{Name: b.Name, Session: callerOf(ctx).Session, KeyID: p.ID, Paths: b.Paths, TakeOver: b.TakeOver, Where: b.Where}
 	if b.Description != nil {
@@ -186,7 +186,7 @@ func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, h
 		Name: c.Params.Name, ID: b.ID, Generation: b.Generation, OldKey: string(b.OldKey), NewKey: string(b.NewKey),
 	})
 	if errors.Is(err, store.ErrNameMismatch) {
-		return IdentityRow{}, refuse(codeBodyFields, "the id is not the identity @"+string(c.Params.Name)+" names", errcode.FieldErrors{{Path: "id", Code: errcode.FieldEnum}})
+		return IdentityRow{}, refuse(codeInvalidBody, "the id is not the identity @"+string(c.Params.Name)+" names", errcode.FieldErrors{{Path: "id", Code: errcode.FieldEnum}})
 	}
 	if err != nil {
 		return IdentityRow{}, err

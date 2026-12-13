@@ -342,7 +342,7 @@ type WaitMS int64
 // Range is the holds the server takes.
 func (WaitMS) Range() (lo, hi int64) { return MinWaitMS, MaxWaitMS }
 
-// Proc names a CLI process, for GET /api/v1/me's take-over hint.
+// Proc names a CLI process, for GET /api/me's take-over hint.
 type Proc string
 
 // Bytes is the lengths the server takes.

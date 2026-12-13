@@ -53,12 +53,12 @@ type Stores struct {
 // Config is what a Server is built from.
 type Config struct {
 	Stores Stores
-	// Events serves GET /api/v1/events from the change feed; nil answers
+	// Events serves GET /api/events from the change feed; nil answers
 	// store_unavailable.
 	Events http.Handler
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
-	// Version is the server's build version, which GET /api/v1/version answers.
+	// Version is the server's build version, which GET /api/version answers.
 	Version string
 }
 

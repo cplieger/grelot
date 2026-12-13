@@ -71,7 +71,7 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	r.catchPipe()
 	out := r.trackOutput()
 	var page server.InboxPage
-	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/v1/inbox", Query: q}, &page); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodGet, Path: "/api/inbox", Query: q}, &page); err != nil {
 		return err
 	}
 	return r.showPage(ctx, &page, out)
@@ -105,7 +105,7 @@ func (r *run) showPage(ctx context.Context, page *server.InboxPage, out *firstEr
 // ackPage acks a page written whole by its token and says why the ack
 // did not hold; it answers an error that fails the command.
 func (r *run) ackPage(ctx context.Context, token wire.PageToken) error {
-	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/inbox/ack", Body: &server.AckBody{Token: token}}, nil)
+	err := r.peek(ctx, &client.Request{Method: http.MethodPost, Path: "/api/inbox/ack", Body: &server.AckBody{Token: token}}, nil)
 	ae, refused := errors.AsType[*client.APIError](err)
 	if err == nil || refused && ae.Upgrade != "" {
 		client.NoteAck(r.ConfigDir, r.Version, err != nil)
@@ -165,7 +165,7 @@ func (f *firstErr) lost() error {
 const limitParam = "limit"
 
 // historyPath is the history row.
-const historyPath = "/api/v1/history"
+const historyPath = "/api/history"
 
 // historyLimit is the messages history prints when --limit names none.
 const historyLimit = 20
@@ -644,14 +644,14 @@ func (r *run) parseRef(s, forms string) (wire.MessageRef, error) {
 	return wire.MessageRef{Kind: k, ID: wire.MessageID(id)}, nil
 }
 
-// refPath is the route of the message ref names, under /api/v1; a poll is
+// refPath is the route of the message ref names, under /api; a poll is
 // a post there.
 func refPath(ref wire.MessageRef) string {
 	kind := "posts"
 	if ref.Kind == wire.MessageAnnouncement {
 		kind = "announcements"
 	}
-	return "/api/v1/" + kind + "/" + strconv.FormatInt(int64(ref.ID), 10)
+	return "/api/" + kind + "/" + strconv.FormatInt(int64(ref.ID), 10)
 }
 
 func (r *run) receipts(ctx context.Context, args []string) error {
@@ -702,7 +702,7 @@ func (r *run) threads(ctx context.Context, args []string) error {
 	if len(rest) > 0 {
 		return usagef(r.verb, "unexpected %q: grelot threads takes only --json", rest[0])
 	}
-	rows, err := everyPage[server.ConversationRow](ctx, r, "/api/v1/conversations", url.Values{})
+	rows, err := everyPage[server.ConversationRow](ctx, r, "/api/conversations", url.Values{})
 	if err != nil {
 		return err
 	}

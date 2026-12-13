@@ -17,21 +17,21 @@ import (
 func TestOneRowPerQuestion(t *testing.T) {
 	h := newTaskHarness(t)
 	task := h.create(t, map[string]any{"title": "a"})
-	if rec := h.call(t, asAda, http.MethodPost, "/api/v1/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}}); rec.Code != http.StatusCreated {
+	if rec := h.call(t, asAda, http.MethodPost, "/api/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}}); rec.Code != http.StatusCreated {
 		t.Fatalf("project: %d %s", rec.Code, rec.Body)
 	}
-	if rec := h.serve(req(t, http.MethodPost, "/api/v1/reservations", "key k1", "s-ada", reserveBody(600_000))); rec.Code != http.StatusCreated {
+	if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "s-ada", reserveBody(600_000))); rec.Code != http.StatusCreated {
 		t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 	}
 	targets := map[string]string{
-		"history.list":           "/api/v1/history",
-		"posts.receipts":         "/api/v1/posts/1/receipts",
-		"announcements.receipts": "/api/v1/announcements/1/receipts",
-		"tasks.list":             "/api/v1/tasks",
+		"history.list":           "/api/history",
+		"posts.receipts":         "/api/posts/1/receipts",
+		"announcements.receipts": "/api/announcements/1/receipts",
+		"tasks.list":             "/api/tasks",
 		"tasks.get":              taskURL(task.ID, ""),
-		"projects.list":          "/api/v1/projects",
-		"identities.list":        "/api/v1/identities",
-		"stats.get":              "/api/v1/stats",
+		"projects.list":          "/api/projects",
+		"identities.list":        "/api/identities",
+		"stats.get":              "/api/stats",
 	}
 	tb := h.api.Table()
 	for i := range tb.Endpoints {

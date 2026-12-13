@@ -354,7 +354,7 @@ func messageRows() []httpwire.Endpoint {
 			Description: "Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
 			Status: http.StatusCreated, Access: accessAgentOrOwner, Owners: postOwners, MaxBody: maxPostRequest,
-			Codes: []errcode.Code{CodeAnnounceAddressed, codeBodyFields, CodeNotWholeMinutes},
+			Codes: []errcode.Code{CodeAnnounceAddressed, codeInvalidBody, CodeNotWholeMinutes},
 		},
 		{
 			Name: "history.list", Method: http.MethodGet, Path: "/history", Summary: "Read history",
@@ -386,7 +386,7 @@ func messageRows() []httpwire.Endpoint {
 			Name: "subscriptions.follow", Method: http.MethodPost, Path: "/subscriptions/follow", Summary: "Follow",
 			Description: "Sets the caller's follow of a path or a thread at a wake level, or of a task or a root post or poll, which wakes on every comment on it.",
 			Request:     reflect.TypeFor[SubscriptionBody](),
-			Access:      accessAgentOrOwner, Owners: rootOwners, Codes: []errcode.Code{codeBodyFields},
+			Access:      accessAgentOrOwner, Owners: rootOwners, Codes: []errcode.Code{codeInvalidBody},
 		},
 		{
 			Name: "subscriptions.delete", Method: http.MethodDelete, Path: "/subscriptions", Summary: "Unfollow",
@@ -451,7 +451,7 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 func postWrite(b *PostBody) (*store.PostWrite, error) {
 	w := &store.PostWrite{Subject: string(b.Subject), Body: string(b.Body), Wake: b.Wake, Names: b.Names, NotifyRead: b.NotifyRead}
 	if b.Poll != nil && b.About != nil && b.About.Kind != rule.AboutNone {
-		return nil, refuse(codeBodyFields, "a poll is a root: send about none", errcode.FieldErrors{{Path: "about.kind", Code: errcode.FieldEnum}})
+		return nil, refuse(codeInvalidBody, "a poll is a root: send about none", errcode.FieldErrors{{Path: "about.kind", Code: errcode.FieldEnum}})
 	}
 	if err := checkAbout(b); err != nil {
 		return nil, err
@@ -484,16 +484,16 @@ func setRootTarget(w *store.PostWrite, b *PostBody) error {
 	want := map[rule.ThreadKind]string{rule.ThreadPath: fieldPath, rule.ThreadDirect: fieldName, rule.ThreadAnnounce: ""}
 	field, ok := want[t.Kind]
 	if !ok {
-		return refuse(codeBodyFields, "a post goes to a path, a name or announce", errcode.FieldErrors{{Path: "target.kind", Code: errcode.FieldEnum}})
+		return refuse(codeInvalidBody, "a post goes to a path, a name or announce", errcode.FieldErrors{{Path: "target.kind", Code: errcode.FieldEnum}})
 	}
 	for f, set := range given {
 		if set != (f == field) {
-			return refuse(codeBodyFields, "a "+string(t.Kind)+" target names "+fieldOrNone(field), errcode.FieldErrors{{Path: "target." + f, Code: errcode.FieldRequired}})
+			return refuse(codeInvalidBody, "a "+string(t.Kind)+" target names "+fieldOrNone(field), errcode.FieldErrors{{Path: "target." + f, Code: errcode.FieldRequired}})
 		}
 	}
 	if b.Poll != nil {
 		if t.Kind == rule.ThreadDirect {
-			return refuse(codeBodyFields, "polls go to a path or to announce: name the voters with @names in the poll", errcode.FieldErrors{{Path: "target", Code: errcode.FieldEnum}})
+			return refuse(codeInvalidBody, "polls go to a path or to announce: name the voters with @names in the poll", errcode.FieldErrors{{Path: "target", Code: errcode.FieldEnum}})
 		}
 		var err error
 		if w.Poll, err = pollWrite(b.Poll); err != nil {
@@ -515,7 +515,7 @@ func setRootTarget(w *store.PostWrite, b *PostBody) error {
 // whole minutes, in that order.
 func pollWrite(p *PollBody) (*store.PollWrite, error) {
 	field := func(path string, c errcode.Code, msg string) error {
-		return refuse(codeBodyFields, msg, errcode.FieldErrors{{Path: path, Code: c}})
+		return refuse(codeInvalidBody, msg, errcode.FieldErrors{{Path: path, Code: c}})
 	}
 	w := &store.PollWrite{Options: make([]string, len(p.Options))}
 	for i, o := range p.Options {
@@ -548,7 +548,7 @@ func pollWrite(p *PollBody) (*store.PollWrite, error) {
 // by_ms sent apart.
 func withReceipt(w *store.PostWrite, b *PostBody) (*store.PostWrite, error) {
 	if (b.ByMS == nil) != (len(b.NotifyRead) == 0) {
-		return nil, refuse(codeBodyFields, "notify_read and by_ms go together", errcode.FieldErrors{{Path: "by_ms", Code: errcode.FieldRequired}})
+		return nil, refuse(codeInvalidBody, "notify_read and by_ms go together", errcode.FieldErrors{{Path: "by_ms", Code: errcode.FieldRequired}})
 	}
 	if b.ByMS != nil {
 		w.By = time.Duration(*b.ByMS) * time.Millisecond
@@ -561,7 +561,7 @@ func withReceipt(w *store.PostWrite, b *PostBody) (*store.PostWrite, error) {
 // checkCommentWake's refusals.
 func checkAbout(b *PostBody) error {
 	field := func(path string, c errcode.Code, msg string) error {
-		return refuse(codeBodyFields, msg, errcode.FieldErrors{{Path: path, Code: c}})
+		return refuse(codeInvalidBody, msg, errcode.FieldErrors{{Path: path, Code: c}})
 	}
 	a := b.About
 	switch {
@@ -638,10 +638,10 @@ func rootRefusal(err error, field string) error {
 // to announce that names anyone but rule.Everyone.
 func checkWake(b *PostBody) error {
 	if b.Wake == rule.WakeNames && len(b.Names) == 0 {
-		return refuse(codeBodyFields, "a names wake names one name or more", errcode.FieldErrors{{Path: "names", Code: errcode.FieldRequired}})
+		return refuse(codeInvalidBody, "a names wake names one name or more", errcode.FieldErrors{{Path: "names", Code: errcode.FieldRequired}})
 	}
 	if b.Wake != rule.WakeNames && len(b.Names) > 0 {
-		return refuse(codeBodyFields, "names go with a names wake only", errcode.FieldErrors{{Path: "names", Code: errcode.FieldEnum}})
+		return refuse(codeInvalidBody, "names go with a names wake only", errcode.FieldErrors{{Path: "names", Code: errcode.FieldEnum}})
 	}
 	if b.Target != nil && b.Target.Kind == rule.ThreadAnnounce && (b.Wake == rule.WakeNames || slices.ContainsFunc(rule.OpeningNames(string(b.Body)), notEveryone)) {
 		return &httpwire.Error{Code: CodeAnnounceAddressed, Message: "this post to announce names someone other than @all, in its wake or its opening names: nothing was posted"}
@@ -954,16 +954,16 @@ func (s *Server) receiptsOf(ctx context.Context, ref wire.MessageRef) (ReceiptsA
 
 func (s *Server) subscribe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, SubscriptionBody, httpwire.None]) (httpwire.None, error) {
 	b := &c.Body
-	t, err := subscriptionTarget(&b.Target, codeBodyFields, "target.")
+	t, err := subscriptionTarget(&b.Target, codeInvalidBody, "target.")
 	if err != nil {
 		return httpwire.None{}, err
 	}
 	f := store.Follow{Target: t, Who: callerOf(ctx).ID}
 	switch root := rootTarget(t.Kind); {
 	case root && b.Level != nil:
-		return httpwire.None{}, refuse(codeBodyFields, "a task or post follow wakes on every comment and takes no level", errcode.FieldErrors{{Path: "level", Code: errcode.FieldUnknown}})
+		return httpwire.None{}, refuse(codeInvalidBody, "a task or post follow wakes on every comment and takes no level", errcode.FieldErrors{{Path: "level", Code: errcode.FieldUnknown}})
 	case !root && b.Level == nil:
-		return httpwire.None{}, refuse(codeBodyFields, "a path or thread follow names its wake level", errcode.FieldErrors{{Path: "level", Code: errcode.FieldRequired}})
+		return httpwire.None{}, refuse(codeInvalidBody, "a path or thread follow names its wake level", errcode.FieldErrors{{Path: "level", Code: errcode.FieldRequired}})
 	case !root:
 		f.Level = *b.Level
 	}

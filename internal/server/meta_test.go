@@ -15,7 +15,7 @@ func TestStatsFrames(t *testing.T) {
 	h := newHarness(t)
 	var bodies [][]byte
 	for _, p := range []string{"key k1", "session s1"} {
-		rec := h.serve(req(t, http.MethodGet, "/api/v1/stats?days=3", p, "s-ada", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/stats?days=3", p, "s-ada", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: answer %d %s, want 200", p, rec.Code, rec.Body)
 		}
@@ -24,7 +24,7 @@ func TestStatsFrames(t *testing.T) {
 	if !bytes.Equal(bodies[0], bodies[1]) {
 		t.Errorf("a key read %s and a session %s, want the same frames", bodies[0], bodies[1])
 	}
-	got := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/v1/stats?days=3", "key k1", "s-ada", nil))).Posts
+	got := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/stats?days=3", "key k1", "s-ada", nil))).Posts
 	first := float64(time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -2).UnixMilli())
 	if got.Name != "grelot_posts_daily" || got.Unit != "count" || len(got.X) != 3 || got.X[0] != first {
 		t.Fatalf("frame %s %s x %v, want grelot_posts_daily count over 3 days from %v", got.Name, got.Unit, got.X, first)
@@ -39,7 +39,7 @@ func TestStatsFrames(t *testing.T) {
 	if path := got.Series[1].Values; path[2] == nil || *path[2] != 2 {
 		t.Errorf("path values %v, want 2 on the third day", path)
 	}
-	if def := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/v1/stats", "key k1", "s-ada", nil))).Posts; len(def.X) != defaultStatsDays {
+	if def := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/stats", "key k1", "s-ada", nil))).Posts; len(def.X) != defaultStatsDays {
 		t.Errorf("default span %d days, want %d", len(def.X), defaultStatsDays)
 	}
 }
@@ -47,7 +47,7 @@ func TestStatsFrames(t *testing.T) {
 func TestStatsSpanBounds(t *testing.T) {
 	h := newHarness(t)
 	for _, q := range []string{"days=0", "days=91"} {
-		rec := h.serve(req(t, http.MethodGet, "/api/v1/stats?"+q, "key k1", "s-ada", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/stats?"+q, "key k1", "s-ada", nil))
 		if env := envelope(t, rec); env.Code != "bad_query" || !hasField(env, "days", "range") {
 			t.Errorf("%s: answer %d %s %+v, want bad_query with a days range field", q, rec.Code, env.Code, env.Fields)
 		}
@@ -57,7 +57,7 @@ func TestStatsSpanBounds(t *testing.T) {
 func TestVersionAnswersEveryCaller(t *testing.T) {
 	h := newHarness(t)
 	for _, p := range []string{"", "key k1", "session s1"} {
-		rec := h.serve(req(t, http.MethodGet, "/api/v1/version", p, "", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/version", p, "", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%q: answer %d %s, want 200", p, rec.Code, rec.Body)
 		}
@@ -69,7 +69,7 @@ func TestVersionAnswersEveryCaller(t *testing.T) {
 
 func TestVersionBelowTheFloorIsRefused(t *testing.T) {
 	h := newHarness(t)
-	r := req(t, http.MethodGet, "/api/v1/version", "", "", nil)
+	r := req(t, http.MethodGet, "/api/version", "", "", nil)
 	r.Header.Set("Grelot-Version", "1.0.0")
 	if env := envelope(t, h.serve(r)); env.Code != "upgrade_required" || env.Message != "install grelot 2" {
 		t.Errorf("below the floor: %s %q, want upgrade_required naming the install line", env.Code, env.Message)
@@ -78,7 +78,7 @@ func TestVersionBelowTheFloorIsRefused(t *testing.T) {
 
 func TestDocumentRowServesTheSchema(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodGet, "/api/v1/openapi.json", "", "", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/openapi.json", "", "", nil))
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), docs.OpenAPI) {
 		t.Errorf("the document row answered %d with %d bytes, want 200 and the %d bytes passed to WithSchema", rec.Code, rec.Body.Len(), len(docs.OpenAPI))
 	}

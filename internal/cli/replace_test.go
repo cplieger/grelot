@@ -18,9 +18,9 @@ func TestReplace_sendsTheNewText(t *testing.T) {
 		name, route, want string
 		args              []string
 	}{
-		{name: "a post", route: "POST /api/v1/posts/4812/replace", args: []string{"post:4812", "fixed"}, want: `{"body":"the new body","subject":"fixed"}`},
-		{name: "a ballot", route: "POST /api/v1/posts/10571/replace", args: []string{"post:10571", "B after all", "--choice=B"}, want: `{"body":"the new body","choice":"B","subject":"B after all"}`},
-		{name: "an announcement", route: "POST /api/v1/announcements/9/replace", args: []string{"announcement:9", "fixed"}, want: `{"body":"the new body","subject":"fixed"}`},
+		{name: "a post", route: "POST /api/posts/4812/replace", args: []string{"post:4812", "fixed"}, want: `{"body":"the new body","subject":"fixed"}`},
+		{name: "a ballot", route: "POST /api/posts/10571/replace", args: []string{"post:10571", "B after all", "--choice=B"}, want: `{"body":"the new body","choice":"B","subject":"B after all"}`},
+		{name: "an announcement", route: "POST /api/announcements/9/replace", args: []string{"announcement:9", "fixed"}, want: `{"body":"the new body","subject":"fixed"}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rs := newRouteServer(t, map[string]routeAnswer{c.route: {body: replacedAnswer("0", "")}})
@@ -86,9 +86,9 @@ func TestReplace_printsTheAnswer(t *testing.T) {
 		{name: "everyone, all woken", body: "@all: fixed", rearmed: "0", receipts: receipts("true"), want: unreachedLine},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			answers := map[string]routeAnswer{"POST /api/v1/posts/4812/replace": {body: replacedAnswer(c.rearmed, c.extra)}}
+			answers := map[string]routeAnswer{"POST /api/posts/4812/replace": {body: replacedAnswer(c.rearmed, c.extra)}}
 			if c.receipts != "" {
-				answers["GET /api/v1/posts/4812/receipts"] = routeAnswer{body: c.receipts}
+				answers["GET /api/posts/4812/receipts"] = routeAnswer{body: c.receipts}
 			}
 			rs := newRouteServer(t, answers)
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -122,9 +122,9 @@ func TestReplace_announcementAtAll(t *testing.T) {
 		{name: "no opening name", body: "fixed", absent: "first recipients"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			answers := map[string]routeAnswer{"POST /api/v1/announcements/5/replace": {body: row}}
+			answers := map[string]routeAnswer{"POST /api/announcements/5/replace": {body: row}}
 			if c.receipts != "" {
-				answers["GET /api/v1/announcements/5/receipts"] = routeAnswer{body: c.receipts}
+				answers["GET /api/announcements/5/receipts"] = routeAnswer{body: c.receipts}
 			}
 			rs := newRouteServer(t, answers)
 			a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -143,8 +143,8 @@ func TestReplace_announcementAtAll(t *testing.T) {
 // retract and receipts take a poll's reference, sent to the posts rows.
 func TestRetractAndReceiptsTakeAPoll(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{
-		"POST /api/v1/posts/10560/retract": {body: messageRow(10560, "")},
-		"GET /api/v1/posts/10560/receipts": {body: `{"receipts":[]}`},
+		"POST /api/posts/10560/retract": {body: messageRow(10560, "")},
+		"GET /api/posts/10560/receipts": {body: `{"receipts":[]}`},
 	})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	for _, args := range [][]string{{"retract", "poll:10560"}, {"receipts", "poll:10560"}} {

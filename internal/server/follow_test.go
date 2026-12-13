@@ -27,7 +27,7 @@ func TestFollowTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", tc.body))
+			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", tc.body))
 			if rec.Code != http.StatusNoContent || !slices.Equal(h.msg.follows, []store.Follow{tc.want}) {
 				t.Errorf("answer %d %s, follows %+v, want %+v", rec.Code, rec.Body, h.msg.follows, tc.want)
 			}
@@ -48,9 +48,9 @@ func TestFollowTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", tc.body))
-			if env := envelope(t, rec); env.Code != codeBodyFields || !hasField(env, tc.field, tc.code) {
-				t.Errorf("answer %d %s %+v, want body_fields_conflict with {%s, %s}", rec.Code, env.Code, env.Fields, tc.field, tc.code)
+			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", tc.body))
+			if env := envelope(t, rec); env.Code != codeInvalidBody || !hasField(env, tc.field, tc.code) {
+				t.Errorf("answer %d %s %+v, want invalid_body with {%s, %s}", rec.Code, env.Code, env.Fields, tc.field, tc.code)
 			}
 			if len(h.msg.follows) != 0 {
 				t.Errorf("follows %+v, want none", h.msg.follows)
@@ -59,7 +59,7 @@ func TestFollowTargets(t *testing.T) {
 	}
 	t.Run("an unknown kind", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "card", "id": 3}}))
+		rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "card", "id": 3}}))
 		if env := envelope(t, rec); env.Code != "invalid_body" || !hasField(env, "target.kind", errcode.FieldEnum) {
 			t.Errorf("answer %d %s %+v, want invalid_body with {target.kind, enum}", rec.Code, env.Code, env.Fields)
 		}
@@ -83,12 +83,12 @@ func TestFollowRootRefusals(t *testing.T) {
 		t.Run(string(tc.code), func(t *testing.T) {
 			h := newHarness(t)
 			h.msg.followErr = tc.err
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "post", "id": 10552}}))
+			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "post", "id": 10552}}))
 			env := envelope(t, rec)
 			if rec.Code != tc.status || env.Code != tc.code || !hasField(env, "target.id", tc.code) || string(env.Detail) != tc.detail {
 				t.Errorf("follow answer %d %s %+v %s, want %d %s with {target.id, %s} and detail %q", rec.Code, env.Code, env.Fields, env.Detail, tc.status, tc.code, tc.code, tc.detail)
 			}
-			rec = h.serve(req(t, http.MethodDelete, "/api/v1/subscriptions?kind=post&id=10552", "key k1", "s-ada", nil))
+			rec = h.serve(req(t, http.MethodDelete, "/api/subscriptions?kind=post&id=10552", "key k1", "s-ada", nil))
 			if env := envelope(t, rec); rec.Code != tc.status || env.Code != tc.code || !hasField(env, "id", tc.code) {
 				t.Errorf("unfollow answer %d %s %+v, want %d %s with {id, %s}", rec.Code, env.Code, env.Fields, tc.status, tc.code, tc.code)
 			}
@@ -112,9 +112,9 @@ func TestHistoryAbout(t *testing.T) {
 		wantRef  wire.MessageRef
 		want     store.HistoryQuery
 	}{
-		{name: "a post", target: "/api/v1/history?about=post:1", root: &store.HistoryRoot{Message: &root}, wantKind: rule.AboutPost, wantRef: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 1}}},
-		{name: "a poll by choice", target: "/api/v1/history?about=poll:2&choice=A", root: &store.HistoryRoot{Message: &poll}, wantKind: rule.AboutPoll, wantRef: wire.MessageRef{Kind: wire.MessagePoll, ID: 2}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPoll, ID: 2}, Choice: "A"}},
-		{name: "a ref naming nothing", target: "/api/v1/history?about=post:999", want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 999}}},
+		{name: "a post", target: "/api/history?about=post:1", root: &store.HistoryRoot{Message: &root}, wantKind: rule.AboutPost, wantRef: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 1}}},
+		{name: "a poll by choice", target: "/api/history?about=poll:2&choice=A", root: &store.HistoryRoot{Message: &poll}, wantKind: rule.AboutPoll, wantRef: wire.MessageRef{Kind: wire.MessagePoll, ID: 2}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPoll, ID: 2}, Choice: "A"}},
+		{name: "a ref naming nothing", target: "/api/history?about=post:999", want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 999}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
@@ -145,15 +145,15 @@ func TestHistoryAbout(t *testing.T) {
 		name, target, field string
 		code                errcode.Code
 	}{
-		{name: "about with a thread", target: "/api/v1/history?about=post:1&thread=7", field: "about", code: errcode.FieldDuplicate},
-		{name: "a non-numeric id", target: "/api/v1/history?about=post:abc", field: "about", code: errcode.FieldMalformed},
-		{name: "a task as the CLI names it", target: "/api/v1/history?about=task:T31", field: "about", code: errcode.FieldMalformed},
-		{name: "an unknown kind", target: "/api/v1/history?about=note:1", field: "about", code: errcode.FieldMalformed},
-		{name: "no id", target: "/api/v1/history?about=post", field: "about", code: errcode.FieldMalformed},
-		{name: "a zero id", target: "/api/v1/history?about=post:0", field: "about", code: errcode.FieldMalformed},
-		{name: "a signed id", target: "/api/v1/history?about=post:%2B1", field: "about", code: errcode.FieldMalformed},
-		{name: "a choice on a post's list", target: "/api/v1/history?about=post:1&choice=A", field: "choice", code: errcode.FieldUnknown},
-		{name: "a choice with no about", target: "/api/v1/history?choice=A", field: "choice", code: errcode.FieldUnknown},
+		{name: "about with a thread", target: "/api/history?about=post:1&thread=7", field: "about", code: errcode.FieldDuplicate},
+		{name: "a non-numeric id", target: "/api/history?about=post:abc", field: "about", code: errcode.FieldMalformed},
+		{name: "a task as the CLI names it", target: "/api/history?about=task:T31", field: "about", code: errcode.FieldMalformed},
+		{name: "an unknown kind", target: "/api/history?about=note:1", field: "about", code: errcode.FieldMalformed},
+		{name: "no id", target: "/api/history?about=post", field: "about", code: errcode.FieldMalformed},
+		{name: "a zero id", target: "/api/history?about=post:0", field: "about", code: errcode.FieldMalformed},
+		{name: "a signed id", target: "/api/history?about=post:%2B1", field: "about", code: errcode.FieldMalformed},
+		{name: "a choice on a post's list", target: "/api/history?about=post:1&choice=A", field: "choice", code: errcode.FieldUnknown},
+		{name: "a choice with no about", target: "/api/history?choice=A", field: "choice", code: errcode.FieldUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)

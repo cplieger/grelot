@@ -37,8 +37,8 @@ func TestDo_refusesACredentialedRequestOverPlainHTTP(t *testing.T) {
 	t.Cleanup(srv.Close)
 	a, _ := newTestAPI(t, srv.URL, "v1.1.0")
 	for _, r := range []*Request{
-		{Method: http.MethodGet, Path: "/api/v1/me"},
-		{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "x"},
+		{Method: http.MethodGet, Path: "/api/me"},
+		{Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{}, Check: "x"},
 	} {
 		_, err := a.Do(t.Context(), r, nil)
 		if _, ok := errors.AsType[*PlainHTTPError](err); !ok || !strings.Contains(err.Error(), "set server: https://") {
@@ -48,7 +48,7 @@ func TestDo_refusesACredentialedRequestOverPlainHTTP(t *testing.T) {
 	if got := n.Load(); got != 0 {
 		t.Fatalf("the server took %d requests, want none", got)
 	}
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/v1/version", Anonymous: true}, nil); err != nil || n.Load() != 1 {
+	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/version", Anonymous: true}, nil); err != nil || n.Load() != 1 {
 		t.Errorf("an anonymous read: err %v, %d requests, want it sent", err, n.Load())
 	}
 }
@@ -129,8 +129,8 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, r := range []*Request{
-				{Method: http.MethodGet, Path: "/api/v1/me"},
-				{Method: http.MethodPost, Path: "/api/v1/posts", Body: map[string]string{}, Check: "x"},
+				{Method: http.MethodGet, Path: "/api/me"},
+				{Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{}, Check: "x"},
 			} {
 				_, err = a.Do(t.Context(), r, nil)
 				if (err == nil) != c.ok {
@@ -169,7 +169,7 @@ func TestDo_thePinnedServerMustNameTheHost(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/v1/me"}, nil)
+			_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
 			if (err == nil) != c.ok || c.ok != (n.Load() == 1) {
 				t.Errorf("err = %v, %d requests, want ok %v", err, n.Load(), c.ok)
 			}

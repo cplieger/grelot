@@ -290,7 +290,7 @@ func taskRows() []httpwire.Endpoint {
 			Name: "tasks.create", Method: http.MethodPost, Path: "/tasks", Summary: "Create a task",
 			Description: "Records an open task, owned by the caller with own, or a draft, which never has an owner.",
 			Request:     reflect.TypeFor[TaskCreateBody](), Response: row, Status: http.StatusCreated,
-			Access: accessAgentOrOwner, Owners: owners, Codes: append(ruleCodes(rule.CodeDraft), codeBodyFields),
+			Access: accessAgentOrOwner, Owners: owners, Codes: append(ruleCodes(rule.CodeDraft), codeInvalidBody),
 		},
 		{
 			Name: "tasks.list", Method: http.MethodGet, Path: "/tasks", Summary: "List tasks",
@@ -315,7 +315,7 @@ func taskRows() []httpwire.Endpoint {
 			Description: "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
 			Params:      reflect.TypeFor[TaskParams](), Request: reflect.TypeFor[TaskUpdateBody](), Response: row,
 			IfMatch: true, Access: accessAgentOrOwner, Owners: owners,
-			Codes: append(ruleCodes(rule.CodeDraft, rule.CodeTaken, rule.CodeNotOwner, rule.CodeClosed, rule.CodeTransition), codeBodyFields),
+			Codes: append(ruleCodes(rule.CodeDraft, rule.CodeTaken, rule.CodeNotOwner, rule.CodeClosed, rule.CodeTransition), codeInvalidBody),
 		},
 		action("take", "Take a task", "Makes the caller the task's owner, and with start its current task.", reflect.TypeFor[TakeBody](), rule.CodeDraft, rule.CodeTaken, rule.CodeClosed),
 		action("give", "Give a task", "Hands the caller's task to another identity.", reflect.TypeFor[GiveBody](), rule.CodeDraft, rule.CodeNotOwner, rule.CodeClosed),
@@ -328,11 +328,11 @@ func taskRows() []httpwire.Endpoint {
 		action("drop", "Drop a task", "Marks the task dropped, keeping the note if one is given.", reflect.TypeFor[CloseBody](), rule.CodeTransition),
 		action("open", "Promote a draft", "Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.", reflect.TypeFor[OpenBody](), rule.CodeAlreadyOpen, rule.CodeTransition),
 		{
-			Name: "tasks.takenext", Method: http.MethodPost, Path: "/tasks/take-next", Summary: "Take the next ready task",
+			Name: "tasks.take_next", Method: http.MethodPost, Path: "/tasks/take-next", Summary: "Take the next ready task",
 			Description: "Not served yet: once the body names exactly one of path and project, answers replay_pending and claims nothing; pick a ready task and take it by id.",
 			Request:     reflect.TypeFor[TakeNextBody](), Response: row,
 			Access: accessAgentOrOwner, Owners: owners,
-			Codes: []errcode.Code{CodeReplayPending, codeBodyFields},
+			Codes: []errcode.Code{CodeReplayPending, codeInvalidBody},
 		},
 	}
 }
@@ -354,7 +354,7 @@ func (s *Server) taskBindings() []httpwire.Binding {
 		bind("tasks.done", s.close(rule.ActionDone)),
 		bind("tasks.drop", s.close(rule.ActionDrop)),
 		bind("tasks.open", s.open),
-		bind("tasks.takenext", s.takeNext),
+		bind("tasks.take_next", s.takeNext),
 	}
 }
 
@@ -365,11 +365,11 @@ func (s *Server) createTask(ctx context.Context, c httpwire.Call[httpwire.None, 
 		tc.State = *b.State
 	}
 	if tc.State != rule.Open && tc.State != rule.Draft {
-		return TaskRow{}, refuse(codeBodyFields, "a new task is open or a draft", errcode.FieldErrors{{Path: "state", Code: errcode.FieldEnum}})
+		return TaskRow{}, refuse(codeInvalidBody, "a new task is open or a draft", errcode.FieldErrors{{Path: "state", Code: errcode.FieldEnum}})
 	}
 	if b.Revisit != nil {
 		if tc.State != rule.Draft {
-			return TaskRow{}, refuse(codeBodyFields, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
+			return TaskRow{}, refuse(codeInvalidBody, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
 		}
 		tc.Revisit = *b.Revisit
 	}
@@ -622,7 +622,7 @@ func (s *Server) updateTask(ctx context.Context, c httpwire.Call[TaskParams, htt
 	u.SecretWarnedTitle, u.SecretWarnedBody = w.title, w.body
 	t, err := s.stores.Tasks.UpdateTask(ctx, c.Params.ID, c.IfMatch, u)
 	if errors.Is(err, store.ErrNotDraft) {
-		return TaskRow{}, refuse(codeBodyFields, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
+		return TaskRow{}, refuse(codeInvalidBody, "only a draft takes revisit", errcode.FieldErrors{{Path: "revisit", Code: errcode.FieldEnum}})
 	}
 	return s.warnedAnswer(ctx, w, &t, err)
 }
@@ -680,7 +680,7 @@ func (s *Server) wait(ctx context.Context, c httpwire.Call[TaskParams, httpwire.
 // replay_pending once its body checks pass.
 func (*Server) takeNext(_ context.Context, c httpwire.Call[httpwire.None, httpwire.None, TakeNextBody, httpwire.None]) (TaskRow, error) {
 	if (c.Body.Path == nil) == (c.Body.Project == nil) {
-		return TaskRow{}, refuse(codeBodyFields, "name exactly one of path and project", errcode.FieldErrors{{Path: fieldPath, Code: errcode.FieldRequired}})
+		return TaskRow{}, refuse(codeInvalidBody, "name exactly one of path and project", errcode.FieldErrors{{Path: fieldPath, Code: errcode.FieldRequired}})
 	}
 	return TaskRow{}, &httpwire.Error{Code: CodeReplayPending, Message: "take-next is not served yet: pick a ready task and take it by id"}
 }

@@ -143,7 +143,7 @@ type Agents interface {
 	Revoke(ctx context.Context, parent wire.IdentityID, label wire.Name) (store.Revoked, error)
 }
 
-// MeQuery is who GET /api/v1/me asks about: ID for a session's @user, else
+// MeQuery is who GET /api/me asks about: ID for a session's @user, else
 // the identity acting for KeyID and Session.
 type MeQuery struct {
 	store.MeQuery

@@ -82,7 +82,7 @@ func (r *run) send(ctx context.Context, b *server.PostBody, body, name, desc str
 		return got, canon.Finding{}, false, err
 	}
 	finding, local := res.ScanLocal(ctx, body)
-	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/v1/posts", Body: b, Check: checkPost}, &got); err != nil {
+	if err := r.call(ctx, &client.Request{Method: http.MethodPost, Path: "/api/posts", Body: b, Check: checkPost}, &got); err != nil {
 		return got, finding, local, postRefusal(err, body, b.Poll == nil)
 	}
 	if b.Target != nil && b.Target.Kind == rule.ThreadPath {
@@ -310,7 +310,7 @@ func (r *run) readReceipt(b *server.PostBody, notify list, by string) error {
 }
 
 // declare sends the identity fields a post declares with a new value
-// through POST /api/v1/me/update before the post; "no change" sends nothing.
+// through POST /api/me/update before the post; "no change" sends nothing.
 func (r *run) declare(ctx context.Context, name, desc string, paths list) error {
 	var p server.MeUpdateBody
 	if name != "" && name != noChange {

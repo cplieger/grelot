@@ -20,9 +20,9 @@ func pollBody() map[string]any {
 	return b
 }
 
-// Every shape refusal of a poll answers its field and code, under the
-// decoder's invalid_body for a bound the document publishes and under
-// body_fields_conflict otherwise; nothing is posted.
+// Every shape refusal of a poll answers its field and code under
+// invalid_body, or a close in part minutes under its own code; nothing is
+// posted.
 func TestPollShape(t *testing.T) {
 	poll := func(f func(p map[string]any)) map[string]any {
 		b := pollBody()
@@ -35,19 +35,19 @@ func TestPollShape(t *testing.T) {
 		envelope    errcode.Code
 		code        errcode.Code
 	}{
-		{name: "one option", body: poll(func(p map[string]any) { p["options"] = []string{"A"} }), field: "poll.options", code: errcode.FieldRange, envelope: "invalid_body"},
+		{name: "one option", body: poll(func(p map[string]any) { p["options"] = []string{"A"} }), field: "poll.options", code: errcode.FieldRange},
 		{name: "eleven options", body: poll(func(p map[string]any) {
 			p["options"] = []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"}
-		}), field: "poll.options", code: errcode.FieldRange, envelope: "invalid_body"},
+		}), field: "poll.options", code: errcode.FieldRange},
 		{name: "a key with a space", body: poll(func(p map[string]any) { p["options"] = []string{"a b", "B"} }), field: "poll.options[0]", code: errcode.FieldPattern},
 		{name: "a key starting with a dash", body: poll(func(p map[string]any) { p["options"] = []string{"A", "-b"} }), field: "poll.options[1]", code: errcode.FieldPattern},
 		{name: "a repeated key", body: poll(func(p map[string]any) { p["options"] = []string{"A", "A"} }), field: "poll.options[1]", code: errcode.FieldDuplicate},
 		{name: "no close", body: poll(func(p map[string]any) { delete(p, "closes_in_ms") }), field: "poll.closes_in_ms", code: errcode.FieldRequired},
 		{name: "a close of 90500 ms", body: poll(func(p map[string]any) { p["closes_in_ms"] = 90_500 }), field: "poll.closes_in_ms", code: CodeNotWholeMinutes, envelope: CodeNotWholeMinutes},
-		{name: "a close of zero", body: poll(func(p map[string]any) { p["closes_in_ms"] = 0 }), field: "poll.closes_in_ms", code: errcode.FieldRange, envelope: "invalid_body"},
-		{name: "a close past 7 days", body: poll(func(p map[string]any) { p["closes_in_ms"] = 604_860_000 }), field: "poll.closes_in_ms", code: errcode.FieldRange, envelope: "invalid_body"},
-		{name: "a ballot count of zero", body: poll(func(p map[string]any) { p["ballot_count"] = 0 }), field: "poll.ballot_count", code: errcode.FieldRange, envelope: "invalid_body"},
-		{name: "a ballot count of 1001", body: poll(func(p map[string]any) { p["ballot_count"] = 1001 }), field: "poll.ballot_count", code: errcode.FieldRange, envelope: "invalid_body"},
+		{name: "a close of zero", body: poll(func(p map[string]any) { p["closes_in_ms"] = 0 }), field: "poll.closes_in_ms", code: errcode.FieldRange},
+		{name: "a close past 7 days", body: poll(func(p map[string]any) { p["closes_in_ms"] = 604_860_000 }), field: "poll.closes_in_ms", code: errcode.FieldRange},
+		{name: "a ballot count of zero", body: poll(func(p map[string]any) { p["ballot_count"] = 0 }), field: "poll.ballot_count", code: errcode.FieldRange},
+		{name: "a ballot count of 1001", body: poll(func(p map[string]any) { p["ballot_count"] = 1001 }), field: "poll.ballot_count", code: errcode.FieldRange},
 		{name: "about a task", body: func() map[string]any {
 			b := pollBody()
 			delete(b, "target")
@@ -62,10 +62,10 @@ func TestPollShape(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", tc.body))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", tc.body))
 			want := tc.envelope
 			if want == "" {
-				want = codeBodyFields
+				want = codeInvalidBody
 			}
 			if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != want || !hasField(env, tc.field, tc.code) {
 				t.Errorf("answer %d %s %+v, want 400 %s with {%s, %s}", rec.Code, env.Code, env.Fields, want, tc.field, tc.code)
@@ -86,7 +86,7 @@ func TestPollCreate(t *testing.T) {
 	b := pollBody()
 	b["poll"].(map[string]any)["ballot_count"] = 5
 	b["poll"].(map[string]any)["task"] = 31
-	rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", b))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", b))
 	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
 		t.Fatalf("answer %d %s, posts %+v", rec.Code, rec.Body, h.msg.posts)
 	}
@@ -107,7 +107,7 @@ func TestPollCreate(t *testing.T) {
 		h.msg.postErr = store.ErrRootUnknown
 		b := pollBody()
 		b["poll"].(map[string]any)["task"] = 999
-		rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", b))
+		rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", b))
 		if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "root_unknown" || !hasField(env, "poll.task", "root_unknown") {
 			t.Errorf("answer %d %s %+v, want 404 root_unknown with {poll.task, root_unknown}", rec.Code, env.Code, env.Fields)
 		}
@@ -134,7 +134,7 @@ func TestPollRows(t *testing.T) {
 	}
 	h.msg.root = &store.HistoryRoot{Message: &poll}
 	h.msg.comments = []store.Message{ballot(10561, "A"), ballot(10562, "B"), ballot(10563, "A")}
-	rec := h.serve(req(t, http.MethodGet, "/api/v1/history?about=poll:10560&choice=A", "key k1", "s-ada", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/history?about=poll:10560&choice=A", "key k1", "s-ada", nil))
 	var page struct {
 		Root struct {
 			Message map[string]json.RawMessage `json:"message"`

@@ -27,20 +27,20 @@ func TestRemovalRowsAccess(t *testing.T) {
 		want           int
 	}{
 		{
-			method: http.MethodDelete, target: "/api/v1/posts/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
+			method: http.MethodDelete, target: "/api/posts/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 1},
 		},
 		{
-			method: http.MethodDelete, target: "/api/v1/announcements/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
+			method: http.MethodDelete, target: "/api/announcements/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 1},
 		},
-		{method: http.MethodDelete, target: "/api/v1/threads/7", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusNoContent},
+		{method: http.MethodDelete, target: "/api/threads/7", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusNoContent},
 		{
-			method: http.MethodPost, target: "/api/v1/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
+			method: http.MethodPost, target: "/api/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 2},
 		},
 		{
-			method: http.MethodPost, target: "/api/v1/announcements/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
+			method: http.MethodPost, target: "/api/announcements/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
 			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 2},
 		},
 	} {
@@ -72,7 +72,7 @@ func TestRemovalRowsAccess(t *testing.T) {
 
 func TestOwnerDeleteLeavesATombstone(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodDelete, "/api/v1/posts/2", "session s1", "", nil))
+	rec := h.serve(req(t, http.MethodDelete, "/api/posts/2", "session s1", "", nil))
 	got := decode[MessageRow](t, rec)
 	if rec.Code != http.StatusOK || got.Removed == nil || got.Removed.Kind != store.RemovalDeleted ||
 		got.Removed.By != (IdentityRef{ID: 1, Name: "user", Registered: true}) || !got.Removed.At.Equal(fakeNow) {
@@ -81,14 +81,14 @@ func TestOwnerDeleteLeavesATombstone(t *testing.T) {
 	if strings.Contains(rec.Body.String(), `"subject"`) || strings.Contains(rec.Body.String(), `"body"`) {
 		t.Errorf("tombstone %s carries a subject or body", rec.Body)
 	}
-	again := h.serve(req(t, http.MethodDelete, "/api/v1/posts/2", "session s1", "", nil))
+	again := h.serve(req(t, http.MethodDelete, "/api/posts/2", "session s1", "", nil))
 	if again.Code != http.StatusOK || again.Body.String() != rec.Body.String() {
 		t.Errorf("repeat answered %d %s, want the tombstone unchanged", again.Code, again.Body)
 	}
-	if rec := h.serve(req(t, http.MethodDelete, "/api/v1/posts/9", "session s1", "", nil)); rec.Code != http.StatusNotFound {
+	if rec := h.serve(req(t, http.MethodDelete, "/api/posts/9", "session s1", "", nil)); rec.Code != http.StatusNotFound {
 		t.Errorf("a missing message answered %d, want 404", rec.Code)
 	}
-	l := h.serve(req(t, http.MethodGet, "/api/v1/history", "key k1", "s-ada", nil))
+	l := h.serve(req(t, http.MethodGet, "/api/history", "key k1", "s-ada", nil))
 	var page struct{ Items []map[string]json.RawMessage }
 	if err := json.Unmarshal(l.Body.Bytes(), &page); err != nil || len(page.Items) != 5 {
 		t.Fatalf("history %d %s: %v", l.Code, l.Body, err)
@@ -105,18 +105,18 @@ func TestOwnerDeleteLeavesATombstone(t *testing.T) {
 func TestRetract(t *testing.T) {
 	t.Run("the sender within the hour", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k1", "s-ada", nil))
+		rec := h.serve(req(t, http.MethodPost, "/api/posts/1/retract", "key k1", "s-ada", nil))
 		got := decode[MessageRow](t, rec)
 		if rec.Code != http.StatusOK || got.Removed == nil || got.Removed.Kind != store.RemovalRetracted || got.Removed.By.ID != 2 || got.Subject != nil {
 			t.Fatalf("answer %d %s, want the tombstone retracted by ada", rec.Code, rec.Body)
 		}
-		if again := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k1", "s-ada", nil)); again.Body.String() != rec.Body.String() {
+		if again := h.serve(req(t, http.MethodPost, "/api/posts/1/retract", "key k1", "s-ada", nil)); again.Body.String() != rec.Body.String() {
 			t.Errorf("repeat answered %s, want the tombstone unchanged", again.Body)
 		}
 	})
 	t.Run("another identity", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k2", "s-bob", nil))
+		rec := h.serve(req(t, http.MethodPost, "/api/posts/1/retract", "key k2", "s-bob", nil))
 		if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != store.CodeNotSender {
 			t.Errorf("answer %d %s, want 403 post_not_sender", rec.Code, env.Code)
 		}
@@ -127,7 +127,7 @@ func TestRetract(t *testing.T) {
 	t.Run("past the hour", func(t *testing.T) {
 		s, h := newServer(nil, time.Unix(4, 0).UTC().Add(store.RetractWindow+time.Second))
 		h.serving(t, s)
-		rec := h.serve(req(t, http.MethodPost, "/api/v1/announcements/5/retract", "key k1", "s-ada", nil))
+		rec := h.serve(req(t, http.MethodPost, "/api/announcements/5/retract", "key k1", "s-ada", nil))
 		if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeRetractClosed {
 			t.Errorf("answer %d %s, want 409 retract_window_closed", rec.Code, env.Code)
 		}
@@ -137,12 +137,12 @@ func TestRetract(t *testing.T) {
 func TestDeleteThread(t *testing.T) {
 	h := newHarness(t)
 	for _, id := range []wire.ThreadID{9, 7} {
-		target := "/api/v1/threads/" + strconv.FormatInt(int64(id), 10)
+		target := "/api/threads/" + strconv.FormatInt(int64(id), 10)
 		if rec := h.serve(req(t, http.MethodDelete, target, "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Contains(h.msg.deleted, id) {
 			t.Errorf("thread %d answered %d, deleted %v, want 204", id, rec.Code, h.msg.deleted)
 		}
 	}
-	rec := h.serve(req(t, http.MethodDelete, "/api/v1/threads/7", "session s1", "", nil))
+	rec := h.serve(req(t, http.MethodDelete, "/api/threads/7", "session s1", "", nil))
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
 		t.Errorf("a repeat answered %d %s, want 404 not_found", rec.Code, env.Code)
 	}
@@ -154,30 +154,30 @@ func TestInboxNotices(t *testing.T) {
 		{ID: 1, Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 3}, Thread: 7, By: 1, At: fakeNow},
 		{ID: 2, Kind: store.RemovalRetracted, Thread: 8, By: 4, At: fakeNow},
 	}
-	in := decode[InboxPage](t, h.serve(req(t, http.MethodGet, "/api/v1/inbox", "key k1", "s-ada", nil)))
+	in := decode[InboxPage](t, h.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil)))
 	if len(in.Notices) != 2 || in.Notices[0].Ref == nil || *in.Notices[0].Ref != (wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 3}) || in.Notices[1].Ref != nil {
 		t.Fatalf("notices %+v, want announcement:3's then thread 8's", in.Notices)
 	}
 	if in.Notices[1].By != (IdentityRef{ID: 4, Name: "zed"}) {
 		t.Errorf("a retired actor renders %+v, want zed unregistered", in.Notices[1].By)
 	}
-	if rec := h.serve(req(t, http.MethodPost, "/api/v1/inbox/ack", "key k1", "s-ada", map[string]any{"token": in.Token})); rec.Code != http.StatusNoContent {
+	if rec := h.serve(req(t, http.MethodPost, "/api/inbox/ack", "key k1", "s-ada", map[string]any{"token": in.Token})); rec.Code != http.StatusNoContent {
 		t.Fatalf("ack: %d %s", rec.Code, rec.Body)
 	}
-	if again := decode[InboxPage](t, h.serve(req(t, http.MethodGet, "/api/v1/inbox", "key k1", "s-ada", nil))); len(again.Notices) != 0 {
+	if again := decode[InboxPage](t, h.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil))); len(again.Notices) != 0 {
 		t.Errorf("a read after the ack answered %+v, want each notice gone", again.Notices)
 	}
 }
 
 func TestRetractAReturnedRef(t *testing.T) {
 	h := newHarness(t)
-	posted := decode[PostAnswer](t, h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k2", "s-bob", postBody(rule.WakeNone))))
-	rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/"+strconv.FormatUint(uint64(posted.Ref.ID), 10)+"/retract", "key k2", "s-bob", nil))
+	posted := decode[PostAnswer](t, h.serve(req(t, http.MethodPost, "/api/posts", "key k2", "s-bob", postBody(rule.WakeNone))))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts/"+strconv.FormatUint(uint64(posted.Ref.ID), 10)+"/retract", "key k2", "s-bob", nil))
 	got := decode[MessageRow](t, rec)
 	if rec.Code != http.StatusOK || got.Ref != posted.Ref || got.Removed == nil || got.Removed.By.ID != 3 {
 		t.Fatalf("retracting %s answered %d %s, want bob's tombstone of it", posted.Ref, rec.Code, rec.Body)
 	}
-	l := h.serve(req(t, http.MethodGet, "/api/v1/history", "key k1", "s-ada", nil))
+	l := h.serve(req(t, http.MethodGet, "/api/history", "key k1", "s-ada", nil))
 	var page struct{ Items []MessageRow }
 	if err := json.Unmarshal(l.Body.Bytes(), &page); err != nil {
 		t.Fatal(err)
@@ -191,10 +191,10 @@ func TestRetractAReturnedRef(t *testing.T) {
 
 func TestRetractRepeatChecksTheSender(t *testing.T) {
 	h := newHarness(t)
-	if rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k1", "s-ada", nil)); rec.Code != http.StatusOK {
+	if rec := h.serve(req(t, http.MethodPost, "/api/posts/1/retract", "key k1", "s-ada", nil)); rec.Code != http.StatusOK {
 		t.Fatalf("ada's retract answered %d %s", rec.Code, rec.Body)
 	}
-	rec := h.serve(req(t, http.MethodPost, "/api/v1/posts/1/retract", "key k2", "s-bob", nil))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts/1/retract", "key k2", "s-bob", nil))
 	if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != store.CodeNotSender {
 		t.Errorf("bob's repeat answered %d %s, want 403 post_not_sender", rec.Code, env.Code)
 	}
@@ -202,10 +202,10 @@ func TestRetractRepeatChecksTheSender(t *testing.T) {
 
 func TestConversationPreviewIsRedacted(t *testing.T) {
 	h := newHarness(t)
-	if rec := h.serve(req(t, http.MethodDelete, "/api/v1/posts/5", "session s1", "", nil)); rec.Code != http.StatusOK {
+	if rec := h.serve(req(t, http.MethodDelete, "/api/posts/5", "session s1", "", nil)); rec.Code != http.StatusOK {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
-	got := decode[httpwire.List[ConversationRow]](t, h.serve(req(t, http.MethodGet, "/api/v1/conversations", "key k1", "s-ada", nil)))
+	got := decode[httpwire.List[ConversationRow]](t, h.serve(req(t, http.MethodGet, "/api/conversations", "key k1", "s-ada", nil)))
 	if len(got.Items) != 1 || got.Items[0].Last.Removed == nil || got.Items[0].Last.Subject != nil || got.Items[0].Last.Body != nil {
 		t.Errorf("conversations %+v, want thread 7's preview as post:5's tombstone", got.Items)
 	}

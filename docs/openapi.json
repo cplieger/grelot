@@ -426,51 +426,6 @@
         ],
         "type": "object"
       },
-      "Envelope.body_fields_conflict": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "body_fields_conflict",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
       "Envelope.duration_not_whole_minutes": {
         "additionalProperties": true,
         "properties": {
@@ -4064,7 +4019,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v1/announcements/{id}": {
+    "/api/announcements/{id}": {
       "delete": {
         "description": "The owner deletes an announcement, leaving its tombstone; a repeat answers the tombstone.",
         "operationId": "announcements.delete",
@@ -4698,7 +4653,7 @@
         }
       }
     },
-    "/api/v1/announcements/{id}/receipts": {
+    "/api/announcements/{id}/receipts": {
       "get": {
         "description": "Lists an announcement's deliveries and who has read it.",
         "operationId": "announcements.receipts",
@@ -5361,7 +5316,7 @@
         }
       }
     },
-    "/api/v1/announcements/{id}/replace": {
+    "/api/announcements/{id}/replace": {
       "post": {
         "description": "The sender, or its delegate's parent, replaces an announcement's subject and body within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A repeat changes nothing.",
         "operationId": "announcements.replace",
@@ -5450,9 +5405,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -5498,17 +5452,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -6226,7 +6175,7 @@
         }
       }
     },
-    "/api/v1/announcements/{id}/retract": {
+    "/api/announcements/{id}/retract": {
       "post": {
         "description": "The sender, or its delegate's parent, retracts an announcement within 1 hour of posting; a repeat answers the tombstone.",
         "operationId": "announcements.retract",
@@ -6932,7 +6881,7 @@
         }
       }
     },
-    "/api/v1/conversations": {
+    "/api/conversations": {
       "get": {
         "description": "Lists the caller's threads with their newest root post and the caller's unread count, comments included, newest first.",
         "operationId": "conversations.list",
@@ -7674,9 +7623,9 @@
         }
       }
     },
-    "/api/v1/delegates": {
+    "/api/delegates": {
       "post": {
-        "description": "Makes a one-time link a subagent registers with; only POST /api/v1/register spends it.",
+        "description": "Makes a one-time link a subagent registers with; only POST /api/register spends it.",
         "operationId": "delegates.create",
         "parameters": [
           {
@@ -8561,7 +8510,7 @@
         "x-shown-once": true
       }
     },
-    "/api/v1/delegates/{label}/revoke": {
+    "/api/delegates/{label}/revoke": {
       "post": {
         "description": "Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.",
         "operationId": "delegates.revoke",
@@ -9255,7 +9204,7 @@
         }
       }
     },
-    "/api/v1/events": {
+    "/api/events": {
       "get": {
         "description": "Streams a changed event naming the kinds a commit changed, so the reader re-reads their views.",
         "operationId": "events.stream",
@@ -9897,7 +9846,7 @@
         }
       }
     },
-    "/api/v1/events/hold": {
+    "/api/events/hold": {
       "post": {
         "description": "Answers the stop hook's hold: the unread counts and whether the turn is held for the waking ones; it marks nothing read.",
         "operationId": "events.hold",
@@ -10722,7 +10671,7 @@
         }
       }
     },
-    "/api/v1/events/wait": {
+    "/api/events/wait": {
       "post": {
         "description": "Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.",
         "operationId": "events.wait",
@@ -11498,7 +11447,7 @@
         }
       }
     },
-    "/api/v1/history": {
+    "/api/history": {
       "get": {
         "description": "Lists the root posts of one thread, or of every thread, each with its comment count, newest first; with about, lists that root's comments newest first and answers the root beside them.",
         "operationId": "history.list",
@@ -12272,7 +12221,7 @@
         }
       }
     },
-    "/api/v1/holders": {
+    "/api/holders": {
       "get": {
         "description": "Answers the reservations other identities than the caller and its parent hold on each path named or on a path above it.",
         "operationId": "holders.list",
@@ -12942,7 +12891,7 @@
         }
       }
     },
-    "/api/v1/identities": {
+    "/api/identities": {
       "get": {
         "description": "Lists every identity with its bound key id and the tag a transfer takes.",
         "operationId": "identities.list",
@@ -13684,7 +13633,7 @@
         }
       }
     },
-    "/api/v1/identities/{name}/transfer": {
+    "/api/identities/{name}/transfer": {
       "post": {
         "description": "Moves an identity to a new key; If-Match takes the tag of its identities row.",
         "operationId": "identities.transfer",
@@ -13781,9 +13730,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "if_match_invalid",
                         "idempotency_key_unsupported",
                         "upgrade_required"
@@ -13830,17 +13778,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -14556,7 +14499,7 @@
         }
       }
     },
-    "/api/v1/inbox": {
+    "/api/inbox": {
       "get": {
         "description": "Lists a page of the caller's unread messages in delivery order, quiet ones included, with its removal notices and the token its ack carries; the read marks nothing.",
         "operationId": "inbox.list",
@@ -15298,7 +15241,7 @@
         }
       }
     },
-    "/api/v1/inbox/ack": {
+    "/api/inbox/ack": {
       "post": {
         "description": "Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
         "operationId": "inbox.ack",
@@ -16127,7 +16070,7 @@
         }
       }
     },
-    "/api/v1/lifecycle/report": {
+    "/api/lifecycle/report": {
       "post": {
         "description": "Opens or closes the caller's turn, marks its session ended, or ends a delegate at its subagent's stop; an event from inside a subagent changes nothing.",
         "operationId": "lifecycle.report",
@@ -16952,7 +16895,7 @@
         }
       }
     },
-    "/api/v1/me": {
+    "/api/me": {
       "delete": {
         "description": "Retires the caller's identity and ends its delegates; refused while it or a delegate holds work.",
         "operationId": "me.delete",
@@ -18290,7 +18233,7 @@
         }
       }
     },
-    "/api/v1/me/update": {
+    "/api/me/update": {
       "post": {
         "description": "Sets the caller's description and work paths, renews its lease, or renames it.",
         "operationId": "me.update",
@@ -19137,7 +19080,7 @@
         }
       }
     },
-    "/api/v1/openapi.json": {
+    "/api/openapi.json": {
       "get": {
         "description": "Answers the OpenAPI document this API checks its requests and answers against.",
         "operationId": "document.get",
@@ -19549,7 +19492,7 @@
         }
       }
     },
-    "/api/v1/overview": {
+    "/api/overview": {
       "get": {
         "description": "Answers one path's or project's tasks the caller owns, the ready ones, the blockers of its waiting tasks and the due drafts.",
         "operationId": "overview.get",
@@ -20222,7 +20165,7 @@
         }
       }
     },
-    "/api/v1/posts": {
+    "/api/posts": {
       "post": {
         "description": "Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.",
         "operationId": "posts.create",
@@ -20301,7 +20244,6 @@
                     "mapping": {
                       "announce_addressed": "#/components/schemas/Envelope.announce_addressed",
                       "bad_body": "#/components/schemas/Envelope.bad_body",
-                      "body_fields_conflict": "#/components/schemas/Envelope.body_fields_conflict",
                       "duration_not_whole_minutes": "#/components/schemas/Envelope.duration_not_whole_minutes",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
                       "invalid_body": "#/components/schemas/Envelope.invalid_body",
@@ -20317,7 +20259,7 @@
                       "$ref": "#/components/schemas/Envelope.announce_addressed"
                     },
                     {
-                      "$ref": "#/components/schemas/Envelope.body_fields_conflict"
+                      "$ref": "#/components/schemas/Envelope.invalid_body"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.duration_not_whole_minutes"
@@ -20335,9 +20277,6 @@
                       "$ref": "#/components/schemas/Envelope.bad_body"
                     },
                     {
-                      "$ref": "#/components/schemas/Envelope.invalid_body"
-                    },
-                    {
                       "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
                     },
                     {
@@ -20347,7 +20286,7 @@
                 }
               }
             },
-            "description": "Bad Request: announce_addressed, body_fields_conflict, duration_not_whole_minutes, root_kind_mismatch, root_elsewhere, poll_choice_unknown, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: announce_addressed, invalid_body, duration_not_whole_minutes, root_kind_mismatch, root_elsewhere, poll_choice_unknown, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "announce_addressed": {
                 "no_effect": true,
@@ -20358,11 +20297,6 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "duration_not_whole_minutes": {
@@ -21080,7 +21014,7 @@
         }
       }
     },
-    "/api/v1/posts/{id}": {
+    "/api/posts/{id}": {
       "delete": {
         "description": "The owner deletes a message, leaving its tombstone; a repeat answers the tombstone.",
         "operationId": "posts.delete",
@@ -21714,7 +21648,7 @@
         }
       }
     },
-    "/api/v1/posts/{id}/receipts": {
+    "/api/posts/{id}/receipts": {
       "get": {
         "description": "Lists a message's deliveries and who has read it.",
         "operationId": "posts.receipts",
@@ -22377,7 +22311,7 @@
         }
       }
     },
-    "/api/v1/posts/{id}/replace": {
+    "/api/posts/{id}/replace": {
       "post": {
         "description": "The sender, or its delegate's parent, replaces a message's subject and body, and a ballot's choice while its poll is open, within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A poll is not replaced. A repeat changes nothing.",
         "operationId": "posts.replace",
@@ -22465,7 +22399,6 @@
                   "discriminator": {
                     "mapping": {
                       "bad_body": "#/components/schemas/Envelope.bad_body",
-                      "body_fields_conflict": "#/components/schemas/Envelope.body_fields_conflict",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
                       "invalid_body": "#/components/schemas/Envelope.invalid_body",
                       "poll_choice_unknown": "#/components/schemas/Envelope.poll_choice_unknown",
@@ -22475,16 +22408,13 @@
                   },
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/Envelope.body_fields_conflict"
+                      "$ref": "#/components/schemas/Envelope.invalid_body"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.poll_choice_unknown"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.bad_body"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.invalid_body"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
@@ -22496,17 +22426,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, poll_choice_unknown, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, poll_choice_unknown, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -23222,7 +23147,7 @@
         }
       }
     },
-    "/api/v1/posts/{id}/retract": {
+    "/api/posts/{id}/retract": {
       "post": {
         "description": "The sender, or its delegate's parent, retracts a message within 1 hour of posting; a repeat answers the tombstone.",
         "operationId": "posts.retract",
@@ -23928,7 +23853,7 @@
         }
       }
     },
-    "/api/v1/projects": {
+    "/api/projects": {
       "get": {
         "description": "Lists the projects by id, each with its tag and counts.",
         "operationId": "projects.list",
@@ -25498,7 +25423,7 @@
         }
       }
     },
-    "/api/v1/projects/{id}/update": {
+    "/api/projects/{id}/update": {
       "post": {
         "description": "Changes the name, paths or outcome sent, keeping every omitted one and clearing the outcome when clear names it (a member sent as null is read as omitted), if If-Match is the project's tag.",
         "operationId": "projects.update",
@@ -25595,9 +25520,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "if_match_invalid",
                         "idempotency_key_unsupported",
                         "upgrade_required"
@@ -25644,17 +25568,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -26427,7 +26346,7 @@
         }
       }
     },
-    "/api/v1/register": {
+    "/api/register": {
       "post": {
         "description": "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.",
         "operationId": "identities.register",
@@ -26529,9 +26448,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -26577,17 +26495,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -27358,7 +27271,7 @@
         }
       }
     },
-    "/api/v1/reservations": {
+    "/api/reservations": {
       "get": {
         "description": "Lists the caller's reservations, or with path every reservation on the path, above it or under it, and the released rows there apart from the held ones.",
         "operationId": "reservations.list",
@@ -28939,7 +28852,7 @@
         }
       }
     },
-    "/api/v1/reservations/{id}/release": {
+    "/api/reservations/{id}/release": {
       "post": {
         "description": "Ends the caller's reservation, freeing the path.",
         "operationId": "reservations.release",
@@ -29626,7 +29539,7 @@
         }
       }
     },
-    "/api/v1/reservations/{id}/renew": {
+    "/api/reservations/{id}/renew": {
       "post": {
         "description": "Moves the caller's reservation's expiry to a time to live from now.",
         "operationId": "reservations.renew",
@@ -30473,7 +30386,7 @@
         }
       }
     },
-    "/api/v1/revive": {
+    "/api/revive": {
       "post": {
         "description": "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.",
         "operationId": "identities.revive",
@@ -31326,7 +31239,7 @@
         }
       }
     },
-    "/api/v1/stats": {
+    "/api/stats": {
       "get": {
         "description": "Answers the statistics screen's chart frames from store scans.",
         "operationId": "stats.get",
@@ -31989,7 +31902,7 @@
         }
       }
     },
-    "/api/v1/subscriptions": {
+    "/api/subscriptions": {
       "delete": {
         "description": "Ends the caller's follow of a path, a thread, a task or a root post or poll; a missing one changes nothing.",
         "operationId": "subscriptions.delete",
@@ -32695,7 +32608,7 @@
         }
       }
     },
-    "/api/v1/subscriptions/follow": {
+    "/api/subscriptions/follow": {
       "post": {
         "description": "Sets the caller's follow of a path or a thread at a wake level, or of a task or a root post or poll, which wakes on every comment on it.",
         "operationId": "subscriptions.follow",
@@ -32766,7 +32679,6 @@
                   "discriminator": {
                     "mapping": {
                       "bad_body": "#/components/schemas/Envelope.bad_body",
-                      "body_fields_conflict": "#/components/schemas/Envelope.body_fields_conflict",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
                       "invalid_body": "#/components/schemas/Envelope.invalid_body",
                       "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
@@ -32777,7 +32689,7 @@
                   },
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/Envelope.body_fields_conflict"
+                      "$ref": "#/components/schemas/Envelope.invalid_body"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.root_kind_mismatch"
@@ -32789,9 +32701,6 @@
                       "$ref": "#/components/schemas/Envelope.bad_body"
                     },
                     {
-                      "$ref": "#/components/schemas/Envelope.invalid_body"
-                    },
-                    {
                       "$ref": "#/components/schemas/Envelope.idempotency_key_unsupported"
                     },
                     {
@@ -32801,17 +32710,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, root_kind_mismatch, root_elsewhere, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, root_kind_mismatch, root_elsewhere, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -33526,7 +33430,7 @@
         }
       }
     },
-    "/api/v1/tasks": {
+    "/api/tasks": {
       "get": {
         "description": "Lists the tasks the query selects, by id; without state, open tasks and drafts. With blocking, @me, @user or a name with or without its @, it lists that identity's open tasks another open task or draft directly needs, each with its dependants, unblocks_count and holds_back, by holds_back, then unblocks_count, most first, then id.",
         "operationId": "tasks.list",
@@ -34458,9 +34362,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -34506,17 +34409,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -35221,10 +35119,10 @@
         }
       }
     },
-    "/api/v1/tasks/take-next": {
+    "/api/tasks/take-next": {
       "post": {
         "description": "Not served yet: once the body names exactly one of path and project, answers replay_pending and claims nothing; pick a ready task and take it by id.",
-        "operationId": "tasks.takenext",
+        "operationId": "tasks.take_next",
         "parameters": [
           {
             "in": "header",
@@ -35300,9 +35198,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -35348,17 +35245,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -36093,7 +35985,7 @@
             "x-error-codes": {
               "replay_pending": {
                 "no_effect": true,
-                "remediation": "Pick a task with GET /api/v1/tasks and take it by id.",
+                "remediation": "Pick a task with GET /api/tasks and take it by id.",
                 "status": 503
               }
             }
@@ -36118,7 +36010,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}": {
+    "/api/tasks/{id}": {
       "get": {
         "description": "Answers one task with its tag and every live poll linked to it, newest first.",
         "operationId": "tasks.get",
@@ -36781,7 +36673,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/begin": {
+    "/api/tasks/{id}/begin": {
       "post": {
         "description": "Makes the caller's task its current one.",
         "operationId": "tasks.begin",
@@ -37498,7 +37390,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/done": {
+    "/api/tasks/{id}/done": {
       "post": {
         "description": "Marks the task done, keeping the note if one is given.",
         "operationId": "tasks.done",
@@ -38356,7 +38248,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/drop": {
+    "/api/tasks/{id}/drop": {
       "post": {
         "description": "Marks the task dropped, keeping the note if one is given.",
         "operationId": "tasks.drop",
@@ -39208,7 +39100,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/give": {
+    "/api/tasks/{id}/give": {
       "post": {
         "description": "Hands the caller's task to another identity.",
         "operationId": "tasks.give",
@@ -40072,7 +39964,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/link": {
+    "/api/tasks/{id}/link": {
       "post": {
         "description": "Records that the task needs another; a link that closes a loop is refused.",
         "operationId": "tasks.link",
@@ -40924,7 +40816,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/open": {
+    "/api/tasks/{id}/open": {
       "post": {
         "description": "Opens a draft, keeping its record, owned by the caller with own; an open task is answered unchanged.",
         "operationId": "tasks.open",
@@ -41782,7 +41674,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/release": {
+    "/api/tasks/{id}/release": {
       "post": {
         "description": "Leaves the caller's task unowned.",
         "operationId": "tasks.release",
@@ -42499,7 +42391,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/take": {
+    "/api/tasks/{id}/take": {
       "post": {
         "description": "Makes the caller the task's owner, and with start its current task.",
         "operationId": "tasks.take",
@@ -43363,7 +43255,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/unlink": {
+    "/api/tasks/{id}/unlink": {
       "post": {
         "description": "Removes a need of the task; a missing one changes nothing.",
         "operationId": "tasks.unlink",
@@ -44209,7 +44101,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/update": {
+    "/api/tasks/{id}/update": {
       "post": {
         "description": "Changes the fields sent, keeping every omitted one and clearing each one clear names (a member sent as null is read as omitted, so only clear clears it), with the checks and effects of the action rows, if If-Match is the task's tag.",
         "operationId": "tasks.update",
@@ -44306,9 +44198,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "body_fields_conflict",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "if_match_invalid",
                         "idempotency_key_unsupported",
                         "upgrade_required"
@@ -44355,17 +44246,12 @@
                 }
               }
             },
-            "description": "Bad Request: body_fields_conflict, bad_body, invalid_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "body_fields_conflict": {
-                "no_effect": true,
-                "remediation": "Fix the body's fields as the refusal names them, then resend it.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -45168,7 +45054,7 @@
         }
       }
     },
-    "/api/v1/tasks/{id}/wait": {
+    "/api/tasks/{id}/wait": {
       "post": {
         "description": "Wakes the caller when the task is done or dropped.",
         "operationId": "tasks.wait",
@@ -45873,7 +45759,7 @@
         }
       }
     },
-    "/api/v1/threads/{id}": {
+    "/api/threads/{id}": {
       "delete": {
         "description": "The owner deletes a thread with its messages, task comments and opening posts included; every task stays in work. A repeat answers not_found.",
         "operationId": "threads.delete",
@@ -46500,7 +46386,7 @@
         }
       }
     },
-    "/api/v1/version": {
+    "/api/version": {
       "get": {
         "description": "Answers the server's build version, the client release grelot update names. It takes no credential, so a client below the floor reads it.",
         "operationId": "version.get",

@@ -15,8 +15,8 @@ func TestEveryRouteIsUnderAPIV1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tb.Prefix != "/api/v1" {
-		t.Errorf("table prefix %q, want /api/v1", tb.Prefix)
+	if tb.Prefix != "/api" {
+		t.Errorf("table prefix %q, want /api", tb.Prefix)
 	}
 	var doc struct {
 		Paths map[string]json.RawMessage `json:"paths"`
@@ -28,8 +28,8 @@ func TestEveryRouteIsUnderAPIV1(t *testing.T) {
 		t.Fatal("the document has no paths")
 	}
 	for p := range doc.Paths {
-		if !strings.HasPrefix(p, "/api/v1/") {
-			t.Errorf("document path %s is outside /api/v1", p)
+		if !strings.HasPrefix(p, "/api/") {
+			t.Errorf("document path %s is outside /api", p)
 		}
 	}
 	for _, ep := range tb.Endpoints {
