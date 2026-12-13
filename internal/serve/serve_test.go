@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -311,8 +312,18 @@ func client(t *testing.T, c *Config) http.RoundTripper {
 	return tr
 }
 
+// needsCerts skips on Windows, where filesafe refuses the private
+// directory httpserver.OpenCerts keeps the TLS key in.
+func needsCerts(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("OpenCerts needs a private directory, which filesafe refuses on Windows")
+	}
+}
+
 func listen(t *testing.T) (*Listeners, heldWakes, http.RoundTripper) {
 	t.Helper()
+	needsCerts(t)
 	a, bell := newAPI(t, Limits{})
 	c := testConfig(t)
 	l, err := Listen(t.Context(), c, a)
@@ -463,6 +474,7 @@ func TestListenRefusesARelativeDataDir(t *testing.T) {
 }
 
 func TestListenRefusesABadAllowedHost(t *testing.T) {
+	needsCerts(t)
 	a, _ := newAPI(t, Limits{})
 	c := testConfig(t)
 	c.Addr, c.PlainAddr, c.OpsHosts = freeAddr(t), freeAddr(t), []string{"not a host"}
@@ -481,6 +493,7 @@ func TestListenRefusesABadAllowedHost(t *testing.T) {
 }
 
 func TestListenStartsPastARefusedProxy(t *testing.T) {
+	needsCerts(t)
 	a, _ := newAPI(t, Limits{})
 	c := testConfig(t)
 	var logs bytes.Buffer
