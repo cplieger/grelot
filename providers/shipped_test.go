@@ -105,10 +105,7 @@ const launchMargin = 10 * time.Second
 // server budget, so the hook prints its own could-not-check line before
 // the host kills it. The timeouts in hookTimeouts are the host's clamp.
 func TestShipped_hookTimeoutsHoldTheBudget(t *testing.T) {
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := shippedSet(t)
 	for _, name := range shippedNames(t) {
 		p, err := set.Get(name)
 		if err != nil {

@@ -116,6 +116,8 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 			return h.emit(out, h.forkLine(c))
 		}
 		return nil
+	case hook.SameAgent:
+		// A same-agent session's turn runs as its parent's does, below.
 	}
 	key := h.onceKey(rolePrompt, c)
 	if role.Once && h.marks.Has(hook.MarkOnce, key) {

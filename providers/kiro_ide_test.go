@@ -11,14 +11,10 @@ import (
 
 	"github.com/cplieger/grelot/v2/internal/hook"
 	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/providers"
 )
 
 func TestKiroIDEDetect(t *testing.T) {
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := shippedSet(t)
 	ideEnv := map[string]string{"KIRO_SESSION_ID": "sess_3f6b2a9e-1c4d-4e8f-9a7b-5d2c8e1f0a64", "TERM_PROGRAM": "kiro", "TERM_PROGRAM_VERSION": "1.6.8", "VSCODE_PID": "1"}
 	cliEnv := map[string]string{"KIRO_SESSION_ID": "sess_3f6b2a9e-1c4d-4e8f-9a7b-5d2c8e1f0a64"}
 	cases := []struct {

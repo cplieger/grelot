@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
 	"github.com/cplieger/grelot/v2/providers"
 )
 
@@ -22,10 +21,7 @@ func TestFS_everyShippedFileLoads(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("the embedded folder holds no provider file")
 	}
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatalf("LoadSet: %v", err)
-	}
+	set := shippedSet(t)
 	var want []string
 	for _, f := range files {
 		want = append(want, strings.TrimSuffix(f, ".yaml"))

@@ -655,6 +655,8 @@ func (d *Door) applyDefaults(provider string, set map[string]bool) {
 		if !set[keyEndExit] {
 			d.EndExit = defaultEndExit
 		}
+	case TransportExec:
+		// An exec door has no defaulted key: argv is required.
 	}
 }
 

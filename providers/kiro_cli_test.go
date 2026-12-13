@@ -12,7 +12,6 @@ import (
 
 	"github.com/cplieger/grelot/v2/internal/provider"
 	"github.com/cplieger/grelot/v2/internal/transport"
-	"github.com/cplieger/grelot/v2/providers"
 )
 
 // kiroStart is the workflow door's start line, which names where the
@@ -76,10 +75,7 @@ func TestKiroCLIWorkflowDoor(t *testing.T) {
 
 func kiroDoor(t *testing.T, name string) *provider.Door {
 	t.Helper()
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := shippedSet(t)
 	p, err := set.Get(name)
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cplieger/grelot/v2/internal/provider"
@@ -183,6 +184,21 @@ func sameWiring(got, want []wire) bool {
 	return slices.Equal(slices.SortedFunc(slices.Values(got), order), slices.SortedFunc(slices.Values(want), order))
 }
 
+// loadShipped loads the embedded provider set once for the test binary:
+// under -race its YAML parse costs more than the command a test runs.
+var loadShipped = sync.OnceValues(func() (*provider.Set, error) { return provider.LoadSet(providers.FS) })
+
+// shippedSet is the embedded provider set. Every test shares it: one that
+// changed a provider in it would change it for every later test.
+func shippedSet(t *testing.T) *provider.Set {
+	t.Helper()
+	set, err := loadShipped()
+	if err != nil {
+		t.Fatalf("LoadSet: %v", err)
+	}
+	return set
+}
+
 // wantWiring is what a provider's hook file must run: grelot hook
 // <provider> <role> --hooks=<hooks.version> under each role's event, for every role the provider
 // spells and no other, with the timeout timeouts names for the event, or
@@ -190,10 +206,7 @@ func sameWiring(got, want []wire) bool {
 // with "|", which both hosts read as those tool names.
 func wantWiring(t *testing.T, name string, timeouts map[string]int) []wire {
 	t.Helper()
-	set, err := provider.LoadSet(providers.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
+	set := shippedSet(t)
 	p, err := set.Get(name)
 	if err != nil {
 		t.Fatal(err)

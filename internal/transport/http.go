@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -47,11 +48,12 @@ type HTTPResult struct {
 // HTTP sends http doors' requests. It is safe for concurrent use.
 type HTTP struct{ client *http.Client }
 
-// NewHTTP returns the sender: one try per Send with a 10 s timeout, and no
+// NewHTTP returns the sender: one try per Send with a 10 s timeout through
+// the proxy that proxy chooses, nil dialing every host direct, and no
 // redirect followed, since a redirect would carry the door's credential
 // headers to a host the door's file does not name.
-func NewHTTP() *HTTP {
-	c := httpclient.New(httpTimeout)
+func NewHTTP(proxy func(*http.Request) (*url.URL, error)) *HTTP {
+	c := httpclient.New(httpTimeout, httpclient.WithProxy(proxy))
 	c.CheckRedirect = httpclient.RefuseAllRedirects
 	return &HTTP{client: c}
 }
