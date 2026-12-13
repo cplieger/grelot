@@ -17,7 +17,7 @@ require (
 	github.com/cplieger/go/slogx v1.2.0-dev.4
 	github.com/cplieger/go/textsafe v1.2.0-dev.2
 	github.com/cplieger/go/urlform v1.3.0-dev.2
-	github.com/cplieger/go/yamlenv v1.2.0-dev.2
+	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	go.etcd.io/bbolt v1.5.1
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/net v0.65.0
