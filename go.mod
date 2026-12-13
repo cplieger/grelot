@@ -3,7 +3,7 @@ module github.com/cplieger/grelot/v2
 go 1.27.5
 
 require (
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.54
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.56
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.9
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.13
 	github.com/cplieger/go/errcode v1.0.0-dev.6
