@@ -143,6 +143,8 @@ func parseTemplate(text string, sc scope) (*compiled, error) {
 		sample.Funcs(template.FuncMap{funcSecret: func(string) string { return sampleSecret }})
 	case scopeGlob:
 		data = globData{HookSession: "sample-session"}
+	case scopeData:
+		// A data template renders against sampleData as it is.
 	}
 	rendered, err := (&compiled{t: sample}).render(data)
 	if err != nil {

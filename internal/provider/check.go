@@ -57,6 +57,8 @@ func Check(name string, data []byte) error {
 			add(key+keyLine, d.tmpl.line, false)
 			add(key+keyIdle, d.tmpl.idle, false)
 			add(key+keyEnd, d.tmpl.end, false)
+		case TransportExec:
+			// An argv entry is one process argument, never a JSON document.
 		}
 	}
 	for _, o := range p.Hooks.outputs() {
