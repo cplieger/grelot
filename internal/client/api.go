@@ -93,14 +93,16 @@ func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, conf
 	if err != nil {
 		return nil, err
 	}
-	base, err := httpclient.CloneDefaultTransport(httpclient.WithProxy(proxy))
-	if err != nil {
-		return nil, err
-	}
+	base := httpclient.Transport(httpclient.WithProxy(proxy))
+	tuneTransport(base)
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout
 	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
 }
+
+// tuneTransport changes the transport newAPI builds; it does nothing
+// outside tests, which point it at a test server.
+var tuneTransport = func(*http.Transport) {}
 
 // retryDelay is the first backoff of a retried call: a command waits on
 // it, and a hook's budget bounds the whole call.

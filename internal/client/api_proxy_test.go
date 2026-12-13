@@ -33,30 +33,31 @@ func tlsServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	return srv, &hits
 }
 
-// reachAs makes the transport NewAPI clones from http.DefaultTransport
-// trust srv's certificate and dial srv for serverHost, and answers the
-// addresses that transport dialed. It swaps a process global, so a test
-// calling it must not run in parallel.
+// reachAs makes the transport NewAPI builds trust srv's certificate and
+// dial srv for serverHost, and answers the addresses that transport
+// dialed. It sets a package variable, so a test calling it must not run
+// in parallel.
 func reachAs(t *testing.T, srv *httptest.Server) (dialed func() []string) {
 	t.Helper()
-	orig := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = orig })
+	orig := tuneTransport
+	t.Cleanup(func() { tuneTransport = orig })
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
-	tr := orig.(*http.Transport).Clone()
-	tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	var mu sync.Mutex
 	var addrs []string
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		mu.Lock()
-		addrs = append(addrs, addr)
-		mu.Unlock()
-		if host, _, _ := net.SplitHostPort(addr); host == serverHost {
-			addr = srv.Listener.Addr().String()
+	tuneTransport = func(tr *http.Transport) {
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		dial := tr.DialContext
+		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			mu.Lock()
+			addrs = append(addrs, addr)
+			mu.Unlock()
+			if host, _, _ := net.SplitHostPort(addr); host == serverHost {
+				addr = srv.Listener.Addr().String()
+			}
+			return dial(ctx, network, addr)
 		}
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
 	}
-	http.DefaultTransport = tr
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()
