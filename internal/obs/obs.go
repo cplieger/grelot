@@ -22,8 +22,15 @@ const (
 	RefusedStoreFull   = "store_full"
 	RefusedRateLimited = "rate_limited"
 
+	ThreadKindPath     = "path"
+	ThreadKindDirect   = "direct"
+	ThreadKindAnnounce = "announce"
+	ThreadKindCards    = "cards"
+
 	SendAccepted = "accepted"
 	SendRetry    = "retry"
+	SendGaveUp   = "gave_up"
+	SendGone     = "gone"
 
 	AttemptFirst  = "first"
 	AttemptRepeat = "repeat"
@@ -57,18 +64,19 @@ type Metrics struct {
 	httpDuration *measure.LabeledHistogram
 }
 
-// New builds the page with every family registered and the refusal and
-// started-empty reasons seeded at 0, so a first one shows in increase().
+// New builds the page with every family registered and each fixed label
+// list declared, so the reasons and thread kinds start at 0 and a first one
+// shows in increase().
 func New() *Metrics {
 	m := &Metrics{
 		reg:               measure.NewRegistry("grelot"),
 		SweepLastSuccess:  measure.NewGauge("sweep_last_success_timestamp_seconds", "Unix time of the last store sweep that committed.", measure.UnitSeconds),
 		SweepFailures:     measure.NewCounter("sweep_failures_total", "Store sweeps that failed.", measure.UnitCount),
-		StoreStartedEmpty: measure.NewLabeledCounter("store_started_empty_total", "Store opens that started with no rows: a corrupt file moved aside, or a namespace of another format reset.", measure.UnitCount, []string{"reason"}, measure.WithSeed([]string{StartedEmptyCorrupt}, []string{StartedEmptyFormat})),
-		Posts:             measure.NewLabeledCounter("posts_total", "Posts stored, by thread kind.", measure.UnitCount, []string{"thread_kind"}),
-		PostsRefused:      measure.NewLabeledCounter("posts_refused_total", "Posts refused, by reason.", measure.UnitCount, []string{"reason"}, measure.WithSeed([]string{RefusedStoreFull}, []string{RefusedRateLimited})),
+		StoreStartedEmpty: measure.NewLabeledCounter("store_started_empty_total", "Store opens that started with no rows: a corrupt file moved aside, or a namespace of another format reset.", measure.UnitCount, []string{"reason"}, measure.WithValues("reason", StartedEmptyCorrupt, StartedEmptyFormat)),
+		Posts:             measure.NewLabeledCounter("posts_total", "Posts stored, by thread kind.", measure.UnitCount, []string{"thread_kind"}, measure.WithValues("thread_kind", ThreadKindPath, ThreadKindDirect, ThreadKindAnnounce, ThreadKindCards)),
+		PostsRefused:      measure.NewLabeledCounter("posts_refused_total", "Posts refused, by reason.", measure.UnitCount, []string{"reason"}, measure.WithValues("reason", RefusedStoreFull, RefusedRateLimited)),
 		PushDoorUp:        measure.NewLabeledGauge("push_door_up", "1 while a push door sends, 0 once a refused credential turned it off.", measure.UnitNone, []string{"door"}),
-		PushSends:         measure.NewLabeledCounter("push_sends_total", "Push tries, by door and outcome.", measure.UnitCount, []string{"door", "outcome"}),
+		PushSends:         measure.NewLabeledCounter("push_sends_total", "Push tries, by door and outcome.", measure.UnitCount, []string{"door", "outcome"}, measure.WithValues("outcome", SendAccepted, SendRetry, SendGaveUp, SendGone)),
 		ProvidersInvalid:  measure.NewGauge("providers_invalid", "Provider files skipped at load; 1 for a folder that cannot be read.", measure.UnitCount),
 		Nudges:            measure.NewLabeledCounter("nudges_total", "Nudges recorded, by layer and attempt.", measure.UnitCount, []string{"via", "attempt"}),
 		NudgeDelay:        measure.NewLabeledHistogram("nudge_delay_seconds", "Delay from the oldest post in a batch to its nudge, by layer.", measure.UnitSeconds, []string{"via"}, measure.WithBuckets(measure.APIBuckets())),

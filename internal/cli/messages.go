@@ -505,6 +505,8 @@ func statusWords(m *server.MessageRow) string {
 		}
 	case rule.StatusPollClosed:
 		return "closed · " + outcome(m.Result) + " · " + tally(m.Counts)
+	default:
+		// Any other status is worded by its name and actor, below.
 	}
 	return string(*m.Status) + by
 }

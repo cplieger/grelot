@@ -10,6 +10,8 @@ import (
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
+
+	"github.com/cplieger/grelot/v2/internal/rule"
 )
 
 var testNow = time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
@@ -98,7 +100,7 @@ func TestNew_servesEverySeriesOfTheSeriesList(t *testing.T) {
 	}
 }
 
-func TestNew_seedsEveryRefusalAndStartedEmptyReasonAtZero(t *testing.T) {
+func TestNew_seedsEveryDeclaredReasonAndThreadKindAtZero(t *testing.T) {
 	fams := gather(t, New())
 	for _, r := range []string{"corrupt", "format"} {
 		if v := value(t, fams["grelot_store_started_empty_total"], r); v != 0 {
@@ -108,6 +110,11 @@ func TestNew_seedsEveryRefusalAndStartedEmptyReasonAtZero(t *testing.T) {
 	for _, r := range []string{"store_full", "rate_limited"} {
 		if v := value(t, fams["grelot_posts_refused_total"], r); v != 0 {
 			t.Errorf("refused %s = %v, want 0", r, v)
+		}
+	}
+	for _, k := range rule.ThreadKind("").Values() {
+		if v := value(t, fams["grelot_posts_total"], k); v != 0 {
+			t.Errorf("posts %s = %v, want 0", k, v)
 		}
 	}
 }

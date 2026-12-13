@@ -62,11 +62,10 @@ var guardSpecs = map[errcode.Code]httpwire.Spec{
 
 // GuardCodes are the codes the guard may answer for a row with Access a.
 func GuardCodes(a httpwire.Access) []errcode.Code {
-	if a.Class == httpwire.Public {
-		return nil
-	}
 	codes := []errcode.Code{"auth_required", "auth_key_invalid"}
 	switch a.Class {
+	case httpwire.Public:
+		return nil
 	case httpwire.Session:
 		codes = append(codes, "auth_session_required")
 	case httpwire.Key:

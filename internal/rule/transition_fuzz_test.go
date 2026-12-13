@@ -74,6 +74,7 @@ func ownerOrDone(a Action) bool {
 	switch a {
 	case ActionTake, ActionGive, ActionStart, ActionRelease, ActionDone:
 		return true
+	default:
+		return false
 	}
-	return false
 }

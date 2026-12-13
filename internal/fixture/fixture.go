@@ -360,8 +360,9 @@ func moveAction(to rule.State) rule.Action {
 		return rule.ActionDone
 	case rule.Dropped:
 		return rule.ActionDrop
+	default:
+		return rule.ActionOpen
 	}
-	return rule.ActionOpen
 }
 
 // Give hands by's task to the identity to names.
@@ -593,6 +594,8 @@ func (f *Tasks) projectView(r *project) store.Project {
 			if f.due(t) {
 				v.Due++
 			}
+		case rule.Done, rule.Dropped:
+			// A closed task counts in neither.
 		}
 	}
 	return v

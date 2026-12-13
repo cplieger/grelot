@@ -169,6 +169,8 @@ func (r *run) aboutArg(arg string) (server.PostAbout, error) {
 		id = wire.RootID(t)
 	case rule.AboutPost, rule.AboutPoll:
 		id, ok = rootID(n)
+	default:
+		// none and an unknown kind name nothing here: ok stays false.
 	}
 	if !ok {
 		return server.PostAbout{}, usagef(r.verb, "--about=%s names nothing: %s", safe(arg), aboutForms)
@@ -284,8 +286,9 @@ func aboutFix(root store.RootRef) string {
 		return fmt.Sprintf("grelot: comment on the task with --about=task:T%d", root.ID)
 	case rule.AboutPoll:
 		return fmt.Sprintf("grelot: vote with --about=poll:%d --choice=<key>", root.ID)
+	default:
+		return fmt.Sprintf("grelot: comment on the post with --about=post:%d", root.ID)
 	}
-	return fmt.Sprintf("grelot: comment on the post with --about=post:%d", root.ID)
 }
 
 // readReceipt sets the read receipt --notify-read and --by ask for: the

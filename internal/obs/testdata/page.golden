@@ -5,6 +5,8 @@ grelot_store_started_empty_total{reason="format"} 0
 # HELP grelot_posts_total Posts stored, by thread kind.
 # TYPE grelot_posts_total counter
 grelot_posts_total{thread_kind="announce"} 1
+grelot_posts_total{thread_kind="cards"} 0
+grelot_posts_total{thread_kind="direct"} 0
 grelot_posts_total{thread_kind="path"} 2
 # HELP grelot_posts_refused_total Posts refused, by reason.
 # TYPE grelot_posts_refused_total counter

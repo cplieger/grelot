@@ -110,8 +110,9 @@ func (s State) CanMoveTo(to State) bool {
 		return to == Open || to == Dropped
 	case Open:
 		return to == Done || to == Dropped
+	default:
+		return false
 	}
-	return false
 }
 
 // Apply checks c against t and returns the task after it. changed is false
@@ -148,17 +149,20 @@ func touchesOwner(a Action) bool {
 	switch a {
 	case ActionTake, ActionGive, ActionStart, ActionRelease, ActionDone:
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 func applyMove(t Task, c Call) (Task, error) {
-	to := Open
+	var to State
 	switch c.Action {
 	case ActionDone:
 		to = Done
 	case ActionDrop:
 		to = Dropped
+	default:
+		to = Open
 	}
 	if t.State == Open && to == Open {
 		if c.Action == ActionOpenOwn {
@@ -200,6 +204,8 @@ func applyOwner(t Task, c Call) (Task, error) {
 		t.Owner, t.Current = 0, false
 	case ActionStart:
 		t.Current = true
+	case ActionOpen, ActionOpenOwn, ActionTake, ActionDone, ActionDrop:
+		// No owner change: take returned above, and the rest are applyMove's.
 	}
 	return t, nil
 }

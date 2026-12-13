@@ -168,8 +168,9 @@ func (s Status) task() bool {
 	switch s {
 	case StatusDrafted, StatusReady, StatusTaken, StatusGiven, StatusStarted, StatusUnowned, StatusDraftDue, StatusDone, StatusDropped:
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 // Post is the part of a post the audience reads. Path is a path post's

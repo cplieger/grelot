@@ -506,6 +506,8 @@ func setRootTarget(w *store.PostWrite, b *PostBody) error {
 		w.Target.Path = *t.Path
 	case rule.ThreadDirect:
 		w.To = *t.Name
+	case rule.ThreadAnnounce, rule.ThreadCards:
+		// No path and no recipient.
 	}
 	return nil
 }
@@ -1150,6 +1152,8 @@ func threadOf(id wire.ThreadID, t store.Target, ref func(wire.IdentityID) Identi
 	case rule.ThreadDirect:
 		d := ref(t.Direct)
 		th.Direct = &d
+	case rule.ThreadAnnounce, rule.ThreadCards:
+		// No path and no recipient.
 	}
 	return th
 }
