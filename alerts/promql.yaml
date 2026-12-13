@@ -81,20 +81,21 @@ groups:
             gets a 507. Raise STORE_MAX_BYTES and restart, or wait for old
             threads to expire.
 
-      # The second arm sees a route's first server error. A series created
-      # by its first error has no earlier sample, so increase() reads 0 for
-      # it. That arm also fires once when scraping starts against a server
-      # that already answered one. 507 is GrelotStoreFull's condition and
-      # /healthz is GrelotSweepStalled's. 503 is left out too: it is a
-      # request past its 15 s timeout, whose handler may still finish and
+      # The route label is the API row's template, such as /api/tasks/{id},
+      # or unmatched for a path no row serves. The second arm sees a route's
+      # first server error. A series created by its first error has no
+      # earlier sample, so increase() reads 0 for it. That arm also fires
+      # once when scraping starts against a server that already answered
+      # one. 507 is GrelotStoreFull's condition. 503 is left out too: it is
+      # a request past its 15 s timeout, whose handler may still finish and
       # store a post, or one refused while grelot was stopping, so it marks
       # load or a restart, not a fault.
       - alert: GrelotServerErrors
         expr: >
-          sum(increase(grelot_http_requests_total{code=~"5..",code!~"503|507",route!="/healthz"}[15m])) > 0
+          sum(increase(grelot_http_requests_total{code=~"5..",code!~"503|507"}[15m])) > 0
           or sum(
-            grelot_http_requests_total{code=~"5..",code!~"503|507",route!="/healthz"}
-            unless grelot_http_requests_total{code=~"5..",code!~"503|507",route!="/healthz"} offset 15m
+            grelot_http_requests_total{code=~"5..",code!~"503|507"}
+            unless grelot_http_requests_total{code=~"5..",code!~"503|507"} offset 15m
           ) > 0
         for: 5m
         labels:

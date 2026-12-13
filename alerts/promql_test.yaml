@@ -169,6 +169,9 @@ tests:
     input_series:
       - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/inbox",code="500"}'
         values: "_x2 1x30"
+      # A templated route's first error, after the first one cleared.
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/tasks/{id}",code="500"}'
+        values: "_x20 1x20"
     alert_rule_test:
       - eval_time: 6m
         alertname: GrelotServerErrors
@@ -185,8 +188,17 @@ tests:
       - eval_time: 18m
         alertname: GrelotServerErrors
         exp_alerts: []
+      - eval_time: 26m
+        alertname: GrelotServerErrors
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "grelot answered requests with a server error"
+              description: >
+                grelot returned a 5xx other than 503 or 507 in the last 15m. Each
+                500 has a request failed ERROR line naming the cause.
 
-  - name: GrelotServerErrors ignores a full store, a timeout, the health route and success
+  - name: GrelotServerErrors ignores a full store, a timeout, a miss and success
     interval: 1m
     input_series:
       # A post past its route timeout, which may still have been stored.
@@ -194,7 +206,7 @@ tests:
         values: "_x2 1+1x30"
       - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/posts",code="507"}'
         values: "0+1x30"
-      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/healthz",code="503"}'
+      - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="unmatched",code="404"}'
         values: "0+1x30"
       - series: 'grelot_http_requests_total{job="grelot",instance="a:9737",route="/api/posts",code="201"}'
         values: "0+1x30"
