@@ -7,6 +7,7 @@
 !internal/
 !docs/openapi.go
 !docs/openapi.json
+!docs/api-reference.html
 !providers/*.go
 !providers/*.yaml
 !LICENSE
