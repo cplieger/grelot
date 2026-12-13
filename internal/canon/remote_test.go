@@ -2,6 +2,7 @@ package canon
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/grelot/internal/where"
@@ -84,6 +85,24 @@ func TestNormalizeRemote_unreadable(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got, ok := NormalizeRemote(tt.raw); ok {
 				t.Errorf("NormalizeRemote(%q) = %q, true; want refused", tt.raw, got)
+			}
+		})
+	}
+}
+
+// A host whose Unicode lowercase is an ASCII forge's name keeps its own
+// name, so a homograph remote never takes that forge's repositories.
+func TestNormalizeRemote_homographHostKeepsItsOwnName(t *testing.T) {
+	tests := []struct{ name, raw, forge string }{
+		{"dotted capital I, scp", "git@g\u0130thub.com:cplieger/toolbelt.git", "github.com/"},
+		{"dotted capital I, https", "https://g\u0130thub.com/cplieger/toolbelt", "github.com/"},
+		{"dotted capital I, escaped https", "https://g%C4%B0thub.com/cplieger/toolbelt", "github.com/"},
+		{"Kelvin sign", "https://gitlab.co\u212a.example/o/r", "gitlab.cok.example/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, ok := NormalizeRemote(tt.raw); ok && strings.HasPrefix(got, tt.forge) {
+				t.Errorf("NormalizeRemote(%q) = %q; a homograph host took %q", tt.raw, got, tt.forge)
 			}
 		})
 	}
