@@ -1,14 +1,21 @@
 // Package serve composes grelot's API from its table and the serving
-// options, and serves it beside httpserver's operations listener.
+// options, and serves it on httpserver's HTTPS and HTTP ports beside its
+// operations listener.
 package serve
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync/atomic"
+	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
@@ -16,10 +23,12 @@ import (
 	"github.com/cplieger/grelot/v2/internal/server"
 )
 
-// The settings the two listen addresses come from, named in errors.
+// The settings the listeners come from, named in errors.
 const (
-	SettingAddr    = "LISTEN_ADDR"
-	SettingOpsAddr = "OPS_LISTEN_ADDR"
+	SettingAddr      = "LISTEN_ADDR"
+	SettingPlainAddr = "PLAIN_LISTEN_ADDR"
+	SettingOpsAddr   = "OPS_LISTEN_ADDR"
+	SettingOpsHosts  = "ALLOWED_HOSTS"
 )
 
 // The held-request caps a zero Limits field takes. One machine key carries
@@ -43,6 +52,7 @@ type API struct {
 	handler http.Handler
 	errs    httpserver.ErrorResponder
 	holds   *holds
+	names   httpserver.CredentialNames
 }
 
 // NewAPI builds s's API admitted by g, refusing a client below floor,
@@ -68,7 +78,20 @@ func NewAPI(s *server.Server, g server.Admitter, origins func() []string, floor 
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: api, errs: api.Table().Catalog.Responder(), holds: h}, nil
+	t := api.Table()
+	return &API{handler: api, errs: t.Catalog.Responder(), holds: h, names: credentialNames(t.Schemes)}, nil
+}
+
+// credentialNames are the gates' credentials besides Authorization: the
+// cookie of every cookie scheme. No scheme kind takes a query parameter.
+func credentialNames(schemes []httpwire.Scheme) httpserver.CredentialNames {
+	var n httpserver.CredentialNames
+	for _, s := range schemes {
+		if s.Kind == httpwire.SchemeAPIKeyCookie {
+			n.Cookies = append(n.Cookies, s.Param)
+		}
+	}
+	return n
 }
 
 // Handler is the API as its listener serves it, without the access log.
@@ -78,70 +101,176 @@ func (a *API) Handler() http.Handler { return a.handler }
 type Config struct {
 	Metrics *obs.Metrics
 	Logger  *slog.Logger
-	// Addr is LISTEN_ADDR's value; OpsAddr is OPS_LISTEN_ADDR's, blank
-	// for no operations listener.
-	Addr    string
-	OpsAddr string
+	// DataDir is DATA_DIR. The listener keeps its private key files in
+	// tls/ and writes its public trust bundle to tls-public/bundle.pem.
+	DataDir string
+	// Addr is LISTEN_ADDR's value (the HTTPS port), PlainAddr is
+	// PLAIN_LISTEN_ADDR's (the HTTP port), and OpsAddr is
+	// OPS_LISTEN_ADDR's, blank for no operations listener.
+	Addr      string
+	PlainAddr string
+	OpsAddr   string
+	// OpsHosts is ALLOWED_HOSTS: the hosts the operations listener
+	// answers besides loopback, such as a scraper's.
+	OpsHosts []string
+	// TrustedProxies, PublicURLs and Aliases are httpserver's settings
+	// of those names. A refused entry is logged by position and never
+	// stops Listen; while a proxy entry is refused, no proxy is trusted.
+	TrustedProxies []string
+	PublicURLs     []string
+	Aliases        []string
 }
 
-// Listeners are the bound API and operations listeners. Serve them once.
+// fixedName is the DNS name every serving certificate carries, in the
+// .internal domain reserved for private use, so no public DNS answers it.
+const fixedName = "grelot.internal"
+
+// hstsMaxAge is the shortest policy httpserver's gates take.
+const hstsMaxAge = 365 * 24 * time.Hour
+
+// Listeners are the bound HTTPS, HTTP and operations listeners. Serve
+// them once.
 type Listeners struct {
-	api      net.Listener
-	srv      *http.Server
+	https    net.Listener
+	plain    net.Listener
+	httpsSrv *http.Server
+	plainSrv *http.Server
 	ops      *httpserver.Ops
 	holds    *holds
-	release  context.CancelFunc
+	cleanup  func(error) error
 	draining atomic.Bool
 }
 
-// Listen binds a's listener and the operations listener, refusing two
-// settings that would share a socket before binding either.
+// Listen opens the certificate store in c.DataDir and binds the HTTPS
+// port, the HTTP port and the operations listener, each product port
+// behind its httpserver gate. Two addresses that would share a socket
+// are refused before anything is opened, and a later failure closes
+// everything Listen opened.
 func Listen(ctx context.Context, c *Config, a *API) (*Listeners, error) {
-	if err := httpserver.CheckListenAddrs(
-		httpserver.ListenSetting{Name: SettingAddr, Addr: c.Addr},
-		httpserver.ListenSetting{Name: SettingOpsAddr, Addr: c.OpsAddr},
-	); err != nil {
+	https := httpserver.ListenSetting{Name: SettingAddr, Addr: c.Addr}
+	plain := httpserver.ListenSetting{Name: SettingPlainAddr, Addr: c.PlainAddr}
+	if err := httpserver.CheckListenAddrs(https, plain, httpserver.ListenSetting{Name: SettingOpsAddr, Addr: c.OpsAddr}); err != nil {
 		return nil, err
 	}
-	l := &Listeners{holds: a.holds}
-	// The operations listener closes when its context ends, so a failed
-	// API bind releases it here.
-	opsCtx, release := context.WithCancel(ctx)
-	ops, err := httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
-		Metrics: c.Metrics.Handler(), Healthz: http.HandlerFunc(l.healthz), Readyz: http.HandlerFunc(l.healthz), Errors: a.errs,
-		Logger: c.Logger, Setting: SettingOpsAddr, Addr: c.OpsAddr,
-	})
+	logger := cmp.Or(c.Logger, slog.Default())
+	trusted, proxyRefused := httpserver.NewTrustedProxies(ctx, c.TrustedProxies, logger)
+	authorities, hostsRefused := httpserver.NewAuthorities(c.PublicURLs, c.Aliases)
+	if len(proxyRefused) > 0 {
+		logger.Warn("trusted proxy entries refused; no proxy is trusted", "positions", proxyRefused)
+	}
+	if len(hostsRefused.PublicURLs)+len(hostsRefused.Aliases) > 0 {
+		logger.Warn("host list entries refused", "public_urls", hostsRefused.PublicURLs, "aliases", hostsRefused.Aliases)
+	}
+	// The operations listener closes when its context ends, which is how
+	// a failed start releases it.
+	opsCtx, releaseOps := context.WithCancel(ctx)
+	o := &opened{trusted: trusted, releaseOps: releaseOps}
+	l, err := o.listen(ctx, opsCtx, c, a, authorities, logger)
 	if err != nil {
-		release()
-		return nil, err
+		return nil, o.close(err)
 	}
-	ln, err := httpserver.Listen(ctx, httpserver.ListenSetting{Name: SettingAddr, Addr: c.Addr})
-	if err != nil {
-		release()
-		return nil, err
-	}
-	l.api, l.ops, l.release = ln, ops, release
-	l.srv = httpserver.New(httpserver.Chain(a.handler,
-		httpserver.Logging(httpserver.WithLogger(c.Logger), httpserver.WithRecordRouteMetric(c.Metrics.RecordHTTP)),
-		httpserver.Recoverer(httpserver.WithRecoverLogger(c.Logger), httpserver.WithRecoverResponder(a.errs))))
+	// Serve's RunWithOps owns the listeners from here.
+	o.bound = nil
+	l.cleanup = o.close
 	return l, nil
 }
 
-// Addr is the API listener's bound address.
-func (l *Listeners) Addr() net.Addr { return l.api.Addr() }
+// opened is what Listen opened, for close to undo.
+type opened struct {
+	certs      *httpserver.Certs
+	trusted    *httpserver.TrustedProxies
+	releaseOps context.CancelFunc
+	bound      []net.Listener
+}
+
+// close closes every listener still bound, the operations listener's
+// context and both stores, joining their errors with cause.
+func (o *opened) close(cause error) error {
+	errs := []error{cause}
+	for _, ln := range o.bound {
+		errs = append(errs, ln.Close())
+	}
+	o.releaseOps()
+	if o.certs != nil {
+		errs = append(errs, o.certs.Close())
+	}
+	return errors.Join(append(errs, o.trusted.Close())...)
+}
+
+func (o *opened) listen(ctx, opsCtx context.Context, c *Config, a *API, authorities *httpserver.Authorities, logger *slog.Logger) (*Listeners, error) {
+	// OpenCerts creates its key directory but not the bundle's.
+	bundleDir := filepath.Join(c.DataDir, "tls-public")
+	if err := os.Mkdir(bundleDir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	var err error
+	o.certs, err = httpserver.OpenCerts(ctx, httpserver.CertConfig{
+		Dir: filepath.Join(c.DataDir, "tls"), TrustBundleFile: filepath.Join(bundleDir, "bundle.pem"), FixedName: fixedName, Logger: logger,
+	}, authorities)
+	if err != nil {
+		return nil, err
+	}
+	l := &Listeners{holds: a.holds}
+	if l.https, err = httpserver.ListenTLS(ctx, httpserver.ListenSetting{Name: SettingAddr, Addr: c.Addr}, o.certs); err != nil {
+		return nil, err
+	}
+	o.bound = append(o.bound, l.https)
+	if l.plain, err = httpserver.Listen(ctx, httpserver.ListenSetting{Name: SettingPlainAddr, Addr: c.PlainAddr}); err != nil {
+		return nil, err
+	}
+	o.bound = append(o.bound, l.plain)
+	if l.ops, err = httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
+		Metrics: c.Metrics.Handler(), Healthz: http.HandlerFunc(l.healthz), Readyz: http.HandlerFunc(l.healthz), Errors: a.errs,
+		Logger: logger, Setting: SettingOpsAddr, Addr: c.OpsAddr, Hosts: c.OpsHosts, HostsSetting: SettingOpsHosts,
+	}); err != nil {
+		return nil, err
+	}
+	cfg := httpserver.GateConfig{
+		Certs: o.certs, Trusted: o.trusted, CredentialNames: func() httpserver.CredentialNames { return a.names },
+		HSTS: httpserver.HSTS{MaxAge: hstsMaxAge}, Errors: a.errs, Logger: logger,
+	}
+	httpsGate, err := httpserver.HTTPSGate(cfg)
+	if err != nil {
+		return nil, err
+	}
+	port, ok := l.https.Addr().(*net.TCPAddr)
+	if !ok {
+		return nil, fmt.Errorf("serve: the HTTPS listener's address %s is not TCP", l.https.Addr())
+	}
+	httpGate, err := httpserver.HTTPGate(cfg, port.Port)
+	if err != nil {
+		return nil, err
+	}
+	l.httpsSrv, l.plainSrv = gated(c, a, logger, httpsGate), gated(c, a, logger, httpGate)
+	return l, nil
+}
+
+// gated is a's server behind gate, which runs below the access log and
+// the recoverer and above every route.
+func gated(c *Config, a *API, logger *slog.Logger, gate httpserver.Middleware) *http.Server {
+	return httpserver.New(httpserver.Chain(a.handler,
+		httpserver.Logging(httpserver.WithLogger(logger), httpserver.WithRecordRouteMetric(c.Metrics.RecordHTTP)),
+		httpserver.Recoverer(httpserver.WithRecoverLogger(logger), httpserver.WithRecoverResponder(a.errs)),
+		gate))
+}
+
+// Addr is the HTTPS listener's bound address.
+func (l *Listeners) Addr() net.Addr { return l.https.Addr() }
+
+// PlainAddr is the HTTP listener's bound address.
+func (l *Listeners) PlainAddr() net.Addr { return l.plain.Addr() }
 
 // OpsAddr is the operations listener's bound address, nil when it is off.
 func (l *Listeners) OpsAddr() net.Addr { return l.ops.Addr() }
 
-// Serve serves both listeners until ctx ends or either fails, which stops
-// the other. A stop answers every held request, then drains; /healthz and
-// /readyz answer 503 from then on.
+// Serve serves the three listeners until ctx ends or one fails, which
+// stops the others, then closes what Listen opened. A stop answers every
+// held request, then drains; /healthz and /readyz answer 503 from then on.
 func (l *Listeners) Serve(ctx context.Context) error {
-	defer l.release()
-	return httpserver.RunWithOps(ctx, l.ops, httpserver.Served{
-		Server: l.srv, Listener: l.api,
-		Options: []httpserver.RunOption{httpserver.WithPreDrain(l.drain), httpserver.WithServeExit(l.drain)},
-	})
+	opts := []httpserver.RunOption{httpserver.WithPreDrain(l.drain), httpserver.WithServeExit(l.drain)}
+	return l.cleanup(httpserver.RunWithOps(ctx, l.ops,
+		httpserver.Served{Server: l.httpsSrv, Listener: l.https, Options: opts},
+		httpserver.Served{Server: l.plainSrv, Listener: l.plain, Options: opts}))
 }
 
 func (l *Listeners) drain(ctx context.Context) {

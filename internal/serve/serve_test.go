@@ -3,12 +3,16 @@ package serve
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -257,66 +261,134 @@ func TestKeyRate(t *testing.T) {
 	}
 }
 
-func TestListenRefusesOneSocketForBoth(t *testing.T) {
-	a, _ := newAPI(t, Limits{})
-	_, err := Listen(t.Context(), &Config{Metrics: obs.New(), Addr: "127.0.0.1:9737", OpsAddr: ":9737"}, a)
-	if err == nil || !strings.Contains(err.Error(), SettingAddr) || !strings.Contains(err.Error(), SettingOpsAddr) {
-		t.Errorf("Listen = %v, want a refusal naming both settings", err)
+func TestListenRefusesOneSocketForTwo(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		c     Config
+		names []string
+	}{
+		{name: "the HTTPS and operations ports", c: Config{Addr: "127.0.0.1:9737", PlainAddr: "127.0.0.1:9738", OpsAddr: ":9737"}, names: []string{SettingAddr, SettingOpsAddr}},
+		{name: "the HTTPS and HTTP ports", c: Config{Addr: "127.0.0.1:9737", PlainAddr: ":9737"}, names: []string{SettingAddr, SettingPlainAddr}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := newAPI(t, Limits{})
+			tc.c.Metrics, tc.c.DataDir = obs.New(), t.TempDir()
+			_, err := Listen(t.Context(), &tc.c, a)
+			for _, name := range tc.names {
+				if err == nil || !strings.Contains(err.Error(), name) {
+					t.Errorf("Listen = %v, want a refusal naming %s", err, name)
+				}
+			}
+			if entries, _ := os.ReadDir(tc.c.DataDir); len(entries) != 0 {
+				t.Errorf("a refused Listen left %d entries in DATA_DIR, want none", len(entries))
+			}
+		})
 	}
 }
 
-func listen(t *testing.T) (*Listeners, heldWakes) {
+func testConfig(t *testing.T) *Config {
+	t.Helper()
+	return &Config{
+		Metrics: obs.New(), Logger: slog.New(slog.DiscardHandler), DataDir: t.TempDir(),
+		Addr: "127.0.0.1:0", PlainAddr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0",
+	}
+}
+
+// client trusts the bundle Listen wrote in c's DATA_DIR and follows no
+// redirect.
+func client(t *testing.T, c *Config) http.RoundTripper {
+	t.Helper()
+	pem, err := os.ReadFile(filepath.Join(c.DataDir, "tls-public", "bundle.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("the trust bundle holds no certificate")
+	}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
+	t.Cleanup(tr.CloseIdleConnections)
+	return tr
+}
+
+func listen(t *testing.T) (*Listeners, heldWakes, http.RoundTripper) {
 	t.Helper()
 	a, bell := newAPI(t, Limits{})
-	l, err := Listen(t.Context(), &Config{Metrics: obs.New(), Logger: slog.New(slog.DiscardHandler), Addr: "127.0.0.1:0", OpsAddr: "127.0.0.1:0"}, a)
+	c := testConfig(t)
+	l, err := Listen(t.Context(), c, a)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
 	}
-	return l, bell
+	return l, bell, client(t, c)
 }
 
-func get(t *testing.T, url string) (int, string) {
+// reply is a finished round trip's status, headers and body.
+type reply struct {
+	header http.Header
+	body   string
+	status int
+}
+
+func send(t *testing.T, rt http.RoundTripper, method, url string) reply {
 	t.Helper()
-	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	r, err := http.NewRequestWithContext(t.Context(), method, url, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.Header.Set("Principal", "key k1")
-	res, err := http.DefaultTransport.RoundTrip(r)
+	res, err := rt.RoundTrip(r)
 	if err != nil {
-		return 0, err.Error()
+		return reply{header: http.Header{}, body: err.Error()}
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(b)
+	return reply{status: res.StatusCode, header: res.Header, body: string(b)}
+}
+
+func get(t *testing.T, rt http.RoundTripper, url string) (int, string) {
+	t.Helper()
+	res := send(t, rt, http.MethodGet, url)
+	return res.status, res.body
 }
 
 func TestServe(t *testing.T) {
-	l, bell := listen(t)
-	api, ops := "http://"+l.Addr().String(), "http://"+l.OpsAddr().String()
+	l, bell, rt := listen(t)
+	api, plain, ops := "https://"+l.Addr().String(), "http://"+l.PlainAddr().String(), "http://"+l.OpsAddr().String()
 	ctx, stop := context.WithCancel(t.Context())
 	served := make(chan error, 1)
 	go func() { served <- l.Serve(ctx) }()
 
-	if code, body := get(t, api+"/api/stats"); code != http.StatusOK || !strings.Contains(body, `"posts"`) {
-		t.Errorf("the API answered %d %s", code, body)
+	res := send(t, rt, http.MethodGet, api+"/api/stats")
+	if res.status != http.StatusOK || !strings.Contains(res.body, `"posts"`) {
+		t.Errorf("the API answered %d %s", res.status, res.body)
 	}
-	if code, _ := get(t, api+"/healthz"); code != http.StatusNotFound {
+	if hsts := res.header.Get("Strict-Transport-Security"); hsts != "max-age=31536000" {
+		t.Errorf("an HTTPS answer carried Strict-Transport-Security %q, want max-age=31536000", hsts)
+	}
+	if code, _ := get(t, rt, api+"/healthz"); code != http.StatusNotFound {
 		t.Errorf("/healthz on the API port answered %d, want 404", code)
 	}
-	if code, body := get(t, ops+"/healthz"); code != http.StatusOK || body != "ok\n" {
+	res = send(t, http.DefaultTransport, http.MethodGet, plain+"/api/stats?limit=1")
+	if want := api + "/api/stats?limit=1"; res.status != http.StatusPermanentRedirect || res.header.Get("Location") != want {
+		t.Errorf("a GET on the HTTP port answered %d to %q, want 308 to %s", res.status, res.header.Get("Location"), want)
+	}
+	res = send(t, http.DefaultTransport, http.MethodPost, plain+"/api/events/wait")
+	if env, err := httpwire.DecodeEnvelope([]byte(res.body)); res.status != http.StatusForbidden || err != nil || env.Code != "auth_https_required" {
+		t.Errorf("a POST on the HTTP port answered %d %s, want 403 auth_https_required", res.status, res.body)
+	}
+	if code, body := get(t, http.DefaultTransport, ops+"/healthz"); code != http.StatusOK || body != "ok\n" {
 		t.Errorf("/healthz answered %d %q", code, body)
 	}
-	if code, body := get(t, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_posts_refused_total") {
+	if code, body := get(t, http.DefaultTransport, ops+"/metrics"); code != http.StatusOK || !strings.Contains(body, "grelot_posts_refused_total") {
 		t.Errorf("/metrics answered %d", code)
 	}
-	if code, _ := get(t, ops+"/api/stats"); code != http.StatusNotFound {
+	if code, _ := get(t, http.DefaultTransport, ops+"/api/stats"); code != http.StatusNotFound {
 		t.Errorf("the API on the operations port answered %d, want 404", code)
 	}
 
 	waited := make(chan answer, 1)
 	go func() {
-		res, err := http.DefaultTransport.RoundTrip(waitRequest(t.Context(), t, api, "key k1"))
+		res, err := rt.RoundTrip(waitRequest(t.Context(), t, api, "key k1"))
 		if err != nil {
 			waited <- answer{body: err.Error()}
 			return
@@ -338,13 +410,64 @@ func TestServe(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Serve did not return within 10 s of the stop")
 	}
-	if code, _ := get(t, ops+"/healthz"); code != 0 {
+	if code, _ := get(t, http.DefaultTransport, ops+"/healthz"); code != 0 {
 		t.Errorf("the operations listener answered %d after Serve returned", code)
 	}
 	rec := httptest.NewRecorder()
 	l.healthz(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", http.NoBody))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("/healthz after the drain began answered %d, want 503", rec.Code)
+	}
+}
+
+// freeAddr is a loopback address no listener holds when it returns.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return addr
+}
+
+func TestListenRefusesABadAllowedHost(t *testing.T) {
+	a, _ := newAPI(t, Limits{})
+	c := testConfig(t)
+	c.Addr, c.PlainAddr, c.OpsHosts = freeAddr(t), freeAddr(t), []string{"not a host"}
+	_, err := Listen(t.Context(), c, a)
+	if err == nil || !strings.Contains(err.Error(), SettingOpsHosts) {
+		t.Fatalf("Listen = %v, want a refusal naming %s", err, SettingOpsHosts)
+	}
+	for _, addr := range []string{c.Addr, c.PlainAddr} {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Errorf("%s is still bound after the refused Listen: %v", addr, err)
+			continue
+		}
+		_ = ln.Close()
+	}
+}
+
+func TestListenStartsPastARefusedProxy(t *testing.T) {
+	a, _ := newAPI(t, Limits{})
+	c := testConfig(t)
+	var logs bytes.Buffer
+	c.Logger, c.TrustedProxies = slog.New(slog.NewJSONHandler(&logs, nil)), []string{"10.0.0.0/8"}
+	l, err := Listen(t.Context(), c, a)
+	if err != nil {
+		t.Fatalf("Listen = %v, want a start past a refused trusted proxy", err)
+	}
+	if line := logs.String(); !strings.Contains(line, `"positions":[0]`) || strings.Contains(line, "10.0.0.0") {
+		t.Errorf("the log %s, want the refused position and never the entry", line)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if err := l.Serve(ctx); err != nil {
+		t.Errorf("Serve = %v after a stop", err)
 	}
 }
 
@@ -366,14 +489,14 @@ func (b *broken) Accept() (net.Conn, error) {
 }
 
 func TestServeAPIFailureStopsBoth(t *testing.T) {
-	l, _ := listen(t)
+	l, _, _ := listen(t)
 	ops := "http://" + l.OpsAddr().String()
-	l.api = &broken{Listener: l.api}
+	l.https = &broken{Listener: l.https}
 	err := l.Serve(t.Context())
 	if !errors.Is(err, errAccept) {
 		t.Errorf("Serve = %v, want the API's accept error", err)
 	}
-	if code, _ := get(t, ops+"/healthz"); code != 0 {
+	if code, _ := get(t, http.DefaultTransport, ops+"/healthz"); code != 0 {
 		t.Errorf("the operations listener answered %d after the API failed", code)
 	}
 }
