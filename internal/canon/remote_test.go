@@ -41,6 +41,24 @@ func TestRemoteKey_takesAKeyWithNoScheme(t *testing.T) {
 	}
 }
 
+// A host outside ASCII names no repository, so a homograph of a forge's
+// host never takes that forge's repositories: its clone is local.
+func TestRemoteKey_refusesAHomographHost(t *testing.T) {
+	for _, raw := range []string{
+		"git@g\u0130thub.com:cplieger/toolbelt.git",
+		"https://g\u0130thub.com/cplieger/toolbelt",
+		"https://g%C4%B0thub.com/cplieger/toolbelt",
+		"https://gitlab.co\u212a.example/o/r",
+	} {
+		if got, ok := remoteKey(raw); ok {
+			t.Errorf("remoteKey(%q) keyed %q, want refused", raw, got)
+		}
+		if got, ok := RemoteKey(raw); ok {
+			t.Errorf("RemoteKey(%q) keyed %q, want refused", raw, got)
+		}
+	}
+}
+
 func TestRepoName(t *testing.T) {
 	repos := map[string]string{"gitlab.example.com/team/docs": "team-docs"}
 	if got := repoName("github.com/cplieger/docs", repos); got != "docs" {

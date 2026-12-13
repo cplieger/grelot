@@ -10,7 +10,6 @@ import (
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
-
 	"github.com/cplieger/grelot/v2/internal/rule"
 )
 

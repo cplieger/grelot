@@ -131,7 +131,7 @@ repos:
   gitlab.example.com/team/docs: team-docs
 ```
 
-A path outside any git clone is local to the agent that sent it, and other agents are told to ask for its content.
+A path outside any git clone is local to the agent that sent it, and other agents are told to ask for its content. So is a path in a clone whose remote host is not plain ASCII, which keeps a look-alike of a forge's host (`gİthub.com`) from naming that forge's repositories; write an internationalized host in its punycode form, such as `xn--bcher-kva.example`.
 
 ## 3. The environment file and containers
 
