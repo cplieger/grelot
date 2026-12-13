@@ -430,7 +430,7 @@ func (s *Server) tasks(ctx context.Context, c httpwire.Call[httpwire.None, TaskL
 	q.Window = window(c.Position, c.Backward, c.Limit)
 	p, err := s.stores.Tasks.Tasks(ctx, q)
 	if err != nil {
-		return httpwire.List[TaskRow]{}, unknownName(err)
+		return httpwire.List[TaskRow]{}, err
 	}
 	rows, err := s.taskRows(ctx, p.Rows)
 	if err != nil {
@@ -488,20 +488,6 @@ func (lq *TaskListQuery) columns() []rule.Column {
 	}
 	slices.Sort(cols)
 	return cols
-}
-
-// notAgent is the not_found answer for a name that matches no identity.
-func notAgent(name wire.Name) *httpwire.Error {
-	return &httpwire.Error{Code: codeNotFound, Message: wire.NotAgent(name)}
-}
-
-// unknownName answers a *store.UnknownNameError as notAgent, any other
-// err unchanged.
-func unknownName(err error) error {
-	if u, ok := errors.AsType[*store.UnknownNameError](err); ok {
-		return notAgent(u.Name)
-	}
-	return err
 }
 
 func (s *Server) overview(ctx context.Context, c httpwire.Call[httpwire.None, ScopeQuery, httpwire.None, httpwire.None]) (OverviewAnswer, error) {
@@ -716,7 +702,7 @@ func (s *Server) taskAnswer(ctx context.Context, t *store.Task, err error) (Task
 func (s *Server) taskError(ctx context.Context, err error) error {
 	r, ok := errors.AsType[*rule.RefusalError](err)
 	if !ok {
-		return unknownName(err)
+		return err
 	}
 	msg := "refused: " + string(r.Code)
 	switch r.Code {

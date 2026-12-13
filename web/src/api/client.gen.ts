@@ -108,6 +108,8 @@ const announcementsDeleteCodes = ["not_found", "stale_version", "invalid_path", 
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
+export type AnnouncementsDeleteFieldCode = AnnouncementsDeleteError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Delete an announcement
  *
@@ -157,6 +159,8 @@ export interface AnnouncementsReceiptsArgs {
 const announcementsReceiptsCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsReceiptsError = (typeof announcementsReceiptsCodes)[number];
+
+export type AnnouncementsReceiptsFieldCode = AnnouncementsReceiptsError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Read an announcement's receipts
@@ -209,6 +213,8 @@ const announcementsReplaceCodes = ["body_fields_conflict", "not_found", "stale_v
 
 export type AnnouncementsReplaceError = (typeof announcementsReplaceCodes)[number];
 
+export type AnnouncementsReplaceFieldCode = AnnouncementsReplaceError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Replace an announcement
  *
@@ -259,6 +265,8 @@ export interface AnnouncementsRetractArgs {
 const announcementsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
+
+export type AnnouncementsRetractFieldCode = AnnouncementsRetractError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Retract an announcement
@@ -311,6 +319,8 @@ const conversationsListCodes = ["not_found", "stale_version", "bad_query", "curs
 
 export type ConversationsListError = (typeof conversationsListCodes)[number];
 
+export type ConversationsListFieldCode = ConversationsListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * List conversations
  *
@@ -359,6 +369,8 @@ export interface DelegatesCreateArgs {
 const delegatesCreateCodes = ["not_found", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type DelegatesCreateError = (typeof delegatesCreateCodes)[number];
+
+export type DelegatesCreateFieldCode = DelegatesCreateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Make a delegate link
@@ -410,6 +422,8 @@ const delegatesRevokeCodes = ["not_found", "stale_version", "invalid_path", "ide
 
 export type DelegatesRevokeError = (typeof delegatesRevokeCodes)[number];
 
+export type DelegatesRevokeFieldCode = DelegatesRevokeError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Revoke a delegate
  *
@@ -458,6 +472,8 @@ export function delegatesRevoke(args: DelegatesRevokeArgs, opts?: ClientOpts): g
 const documentGetCodes = ["http11_required", "idempotency_key_unsupported", "upgrade_required", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed"] as const;
 
 export type DocumentGetError = (typeof documentGetCodes)[number];
+
+export type DocumentGetFieldCode = DocumentGetError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Read the API document
@@ -508,6 +524,8 @@ const eventsHoldCodes = ["not_found", "stale_version", "unsupported_media_type",
 
 export type EventsHoldError = (typeof eventsHoldCodes)[number];
 
+export type EventsHoldFieldCode = EventsHoldError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Hold the turn for unread messages
  *
@@ -554,6 +572,8 @@ const eventsStreamCodes = ["store_unavailable", "idempotency_key_unsupported", "
 
 export type EventsStreamError = (typeof eventsStreamCodes)[number];
 
+export type EventsStreamFieldCode = EventsStreamError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Stream changes
  *
@@ -593,6 +613,8 @@ export interface EventsWaitArgs {
 const eventsWaitCodes = ["not_found", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "held_limit", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type EventsWaitError = (typeof eventsWaitCodes)[number];
+
+export type EventsWaitFieldCode = EventsWaitError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Wait for a wake
@@ -648,6 +670,8 @@ const historyListCodes = ["bad_query", "not_found", "stale_version", "cursor_inv
 
 export type HistoryListError = (typeof historyListCodes)[number];
 
+export type HistoryListFieldCode = HistoryListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Read history
  *
@@ -696,6 +720,8 @@ export interface HoldersListArgs {
 const holdersListCodes = ["not_found", "stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type HoldersListError = (typeof holdersListCodes)[number];
+
+export type HoldersListFieldCode = HoldersListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Who holds these paths
@@ -751,6 +777,8 @@ const identitiesListCodes = ["not_found", "stale_version", "bad_query", "cursor_
 
 export type IdentitiesListError = (typeof identitiesListCodes)[number];
 
+export type IdentitiesListFieldCode = IdentitiesListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * List identities
  *
@@ -799,6 +827,8 @@ export interface IdentitiesRegisterArgs {
 const identitiesRegisterCodes = ["name_held", "body_fields_conflict", "not_found", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesRegisterError = (typeof identitiesRegisterCodes)[number];
+
+export type IdentitiesRegisterFieldCode = IdentitiesRegisterError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 export interface IdentitiesRegisterReasons {
   readonly name_held: "live" | "dormant" | "old_name" | "retired";
@@ -858,6 +888,8 @@ const identitiesReviveCodes = ["name_held", "duration_not_whole_minutes", "bad_h
 
 export type IdentitiesReviveError = (typeof identitiesReviveCodes)[number];
 
+export type IdentitiesReviveFieldCode = IdentitiesReviveError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 export interface IdentitiesReviveReasons {
   readonly name_held: "live" | "dormant" | "old_name" | "retired";
 }
@@ -914,6 +946,8 @@ export interface IdentitiesTransferArgs {
 const identitiesTransferCodes = ["body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesTransferError = (typeof identitiesTransferCodes)[number];
+
+export type IdentitiesTransferFieldCode = IdentitiesTransferError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Transfer an identity
@@ -976,6 +1010,8 @@ const inboxAckCodes = ["inbox_token_invalid", "not_found", "stale_version", "uns
 
 export type InboxAckError = (typeof inboxAckCodes)[number];
 
+export type InboxAckFieldCode = InboxAckError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Mark a page read
  *
@@ -1027,6 +1063,8 @@ const inboxListCodes = ["not_found", "stale_version", "bad_query", "cursor_inval
 
 export type InboxListError = (typeof inboxListCodes)[number];
 
+export type InboxListFieldCode = InboxListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Read the inbox
  *
@@ -1076,6 +1114,8 @@ const lifecycleReportCodes = ["not_found", "stale_version", "unsupported_media_t
 
 export type LifecycleReportError = (typeof lifecycleReportCodes)[number];
 
+export type LifecycleReportFieldCode = LifecycleReportError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Report a session or turn boundary
  *
@@ -1121,6 +1161,8 @@ export function lifecycleReport(args: LifecycleReportArgs, opts?: ClientOpts): g
 const meDeleteCodes = ["identity_holds_work", "not_found", "stale_version", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type MeDeleteError = (typeof meDeleteCodes)[number];
+
+export type MeDeleteFieldCode = MeDeleteError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Retire the caller's identity
@@ -1171,6 +1213,8 @@ const meGetCodes = ["not_found", "stale_version", "bad_query", "idempotency_key_
 
 export type MeGetError = (typeof meGetCodes)[number];
 
+export type MeGetFieldCode = MeGetError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Who acts for the caller
  *
@@ -1219,6 +1263,8 @@ export interface MeUpdateArgs {
 const meUpdateCodes = ["name_held", "duration_not_whole_minutes", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type MeUpdateError = (typeof meUpdateCodes)[number];
+
+export type MeUpdateFieldCode = MeUpdateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 export interface MeUpdateReasons {
   readonly name_held: "live" | "dormant" | "old_name" | "retired";
@@ -1275,6 +1321,8 @@ const overviewGetCodes = ["bad_query", "not_found", "stale_version", "idempotenc
 
 export type OverviewGetError = (typeof overviewGetCodes)[number];
 
+export type OverviewGetFieldCode = OverviewGetError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Overview of work
  *
@@ -1323,6 +1371,8 @@ export interface PostsCreateArgs {
 const postsCreateCodes = ["announce_addressed", "body_fields_conflict", "duration_not_whole_minutes", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsCreateError = (typeof postsCreateCodes)[number];
+
+export type PostsCreateFieldCode = PostsCreateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Post a message
@@ -1374,6 +1424,8 @@ const postsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempot
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
+export type PostsDeleteFieldCode = PostsDeleteError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Delete a message
  *
@@ -1423,6 +1475,8 @@ export interface PostsReceiptsArgs {
 const postsReceiptsCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsReceiptsError = (typeof postsReceiptsCodes)[number];
+
+export type PostsReceiptsFieldCode = PostsReceiptsError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Read a message's receipts
@@ -1475,6 +1529,8 @@ const postsReplaceCodes = ["body_fields_conflict", "replace_poll", "poll_closed"
 
 export type PostsReplaceError = (typeof postsReplaceCodes)[number];
 
+export type PostsReplaceFieldCode = PostsReplaceError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Replace a message
  *
@@ -1526,6 +1582,8 @@ const postsRetractCodes = ["retract_window_closed", "post_not_sender", "not_foun
 
 export type PostsRetractError = (typeof postsRetractCodes)[number];
 
+export type PostsRetractFieldCode = PostsRetractError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Retract a message
  *
@@ -1575,6 +1633,8 @@ export interface ProjectsCreateArgs {
 const projectsCreateCodes = ["not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ProjectsCreateError = (typeof projectsCreateCodes)[number];
+
+export type ProjectsCreateFieldCode = ProjectsCreateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Create a project
@@ -1627,6 +1687,8 @@ const projectsListCodes = ["not_found", "stale_version", "bad_query", "cursor_in
 
 export type ProjectsListError = (typeof projectsListCodes)[number];
 
+export type ProjectsListFieldCode = ProjectsListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * List projects
  *
@@ -1678,6 +1740,8 @@ export interface ProjectsUpdateArgs {
 const projectsUpdateCodes = ["body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ProjectsUpdateError = (typeof projectsUpdateCodes)[number];
+
+export type ProjectsUpdateFieldCode = ProjectsUpdateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Change a project
@@ -1737,6 +1801,8 @@ const reservationsCreateCodes = ["duration_not_whole_minutes", "not_found", "sta
 
 export type ReservationsCreateError = (typeof reservationsCreateCodes)[number];
 
+export type ReservationsCreateFieldCode = ReservationsCreateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Reserve a path
  *
@@ -1789,6 +1855,8 @@ const reservationsListCodes = ["not_found", "stale_version", "bad_query", "curso
 
 export type ReservationsListError = (typeof reservationsListCodes)[number];
 
+export type ReservationsListFieldCode = ReservationsListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * List reservations
  *
@@ -1837,6 +1905,8 @@ export interface ReservationsReleaseArgs {
 const reservationsReleaseCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ReservationsReleaseError = (typeof reservationsReleaseCodes)[number];
+
+export type ReservationsReleaseFieldCode = ReservationsReleaseError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Release a reservation
@@ -1889,6 +1959,8 @@ const reservationsRenewCodes = ["duration_not_whole_minutes", "not_found", "stal
 
 export type ReservationsRenewError = (typeof reservationsRenewCodes)[number];
 
+export type ReservationsRenewFieldCode = ReservationsRenewError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Renew a reservation
  *
@@ -1939,6 +2011,8 @@ export interface StatsGetArgs {
 const statsGetCodes = ["not_found", "stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type StatsGetError = (typeof statsGetCodes)[number];
+
+export type StatsGetFieldCode = StatsGetError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Read statistics
@@ -1991,6 +2065,8 @@ const subscriptionsDeleteCodes = ["bad_query", "not_found", "stale_version", "ro
 
 export type SubscriptionsDeleteError = (typeof subscriptionsDeleteCodes)[number];
 
+export type SubscriptionsDeleteFieldCode = SubscriptionsDeleteError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Unfollow
  *
@@ -2039,6 +2115,8 @@ export interface SubscriptionsFollowArgs {
 const subscriptionsFollowCodes = ["body_fields_conflict", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type SubscriptionsFollowError = (typeof subscriptionsFollowCodes)[number];
+
+export type SubscriptionsFollowFieldCode = SubscriptionsFollowError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Follow
@@ -2090,6 +2168,8 @@ const tasksBeginCodes = ["task_draft", "task_not_owner", "task_closed", "not_fou
 
 export type TasksBeginError = (typeof tasksBeginCodes)[number];
 
+export type TasksBeginFieldCode = TasksBeginError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Begin a task
  *
@@ -2139,6 +2219,8 @@ export interface TasksCreateArgs {
 const tasksCreateCodes = ["task_draft", "body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksCreateError = (typeof tasksCreateCodes)[number];
+
+export type TasksCreateFieldCode = TasksCreateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Create a task
@@ -2190,6 +2272,8 @@ export interface TasksDoneArgs {
 const tasksDoneCodes = ["task_draft", "task_transition", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksDoneError = (typeof tasksDoneCodes)[number];
+
+export type TasksDoneFieldCode = TasksDoneError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Complete a task
@@ -2243,6 +2327,8 @@ const tasksDropCodes = ["task_transition", "not_found", "stale_version", "unsupp
 
 export type TasksDropError = (typeof tasksDropCodes)[number];
 
+export type TasksDropFieldCode = TasksDropError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Drop a task
  *
@@ -2293,6 +2379,8 @@ export interface TasksGetArgs {
 const tasksGetCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksGetError = (typeof tasksGetCodes)[number];
+
+export type TasksGetFieldCode = TasksGetError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Read a task
@@ -2345,6 +2433,8 @@ const tasksGiveCodes = ["task_draft", "task_not_owner", "task_closed", "not_foun
 
 export type TasksGiveError = (typeof tasksGiveCodes)[number];
 
+export type TasksGiveFieldCode = TasksGiveError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Give a task
  *
@@ -2396,6 +2486,8 @@ export interface TasksLinkArgs {
 const tasksLinkCodes = ["task_cycle", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksLinkError = (typeof tasksLinkCodes)[number];
+
+export type TasksLinkFieldCode = TasksLinkError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Link a task
@@ -2462,6 +2554,8 @@ const tasksListCodes = ["not_found", "stale_version", "bad_query", "cursor_inval
 
 export type TasksListError = (typeof tasksListCodes)[number];
 
+export type TasksListFieldCode = TasksListError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * List tasks
  *
@@ -2511,6 +2605,8 @@ export interface TasksOpenArgs {
 const tasksOpenCodes = ["task_already_open", "task_transition", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksOpenError = (typeof tasksOpenCodes)[number];
+
+export type TasksOpenFieldCode = TasksOpenError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Promote a draft
@@ -2563,6 +2659,8 @@ const tasksReleaseCodes = ["task_draft", "task_not_owner", "task_closed", "not_f
 
 export type TasksReleaseError = (typeof tasksReleaseCodes)[number];
 
+export type TasksReleaseFieldCode = TasksReleaseError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Release a task
  *
@@ -2613,6 +2711,8 @@ export interface TasksTakeArgs {
 const tasksTakeCodes = ["task_draft", "task_taken", "task_closed", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksTakeError = (typeof tasksTakeCodes)[number];
+
+export type TasksTakeFieldCode = TasksTakeError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Take a task
@@ -2665,6 +2765,8 @@ const tasksTakenextCodes = ["replay_pending", "body_fields_conflict", "not_found
 
 export type TasksTakenextError = (typeof tasksTakenextCodes)[number];
 
+export type TasksTakenextFieldCode = TasksTakenextError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Take the next ready task
  *
@@ -2715,6 +2817,8 @@ export interface TasksUnlinkArgs {
 const tasksUnlinkCodes = ["not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksUnlinkError = (typeof tasksUnlinkCodes)[number];
+
+export type TasksUnlinkFieldCode = TasksUnlinkError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Unlink a task
@@ -2769,6 +2873,8 @@ export interface TasksUpdateArgs {
 const tasksUpdateCodes = ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "body_fields_conflict", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksUpdateError = (typeof tasksUpdateCodes)[number];
+
+export type TasksUpdateFieldCode = TasksUpdateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Change a task
@@ -2828,6 +2934,8 @@ const tasksWaitCodes = ["task_closed", "not_found", "stale_version", "invalid_pa
 
 export type TasksWaitError = (typeof tasksWaitCodes)[number];
 
+export type TasksWaitFieldCode = TasksWaitError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Wait on a task
  *
@@ -2878,6 +2986,8 @@ const threadsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idemp
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
+export type ThreadsDeleteFieldCode = ThreadsDeleteError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
 /**
  * Delete a thread
  *
@@ -2923,6 +3033,8 @@ export function threadsDelete(args: ThreadsDeleteArgs, opts?: ClientOpts): globa
 const versionGetCodes = ["idempotency_key_unsupported", "upgrade_required", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed"] as const;
 
 export type VersionGetError = (typeof versionGetCodes)[number];
+
+export type VersionGetFieldCode = VersionGetError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
 /**
  * Read the server version
@@ -3053,7 +3165,7 @@ export const ERROR_CODES = {
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json.", noEffect: true, preLookup: true },
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it.", noEffect: true, preLookup: true },
   "body_too_large": { status: 413, remediation: "Send a smaller request body.", noEffect: true, preLookup: true },
-  "invalid_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it under a new key.", noEffect: true, preLookup: false },
+  "invalid_body": { status: 400, remediation: "Fix the fields the error names, then send the request again.", noEffect: true, preLookup: false },
   "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot.", noEffect: true, preLookup: true },
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request.", noEffect: true, preLookup: false },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor.", noEffect: true, preLookup: true },
@@ -3061,10 +3173,10 @@ export const ERROR_CODES = {
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link.", noEffect: true, preLookup: false },
   "http11_required": { status: 426, remediation: "Retry over HTTP/1.1 or HTTP/2.", noEffect: true, preLookup: true },
   "store_unavailable": { status: 503, remediation: "Wait for the server's data store to open, then retry.", noEffect: true, preLookup: false },
-  "held_limit": { status: 429, remediation: "Wait for an open request to end, then retry.", noEffect: true, preLookup: true },
+  "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry.", noEffect: true, preLookup: true },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use.", noEffect: true, preLookup: false },
   "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes.", noEffect: true, preLookup: false },
-  "bad_header": { status: 400, remediation: "Fix the request headers as the fields describe, then resend the request.", noEffect: true, preLookup: false },
+  "bad_header": { status: 400, remediation: "Fix the request headers, then send the request again.", noEffect: true, preLookup: false },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned.", noEffect: true, preLookup: true },
   "if_match_invalid": { status: 400, remediation: "Send If-Match as the quoted tag a read of the row returned.", noEffect: true, preLookup: true },
   "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry.", noEffect: true, preLookup: true },
@@ -3105,7 +3217,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "3f3c7dacd159d206";
+export const WIRE_VERSION = "7cf0770edb126269";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

@@ -11,7 +11,7 @@ import (
 
 	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/measure/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/grelot/v2/internal/store"
 )
 

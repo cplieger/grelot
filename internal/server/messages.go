@@ -426,7 +426,7 @@ func (s *Server) post(ctx context.Context, c httpwire.Call[httpwire.None, httpwi
 		if w.Poll != nil {
 			field = "poll.task"
 		}
-		return PostAnswer{}, rootRefusal(unknownName(err), field)
+		return PostAnswer{}, rootRefusal(err, field)
 	}
 	a := PostAnswer{Ref: p.Message.Ref(), About: aboutRow(&p.Message.About), Thread: p.Message.Thread, Unmatched: union(nil, p.Unmatched), Renamed: renamedOf(p.Names, p.Renamed)}
 	if w.About.Kind != rule.AboutNone {

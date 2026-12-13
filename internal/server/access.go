@@ -154,12 +154,6 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 		r.Link = new(store.HashLink(string(*b.Delegate)))
 	}
 	got, err := s.stores.Agents.Register(ctx, r)
-	if held, ok := errors.AsType[*store.NameHeldError](err); ok {
-		return httpwire.Status[IdentityRow]{}, &httpwire.Error{
-			Code: store.CodeNameHeld, Reason: held.Reason,
-			Message: "@" + string(b.Name) + " is held by another identity: pick another name",
-		}
-	}
 	if err != nil {
 		return httpwire.Status[IdentityRow]{}, err
 	}
@@ -195,7 +189,7 @@ func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, h
 		return IdentityRow{}, refuse(codeBodyFields, "the id is not the identity @"+string(c.Params.Name)+" names", errcode.FieldErrors{{Path: "id", Code: errcode.FieldEnum}})
 	}
 	if err != nil {
-		return IdentityRow{}, unknownName(err)
+		return IdentityRow{}, err
 	}
 	rows, err := s.identityRows(ctx, []store.Identity{got})
 	if err != nil {

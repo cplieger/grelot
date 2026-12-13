@@ -68,14 +68,10 @@ var (
 // scopeAgent is the one scope a machine key carries.
 const scopeAgent = "agent"
 
-// refuse answers a refusal with code c and message msg, naming each of
-// fields with msg; a refusal of the request as a whole passes none.
+// refuse answers a refusal with code c and message msg naming fields; a
+// refusal of the request as a whole passes none.
 func refuse(c errcode.Code, msg string, fields errcode.FieldErrors) *httpwire.Error {
-	e := &httpwire.Error{Code: c, Message: msg}
-	for _, f := range fields {
-		e.Fields = append(e.Fields, httpwire.FieldError{Path: f.Path, Code: string(f.Code), Message: msg})
-	}
-	return e
+	return &httpwire.Error{Code: c, Message: msg, Fields: fields}
 }
 
 // The request members the handlers' own refusals name most.

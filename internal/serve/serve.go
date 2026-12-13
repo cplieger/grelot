@@ -68,7 +68,7 @@ func NewAPI(s *server.Server, g server.Admitter, origins func() []string, floor 
 	if err != nil {
 		return nil, err
 	}
-	return &API{handler: api, errs: httpserver.ErrorResponder(api.Table().Catalog.Responder()), holds: h}, nil
+	return &API{handler: api, errs: api.Table().Catalog.Responder(), holds: h}, nil
 }
 
 // Handler is the API as its listener serves it, without the access log.

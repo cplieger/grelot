@@ -241,8 +241,8 @@ func TestStaticBounds(t *testing.T) {
 						return
 					}
 					// A query list past its count names its first extra value.
-					ranged := func(f httpwire.FieldError) bool {
-						return f.Code == string(errcode.FieldRange) && (f.Path == b.name() || strings.HasPrefix(f.Path, b.name()+"["))
+					ranged := func(f httpwire.EnvelopeField) bool {
+						return f.Code == errcode.FieldRange && (f.Path == b.name() || strings.HasPrefix(f.Path, b.name()+"["))
 					}
 					if rec.Code != http.StatusBadRequest || !slices.ContainsFunc(env.Fields, ranged) {
 						t.Errorf("%s past its bound answered %d %s %+v, want 400 with a %s range field", at, rec.Code, env.Code, env.Fields, b.name())

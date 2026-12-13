@@ -479,7 +479,7 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 		ae.Msg, ae.Code, ae.Remediation, ae.Reason = a.oneLine(env.Message), a.oneLine(string(env.Code)), a.oneLine(env.Remediation), a.oneLine(env.Reason)
 		ae.DetailJSON = env.Detail
 		for _, f := range env.Fields {
-			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(f.Code), Message: a.oneLine(f.Message)})
+			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(string(f.Code)), Message: a.oneLine(f.Message)})
 		}
 	} else if r.Code >= 300 && r.Code <= 399 && location != "" {
 		ae.Msg += fmt.Sprintf(", a redirect to %s, which this client does not follow: set its server to the address that answers", a.oneLine(location))

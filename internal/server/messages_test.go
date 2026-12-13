@@ -35,7 +35,7 @@ func postBody(wake rule.Wake, names ...wire.Name) map[string]any {
 }
 
 func hasField(env httpwire.Envelope, path string, code errcode.Code) bool {
-	return slices.ContainsFunc(env.Fields, func(f httpwire.FieldError) bool { return f.Path == path && f.Code == string(code) })
+	return slices.ContainsFunc(env.Fields, func(f httpwire.EnvelopeField) bool { return f.Path == path && f.Code == code })
 }
 
 func TestPostUnmatchedNames(t *testing.T) {
@@ -111,7 +111,7 @@ func TestPostChecks(t *testing.T) {
 			h := newHarness(t)
 			rec := h.serve(req(t, http.MethodPost, "/api/v1/posts", "key k1", "s-ada", tc.body))
 			env := envelope(t, rec)
-			if env.Code != errcode.Code(tc.code) || !slices.ContainsFunc(env.Fields, func(f httpwire.FieldError) bool { return f.Path == tc.field }) {
+			if env.Code != errcode.Code(tc.code) || !slices.ContainsFunc(env.Fields, func(f httpwire.EnvelopeField) bool { return f.Path == tc.field }) {
 				t.Errorf("answer %d %s %+v, want %s naming %s", rec.Code, env.Code, env.Fields, tc.code, tc.field)
 			}
 			if len(h.msg.posts) != 0 {

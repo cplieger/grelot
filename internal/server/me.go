@@ -149,18 +149,6 @@ func (s *Server) meBindings() []httpwire.Binding {
 	}
 }
 
-// heldName answers a *store.NameHeldError for name as name_held with its
-// reason, any other err unchanged.
-func heldName(err error, name wire.Name) error {
-	if h, ok := errors.AsType[*store.NameHeldError](err); ok {
-		return &httpwire.Error{
-			Code: store.CodeNameHeld, Reason: h.Reason,
-			Message: "@" + string(name) + " is held by another identity: pick another name",
-		}
-	}
-	return err
-}
-
 // revive runs unresolved, before any identity acts for the call. A
 // delegate ends with its lease and is never revived, so a revive as one
 // is refused.
@@ -185,7 +173,7 @@ func (s *Server) revive(ctx context.Context, c httpwire.Call[httpwire.None, http
 		return ReviveAnswer{}, &httpwire.Error{Code: codeNotFound, Message: "no dormant identity is bound to this session: name the one to revive (grelot revive <name>), or run grelot register"}
 	}
 	if err != nil {
-		return ReviveAnswer{}, heldName(err, r.Name)
+		return ReviveAnswer{}, err
 	}
 	rows, err := s.identityRows(ctx, []store.Identity{got.Identity})
 	if err != nil {
@@ -275,9 +263,6 @@ func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	}
 	got, err := s.stores.Agents.Set(ctx, callerOf(ctx).ID, p)
 	if err != nil {
-		if b.Name != nil {
-			return IdentityRow{}, heldName(err, *b.Name)
-		}
 		return IdentityRow{}, err
 	}
 	rows, err := s.identityRows(ctx, []store.Identity{got})

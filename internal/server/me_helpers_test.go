@@ -49,7 +49,7 @@ func (f *fakeAgents) Revive(_ context.Context, r *store.Revival) (store.Revived,
 	for b, id := range f.me.dormant {
 		if (r.Name == "" && b == binding{r.KeyID, r.Session}) || (r.Name != "" && id.Name == r.Name) {
 			if h, held := f.held[id.Name]; held && h == reasonLive {
-				return store.Revived{}, &store.NameHeldError{Reason: h}
+				return store.Revived{}, &store.NameHeldError{Name: id.Name, Reason: h}
 			}
 			delete(f.me.dormant, b)
 			f.rows = append(f.rows, id)
@@ -106,7 +106,7 @@ func (f *fakeAgents) Set(_ context.Context, id wire.IdentityID, p *store.Identit
 	defer f.mu.Unlock()
 	if p.Name != nil {
 		if h, ok := f.held[*p.Name]; ok {
-			return store.Identity{}, &store.NameHeldError{Reason: h}
+			return store.Identity{}, &store.NameHeldError{Name: *p.Name, Reason: h}
 		}
 	}
 	f.me.sets = append(f.me.sets, *p)

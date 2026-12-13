@@ -875,7 +875,7 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 		return store.Registered{Identity: f.rows[0], Existing: true}, nil
 	}
 	if h, ok := f.held[r.Name]; ok && (h != reasonLive || !r.TakeOver) {
-		return store.Registered{}, &store.NameHeldError{Reason: h}
+		return store.Registered{}, &store.NameHeldError{Name: r.Name, Reason: h}
 	}
 	var parent wire.IdentityID
 	if r.Link != nil {
@@ -1037,7 +1037,7 @@ func envelope(t testing.TB, rec *httptest.ResponseRecorder) httpwire.Envelope {
 		t.Fatalf("envelope of %d %s: %v", rec.Code, rec.Body, err)
 	}
 	for _, f := range env.Fields {
-		if f.Path != "" && !(errcode.Field{Path: f.Path, Code: errcode.Code(f.Code)}).Valid() {
+		if f.Path != "" && !(errcode.Field{Path: f.Path, Code: f.Code}).Valid() {
 			t.Errorf("%s refusal field %q code %q is outside errcode's grammar", env.Code, f.Path, f.Code)
 		}
 	}

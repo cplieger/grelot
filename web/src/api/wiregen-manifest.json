@@ -1,0 +1,3116 @@
+{
+  "wiregen_manifest": 1,
+  "generator": "github.com/cplieger/go/wiregen/v3",
+  "pairs": [
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameNote"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFrameNote"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameNote"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameNote"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFrameRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameSeries"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFrameSeries"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameSeries"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameSeries"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameType"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "Read"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRead"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "Read"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Read"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "SeriesFrame"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeSeriesFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "SeriesFrame"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SeriesFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeBins"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeBoxes"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeCalendar"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeCategories"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeEvents"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeFlow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeGrid"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypePoints"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeSeries"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeStates"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeTree"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeValue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeBytes"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeCharacters"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeItems"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeUnit"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeValue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Envelope"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeEnvelope"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Envelope"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Envelope"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeField"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeEnvelopeField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeField"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "EnvelopeField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeRange"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeEnvelopeRange"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeRange"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "EnvelopeRange"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeList_ConversationRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeList_IdentityRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeList_ProjectRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeList_TaskRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "List_ConversationRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "List_IdentityRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "List_ProjectRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "List"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "List_TaskRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Upstream"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeUpstream"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Upstream"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Upstream"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadBlind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadComplete"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadExcluded"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadPartial"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadUnread"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadUnsupported"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "AboutKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AboutKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "AboutNone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AboutKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "AboutPoll"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AboutKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "AboutPost"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AboutKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "AboutTask"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AboutKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Column"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ColumnAvailable"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ColumnClosed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ColumnDrafts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ColumnInProgress"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ColumnQueued"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ColumnWaiting"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Column"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Done"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "State"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Draft"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "State"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Dropped"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "State"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Level"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "LevelAll"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "LevelMentions"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "LevelTasks"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Open"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "State"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "OutcomeTied"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollOutcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "OutcomeWon"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollOutcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "PollOutcome"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollOutcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Reason"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ReasonFollow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ReasonHold"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ReasonOwner"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ReasonWait"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ReasonWork"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "State"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "State"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Status"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusDone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusDraftDue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusDrafted"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusDropped"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusGiven"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusOpened"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusPollClosed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusPollReached"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusPromoted"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusReady"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusStarted"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusTaken"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "StatusUnowned"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Status"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "TargetKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TargetKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "TargetPath"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TargetKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "TargetPost"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TargetKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "TargetTask"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TargetKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "TargetThread"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TargetKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ThreadAnnounce"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ThreadKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ThreadCards"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ThreadKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ThreadDirect"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ThreadKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ThreadKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ThreadKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "ThreadPath"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ThreadKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "Wake"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Wake"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "WakeAll"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Wake"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "WakeNames"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Wake"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "WakeNone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Wake"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/rule",
+        "name": "outcomeNone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollOutcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "AboutRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeAboutRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "AboutRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AboutRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "AckBody"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "inboxAckEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "AckBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AckBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ChangedEvent"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeChangedEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ChangedEvent"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ChangedEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "CloseBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CloseBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ConversationRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConversationRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ConversationRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConversationRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "DelegateAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeDelegateAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "DelegateAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "DelegateAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "DelegateBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "DelegateBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "DelegateParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "DelegateParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "DependantRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeDependantRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "DependantRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "DependantRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "GiveBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "GiveBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HistoryPage"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeHistoryPage"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HistoryPage"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HistoryPage"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HistoryQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HistoryQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HistoryRoot"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeHistoryRoot"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HistoryRoot"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HistoryRoot"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeHoldAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HoldAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HoldBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldFor"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HoldFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldersAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeHoldersAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldersAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HoldersAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "HoldersQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HoldersQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "IdentityParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IdentityParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "IdentityRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeIdentityRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "IdentityRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IdentityRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "IdentityRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeIdentityRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "IdentityRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IdentityRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "InboxPage"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeInboxPage"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "InboxPage"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "InboxPage"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "InboxQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "InboxQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "LifecycleAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeLifecycleAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "LifecycleAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "LifecycleBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "LinkBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LinkBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "LinkRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeLinkRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "LinkRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LinkRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MeAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMeAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MeAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MeAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MeQueryParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MeQueryParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MeUpdateBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MeUpdateBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MessageParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MessageRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMessageRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MessageRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MyBallotRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMyBallotRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "MyBallotRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MyBallotRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "NoticeRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeNoticeRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "NoticeRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "NoticeRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OpenBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OpenBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OpenedRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOpenedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OpenedRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OpenedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OptionCountRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOptionCountRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OptionCountRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OptionCountRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OverviewAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOverviewAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "OverviewAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OverviewAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PageQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PageQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollClosed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollLinkRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePollLinkRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollLinkRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollLinkRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollOpen"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollResultRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePollResultRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollResultRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollResultRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePollRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PollState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PollState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PostAbout"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PostAbout"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PostAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePostAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PostAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PostAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PostBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PostBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PostTarget"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PostTarget"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "Presence"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Presence"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PresenceDormant"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Presence"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PresenceLive"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Presence"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PresenceRetired"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Presence"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PreviousHolder"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePreviousHolder"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "PreviousHolder"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PreviousHolder"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProjectBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectField"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProjectField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectFieldOutcome"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProjectField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProjectParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeProjectRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProjectRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ProjectUpdateBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProjectUpdateBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReceiptRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReceiptRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReceiptRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReceiptRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReceiptsAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReceiptsAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReceiptsAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReceiptsAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RegisterBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RegisterBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReleasedRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReleasedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReleasedRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReleasedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RemovalRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRemovalRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RemovalRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RemovalRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RenamedName"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRenamedName"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RenamedName"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RenamedName"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RenewBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RenewBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReplaceAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReplaceAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReplaceAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReplaceAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReplaceBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReplaceBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationParams"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "reservationsReleaseEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReservationParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReservationRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReservationRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationsAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReservationsAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationsAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReservationsAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReservationsQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReservationsQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReserveBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReserveBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReviveAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReviveAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReviveAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReviveAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ReviveBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReviveBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RevokeAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRevokeAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "RevokeAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RevokeAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ScopeQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ScopeQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SecretField"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SecretField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SecretFieldTitle"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SecretField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SecretFlag"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeSecretFlag"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SecretFlag"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SecretFlag"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SecretWarning"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeSecretWarning"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SecretWarning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SecretWarning"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StateClosed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StateFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StateDone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StateFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StateDraft"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StateFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StateDropped"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StateFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StateFilter"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StateFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StateOpen"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StateFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StatsAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeStatsAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StatsAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StatsAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "StatsQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StatsQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SubscriptionBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SubscriptionBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SubscriptionTarget"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeSubscriptionTarget"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "SubscriptionTarget"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SubscriptionTarget"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TakeBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TakeBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TakeNextBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TakeNextBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeTaskAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskCreateBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskCreateBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskField"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskFieldBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskFieldProject"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskFieldRevisit"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskLink"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeTaskLink"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskLink"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskLink"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskListQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskListQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeTaskRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskSecretRow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeTaskSecretRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskSecretRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskSecretRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TaskUpdateBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TaskUpdateBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "Thread"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeThread"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "Thread"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Thread"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ThreadParams"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "threadsDeleteEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "ThreadParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ThreadParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "TransferBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TransferBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "UnreadCounts"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeUnreadCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "UnreadCounts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "UnreadCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "VersionAnswer"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "versionGetEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "VersionAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeVersionAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "VersionAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "VersionAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "WaitAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeWaitAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "WaitAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "WaitBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitBody"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "holdStop"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HoldFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/server",
+        "name": "secretFieldBody"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SecretField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "BallotDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeBallotDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "BallotDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "BallotDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "ClosedDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeClosedDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "ClosedDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ClosedDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "EventSessionEnd"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "EventSubagentStop"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "EventTurnEnd"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "EventTurnStart"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedDelegateRevoked"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedExpired"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedLeaseEnded"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedReason"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedReleased"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedSessionEnded"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "LifecycleEvent"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LifecycleEvent"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "OptionsDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOptionsDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "OptionsDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OptionsDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RemovalDeleted"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RemovalKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RemovalKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RemovalKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RemovalRetracted"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RemovalKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RootDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRootDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RootDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RootDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RootRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRootRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "RootRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RootRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "Checkout"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checkout"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "MessageAnnouncement"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "MessageKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "MessagePoll"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "MessagePost"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "MessageRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMessageRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "MessageRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/wire",
+        "name": "Where"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Where"
+      }
+    }
+  ]
+}

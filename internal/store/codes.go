@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"net/http"
 	"reflect"
 	"time"
@@ -27,6 +28,8 @@ const (
 	CodePollVoted         errcode.Code = "poll_voted"
 	CodeReplaceRemoved    errcode.Code = "replace_removed"
 	CodeReplacePoll       errcode.Code = "replace_poll"
+
+	codeNotFound errcode.Code = "not_found"
 )
 
 // RootDetail names the root a root_kind_mismatch's id resolves to.
@@ -92,7 +95,7 @@ var RowOwner = &httpwire.Owner{
 		"ErrStale":    ErrStale,
 	},
 	Codes: []httpwire.OwnerCode{
-		{Err: ErrNotFound, Code: "not_found"},
+		{Err: ErrNotFound, Code: codeNotFound},
 		{Err: ErrStale, Code: "stale_version"},
 	},
 }
@@ -137,6 +140,8 @@ var RootOwner = &httpwire.Owner{
 		"ErrRootKindMismatch": ErrRootKindMismatch,
 		"ErrRootElsewhere":    ErrRootElsewhere,
 	},
+	Types:   map[string]reflect.Type{"RootError": reflect.TypeFor[*RootError]()},
+	Through: map[string]string{"RootError": "answered through the Err sentinel it wraps; the handler adds the detail and the field"},
 	Codes: []httpwire.OwnerCode{
 		{Err: ErrRootUnknown, Code: codeRootUnknown},
 		{Err: ErrRootKindMismatch, Code: CodeRootKindMismatch},
@@ -158,6 +163,26 @@ var PollOwner = &httpwire.Owner{
 		{Err: ErrPollUnreached, Code: codePollUnreached},
 		{Err: ErrPollChoiceUnknown, Code: CodePollChoiceUnknown},
 		{Err: ErrPollVoted, Code: CodePollVoted},
+	},
+}
+
+// NameOwner answers a held name and a name that matches no identity, on
+// every row whose union lists name_held or not_found.
+var NameOwner = &httpwire.Owner{
+	Name: "names",
+	Types: map[string]reflect.Type{
+		"NameHeldError":    reflect.TypeFor[*NameHeldError](),
+		"UnknownNameError": reflect.TypeFor[*UnknownNameError](),
+	},
+	Codes: []httpwire.OwnerCode{
+		{Type: reflect.TypeFor[*NameHeldError](), Code: CodeNameHeld, Answer: func(err error, _ time.Time) *httpwire.Error {
+			e, _ := errors.AsType[*NameHeldError](err)
+			return &httpwire.Error{Code: CodeNameHeld, Reason: e.Reason, Message: "@" + string(e.Name) + " is held by another identity: pick another name"}
+		}},
+		{Type: reflect.TypeFor[*UnknownNameError](), Code: codeNotFound, Answer: func(err error, _ time.Time) *httpwire.Error {
+			e, _ := errors.AsType[*UnknownNameError](err)
+			return &httpwire.Error{Code: codeNotFound, Message: wire.NotAgent(e.Name)}
+		}},
 	},
 }
 

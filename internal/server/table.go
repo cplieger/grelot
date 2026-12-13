@@ -36,7 +36,7 @@ func Table() (*httpwire.Table, error) {
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/api/v1", ClientHeader: wire.HeaderVersion, Schemes: schemes,
 		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
-		Sources:   feedSources, Kinds: feedKinds,
+		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner},
 	}, nil
 }
 

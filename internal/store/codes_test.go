@@ -45,6 +45,8 @@ func TestOwnersCoverEverySentinel(t *testing.T) {
 	all := &httpwire.Owner{
 		Name:      "store",
 		Sentinels: map[string]error{},
+		Types:     map[string]reflect.Type{},
+		Through:   map[string]string{},
 		Outside: map[string]string{
 			"ErrNameMismatch":    "the transfer handler answers it as a field error on id",
 			"ErrNotDraft":        "the task update handler answers it as a field error on revisit",
@@ -52,8 +54,10 @@ func TestOwnersCoverEverySentinel(t *testing.T) {
 			"ErrChoiceNotBallot": "the replace handler answers it as a field error on choice",
 		},
 	}
-	for _, o := range []*httpwire.Owner{RowOwner, FeedOwner, RemovalOwner, ReplaceOwner, RootOwner, PollOwner, IdentityOwner, AgentsOwner} {
+	for _, o := range []*httpwire.Owner{RowOwner, FeedOwner, RemovalOwner, ReplaceOwner, RootOwner, PollOwner, NameOwner, IdentityOwner, AgentsOwner} {
 		maps.Copy(all.Sentinels, o.Sentinels)
+		maps.Copy(all.Types, o.Types)
+		maps.Copy(all.Through, o.Through)
 		all.Codes = append(all.Codes, o.Codes...)
 	}
 	all.Sentinels["ErrNameMismatch"] = ErrNameMismatch

@@ -173,7 +173,7 @@ export interface Envelope {
   message: string;
   remediation: string;
   reason?: string;
-  fields?: FieldError[];
+  fields?: EnvelopeField[];
   /** RetryAfterMS is the wait before a retry, in milliseconds; 0 is none. */
   retry_after_ms?: number;
   upstream?: Upstream;
@@ -183,23 +183,22 @@ export interface Envelope {
 }
 
 /**
- * FieldError names one refused part of a request: Path is the JSON path
- * ("items[1].key") or the query key, Code the field code.
+ * EnvelopeField is one entry of an error envelope's fields as it travels:
+ * a refused field's path, its field code, the sentence the writer wrote for
+ * that code, and the bound broken on a range code.
  */
-export interface FieldError {
+export interface EnvelopeField {
   path: string;
   code: string;
   message: string;
-  /** Range is set only on a FieldCodeRange refusal. */
-  range?: FieldRange;
+  range?: EnvelopeRange;
 }
 
 /**
- * FieldRange is the bounds a FieldCodeRange refusal broke; a nil bound is
- * none. The writer leaves out a range on any other code, one with Min above
- * Max, a bound past ±(2^53 - 1) or an unknown unit.
+ * EnvelopeRange is an envelope field's broken bound as it travels: a nil
+ * bound is none.
  */
-export interface FieldRange {
+export interface EnvelopeRange {
   min?: number;
   max?: number;
   of: RangeUnit;
@@ -378,7 +377,7 @@ export interface LifecycleAnswer {
  * turn or session event says it came from inside a subagent.
  */
 export interface LifecycleBody {
-  agent_id?: string | null;
+  agent_id?: string;
   event: LifecycleEvent;
 }
 
@@ -500,11 +499,11 @@ export interface MeQueryParams {
  * session runs now.
  */
 export interface MeUpdateBody {
-  name?: string | null;
-  description?: string | null;
-  paths?: string[] | null;
-  ttl_ms?: number | null;
-  where?: Where | null;
+  name?: string;
+  description?: string;
+  paths?: string[];
+  ttl_ms?: number;
+  where?: Where;
 }
 
 /** MessageParams names a message. */
@@ -627,9 +626,9 @@ export interface PageQuery {
  * about.
  */
 export interface PollBody {
-  closes_in_ms?: number | null;
-  ballot_count?: number | null;
-  task?: number | null;
+  closes_in_ms?: number;
+  ballot_count?: number;
+  task?: number;
   options: string[];
 }
 
@@ -670,7 +669,7 @@ export interface PollRow {
  * comment is on, by its id.
  */
 export interface PostAbout {
-  id?: number | null;
+  id?: number;
   kind: AboutKind;
 }
 
@@ -704,11 +703,11 @@ export interface PostAnswer {
  * within ByMS.
  */
 export interface PostBody {
-  by_ms?: number | null;
-  about?: PostAbout | null;
-  poll?: PollBody | null;
-  target?: PostTarget | null;
-  choice?: string | null;
+  by_ms?: number;
+  about?: PostAbout;
+  poll?: PollBody;
+  target?: PostTarget;
+  choice?: string;
   subject: string;
   body: string;
   wake: Wake;
@@ -721,8 +720,8 @@ export interface PostBody {
  * Name, and announce names none.
  */
 export interface PostTarget {
-  path?: string | null;
-  name?: string | null;
+  path?: string;
+  name?: string;
   kind: ThreadKind;
 }
 
@@ -741,7 +740,7 @@ export interface PreviousHolder {
 
 /** ProjectBody is a new project. */
 export interface ProjectBody {
-  outcome?: string | null;
+  outcome?: string;
   name: string;
   paths: string[];
 }
@@ -771,9 +770,9 @@ export interface ProjectRow {
  * clears one.
  */
 export interface ProjectUpdateBody {
-  name?: string | null;
-  paths?: string[] | null;
-  outcome?: string | null;
+  name?: string;
+  paths?: string[];
+  outcome?: string;
   clear?: ProjectField[] | null;
 }
 
@@ -813,10 +812,10 @@ export interface ReceiptsAnswer {
  * name bound to the caller's key from its earlier session.
  */
 export interface RegisterBody {
-  description?: string | null;
-  delegate?: string | null;
+  description?: string;
+  delegate?: string;
   name?: string;
-  where?: Where | null;
+  where?: Where;
   paths?: string[] | null;
   take_over?: boolean;
 }
@@ -895,8 +894,8 @@ export interface ReplaceAnswer {
  * field that routed the post is left out, so the decoder refuses it.
  */
 export interface ReplaceBody {
-  body?: string | null;
-  choice?: string | null;
+  body?: string;
+  choice?: string;
   subject: string;
 }
 
@@ -942,7 +941,7 @@ export interface ReservationsQuery {
 
 /** ReserveBody is a new reservation of Path, held TTLMS. */
 export interface ReserveBody {
-  task?: number | null;
+  task?: number;
   path: string;
   reason: string;
   ttl_ms: number;
@@ -964,9 +963,9 @@ export interface ReviveAnswer {
  * default lease.
  */
 export interface ReviveBody {
-  name?: string | null;
-  ttl_ms?: number | null;
-  where?: Where | null;
+  name?: string;
+  ttl_ms?: number;
+  where?: Where;
 }
 
 /**
@@ -1059,8 +1058,8 @@ export interface StatsQuery {
  * follow, which wakes on every comment.
  */
 export interface SubscriptionBody {
-  level?: Level | null;
-  target: SubscriptionTargetInput;
+  level?: Level;
+  target: SubscriptionTarget;
 }
 
 /**
@@ -1074,17 +1073,6 @@ export interface SubscriptionTarget {
   kind: TargetKind;
 }
 
-/**
- * SubscriptionTarget is what a follow points at: kind path names Path;
- * thread, task and post name ID, the thread's id, the task's number or
- * the root post's or poll's id.
- */
-export interface SubscriptionTargetInput {
-  path?: string | null;
-  id?: number | null;
-  kind: TargetKind;
-}
-
 /** TakeBody takes a task, and with Start makes it the caller's current one. */
 export interface TakeBody {
   start?: boolean;
@@ -1092,8 +1080,8 @@ export interface TakeBody {
 
 /** TakeNextBody names the one path or project take-next takes from. */
 export interface TakeNextBody {
-  path?: string | null;
-  project?: number | null;
+  path?: string;
+  project?: number;
   start?: boolean;
 }
 
@@ -1151,10 +1139,10 @@ export interface TaskAnswer {
  * takes Revisit and never Own.
  */
 export interface TaskCreateBody {
-  revisit?: string | null;
-  body?: string | null;
-  project?: number | null;
-  state?: State | null;
+  revisit?: string;
+  body?: string;
+  project?: number;
+  state?: State;
   path: string;
   title: string;
   own?: boolean;
@@ -1261,13 +1249,13 @@ export interface TaskSecretRow {
  * the task as take or give would, and Revisit applies to a draft only.
  */
 export interface TaskUpdateBody {
-  title?: string | null;
-  refs?: string[] | null;
-  state?: State | null;
-  owner?: string | null;
-  revisit?: string | null;
-  body?: string | null;
-  project?: number | null;
+  title?: string;
+  refs?: string[];
+  state?: State;
+  owner?: string;
+  revisit?: string;
+  body?: string;
+  project?: number;
   clear?: TaskField[] | null;
 }
 

@@ -628,6 +628,7 @@ var ErrLeasesPending = errors.New("store: leases are not served by this build")
 // NameHeldError is a name another identity holds. Reason, the name_held
 // answer's reason, is live, dormant, old_name or retired.
 type NameHeldError struct {
+	Name   wire.Name
 	Reason string
 }
 

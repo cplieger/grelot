@@ -134,7 +134,7 @@ func TestTaskCreateChecks(t *testing.T) {
 			tc.body["path"] = "/workspace/grelot"
 			rec := h.call(t, asAda, http.MethodPost, "/api/v1/tasks", tc.body)
 			env := envelope(t, rec)
-			if string(env.Code) != tc.code || (tc.field != "" && !slices.ContainsFunc(env.Fields, func(f httpwire.FieldError) bool { return f.Path == tc.field })) {
+			if string(env.Code) != tc.code || (tc.field != "" && !slices.ContainsFunc(env.Fields, func(f httpwire.EnvelopeField) bool { return f.Path == tc.field })) {
 				t.Errorf("answer %d %s %+v, want %s on %q", rec.Code, env.Code, env.Fields, tc.code, tc.field)
 			}
 			list := decode[httpwire.List[TaskRow]](t, h.call(t, asAda, http.MethodGet, "/api/v1/tasks", nil))
