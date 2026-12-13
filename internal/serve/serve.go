@@ -8,11 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -52,6 +50,10 @@ type Limits struct {
 type API struct {
 	handler http.Handler
 	errs    httpserver.ErrorResponder
+	// opsErrs is the operations listener's own catalog, whose
+	// host_not_allowed names ALLOWED_HOSTS; errs' sentence also answers a
+	// host the product ports refuse, which ALLOWED_HOSTS does not admit.
+	opsErrs httpserver.ErrorResponder
 	holds   *holds
 	names   httpserver.CredentialNames
 }
@@ -79,8 +81,12 @@ func NewAPI(s *server.Server, g server.Admitter, origins func() []string, floor 
 	if err != nil {
 		return nil, err
 	}
+	ops, err := httpwire.NewCatalog(httpwire.PlainSpecs(httpserver.HostRefusalSpecs(SettingOpsHosts)))
+	if err != nil {
+		return nil, err
+	}
 	t := api.Table()
-	return &API{handler: api, errs: t.Catalog.Responder(), holds: h, names: credentialNames(t.Schemes)}, nil
+	return &API{handler: api, errs: t.Catalog.Responder(), opsErrs: ops.Responder(), holds: h, names: credentialNames(t.Schemes)}, nil
 }
 
 // credentialNames are the gates' credentials besides Authorization: the
@@ -113,7 +119,8 @@ type Config struct {
 	PlainAddr string
 	OpsAddr   string
 	// OpsHosts is ALLOWED_HOSTS: the hosts the operations listener
-	// answers besides loopback, such as a scraper's.
+	// answers besides loopback, such as a scraper's. An entry no Host can
+	// match is dropped and logged by position, and never stops Listen.
 	OpsHosts []string
 	// TrustedProxies, PublicURLs and Aliases are httpserver's settings
 	// of those names. A refused entry is logged by position and never
@@ -203,14 +210,9 @@ func (o *opened) close(cause error) error {
 }
 
 func (o *opened) listen(ctx, opsCtx context.Context, c *Config, a *API, authorities *httpserver.Authorities, logger *slog.Logger) (*Listeners, error) {
-	// OpenCerts creates its key directory but not the bundle's.
-	bundleDir := filepath.Join(c.DataDir, "tls-public")
-	if err := os.Mkdir(bundleDir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, err
-	}
 	var err error
 	o.certs, err = httpserver.OpenCerts(ctx, httpserver.CertConfig{
-		Dir: filepath.Join(c.DataDir, "tls"), TrustBundleFile: filepath.Join(bundleDir, "bundle.pem"), FixedName: fixedName, Logger: logger,
+		Dir: filepath.Join(c.DataDir, "tls"), TrustBundleFile: filepath.Join(c.DataDir, "tls-public", "bundle.pem"), FixedName: fixedName, Logger: logger,
 	}, authorities)
 	if err != nil {
 		return nil, err
@@ -225,7 +227,7 @@ func (o *opened) listen(ctx, opsCtx context.Context, c *Config, a *API, authorit
 	}
 	o.bound = append(o.bound, l.plain)
 	if l.ops, err = httpserver.ListenOps(opsCtx, httpserver.OpsConfig{
-		Metrics: c.Metrics.Handler(), Healthz: http.HandlerFunc(l.healthz), Readyz: http.HandlerFunc(l.healthz), Errors: a.errs,
+		Metrics: c.Metrics.Handler(), Healthz: http.HandlerFunc(l.healthz), Readyz: http.HandlerFunc(l.healthz), Errors: a.opsErrs,
 		Logger: logger, Setting: SettingOpsAddr, Addr: c.OpsAddr, Hosts: c.OpsHosts, HostsSetting: SettingOpsHosts,
 	}); err != nil {
 		return nil, err

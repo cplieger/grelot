@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -379,6 +380,9 @@ func TestServe(t *testing.T) {
 	if code, _ := get(t, rt, api+"/healthz"); code != http.StatusNotFound {
 		t.Errorf("/healthz on the API port answered %d, want 404", code)
 	}
+	if code, body := get(t, rt, api+httpwire.APICatalogPath); code != http.StatusOK || !strings.Contains(body, "/api/openapi.json") {
+		t.Errorf("the API catalog answered %d %s, want 200 linking the document", code, body)
+	}
 	res = send(t, http.DefaultTransport, http.MethodGet, plain+"/api/stats?limit=1")
 	if want := api + "/api/stats?limit=1"; res.status != http.StatusPermanentRedirect || res.header.Get("Location") != want {
 		t.Errorf("a GET on the HTTP port answered %d to %q, want 308 to %s", res.status, res.header.Get("Location"), want)
@@ -459,6 +463,26 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
+func TestListenReleasesItsPortsWhenOpsFails(t *testing.T) {
+	needsCerts(t)
+	a, _ := newAPI(t, Limits{})
+	c := testConfig(t)
+	// 192.0.2.1 (RFC 5737) is on no interface, so the bind fails at once,
+	// where a held port is retried for 5 s.
+	c.Addr, c.PlainAddr, c.OpsAddr = freeAddr(t), freeAddr(t), "192.0.2.1:0"
+	if _, err := Listen(t.Context(), c, a); err == nil || !strings.Contains(err.Error(), SettingOpsAddr) {
+		t.Fatalf("Listen = %v, want a refusal naming %s", err, SettingOpsAddr)
+	}
+	for _, addr := range []string{c.Addr, c.PlainAddr} {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Errorf("%s is still bound after the failed Listen: %v", addr, err)
+			continue
+		}
+		_ = ln.Close()
+	}
+}
+
 func TestListenRefusesARelativeDataDir(t *testing.T) {
 	a, _ := newAPI(t, Limits{})
 	wd := t.TempDir()
@@ -473,22 +497,109 @@ func TestListenRefusesARelativeDataDir(t *testing.T) {
 	}
 }
 
-func TestListenRefusesABadAllowedHost(t *testing.T) {
+func TestListenDropsABadAllowedHost(t *testing.T) {
 	needsCerts(t)
 	a, _ := newAPI(t, Limits{})
 	c := testConfig(t)
-	c.Addr, c.PlainAddr, c.OpsHosts = freeAddr(t), freeAddr(t), []string{"not a host"}
-	_, err := Listen(t.Context(), c, a)
-	if err == nil || !strings.Contains(err.Error(), SettingOpsHosts) {
-		t.Fatalf("Listen = %v, want a refusal naming %s", err, SettingOpsHosts)
+	var logs bytes.Buffer
+	c.Logger, c.OpsHosts = slog.New(slog.NewJSONHandler(&logs, nil)), []string{"not a host", "scrape.example"}
+	l, err := Listen(t.Context(), c, a)
+	if err != nil {
+		t.Fatalf("Listen = %v, want a start past a bad %s entry", err, SettingOpsHosts)
 	}
-	for _, addr := range []string{c.Addr, c.PlainAddr} {
-		ln, err := net.Listen("tcp", addr)
+	line := logs.String()
+	for _, want := range []string{"dropped the ops host entries", `"setting":"` + SettingOpsHosts + `"`, `"positions":[0]`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the log %s, want %s", line, want)
+		}
+	}
+	if strings.Contains(line, "not a host") {
+		t.Errorf("the log %s names the dropped entry", line)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	go func() { served <- l.Serve(ctx) }()
+	ops := "http://" + l.OpsAddr().String()
+	for _, tc := range []struct {
+		host   string
+		status int
+	}{{"scrape.example", http.StatusOK}, {"evil.example", http.StatusForbidden}} {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ops+"/healthz", http.NoBody)
 		if err != nil {
-			t.Errorf("%s is still bound after the refused Listen: %v", addr, err)
+			t.Fatal(err)
+		}
+		r.Host = tc.host
+		res, err := http.DefaultTransport.RoundTrip(r)
+		if err != nil {
+			t.Fatalf("GET /healthz as %s: %v", tc.host, err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != tc.status {
+			t.Errorf("GET /healthz as %s answered %d %s, want %d", tc.host, res.StatusCode, b, tc.status)
+		}
+		if tc.status == http.StatusOK {
 			continue
 		}
-		_ = ln.Close()
+		if env, err := httpwire.DecodeEnvelope(b); err != nil || env.Code != "host_not_allowed" || !strings.Contains(env.Remediation, SettingOpsHosts) {
+			t.Errorf("the refusal of %s was %s, want host_not_allowed naming %s", tc.host, b, SettingOpsHosts)
+		}
+	}
+	stop()
+	if err := <-served; err != nil {
+		t.Errorf("Serve = %v after a stop", err)
+	}
+}
+
+func TestServeRefusesANonCanonicalPath(t *testing.T) {
+	l, _, rt := listen(t)
+	ctx, stop := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	go func() { served <- l.Serve(ctx) }()
+	api := "https://" + l.Addr().String()
+	for _, path := range []string{"//x", "/a/../api/stats"} {
+		res := send(t, rt, http.MethodGet, api+path)
+		if env, err := httpwire.DecodeEnvelope([]byte(res.body)); res.status != http.StatusBadRequest || err != nil || env.Code != "non_canonical_path" {
+			t.Errorf("GET %s answered %d %s, want 400 non_canonical_path", path, res.status, res.body)
+		}
+	}
+	stop()
+	if err := <-served; err != nil {
+		t.Errorf("Serve = %v after a stop", err)
+	}
+}
+
+func TestRouteLabels(t *testing.T) {
+	l, _, rt := listen(t)
+	ctx, stop := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	go func() { served <- l.Serve(ctx) }()
+	api := "https://" + l.Addr().String()
+	for path, want := range map[string]int{"/api/stats": http.StatusOK, "/api/version": http.StatusOK, "/api/nope": http.StatusNotFound} {
+		if code, body := get(t, rt, api+path); code != want {
+			t.Errorf("GET %s answered %d %s, want %d", path, code, body, want)
+		}
+	}
+	_, page := get(t, http.DefaultTransport, "http://"+l.OpsAddr().String()+"/metrics")
+	var lines []string
+	for line := range strings.Lines(page) {
+		if strings.HasPrefix(line, "grelot_http_requests_total{") {
+			lines = append(lines, line)
+		}
+	}
+	for _, want := range [][2]string{{`route="/api/stats"`, `code="200"`}, {`route="/api/version"`, `code="200"`}, {`route="unmatched"`, `code="404"`}} {
+		if !slices.ContainsFunc(lines, func(line string) bool {
+			return strings.Contains(line, want[0]) && strings.Contains(line, want[1])
+		}) {
+			t.Errorf("no request line carries %s and %s in %q", want[0], want[1], lines)
+		}
+	}
+	if slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, `route="/api/"`) }) {
+		t.Errorf("a request line carries the API prefix as its route: %q", lines)
+	}
+	stop()
+	if err := <-served; err != nil {
+		t.Errorf("Serve = %v after a stop", err)
 	}
 }
 
