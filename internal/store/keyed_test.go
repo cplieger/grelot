@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"go.etcd.io/bbolt"
 )
 

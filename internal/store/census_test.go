@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 func mustCensus(t *testing.T, s *Store, online func(*Identity) bool) Census {

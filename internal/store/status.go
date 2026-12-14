@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // Status is what the status line of a response to c reports: c's live

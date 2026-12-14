@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // Revival is a revive request from Session, "<provider>:<id>". An empty

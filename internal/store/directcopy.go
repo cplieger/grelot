@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // copyWindow is how far back a direct post's subject is matched against

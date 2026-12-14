@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // unreadSummary is an identity's delivery rows past read, kept in its row

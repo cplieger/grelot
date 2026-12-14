@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // lease is the expiry every leased row carries. A zero Expires never

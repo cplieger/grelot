@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // Caller is who an identity request acts as: the identity bound to

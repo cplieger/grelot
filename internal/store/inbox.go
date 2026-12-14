@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // Inbox page sizes: a limit of 0 takes the default.

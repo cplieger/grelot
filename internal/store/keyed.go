@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/go/keyenc"
 )
 

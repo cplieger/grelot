@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // allowsPath reports whether sc covers the path thread at p, to post in

@@ -6,7 +6,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // Addressee is what a host push to an identity is addressed by: its

@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 )
 
 // Census is what the /metrics gauges read. Unread and Oldest cover

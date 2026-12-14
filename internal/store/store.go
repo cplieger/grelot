@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cplieger/bolttable"
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/grelot/internal/obs"
 	"github.com/cplieger/grelot/internal/protopath"
 	bolterrors "go.etcd.io/bbolt/errors"
