@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -94,6 +95,51 @@ func TestAuthorize_bearer(t *testing.T) {
 			}
 			if r.header.Get(headerVersion) != "" {
 				t.Error("a 401 names the server version")
+			}
+		})
+	}
+}
+
+func TestAuthorize_bearerSchemeIsCaseInsensitive(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct{ name, header string }{
+		{"lower case", "bearer " + testToken},
+		{"upper case", "BEARER " + testToken},
+		{"extra spaces", "Bearer   " + testToken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := h.request(http.MethodGet, "/v1/me", nil, map[string]string{"Authorization": tc.header, headerSession: sessA})
+			if r.status != http.StatusOK {
+				t.Errorf("status %d, want 200: %s", r.status, r.raw)
+			}
+		})
+	}
+}
+
+func TestBearerToken(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		values []string
+		token  string
+		ok     bool
+	}{
+		{"none", nil, "", false},
+		{"bearer", []string{"Bearer tok"}, "tok", true},
+		{"lower case", []string{"bearer tok"}, "tok", true},
+		{"extra spaces", []string{"Bearer   tok"}, "tok", true},
+		{"no token", []string{"Bearer "}, "", false},
+		{"scheme only", []string{"Bearer"}, "", false},
+		{"another scheme", []string{"Basic tok"}, "", false},
+		{"two lines", []string{"Bearer tok", "Bearer tok"}, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+			for _, v := range tc.values {
+				r.Header.Add("Authorization", v)
+			}
+			token, ok := bearerToken(r)
+			if token != tc.token || ok != tc.ok {
+				t.Errorf("bearerToken = %q, %v, want %q, %v", token, ok, tc.token, tc.ok)
 			}
 		})
 	}
