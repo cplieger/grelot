@@ -34,7 +34,7 @@ const maxBody = 128 << 10
 // can tell a refusal it cannot read from a newer server.
 func (s *Server) authorize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		token, ok := bearerToken(r)
 		if !ok || !s.bearer.Verify(token) {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="grelot"`)
 			s.fail(w, r, &apiError{
@@ -50,6 +50,23 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// bearerToken returns the credential of r's one Authorization header when
+// its scheme is Bearer, compared case-insensitively (RFC 9110 §11.1,
+// RFC 6750 §2.1). A request with two Authorization lines is refused, so
+// no proxy and server can each read a different one.
+func bearerToken(r *http.Request) (string, bool) {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
+		return "", false
+	}
+	scheme, token, _ := strings.Cut(values[0], " ")
+	token = strings.TrimLeft(token, " ")
+	if !strings.EqualFold(scheme, "Bearer") || token == "" {
+		return "", false
+	}
+	return token, true
 }
 
 // callerMode says what an identity route reads from its request beyond
