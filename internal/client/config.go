@@ -127,9 +127,10 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	return c.normalizeRepos()
 }
 
-// configToken returns the config file's token as a header carries it:
-// trimmed of the spaces and tabs a header drops, and refused when it holds a
-// character a header value cannot carry. An empty result is no token.
+// configToken returns the config file's token as a header carries it. It
+// first trims leading and trailing ASCII whitespace (spaces, tabs, CR and
+// LF), then refuses a token that still holds a character a header value
+// cannot carry. An empty result is no token.
 func configToken(raw string) (string, error) {
 	token := textproto.TrimString(raw)
 	if !httpguts.ValidHeaderFieldValue(token) {
