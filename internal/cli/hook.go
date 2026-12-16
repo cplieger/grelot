@@ -390,7 +390,7 @@ func failLine(err error, budget time.Duration) string {
 	}
 	var why string
 	ae, isAPI := errors.AsType[*client.APIError](err)
-	_, unreachable := errors.AsType[*client.UnreachableError](err)
+	ue, unreachable := errors.AsType[*client.UnreachableError](err)
 	switch {
 	case isAPI && ae.Code == client.CodeUpgradeRequired:
 		return "grelot: " + ae.Msg + "\n"
@@ -398,6 +398,8 @@ func failLine(err error, budget time.Duration) string {
 		why = fmt.Sprintf("the server answered %d: %s", ae.HTTP, ae.Msg)
 	case errors.Is(err, context.DeadlineExceeded):
 		why = fmt.Sprintf("no answer within %s", budget)
+	case unreachable && ue.Cert != "":
+		why = "the server failed its certificate check: " + ue.Cert
 	case unreachable:
 		why = "the server cannot be reached"
 	default:

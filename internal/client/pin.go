@@ -6,8 +6,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -46,7 +46,9 @@ func parsePin(s string) ([]*x509.Certificate, error) {
 		certs = append(certs, c)
 		rest = strings.TrimSpace(string(next))
 	}
-	if len(certs) == 0 {
+	// pem.Decode skips a block it cannot frame and reads on, so a cut-off
+	// block before a whole one would pass unnoticed.
+	if len(certs) == 0 || strings.Count(s, "-----BEGIN ") != len(certs) {
 		return nil, errPinNotPEM
 	}
 	return certs, nil
@@ -110,7 +112,7 @@ func (c *Config) PinExpiry(now time.Time) string {
 	if first.NotAfter.Sub(now) > pinNotice {
 		return ""
 	}
-	return fmt.Sprintf("grelot: the pinned certificate %q ends on %s UTC: once the server's root rotation completes, copy its tls-public/bundle.pem into pin: again",
+	return fmt.Sprintf("grelot: the pinned certificate %q ends on %s UTC: copy the server's tls-public/bundle.pem into pin: again when it stages its next root, and once more after the rotation completes",
 		first.Subject.String(), first.NotAfter.UTC().Format(time.DateOnly))
 }
 
@@ -123,20 +125,30 @@ func certReason(err error, host string, pin bool) string {
 	switch {
 	case isInvalid && invalid.Reason == x509.Expired:
 		return "its certificate has expired or is not valid yet"
-	case isHost && net.ParseIP(host) != nil:
+	case isHost && isIP(host):
 		return "its certificate names no IP address " + host + ": add the address to the certificate, or reach the server by a name it carries"
 	case isHost:
 		return "its certificate does not name " + host
 	case isInvalid:
 		return "its certificate is not valid for this use, such as by its key usage or a name constraint"
 	}
+	if _, ok := errors.AsType[x509.SystemRootsError](err); ok {
+		return "this system has no root certificates to check it against: install them, or set pin: to the server's trust bundle"
+	}
 	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); !ok {
 		return ""
 	}
 	if pin {
-		return "no certificate in pin: signs its certificate"
+		return "its certificate does not chain to a certificate in pin:: check that pin: holds the server's current bundle and that the server sends its intermediates"
 	}
-	return "no system root signs its certificate: for a private one, set pin: to the server's trust bundle"
+	return "its certificate does not chain to a system root: for a private one, set pin: to the server's trust bundle"
+}
+
+// isIP reports whether host is an IP address, an IPv6 one with a zone
+// included.
+func isIP(host string) bool {
+	_, err := netip.ParseAddr(host)
+	return err == nil
 }
 
 // PlainHTTPError is a credentialed request refused before it is sent,

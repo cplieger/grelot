@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/v2/internal/canon"
 	"github.com/cplieger/grelot/v2/internal/statefile"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -74,6 +75,11 @@ func LoadConfig(configDir string, lookup func(string) (string, bool), hostname f
 		yamlenv.WithSanitizeOptions(yamlenv.WithUnknownKeyEcho(true)))
 	if err != nil {
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
+	}
+	if cfg.Pin == "" && pinKeyPresent(data) {
+		// An empty or null pin: would read as no pin and trust the system's
+		// roots.
+		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, errPinNotPEM)
 	}
 	if len(unresolved) > 0 {
 		return nil, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
@@ -166,12 +172,28 @@ func checkServer(raw string) (string, error) {
 	return strings.TrimRight(raw, "/"), nil
 }
 
+// pinKeyPresent reports whether the config file's top-level mapping holds a
+// pin key at all, with any value, null and empty included.
+func pinKeyPresent(data []byte) bool {
+	var doc yaml.Node
+	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return false
+	}
+	m := doc.Content[0].Content
+	for i := 0; i+1 < len(m); i += 2 {
+		if m[i].Value == "pin" {
+			return true
+		}
+	}
+	return false
+}
+
 // schemeHTTPS is the URL scheme of a TLS server or proxy.
 const schemeHTTPS = "https"
 
 // parseServer parses a server URL as checkServer takes it. A port alone,
-// as in https://:443, names no host: it would dial this machine, and a
-// pinned certificate would be checked against no name. A bare "?" or "#"
+// as in https://:443, names no host: it would dial this machine, and TLS
+// would have no name to check the certificate against. A bare "?" or "#"
 // is refused as a query or fragment is, since every route the client
 // appends would land after it.
 func parseServer(raw string) (*url.URL, error) {

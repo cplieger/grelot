@@ -12,14 +12,17 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,8 +75,8 @@ type chainSpec struct {
 // testCA is a root and the serving certificate it signs, as a test server
 // presents them.
 type testCA struct {
-	root, leaf *x509.Certificate
-	tls        tls.Certificate
+	root *x509.Certificate
+	tls  tls.Certificate
 }
 
 func newKey(t testing.TB) *ecdsa.PrivateKey {
@@ -118,12 +121,11 @@ func newChain(t testing.TB, spec chainSpec) *testCA {
 	if err != nil {
 		t.Fatal(err)
 	}
-	leaf, _ := x509.ParseCertificate(leafDER)
 	chain := [][]byte{leafDER}
 	if spec.sendRoot {
 		chain = append(chain, rootDER)
 	}
-	return &testCA{root: root, leaf: leaf, tls: tls.Certificate{Certificate: chain, PrivateKey: leafKey}}
+	return &testCA{root: root, tls: tls.Certificate{Certificate: chain, PrivateKey: leafKey}}
 }
 
 // pemOf is certs as PEM, the form of the server's trust bundle.
@@ -168,10 +170,12 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 		{"the root, sent by the server", pemOf(ca.root), ca.tls, ""},
 		{"the root, not sent by the server", pemOf(rootOnly.root), rootOnly.tls, ""},
 		{"a bundle of the next root and this one", pemOf(other.root, ca.root), ca.tls, ""},
+		{"a bundle of this root and the next one", pemOf(ca.root, other.root), ca.tls, ""},
+		{"a bundle whose second root signs the server", pemOf(ca.root, other.root), other.tls, ""},
 		{"a self-signed serving certificate", pemOf(selfSigned.Certificate()), selfSigned.TLS.Certificates[0], ""},
-		{"a root of the same name and another key", pemOf(other.root), ca.tls, "no certificate in pin: signs its certificate"},
+		{"a root of the same name and another key", pemOf(other.root), ca.tls, "its certificate does not chain to a certificate in pin:"},
 		{"an expired serving certificate", pemOf(expired.root), expired.tls, "its certificate has expired or is not valid yet"},
-		{"no pin", "", ca.tls, "no system root signs its certificate"},
+		{"no pin", "", ca.tls, "its certificate does not chain to a system root"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var n atomic.Int64
@@ -282,28 +286,42 @@ func TestParsePin(t *testing.T) {
 		{"a block with headers", headers, errPinNotPEM},
 		{"a block that is no certificate", notDER, errPinNotPEM},
 		{"a block cut short", one[:len(one)-10], errPinNotPEM},
+		{"a cut-off block before a whole one", "-----BEGIN CERTIFICATE-----\nMIIB7Hq2\n" + one, errPinNotPEM},
+		{"a cut-off key before a whole certificate", "-----BEGIN EC PRIVATE KEY-----\nMHcC7Hq2\n" + one, errPinNotPEM},
 	} {
-		if _, err := parsePin(c.pin); !errors.Is(err, c.want) {
+		_, err := parsePin(c.pin)
+		if !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
 		}
-	}
-	for _, msg := range []string{errPinNotPEM.Error(), errPinNotCertificate.Error()} {
-		if strings.Contains(msg, "7Hq2") || strings.Contains(msg, fp[:8]) {
-			t.Errorf("%q quotes the pin", msg)
+		if err != nil && (strings.Contains(err.Error(), "7Hq2") || strings.Contains(err.Error(), fp[:8]) || strings.Contains(err.Error(), "MII")) {
+			t.Errorf("%s: err = %v quotes the pin", c.name, err)
 		}
 	}
 }
 
-// A config whose pin: is the fingerprint form is refused with the fixed
-// error that says where the bundle is, and one holding the bundle as a
-// YAML block is taken.
+// A config whose pin: is the fingerprint form, or is present and empty or
+// null, which would otherwise trust the system's roots, is refused with the
+// fixed error that says where the bundle is; one holding the bundle as a
+// YAML block is taken, and one with no pin: key trusts the system's roots.
 func TestLoadConfig_readsThePinAsABundle(t *testing.T) {
 	ca := newTestCA(t)
-	dir := writeConfig(t, "server: https://127.0.0.1:9737\ntoken: test-token\npin: "+fingerprint(ca.root)+"\n", 0o600)
-	if _, err := LoadConfig(dir, env(), noHostname); !errors.Is(err, errPinNotPEM) || strings.Contains(err.Error(), fingerprint(ca.root)[:8]) {
-		t.Errorf("err = %v, want the fingerprint form refused unquoted", err)
+	const base = "server: https://127.0.0.1:9737\ntoken: test-token\n"
+	for _, c := range []struct{ name, pin string }{
+		{"a fingerprint", "pin: " + fingerprint(ca.root) + "\n"},
+		{"an empty value", "pin: \"\"\n"},
+		{"a null value", "pin:\n"},
+		{"an explicit null", "pin: null\n"},
+		{"an empty block", "pin: |\nhost: box\n"},
+	} {
+		dir := writeConfig(t, base+c.pin, 0o600)
+		if _, err := LoadConfig(dir, env(), noHostname); !errors.Is(err, errPinNotPEM) || strings.Contains(err.Error(), fingerprint(ca.root)[:8]) {
+			t.Errorf("%s: err = %v, want the pin refused unquoted", c.name, err)
+		}
 	}
-	dir = writeConfig(t, "server: https://127.0.0.1:9737\ntoken: test-token\n"+yamlPin(pemOf(ca.root)), 0o600)
+	if cfg, err := LoadConfig(writeConfig(t, base, 0o600), env(), noHostname); err != nil || cfg.Pin != "" {
+		t.Errorf("no pin key: %+v, %v, want an unpinned config", cfg, err)
+	}
+	dir := writeConfig(t, base+yamlPin(pemOf(ca.root)), 0o600)
 	cfg, err := LoadConfig(dir, env(), noHostname)
 	if err != nil {
 		t.Fatal(err)
@@ -395,9 +413,10 @@ func TestPinned_keepsTheProxyItChecked(t *testing.T) {
 // ends within 30 days, or has ended, by its subject and date, and is quiet
 // otherwise and with no pin.
 func TestConfig_PinExpiry(t *testing.T) {
-	ca, next := newTestCA(t), newTestCA(t)
-	end := ca.root.NotAfter
-	bundle := &Config{Pin: pemOf(next.root, ca.root)}
+	later := selfSigned(t, "later root", 48*time.Hour)
+	first := selfSigned(t, "first root", time.Hour)
+	end := first.NotAfter
+	bundle := &Config{Pin: pemOf(later, first)}
 	for _, c := range []struct {
 		name string
 		cfg  *Config
@@ -405,8 +424,8 @@ func TestConfig_PinExpiry(t *testing.T) {
 		want string
 	}{
 		{"31 days ahead", bundle, end.Add(-31 * 24 * time.Hour), ""},
-		{"29 days ahead", bundle, end.Add(-29 * 24 * time.Hour), `the pinned certificate "CN=test root" ends on ` + end.UTC().Format(time.DateOnly) + " UTC"},
-		{"ended", bundle, end.Add(time.Hour), `the pinned certificate "CN=test root" ends on`},
+		{"29 days ahead", bundle, end.Add(-29 * 24 * time.Hour), `the pinned certificate "CN=first root" ends on ` + end.UTC().Format(time.DateOnly) + " UTC"},
+		{"ended", bundle, end.Add(time.Hour), `the pinned certificate "CN=first root" ends on`},
 		{"no pin", &Config{}, end, ""},
 	} {
 		got := c.cfg.PinExpiry(c.now)
@@ -419,8 +438,83 @@ func TestConfig_PinExpiry(t *testing.T) {
 	}
 }
 
-// No file of the module outside its tests replaces or skips Go's own
-// certificate verification: a pin only chooses the roots it checks against.
+// selfSigned is a self-signed CA certificate named cn that ends after end.
+func selfSigned(t *testing.T, cn string, end time.Duration) *x509.Certificate {
+	t.Helper()
+	key := newKey(t)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(3), Subject: pkix.Name{CommonName: cn}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(end),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := x509.ParseCertificate(der)
+	return c
+}
+
+// certReason names each class Go's verifier reports, an IPv6 address with
+// a zone as an address, and says nothing for any other failure.
+func TestCertReason(t *testing.T) {
+	verify := func(err error) error { return &tls.CertificateVerificationError{Err: err} }
+	for _, c := range []struct {
+		name string
+		err  error
+		host string
+		pin  bool
+		want string
+	}{
+		{"expired", verify(x509.CertificateInvalidError{Reason: x509.Expired}), "h.example", true, "its certificate has expired or is not valid yet"},
+		{"another invalid reason", verify(x509.CertificateInvalidError{Reason: x509.IncompatibleUsage}), "h.example", true, "its certificate is not valid for this use"},
+		{"a name", verify(x509.HostnameError{Host: "h.example"}), "h.example", true, "its certificate does not name h.example"},
+		{"an IPv4 address", verify(x509.HostnameError{Host: "192.0.2.1"}), "192.0.2.1", true, "its certificate names no IP address 192.0.2.1"},
+		{"a zoned IPv6 address", verify(x509.HostnameError{Host: "fe80::1%eth0"}), "fe80::1%eth0", true, "its certificate names no IP address fe80::1%eth0"},
+		{"unknown authority, pinned", verify(x509.UnknownAuthorityError{}), "h.example", true, "does not chain to a certificate in pin:"},
+		{"unknown authority, unpinned", verify(x509.UnknownAuthorityError{}), "h.example", false, "does not chain to a system root"},
+		{"no system roots", verify(x509.SystemRootsError{}), "h.example", false, "this system has no root certificates"},
+		{"not a certificate failure", errors.New("connection refused"), "h.example", false, ""},
+	} {
+		if got := certReason(c.err, c.host, c.pin); c.want == "" && got != "" || !strings.Contains(got, c.want) {
+			t.Errorf("%s: certReason = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Through an https:// proxy, a failed certificate check may be the
+// proxy's own, so no certificate reason is given for the server: here the
+// proxy is a TLS server no system root signs.
+func TestDo_namesNoCertificateReasonThroughAnHTTPSProxy(t *testing.T) {
+	var n atomic.Int64
+	proxy := serveTLS(t, newTestCA(t).tls, &n)
+	a, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token"}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
+	if ue, ok := errors.AsType[*UnreachableError](err); !ok || ue.Cert != "" || strings.Contains(err.Error(), "failed its certificate check") {
+		t.Errorf("err = %v, want an *UnreachableError with no certificate reason", err)
+	}
+}
+
+// A refused redirect names its target's scheme, host and path, never a
+// user, query or fragment, where a credential or a signature can ride.
+func TestDo_aRefusedRedirectNamesNoCredential(t *testing.T) {
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "https://agent:sentinel-pw-3Rk@other.example/p?sig=sentinel-sig-3Rk#sentinel-frag-3Rk")
+		w.WriteHeader(http.StatusFound)
+	})
+	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	_, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "a redirect to https://other.example/p,") || strings.Contains(err.Error(), "3Rk") || strings.Contains(err.Error(), "agent") {
+		t.Errorf("err = %v, want the target without its user, query or fragment", err)
+	}
+}
+
+// No Go file of the module, its tests included, sets a field that replaces
+// or skips Go's own certificate verification: a pin only chooses the roots
+// it checks against. The check reads the syntax tree, so a comment naming
+// a field is no use of it.
 func TestModule_neverOverridesCertificateVerification(t *testing.T) {
 	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -429,18 +523,19 @@ func TestModule_neverOverridesCertificateVerification(t *testing.T) {
 		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
 			return filepath.SkipDir
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		for _, id := range []string{"InsecureSkipVerify", "VerifyConnection", "VerifyPeerCertificate"} {
-			if bytes.Contains(b, []byte(id)) {
-				t.Errorf("%s sets %s", path, id)
+		ast.Inspect(file, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && slices.Contains([]string{"InsecureSkipVerify", "VerifyConnection", "VerifyPeerCertificate"}, id.Name) {
+				t.Errorf("%s uses %s", path, id.Name)
 			}
-		}
+			return true
+		})
 		return nil
 	})
 	if err != nil {

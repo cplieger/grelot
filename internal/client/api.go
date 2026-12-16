@@ -54,7 +54,9 @@ const clientTimeout = 2 * time.Minute
 type API struct {
 	http   *http.Client
 	server string
-	// host is the server URL's host, which its certificate must name.
+	// host is the server URL's host, which its certificate must name, and
+	// tlsProxy whether the client reaches it through an https:// proxy,
+	// whose own certificate failure would read as the server's.
 	host      string
 	token     string
 	version   string
@@ -64,7 +66,8 @@ type API struct {
 	Self      bool
 	// pin is whether a pin: chose the roots the certificate is checked
 	// against.
-	pin bool
+	pin      bool
+	tlsProxy bool
 }
 
 // NewAPI builds the API for cfg. clientVersion goes out as Grelot-Version; the
@@ -116,6 +119,8 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	a := &API{http: c, server: cfg.Server, pin: cfg.Pin != "", token: cfg.Token, version: clientVersion, configDir: configDir}
 	if u, err := url.Parse(cfg.Server); err == nil {
 		a.host = u.Hostname()
+		chosen, err := proxy(&http.Request{URL: u})
+		a.tlsProxy = err != nil || chosen != nil && chosen.Scheme == schemeHTTPS
 	}
 	return a, nil
 }
@@ -123,6 +128,15 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 // newTransport builds NewAPI's base transport; a test replaces it to
 // reach the dialer.
 var newTransport = httpclient.Transport
+
+// certReason is certReason for this client's server, or "" through an
+// https:// proxy, where a failed check may be the proxy's own certificate.
+func (a *API) certReason(err error) string {
+	if a.tlsProxy {
+		return ""
+	}
+	return certReason(err, a.host, a.pin)
+}
 
 // wireVersion is the Wire-Version of the document this client was built
 // with: a server serving another answers a write that names it
@@ -316,7 +330,7 @@ func (a *API) unanswered(ctx, callCtx context.Context, r *Request, sent bool, er
 		return ctx.Err()
 	case r.Check == "" || !sent:
 		timedOut := callCtx.Err() != nil || httpclient.CauseOf(err) == httpclient.CauseTimeout
-		return &UnreachableError{Server: a.server, Cert: certReason(err, a.host, a.pin), Timeout: timedOut, Err: httpclient.LogSafeError(err)}
+		return &UnreachableError{Server: a.server, Cert: a.certReason(err), Timeout: timedOut, Err: httpclient.LogSafeError(err)}
 	}
 	why := "the server did not answer"
 	if callCtx.Err() != nil {
@@ -442,6 +456,17 @@ func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Reque
 	return req, nil
 }
 
+// redirectTarget is a Location as a refusal names it: its scheme, host and
+// path, never its user, query or fragment, where a credential or a signature
+// can ride.
+func redirectTarget(location string) string {
+	u, err := url.Parse(location)
+	if err != nil {
+		return "an address this client cannot read"
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}).String()
+}
+
 // oneLine is s on one line with the bearer redacted, raw or percent-encoded:
 // a server or proxy can reflect the Authorization it was sent.
 func (a *API) oneLine(s string) string {
@@ -491,7 +516,7 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(string(f.Code)), Message: a.oneLine(f.Message)})
 		}
 	} else if r.Code >= 300 && r.Code <= 399 && location != "" {
-		ae.Msg += fmt.Sprintf(", a redirect to %s, which this client does not follow: set its server to the address that answers", a.oneLine(location))
+		ae.Msg += fmt.Sprintf(", a redirect to %s, which this client does not follow: set its server to the address that answers", a.oneLine(redirectTarget(location)))
 	}
 	if ae.Wait = retryAfter(resp, &env); ae.Wait > 0 {
 		ae.Msg += fmt.Sprintf("; try again in %s", ae.Wait)

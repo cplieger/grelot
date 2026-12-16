@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // A command whose pinned certificate ends within 30 days warns once on
@@ -22,7 +24,7 @@ func TestRun_warnsOfAPinnedCertificateEnding(t *testing.T) {
 	a.vars["https_proxy"] = "http://proxy.example:99999"
 	a.env.Now = func() time.Time { return end.Add(-10 * 24 * time.Hour) }
 	_, _, stderr := a.run("me")
-	want := `grelot: the pinned certificate "O=Acme Co" ends on ` + end.UTC().Format(time.DateOnly) + " UTC: once the server's root rotation completes, copy its tls-public/bundle.pem into pin: again\n" +
+	want := `grelot: the pinned certificate "O=Acme Co" ends on ` + end.UTC().Format(time.DateOnly) + " UTC: copy the server's tls-public/bundle.pem into pin: again when it stages its next root, and once more after the rotation completes\n" +
 		"grelot: environment variable https_proxy: bad_port\n"
 	if stderr != want {
 		t.Errorf("stderr %q, want %q", stderr, want)
@@ -39,5 +41,14 @@ func TestRun_warnsOfAPinnedCertificateEnding(t *testing.T) {
 	}
 	if got := n.Load(); got != 0 {
 		t.Errorf("the server took %d requests, want none", got)
+	}
+}
+
+// A hook that cannot reach the server for a failed certificate check says
+// so, with the reason class, in the line its provider prints.
+func TestFailLine_namesTheCertificateReason(t *testing.T) {
+	err := &client.UnreachableError{Server: "https://g.example", Cert: "its certificate does not name g.example"}
+	if got := failLine(err, 0); !strings.Contains(got, "the server failed its certificate check: its certificate does not name g.example") {
+		t.Errorf("failLine = %q, want the certificate reason", got)
 	}
 }
