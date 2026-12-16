@@ -104,15 +104,15 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		// needle, is the trimmed form.
 		c.Token = textproto.TrimString(token)
 	case errors.As(err, new(*envx.MissingError)):
-		c.Token = textproto.TrimString(c.Token)
-		if !httpguts.ValidHeaderFieldValue(c.Token) {
-			return errors.New("token holds a character a header value cannot carry; write the token on one line")
+		if c.Token, err = configToken(c.Token); err != nil {
+			return err
 		}
-	case c.Token != "":
-		// envx's message ends with its fix for the file; the config file's
-		// token is the other way out, offered only when there is one.
-		return fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
 	default:
+		// envx's message ends with its fix for the file; the config file's
+		// token is the other way out, offered only when it would load.
+		if tok, terr := configToken(c.Token); terr == nil && tok != "" {
+			return fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
+		}
 		return err
 	}
 	if c.Token == "" {
@@ -125,6 +125,17 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	}
 	c.Provider = strings.TrimSpace(c.Provider)
 	return c.normalizeRepos()
+}
+
+// configToken returns the config file's token as a header carries it:
+// trimmed of the spaces and tabs a header drops, and refused when it holds a
+// character a header value cannot carry. An empty result is no token.
+func configToken(raw string) (string, error) {
+	token := textproto.TrimString(raw)
+	if !httpguts.ValidHeaderFieldValue(token) {
+		return "", errors.New("token holds a character a header value cannot carry; write the token on one line")
+	}
+	return token, nil
 }
 
 // tokenFromFile reads the token from the file EnvTokenFile names, as envx

@@ -106,8 +106,8 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 
 // A GRELOT_TOKEN_FILE that is set but unusable is refused, whatever the
 // config's token: the error names the variable and why, never its value. It
-// offers unsetting the variable only when the config holds a token to fall
-// back to.
+// offers unsetting the variable only when the config holds a token that
+// would load in its place.
 func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 	const sentinel = "sentinel-bearer-7f3a"
 	tmp := t.TempDir()
@@ -143,14 +143,21 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 		{"an interior line feed", interior, "names a file holding a character a header value cannot carry", false},
 	}
 	const fallback = "or unset " + EnvTokenFile + " to use the config file's token"
+	// Only a config token that loads on its own is a way out; a blank one, or
+	// one a header cannot carry, would fail the next load.
+	yamlTokens := []struct {
+		name, line string
+		loads      bool
+	}{
+		{"none", "", false},
+		{"usable", "token: config-token\n", true},
+		{"blank", "token: '  '\n", false},
+		{"two lines", "token: \"config-token\\nX-Injected: 1\"\n", false},
+	}
 	for _, c := range cases {
-		for _, yamlToken := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s/config token %t", c.name, yamlToken), func(t *testing.T) {
-				config := "server: https://g.example\n"
-				if yamlToken {
-					config += "token: config-token\n"
-				}
-				dir := writeConfig(t, config, 0o600)
+		for _, yt := range yamlTokens {
+			t.Run(fmt.Sprintf("%s/config token %s", c.name, yt.name), func(t *testing.T) {
+				dir := writeConfig(t, "server: https://g.example\n"+yt.line, 0o600)
 				_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
 				if err == nil {
 					t.Fatal("LoadConfig succeeded, want a refusal")
@@ -163,11 +170,21 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 				if strings.Contains(strings.ReplaceAll(msg, EnvTokenFile, ""), string(tokenKey)) {
 					t.Errorf("err = %q, which names %s, not a client channel", msg, tokenKey)
 				}
-				if got := strings.Contains(msg, fallback); got != (c.envx && yamlToken) {
-					t.Errorf("err = %q offers the config token: %t, want %t", msg, got, c.envx && yamlToken)
+				if got, want := strings.Contains(msg, fallback), c.envx && yt.loads; got != want {
+					t.Errorf("err = %q offers the config token: %t, want %t", msg, got, want)
 				}
 			})
 		}
+	}
+}
+
+// GRELOT_TOKEN is the server's variable: a client that inherits it, beside
+// a config token, still sends the config token.
+func TestLoadConfig_ignoresTheServerTokenVariable(t *testing.T) {
+	dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
+	cfg, err := LoadConfig(dir, env(string(tokenKey), "server-token"), noHostname)
+	if err != nil || cfg.Token != "config-token" {
+		t.Errorf("LoadConfig = %+v, %v; want the config token, with %s ignored", cfg, err, tokenKey)
 	}
 }
 
