@@ -456,10 +456,10 @@ func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Reque
 // shown: its user, path, query or fragment can carry a credential.
 func redirectOrigin(location string) string {
 	u, err := url.Parse(location)
-	if err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "" {
+	if err != nil || u.Scheme == "" || u.Hostname() == "" || u.Opaque != "" {
 		return ""
 	}
-	return u.Scheme + "://" + u.Host
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }
 
 // oneLine is s on one line with the bearer redacted, raw or percent-encoded:

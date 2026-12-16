@@ -25,8 +25,20 @@ type stubProxy struct {
 
 func newStubProxy(t *testing.T, backend string) *stubProxy {
 	t.Helper()
+	return startStubProxy(t, backend, false)
+}
+
+// newStubProxyTLS is newStubProxy served over TLS, under httptest's own
+// certificate.
+func newStubProxyTLS(t *testing.T, backend string) *stubProxy {
+	t.Helper()
+	return startStubProxy(t, backend, true)
+}
+
+func startStubProxy(t *testing.T, backend string, useTLS bool) *stubProxy {
+	t.Helper()
 	p := &stubProxy{}
-	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	p.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect {
 			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
 			return
@@ -53,6 +65,11 @@ func newStubProxy(t *testing.T, backend string) *stubProxy {
 		}()
 		_, _ = io.Copy(conn, up)
 	}))
+	if useTLS {
+		p.srv.StartTLS()
+	} else {
+		p.srv.Start()
+	}
 	t.Cleanup(p.srv.Close)
 	return p
 }

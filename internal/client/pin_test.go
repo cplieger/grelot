@@ -322,6 +322,8 @@ func TestLoadConfig_readsThePinAsABundle(t *testing.T) {
 		{"an explicit null", "pin: null\n"},
 		{"an empty block", "pin: |\nhost: box\n"},
 		{"an alias of an empty value", "host: &empty \"\"\npin: *empty\n"},
+		{"an empty pin through a key alias", "host: &k pin\n*k : \"\"\n"},
+		{"an empty pin through a merge", "<<: {pin: ''}\n"},
 		{"a binary value", "pin: !!binary c2VjcmV0\n"},
 		{"a tagged key", "!!str pin: \"\"\n"},
 	} {
@@ -544,6 +546,43 @@ func TestDo_namesTheCertificateReasonOfTheHopThatFailed(t *testing.T) {
 	}
 }
 
+// Through an https:// proxy the client trusts, a server whose certificate
+// chains to no trusted root keeps its reason: only the proxy's own failed
+// handshake drops it. The swapped newTransport trusts the proxy's
+// certificate alone, so this test must not run in parallel.
+func TestDo_keepsTheServerReasonThroughATrustedTLSProxy(t *testing.T) {
+	var n atomic.Int64
+	srv := serveTLS(t, newChain(t, chainSpec{dns: []string{"grelot.example"}, sendRoot: true}).tls, &n)
+	stub := newStubProxyTLS(t, srv.Listener.Addr().String())
+	roots := x509.NewCertPool()
+	roots.AddCert(stub.srv.Certificate())
+	orig := newTransport
+	t.Cleanup(func() { newTransport = orig })
+	newTransport = func(opts ...httpclient.TransportOption) *http.Transport {
+		tr := orig(opts...)
+		if tr.TLSClientConfig == nil {
+			tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		} else {
+			tr.TLSClientConfig = tr.TLSClientConfig.Clone()
+		}
+		tr.TLSClientConfig.RootCAs = roots
+		return tr
+	}
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	a, err := NewAPI(&Config{Server: "https://" + net.JoinHostPort("grelot.example", port), Token: "test-token"}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", stub.srv.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
+	ue, ok := errors.AsType[*UnreachableError](err)
+	if !ok || ue.Cert != "its certificate does not chain to a system root: for a private one, set pin: to the server's trust bundle" || len(stub.seen()) == 0 {
+		t.Errorf("err = %v, proxy asked %v, want the server's reason through the trusted proxy", err, stub.seen())
+	}
+	if got := n.Load(); got != 0 {
+		t.Errorf("the server took %d requests, want none", got)
+	}
+}
+
 // A refused redirect names its target's origin, scheme and host, and
 // nothing else of it: a user, path, query or fragment can carry a
 // credential or a signature. A Location with no origin names none.
@@ -554,6 +593,8 @@ func TestDo_aRefusedRedirectNamesNoCredential(t *testing.T) {
 		{"/sentinel-rel-3Rk?sig=sentinel-3Rk", "a redirect, which"},
 		{"?sig=sentinel-3Rk", "a redirect, which"},
 		{"mailto:sentinel-3Rk@other.example", "a redirect, which"},
+		{"https://:8443/sentinel-3Rk", "a redirect, which"},
+		{"https://[fe80::1%25eth0]:8443/sentinel-3Rk", "a redirect to https://[fe80::1%25eth0]:8443, which"},
 	} {
 		f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Location", c.location)

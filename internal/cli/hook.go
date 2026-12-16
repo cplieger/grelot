@@ -399,7 +399,9 @@ func failLine(err error, budget time.Duration) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		why = fmt.Sprintf("no answer within %s", budget)
 	case unreachable && ue.Cert != "":
-		why = "the server " + ue.Server + " failed its certificate check: " + ue.Cert
+		// No URL: a hook's line reaches the agent, and a base path can
+		// carry a gateway credential. The reason names the host at most.
+		why = "the server failed its certificate check: " + ue.Cert
 	case unreachable:
 		why = "the server cannot be reached"
 	default:
