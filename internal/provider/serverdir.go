@@ -123,8 +123,8 @@ func overlaps(a, b Match) bool {
 func secretKey(name string) envx.Key { return envx.Key("SECRET_" + strings.ToUpper(name)) }
 
 // secretProblem names why a secret failed: the unset key, the blank _FILE
-// with its fix, or else envx's own message, which names the _FILE key and the
-// file's failure but never the path.
+// with its fix, or else envx's own message, which names the variable that
+// failed and why but never the value or the path.
 func secretProblem(name string, err error) string {
 	key := string(secretKey(name))
 	_, missing := errors.AsType[*envx.MissingError](err)

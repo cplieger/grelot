@@ -100,8 +100,9 @@ func LoadConfig() (Config, error) {
 	case errors.Is(err, envx.ErrBlankSecretFilePath):
 		errs = append(errs, fmt.Errorf("%s_FILE is set but blank: unset it or name the token's file", keyToken))
 	case err != nil:
-		// envx's message names GRELOT_TOKEN_FILE and why its file failed, never
-		// the path, which is the token itself when pasted there by mistake.
+		// envx's message names the variable that failed and why, never the
+		// value or the path, which is the token itself when pasted there by
+		// mistake.
 		errs = append(errs, err)
 	case !httpguts.ValidHeaderFieldValue(token.Reveal()) || textproto.TrimString(token.Reveal()) != token.Reveal():
 		// grelot clients send the token trimmed and with no control byte, so a

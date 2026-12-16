@@ -108,6 +108,10 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		if !httpguts.ValidHeaderFieldValue(c.Token) {
 			return errors.New("token holds a character a header value cannot carry; write the token on one line")
 		}
+	case c.Token != "":
+		// envx's message ends with its fix for the file; the config file's
+		// token is the other way out, offered only when there is one.
+		return fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
 	default:
 		return err
 	}
@@ -135,18 +139,10 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 		return lookup(name)
 	}}
 	token, err := src.Secret(tokenKey, envx.FileOnly())
-	switch {
-	case err == nil:
-		return token.Reveal(), nil
-	case errors.As(err, new(*envx.MissingError)):
+	if err != nil {
 		return "", err
-	case errors.Is(err, envx.ErrBlankSecretFilePath):
-		return "", fmt.Errorf("%s is set but blank: unset it or name the token's file", EnvTokenFile)
-	default:
-		// envx's message ends with its own fix for the file; the config file's
-		// token is the other way out.
-		return "", fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
 	}
+	return token.Reveal(), nil
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,
