@@ -104,11 +104,15 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 		// needle, is the trimmed form.
 		c.Token = textproto.TrimString(token)
 	case errors.As(err, new(*envx.MissingError)):
-		c.Token = textproto.TrimString(c.Token)
-		if !httpguts.ValidHeaderFieldValue(c.Token) {
-			return errors.New("token holds a character a header value cannot carry; write the token on one line")
+		if c.Token, err = configToken(c.Token); err != nil {
+			return err
 		}
 	default:
+		// envx's message ends with its fix for the file; the config file's
+		// token is the other way out, offered only when it would load.
+		if tok, terr := configToken(c.Token); terr == nil && tok != "" {
+			return fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
+		}
 		return err
 	}
 	if c.Token == "" {
@@ -123,9 +127,22 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	return c.normalizeRepos()
 }
 
+// configToken returns the config file's token as a header carries it. It
+// first trims leading and trailing ASCII whitespace (spaces, tabs, CR and
+// LF), then refuses a token that still holds a character a header value
+// cannot carry. An empty result is no token.
+func configToken(raw string) (string, error) {
+	token := textproto.TrimString(raw)
+	if !httpguts.ValidHeaderFieldValue(token) {
+		return "", errors.New("token holds a character a header value cannot carry; write the token on one line")
+	}
+	return token, nil
+}
+
 // tokenFromFile reads the token from the file EnvTokenFile names, as envx
-// reads every secret file; lookup is shown only EnvTokenFile, so GRELOT_TOKEN
-// itself is never a channel. An unset EnvTokenFile is a *envx.MissingError.
+// reads every secret file. lookup is shown only EnvTokenFile and the read is
+// FileOnly, so GRELOT_TOKEN itself is never a channel and envx's errors name
+// EnvTokenFile alone. An unset EnvTokenFile is a *envx.MissingError.
 func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 	src := envx.Source{Lookup: func(name string) (string, bool) {
 		if name != EnvTokenFile {
@@ -133,17 +150,11 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 		}
 		return lookup(name)
 	}}
-	token, err := src.Secret(tokenKey)
-	switch {
-	case err == nil:
-		return token.Reveal(), nil
-	case errors.As(err, new(*envx.MissingError)):
+	token, err := src.Secret(tokenKey, envx.FileOnly())
+	if err != nil {
 		return "", err
-	case errors.Is(err, envx.ErrBlankSecretFilePath):
-		return "", fmt.Errorf("%s is set but blank: unset it or name the token's file", EnvTokenFile)
-	default:
-		return "", fmt.Errorf("%w; set %s to a readable file holding the token, or unset it", err, EnvTokenFile)
 	}
+	return token.Reveal(), nil
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,

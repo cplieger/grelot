@@ -1,6 +1,7 @@
 package client
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -104,7 +105,9 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 }
 
 // A GRELOT_TOKEN_FILE that is set but unusable is refused, whatever the
-// config's token: the error names the variable and why, never its value.
+// config's token: the error names the variable and why, never its value. It
+// offers unsetting the variable only when the config holds a token that
+// would load in its place.
 func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 	const sentinel = "sentinel-bearer-7f3a"
 	tmp := t.TempDir()
@@ -124,29 +127,64 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 	if err := os.Mkdir(secretDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct{ name, value, want string }{
-		{"blank", "", EnvTokenFile + " is set but blank"},
-		{"whitespace", "  ", EnvTokenFile + " is set but blank"},
-		{"the token itself", sentinel, "secret file could not be read: open"},
-		{"a missing file", filepath.Join(tmp, sentinel+"-absent"), "secret file could not be read: open"},
-		{"a blank file", blank, "secret file is blank"},
-		{"a directory", secretDir, "not a regular file"},
-		{"a path Clean would rewrite", tmp + "/./" + sentinel, "path rejected"},
-		{"a second line ending", twoEndings, "names a file holding a character a header value cannot carry"},
-		{"an interior line feed", interior, "names a file holding a character a header value cannot carry"},
+	// envx refuses every case but the last two, which load refuses itself.
+	cases := []struct {
+		name, value, want string
+		envx              bool
+	}{
+		{"blank", "", "secret file path is blank", true},
+		{"whitespace", "  ", "secret file path is blank", true},
+		{"the token itself", sentinel, "secret file could not be read: open", true},
+		{"a missing file", filepath.Join(tmp, sentinel+"-absent"), "secret file could not be read: open", true},
+		{"a blank file", blank, "secret file is blank", true},
+		{"a directory", secretDir, "not a regular file", true},
+		{"a path Clean would rewrite", tmp + "/./" + sentinel, "path rejected", true},
+		{"a second line ending", twoEndings, "names a file holding a character a header value cannot carry", false},
+		{"an interior line feed", interior, "names a file holding a character a header value cannot carry", false},
+	}
+	const fallback = "or unset " + EnvTokenFile + " to use the config file's token"
+	// Only a config token that loads on its own is a way out; a blank one, or
+	// one a header cannot carry, would fail the next load.
+	yamlTokens := []struct {
+		name, line string
+		loads      bool
+	}{
+		{"none", "", false},
+		{"usable", "token: config-token\n", true},
+		{"blank", "token: '  '\n", false},
+		{"two lines", "token: \"config-token\\nX-Injected: 1\"\n", false},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
-			_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
-			if err == nil {
-				t.Fatal("LoadConfig succeeded, want a refusal")
-			}
-			msg := err.Error()
-			if !strings.Contains(msg, EnvTokenFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
-				t.Errorf("err = %q, want %s and %q named and no path or token", msg, EnvTokenFile, c.want)
-			}
-		})
+		for _, yt := range yamlTokens {
+			t.Run(fmt.Sprintf("%s/config token %s", c.name, yt.name), func(t *testing.T) {
+				dir := writeConfig(t, "server: https://g.example\n"+yt.line, 0o600)
+				_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
+				if err == nil {
+					t.Fatal("LoadConfig succeeded, want a refusal")
+				}
+				msg := err.Error()
+				if !strings.Contains(msg, EnvTokenFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
+					t.Errorf("err = %q, want %s and %q named and no path or token", msg, EnvTokenFile, c.want)
+				}
+				// GRELOT_TOKEN is no channel of the client, so no message offers it.
+				if strings.Contains(strings.ReplaceAll(msg, EnvTokenFile, ""), string(tokenKey)) {
+					t.Errorf("err = %q, which names %s, not a client channel", msg, tokenKey)
+				}
+				if got, want := strings.Contains(msg, fallback), c.envx && yt.loads; got != want {
+					t.Errorf("err = %q offers the config token: %t, want %t", msg, got, want)
+				}
+			})
+		}
+	}
+}
+
+// GRELOT_TOKEN is the server's variable: a client that inherits it, beside
+// a config token, still sends the config token.
+func TestLoadConfig_ignoresTheServerTokenVariable(t *testing.T) {
+	dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
+	cfg, err := LoadConfig(dir, env(string(tokenKey), "server-token"), noHostname)
+	if err != nil || cfg.Token != "config-token" {
+		t.Errorf("LoadConfig = %+v, %v; want the config token, with %s ignored", cfg, err, tokenKey)
 	}
 }
 
