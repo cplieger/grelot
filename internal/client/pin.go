@@ -118,7 +118,7 @@ func (c *Config) PinExpiry(now time.Time) string {
 
 // certReason is the reason class of a failed certificate check of host, or
 // "" for any other failure; pin says what the chain was checked against.
-// It never quotes the certificate.
+// It never quotes the certificate, and names the host at most.
 func certReason(err error, host string, pin bool) string {
 	invalid, isInvalid := errors.AsType[x509.CertificateInvalidError](err)
 	_, isHost := errors.AsType[x509.HostnameError](err)
@@ -154,12 +154,7 @@ func isIP(host string) bool {
 	return err == nil
 }
 
-// PlainHTTPError is a credentialed request refused before it is sent,
-// since its server URL is plain http, which would carry the key in clear.
-type PlainHTTPError struct {
-	Server string
-}
-
-func (e *PlainHTTPError) Error() string {
-	return fmt.Sprintf("grelot: the server %s is plain http, which would send this client's key in clear, loopback included: set server: https://<host>[:<port>], and pin: <the server's trust bundle> for a server whose certificate no public authority signs", e.Server)
-}
+// ErrPlainHTTP is a credentialed request refused before it is sent, since
+// the server URL is plain http, which would carry the key in clear. It
+// quotes no part of the URL.
+var ErrPlainHTTP = errors.New("grelot: the server URL is plain http, which would send this client's key in clear, loopback included: set server: https://<host>[:<port>], and pin: <the server's trust bundle> for a server whose certificate no public authority signs")

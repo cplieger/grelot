@@ -54,14 +54,16 @@ const clientTimeout = 2 * time.Minute
 type API struct {
 	http   *http.Client
 	server string
-	// host is the server URL's host, which its certificate must name.
-	host      string
-	token     string
-	version   string
-	configDir string
-	Session   string
-	As        string
-	Self      bool
+	// host is the server URL's host, which its certificate must name, and
+	// addr its host and port, the most of the URL an error or a line names:
+	// the URL's path can carry a gateway credential.
+	host, addr string
+	token      string
+	version    string
+	configDir  string
+	Session    string
+	As         string
+	Self       bool
 	// pin is whether a pin: chose the roots the certificate is checked
 	// against.
 	pin bool
@@ -115,10 +117,14 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	c.Timeout = clientTimeout
 	a := &API{http: c, server: cfg.Server, pin: cfg.Pin != "", token: cfg.Token, version: clientVersion, configDir: configDir}
 	if u, err := url.Parse(cfg.Server); err == nil {
-		a.host = u.Hostname()
+		a.host, a.addr = u.Hostname(), u.Host
 	}
 	return a, nil
 }
+
+// Addr is the server URL's host and port, the most of the URL a line may
+// name.
+func (a *API) Addr() string { return a.addr }
 
 // newTransport builds NewAPI's base transport; a test replaces it to
 // reach the dialer.
@@ -231,22 +237,23 @@ func (e *APIError) Detail() []string {
 // UnreachableError is a call the server never answered: no connection, a
 // network failure, a certificate check that failed or the call's timeout.
 // Timeout and Cert, the reason class of a failed certificate check, tell
-// the last two apart in the message.
+// the last two apart in the message. Addr is the server's host and port,
+// never its URL, whose path can carry a gateway credential.
 type UnreachableError struct {
 	Err     error
-	Server  string
+	Addr    string
 	Cert    string
 	Timeout bool
 }
 
 func (e *UnreachableError) Error() string {
 	if e.Cert != "" {
-		return fmt.Sprintf("grelot: the server %s failed its certificate check: %s", e.Server, e.Cert)
+		return fmt.Sprintf("grelot: the server %s failed its certificate check: %s", e.Addr, e.Cert)
 	}
 	if e.Timeout {
-		return fmt.Sprintf("grelot: the server %s did not answer in time", e.Server)
+		return fmt.Sprintf("grelot: the server %s did not answer in time", e.Addr)
 	}
-	return fmt.Sprintf("grelot: cannot reach the server %s: %v", e.Server, e.Err)
+	return fmt.Sprintf("grelot: cannot reach the server %s: %v", e.Addr, e.Err)
 }
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
@@ -303,7 +310,7 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 	case err != nil && ctx.Err() != nil:
 		return Response{}, ctx.Err()
 	case err != nil:
-		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
+		return Response{}, &UnreachableError{Addr: a.addr, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
 	}
 	got, server := a.response(resp, body)
 	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
@@ -325,7 +332,7 @@ func (a *API) unanswered(ctx, callCtx context.Context, r *Request, sent bool, er
 		return ctx.Err()
 	case r.Check == "" || !sent:
 		timedOut := callCtx.Err() != nil || httpclient.CauseOf(err) == httpclient.CauseTimeout
-		return &UnreachableError{Server: a.server, Cert: a.certReason(err), Timeout: timedOut, Err: httpclient.LogSafeError(err)}
+		return &UnreachableError{Addr: a.addr, Cert: a.certReason(err), Timeout: timedOut, Err: httpclient.LogSafeError(err)}
 	}
 	why := "the server did not answer"
 	if callCtx.Err() != nil {
@@ -409,7 +416,7 @@ func (r *Request) bytes() ([]byte, error) {
 // Wire-Version of this client's document.
 func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Request, error) {
 	if !r.Anonymous && strings.HasPrefix(strings.ToLower(a.server), "http://") {
-		return nil, &PlainHTTPError{Server: a.server}
+		return nil, ErrPlainHTTP
 	}
 	u := a.server + r.Path
 	if len(r.Query) > 0 {
@@ -421,7 +428,8 @@ func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Reque
 	}
 	req, err := http.NewRequestWithContext(ctx, r.Method, u, body)
 	if err != nil {
-		return nil, err
+		// A *url.Error quotes the URL; LogSafeError keeps only its cause.
+		return nil, httpclient.LogSafeError(err)
 	}
 	for name, values := range r.Header {
 		for _, v := range values {
@@ -497,7 +505,8 @@ const CodeUpgradeRequired = "upgrade_required"
 const lineFloor = "this client is too old for this server: run grelot update, or "
 
 // refusal reads a non-2xx answer r, httpwire's error envelope, in resp
-// from a server of version server; a redirect names its Location. A
+// from a server of version server; a redirect names only its Location's
+// scheme and host. A
 // refusal below the floor names grelot update and no skew upgrade: the
 // floor's line already names the client to install.
 func (a *API) refusal(r *Response, resp *http.Response, server string) error {

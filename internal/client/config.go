@@ -57,8 +57,10 @@ func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), 
 
 // LoadConfig reads the client config under configDir, takes the token from
 // the file EnvTokenFile names when lookup finds it set, and defaults Host
-// to hostname's answer. Every error is one line naming the file and the fix,
-// and none names EnvTokenFile's value.
+// to hostname's answer. Every error is one line naming the file and the fix.
+// None quotes text that can hold a credential: EnvTokenFile's value, the
+// server URL, an unknown key, a reference's name or a repo name that is not
+// one path component.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
 	file := ConfigFile(configDir)
 	info, err := os.Stat(file)
@@ -73,9 +75,10 @@ func LoadConfig(configDir string, lookup func(string) (string, bool), hostname f
 		return nil, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
 	}
 	cfg := &Config{}
+	// yamlenv names an unknown key by its line only, by default: a
+	// credentialed remote written outside repos: is read as a key.
 	unresolved, err := yamlenv.Load(data, cfg, func(string) bool { return true },
-		yamlenv.WithLookupEnv(func(string) (string, bool) { return "", false }),
-		yamlenv.WithSanitizeOptions(yamlenv.WithUnknownKeyEcho(true)))
+		yamlenv.WithLookupEnv(func(string) (string, bool) { return "", false }))
 	if err != nil {
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
@@ -83,8 +86,7 @@ func LoadConfig(configDir string, lookup func(string) (string, bool), hostname f
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
 	if len(unresolved) > 0 {
-		return nil, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
-			file, strings.Join(unresolved, "}, ${"), EnvTokenFile)
+		return nil, fmt.Errorf("client config %s: environment references (${...}) are not read; write the value, or the token's file in %s; grelot help lists the keys", file, EnvTokenFile)
 	}
 	if err := checkMode(info, cfg.Token != ""); err != nil {
 		return nil, fmt.Errorf("client config %s %w; run chmod 600 %s", file, err, file)
@@ -219,14 +221,16 @@ func (c *Config) normalizeRepos() error {
 	}
 	out := make(map[string]string, len(c.Repos))
 	for remote, name := range c.Repos {
+		// No refusal quotes the remote, raw or normalized, or a name not yet
+		// known to be one path component: a remote's user can hold a
+		// credential, which git's scp form keeps in the normalized path, and
+		// a remote written as the name carries it there.
+		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+			return errors.New("repos: a remote's name must be one path component, the repo name")
+		}
 		norm, ok := canon.RemoteKey(remote)
-		// No refusal quotes the remote, raw or normalized: its user can hold
-		// a credential, which git's scp form keeps in the normalized path.
 		if !ok {
 			return fmt.Errorf("repos: the remote named %q is not a git remote with a host, such as github.com/<owner>/<repo>", name)
-		}
-		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
-			return fmt.Errorf("repos: the remote named %q: the name must be one path component, the repo name", name)
 		}
 		if prev, dup := out[norm]; dup && prev != name {
 			return fmt.Errorf("repos: the remotes named %q and %q are two spellings of one remote", prev, name)

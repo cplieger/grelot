@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -47,8 +49,21 @@ func TestRun_warnsOfAPinnedCertificateEnding(t *testing.T) {
 // A hook that cannot reach the server for a failed certificate check says
 // so, with the reason class, in the line its provider prints.
 func TestFailLine_namesTheCertificateReason(t *testing.T) {
-	err := &client.UnreachableError{Server: "https://g.example/sentinel-path-7Qv", Cert: "its certificate has expired or is not valid yet"}
-	if got := failLine(err, 0); !strings.Contains(got, "the server failed its certificate check: its certificate has expired or is not valid yet") || strings.Contains(got, "7Qv") || strings.Contains(got, "g.example") {
-		t.Errorf("failLine = %q, want the certificate reason and no part of the server URL", got)
+	err := &client.UnreachableError{Addr: "g.example:7443", Cert: "its certificate has expired or is not valid yet"}
+	if got := failLine(err, 0); !strings.Contains(got, "the server failed its certificate check: its certificate has expired or is not valid yet") || strings.Contains(got, "g.example") {
+		t.Errorf("failLine = %q, want the certificate reason and not the server's host", got)
+	}
+}
+
+// A fault with no reason of its own sends the agent to grelot me and
+// quotes none of the error's text, wrapped or not.
+func TestFailLine_quotesNoErrorText(t *testing.T) {
+	for _, err := range []error{
+		errors.New("client config /home/u/.config/grelot/config.yaml: sentinel-Q7"),
+		fmt.Errorf("grelot: %w", errors.New("the server https://g.example/sentinel-Q7 refused")),
+	} {
+		if got := failLine(err, 0); got != "grelot: could not check this session's identity (run grelot me for the reason); nothing is held\n" {
+			t.Errorf("failLine(%q) = %q, want the grelot me reason only", err, got)
+		}
 	}
 }

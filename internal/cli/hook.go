@@ -384,6 +384,10 @@ func (h *hookCall) failText(err error, budget time.Duration) string {
 // failLine is what a hook prints when the server did not say whether the
 // session has an identity: the floor's own line, or that grelot could not
 // check and why, so neither an outage nor a client fault holds the agent.
+// The why is the server's refusal or a fixed reason per error type, never a
+// client error's text: the line reaches the agent, and a server URL's path
+// or a config value can carry a credential. Any other fault sends the agent
+// to grelot me, which names it.
 func failLine(err error, budget time.Duration) string {
 	if budget == 0 {
 		budget = provider.DefaultBudget
@@ -399,13 +403,14 @@ func failLine(err error, budget time.Duration) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		why = fmt.Sprintf("no answer within %s", budget)
 	case unreachable && ue.Cert != "":
-		// No URL: a hook's line reaches the agent, and a base path can
-		// carry a gateway credential. The reason names the host at most.
+		// Cert is certReason's class, which names the host at most.
 		why = "the server failed its certificate check: " + ue.Cert
 	case unreachable:
 		why = "the server cannot be reached"
+	case errors.Is(err, client.ErrPlainHTTP):
+		why = "the server URL is plain http, which would send the key in clear: set server: https://<host>[:<port>]"
 	default:
-		why = safe(strings.TrimPrefix(err.Error(), "grelot: "))
+		why = "run grelot me for the reason"
 	}
 	return fmt.Sprintf(lineNoCheck, why) + "\n"
 }

@@ -46,14 +46,14 @@ func TestDo_refusesACredentialedRequestOverPlainHTTP(t *testing.T) {
 	var n atomic.Int64
 	srv := httptest.NewServer(countingHandler(&n))
 	t.Cleanup(srv.Close)
-	a, _ := newTestAPI(t, srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, srv.URL+"/sentinel-path-Zq9", "v1.1.0")
 	for _, r := range []*Request{
 		{Method: http.MethodGet, Path: "/api/me"},
 		{Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{}, Check: "x"},
 	} {
 		_, err := a.Do(t.Context(), r, nil)
-		if _, ok := errors.AsType[*PlainHTTPError](err); !ok || !strings.Contains(err.Error(), "set server: https://") {
-			t.Errorf("%s %s: err = %v, want a *PlainHTTPError", r.Method, r.Path, err)
+		if !errors.Is(err, ErrPlainHTTP) || strings.Contains(err.Error(), "sentinel") {
+			t.Errorf("%s %s: err = %v, want ErrPlainHTTP, which quotes no part of the URL", r.Method, r.Path, err)
 		}
 	}
 	if got := n.Load(); got != 0 {
@@ -204,7 +204,7 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 				if c.want == "" && err != nil {
 					t.Errorf("%s: err = %v, want it taken", r.Path, err)
 				}
-				if c.want != "" && (err == nil || !strings.Contains(err.Error(), "the server "+srv.URL+" failed its certificate check: "+c.want)) {
+				if c.want != "" && (err == nil || !strings.Contains(err.Error(), "the server "+strings.TrimPrefix(srv.URL, "https://")+" failed its certificate check: "+c.want)) {
 					t.Errorf("%s: err = %v, want the reason %q", r.Path, err, c.want)
 				}
 				if err != nil && strings.Contains(err.Error(), "BEGIN") {
@@ -357,19 +357,24 @@ func TestLoadConfig_readsThePinAsABundle(t *testing.T) {
 	}
 }
 
-// Every pin parsePin takes is one certificate per BEGIN line.
+// A two-root bundle with text inserted before, between or after its blocks
+// is taken exactly when that text is only whitespace. Text holding "-----"
+// could frame a block of its own, which the unit tests cover.
 func FuzzParsePin(f *testing.F) {
 	ca, next := newTestCA(f), newTestCA(f)
-	for _, s := range []string{"", pemOf(ca.root), pemOf(ca.root, next.root), fingerprint(ca.root), "root:\n" + pemOf(ca.root)} {
-		f.Add(s)
+	blocks := []string{pemOf(ca.root), pemOf(next.root)}
+	for i, s := range []string{"", " \n\t", "x", "root:", fingerprint(ca.root), "\u00a0", "\xff"} {
+		f.Add(s, uint8(i))
 	}
-	f.Fuzz(func(t *testing.T, s string) {
-		certs, err := parsePin(s)
-		if err != nil {
-			return
+	f.Fuzz(func(t *testing.T, junk string, at uint8) {
+		if strings.Contains(junk, "-----") {
+			t.Skip()
 		}
-		if n := strings.Count(s, "-----BEGIN "); n != len(certs) {
-			t.Fatalf("parsePin took %d certificates from %d BEGIN lines", len(certs), n)
+		parts := []string{"", blocks[0], "", blocks[1], ""}
+		parts[2*(int(at)%3)] = junk
+		certs, err := parsePin(strings.Join(parts, ""))
+		if blank := strings.TrimSpace(junk) == ""; blank != (err == nil) || (err == nil && len(certs) != 2) {
+			t.Fatalf("junk %q at %d: %d certificates, err %v", junk, at%3, len(certs), err)
 		}
 	})
 }

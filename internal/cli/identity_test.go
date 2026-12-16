@@ -72,6 +72,24 @@ func TestRevive_sendsTheRowAndPrintsWhatCameBack(t *testing.T) {
 	}
 }
 
+// grelot me in a shell no agent runs in names the server by its host and
+// port only, since the URL's path can carry a gateway credential.
+func TestMe_outsideASessionNamesOnlyTheServerHost(t *testing.T) {
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"identities":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	pin, _ := testPins.Load(srv.URL)
+	a := newAgent(t, &testServer{URL: srv.URL + "/sentinel-path-Zq9"}, "", pin.(string))
+	delete(a.vars, "ALPHA_ID")
+	code, out, errOut := a.run("me")
+	want := "grelot: the server at " + strings.TrimPrefix(srv.URL, "https://") + " answers and accepts this token\n"
+	if code != 0 || !strings.Contains(out, want) || strings.Contains(out+errOut, "sentinel") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want %q and no path", code, out, errOut, want)
+	}
+}
+
 func TestMe_printsTheCardAndWhatItHolds(t *testing.T) {
 	me := `{"state":"live","identity":` + identityRow("ada") + `,"lease_end":"2026-11-05T15:00:00Z","current":31,"wake":"watcher",` +
 		`"reservations":[{"id":7,"path":"/workspace/a/x.go","reason":"r","holder":{"id":2,"name":"ada","registered":true},"expires":"2026-11-05T12:00:00Z"}],` +
@@ -205,17 +223,21 @@ func TestReservationRenewAndRelease_sendTheirRows(t *testing.T) {
 }
 
 // A plain http server URL with a key configured is refused before any
-// request, loopback included.
+// request, loopback included, by a line that quotes no part of the URL,
+// whose path can carry a gateway credential.
 func TestCommands_refuseAPlainHTTPServer(t *testing.T) {
 	var n atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n.Add(1) }))
 	t.Cleanup(srv.Close)
-	a := newAgent(t, &testServer{URL: srv.URL}, "s-1", "")
+	a := newAgent(t, &testServer{URL: srv.URL + "/sentinel-path-Zq9"}, "s-1", "")
 	for _, args := range [][]string{{"me"}, {"work", "take", "--next", "/workspace/a"}} {
 		code, _, errOut := a.run(args...)
-		if code != exitFailed || !strings.Contains(errOut, "is plain http, which would send this client's key in clear") {
+		if code != exitFailed || !strings.Contains(errOut, "is plain http, which would send this client's key in clear") || strings.Contains(errOut, "sentinel") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}
+	}
+	if code, out, _ := a.run("version"); code != 0 || !strings.Contains(out, "grelot server unknown: the server URL is plain http") || strings.Contains(out, "sentinel") {
+		t.Errorf("version: exit %d, stdout %q", code, out)
 	}
 	if n.Load() != 0 {
 		t.Errorf("the server took %d requests, want none", n.Load())

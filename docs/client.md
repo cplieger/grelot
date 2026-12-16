@@ -131,12 +131,12 @@ With `pin:` set, the client trusts only the certificates in it, not the system's
 
 - When the server stages a root rotation, its bundle holds the current root and the next one. Copy it into `pin:` then, before the rotation is activated, so the client keeps working across it. After the activation, copy the bundle again: it then holds only the new root, so the old one is no longer trusted.
 - Within 30 days of the end of a certificate in `pin:`, every command that reads the config prints a warning that names the certificate and the date. A hook prints none.
-- A `pin:` holding anything but certificates, such as a fingerprint or a private key, stops every command. Never copy a file from the server's `tls` folder: it holds the root's key.
+- A `pin:` holding anything but certificates, such as a fingerprint or a private key, stops every command that reads the config. Never copy a file from the server's `tls` folder: it holds the root's key.
 - A pinned client does not go through an `https://` proxy, since the proxy's own certificate would be checked against the pin. List the server's host in `no_proxy` when that is set and not empty, otherwise in `NO_PROXY`.
 
-`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command rather than falling back to `token:`.
+`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command that reads the config rather than falling back to `token:`.
 
-Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command with one line that names the file, the key and the fix.
+Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command that reads the config, with one line that names the file, where in it, and the fix. The line quotes no value and no unknown key, since either can hold a credential written in the wrong place.
 
 ### Repository paths
 

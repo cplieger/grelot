@@ -263,14 +263,15 @@ func TestDo_unreachable(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{}`))
 	addr := f.srv.URL
 	f.srv.Close()
-	a, _ := newTestAPI(t, addr, "v1.1.0")
+	a, _ := newTestAPI(t, addr+"/sentinel-path-Zq9", "v1.1.0")
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/posts"}, nil)
 	var ue *UnreachableError
 	if !errors.As(err, &ue) || ue.Timeout {
 		t.Fatalf("err = %v, want an *UnreachableError that is no timeout", err)
 	}
-	if !strings.Contains(err.Error(), "cannot reach the server "+addr) {
-		t.Errorf("err = %q, want it to name the server", err)
+	// The host and port only: the URL's path can carry a gateway credential.
+	if !strings.Contains(err.Error(), "cannot reach the server "+strings.TrimPrefix(addr, "https://")+": ") || strings.Contains(err.Error(), "sentinel") {
+		t.Errorf("err = %q, want it to name the server's host and port only", err)
 	}
 }
 
