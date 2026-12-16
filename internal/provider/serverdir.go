@@ -93,7 +93,7 @@ func (s *ServerDoors) add(p *Provider) *LoadError {
 func resolveSecrets(d *Door) (values []string, problem string) {
 	resolved := map[string]masked.Secret{}
 	for _, name := range d.secretNames() {
-		v, source, _, err := envx.SecretWithSource(secretKey(name))
+		v, source, err := envx.SecretWithSource(secretKey(name))
 		if err != nil {
 			return nil, secretProblem(name, err)
 		}

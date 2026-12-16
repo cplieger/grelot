@@ -124,8 +124,9 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 }
 
 // tokenFromFile reads the token from the file EnvTokenFile names, as envx
-// reads every secret file; lookup is shown only EnvTokenFile, so GRELOT_TOKEN
-// itself is never a channel. An unset EnvTokenFile is a *envx.MissingError.
+// reads every secret file. lookup is shown only EnvTokenFile and the read is
+// FileOnly, so GRELOT_TOKEN itself is never a channel and envx's errors name
+// EnvTokenFile alone. An unset EnvTokenFile is a *envx.MissingError.
 func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 	src := envx.Source{Lookup: func(name string) (string, bool) {
 		if name != EnvTokenFile {
@@ -133,7 +134,7 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 		}
 		return lookup(name)
 	}}
-	token, err := src.Secret(tokenKey)
+	token, err := src.Secret(tokenKey, envx.FileOnly())
 	switch {
 	case err == nil:
 		return token.Reveal(), nil
@@ -142,7 +143,9 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 	case errors.Is(err, envx.ErrBlankSecretFilePath):
 		return "", fmt.Errorf("%s is set but blank: unset it or name the token's file", EnvTokenFile)
 	default:
-		return "", fmt.Errorf("%w; set %s to a readable file holding the token, or unset it", err, EnvTokenFile)
+		// envx's message ends with its own fix for the file; the config file's
+		// token is the other way out.
+		return "", fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
 	}
 }
 

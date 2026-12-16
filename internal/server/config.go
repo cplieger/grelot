@@ -92,7 +92,7 @@ func LoadConfig() (Config, error) {
 		ProvidersDir:      defaultProvidersDir,
 	}
 	var errs []error
-	token, source, _, err := envx.SecretWithSource(keyToken)
+	token, source, err := envx.SecretWithSource(keyToken)
 	_, missing := errors.AsType[*envx.MissingError](err)
 	switch {
 	case missing:

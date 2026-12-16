@@ -146,6 +146,10 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 			if !strings.Contains(msg, EnvTokenFile) || !strings.Contains(msg, c.want) || strings.Contains(msg, sentinel) || strings.Contains(msg, tmp) {
 				t.Errorf("err = %q, want %s and %q named and no path or token", msg, EnvTokenFile, c.want)
 			}
+			// GRELOT_TOKEN is no channel of the client, so no message offers it.
+			if strings.Contains(strings.ReplaceAll(msg, EnvTokenFile, ""), string(tokenKey)) {
+				t.Errorf("err = %q, which names %s, not a client channel", msg, tokenKey)
+			}
 		})
 	}
 }
