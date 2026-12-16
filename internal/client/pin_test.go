@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,14 +10,16 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
+	"io/fs"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,28 +59,43 @@ func TestDo_refusesACredentialedRequestOverPlainHTTP(t *testing.T) {
 	}
 }
 
-// testCA is a root and a serving certificate for 127.0.0.1 it signs.
+// chainSpec is a test server's certificates: the names its serving
+// certificate carries, when that certificate ends, and whether the server
+// sends its root after it.
+type chainSpec struct {
+	ips      []net.IP
+	dns      []string
+	leafEnd  time.Duration
+	sendRoot bool
+}
+
+// testCA is a root and the serving certificate it signs, as a test server
+// presents them.
 type testCA struct {
 	root, leaf *x509.Certificate
 	tls        tls.Certificate
 }
 
-func newTestCA(t *testing.T) *testCA {
+func newKey(t testing.TB) *ecdsa.PrivateKey {
 	t.Helper()
-	return newTestCAFor(t, []net.IP{net.IPv4(127, 0, 0, 1)}, nil)
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
 }
 
-// newTestCAFor is a root and a serving certificate for ips and dns.
-func newTestCAFor(t *testing.T, ips []net.IP, dns []string) *testCA {
+// newTestCA is a root and a serving certificate for 127.0.0.1, both sent.
+func newTestCA(t testing.TB) *testCA {
 	t.Helper()
-	key := func() *ecdsa.PrivateKey {
-		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return k
-	}
-	rootKey, leafKey := key(), key()
+	return newChain(t, chainSpec{ips: []net.IP{net.IPv4(127, 0, 0, 1)}, sendRoot: true})
+}
+
+// newChain is a root named "test root" and a serving certificate it signs,
+// as spec says; a zero leafEnd is an hour from now.
+func newChain(t testing.TB, spec chainSpec) *testCA {
+	t.Helper()
+	rootKey, leafKey := newKey(t), newKey(t)
 	now := time.Now()
 	rootTmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test root"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
@@ -88,45 +106,76 @@ func newTestCAFor(t *testing.T, ips []net.IP, dns []string) *testCA {
 		t.Fatal(err)
 	}
 	root, _ := x509.ParseCertificate(rootDER)
+	end := spec.leafEnd
+	if end == 0 {
+		end = time.Hour
+	}
 	leafTmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "grelot"}, NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
-		IPAddresses: ips, DNSNames: dns, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature,
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "grelot"}, NotBefore: now.Add(-2 * time.Hour), NotAfter: now.Add(end),
+		IPAddresses: spec.ips, DNSNames: spec.dns, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature,
 	}
 	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, root, &leafKey.PublicKey, rootKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 	leaf, _ := x509.ParseCertificate(leafDER)
-	return &testCA{root: root, leaf: leaf, tls: tls.Certificate{Certificate: [][]byte{leafDER, rootDER}, PrivateKey: leafKey}}
+	chain := [][]byte{leafDER}
+	if spec.sendRoot {
+		chain = append(chain, rootDER)
+	}
+	return &testCA{root: root, leaf: leaf, tls: tls.Certificate{Certificate: chain, PrivateKey: leafKey}}
 }
 
-func fingerprint(c *x509.Certificate) string {
-	sum := sha256.Sum256(c.Raw)
-	return hex.EncodeToString(sum[:])
+// pemOf is certs as PEM, the form of the server's trust bundle.
+func pemOf(certs ...*x509.Certificate) string {
+	var b bytes.Buffer
+	for _, c := range certs {
+		_ = pem.Encode(&b, &pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})
+	}
+	return b.String()
 }
 
-// A loopback https server is trusted only under the pin: of its root or of
-// its serving certificate. One outside the pin, or with no pin and no
-// public root, is refused before any request reaches it.
-func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
-	ca := newTestCA(t)
-	var n atomic.Int64
-	srv := httptest.NewUnstartedServer(countingHandler(&n))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
+// serveTLS starts a counting HTTPS test server presenting cert.
+func serveTLS(t *testing.T, cert tls.Certificate, n *atomic.Int64) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(countingHandler(n))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
+	return srv
+}
+
+// A loopback https server is trusted only through the certificates pin:
+// holds, as Go verifies a chain against its roots: the server's root
+// whether or not the server sends it, a bundle holding it beside the next
+// root, or a self-signed serving certificate. A root with the same name
+// and another key, another root, an expired serving certificate and no pin
+// are refused before any request reaches the server, each with its reason
+// class and never the certificate.
+func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
+	ca := newTestCA(t)
+	rootOnly := newChain(t, chainSpec{ips: []net.IP{net.IPv4(127, 0, 0, 1)}})
+	expired := newChain(t, chainSpec{ips: []net.IP{net.IPv4(127, 0, 0, 1)}, leafEnd: -time.Minute, sendRoot: true})
 	other := newTestCA(t)
+	selfSigned := httptest.NewUnstartedServer(nil)
+	selfSigned.StartTLS()
+	selfSigned.Close()
 	for _, c := range []struct {
 		name, pin string
-		ok        bool
+		cert      tls.Certificate
+		want      string
 	}{
-		{"the root's pin", fingerprint(ca.root), true},
-		{"the serving certificate's pin, with colons", strings.ToUpper(colons(fingerprint(ca.leaf))), true},
-		{"another root's pin", fingerprint(other.root), false},
-		{"no pin", "", false},
+		{"the root, sent by the server", pemOf(ca.root), ca.tls, ""},
+		{"the root, not sent by the server", pemOf(rootOnly.root), rootOnly.tls, ""},
+		{"a bundle of the next root and this one", pemOf(other.root, ca.root), ca.tls, ""},
+		{"a self-signed serving certificate", pemOf(selfSigned.Certificate()), selfSigned.TLS.Certificates[0], ""},
+		{"a root of the same name and another key", pemOf(other.root), ca.tls, "no certificate in pin: signs its certificate"},
+		{"an expired serving certificate", pemOf(expired.root), expired.tls, "its certificate has expired or is not valid yet"},
+		{"no pin", "", ca.tls, "no system root signs its certificate"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			before := n.Load()
+			var n atomic.Int64
+			srv := serveTLS(t, c.cert, &n)
 			a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token", Pin: c.pin}, "v1.1.0", t.TempDir(), env())
 			if err != nil {
 				t.Fatal(err)
@@ -136,107 +185,159 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 				{Method: http.MethodPost, Path: "/api/posts", Body: map[string]string{}, Check: "x"},
 			} {
 				_, err = a.Do(t.Context(), r, nil)
-				if (err == nil) != c.ok {
-					t.Errorf("%s: err = %v, want ok %v", r.Path, err, c.ok)
+				if c.want == "" && err != nil {
+					t.Errorf("%s: err = %v, want it taken", r.Path, err)
+				}
+				if c.want != "" && (err == nil || !strings.Contains(err.Error(), "the server "+srv.URL+" failed its certificate check: "+c.want)) {
+					t.Errorf("%s: err = %v, want the reason %q", r.Path, err, c.want)
+				}
+				if err != nil && strings.Contains(err.Error(), "BEGIN") {
+					t.Errorf("%s: err = %v quotes a certificate", r.Path, err)
 				}
 			}
-			if took := n.Load() - before; c.ok != (took == 2) || !c.ok && took != 0 {
-				t.Errorf("the server took %d requests", took)
+			want := int64(0)
+			if c.want == "" {
+				want = 2
+			}
+			if n.Load() != want {
+				t.Errorf("the server took %d requests, want %d", n.Load(), want)
 			}
 		})
 	}
 }
 
 // A pin of a root that also signs certificates for other names trusts
-// only the one naming the configured host: Go sends no SNI for an IP
-// address, so the name is checked against the configured server's host.
+// only the one naming the configured host, by its IP address or by its
+// name, and a refusal says which name was missing.
 func TestDo_thePinnedServerMustNameTheHost(t *testing.T) {
 	for _, c := range []struct {
 		name, host string
-		ca         *testCA
-		ok         bool
+		spec       chainSpec
+		want       string
 	}{
-		{"an IP server with a leaf for another name", "127.0.0.1", newTestCAFor(t, nil, []string{"other.example"}), false},
-		{"an IP server with a leaf for its IP", "127.0.0.1", newTestCAFor(t, []net.IP{net.IPv4(127, 0, 0, 1)}, nil), true},
-		{"a named server with a leaf for another name", "localhost", newTestCAFor(t, nil, []string{"other.example"}), false},
-		{"a named server with a leaf for its name", "localhost", newTestCAFor(t, nil, []string{"localhost"}), true},
+		{"an IP server with a leaf for a name only", "127.0.0.1", chainSpec{dns: []string{"localhost"}}, "its certificate names no IP address 127.0.0.1"},
+		{"an IP server with a leaf for its IP", "127.0.0.1", chainSpec{ips: []net.IP{net.IPv4(127, 0, 0, 1)}}, ""},
+		{"a named server with a leaf for another name", "localhost", chainSpec{dns: []string{"other.example"}}, "its certificate does not name localhost"},
+		{"a named server with a leaf for its name", "localhost", chainSpec{dns: []string{"localhost"}}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			ca := newChain(t, c.spec)
 			var n atomic.Int64
-			srv := httptest.NewUnstartedServer(countingHandler(&n))
-			srv.TLS = &tls.Config{Certificates: []tls.Certificate{c.ca.tls}, MinVersion: tls.VersionTLS12}
-			srv.StartTLS()
-			t.Cleanup(srv.Close)
+			srv := serveTLS(t, ca.tls, &n)
 			_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-			a, err := NewAPI(&Config{Server: "https://" + net.JoinHostPort(c.host, port), Token: "test-token", Pin: fingerprint(c.ca.root)}, "v1.1.0", t.TempDir(), env())
+			a, err := NewAPI(&Config{Server: "https://" + net.JoinHostPort(c.host, port), Token: "test-token", Pin: pemOf(ca.root)}, "v1.1.0", t.TempDir(), env())
 			if err != nil {
 				t.Fatal(err)
 			}
 			_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
-			if (err == nil) != c.ok || c.ok != (n.Load() == 1) {
-				t.Errorf("err = %v, %d requests, want ok %v", err, n.Load(), c.ok)
+			if c.want == "" && (err != nil || n.Load() != 1) || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || n.Load() != 0) {
+				t.Errorf("err = %v, %d requests, want %q", err, n.Load(), c.want)
 			}
 		})
 	}
 }
 
-func colons(h string) string {
-	var b strings.Builder
-	for i := 0; i < len(h); i += 2 {
-		if i > 0 {
-			b.WriteByte(':')
-		}
-		b.WriteString(h[i : i+2])
-	}
-	return b.String()
+// fingerprint is the SHA-256 of c's DER in hex, the pin form older clients
+// read.
+func fingerprint(c *x509.Certificate) string {
+	sum := sha256.Sum256(c.Raw)
+	return hex.EncodeToString(sum[:])
 }
 
+// parsePin takes PEM certificates alone, whitespace around them allowed,
+// and refuses anything else with a fixed error that quotes no part of it:
+// the fingerprint form, a private key beside a certificate, text around a
+// block, a block with PEM headers or with bytes that are no certificate.
 func TestParsePin(t *testing.T) {
-	good := strings.Repeat("ab", 32)
-	for _, s := range []string{good, strings.ToUpper(good), colons(good), " " + good + " "} {
-		if p, err := ParsePin(s); err != nil || hex.EncodeToString(p[:]) != good {
-			t.Errorf("ParsePin(%q) = %x, %v", s, p, err)
+	ca, next := newTestCA(t), newTestCA(t)
+	one, two := pemOf(ca.root), pemOf(ca.root, next.root)
+	for _, c := range []struct {
+		name, pin string
+		want      int
+	}{
+		{"one certificate", one, 1},
+		{"a bundle of two", two, 2},
+		{"whitespace around and between", "\n  " + strings.Replace(two, "-----\n-----", "-----\n\n\t-----", 1) + "\n\n", 2},
+	} {
+		if certs, err := parsePin(c.pin); err != nil || len(certs) != c.want {
+			t.Errorf("%s: %d certificates, %v, want %d", c.name, len(certs), err, c.want)
 		}
 	}
-	for _, s := range []string{"", good[:62], good + "ab", strings.Repeat("zz", 32), "sha256:" + good} {
-		if _, err := ParsePin(s); err == nil {
-			t.Errorf("ParsePin(%q) took it", s)
+	keyBlock := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: []byte("not-a-real-key-7Hq2")}))
+	headers := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: map[string]string{"Note": "x"}, Bytes: ca.root.Raw}))
+	notDER := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("not-a-certificate-7Hq2")}))
+	fp := fingerprint(ca.root)
+	for _, c := range []struct {
+		name, pin string
+		want      error
+	}{
+		{"empty", "", errPinNotPEM},
+		{"a fingerprint", fp, errPinNotPEM},
+		{"a fingerprint with colons", strings.ToUpper(fp[:2] + ":" + fp[2:4]), errPinNotPEM},
+		{"text before the block", "root:\n" + one, errPinNotPEM},
+		{"text after the block", one + "end\n", errPinNotPEM},
+		{"text between the blocks", one + "next:\n" + pemOf(next.root), errPinNotPEM},
+		{"a key alone", keyBlock, errPinNotCertificate},
+		{"a key after the certificate", one + keyBlock, errPinNotCertificate},
+		{"a block with headers", headers, errPinNotPEM},
+		{"a block that is no certificate", notDER, errPinNotPEM},
+		{"a block cut short", one[:len(one)-10], errPinNotPEM},
+	} {
+		if _, err := parsePin(c.pin); !errors.Is(err, c.want) {
+			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
+		}
+	}
+	for _, msg := range []string{errPinNotPEM.Error(), errPinNotCertificate.Error()} {
+		if strings.Contains(msg, "7Hq2") || strings.Contains(msg, fp[:8]) {
+			t.Errorf("%q quotes the pin", msg)
 		}
 	}
 }
 
-func TestLoadConfig_refusesABadPin(t *testing.T) {
-	dir := writeConfig(t, "server: https://127.0.0.1:9737\ntoken: test-token\npin: nope\n", 0o600)
-	if _, err := LoadConfig(dir, env(), noHostname); err == nil || !strings.Contains(err.Error(), "pin is not a SHA-256 fingerprint") {
-		t.Errorf("err = %v, want the pin refused", err)
+// A config whose pin: is the fingerprint form is refused with the fixed
+// error that says where the bundle is, and one holding the bundle as a
+// YAML block is taken.
+func TestLoadConfig_readsThePinAsABundle(t *testing.T) {
+	ca := newTestCA(t)
+	dir := writeConfig(t, "server: https://127.0.0.1:9737\ntoken: test-token\npin: "+fingerprint(ca.root)+"\n", 0o600)
+	if _, err := LoadConfig(dir, env(), noHostname); !errors.Is(err, errPinNotPEM) || strings.Contains(err.Error(), fingerprint(ca.root)[:8]) {
+		t.Errorf("err = %v, want the fingerprint form refused unquoted", err)
+	}
+	dir = writeConfig(t, "server: https://127.0.0.1:9737\ntoken: test-token\n"+yamlPin(pemOf(ca.root)), 0o600)
+	cfg, err := LoadConfig(dir, env(), noHostname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsePin(cfg.Pin); err != nil {
+		t.Errorf("the loaded pin: %v", err)
 	}
 }
 
-// A pin ParsePin takes is the input's hex digits, colons, case and outer
-// space removed.
+// Every pin parsePin takes is one certificate per BEGIN line.
 func FuzzParsePin(f *testing.F) {
-	good := strings.Repeat("ab", 32)
-	for _, s := range []string{good, strings.ToUpper(good), colons(good), " " + good + " ", "", "sha256:" + good} {
+	ca, next := newTestCA(f), newTestCA(f)
+	for _, s := range []string{"", pemOf(ca.root), pemOf(ca.root, next.root), fingerprint(ca.root), "root:\n" + pemOf(ca.root)} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		p, err := ParsePin(s)
+		certs, err := parsePin(s)
 		if err != nil {
 			return
 		}
-		if want := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), ":", "")); hex.EncodeToString(p[:]) != want {
-			t.Fatalf("ParsePin(%q) = %x, want %s", s, p, want)
+		if n := strings.Count(s, "-----BEGIN "); n != len(certs) {
+			t.Fatalf("parsePin took %d certificates from %d BEGIN lines", len(certs), n)
 		}
 	})
 }
 
 // A pin is refused where it cannot hold: for a plain http server, through
-// an https:// proxy, whose handshake would run under the server's pin, and
-// for a server URL that names no host. An http:// proxy, an https:// proxy
-// the no-proxy setting skips for the server, and an unpinned client are
-// taken.
+// an https:// proxy, whose handshake would run under the pin, and for a
+// server URL that names no host. No refusal suggests an http:// proxy,
+// which would carry the CONNECT and a proxy credential in clear. An
+// http:// proxy, an https:// proxy the no-proxy setting skips for the
+// server, and an unpinned client are taken.
 func TestNewAPI_refusesAPinThatCannotHold(t *testing.T) {
-	pin := strings.Repeat("ab", 32)
+	pin := pemOf(newTestCA(t).root)
 	for _, c := range []struct {
 		lookup            func(string) (string, bool)
 		name, server, pin string
@@ -249,6 +350,7 @@ func TestNewAPI_refusesAPinThatCannotHold(t *testing.T) {
 		{env(), "a port and no host", "https://:9737", pin, "not an http or https URL with a host"},
 		{env(), "an empty query", "https://grelot.example:9737/?", pin, "not an http or https URL with a host"},
 		{env(), "an empty fragment", "https://grelot.example:9737/#", pin, "not an http or https URL with a host"},
+		{env(), "a fingerprint", "https://grelot.example:9737", strings.Repeat("ab", 32), "pin is not the server's trust bundle"},
 		{env("HTTPS_PROXY", "http://proxy.example:3128"), "an http proxy", "https://grelot.example:9737", pin, ""},
 		{env("HTTPS_PROXY", "https://proxy.example:3128", "NO_PROXY", "grelot.example"), "an https proxy the server skips", "https://grelot.example:9737", pin, ""},
 		{env("HTTPS_PROXY", "https://proxy.example:3128"), "an https proxy and no pin", "https://grelot.example:9737", "", ""},
@@ -258,47 +360,8 @@ func TestNewAPI_refusesAPinThatCannotHold(t *testing.T) {
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("err = %v, want %q", err, c.want)
 			}
-		})
-	}
-}
-
-// Under a Go TLS policy that restricts the chains TLS accepts, set at the
-// process's start, a pin, which replaces Go's chain checks, is refused; an
-// unpinned client is not, since Go applies the policy to its handshakes
-// itself. Under tlsauth=all with FIPS 140-3 mode off a pin is taken, and a
-// GODEBUG changed after the start changes nothing. Each policy runs in a
-// child of this test binary, each row naming both settings so a build
-// default cannot stand in for the one under test.
-func TestNewAPI_refusesAPinUnderARestrictedTLSPolicy(t *testing.T) {
-	if want := os.Getenv("GRELOT_TEST_TLS_POLICY_CHILD"); want != "" {
-		_, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token", Pin: strings.Repeat("ab", 32)}, "v1.1.0", t.TempDir(), env())
-		refused := err != nil && strings.Contains(err.Error(), "restrict the certificate chains TLS accepts")
-		if want == "refused" && !refused || want == "taken" && err != nil {
-			t.Fatalf("pinned: err = %v, want %s", err, want)
-		}
-		if want == "taken" {
-			// tlsauth is fixed at start, so setting it now changes nothing.
-			t.Setenv("GODEBUG", "tlsauth=pq")
-			if _, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token", Pin: strings.Repeat("ab", 32)}, "v1.1.0", t.TempDir(), env()); err != nil {
-				t.Fatalf("pinned, GODEBUG changed after the start: %v", err)
-			}
-		}
-		if _, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token"}, "v1.1.0", t.TempDir(), env()); err != nil {
-			t.Fatalf("unpinned: %v", err)
-		}
-		return
-	}
-	for _, c := range []struct{ godebug, want string }{
-		{"fips140=off,tlsauth=no256ecc", "refused"},
-		{"fips140=off,tlsauth=pq", "refused"},
-		{"fips140=on,tlsauth=all", "refused"},
-		{"fips140=off,tlsauth=all", "taken"},
-	} {
-		t.Run(c.godebug, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestNewAPI_refusesAPinUnderARestrictedTLSPolicy$", "-test.count=1")
-			cmd.Env = append(os.Environ(), "GRELOT_TEST_TLS_POLICY_CHILD="+c.want, "GODEBUG="+c.godebug)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("the child under GODEBUG=%s: %v\n%s", c.godebug, err, out)
+			if err != nil && strings.Contains(err.Error(), "http://") {
+				t.Errorf("err = %v suggests an http:// URL", err)
 			}
 		})
 	}
@@ -317,7 +380,7 @@ func TestPinned_keepsTheProxyItChecked(t *testing.T) {
 		}
 		return later, nil
 	}
-	_, kept, err := pinned("https://grelot.example:9737", strings.Repeat("ab", 32), selector)
+	_, kept, err := pinned("https://grelot.example:9737", pemOf(newTestCA(t).root), selector)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,5 +388,62 @@ func TestPinned_keepsTheProxyItChecked(t *testing.T) {
 		if got, err := kept(&http.Request{URL: &url.URL{Scheme: "https", Host: "other.example"}}); err != nil || got != first {
 			t.Errorf("kept proxy = %v, %v, want %v", got, err, first)
 		}
+	}
+}
+
+// PinExpiry warns about the pinned certificate that ends first once it
+// ends within 30 days, or has ended, by its subject and date, and is quiet
+// otherwise and with no pin.
+func TestConfig_PinExpiry(t *testing.T) {
+	ca, next := newTestCA(t), newTestCA(t)
+	end := ca.root.NotAfter
+	bundle := &Config{Pin: pemOf(next.root, ca.root)}
+	for _, c := range []struct {
+		name string
+		cfg  *Config
+		now  time.Time
+		want string
+	}{
+		{"31 days ahead", bundle, end.Add(-31 * 24 * time.Hour), ""},
+		{"29 days ahead", bundle, end.Add(-29 * 24 * time.Hour), `the pinned certificate "CN=test root" ends on ` + end.UTC().Format(time.DateOnly) + " UTC"},
+		{"ended", bundle, end.Add(time.Hour), `the pinned certificate "CN=test root" ends on`},
+		{"no pin", &Config{}, end, ""},
+	} {
+		got := c.cfg.PinExpiry(c.now)
+		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("%s: PinExpiry = %q, want %q", c.name, got, c.want)
+		}
+		if strings.Contains(got, "BEGIN") {
+			t.Errorf("%s: PinExpiry = %q quotes the certificate", c.name, got)
+		}
+	}
+}
+
+// No file of the module outside its tests replaces or skips Go's own
+// certificate verification: a pin only chooses the roots it checks against.
+func TestModule_neverOverridesCertificateVerification(t *testing.T) {
+	err := filepath.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, id := range []string{"InsecureSkipVerify", "VerifyConnection", "VerifyPeerCertificate"} {
+			if bytes.Contains(b, []byte(id)) {
+				t.Errorf("%s sets %s", path, id)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

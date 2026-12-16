@@ -1,0 +1,43 @@
+package cli
+
+import (
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A command whose pinned certificate ends within 30 days warns once on
+// stderr, naming its subject and end date, before what the command itself
+// prints; a hook, whose streams are its provider's, prints no warning. The
+// malformed proxy stops both right after the config loads, before anything
+// is sent.
+func TestRun_warnsOfAPinnedCertificateEnding(t *testing.T) {
+	var n atomic.Int64
+	srv := newTestServer(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { n.Add(1) }))
+	t.Cleanup(srv.Close)
+	end := srv.Certificate().NotAfter
+	a := newAgent(t, &testServer{URL: srv.URL}, "s-1", "")
+	a.vars["https_proxy"] = "http://proxy.example:99999"
+	a.env.Now = func() time.Time { return end.Add(-10 * 24 * time.Hour) }
+	_, _, stderr := a.run("me")
+	want := `grelot: the pinned certificate "O=Acme Co" ends on ` + end.UTC().Format(time.DateOnly) + " UTC: once the server's root rotation completes, copy its tls-public/bundle.pem into pin: again\n" +
+		"grelot: environment variable https_proxy: bad_port\n"
+	if stderr != want {
+		t.Errorf("stderr %q, want %q", stderr, want)
+	}
+	a.env.Now = func() time.Time { return end.Add(-31 * 24 * time.Hour) }
+	if _, _, stderr := a.run("me"); strings.Contains(stderr, "pinned certificate") {
+		t.Errorf("31 days ahead: stderr %q, want no warning", stderr)
+	}
+	a.env.Now = func() time.Time { return end.Add(-10 * 24 * time.Hour) }
+	hooked(t, a)
+	a.env.Stdin = strings.NewReader(`{"agent_id":"s-1"}`)
+	if _, stdout, stderr := a.run("hook", "alpha", "session_start"); strings.Contains(stdout+stderr, "pinned certificate") {
+		t.Errorf("a hook printed the warning: stdout %q, stderr %q", stdout, stderr)
+	}
+	if got := n.Load(); got != 0 {
+		t.Errorf("the server took %d requests, want none", got)
+	}
+}

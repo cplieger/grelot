@@ -3,9 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net"
 	"net/http"
@@ -86,7 +85,7 @@ func newAgent(t *testing.T, ts *testServer, session, extra string) *agent {
 	t.Helper()
 	dir := t.TempDir()
 	if p, ok := testPins.Load(ts.URL); ok {
-		extra = "pin: " + p.(string) + "\n" + extra
+		extra = p.(string) + extra
 	}
 	writeClientConfig(t, dir, fmt.Sprintf("server: %s\ntoken: test-token\nhost: box\n%s", ts.URL, extra))
 	a := &agent{t: t, vars: map[string]string{"ALPHA_ID": session}, stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}, wd: dir}
@@ -158,8 +157,8 @@ func envelope(code, message string) string {
 	return string(b)
 }
 
-// testPins holds each test server's certificate fingerprint, by URL, the
-// pin newAgent configures for it.
+// testPins holds each test server's pin: key, its self-signed certificate
+// as a YAML block, by URL, which newAgent configures for it.
 var testPins sync.Map
 
 // newTestServer starts an HTTPS test server on h, which a client reaches
@@ -167,7 +166,7 @@ var testPins sync.Map
 func newTestServer(t *testing.T, h http.Handler) *httptest.Server {
 	t.Helper()
 	s := httptest.NewTLSServer(h)
-	sum := sha256.Sum256(s.Certificate().Raw)
-	testPins.Store(s.URL, hex.EncodeToString(sum[:]))
+	block := strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw})))
+	testPins.Store(s.URL, "pin: |\n  "+strings.ReplaceAll(block, "\n", "\n  ")+"\n")
 	return s
 }

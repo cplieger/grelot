@@ -53,6 +53,10 @@ func (r *run) config() (*client.Config, error) {
 		return nil, err
 	}
 	r.cfg = cfg
+	// A hook's output streams are its provider's, so only a command warns.
+	if w := cfg.PinExpiry(r.now()); w != "" && r.verb != verbHook {
+		fmt.Fprintln(r.Stderr, w)
+	}
 	return cfg, nil
 }
 

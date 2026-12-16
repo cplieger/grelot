@@ -64,10 +64,10 @@ func (p *stubProxy) seen() []string {
 }
 
 // With HTTPS_PROXY set, a read and a write each reach the server through
-// the proxy, asked for the configured host: a name only the proxy
-// resolves, since loopback is never proxied.
+// the proxy, asked for the configured host: a name, since loopback is never
+// proxied, which the stub proxy routes to the server.
 func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
-	ca := newTestCAFor(t, nil, []string{"grelot.example"})
+	ca := newChain(t, chainSpec{dns: []string{"grelot.example"}, sendRoot: true})
 	var n atomic.Int64
 	srv := httptest.NewUnstartedServer(countingHandler(&n))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
@@ -76,7 +76,7 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 	proxy := newStubProxy(t, srv.Listener.Addr().String())
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	target := net.JoinHostPort("grelot.example", port)
-	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.srv.URL))
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: pemOf(ca.root)}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.srv.URL))
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestNewAPI_dialsDirectWithoutAnEffectiveProxy(t *testing.T) {
 }
 
 func testDialsDirect(t *testing.T, lookup func(string) (string, bool)) {
-	ca := newTestCAFor(t, nil, []string{"grelot.example"})
+	ca := newChain(t, chainSpec{dns: []string{"grelot.example"}, sendRoot: true})
 	var n atomic.Int64
 	srv := httptest.NewUnstartedServer(countingHandler(&n))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
@@ -139,7 +139,7 @@ func testDialsDirect(t *testing.T, lookup func(string) (string, bool)) {
 		}
 		return tr
 	}
-	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), lookup)
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: pemOf(ca.root)}, "v1.1.0", t.TempDir(), lookup)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}

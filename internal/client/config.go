@@ -40,8 +40,8 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
-	// Pin is the SHA-256 fingerprint of the server's root or serving
-	// certificate; empty trusts the system's roots.
+	// Pin is the PEM of the only certificates the client trusts for the
+	// server, its trust bundle; empty trusts the system's roots.
 	Pin string `yaml:"pin"`
 }
 
@@ -124,7 +124,7 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	}
 	c.Provider = strings.TrimSpace(c.Provider)
 	if c.Pin != "" {
-		if _, err := ParsePin(c.Pin); err != nil {
+		if _, err := parsePin(c.Pin); err != nil {
 			return err
 		}
 	}

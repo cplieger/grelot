@@ -52,14 +52,19 @@ const clientTimeout = 2 * time.Minute
 // <provider>:<host session id>, empty for a command that acts as no one;
 // As and Self are the delegate headers, Grelot-As and Grelot-Self.
 type API struct {
-	http      *http.Client
-	server    string
+	http   *http.Client
+	server string
+	// host is the server URL's host, which its certificate must name.
+	host      string
 	token     string
 	version   string
 	configDir string
 	Session   string
 	As        string
 	Self      bool
+	// pin is whether a pin: chose the roots the certificate is checked
+	// against.
+	pin bool
 }
 
 // NewAPI builds the API for cfg. clientVersion goes out as Grelot-Version; the
@@ -69,7 +74,8 @@ type API struct {
 // with Request.Check as it says. No redirect is followed, since one would
 // carry the bearer elsewhere. lookup supplies the proxy settings
 // envx.Proxy reads, none meaning a direct dial; its refusal is returned as given.
-// A cfg.Pin is refused where it cannot hold: see pinned.
+// A cfg.Pin replaces the system's roots, and is refused where it cannot
+// hold: see pinned.
 func NewAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool)) (*API, error) {
 	return newAPI(cfg, clientVersion, configDir, lookup, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
 }
@@ -107,7 +113,11 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	}
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout
-	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
+	a := &API{http: c, server: cfg.Server, pin: cfg.Pin != "", token: cfg.Token, version: clientVersion, configDir: configDir}
+	if u, err := url.Parse(cfg.Server); err == nil {
+		a.host = u.Hostname()
+	}
+	return a, nil
 }
 
 // newTransport builds NewAPI's base transport; a test replaces it to
@@ -210,15 +220,20 @@ func (e *APIError) Detail() []string {
 }
 
 // UnreachableError is a call the server never answered: no connection, a
-// network failure or the call's timeout. Timeout tells the last apart in
-// the message.
+// network failure, a certificate check that failed or the call's timeout.
+// Timeout and Cert, the reason class of a failed certificate check, tell
+// the last two apart in the message.
 type UnreachableError struct {
 	Err     error
 	Server  string
+	Cert    string
 	Timeout bool
 }
 
 func (e *UnreachableError) Error() string {
+	if e.Cert != "" {
+		return fmt.Sprintf("grelot: the server %s failed its certificate check: %s", e.Server, e.Cert)
+	}
 	if e.Timeout {
 		return fmt.Sprintf("grelot: the server %s did not answer in time", e.Server)
 	}
@@ -301,7 +316,7 @@ func (a *API) unanswered(ctx, callCtx context.Context, r *Request, sent bool, er
 		return ctx.Err()
 	case r.Check == "" || !sent:
 		timedOut := callCtx.Err() != nil || httpclient.CauseOf(err) == httpclient.CauseTimeout
-		return &UnreachableError{Server: a.server, Timeout: timedOut, Err: httpclient.LogSafeError(err)}
+		return &UnreachableError{Server: a.server, Cert: certReason(err, a.host, a.pin), Timeout: timedOut, Err: httpclient.LogSafeError(err)}
 	}
 	why := "the server did not answer"
 	if callCtx.Err() != nil {
