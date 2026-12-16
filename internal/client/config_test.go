@@ -184,8 +184,10 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a repos entry outside repos:", "server: https://g.example\ntoken: t\nrepos:\n'https://me:sentinel-pw-91c@github.com/o/docs': docs\n", "unknown configuration key"},
 		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
 		{"an environment reference", "server: https://g.example\ntoken: ${SENTINEL_PW_91C}\n", "environment references"},
-		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
-		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
+		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", "not a git remote with a host"},
+		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", "not a git remote with a host"},
+		{"a token as the name of a remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: sentinel-pw-91c}\n", "not a git remote with a host"},
+		{"a scheme-less remote with no slash written as the repo name", "server: https://g.example\ntoken: t\nrepos: {docs: 'me:sentinel-pw-91c@g.example:docs.git'}\n", "not a git remote with a host"},
 		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", "one path component"},
 		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", "one path component"},
 		{"a remote written as the repo name", "server: https://g.example\ntoken: t\nrepos: {docs: 'https://me:sentinel-pw-91c@github.com/o/docs'}\n", "one path component"},
@@ -196,6 +198,7 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a repo name with a backslash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: 'team\\docs'}\n", "one path component"},
 		{"two spellings with two names", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: a, 'git@github.com:o/docs.git': b}\n", "two spellings"},
 		{"two spellings of a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': a, 'me:sentinel-pw-91c@github.com/o/docs.git': b}\n", "two spellings"},
+		{"tokens as the names of two spellings", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: sentinel-a, 'git@github.com:o/docs.git': sentinel-b}\n", "two spellings"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

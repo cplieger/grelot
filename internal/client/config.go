@@ -59,8 +59,7 @@ func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), 
 // the file EnvTokenFile names when lookup finds it set, and defaults Host
 // to hostname's answer. Every error is one line naming the file and the fix.
 // None quotes text that can hold a credential: EnvTokenFile's value, the
-// server URL, an unknown key, a reference's name or a repo name that is not
-// one path component.
+// server URL, an unknown key, a reference's name or a repos: entry.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
 	file := ConfigFile(configDir)
 	info, err := os.Stat(file)
@@ -221,19 +220,19 @@ func (c *Config) normalizeRepos() error {
 	}
 	out := make(map[string]string, len(c.Repos))
 	for remote, name := range c.Repos {
-		// No refusal quotes the remote, raw or normalized, or a name not yet
-		// known to be one path component: a remote's user can hold a
-		// credential, which git's scp form keeps in the normalized path, and
-		// a remote written as the name carries it there.
+		// No refusal quotes the remote, raw or normalized, or its name: a
+		// remote's user can hold a credential, which git's scp form keeps in
+		// the normalized path, and a remote written as the name carries it
+		// there.
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 			return errors.New("repos: a remote's name must be one path component, the repo name")
 		}
 		norm, ok := canon.RemoteKey(remote)
 		if !ok {
-			return fmt.Errorf("repos: the remote named %q is not a git remote with a host, such as github.com/<owner>/<repo>", name)
+			return errors.New("repos: a remote is not a git remote with a host, such as github.com/<owner>/<repo>")
 		}
 		if prev, dup := out[norm]; dup && prev != name {
-			return fmt.Errorf("repos: the remotes named %q and %q are two spellings of one remote", prev, name)
+			return errors.New("repos: two remotes with different names are two spellings of one remote")
 		}
 		out[norm] = name
 	}

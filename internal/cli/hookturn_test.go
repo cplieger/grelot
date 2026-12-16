@@ -127,8 +127,9 @@ func TestHookPrompt_remindsOfAnOldDescription(t *testing.T) {
 // answer that is not JSON or a plain http server URL, fails open like an
 // outage: one line, and nothing held. The line gives a fixed reason and
 // quotes no error text, since it reaches the agent and a server URL's path
-// or a config value can carry a credential: a plain http URL is named as
-// such, and any other fault sends the agent to grelot me.
+// or a config value can carry a credential: an answer that is not JSON and
+// a plain http URL are named as such, and a config fault sends the agent
+// to grelot me.
 func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 	garbled := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -136,12 +137,12 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 	}))
 	t.Cleanup(garbled.Close)
 	roles := []struct {
-		role, route string
-		notice      bool
+		role   string
+		notice bool
 	}{
-		{role: "session_start", route: "GET /api/me"},
-		{role: "prompt", route: "GET /api/me"},
-		{role: "stop", route: "POST /api/events/hold", notice: true},
+		{role: "session_start"},
+		{role: "prompt"},
+		{role: "stop", notice: true},
 	}
 	for _, r := range roles {
 		t.Run(r.role, func(t *testing.T) {
@@ -163,8 +164,8 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 					t.Errorf("exit %d, stdout %q; want 0 and one could-not-check line naming %q", code, out, names)
 				}
 				for _, s := range absent {
-					if strings.Contains(out, s) {
-						t.Errorf("stdout %q quotes %q", out, s)
+					if strings.Contains(line, s) {
+						t.Errorf("line %q quotes %q", line, s)
 					}
 				}
 			}
@@ -178,7 +179,7 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 			})
 			t.Run("a 2xx that is not JSON", func(t *testing.T) {
 				a := hooked(t, newAgent(t, &testServer{URL: garbled.URL}, "s-1", ""), "alpha", hookTurnFile)
-				check(t, a, "run grelot me for the reason", "is not the JSON")
+				check(t, a, "the server's answer is not the JSON this client reads: check that the client and server versions match with grelot version", "/api/")
 			})
 			t.Run("a plain http server URL", func(t *testing.T) {
 				a := hooked(t, newAgent(t, &testServer{URL: "http://g.example/sentinel-path-Zq9"}, "s-1", ""), "alpha", hookTurnFile)

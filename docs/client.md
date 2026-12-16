@@ -136,7 +136,7 @@ With `pin:` set, the client trusts only the certificates in it, not the system's
 
 `GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command that reads the config rather than falling back to `token:`.
 
-Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command that reads the config, with one line that names the file, where in it, and the fix. The line quotes no value and no unknown key, since either can hold a credential written in the wrong place.
+Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command that reads the config with one line that names the file and the fix, and where the decoder can, the line or the key. `grelot version` still prints the client's build, then that line in place of the server's version. No line quotes a value or an unknown key, since either can hold a credential written in the wrong place.
 
 ### Repository paths
 

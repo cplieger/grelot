@@ -398,9 +398,17 @@ func (a *API) response(resp *http.Response, body []byte) (got Response, server s
 // decode reads a 2xx body into out when out is not nil.
 func decode(r *Request, body []byte, out any) error {
 	if out != nil && json.Unmarshal(body, out) != nil {
-		return fmt.Errorf("grelot: the server's answer to %s %s is not the JSON this client reads; check that the client and server versions match with grelot version", r.Method, r.Path)
+		return &NotJSONError{Route: r.Method + " " + r.Path}
 	}
 	return nil
+}
+
+// NotJSONError is a 2xx answer to Route that is not the JSON this client
+// reads, such as a proxy's sign-in page or a server of another version.
+type NotJSONError struct{ Route string }
+
+func (e *NotJSONError) Error() string {
+	return "grelot: the server's answer to " + e.Route + " is not the JSON this client reads; check that the client and server versions match with grelot version"
 }
 
 // bytes is r's body as the JSON every send of r carries, nil when r has
@@ -505,10 +513,10 @@ const CodeUpgradeRequired = "upgrade_required"
 const lineFloor = "this client is too old for this server: run grelot update, or "
 
 // refusal reads a non-2xx answer r, httpwire's error envelope, in resp
-// from a server of version server; a redirect names only its Location's
-// scheme and host. A
-// refusal below the floor names grelot update and no skew upgrade: the
-// floor's line already names the client to install.
+// from a server of version server. A redirect with no envelope names at most
+// its Location's scheme and host. A refusal below the floor names grelot
+// update and no skew upgrade: the floor's line already names the client to
+// install.
 func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 	ae := &APIError{Status: r.Status, HTTP: r.Code, Msg: fmt.Sprintf("the server answered %d %s", r.Code, http.StatusText(r.Code))}
 	env, err := httpwire.DecodeEnvelope(r.Body)
