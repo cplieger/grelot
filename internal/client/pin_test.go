@@ -14,6 +14,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -225,4 +228,102 @@ func FuzzParsePin(f *testing.F) {
 			t.Fatalf("ParsePin(%q) = %x, want %s", s, p, want)
 		}
 	})
+}
+
+// A pin is refused where it cannot hold: for a plain http server, through
+// an https:// proxy, whose handshake would run under the server's pin, and
+// for a server URL that names no host. An http:// proxy, an https:// proxy
+// the no-proxy setting skips for the server, and an unpinned client are
+// taken.
+func TestNewAPI_refusesAPinThatCannotHold(t *testing.T) {
+	pin := strings.Repeat("ab", 32)
+	for _, c := range []struct {
+		lookup            func(string) (string, bool)
+		name, server, pin string
+		want              string
+	}{
+		{env(), "an http server", "http://grelot.example:9737", pin, "pin needs an https server"},
+		{env("HTTPS_PROXY", "https://proxy.example:3128"), "an https proxy", "https://grelot.example:9737", pin, "through an https:// proxy"},
+		{env("https_proxy", "https://proxy.example:3128"), "a lowercase https proxy", "https://grelot.example:9737", pin, "through an https:// proxy"},
+		{env("HTTPS_PROXY", "https://proxy.example:3128", "no_proxy", "other.example", "NO_PROXY", "grelot.example"), "an https proxy NO_PROXY skips under a no_proxy that does not", "https://grelot.example:9737", pin, "through an https:// proxy"},
+		{env(), "a port and no host", "https://:9737", pin, "not an http or https URL with a host"},
+		{env(), "an empty query", "https://grelot.example:9737/?", pin, "not an http or https URL with a host"},
+		{env(), "an empty fragment", "https://grelot.example:9737/#", pin, "not an http or https URL with a host"},
+		{env("HTTPS_PROXY", "http://proxy.example:3128"), "an http proxy", "https://grelot.example:9737", pin, ""},
+		{env("HTTPS_PROXY", "https://proxy.example:3128", "NO_PROXY", "grelot.example"), "an https proxy the server skips", "https://grelot.example:9737", pin, ""},
+		{env("HTTPS_PROXY", "https://proxy.example:3128"), "an https proxy and no pin", "https://grelot.example:9737", "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := NewAPI(&Config{Server: c.server, Token: "test-token", Pin: c.pin}, "v1.1.0", t.TempDir(), c.lookup)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("err = %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// Under a Go TLS policy that restricts the chains TLS accepts, set at the
+// process's start, a pin, which replaces Go's chain checks, is refused; an
+// unpinned client is not, since Go applies the policy to its handshakes
+// itself. Under tlsauth=all with FIPS 140-3 mode off a pin is taken, and a
+// GODEBUG changed after the start changes nothing. Each policy runs in a
+// child of this test binary, each row naming both settings so a build
+// default cannot stand in for the one under test.
+func TestNewAPI_refusesAPinUnderARestrictedTLSPolicy(t *testing.T) {
+	if want := os.Getenv("GRELOT_TEST_TLS_POLICY_CHILD"); want != "" {
+		_, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token", Pin: strings.Repeat("ab", 32)}, "v1.1.0", t.TempDir(), env())
+		refused := err != nil && strings.Contains(err.Error(), "restrict the certificate chains TLS accepts")
+		if want == "refused" && !refused || want == "taken" && err != nil {
+			t.Fatalf("pinned: err = %v, want %s", err, want)
+		}
+		if want == "taken" {
+			// tlsauth is fixed at start, so setting it now changes nothing.
+			t.Setenv("GODEBUG", "tlsauth=pq")
+			if _, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token", Pin: strings.Repeat("ab", 32)}, "v1.1.0", t.TempDir(), env()); err != nil {
+				t.Fatalf("pinned, GODEBUG changed after the start: %v", err)
+			}
+		}
+		if _, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token"}, "v1.1.0", t.TempDir(), env()); err != nil {
+			t.Fatalf("unpinned: %v", err)
+		}
+		return
+	}
+	for _, c := range []struct{ godebug, want string }{
+		{"fips140=off,tlsauth=no256ecc", "refused"},
+		{"fips140=off,tlsauth=pq", "refused"},
+		{"fips140=on,tlsauth=all", "refused"},
+		{"fips140=off,tlsauth=all", "taken"},
+	} {
+		t.Run(c.godebug, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestNewAPI_refusesAPinUnderARestrictedTLSPolicy$", "-test.count=1")
+			cmd.Env = append(os.Environ(), "GRELOT_TEST_TLS_POLICY_CHILD="+c.want, "GODEBUG="+c.godebug)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("the child under GODEBUG=%s: %v\n%s", c.godebug, err, out)
+			}
+		})
+	}
+}
+
+// The proxy a pinned client keeps is the one chosen when it was built, for
+// every later request, whatever the selector would answer then.
+func TestPinned_keepsTheProxyItChecked(t *testing.T) {
+	first, _ := url.Parse("http://proxy.example:3128")
+	later, _ := url.Parse("https://proxy.example:3128")
+	calls := 0
+	selector := func(*http.Request) (*url.URL, error) {
+		calls++
+		if calls == 1 {
+			return first, nil
+		}
+		return later, nil
+	}
+	_, kept, err := pinned("https://grelot.example:9737", strings.Repeat("ab", 32), selector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if got, err := kept(&http.Request{URL: &url.URL{Scheme: "https", Host: "other.example"}}); err != nil || got != first {
+			t.Errorf("kept proxy = %v, %v, want %v", got, err, first)
+		}
+	}
 }

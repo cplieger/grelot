@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -70,6 +69,7 @@ type API struct {
 // with Request.Check as it says. No redirect is followed, since one would
 // carry the bearer elsewhere. lookup supplies the proxy settings
 // envx.Proxy reads, none meaning a direct dial; its refusal is returned as given.
+// A cfg.Pin is refused where it cannot hold: see pinned.
 func NewAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool)) (*API, error) {
 	return newAPI(cfg, clientVersion, configDir, lookup, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
 }
@@ -91,26 +91,19 @@ func NewOnceAPI(cfg *Config, clientVersion, configDir string, lookup func(string
 }
 
 func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool), retry httpclient.TransportConfig) (*API, error) {
-	var tlsConf *tls.Config
-	if cfg.Pin != "" {
-		pin, err := ParsePin(cfg.Pin)
-		if err != nil {
-			return nil, err
-		}
-		u, err := url.Parse(cfg.Server)
-		if err != nil {
-			// Never quoted: the URL's user or query can hold a credential.
-			return nil, errors.New("server is not a URL: set server: https://<host>[:<port>]")
-		}
-		tlsConf = pinnedTLS(pin, u.Hostname())
-	}
 	proxy, err := envx.Source{Lookup: lookup}.Proxy(httpclient.ProxyFunc)
 	if err != nil {
 		return nil, err
 	}
+	var tlsConf *tls.Config
+	if cfg.Pin != "" {
+		if tlsConf, proxy, err = pinned(cfg.Server, cfg.Pin, proxy); err != nil {
+			return nil, err
+		}
+	}
 	base := newTransport(httpclient.WithProxy(proxy))
 	if tlsConf != nil {
-		base.TLSClientConfig = tlsConf.Clone()
+		base.TLSClientConfig = tlsConf
 	}
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout

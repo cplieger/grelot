@@ -155,18 +155,33 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,
-// a host, and no user, query or fragment.
+// a host name or IP address, and no user, query or fragment.
 func checkServer(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("server is missing: set server: <url of the grelot server>")
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-		// The raw URL is never quoted: its user or query can hold a credential.
-		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
+	if _, err := parseServer(raw); err != nil {
+		return "", err
 	}
 	return strings.TrimRight(raw, "/"), nil
+}
+
+// schemeHTTPS is the URL scheme of a TLS server or proxy.
+const schemeHTTPS = "https"
+
+// parseServer parses a server URL as checkServer takes it. A port alone,
+// as in https://:443, names no host: it would dial this machine, and a
+// pinned certificate would be checked against no name. A bare "?" or "#"
+// is refused as a query or fragment is, since every route the client
+// appends would land after it.
+func parseServer(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != schemeHTTPS) || u.Hostname() == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") || u.Opaque != "" {
+		// The raw URL is never quoted: its user or query can hold a credential.
+		return nil, errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
+	}
+	return u, nil
 }
 
 // normalizeRepos keys the alias map by normalized remote, since every

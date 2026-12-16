@@ -96,11 +96,24 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 	}
 }
 
-// With nothing set, a read and a write each dial the configured host
+// With nothing set, or with an https:// proxy that NO_PROXY skips for the
+// server, a pinned client's read and write each dial the configured host
 // itself. The host is a name, not loopback, so a proxy would be used were one
 // chosen; the swapped newTransport records each dial and routes the name to
 // the server, so this test must not run in parallel.
-func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
+func TestNewAPI_dialsDirectWithoutAnEffectiveProxy(t *testing.T) {
+	for _, c := range []struct {
+		lookup func(string) (string, bool)
+		name   string
+	}{
+		{env(), "nothing set"},
+		{env("HTTPS_PROXY", "https://proxy.example:3128", "NO_PROXY", "grelot.example"), "an https proxy NO_PROXY skips"},
+	} {
+		t.Run(c.name, func(t *testing.T) { testDialsDirect(t, c.lookup) })
+	}
+}
+
+func testDialsDirect(t *testing.T, lookup func(string) (string, bool)) {
 	ca := newTestCAFor(t, nil, []string{"grelot.example"})
 	var n atomic.Int64
 	srv := httptest.NewUnstartedServer(countingHandler(&n))
@@ -126,7 +139,7 @@ func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 		}
 		return tr
 	}
-	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env())
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), lookup)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}

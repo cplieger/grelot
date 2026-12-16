@@ -1,12 +1,16 @@
 package client
 
 import (
+	"crypto/ed25519"
+	"crypto/fips140"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -31,6 +35,61 @@ func ParsePin(s string) (Pin, error) {
 // errPinMismatch is a server whose chain holds no certificate the pin
 // names.
 var errPinMismatch = errors.New("no certificate the server presented has the configured pin's fingerprint")
+
+// pinned is pinnedTLS for the server URL's host and the proxy the client
+// keeps, refused where the pin cannot hold.
+//   - The server must be https: a pin over http would send anonymous reads
+//     in clear.
+//   - The pin replaces Go's certificate chain checks, so under a Go TLS
+//     policy that restricts which chains TLS accepts the client would
+//     connect past it.
+//   - Go runs an https:// proxy's handshake under this config too, so the
+//     proxy would be checked against the server's pin and its
+//     Proxy-Authorization sent to a peer that proves only the server's
+//     identity.
+//
+// The proxy kept is the one proxy chose for the server URL, fixed for every
+// request, so no request reaches a proxy this check did not see.
+func pinned(server, rawPin string, proxy func(*http.Request) (*url.URL, error)) (*tls.Config, func(*http.Request) (*url.URL, error), error) {
+	pin, err := ParsePin(rawPin)
+	if err != nil {
+		return nil, nil, err
+	}
+	u, err := parseServer(server)
+	if err != nil {
+		return nil, nil, err
+	}
+	if u.Scheme != schemeHTTPS {
+		return nil, nil, errors.New("pin needs an https server: set server: https://<host>[:<port>]")
+	}
+	if tlsPolicyRestricted() {
+		return nil, nil, errors.New("pin cannot be used under FIPS 140-3 mode, a FIPS-only TLS build or a GODEBUG tlsauth setting, which restrict the certificate chains TLS accepts, since the pin replaces those checks: remove pin: and serve a certificate a system root signs")
+	}
+	chosen, err := proxy(&http.Request{URL: u})
+	if err != nil {
+		// Never quoted: a proxy setting can hold a credential.
+		return nil, nil, errors.New("the proxy setting for the server cannot be read")
+	}
+	if chosen != nil && chosen.Scheme == schemeHTTPS {
+		return nil, nil, errors.New("pin cannot be used through an https:// proxy, since the proxy's own certificate would be checked against the pin: name an http:// proxy, which receives the CONNECT and any proxy credential unencrypted while the connection to the server stays TLS under the pin; or list the server's host in no_proxy when it is set and not empty, otherwise in NO_PROXY; or remove pin: and serve a certificate a system root signs")
+	}
+	return pinnedTLS(pin, u.Hostname()), func(*http.Request) (*url.URL, error) { return chosen, nil }, nil
+}
+
+// tlsPolicyRestricted reports whether this process runs in FIPS 140-3 mode
+// or under a TLS policy that refuses an Ed25519 certificate, as the effective
+// GODEBUG tlsauth values no256ecc and pq do, and a BoringCrypto build that
+// imports crypto/tls/fipsonly. Go fixes those settings at start and exposes no
+// reader, so they are read by their effect on SupportsCertificate, which
+// applies them; the key is fixed, since only its type is judged.
+func tlsPolicyRestricted() bool {
+	if fips140.Enabled() {
+		return true
+	}
+	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	cri := &tls.CertificateRequestInfo{Version: tls.VersionTLS13, SignatureSchemes: []tls.SignatureScheme{tls.Ed25519}}
+	return cri.SupportsCertificate(&tls.Certificate{PrivateKey: key}) != nil
+}
 
 // pinnedTLS is a TLS config that trusts only a chain anchored at the
 // certificate pin names, the root or the serving certificate itself, and
