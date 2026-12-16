@@ -126,7 +126,8 @@ func certReason(err error, host string, pin bool) string {
 	case isInvalid && invalid.Reason == x509.Expired:
 		return "its certificate has expired or is not valid yet"
 	case isHost && isIP(host):
-		return "its certificate names no IP address " + host + ": add the address to the certificate, or reach the server by a name it carries"
+		addr := netip.MustParseAddr(host).WithZone("")
+		return "its certificate names no IP address " + addr.String() + ": add the address to the certificate, or reach the server by a name it carries"
 	case isHost:
 		return "its certificate does not name " + host
 	case isInvalid:
@@ -135,13 +136,15 @@ func certReason(err error, host string, pin bool) string {
 	if _, ok := errors.AsType[x509.SystemRootsError](err); ok {
 		return "this system has no root certificates to check it against: install them, or set pin: to the server's trust bundle"
 	}
-	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); !ok {
-		return ""
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok && pin {
+		return "its certificate does not chain to any certificate pin holds; check that pin holds the server's current bundle and that the server sends its intermediates"
+	} else if ok {
+		return "its certificate does not chain to a system root: for a private one, set pin: to the server's trust bundle"
 	}
-	if pin {
-		return "its certificate does not chain to a certificate in pin:: check that pin: holds the server's current bundle and that the server sends its intermediates"
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return "its certificate failed Go's verification"
 	}
-	return "its certificate does not chain to a system root: for a private one, set pin: to the server's trust bundle"
+	return ""
 }
 
 // isIP reports whether host is an IP address, an IPv6 one with a zone

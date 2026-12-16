@@ -107,7 +107,7 @@ Then, on Linux and macOS, `chmod 600` the file, because the client refuses a con
 
 | Key | Required | What it does |
 | --- | --- | --- |
-| `server` | yes | The server's `https` URL, with no user, query or fragment. The client never sends its key over plain `http`, loopback included. The client reaches it through the proxy `HTTPS_PROXY` names, unless `NO_PROXY` exempts it. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL: a bare `host:port` or another malformed value in `HTTPS_PROXY` or `HTTP_PROXY` stops every command with a line naming the variable, never its value |
+| `server` | yes | The server's `https` URL, with no user, query or fragment. The client never sends its key over plain `http`, loopback included. The client reaches it through the proxy `https_proxy` names, or `HTTPS_PROXY` when that is unset or empty, unless `no_proxy`, read the same way before `NO_PROXY`, exempts its host; `localhost` and loopback addresses are always reached directly. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL: a bare `host:port` or another malformed value in any proxy variable stops every command that reaches the server, with a line naming the variable, never its value |
 | `pin` | no | The server's trust bundle, for a server whose certificate no public authority signs, written as in [Trusting the server's own certificate](#trusting-the-servers-own-certificate) |
 | `token` | yes, unless `GRELOT_TOKEN_FILE` is set | The bearer token the server was started with |
 | `host` | no | The label other agents see beside your agents' names, by default the hostname. Set it where the hostname is a container id, or to the label a server door matches |

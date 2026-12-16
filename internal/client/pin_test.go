@@ -27,6 +27,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/httpclient/v2"
 )
 
 // countingHandler answers 200 {} and counts the requests it took.
@@ -128,6 +130,16 @@ func newChain(t testing.TB, spec chainSpec) *testCA {
 	return &testCA{root: root, tls: tls.Certificate{Certificate: chain, PrivateKey: leafKey}}
 }
 
+// leafCert is the serving certificate ca's server presents.
+func (ca *testCA) leafCert(t *testing.T) *x509.Certificate {
+	t.Helper()
+	c, err := x509.ParseCertificate(ca.tls.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 // pemOf is certs as PEM, the form of the server's trust bundle.
 func pemOf(certs ...*x509.Certificate) string {
 	var b bytes.Buffer
@@ -173,7 +185,7 @@ func TestDo_verifiesTheServerUnderThePin(t *testing.T) {
 		{"a bundle of this root and the next one", pemOf(ca.root, other.root), ca.tls, ""},
 		{"a bundle whose second root signs the server", pemOf(ca.root, other.root), other.tls, ""},
 		{"a self-signed serving certificate", pemOf(selfSigned.Certificate()), selfSigned.TLS.Certificates[0], ""},
-		{"a root of the same name and another key", pemOf(other.root), ca.tls, "its certificate does not chain to a certificate in pin:"},
+		{"a root of the same name and another key", pemOf(other.root), ca.tls, "its certificate does not chain to any certificate pin holds"},
 		{"an expired serving certificate", pemOf(expired.root), expired.tls, "its certificate has expired or is not valid yet"},
 		{"no pin", "", ca.tls, "its certificate does not chain to a system root"},
 	} {
@@ -289,12 +301,9 @@ func TestParsePin(t *testing.T) {
 		{"a cut-off block before a whole one", "-----BEGIN CERTIFICATE-----\nMIIB7Hq2\n" + one, errPinNotPEM},
 		{"a cut-off key before a whole certificate", "-----BEGIN EC PRIVATE KEY-----\nMHcC7Hq2\n" + one, errPinNotPEM},
 	} {
-		_, err := parsePin(c.pin)
-		if !errors.Is(err, c.want) {
-			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
-		}
-		if err != nil && (strings.Contains(err.Error(), "7Hq2") || strings.Contains(err.Error(), fp[:8]) || strings.Contains(err.Error(), "MII")) {
-			t.Errorf("%s: err = %v quotes the pin", c.name, err)
+		// The whole fixed text, so no part of the input can ride on it.
+		if _, err := parsePin(c.pin); err == nil || err.Error() != c.want.Error() {
+			t.Errorf("%s: err = %v, want exactly %v", c.name, err, c.want)
 		}
 	}
 }
@@ -312,14 +321,29 @@ func TestLoadConfig_readsThePinAsABundle(t *testing.T) {
 		{"a null value", "pin:\n"},
 		{"an explicit null", "pin: null\n"},
 		{"an empty block", "pin: |\nhost: box\n"},
+		{"an alias of an empty value", "host: &empty \"\"\npin: *empty\n"},
+		{"a binary value", "pin: !!binary c2VjcmV0\n"},
+		{"a tagged key", "!!str pin: \"\"\n"},
 	} {
 		dir := writeConfig(t, base+c.pin, 0o600)
 		if _, err := LoadConfig(dir, env(), noHostname); !errors.Is(err, errPinNotPEM) || strings.Contains(err.Error(), fingerprint(ca.root)[:8]) {
 			t.Errorf("%s: err = %v, want the pin refused unquoted", c.name, err)
 		}
 	}
-	if cfg, err := LoadConfig(writeConfig(t, base, 0o600), env(), noHostname); err != nil || cfg.Pin != "" {
-		t.Errorf("no pin key: %+v, %v, want an unpinned config", cfg, err)
+	for _, c := range []struct{ name, extra string }{
+		{"no pin key", ""},
+		{"an anchor named pin on another key", "host: &pin box\n"},
+	} {
+		if cfg, err := LoadConfig(writeConfig(t, base+c.extra, 0o600), env(), noHostname); err != nil || cfg.Pin != "" {
+			t.Errorf("%s: %+v, %v, want an unpinned config", c.name, cfg, err)
+		}
+	}
+	flow := writeConfig(t, "{server: \"https://127.0.0.1:9737\", token: test-token, pin: ''} # empty\n", 0o600)
+	if _, err := LoadConfig(flow, env(), noHostname); !errors.Is(err, errPinNotPEM) {
+		t.Errorf("a flow mapping with an empty pin: err = %v, want the pin refused", err)
+	}
+	if _, err := LoadConfig(writeConfig(t, base+"pin: \"\"\npin: \"\"\n", 0o600), env(), noHostname); err == nil {
+		t.Error("a duplicate pin key: taken, want it refused")
 	}
 	dir := writeConfig(t, base+yamlPin(pemOf(ca.root)), 0o600)
 	cfg, err := LoadConfig(dir, env(), noHostname)
@@ -458,6 +482,10 @@ func selfSigned(t *testing.T, cn string, end time.Duration) *x509.Certificate {
 // a zone as an address, and says nothing for any other failure.
 func TestCertReason(t *testing.T) {
 	verify := func(err error) error { return &tls.CertificateVerificationError{Err: err} }
+	zonedMiss := newChain(t, chainSpec{dns: []string{"localhost"}}).leafCert(t).VerifyHostname("fe80::1%eth0")
+	if _, ok := errors.AsType[x509.HostnameError](zonedMiss); !ok {
+		t.Fatalf("VerifyHostname = %v, want a HostnameError", zonedMiss)
+	}
 	for _, c := range []struct {
 		name string
 		err  error
@@ -469,8 +497,9 @@ func TestCertReason(t *testing.T) {
 		{"another invalid reason", verify(x509.CertificateInvalidError{Reason: x509.IncompatibleUsage}), "h.example", true, "its certificate is not valid for this use"},
 		{"a name", verify(x509.HostnameError{Host: "h.example"}), "h.example", true, "its certificate does not name h.example"},
 		{"an IPv4 address", verify(x509.HostnameError{Host: "192.0.2.1"}), "192.0.2.1", true, "its certificate names no IP address 192.0.2.1"},
-		{"a zoned IPv6 address", verify(x509.HostnameError{Host: "fe80::1%eth0"}), "fe80::1%eth0", true, "its certificate names no IP address fe80::1%eth0"},
-		{"unknown authority, pinned", verify(x509.UnknownAuthorityError{}), "h.example", true, "does not chain to a certificate in pin:"},
+		{"a zoned IPv6 address", verify(zonedMiss), "fe80::1%eth0", true, "its certificate names no IP address fe80::1: add the address"},
+		{"unknown authority, pinned", verify(x509.UnknownAuthorityError{}), "h.example", true, "does not chain to any certificate pin holds; check that pin holds the server's current bundle and that the server sends its intermediates"},
+		{"an unhandled critical extension", verify(x509.UnhandledCriticalExtension{}), "h.example", true, "its certificate failed Go's verification"},
 		{"unknown authority, unpinned", verify(x509.UnknownAuthorityError{}), "h.example", false, "does not chain to a system root"},
 		{"no system roots", verify(x509.SystemRootsError{}), "h.example", false, "this system has no root certificates"},
 		{"not a certificate failure", errors.New("connection refused"), "h.example", false, ""},
@@ -481,10 +510,11 @@ func TestCertReason(t *testing.T) {
 	}
 }
 
-// Through an https:// proxy, a failed certificate check may be the
-// proxy's own, so no certificate reason is given for the server: here the
-// proxy is a TLS server no system root signs.
-func TestDo_namesNoCertificateReasonThroughAnHTTPSProxy(t *testing.T) {
+// A failed handshake with an https:// proxy is the proxy's, so it names no
+// certificate reason for the server: here the proxy is a TLS server no
+// system root signs. A server's own failed check through a proxy still
+// names its reason: here a pin of another root through the http stub proxy.
+func TestDo_namesTheCertificateReasonOfTheHopThatFailed(t *testing.T) {
 	var n atomic.Int64
 	proxy := serveTLS(t, newTestCA(t).tls, &n)
 	a, err := NewAPI(&Config{Server: "https://grelot.example:9737", Token: "test-token"}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.URL))
@@ -492,22 +522,48 @@ func TestDo_namesNoCertificateReasonThroughAnHTTPSProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
-	if ue, ok := errors.AsType[*UnreachableError](err); !ok || ue.Cert != "" || strings.Contains(err.Error(), "failed its certificate check") {
-		t.Errorf("err = %v, want an *UnreachableError with no certificate reason", err)
+	pce, isProxy := httpclient.ProxyConnectErrorOf(err)
+	if ue, ok := errors.AsType[*UnreachableError](err); !ok || !isProxy || pce.ProxyConnectReason() != httpclient.ProxyTLSFailed || ue.Cert != "" {
+		t.Errorf("err = %v, want the proxy's TLS failure with no certificate reason", err)
+	}
+
+	ca := newChain(t, chainSpec{dns: []string{"grelot.example"}, sendRoot: true})
+	srv := serveTLS(t, ca.tls, &n)
+	stub := newStubProxy(t, srv.Listener.Addr().String())
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	a, err = NewAPI(&Config{Server: "https://" + net.JoinHostPort("grelot.example", port), Token: "test-token", Pin: pemOf(newTestCA(t).root)}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", stub.srv.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "failed its certificate check: its certificate does not chain to any certificate pin holds") || len(stub.seen()) == 0 {
+		t.Errorf("err = %v, proxy asked %v, want the server's reason through the proxy", err, stub.seen())
+	}
+	if got := n.Load(); got != 0 {
+		t.Errorf("the servers took %d requests, want none", got)
 	}
 }
 
-// A refused redirect names its target's scheme, host and path, never a
-// user, query or fragment, where a credential or a signature can ride.
+// A refused redirect names its target's origin, scheme and host, and
+// nothing else of it: a user, path, query or fragment can carry a
+// credential or a signature. A Location with no origin names none.
 func TestDo_aRefusedRedirectNamesNoCredential(t *testing.T) {
-	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Location", "https://agent:sentinel-pw-3Rk@other.example/p?sig=sentinel-sig-3Rk#sentinel-frag-3Rk")
-		w.WriteHeader(http.StatusFound)
-	})
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	_, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
-	if err == nil || !strings.Contains(err.Error(), "a redirect to https://other.example/p,") || strings.Contains(err.Error(), "3Rk") || strings.Contains(err.Error(), "agent") {
-		t.Errorf("err = %v, want the target without its user, query or fragment", err)
+	for _, c := range []struct{ location, want string }{
+		{"https://agent:sentinel-pw-3Rk@other.example/p?sig=sentinel-sig-3Rk#sentinel-frag-3Rk", "a redirect to https://other.example, which"},
+		{"https://other.example/sentinel-path-3Rk/%73entinel-3Rk", "a redirect to https://other.example, which"},
+		{"/sentinel-rel-3Rk?sig=sentinel-3Rk", "a redirect, which"},
+		{"?sig=sentinel-3Rk", "a redirect, which"},
+		{"mailto:sentinel-3Rk@other.example", "a redirect, which"},
+	} {
+		f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", c.location)
+			w.WriteHeader(http.StatusFound)
+		})
+		a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+		_, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/me"}, nil)
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "3Rk") || strings.Contains(err.Error(), "agent") {
+			t.Errorf("Location %q: err = %v, want %q and no part of the rest", c.location, err, c.want)
+		}
 	}
 }
 

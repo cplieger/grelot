@@ -47,8 +47,8 @@ func TestRun_warnsOfAPinnedCertificateEnding(t *testing.T) {
 // A hook that cannot reach the server for a failed certificate check says
 // so, with the reason class, in the line its provider prints.
 func TestFailLine_namesTheCertificateReason(t *testing.T) {
-	err := &client.UnreachableError{Server: "https://g.example", Cert: "its certificate does not name g.example"}
-	if got := failLine(err, 0); !strings.Contains(got, "the server failed its certificate check: its certificate does not name g.example") {
+	err := &client.UnreachableError{Server: "https://g.example", Cert: "its certificate has expired or is not valid yet"}
+	if got := failLine(err, 0); !strings.Contains(got, "the server https://g.example failed its certificate check: its certificate has expired or is not valid yet") {
 		t.Errorf("failLine = %q, want the certificate reason", got)
 	}
 }

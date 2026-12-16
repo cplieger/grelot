@@ -54,9 +54,7 @@ const clientTimeout = 2 * time.Minute
 type API struct {
 	http   *http.Client
 	server string
-	// host is the server URL's host, which its certificate must name, and
-	// tlsProxy whether the client reaches it through an https:// proxy,
-	// whose own certificate failure would read as the server's.
+	// host is the server URL's host, which its certificate must name.
 	host      string
 	token     string
 	version   string
@@ -66,8 +64,7 @@ type API struct {
 	Self      bool
 	// pin is whether a pin: chose the roots the certificate is checked
 	// against.
-	pin      bool
-	tlsProxy bool
+	pin bool
 }
 
 // NewAPI builds the API for cfg. clientVersion goes out as Grelot-Version; the
@@ -119,8 +116,6 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 	a := &API{http: c, server: cfg.Server, pin: cfg.Pin != "", token: cfg.Token, version: clientVersion, configDir: configDir}
 	if u, err := url.Parse(cfg.Server); err == nil {
 		a.host = u.Hostname()
-		chosen, err := proxy(&http.Request{URL: u})
-		a.tlsProxy = err != nil || chosen != nil && chosen.Scheme == schemeHTTPS
 	}
 	return a, nil
 }
@@ -129,10 +124,10 @@ func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (s
 // reach the dialer.
 var newTransport = httpclient.Transport
 
-// certReason is certReason for this client's server, or "" through an
-// https:// proxy, where a failed check may be the proxy's own certificate.
+// certReason is certReason for this client's server, or "" when the
+// handshake that failed was an https:// proxy's own, not the server's.
 func (a *API) certReason(err error) string {
-	if a.tlsProxy {
+	if pce, ok := httpclient.ProxyConnectErrorOf(err); ok && pce.ProxyConnectReason() == httpclient.ProxyTLSFailed {
 		return ""
 	}
 	return certReason(err, a.host, a.pin)
@@ -456,15 +451,15 @@ func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Reque
 	return req, nil
 }
 
-// redirectTarget is a Location as a refusal names it: its scheme, host and
-// path, never its user, query or fragment, where a credential or a signature
-// can ride.
-func redirectTarget(location string) string {
+// redirectOrigin is the scheme and host a Location names, "" for one that
+// names none, such as a relative or opaque one. Nothing else of it is ever
+// shown: its user, path, query or fragment can carry a credential.
+func redirectOrigin(location string) string {
 	u, err := url.Parse(location)
-	if err != nil {
-		return "an address this client cannot read"
+	if err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "" {
+		return ""
 	}
-	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}).String()
+	return u.Scheme + "://" + u.Host
 }
 
 // oneLine is s on one line with the bearer redacted, raw or percent-encoded:
@@ -516,7 +511,11 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(string(f.Code)), Message: a.oneLine(f.Message)})
 		}
 	} else if r.Code >= 300 && r.Code <= 399 && location != "" {
-		ae.Msg += fmt.Sprintf(", a redirect to %s, which this client does not follow: set its server to the address that answers", a.oneLine(redirectTarget(location)))
+		target := ""
+		if origin := redirectOrigin(location); origin != "" {
+			target = " to " + a.oneLine(origin)
+		}
+		ae.Msg += fmt.Sprintf(", a redirect%s, which this client does not follow: set its server to the address that answers", target)
 	}
 	if ae.Wait = retryAfter(resp, &env); ae.Wait > 0 {
 		ae.Msg += fmt.Sprintf("; try again in %s", ae.Wait)

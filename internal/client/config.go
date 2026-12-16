@@ -41,9 +41,12 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
-	// Pin is the PEM of the only certificates the client trusts for the
-	// server, its trust bundle; empty trusts the system's roots.
-	Pin string `yaml:"pin"`
+	// PinYAML is the pin: value as the decoder resolved it, Kind 0 when the
+	// file has no pin: key; LoadConfig takes Pin from it. Pin is the PEM of
+	// the only certificates the client trusts for the server, its trust
+	// bundle; empty trusts the system's roots.
+	PinYAML yaml.Node `yaml:"pin"`
+	Pin     string    `yaml:"-"`
 }
 
 // Dir is grelot's folder under the user config dir.
@@ -76,10 +79,8 @@ func LoadConfig(configDir string, lookup func(string) (string, bool), hostname f
 	if err != nil {
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
-	if cfg.Pin == "" && pinKeyPresent(data) {
-		// An empty or null pin: would read as no pin and trust the system's
-		// roots.
-		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, errPinNotPEM)
+	if err := cfg.readPin(); err != nil {
+		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
 	if len(unresolved) > 0 {
 		return nil, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
@@ -172,20 +173,23 @@ func checkServer(raw string) (string, error) {
 	return strings.TrimRight(raw, "/"), nil
 }
 
-// pinKeyPresent reports whether the config file's top-level mapping holds a
-// pin key at all, with any value, null and empty included.
-func pinKeyPresent(data []byte) bool {
-	var doc yaml.Node
-	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return false
+// readPin sets Pin from the pin: value the decoder resolved, an alias
+// followed: no key is no pin, and any present value but a non-empty string,
+// null and empty included, is refused, since it would read as no pin and
+// trust the system's roots.
+func (c *Config) readPin() error {
+	n := &c.PinYAML
+	for n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
 	}
-	m := doc.Content[0].Content
-	for i := 0; i+1 < len(m); i += 2 {
-		if m[i].Value == "pin" {
-			return true
-		}
+	switch {
+	case n.Kind == 0:
+		return nil
+	case n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" || n.Value == "":
+		return errPinNotPEM
 	}
-	return false
+	c.Pin = n.Value
+	return nil
 }
 
 // schemeHTTPS is the URL scheme of a TLS server or proxy.

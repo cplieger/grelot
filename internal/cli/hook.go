@@ -399,7 +399,7 @@ func failLine(err error, budget time.Duration) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		why = fmt.Sprintf("no answer within %s", budget)
 	case unreachable && ue.Cert != "":
-		why = "the server failed its certificate check: " + ue.Cert
+		why = "the server " + ue.Server + " failed its certificate check: " + ue.Cert
 	case unreachable:
 		why = "the server cannot be reached"
 	default:
