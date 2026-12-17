@@ -122,7 +122,7 @@ func actingAs(r *bolttable.ReadTx, q store.ActQuery, now time.Time) (keyed, stor
 	case !found || !row.live(now) || row.id == int64(userID):
 		return keyed{}, store.Bound{}, store.ErrNotFound
 	case q.As == "":
-		return row, store.Bound{ID: ids.Identity(row.id), Acts: revisionOf(&row), Session: revisionOf(&row)}, nil
+		return row, store.Bound{ID: ids.Identity(row.id), Through: ids.Identity(row.id), Acts: revisionOf(&row), Session: revisionOf(&row)}, nil
 	}
 	d, found, err := nameHolder(r, ids.Name(q.As))
 	switch {
@@ -131,7 +131,7 @@ func actingAs(r *bolttable.ReadTx, q store.ActQuery, now time.Time) (keyed, stor
 	case !found || d.Parent != row.id || d.KeyID != row.KeyID || !d.live(now):
 		return keyed{}, store.Bound{}, store.ErrNotFound
 	}
-	return row, store.Bound{ID: ids.Identity(d.id), Acts: revisionOf(&d), Session: revisionOf(&row)}, nil
+	return row, store.Bound{ID: ids.Identity(d.id), Through: ids.Identity(row.id), Acts: revisionOf(&d), Session: revisionOf(&row)}, nil
 }
 
 func revisionOf(row *keyed) store.Revision {
@@ -143,7 +143,8 @@ func revisionOf(row *keyed) store.Revision {
 // ends when any row in its authority chain has changed generation or
 // binding revision since admission, or the chain no longer resolves to
 // the identity it was admitted as (a retirement, a revoke, a lease end);
-// a revive on the same session restores a lapsed lease's resolution.
+// after a revive on the same session it acts again while every revision
+// it was admitted under still holds.
 func stillActing(ctx context.Context, r *bolttable.ReadTx, now time.Time) error {
 	a, ok := store.ActingOf(ctx)
 	if !ok {

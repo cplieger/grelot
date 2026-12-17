@@ -715,7 +715,7 @@ export type EventsWaitFieldCode = EventsWaitError | "malformed" | "required" | "
 /**
  * Wait for a wake
  *
- * Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.
+ * Holds until the caller has an unread wake-eligible delivery, or for wait_ms. Once a wait answers a wake, a wait the same session starts later answers no wake before the caller's next inbox ack or a server restart, only its wait_ms; waits already holding when the wake lands each answer it.
  */
 export const eventsWaitEndpoint = {
   name: "events.wait",
@@ -748,7 +748,7 @@ export const eventsWaitEndpoint = {
 /**
  * Wait for a wake
  *
- * Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.
+ * Holds until the caller has an unread wake-eligible delivery, or for wait_ms. Once a wait answers a wake, a wait the same session starts later answers no wake before the caller's next inbox ack or a server restart, only its wait_ms; waits already holding when the wake lands each answer it.
  */
 export function eventsWait(args: EventsWaitArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<WaitAnswer, EventsWaitError, 200>> {
   return noDetail(clientRequest<WaitAnswer, EventsWaitError, 200>(buildSpec(() => eventsWaitEndpoint.request(args)), eventsWaitEndpoint.decode, opts));
@@ -920,7 +920,7 @@ export interface IdentitiesRegisterArgs {
   readonly body: RegisterBody;
 }
 
-const identitiesRegisterCodes = ["name_held", "invalid_body", "not_found", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesRegisterCodes = ["name_held", "bad_header", "invalid_body", "not_found", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesRegisterError = (typeof identitiesRegisterCodes)[number];
 
@@ -933,7 +933,7 @@ export interface IdentitiesRegisterReasons {
 /**
  * Register
  *
- * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.
+ * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
  */
 export const identitiesRegisterEndpoint = {
   name: "identities.register",
@@ -951,7 +951,7 @@ export const identitiesRegisterEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" }, 200: { body: "json" } },
       codes: identitiesRegisterCodes,
-      noEffect: ["name_held", "invalid_body", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["name_held", "bad_header", "invalid_body", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -970,7 +970,7 @@ export const identitiesRegisterEndpoint = {
 /**
  * Register
  *
- * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.
+ * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
  */
 export function identitiesRegister(args: IdentitiesRegisterArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, IdentitiesRegisterError, 201 | 200>> {
   return noDetail(clientRequest<IdentityRow, IdentitiesRegisterError, 201 | 200>(buildSpec(() => identitiesRegisterEndpoint.request(args)), identitiesRegisterEndpoint.decode, opts));
@@ -993,7 +993,7 @@ export interface IdentitiesReviveReasons {
 /**
  * Revive
  *
- * Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.
+ * Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
  */
 export const identitiesReviveEndpoint = {
   name: "identities.revive",
@@ -1026,7 +1026,7 @@ export const identitiesReviveEndpoint = {
 /**
  * Revive
  *
- * Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.
+ * Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
  */
 export function identitiesRevive(args: IdentitiesReviveArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReviveAnswer, IdentitiesReviveError, 200>> {
   return noDetail(clientRequest<ReviveAnswer, IdentitiesReviveError, 200>(buildSpec(() => identitiesReviveEndpoint.request(args)), identitiesReviveEndpoint.decode, opts));
@@ -1111,7 +1111,7 @@ export type InboxAckFieldCode = InboxAckError | "malformed" | "required" | "unkn
 /**
  * Mark a page read
  *
- * Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
+ * Marks read the messages the token's page listed, except one replaced after the page was read, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
  */
 export const inboxAckEndpoint = {
   name: "inbox.ack",
@@ -1144,7 +1144,7 @@ export const inboxAckEndpoint = {
 /**
  * Mark a page read
  *
- * Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
+ * Marks read the messages the token's page listed, except one replaced after the page was read, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
  */
 export function inboxAck(args: InboxAckArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<undefined, InboxAckError, 204>> {
   return noDetail(clientRequest<undefined, InboxAckError, 204>(buildSpec(() => inboxAckEndpoint.request(args)), inboxAckEndpoint.decode, opts));
@@ -3274,8 +3274,8 @@ export const ERROR_CODES = {
   "http11_required": { status: 426, remediation: "Retry over HTTP/1.1 or HTTP/2.", noEffect: true, preLookup: true },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry.", noEffect: true, preLookup: true },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use.", noEffect: true, preLookup: false },
-  "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes.", noEffect: true, preLookup: false },
   "bad_header": { status: 400, remediation: "Fix the request headers, then send the request again.", noEffect: true, preLookup: false },
+  "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes.", noEffect: true, preLookup: false },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned.", noEffect: true, preLookup: true },
   "if_match_invalid": { status: 400, remediation: "Send If-Match as the quoted tag a read of the row returned.", noEffect: true, preLookup: true },
   "auth_recent_auth_required": { status: 403, remediation: "Sign in again, then retry.", noEffect: true, preLookup: true },
@@ -3317,7 +3317,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "17cb1c29932beef0";
+export const WIRE_VERSION = "00fbab0b4812f687";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

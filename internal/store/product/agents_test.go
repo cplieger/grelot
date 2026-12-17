@@ -354,6 +354,62 @@ func TestATransferredParentActsForNoDelegate(t *testing.T) {
 	}
 }
 
+// A delegate acting from its own session and through its parent's
+// Grelot-As resolves to two bindings, so a wake one takes holds back no
+// wait of the other.
+func TestADelegatesTwoBindingsDiffer(t *testing.T) {
+	if !servesLeases {
+		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	}
+	tf := newFile(t, nil)
+	ada := register(t, tf, "k1", "s-ada", "ada")
+	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s1"), Parent: ada.ID}); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s1")), KeyID: "k1", Session: "s-sub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-sub", Key: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	via, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-ada", As: string(sub.Identity.Name), Key: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own.ID != sub.Identity.ID || via.ID != sub.Identity.ID || own.Through != sub.Identity.ID || via.Through != ada.ID {
+		t.Errorf("the delegate's own session bound %+v and its parent's Grelot-As %+v; want both acting as %d, through %d and %d", own, via, sub.Identity.ID, sub.Identity.ID, ada.ID)
+	}
+}
+
+// A delegate's name is its handle: a rename is refused, and a renewal
+// keeps the handle.
+func TestADelegateKeepsItsHandle(t *testing.T) {
+	if !servesLeases {
+		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	}
+	tf := newFile(t, nil)
+	ada := register(t, tf, "k1", "s-ada", "ada")
+	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s1"), Parent: ada.ID}); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s1")), KeyID: "k1", Session: "s-sub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tf.Agents().Set(t.Context(), sub.Identity.ID, &store.IdentityPatch{Name: new(ids.Name("bob"))}); !errors.Is(err, store.ErrHandleRename) {
+		t.Errorf("a delegate's rename answered %v, want ErrHandleRename", err)
+	}
+	got, err := tf.Agents().Set(t.Context(), sub.Identity.ID, &store.IdentityPatch{Name: new(sub.Identity.Name), Lease: tf.now().Add(10 * time.Minute)})
+	if err != nil || got.Name != "ada/review" {
+		t.Errorf("a renewal naming the handle answered %+v, %v; want ada/review", got, err)
+	}
+	if named, _ := tf.Identities().Names(t.Context(), []ids.Identity{sub.Identity.ID}); named[sub.Identity.ID].Name != "ada/review" {
+		t.Errorf("the delegate reads as %+v, want ada/review", named[sub.Identity.ID])
+	}
+}
+
 func TestRevokeAndRetireEndDelegates(t *testing.T) {
 	if !servesLeases {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")

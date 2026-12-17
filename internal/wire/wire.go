@@ -4,7 +4,13 @@
 // decode. It imports no other grelot package.
 package wire
 
-import "time"
+import (
+	"bytes"
+	"errors"
+	"path"
+	"strings"
+	"time"
+)
 
 // The headers grelot's client sends beside httpwire's own: its version,
 // and the identity headers the server's guard reads raw, before any row's
@@ -102,11 +108,12 @@ const (
 	MaxPathBytes   = 1024
 )
 
-// Name is an identity's name.
+// Name is an identity's name; a delegate's is its handle, so a name
+// field takes a handle's length and the handlers check a name's grammar.
 type Name string
 
 // Bytes is the lengths the server takes.
-func (Name) Bytes() (lo, hi int) { return 0, MaxNameBytes }
+func (Name) Bytes() (lo, hi int) { return 0, MaxHandleBytes }
 
 // Handle is a delegate's handle, which Grelot-As names.
 type Handle string
@@ -114,11 +121,23 @@ type Handle string
 // Bytes is the lengths the server takes.
 func (Handle) Bytes() (lo, hi int) { return 0, MaxHandleBytes }
 
-// WorkPath is a canonical path: absolute, clean, with no "..".
+// WorkPath is a canonical path: absolute and in path.Clean form, so one
+// location has one spelling and names one thread, project or reservation.
 type WorkPath string
 
 // Bytes is the lengths the server takes.
-func (WorkPath) Bytes() (lo, hi int) { return 0, MaxPathBytes }
+func (WorkPath) Bytes() (lo, hi int) { return 1, MaxPathBytes }
+
+var errNotCanonical = errors.New("not a canonical path")
+
+// UnmarshalText takes b only in canonical form.
+func (p *WorkPath) UnmarshalText(b []byte) error {
+	if s := string(b); path.IsAbs(s) && path.Clean(s) == s {
+		*p = WorkPath(s)
+		return nil
+	}
+	return errNotCanonical
+}
 
 // The byte bounds of free text, each a character limit at four bytes per
 // character, the most UTF-8 spends on one (RFC 3629 section 3).
@@ -130,11 +149,11 @@ const (
 	MaxTextBytes    = 48 << 10
 )
 
-// MaxPostBytes is a post body's bound, the most the secret match takes
-// whole, so no post is judged on a cut text.
+// MaxPostBytes is a post's or a task's body bound, the most the secret
+// match takes whole, so no body is judged on a cut text.
 const MaxPostBytes = 64 << 10
 
-// PostText is a post's body.
+// PostText is a post's or a task's body.
 type PostText string
 
 // Bytes is the lengths the server takes.
@@ -145,6 +164,19 @@ type Subject string
 
 // Bytes is the lengths the server takes.
 func (Subject) Bytes() (lo, hi int) { return 0, MaxSubjectBytes }
+
+// UnmarshalText takes b only on one line.
+func (s *Subject) UnmarshalText(b []byte) error { return oneLine(s, b) }
+
+var errLineBreak = errors.New("a line break in a one-line value")
+
+func oneLine[T ~string](v *T, b []byte) error {
+	if bytes.ContainsAny(b, "\r\n") {
+		return errLineBreak
+	}
+	*v = T(b)
+	return nil
+}
 
 // Reason is why a reservation is held.
 type Reason string
@@ -158,13 +190,19 @@ type Note string
 // Bytes is the lengths the server takes.
 func (Note) Bytes() (lo, hi int) { return 0, MaxNoteBytes }
 
+// UnmarshalText takes b only on one line.
+func (n *Note) UnmarshalText(b []byte) error { return oneLine(n, b) }
+
 // Title is a task's or a project's one-line title.
 type Title string
 
 // Bytes is the lengths the server takes.
 func (Title) Bytes() (lo, hi int) { return 0, MaxTitleBytes }
 
-// Text is a post's, a task's or a project's body.
+// UnmarshalText takes b only on one line.
+func (t *Title) UnmarshalText(b []byte) error { return oneLine(t, b) }
+
+// Text is an identity's description or a project's outcome.
 type Text string
 
 // Bytes is the lengths the server takes.
@@ -232,11 +270,14 @@ type WorkPaths []WorkPath
 // Count is the paths one query names.
 func (WorkPaths) Count() (lo, hi int) { return 0, 256 }
 
+// MaxRefs is the references one task holds.
+const MaxRefs = 64
+
 // Refs is a task's references, such as links or file paths.
 type Refs []Ref
 
 // Count is the lengths the server takes.
-func (Refs) Count() (lo, hi int) { return 0, 64 }
+func (Refs) Count() (lo, hi int) { return 0, MaxRefs }
 
 // Ref is one task reference.
 type Ref string
@@ -317,20 +358,54 @@ type AgentID string
 // Bytes is the lengths the server takes.
 func (AgentID) Bytes() (lo, hi int) { return 0, 256 }
 
-// PlaceID is a machine, environment, checkout or remote value a client
-// sends about where it runs: a kind prefix and a keyed hash, never a raw
-// value.
-type PlaceID string
+// MachineID is the machine a session runs on as a client sends it,
+// <kind>:<keyed hash> (package where), or empty when unknown.
+type MachineID string
 
 // Bytes is the lengths the server takes.
-func (PlaceID) Bytes() (lo, hi int) { return 0, 128 }
+func (MachineID) Bytes() (lo, hi int) { return 0, 64 }
+
+// UnmarshalText takes b only in that form, so no raw id is stored.
+func (m *MachineID) UnmarshalText(b []byte) error {
+	kind, h, ok := strings.Cut(string(b), ":")
+	if len(b) == 0 || ok && kind != "" && strings.Trim(kind, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && isHash(h) {
+		*m = MachineID(b)
+		return nil
+	}
+	return errNotHashed
+}
+
+// PlaceHash is an environment's, a checkout's or a remote's keyed hash as
+// a client computes it (package where), or empty when unknown.
+type PlaceHash string
+
+// Bytes is the lengths the server takes.
+func (PlaceHash) Bytes() (lo, hi int) { return 0, hashDigits }
+
+// UnmarshalText takes b only in that form, so no raw value is stored.
+func (p *PlaceHash) UnmarshalText(b []byte) error {
+	if len(b) == 0 || isHash(string(b)) {
+		*p = PlaceHash(b)
+		return nil
+	}
+	return errNotHashed
+}
+
+// hashDigits is a keyed hash's length: 16 bytes in lowercase hex.
+const hashDigits = 32
+
+var errNotHashed = errors.New("not a keyed hash")
+
+func isHash(s string) bool {
+	return len(s) == hashDigits && strings.Trim(s, "0123456789abcdef") == ""
+}
 
 // Checkout is the working tree of the repo whose canonical root is Repo:
 // ID its checkout id, Remote the hash of its remote's key.
 type Checkout struct {
-	Repo   WorkPath `json:"repo"`
-	ID     PlaceID  `json:"id"`
-	Remote PlaceID  `json:"remote"`
+	Repo   WorkPath  `json:"repo"`
+	ID     PlaceHash `json:"id"`
+	Remote PlaceHash `json:"remote"`
 }
 
 // Checkouts is a session's checkouts, one per repo.
@@ -342,7 +417,7 @@ func (Checkouts) Count() (lo, hi int) { return 0, 256 }
 // Where is where a session runs, as keyed hashes only; an empty field is
 // unknown.
 type Where struct {
-	Machine     PlaceID   `json:"machine,omitempty"`
-	Environment PlaceID   `json:"environment,omitempty"`
+	Machine     MachineID `json:"machine,omitempty"`
+	Environment PlaceHash `json:"environment,omitempty"`
 	Checkouts   Checkouts `json:"checkouts,omitempty"`
 }

@@ -84,6 +84,21 @@ func TestPostEmptyNamesRefusedAtDecode(t *testing.T) {
 	}
 }
 
+// A subject is one line: a line break in it is refused at decode.
+func TestPostSubjectIsOneLine(t *testing.T) {
+	h := newHarness(t)
+	for _, s := range []string{"first\nsecond", "first\rsecond"} {
+		b := postBody(rule.WakeNone)
+		b["subject"] = s
+		if env := envelope(t, h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", b))); env.Code != codeInvalidBody || !hasField(env, "subject", errcode.FieldMalformed) {
+			t.Errorf("subject %q answered %+v, want invalid_body naming subject malformed", s, env)
+		}
+	}
+	if len(h.msg.posts) != 0 {
+		t.Errorf("%d posts stored, want none", len(h.msg.posts))
+	}
+}
+
 func TestPostChecks(t *testing.T) {
 	for _, tc := range []struct {
 		body  map[string]any
@@ -774,6 +789,12 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 			}
 		}
 	}
+	var name struct {
+		MaxLength int `json:"maxLength"`
+	}
+	if err := json.Unmarshal(sc["IdentityRow"].Properties["name"], &name); err != nil || name.MaxLength != wire.MaxHandleBytes {
+		t.Errorf("IdentityRow.name takes %d bytes (%v), want a handle's %d", name.MaxLength, err, wire.MaxHandleBytes)
+	}
 	if got := sc["Reason"].Enum; !slices.Equal(got, []string{"work", "follow", "owner", "wait", "hold"}) {
 		t.Errorf("subscription reasons %v, want work, follow, owner, wait and hold", got)
 	}
@@ -788,10 +809,10 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 	}
 }
 
-// TestWritesReadNoNamesAfterTheCommit fails every Names read: each write
-// below still answers, with the names it read in its own write, and an
-// inbox page names its identities from its own read.
-func TestWritesReadNoNamesAfterTheCommit(t *testing.T) {
+// TestWritesAnswerWithoutReadingNames runs the handlers over fakes whose
+// Identities.Names fails: each write below and an inbox page still answer
+// with the names their results carry.
+func TestWritesAnswerWithoutReadingNames(t *testing.T) {
 	closed := errors.New("store: request ended")
 	t.Run("post", func(t *testing.T) {
 		h := newHarness(t)

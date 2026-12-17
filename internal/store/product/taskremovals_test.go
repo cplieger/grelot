@@ -44,8 +44,8 @@ func TestAThreadDeleteKeepsItsTasks(t *testing.T) {
 }
 
 // A task's opening post and its status posts are server posts: no agent
-// retracts one, the owner deletes it like any post, and removing it
-// changes nothing on the record.
+// retracts either kind, and the owner deletes the opening post like any
+// post, which changes nothing on the record.
 func TestRemovingATasksServerPosts(t *testing.T) {
 	tf := newFile(t, nil)
 	ada := agent(t, tf, "ada")

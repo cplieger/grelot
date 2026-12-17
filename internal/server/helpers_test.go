@@ -1156,10 +1156,8 @@ func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
 	return v
 }
 
-// noWakes is the wake source of a store with no change feed (bolttable
-// dev.1): no commit wakes a watch, so events.wait answers on the unread
-// wake deliveries it reads at once, or at its deadline.
+// noWakes is a wake source whose watches answer a nil channel, which
+// never receives.
 type noWakes struct{}
 
-// Watch answers a nil channel, which never receives.
 func (noWakes) Watch(ids.Identity) (wake <-chan struct{}, stop func()) { return nil, func() {} }

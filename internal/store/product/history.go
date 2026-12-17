@@ -18,9 +18,9 @@ import (
 
 // History answers q's page newest first, in one read: the roots of
 // q.Thread, or of every thread q.Reader reads when it is 0, or with
-// q.About the comments on that root, tombstones in place. A direct thread
-// is read only by its two parties and @user; a thread no row holds, or an
-// about naming no root, answers an empty page.
+// q.About the comments on that root, tombstones in place. A thread
+// q.Reader does not read (reads), one no row holds, or an about naming no
+// root answers an empty page.
 func (s *Messages) History(ctx context.Context, q *store.HistoryQuery) (store.HistoryPage, error) {
 	var out store.HistoryPage
 	now := s.f.now()
@@ -84,7 +84,7 @@ func aboutPage(r *bolttable.ReadTx, q *store.HistoryQuery, now time.Time) ([]sto
 // aboutRoot is the root a names as reader sees it and its history row: a
 // task's id with its opening post when one exists. A ref naming no root,
 // or one reader does not see, answers a nil row; a removed root reads as
-// its tombstone with its comments, which stay as they were.
+// its tombstone.
 func aboutRoot(r *bolttable.ReadTx, a store.About, reader int64, now time.Time) (resolved, *store.HistoryRoot, error) {
 	if a.Kind == rule.AboutTask {
 		return taskHistoryRoot(r, a.ID, reader, now)
@@ -103,7 +103,8 @@ func aboutRoot(r *bolttable.ReadTx, a store.About, reader int64, now time.Time) 
 // newestFirst is the position of seq in a list sorted newest first.
 func newestFirst(seq uint64) []byte { return ordkey.AppendUint64Desc(nil, seq) }
 
-// reads reports whether reader reads th's history.
+// reads reports whether reader reads th's history: a direct thread is
+// read by its two sides and @user, every other thread by everyone.
 func reads(th *threadRow, reader int64) bool {
 	return th.Kind != rule.ThreadDirect || reader == th.A || reader == th.B || reader == int64(userID)
 }
@@ -111,8 +112,7 @@ func reads(th *threadRow, reader int64) bool {
 // visible reports whether reader sees the message m stored under k: a
 // path or announce message is seen by everyone; a direct one by the
 // readers of its thread (reads), its sender, a posting delegate's parent
-// and each identity it was delivered to, a parent's copy included. Every
-// other reader is answered as for an id that names no message.
+// and each identity it was delivered to, a parent's copy included.
 func visible(r *bolttable.ReadTx, k msgKey, m *postRow, reader int64) (bool, error) {
 	if m.Kind != rule.ThreadDirect || reader == m.Sender || (m.Parent != 0 && reader == m.Parent) {
 		return true, nil
@@ -156,9 +156,9 @@ func rootsIn(r *bolttable.ReadTx, thread, reader int64, now time.Time) ([]store.
 	return out, nil
 }
 
-// Conversations answers the threads who reads among those it was
-// delivered to, posted in or follows, each with its newest root and who's
-// unread deliveries in it, newest first, in one read.
+// Conversations answers the threads of threadsOf that who reads and that
+// hold a root, each with its newest root and who's unread deliveries in
+// it, newest first, in one read.
 func (s *Messages) Conversations(ctx context.Context, who ids.Identity, w store.Window) (store.Page[store.Conversation], error) {
 	var out store.Page[store.Conversation]
 	now := s.f.now()
@@ -216,8 +216,8 @@ func conversationOf(r *bolttable.ReadTx, thread, who int64, now time.Time) (c st
 	return c, true, nil
 }
 
-// threadsOf is every thread who has a delivery in, posted in or follows,
-// with its unread deliveries there.
+// threadsOf is every thread who has a delivery in, posted in or follows
+// as a thread, with its unread deliveries there.
 func threadsOf(r *bolttable.ReadTx, who int64) (map[int64]int, error) {
 	out := map[int64]int{}
 	err := deliveriesByReader.Scan(r, bolttable.Range{Prefix: ordkey.AppendInt64(nil, who)}, func(hit bolttable.IndexHit[deliveryKey]) (bool, error) {

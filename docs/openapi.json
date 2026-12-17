@@ -87,19 +87,20 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "maxLength": 128,
+            "maxLength": 32,
             "type": "string",
-            "x-max-bytes": 128
+            "x-max-bytes": 32
           },
           "remote": {
-            "maxLength": 128,
+            "maxLength": 32,
             "type": "string",
-            "x-max-bytes": 128
+            "x-max-bytes": 32
           },
           "repo": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           }
         },
         "required": [
@@ -193,9 +194,9 @@
         "additionalProperties": false,
         "properties": {
           "label": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "ttl_ms": {
             "maximum": 86400000,
@@ -1189,9 +1190,9 @@
         "additionalProperties": false,
         "properties": {
           "to": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           }
         },
         "required": [
@@ -1334,9 +1335,9 @@
             "type": "integer"
           },
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "registered": {
             "type": "boolean"
@@ -1372,9 +1373,9 @@
             "type": "string"
           },
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "parent": {
             "$ref": "#/components/schemas/IdentityRef"
@@ -1383,7 +1384,8 @@
             "items": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             },
             "type": [
               "array",
@@ -1762,15 +1764,16 @@
             "x-max-bytes": 49152
           },
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "paths": {
             "items": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             },
             "maxItems": 256,
             "minItems": 0,
@@ -2303,9 +2306,9 @@
           },
           "unmatched": {
             "items": {
-              "maxLength": 48,
+              "maxLength": 97,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 97
             },
             "type": [
               "array",
@@ -2346,9 +2349,9 @@
           },
           "names": {
             "items": {
-              "maxLength": 48,
+              "maxLength": 97,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 97
             },
             "maxItems": 100,
             "minItems": 1,
@@ -2356,9 +2359,9 @@
           },
           "notify_read": {
             "items": {
-              "maxLength": 48,
+              "maxLength": 97,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 97
             },
             "maxItems": 100,
             "minItems": 1,
@@ -2393,14 +2396,15 @@
             "$ref": "#/components/schemas/ThreadKind"
           },
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           }
         },
         "required": [
@@ -2429,9 +2433,9 @@
             "type": "integer"
           },
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "presence": {
             "$ref": "#/components/schemas/Presence"
@@ -2464,7 +2468,8 @@
             "items": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             },
             "maxItems": 256,
             "minItems": 1,
@@ -2511,7 +2516,8 @@
             "items": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             },
             "type": [
               "array",
@@ -2573,7 +2579,8 @@
             "items": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             },
             "maxItems": 256,
             "minItems": 1,
@@ -2687,15 +2694,16 @@
             "x-max-bytes": 49152
           },
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "paths": {
             "items": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             },
             "maxItems": 256,
             "minItems": 0,
@@ -2734,7 +2742,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "task": {
             "maximum": 9007199254740991,
@@ -2783,9 +2792,9 @@
         "additionalProperties": true,
         "properties": {
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "now": {
             "$ref": "#/components/schemas/IdentityRef"
@@ -2962,7 +2971,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "reason": {
             "type": "string"
@@ -3034,7 +3044,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "reason": {
             "maxLength": 1120,
@@ -3083,9 +3094,9 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "ttl_ms": {
             "maximum": 86400000,
@@ -3103,9 +3114,9 @@
         "properties": {
           "ended": {
             "items": {
-              "maxLength": 48,
+              "maxLength": 97,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 97
             },
             "type": [
               "array",
@@ -3342,7 +3353,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           }
         },
         "required": [
@@ -3364,7 +3376,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           }
         },
         "required": [
@@ -3387,7 +3400,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "project": {
             "maximum": 9007199254740991,
@@ -3488,7 +3502,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "polls": {
             "items": {
@@ -3573,9 +3588,9 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "maxLength": 49152,
+            "maxLength": 65536,
             "type": "string",
-            "x-max-bytes": 49152
+            "x-max-bytes": 65536
           },
           "own": {
             "type": "boolean"
@@ -3583,7 +3598,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "project": {
             "maximum": 9007199254740991,
@@ -3714,7 +3730,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           },
           "project": {
             "maximum": 9007199254740991,
@@ -3807,9 +3824,9 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "maxLength": 49152,
+            "maxLength": 65536,
             "type": "string",
-            "x-max-bytes": 49152
+            "x-max-bytes": 65536
           },
           "clear": {
             "items": {
@@ -3823,9 +3840,9 @@
             ]
           },
           "owner": {
-            "maxLength": 48,
+            "maxLength": 97,
             "type": "string",
-            "x-max-bytes": 48
+            "x-max-bytes": 97
           },
           "project": {
             "maximum": 9007199254740991,
@@ -3874,7 +3891,8 @@
           "path": {
             "maxLength": 1024,
             "type": "string",
-            "x-max-bytes": 1024
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
           }
         },
         "required": [
@@ -4030,14 +4048,14 @@
             ]
           },
           "environment": {
-            "maxLength": 128,
+            "maxLength": 32,
             "type": "string",
-            "x-max-bytes": 128
+            "x-max-bytes": 32
           },
           "machine": {
-            "maxLength": 128,
+            "maxLength": 64,
             "type": "string",
-            "x-max-bytes": 128
+            "x-max-bytes": 64
           }
         },
         "type": "object"
@@ -9288,9 +9306,9 @@
             "name": "label",
             "required": true,
             "schema": {
-              "maxLength": 48,
+              "maxLength": 97,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 97
             }
           },
           {
@@ -11590,7 +11608,7 @@
     },
     "/api/events/wait": {
       "post": {
-        "description": "Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.",
+        "description": "Holds until the caller has an unread wake-eligible delivery, or for wait_ms. Once a wait answers a wake, a wait the same session starts later answers no wake before the caller's next inbox ack or a server restart, only its wait_ms; waits already holding when the wake lands each answer it.",
         "operationId": "events.wait",
         "parameters": [
           {
@@ -13304,7 +13322,8 @@
               "items": {
                 "maxLength": 1024,
                 "type": "string",
-                "x-max-bytes": 1024
+                "x-max-bytes": 1024,
+                "x-min-bytes": 1
               },
               "maxItems": 256,
               "minItems": 0,
@@ -14803,9 +14822,9 @@
             "name": "name",
             "required": true,
             "schema": {
-              "maxLength": 48,
+              "maxLength": 97,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 97
             }
           },
           {
@@ -16488,7 +16507,7 @@
     },
     "/api/inbox/ack": {
       "post": {
-        "description": "Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
+        "description": "Marks read the messages the token's page listed, except one replaced after the page was read, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
         "operationId": "inbox.ack",
         "parameters": [
           {
@@ -21096,7 +21115,8 @@
             "schema": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             }
           },
           {
@@ -28942,7 +28962,7 @@
     },
     "/api/register": {
       "post": {
-        "description": "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.",
+        "description": "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
         "operationId": "identities.register",
         "parameters": [
           {
@@ -29042,6 +29062,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "bad_header",
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
@@ -29089,12 +29110,17 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_header, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "bad_header": {
+                "no_effect": true,
+                "remediation": "Fix the request headers, then send the request again.",
                 "status": 400
               },
               "idempotency_key_unsupported": {
@@ -29886,7 +29912,8 @@
             "schema": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             }
           },
           {
@@ -33228,7 +33255,7 @@
     },
     "/api/revive": {
       "post": {
-        "description": "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.",
+        "description": "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
         "operationId": "identities.revive",
         "parameters": [
           {
@@ -34888,7 +34915,8 @@
             "schema": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             }
           },
           {
@@ -36556,7 +36584,8 @@
             "schema": {
               "maxLength": 1024,
               "type": "string",
-              "x-max-bytes": 1024
+              "x-max-bytes": 1024,
+              "x-min-bytes": 1
             }
           },
           {
@@ -36582,9 +36611,9 @@
             "name": "blocking",
             "required": false,
             "schema": {
-              "maxLength": 48,
+              "maxLength": 98,
               "type": "string",
-              "x-max-bytes": 48
+              "x-max-bytes": 98
             }
           },
           {

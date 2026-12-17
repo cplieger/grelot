@@ -270,7 +270,7 @@ func TestCookieWritesNameAnOrigin(t *testing.T) {
 // Register, revive, a rename and a delegate's label take only an
 // identity's own name, so no agent registers a handle or a spaced name.
 func TestIdentityNamesHaveOneGrammar(t *testing.T) {
-	for _, bad := range []string{"a", "Ada", "ada/review", "ada review", "-ada"} {
+	for _, bad := range []string{"a", "Ada", "ada/review", "ada review", "-ada", strings.Repeat("a", 49)} {
 		for _, c := range []struct {
 			name, path, field string
 			body              map[string]any
@@ -280,7 +280,7 @@ func TestIdentityNamesHaveOneGrammar(t *testing.T) {
 			{"rename", "/api/me/update", "name", map[string]any{"name": bad}},
 			{"delegate label", "/api/delegates", "label", map[string]any{"label": bad, "ttl_ms": 600_000}},
 		} {
-			t.Run(c.name+" "+strings.ReplaceAll(bad, "/", "-slash-"), func(t *testing.T) {
+			t.Run(c.name+" "+strings.ReplaceAll(bad[:min(len(bad), 8)], "/", "-slash-"), func(t *testing.T) {
 				h := newHarness(t)
 				rec := h.serve(req(t, http.MethodPost, c.path, "key k1", "s-ada", c.body))
 				if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, c.field, errcode.FieldPattern) {
@@ -291,5 +291,63 @@ func TestIdentityNamesHaveOneGrammar(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A register, a take-over, a delegate link's spend or a revive that names
+// no Grelot-Session is refused before it reaches the store, so the link
+// stays unspent: by_session indexes no empty session, so no later call
+// could act as what it would write.
+func TestBindingRowsRequireASession(t *testing.T) {
+	h := newHarness(t)
+	for _, c := range []struct {
+		path string
+		body any
+	}{
+		{"/api/register", registerBody("fay", "")},
+		{"/api/register", map[string]any{"name": "ada", "take_over": true}},
+		{"/api/register", registerBody("", "secret")},
+		{"/api/revive", map[string]any{"name": "cyd"}},
+		{"/api/revive", map[string]any{}},
+	} {
+		rec := h.serve(req(t, http.MethodPost, c.path, "key k1", "", c.body))
+		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeBadHeader || !hasField(env, "grelot_session", errcode.FieldRequired) {
+			t.Errorf("%s with no session answered %d %+v, want 400 bad_header naming grelot_session", c.path, rec.Code, env)
+		}
+	}
+	if len(h.agt.regs) != 0 || len(h.agt.me.revived) != 0 {
+		t.Errorf("a call with no session reached the store: %+v, %+v", h.agt.regs, h.agt.me.revived)
+	}
+}
+
+// Where a session runs reaches the store only as keyed hashes, with
+// canonical repos, each repo's checkout once.
+func TestRegisterWhereIsHashedAndCanonical(t *testing.T) {
+	const hash = "0123456789abcdef0123456789abcdef"
+	checkout := func(repo string) map[string]any { return map[string]any{"repo": repo, "id": hash, "remote": hash} }
+	for name, c := range map[string]struct {
+		where any
+		field string
+		code  errcode.Code
+	}{
+		"a raw machine id":     {map[string]any{"machine": "4c4c4544-0042-3510-8051-b4c04f4e4d32"}, "where.machine", errcode.FieldMalformed},
+		"a raw environment":    {map[string]any{"environment": "host"}, "where.environment", errcode.FieldMalformed},
+		"a raw remote":         {map[string]any{"checkouts": []any{map[string]any{"repo": "/workspace/a", "id": hash, "remote": "github.com/o/r"}}}, "where.checkouts[0].remote", errcode.FieldMalformed},
+		"a non-canonical repo": {map[string]any{"checkouts": []any{checkout("/workspace//a")}}, "where.checkouts[0].repo", errcode.FieldMalformed},
+		"a repo twice":         {map[string]any{"checkouts": []any{checkout("/workspace/a"), checkout("/workspace/a")}}, "where.checkouts[1].repo", errcode.FieldDuplicate},
+	} {
+		h := newHarness(t)
+		rec := h.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-fay", map[string]any{"name": "fay", "where": c.where}))
+		if env := envelope(t, rec); env.Code != codeInvalidBody || !hasField(env, c.field, c.code) {
+			t.Errorf("%s answered %d %+v, want invalid_body naming %s %s", name, rec.Code, env, c.field, c.code)
+		}
+		if len(h.agt.regs) != 0 {
+			t.Errorf("%s reached the store", name)
+		}
+	}
+	h := newHarness(t)
+	where := map[string]any{"machine": "dmi:" + hash, "environment": hash, "checkouts": []any{checkout("/workspace/a"), checkout("/workspace/b")}}
+	if rec := h.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-fay", map[string]any{"name": "fay", "where": where})); rec.Code != http.StatusCreated {
+		t.Errorf("a hashed where answered %d %s, want 201", rec.Code, rec.Body)
 	}
 }

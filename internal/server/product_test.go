@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/docs"
 	"github.com/cplieger/grelot/v2/internal/ids"
@@ -152,8 +155,8 @@ func postAs(t *testing.T, h *harness, key, session string, body map[string]any) 
 	return decode[PostAnswer](t, rec)
 }
 
-// A names wake wakes only its names, a follower below level all
-// is delivered quietly, and the receipts say who woke.
+// A root post's names wake wakes only its names, a mentions-level
+// follower is delivered quietly, and the receipts say who woke.
 func TestProductOnlyNamesWake(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	ps.register(t, "k3", "s-cyd", "cyd")
@@ -217,7 +220,6 @@ func drain(ch chan struct{}) {
 	}
 }
 
-// within fails t after 10 s, so a lost signal fails where it is lost.
 func within[T any](t *testing.T, ch <-chan T, what string) T {
 	t.Helper()
 	select {
@@ -230,9 +232,10 @@ func within[T any](t *testing.T, ch <-chan T, what string) T {
 	return zero
 }
 
-// "Live updates" but its last two cases, over the product file with no
-// change feed: a wait answers from the unread deliveries it reads.
-func TestProductLiveUpdates(t *testing.T) {
+// Waits one after another over the product file with no change feed: an
+// unread wake answers the first at once, a later one only after an ack
+// or a restart.
+func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 	quiet := func(ps *productServer) { postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNone)) }
 	loud := func(ps *productServer) { postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada")) }
 	ack := func(t *testing.T, ps *productServer) {
@@ -368,8 +371,7 @@ func TestProductATakeOverEndsTheOldSessionsWait(t *testing.T) {
 }
 
 // A wake the old session's wait took and never acked does not hold back
-// the session that takes the identity over: the one-wake mark is the
-// binding's, not the identity's.
+// the session that takes the identity over.
 func TestProductATakeOverIsWokenByAWakeTheOldSessionTook(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada"))
@@ -386,10 +388,9 @@ func TestProductATakeOverIsWokenByAWakeTheOldSessionTook(t *testing.T) {
 	}
 }
 
-// Two waits of one binding share its one-wake mark however their headers
-// name it: after a plain wait took the wake, a wait naming Grelot-Self
-// does not wake again before an ack.
-func TestProductAWakeIsTakenOncePerBinding(t *testing.T) {
+// After a plain wait took the wake, a later wait of the same binding
+// naming Grelot-Self does not wake again before an ack.
+func TestProductALaterSelfWaitDoesNotWakeAgain(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada"))
 	if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
@@ -423,8 +424,8 @@ func TestProductATakenOverWaitAnswersNotFoundAtItsDeadline(t *testing.T) {
 	}
 }
 
-// The statistics count a direct post only for its readers: the caller
-// reaches the store's scan.
+// The statistics count a direct post for its two sides and @user, not
+// for an unrelated agent: the caller reaches the store's scan.
 func TestProductStatsCountADirectPostForItsReaders(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	ps.register(t, "k3", "s-cyd", "cyd")
@@ -550,5 +551,75 @@ func TestProductDelegateGate(t *testing.T) {
 	}
 	if rec := ps.serve(req(t, http.MethodGet, "/api/inbox", "key k2", "s-bob", nil)); rec.Code != http.StatusOK {
 		t.Errorf("another identity's call answered %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
+// A delegate's rename is refused naming name: its name is its handle.
+func TestProductADelegateKeepsItsHandle(t *testing.T) {
+	if !servedLeases {
+		t.Skip("this build serves no leases, so no delegate exists: TestProductDelegateGate checks the refusal")
+	}
+	ps := newProductServer(t).people(t)
+	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-sub", map[string]any{"delegate": link})); rec.Code != http.StatusCreated {
+		t.Fatalf("the link's spend answered %d %s, want 201", rec.Code, rec.Body)
+	}
+	rec := ps.serve(req(t, http.MethodPost, "/api/me/update", "key k1", "s-sub", map[string]any{"name": "bob"}))
+	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, "name", errcode.FieldEnum) {
+		t.Errorf("a delegate's rename answered %d %+v, want 400 invalid_body naming name", rec.Code, env)
+	}
+}
+
+// A task takes a post's body bound, and an update every ref at its full
+// length too, with every byte JSON-escaped (Go escapes < and > as \u003c
+// and \u003e); one byte more of body is refused naming body.
+func TestProductTaskTakesItsLargestRequest(t *testing.T) {
+	ps := newProductServer(t).people(t)
+	full := strings.Repeat("<", wire.MaxPostBytes)
+	rec := ps.call(t, asAda, http.MethodPost, "/api/tasks", map[string]any{"title": "notes", "path": "/workspace/x", "body": full})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("a %d-byte body answered %d %.200s, want 201", len(full), rec.Code, rec.Body)
+	}
+	row := decode[TaskRow](t, rec)
+	if row.Body != full {
+		t.Errorf("the stored body holds %d bytes, want %d", len(row.Body), len(full))
+	}
+	over := map[string]any{"title": "notes", "path": "/workspace/x", "body": full + "<"}
+	if env := envelope(t, ps.call(t, asAda, http.MethodPost, "/api/tasks", over)); env.Code != codeInvalidBody || !hasField(env, "body", errcode.FieldRange) {
+		t.Errorf("a create body past the bound answered %+v, want invalid_body naming body", env)
+	}
+	refs := make([]string, wire.MaxRefs)
+	for i := range refs {
+		refs[i] = strings.Repeat(">", wire.MaxPathBytes-3) + fmt.Sprintf("%03d", i)
+	}
+	body := full[1:] + ">"
+	rec = ps.update(t, asAda, taskURL(row.ID, "update"), row.Tag, map[string]any{"body": body, "refs": refs})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("an update of a %d-byte body and %d full refs answered %d %.200s, want 200", len(body), len(refs), rec.Code, rec.Body)
+	}
+	got := decode[TaskRow](t, rec)
+	if got.Body != body || !slices.Equal(got.Refs, refs) {
+		t.Errorf("the update stored a %d-byte body and %d refs, want the %d-byte body and %d refs sent", len(got.Body), len(got.Refs), len(body), len(refs))
+	}
+	over = map[string]any{"body": full + ">"}
+	if env := envelope(t, ps.update(t, asAda, taskURL(row.ID, "update"), got.Tag, over)); env.Code != codeInvalidBody || !hasField(env, "body", errcode.FieldRange) {
+		t.Errorf("an update body past the bound answered %+v, want invalid_body naming body", env)
+	}
+}
+
+// A project takes its count bound of paths, each at its full length and
+// every byte JSON-escaped.
+func TestProductProjectTakesItsLargestPaths(t *testing.T) {
+	ps := newProductServer(t).people(t)
+	paths := make([]string, 256)
+	for i := range paths {
+		paths[i] = "/" + strings.Repeat("<", wire.MaxPathBytes-4) + fmt.Sprintf("%03d", i)
+	}
+	rec := ps.call(t, asAda, http.MethodPost, "/api/projects", map[string]any{"name": "wide", "paths": paths})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("a project of %d full paths answered %d %.200s, want 201", len(paths), rec.Code, rec.Body)
+	}
+	if got := decode[ProjectRow](t, rec).Paths; len(got) != len(paths) {
+		t.Errorf("the project holds %d paths, want %d", len(got), len(paths))
 	}
 }

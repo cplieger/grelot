@@ -93,8 +93,7 @@ func (s *Tasks) UpdateProject(ctx context.Context, id ids.Project, tag string, u
 	return out, err
 }
 
-// edit applies u to p, advancing its revision only when that changed p,
-// and reports whether it changed and whether its paths moved.
+// edit's no-op keeps the revision the tag is built from.
 func (p *projectRow) edit(u *store.ProjectUpdate) (changed, moved bool) {
 	name, outcome := p.Name, p.Outcome
 	moved = u.Paths != nil && !slices.Equal(*u.Paths, p.Paths)

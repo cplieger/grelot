@@ -259,7 +259,7 @@ export const decodeIdentityRef: Decoder<IdentityRef> = (v) => {
   };
   {
     const $v = own(o, "name");
-    if ($v !== undefined && $v !== null) out.name = checkBytes(reqStr(o, "name", "$.identity_ref"), 0, 48, "$.identity_ref.name");
+    if ($v !== undefined && $v !== null) out.name = checkBytes(reqStr(o, "name", "$.identity_ref"), 0, 97, "$.identity_ref.name");
   }
   return out;
 };
@@ -268,11 +268,11 @@ export const decodeIdentityRow: Decoder<IdentityRow> = (v) => {
   const o = asObject(v, "$.identity_row");
   const out: IdentityRow = {
     created: reqStr(o, "created", "$.identity_row"),
-    name: checkBytes(reqStr(o, "name", "$.identity_row"), 0, 48, "$.identity_row.name"),
+    name: checkBytes(reqStr(o, "name", "$.identity_row"), 0, 97, "$.identity_row.name"),
     description: reqStr(o, "description", "$.identity_row"),
     key_id: reqStr(o, "key_id", "$.identity_row"),
     tag: reqStr(o, "tag", "$.identity_row"),
-    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 1024, "$.identity_row.paths"), "$.identity_row.paths"),
+    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 1, 1024, "$.identity_row.paths"), "$.identity_row.paths"),
     id: checkRange(reqNum(o, "id", "$.identity_row"), 1, 9007199254740991, "$.identity_row.id"),
     generation: checkRange(reqNum(o, "generation", "$.identity_row"), 1, 9007199254740991, "$.identity_row.generation"),
   };
@@ -644,7 +644,7 @@ export const decodePollRow: Decoder<PollRow> = (v) => {
 export const decodePostAnswer: Decoder<PostAnswer> = (v) => {
   const o = asObject(v, "$.post_answer");
   const out: PostAnswer = {
-    unmatched: own(o, "unmatched") === null ? [] : decodeArray(own(o, "unmatched"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 48, "$.post_answer.unmatched"), "$.post_answer.unmatched"),
+    unmatched: own(o, "unmatched") === null ? [] : decodeArray(own(o, "unmatched"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 97, "$.post_answer.unmatched"), "$.post_answer.unmatched"),
     renamed: own(o, "renamed") === null ? [] : decodeArray(own(o, "renamed"), decodeRenamedName, "$.post_answer.renamed"),
     about: decodeAboutRow(reqRaw(o, "about", "$.post_answer")),
     ref: decodeMessageRef(reqRaw(o, "ref", "$.post_answer")),
@@ -686,7 +686,7 @@ export const decodePreviousHolder: Decoder<PreviousHolder> = (v) => {
   }
   {
     const $v = own(o, "name");
-    if ($v !== undefined && $v !== null) out.name = checkBytes(reqStr(o, "name", "$.previous_holder"), 0, 48, "$.previous_holder.name");
+    if ($v !== undefined && $v !== null) out.name = checkBytes(reqStr(o, "name", "$.previous_holder"), 0, 97, "$.previous_holder.name");
   }
   return out;
 };
@@ -697,7 +697,7 @@ export const decodeProjectRow: Decoder<ProjectRow> = (v) => {
     name: reqStr(o, "name", "$.project_row"),
     outcome: reqStr(o, "outcome", "$.project_row"),
     tag: reqStr(o, "tag", "$.project_row"),
-    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 1024, "$.project_row.paths"), "$.project_row.paths"),
+    paths: own(o, "paths") === null ? [] : decodeArray(own(o, "paths"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 1, 1024, "$.project_row.paths"), "$.project_row.paths"),
     id: checkRange(reqNum(o, "id", "$.project_row"), 1, 9007199254740991, "$.project_row.id"),
     remaining: checkRange(reqNum(o, "remaining", "$.project_row"), 0, 9007199254740991, "$.project_row.remaining"),
     ready: checkRange(reqNum(o, "ready", "$.project_row"), 0, 9007199254740991, "$.project_row.ready"),
@@ -745,7 +745,7 @@ export const decodeReleasedRow: Decoder<ReleasedRow> = (v) => {
   const o = asObject(v, "$.released_row");
   const out: ReleasedRow = {
     freed_since: reqStr(o, "freed_since", "$.released_row"),
-    path: checkBytes(reqStr(o, "path", "$.released_row"), 0, 1024, "$.released_row.path"),
+    path: checkBytes(reqStr(o, "path", "$.released_row"), 1, 1024, "$.released_row.path"),
     freed_reason: reqOneOf(o, "freed_reason", FREED_REASONS, "$.released_row"),
     last_holder: decodePreviousHolder(reqRaw(o, "last_holder", "$.released_row")),
     id: checkRange(reqNum(o, "id", "$.released_row"), 1, 9007199254740991, "$.released_row.id"),
@@ -770,7 +770,7 @@ export const decodeRemovalRow: Decoder<RemovalRow> = (v) => {
 export const decodeRenamedName: Decoder<RenamedName> = (v) => {
   const o = asObject(v, "$.renamed_name");
   const out: RenamedName = {
-    name: checkBytes(reqStr(o, "name", "$.renamed_name"), 0, 48, "$.renamed_name.name"),
+    name: checkBytes(reqStr(o, "name", "$.renamed_name"), 0, 97, "$.renamed_name.name"),
     now: decodeIdentityRef(reqRaw(o, "now", "$.renamed_name")),
   };
   return out;
@@ -869,7 +869,7 @@ export const decodeReservationRow: Decoder<ReservationRow> = (v) => {
   const o = asObject(v, "$.reservation_row");
   const out: ReservationRow = {
     expires: reqStr(o, "expires", "$.reservation_row"),
-    path: checkBytes(reqStr(o, "path", "$.reservation_row"), 0, 1024, "$.reservation_row.path"),
+    path: checkBytes(reqStr(o, "path", "$.reservation_row"), 1, 1024, "$.reservation_row.path"),
     reason: reqStr(o, "reason", "$.reservation_row"),
     holder: decodeIdentityRef(reqRaw(o, "holder", "$.reservation_row")),
     id: checkRange(reqNum(o, "id", "$.reservation_row"), 1, 9007199254740991, "$.reservation_row.id"),
@@ -913,7 +913,7 @@ export const decodeReviveAnswer: Decoder<ReviveAnswer> = (v) => {
 export const decodeRevokeAnswer: Decoder<RevokeAnswer> = (v) => {
   const o = asObject(v, "$.revoke_answer");
   const out: RevokeAnswer = {
-    ended: own(o, "ended") === null ? [] : decodeArray(own(o, "ended"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 48, "$.revoke_answer.ended"), "$.revoke_answer.ended"),
+    ended: own(o, "ended") === null ? [] : decodeArray(own(o, "ended"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 97, "$.revoke_answer.ended"), "$.revoke_answer.ended"),
     link: reqBool(o, "link", "$.revoke_answer"),
   };
   return out;
@@ -1008,7 +1008,7 @@ export const decodeSubscriptionTarget: Decoder<SubscriptionTarget> = (v) => {
   };
   {
     const $v = own(o, "path");
-    if ($v !== undefined && $v !== null) out.path = checkBytes(reqStr(o, "path", "$.subscription_target"), 0, 1024, "$.subscription_target.path");
+    if ($v !== undefined && $v !== null) out.path = checkBytes(reqStr(o, "path", "$.subscription_target"), 1, 1024, "$.subscription_target.path");
   }
   {
     const $v = own(o, "id");
@@ -1025,7 +1025,7 @@ export const decodeTaskAnswer: Decoder<TaskAnswer> = (v) => {
     updated: reqStr(o, "updated", "$.task_answer"),
     state: reqOneOf(o, "state", STATES, "$.task_answer"),
     column: reqOneOf(o, "column", COLUMNS, "$.task_answer"),
-    path: checkBytes(reqStr(o, "path", "$.task_answer"), 0, 1024, "$.task_answer.path"),
+    path: checkBytes(reqStr(o, "path", "$.task_answer"), 1, 1024, "$.task_answer.path"),
     title: reqStr(o, "title", "$.task_answer"),
     body: reqStr(o, "body", "$.task_answer"),
     tag: reqStr(o, "tag", "$.task_answer"),
@@ -1115,7 +1115,7 @@ export const decodeTaskRow: Decoder<TaskRow> = (v) => {
     updated: reqStr(o, "updated", "$.task_row"),
     state: reqOneOf(o, "state", STATES, "$.task_row"),
     column: reqOneOf(o, "column", COLUMNS, "$.task_row"),
-    path: checkBytes(reqStr(o, "path", "$.task_row"), 0, 1024, "$.task_row.path"),
+    path: checkBytes(reqStr(o, "path", "$.task_row"), 1, 1024, "$.task_row.path"),
     title: reqStr(o, "title", "$.task_row"),
     body: reqStr(o, "body", "$.task_row"),
     tag: reqStr(o, "tag", "$.task_row"),
@@ -1213,7 +1213,7 @@ export const decodeThread: Decoder<Thread> = (v) => {
   };
   {
     const $v = own(o, "path");
-    if ($v !== undefined && $v !== null) out.path = checkBytes(reqStr(o, "path", "$.thread"), 0, 1024, "$.thread.path");
+    if ($v !== undefined && $v !== null) out.path = checkBytes(reqStr(o, "path", "$.thread"), 1, 1024, "$.thread.path");
   }
   {
     const $v = own(o, "direct");

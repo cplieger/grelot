@@ -142,15 +142,22 @@ type DependantRow struct {
 	Unblocks bool         `json:"unblocks"`
 }
 
+// Blocking is the blocking filter's value: a name with an optional
+// leading @, or BlockingMe.
+type Blocking string
+
+// Bytes is the lengths the server takes.
+func (Blocking) Bytes() (lo, hi int) { return 0, len("@") + wire.MaxHandleBytes }
+
 // BlockingMe is the blocking filter's value for the caller's own
 // identity, which a name never spells.
-const BlockingMe wire.Name = "@me"
+const BlockingMe Blocking = "@me"
 
 // TaskCreateBody is a new task: open by default, or a draft, which alone
 // takes Revisit and never Own.
 type TaskCreateBody struct {
 	Revisit *time.Time      `json:"revisit,omitempty"`
-	Body    *wire.Text      `json:"body,omitempty"`
+	Body    *wire.PostText  `json:"body,omitempty"`
 	Project *wire.ProjectID `json:"project,omitempty"`
 	State   *rule.State     `json:"state,omitempty"`
 	Path    wire.WorkPath   `json:"path"`
@@ -170,7 +177,7 @@ type TaskUpdateBody struct {
 	State   *rule.State     `json:"state,omitempty"`
 	Owner   *wire.Name      `json:"owner,omitempty"`
 	Revisit *time.Time      `json:"revisit,omitempty"`
-	Body    *wire.Text      `json:"body,omitempty"`
+	Body    *wire.PostText  `json:"body,omitempty"`
 	Project *wire.ProjectID `json:"project,omitempty"`
 	Clear   TaskFields      `json:"clear,omitempty"`
 }
@@ -207,7 +214,7 @@ type TaskListQuery struct {
 	Path     *wire.WorkPath  `json:"path,omitempty"`
 	Project  *wire.ProjectID `json:"project,omitempty"`
 	State    *StateFilter    `json:"state,omitempty"`
-	Blocking *wire.Name      `json:"blocking,omitempty"`
+	Blocking *Blocking       `json:"blocking,omitempty"`
 	StaleMS  *wire.StaleMS   `json:"stale_ms,omitempty"`
 	Since    *time.Time      `json:"since,omitempty"`
 	httpwire.Page

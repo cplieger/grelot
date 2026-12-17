@@ -32,8 +32,8 @@ func (h *hold) reservation() store.Reservation {
 }
 
 // held reports whether h is held at now: its deadline is ahead and its
-// holder live. Nothing frees a reservation at either end until bolttable
-// v2/expiry, so every read and contention check reads both.
+// holder live. Nothing deletes a row at either end, so every read and
+// contention check asks held, and an ended row never blocks a reservation.
 func held(r *bolttable.ReadTx, h *reservationRow, now time.Time) (bool, error) {
 	if !h.Expires.After(now) {
 		return false, nil
@@ -239,8 +239,6 @@ func freeAll(tx *bolttable.Tx, who int64, now time.Time, reason store.FreedReaso
 	return nil
 }
 
-// dropReleased deletes every released row whose path overlaps p, so a
-// path reads its holder or its previous holder, never both.
 func dropReleased(tx *bolttable.Tx, p ids.WorkPath) error {
 	var gone []int64
 	err := overlapScan(tx.Read(), releasedByPath, p, func(id int64) error {
@@ -315,8 +313,7 @@ func (s *Reservations) OnPath(ctx context.Context, p ids.WorkPath, w store.Windo
 			if err != nil || !found {
 				return err
 			}
-			// The release record stays, for when the overlapping hold
-			// ends, but reads only while no hold overlaps it.
+			// The release record stays for when the overlapping hold ends.
 			still, err := overlapping(r, rel.Path, now)
 			if err != nil || len(still) != 0 {
 				return err

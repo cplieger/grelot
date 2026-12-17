@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/grelot/v2/internal/ids"
@@ -448,8 +449,25 @@ func TestDailyPosts(t *testing.T) {
 	}
 }
 
-// A direct post counts in the statistics only for a reader of it: its two
-// sides and @user, never a third agent.
+// DailyPosts labels each span by the instant it starts, 24 hours apart,
+// across a daylight-saving change too.
+func TestDailyPostsLabelsItsSpans(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 3, 28, 0, 0, 0, 0, paris)
+	got, err := newFile(t, nil).Stats().DailyPosts(t.Context(), from, 3, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []time.Time{from, from.Add(24 * time.Hour), from.Add(48 * time.Hour)}; !slices.Equal(got.Days, want) {
+		t.Errorf("days %v, want %v", got.Days, want)
+	}
+}
+
+// A direct post counts in the statistics for its two sides and @user,
+// not for an unrelated agent.
 func TestDailyPostsCountADirectPostForItsReaders(t *testing.T) {
 	tf := newFile(t, nil)
 	a := agent(t, tf, "aa", "/workspace/x")

@@ -24,8 +24,7 @@ type Identities interface {
 	Act(ctx context.Context, q store.ActQuery) (store.Bound, error)
 }
 
-// Messages is the message store, built on bolttable. A write answers its
-// names with its row.
+// Messages is the message store, built on bolttable.
 type Messages interface {
 	// Post resolves p's names and commits the post in one transaction.
 	Post(ctx context.Context, p *store.PostWrite) (store.Posted, error)
@@ -37,7 +36,7 @@ type Messages interface {
 	// is never counted again.
 	DeleteThread(ctx context.Context, d store.ThreadDelete) error
 	// Replace commits r in one write and answers the row as its sender
-	// reads it; a repeat answers Changed false and writes nothing.
+	// reads it.
 	Replace(ctx context.Context, r *store.Replace) (store.Replaced, error)
 	// History answers q's page and, on an About read, its root.
 	History(ctx context.Context, q *store.HistoryQuery) (store.HistoryPage, error)
@@ -51,8 +50,6 @@ type Messages interface {
 	// Receipts answers the deliveries of the one message ref names, as
 	// reader reads them; store.ErrNotFound when it names none reader sees.
 	Receipts(ctx context.Context, ref ids.MessageRef, reader ids.Identity) ([]store.Receipt, error)
-	// Follow and Unfollow resolve a task or post target to its root, a
-	// *store.RootError when none fits.
 	Follow(ctx context.Context, f store.Follow) error
 	Unfollow(ctx context.Context, f store.Follow) error
 	// TaskPolls answers every live poll linked to task, newest first, in
@@ -60,18 +57,15 @@ type Messages interface {
 	TaskPolls(ctx context.Context, task ids.Task) ([]store.PollLink, error)
 }
 
-// Reservations is the reservation store, built on bolttable. A write
-// answers its names with its row, so a committed write reads nothing
-// after the commit that could fail it.
+// Reservations is the reservation store, built on bolttable.
 type Reservations interface {
 	Reserve(ctx context.Context, r *store.Reservation) (store.Reserved, error)
 	// Renew moves the reservation's expiry to until.
 	Renew(ctx context.Context, id ids.Reservation, by ids.Identity, until time.Time) (store.Reserved, error)
 	Release(ctx context.Context, id ids.Reservation, by ids.Identity) error
 	Reservations(ctx context.Context, holder ids.Identity, w store.Window) (store.Page[store.Reservation], error)
-	// OnPath answers every identity's reservations on path, above it or
-	// under it, and the released rows overlapping it that no held
-	// reservation overlaps, in one read.
+	// OnPath answers the holds overlapping path and the releases there
+	// that no hold overlaps, in one read.
 	OnPath(ctx context.Context, path ids.WorkPath, w store.Window) (store.PathReservations, error)
 	// Holders answers the reservations on each path or above it that
 	// another identity than by holds, by's delegate parent apart too, the
@@ -114,8 +108,7 @@ type Tasks interface {
 	UpdateProject(ctx context.Context, id ids.Project, tag string, u *store.ProjectUpdate) (store.Project, error)
 }
 
-// Agents is the identity and delegate store, built on bolttable. A write
-// answers its names with its row.
+// Agents is the identity and delegate store, built on bolttable.
 type Agents interface {
 	// Delegate mints a delegate link; store.ErrLeasesPending on a build
 	// with no leases.
@@ -166,6 +159,6 @@ type Wakes interface {
 // Stats answers the store scans the statistics read.
 type Stats interface {
 	// DailyPosts counts each day's posts by thread kind, a direct post
-	// only when reader reads it.
+	// only when it is visible to reader.
 	DailyPosts(ctx context.Context, from time.Time, days int, reader ids.Identity) (store.Daily[rule.ThreadKind], error)
 }

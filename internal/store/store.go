@@ -178,8 +178,8 @@ func (e *UnknownNameError) Error() string {
 // A server post has Status, Actor (0 for none) and the fact fields its
 // kind carries: Task, Opens, To, Reason, Count, Counts and Result. A root
 // carries Comments, its live agent comments, and Following, whether the
-// reader follows it or wrote it. ReplacedAt is a replace's time as this
-// reader sees it.
+// reader follows it or wrote it. ReplacedAt is when a replace last made
+// this reader's delivery unread, or for its sender the latest replace.
 type Message struct {
 	At         time.Time
 	ReplacedAt time.Time
@@ -346,8 +346,9 @@ type Replace struct {
 
 // Replaced is a replace's answer: the row as its sender reads it, how many
 // read deliveries it re-armed, and the instant the retract window closes.
-// Changed is false for a repeat, which writes nothing. Names holds the
-// name of every identity the row names, read in the same write.
+// Changed is false when an otherwise valid replace sends unchanged
+// content, and then nothing is written. Names holds the name of every
+// identity the row names, read in the same write.
 type Replaced struct {
 	RetractBy time.Time
 	Names     map[ids.Identity]Named
@@ -382,7 +383,7 @@ type ThreadDelete struct {
 
 // Notice tells a reader that a post or a whole thread it had read was
 // removed; it carries no content. Ref is zero for a thread's notice. ID
-// orders a reader's notices, so an ack deletes those up to one id.
+// orders a reader's notices.
 type Notice struct {
 	At     time.Time
 	Kind   RemovalKind
@@ -405,10 +406,9 @@ type InboxPage struct {
 	Page    Page[Message]
 }
 
-// Ack is an ack of one inbox page, in one write: it marks read the
-// deliveries from seq Lo to Hi (none when both are 0), deletes the
-// notices up to NoticeThrough and records At as the last read. Head is
-// the page's InboxPage.Head.
+// Ack is one inbox page's ack: its deliveries from seq Lo to Hi (none
+// when both are 0), its notices up to NoticeThrough, the page's
+// InboxPage.Head, and At, when it was made.
 type Ack struct {
 	At            time.Time
 	Head          time.Time
@@ -555,8 +555,7 @@ type Task struct {
 	// the ref of the opening post it wrote.
 	Opened *ids.MessageRef
 	// Names is set only on a write's answer: the name of every identity
-	// the row names, read in the write's transaction, so a write that
-	// committed reads nothing after its commit to answer.
+	// the row names, read in the write's transaction.
 	Names         map[ids.Identity]Named
 	State         rule.State
 	UnownedReason FreedReason
@@ -855,6 +854,9 @@ type Renamed struct {
 // it would end, owns an open task or holds a reservation.
 var ErrHoldsWork = errors.New("store: the identity holds work")
 
+// ErrHandleRename is a delegate's rename, refused: its name is its handle.
+var ErrHandleRename = errors.New("store: a delegate's name is its handle")
+
 // Revival revives the dormant identity bound to KeyID and Session, or with
 // Name a dormant identity of Where's environment moved to Session; a TTL
 // of 0 keeps the store's default lease.
@@ -917,15 +919,15 @@ type Revision struct {
 	Binding    uint64
 }
 
-// Bound is what a call resolves to: the identity it acts as and, for a
-// key, the revision of every row in the call's authority chain as it was
-// admitted: Acts, the row of the identity the call acts as, and Session,
-// the row its key and session are bound to, which is that same row unless
-// the call acts through Grelot-As as a delegate of it. The chain has no
-// third link: Grelot-As names only a delegate of the session's identity,
-// and a delegate mints no delegate.
+// Bound is what a call resolves to: the identity ID it acts as and, for a
+// key, the identity Through its key and session are bound to, the same
+// one unless the call acts through Grelot-As as a delegate of it, with
+// each row's revision as it was admitted, Acts and Session. The chain has
+// no third link: Grelot-As names only a delegate of the session's
+// identity, and a delegate mints no delegate.
 type Bound struct {
 	ID      ids.Identity
+	Through ids.Identity
 	Acts    Revision
 	Session Revision
 }
@@ -939,8 +941,8 @@ type Acting struct {
 
 type actingKey struct{}
 
-// WithActing attaches a, the binding a key's call was admitted under, to
-// ctx, for the store's transactions run under ctx to check.
+// WithActing answers ctx carrying a copy of a, the binding a key's call
+// was admitted under.
 func WithActing(ctx context.Context, a *Acting) context.Context {
 	return context.WithValue(ctx, actingKey{}, *a)
 }

@@ -16,8 +16,8 @@ import (
 // Every sequence of up to three identity changes over a parent P and its
 // delegate D on keys A and B runs on a fresh file, after three calls were
 // admitted: P's own session, D's, and P's session acting as D. Each call
-// is then read as a held wait (Unread) and a held me.get (Me), and an
-// independent model decides whether it still acts. A build that serves no
+// then calls Unread and Me directly, and an independent model decides
+// whether it still acts. A build that serves no
 // leases runs P's operations and P's own call only.
 func TestAHeldCallEndsWhenItsAuthorityChainChanges(t *testing.T) {
 	ops := chainOps()
@@ -69,29 +69,23 @@ func TestAHeldCallEndsAtALeaseEnd(t *testing.T) {
 	check()
 }
 
-// A delegate's handle given to a new delegate ends a Grelot-As call
-// admitted under the first one, though the new one is at the first one's
-// revisions: D renamed and then revoked frees its first handle, and a new
-// link of the same label registers it, so only the identity id differs.
-func TestAHeldCallEndsWhenItsHandleIsReissued(t *testing.T) {
+// A revoked delegate's handle stays held as retired: a new link of its
+// label registers nothing, so no later delegate takes the handle a
+// Grelot-As call was admitted under, and that call ends.
+func TestARevokedHandleIsNeverReissued(t *testing.T) {
 	if !servesLeases {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	c := newChainCase(t)
 	calls := c.admit(t)
-	c.rename(t, &c.d)
 	c.revoke(t)
 	if _, err := c.tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s2"), Parent: c.p.id}); err != nil {
 		t.Fatal(err)
 	}
-	again, err := c.tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s2")), KeyID: chainKeyA, Session: "s-sub2"})
-	if err != nil || again.Identity.Name != chainAs || again.Identity.ID == c.d.id {
-		t.Fatalf("the second delegate registered %+v, %v; want a new identity holding %s", again, err, chainAs)
-	}
-	as := &calls[len(calls)-1]
-	b, err := c.tf.Identities().Act(t.Context(), as.query)
-	if err != nil || b.ID != again.Identity.ID || b.Acts != as.bound.Acts || b.Session != as.bound.Session {
-		t.Fatalf("%s now acts as %+v, %v; want the second delegate at the first one's revisions %+v", as.name, b, err, as.bound)
+	_, err := c.tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s2")), KeyID: chainKeyA, Session: "s-sub2"})
+	var held *store.NameHeldError
+	if !errors.As(err, &held) || held.Reason != reasonRetired {
+		t.Fatalf("a new link of the revoked label registered: %v; want %s held as retired", err, chainAs)
 	}
 	for i := range calls {
 		calls[i].check(t, c)
@@ -133,12 +127,13 @@ type chainRow struct {
 
 func (r *chainRow) holds() bool { return !r.ended && !r.moved }
 
-// claimed means another identity holds P's admitted pair (key A, s-ada).
+// claimer is the other identity holding P's admitted pair (key A, s-ada),
+// 0 for none.
 type chainCase struct {
 	tf      *testFile
 	p, d    chainRow
 	claims  int
-	claimed bool
+	claimer ids.Identity
 }
 
 func newChainCase(t *testing.T) *chainCase {
@@ -157,7 +152,7 @@ func newChainCase(t *testing.T) *chainCase {
 	if err != nil || d.Identity.Name != chainAs {
 		t.Fatalf("the delegate registered %+v, %v", d, err)
 	}
-	c.d = chainRow{id: d.Identity.ID, name: chainAs, other: "ada/other", key: chainKeyA, session: chainSub}
+	c.d = chainRow{id: d.Identity.ID, name: chainAs, key: chainKeyA, session: chainSub}
 	return c
 }
 
@@ -170,8 +165,9 @@ type chainOp struct {
 // chainOps are the operations a sequence picks from. A transfer to the
 // key a row is on (a re-key) advances its binding revision like any
 // transfer; a take-over (P only: a delegate is never taken over) advances
-// its generation; the claim registers another identity on P's admitted
-// pair once P has left it. A build that serves no leases runs only the
+// its generation; a rename is P's only, since a delegate's name is its
+// handle; the claim registers another identity on P's admitted pair once
+// P has left it. A build that serves no leases runs only the
 // operations on P.
 func chainOps() []chainOp {
 	all := []chainOp{
@@ -180,7 +176,6 @@ func chainOps() []chainOp {
 		{name: "transfer D to A", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.d, chainKeyA) }, delegate: true},
 		{name: "transfer D to B", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.d, chainKeyB) }, delegate: true},
 		{name: "rename P", run: func(c *chainCase, t *testing.T) { c.rename(t, &c.p) }},
-		{name: "rename D", run: func(c *chainCase, t *testing.T) { c.rename(t, &c.d) }, delegate: true},
 		{name: "take over P", run: (*chainCase).takeOver},
 		{name: "revoke D", run: (*chainCase).revoke, delegate: true},
 		{name: "retire P", run: (*chainCase).retire},
@@ -218,7 +213,7 @@ func (c *chainCase) transfer(t *testing.T, x *chainRow, key string) {
 	}
 	if x == &c.p && key == chainKeyA && x.session == chainSession {
 		// The transfer empties the pair from the claimer.
-		c.claimed = false
+		c.claimer = 0
 	}
 	x.key, x.moved = key, true
 }
@@ -235,8 +230,8 @@ func (c *chainCase) rename(t *testing.T, x *chainRow) {
 	x.name, x.other = to, x.name
 }
 
-// A take-over onto the pair the claimer holds answers the claimer
-// unchanged.
+// A take-over onto the pair the claimer holds answers the claimer's own
+// identity id.
 func (c *chainCase) takeOver(t *testing.T) {
 	t.Helper()
 	if c.p.ended {
@@ -247,12 +242,12 @@ func (c *chainCase) takeOver(t *testing.T) {
 		to = chainSessionB
 	}
 	got, err := c.tf.Agents().Register(t.Context(), &store.Registration{Name: c.p.name, KeyID: c.p.key, Session: to, TakeOver: true, Where: &testWhere})
-	held := c.claimed && c.p.key == chainKeyA && to == chainSession
+	held := c.claimer != 0 && c.p.key == chainKeyA && to == chainSession
 	switch {
 	case err != nil:
 		t.Fatalf("take-over of %s onto %s: %v", c.p.name, to, err)
-	case held != (got.Identity.ID != c.p.id):
-		t.Fatalf("take-over of %s onto %s answered %d; the claimer holds that pair: %v", c.p.name, to, got.Identity.ID, held)
+	case held && got.Identity.ID != c.claimer, !held && got.Identity.ID != c.p.id:
+		t.Fatalf("take-over of %s onto %s answered %d; the claimer %d holds that pair: %v", c.p.name, to, got.Identity.ID, c.claimer, held)
 	case !held:
 		c.p.session, c.p.moved = to, true
 	}
@@ -295,7 +290,7 @@ func (c *chainCase) claim(t *testing.T) {
 	case held && got.Identity.ID != c.p.id, !held && (got.Identity.ID == c.p.id || got.Identity.ID == c.d.id):
 		t.Fatalf("a register from P's admitted pair answered %d; P holds that pair: %v", got.Identity.ID, held)
 	case !held:
-		c.claimed = true
+		c.claimer = got.Identity.ID
 	}
 }
 

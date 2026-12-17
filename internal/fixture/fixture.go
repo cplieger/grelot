@@ -1,9 +1,9 @@
 //go:build fixture
 
-// Package fixture is the in-memory task and project store the task rows
-// serve on before the bolttable store exists. It is compiled only under
-// the fixture build tag, holds no lease, expiry, size gate or key codec,
-// and keeps nothing across a restart.
+// Package fixture is an in-memory task and project store, which the
+// server's task tests run on. It is compiled only under the fixture build
+// tag, holds no lease, expiry, size gate or key codec, and keeps nothing
+// across a restart.
 package fixture
 
 import (
@@ -45,7 +45,7 @@ type project struct {
 // current false a name in its old-name window resolves too.
 type Names func(name ids.Name, current bool) (ids.Identity, bool)
 
-// Named answers each id's current name, read under the store's lock.
+// Named is the name lookup callback: each id's current name.
 type Named func(who []ids.Identity) map[ids.Identity]store.Named
 
 // Tasks is the fixture store. The zero value is not usable; call New.
@@ -62,10 +62,9 @@ type Tasks struct {
 	mu       sync.Mutex
 }
 
-// New answers an empty store whose clock is now, time.Now when nil, whose
-// names resolve through names under the store's lock and whose write
-// answers carry the names named reads under it, none when nil. Each store is its own
-// open, so a tag read from another store is stale.
+// New answers an empty store over the clock now (time.Now when nil), the
+// name resolver names and the name lookup named (no answer names when
+// nil).
 func New(now func() time.Time, names Names, named Named) *Tasks {
 	if now == nil {
 		now = time.Now

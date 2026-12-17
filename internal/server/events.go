@@ -60,7 +60,7 @@ func eventRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "events.wait", Method: http.MethodPost, Path: "/events/wait", Summary: "Wait for a wake",
-			Description: "Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.",
+			Description: "Holds until the caller has an unread wake-eligible delivery, or for wait_ms. Once a wait answers a wake, a wait the same session starts later answers no wake before the caller's next inbox ack or a server restart, only its wait_ms; waits already holding when the wake lands each answer it.",
 			Request:     reflect.TypeFor[WaitBody](), Response: reflect.TypeFor[WaitAnswer](),
 			Held: true, Personal: true, Access: accessAgentOrOwner, Owners: []*httpwire.Owner{store.RowOwner}, Codes: []errcode.Code{codeNotFound},
 		},
@@ -119,12 +119,11 @@ func (s *Server) waitWake(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	}
 }
 
-// wakeMarks is events.wait's one-wake gate, in process memory only. A
-// mark is keyed by the identity and the store.Bound its wait was admitted
-// under, so a take-over or a transfer is not held back by a wake an
-// earlier binding took, and two waits of one binding share it. It lasts
-// from the wait that took the wake to the identity's next inbox ack,
-// which drops all its marks.
+// wakeMarks is events.wait's wake gate, in process memory only. A mark is
+// keyed by the identity and the store.Bound its wait was admitted under,
+// so a take-over or a transfer is not held back by a wake an earlier
+// binding took. A mark holds back every later wait of its binding until
+// the identity's next inbox ack, which drops all its marks, or a restart.
 type wakeMarks struct {
 	marked map[ids.Identity]map[store.Bound]chan struct{}
 	mu     sync.Mutex

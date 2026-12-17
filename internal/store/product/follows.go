@@ -18,13 +18,10 @@ type Messages struct{ f *File }
 func (f *File) Messages() *Messages { return &Messages{f: f} }
 
 // Follow sets fl.Who's voluntary follow of fl.Target at fl.Level, in one
-// write: a repeat moves its level. A path target covers its subtree. A
-// thread target naming no thread, or a direct thread the follower does
-// not read (reads), is store.ErrNotFound; a task or post target is
-// resolved to its root, a post target naming a comment to the comment's
-// root and a poll counting as a post, and refused with a
-// *store.RootError when none fits. A follower that is not live is
-// store.ErrNotFound.
+// write: a repeat moves its level. A thread target naming no thread, or a
+// direct thread the follower does not read (reads), is store.ErrNotFound;
+// a task or post target is resolved by rootTarget. A follower that is not
+// live is store.ErrNotFound.
 func (s *Messages) Follow(ctx context.Context, fl store.Follow) error {
 	return s.f.update(ctx, func(tx *bolttable.Tx) error {
 		r := tx.Read()
@@ -64,7 +61,10 @@ func (s *Messages) Unfollow(ctx context.Context, fl store.Follow) error {
 }
 
 // rootTarget is the root a task or post target names as who names it, as
-// a follow row targets it.
+// a follow row targets it: a post target naming a comment on a post or a
+// poll resolves to that root, and a poll counts as a post. A
+// *store.RootError answers a target no root fits, a comment on a task
+// among them.
 func rootTarget(r *bolttable.ReadTx, t rule.Target, who int64) (rule.Target, error) {
 	id, err := strconv.ParseInt(t.Key, 10, 64)
 	if err != nil || id < 1 {
@@ -82,8 +82,7 @@ func rootTarget(r *bolttable.ReadTx, t rule.Target, who int64) (rule.Target, err
 }
 
 // threadReadBy answers store.ErrNotFound unless key is the id of a thread
-// who reads, as history does: a direct thread is read by its two sides
-// and @user alone.
+// who reads (reads).
 func threadReadBy(r *bolttable.ReadTx, key string, who int64) error {
 	id, err := strconv.ParseInt(key, 10, 64)
 	if err != nil {

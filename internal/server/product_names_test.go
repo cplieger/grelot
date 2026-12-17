@@ -22,10 +22,10 @@ func (failingNames) Names(context.Context, []ids.Identity) (map[ids.Identity]sto
 	return nil, errors.New("store: request ended")
 }
 
-// TestProductWritesReadNoNamesAfterTheCommit fails every Names read once
+// TestProductWritesAnswerWithoutReadingNames fails every Names read once
 // ada and bob are registered: the task and message writes below still
-// answer over the product file, under the names they read in their write.
-func TestProductWritesReadNoNamesAfterTheCommit(t *testing.T) {
+// answer over the product file, under the names their results carry.
+func TestProductWritesAnswerWithoutReadingNames(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	ps.stores.Identities = failingNames{ps.stores.Identities}
 	ps.restart(t)

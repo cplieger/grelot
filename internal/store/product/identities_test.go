@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 	"testing"
 	"time"
 
@@ -329,8 +328,9 @@ func TestRetiredIdentityKeepsItsName(t *testing.T) {
 	}
 }
 
-// Only identities, retired and names hold an identity's name: every
-// other row keys an identity by its id (a project's name is a string).
+// Only the values of identities and retired hold an identity's name, in
+// an ids.Name field: every other row's value keys an identity by its id
+// (names keeps the name in its key, and a project's name is a string).
 func TestRowsHoldIDsNotNames(t *testing.T) {
 	values := map[string]reflect.Type{
 		"install.meta":           reflect.TypeFor[fileMeta](),
@@ -352,7 +352,7 @@ func TestRowsHoldIDsNotNames(t *testing.T) {
 		"work.tasks":             reflect.TypeFor[taskRow](),
 		"work.projects":          reflect.TypeFor[projectRow](),
 	}
-	mayName := []string{"grelot.identities", "grelot.retired"}
+	mayName := map[string]bool{"grelot.identities": true, "grelot.retired": true}
 	var held []string
 	for _, ti := range schema.Tables() {
 		held = append(held, ti.ID)
@@ -361,8 +361,14 @@ func TestRowsHoldIDsNotNames(t *testing.T) {
 			t.Errorf("table %s has no value type in this test", ti.ID)
 			continue
 		}
-		if got := holdsName(v, map[reflect.Type]bool{}); got != slices.Contains(mayName, ti.ID) {
-			t.Errorf("table %s holds an identity name: %v", ti.ID, got)
+		if mayName[ti.ID] {
+			if f, ok := v.FieldByName("Name"); !ok || f.Type != reflect.TypeFor[ids.Name]() {
+				t.Errorf("table %s has no Name field of type ids.Name", ti.ID)
+			}
+			continue
+		}
+		if holdsName(v, map[reflect.Type]bool{}) {
+			t.Errorf("table %s holds an identity name", ti.ID)
 		}
 	}
 	if len(held) != len(values) {
@@ -379,7 +385,9 @@ func holdsName(t reflect.Type, seen map[reflect.Type]bool) bool {
 	}
 	seen[t] = true
 	switch t.Kind() {
-	case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Chan:
+	case reflect.Array:
+		return t.Len() > 0 && holdsName(t.Elem(), seen)
+	case reflect.Pointer, reflect.Slice, reflect.Chan:
 		return holdsName(t.Elem(), seen)
 	case reflect.Map:
 		return holdsName(t.Key(), seen) || holdsName(t.Elem(), seen)
@@ -391,10 +399,10 @@ func holdsName(t reflect.Type, seen map[reflect.Type]bool) bool {
 				return true
 			}
 		}
+		return false
 	default:
-		// A scalar or a func holds no name.
+		return false
 	}
-	return false
 }
 
 func TestRestartKeepsIdentities(t *testing.T) {

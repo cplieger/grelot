@@ -521,11 +521,8 @@ export interface MessageRef {
  * MessageRow is a stored message, its identities under their current
  * names. A removed message is its tombstone: Removed is set, Subject and
  * Body are absent. A server post carries Status, Actor and its kind's
- * fact fields, Task, Opens, To, Reason, Count, Counts and Result, and no
- * Sender, Subject or Body. A root carries Comments and Following, a poll Poll and
- * a ballot Choice. ReplacedAt, the latest replace's time, is set when the
- * reader is the sender or the posting delegate's parent, or holds a
- * delivery a replace made unread again or a stale ack left unread.
+ * fact fields, and no Sender, Subject or Body. ReplacedAt is
+ * store.Message's, absent when zero.
  */
 export interface MessageRow {
   at: string;

@@ -92,11 +92,11 @@ func accessRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "identities.register", Method: http.MethodPost, Path: "/register", Summary: "Register",
-			Description: "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.",
+			Description: "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
 			Request:     reflect.TypeFor[RegisterBody](), Response: row,
 			Status: http.StatusCreated, Successes: []httpwire.Success{{Status: http.StatusOK, Response: row}},
 			Access: accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
-			Codes:   []errcode.Code{store.CodeNameHeld, codeInvalidBody},
+			Codes:   []errcode.Code{store.CodeNameHeld, codeBadHeader, codeInvalidBody},
 			Reasons: map[errcode.Code]httpwire.ReasonSet{store.CodeNameHeld: {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
@@ -141,6 +141,10 @@ func (s *Server) delegate(ctx context.Context, c httpwire.Call[httpwire.None, ht
 // register runs before any identity is resolved (server.go unresolved):
 // the caller is the key and the session it names.
 func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, RegisterBody, httpwire.None]) (httpwire.Status[IdentityRow], error) {
+	session, serr := sessionOf(ctx)
+	if serr != nil {
+		return httpwire.Status[IdentityRow]{}, serr
+	}
 	p := principalOf(ctx)
 	b := &c.Body
 	switch {
@@ -156,7 +160,10 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 			return httpwire.Status[IdentityRow]{}, err
 		}
 	}
-	r := &store.Registration{Name: ids.Name(b.Name), Session: callerOf(ctx).Session, KeyID: p.ID, Paths: textsAs[ids.WorkPath](b.Paths), TakeOver: b.TakeOver, Where: whereOf(b.Where)}
+	if err := checkoutsOnce(b.Where); err != nil {
+		return httpwire.Status[IdentityRow]{}, err
+	}
+	r := &store.Registration{Name: ids.Name(b.Name), Session: session, KeyID: p.ID, Paths: textsAs[ids.WorkPath](b.Paths), TakeOver: b.TakeOver, Where: whereOf(b.Where)}
 	if b.Description != nil {
 		r.Description = string(*b.Description)
 	}

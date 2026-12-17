@@ -476,6 +476,9 @@ func patch(tx *bolttable.Tx, row *keyed, p *store.IdentityPatch, now time.Time) 
 		}
 	}
 	if p.Name != nil && *p.Name != row.Name {
+		if row.Parent != 0 {
+			return store.ErrHandleRename
+		}
 		if err := rename(tx, row, *p.Name, now); err != nil {
 			return err
 		}

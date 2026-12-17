@@ -9,7 +9,7 @@ import (
 )
 
 // TestWriteAnswersCarryTheirNames checks that the writes below answer the
-// name of every identity their row names, read in their own write.
+// name of every identity their row names.
 func TestWriteAnswersCarryTheirNames(t *testing.T) {
 	tf := newFile(t, nil)
 	a := agent(t, tf, "aa", "/workspace/x")

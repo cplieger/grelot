@@ -182,3 +182,36 @@ func TestReservations_aPathAnswersItsReleasedRows(t *testing.T) {
 		t.Errorf("ada's own answered %+v, want none and an empty released list", mine)
 	}
 }
+
+// A work path is taken only in its canonical form, so two spellings of one
+// place never hold two reservations: a body path answers invalid_body and
+// a query path bad_query, each naming the path.
+func TestWorkPathsAreCanonical(t *testing.T) {
+	h := newHarness(t)
+	for p, code := range map[string]errcode.Code{
+		"/workspace/x/":     errcode.FieldMalformed,
+		"/workspace//x":     errcode.FieldMalformed,
+		"/workspace/./x":    errcode.FieldMalformed,
+		"/workspace/y/../x": errcode.FieldMalformed,
+		"workspace/x":       errcode.FieldMalformed,
+		"":                  errcode.FieldRange,
+	} {
+		body := map[string]any{"path": p, "reason": "refactor", "ttl_ms": 60_000}
+		rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "s-ada", body))
+		if env := envelope(t, rec); env.Code != codeInvalidBody || !hasField(env, "path", code) {
+			t.Errorf("reserve %q answered %d %+v, want invalid_body naming path %s", p, rec.Code, env, code)
+		}
+		q := "/api/holders?" + url.Values{"path": {p}}.Encode()
+		rec = h.serve(req(t, http.MethodGet, q, "key k2", "s-bob", nil))
+		if env := envelope(t, rec); env.Code != codeBadQuery || !hasField(env, "path[0]", code) {
+			t.Errorf("holders of %q answered %d %+v, want bad_query naming path[0] %s", p, rec.Code, env, code)
+		}
+	}
+	if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "s-ada", reserveBody(60_000))); rec.Code != http.StatusCreated {
+		t.Errorf("the canonical path answered %d %s, want 201", rec.Code, rec.Body)
+	}
+	project := map[string]any{"name": "p", "paths": []string{"/workspace/a", "/workspace/b/"}}
+	if env := envelope(t, h.serve(req(t, http.MethodPost, "/api/projects", "key k1", "s-ada", project))); env.Code != codeInvalidBody || !hasField(env, "paths[1]", errcode.FieldMalformed) {
+		t.Errorf("a project's second path not canonical answered %+v, want invalid_body naming paths[1]", env)
+	}
+}

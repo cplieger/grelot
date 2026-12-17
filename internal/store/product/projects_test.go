@@ -21,8 +21,6 @@ func newProject(t *testing.T, tf *testFile, name string, paths ...ids.WorkPath) 
 	return got
 }
 
-// An edit that sends the current values, or empties refs a task has
-// none of, changes nothing and keeps the tag.
 func TestANoOpEditKeepsTheTag(t *testing.T) {
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s1", "ada")

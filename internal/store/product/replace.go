@@ -18,8 +18,7 @@ import (
 // store.ErrNotFound (a message rp.By does not see too), ErrReplaceRemoved,
 // ErrNotSender (anyone but the sender or a posting delegate's parent),
 // ErrReplacePoll, ErrRetractClosed, ErrChoiceNotBallot, then a ballot's
-// poll refusals as a *store.RootError. A repeat writes nothing and answers
-// Changed false; the answer's names are read in the same write.
+// poll refusals as a *store.RootError.
 func (s *Messages) Replace(ctx context.Context, rp *store.Replace) (store.Replaced, error) {
 	var out store.Replaced
 	err := s.f.update(ctx, func(tx *bolttable.Tx) error {

@@ -1,6 +1,6 @@
 # grelot 2
 
-Wire version\: `17cb1c29932beef0`
+Wire version\: `00fbab0b4812f687`
 
 Client version header\: `Grelot-Version`
 
@@ -697,7 +697,7 @@ Parameters of delegates.revoke
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `label` | path | yes | string | at most `48` bytes | |
+| `label` | path | yes | string | at most `97` bytes | |
 | `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 | `Grelot-Version` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
@@ -946,7 +946,7 @@ Errors of events.stream
 
 Wait for a wake
 
-Holds until the caller has an unread wake-eligible delivery, or for wait\_ms; it wakes the caller at most once until its next inbox ack.
+Holds until the caller has an unread wake-eligible delivery, or for wait\_ms. Once a wait answers a wake, a wait the same session starts later answers no wake before the caller's next inbox ack or a server restart, only its wait\_ms; waits already holding when the wake lands each answer it.
 
 Access\: an API key with scope `agent`
 
@@ -1158,7 +1158,7 @@ Errors of identities.list
 
 Register
 
-Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged.
+Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header\: the provider's name, a colon, then the host's session id.
 
 Access\: an API key with scope `agent`
 
@@ -1192,6 +1192,7 @@ Errors of identities.register
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
+| 400 | `bad_header` | yes | no | | [the error envelope](#the-error-envelope) | Fix the request headers, then send the request again. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
@@ -1219,7 +1220,7 @@ Errors of identities.register
 
 Revive
 
-Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.
+Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header\: the provider's name, a colon, then the host's session id.
 
 Access\: an API key with scope `agent`
 
@@ -1294,7 +1295,7 @@ Parameters of identities.transfer
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `name` | path | yes | string | at most `48` bytes | |
+| `name` | path | yes | string | at most `97` bytes | |
 | `If-Match` | header | yes | string | | |
 | `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
@@ -1343,7 +1344,7 @@ The caller's unread messages and marking them read.
 
 Mark a page read
 
-Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
+Marks read the messages the token's page listed, except one replaced after the page was read, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.
 
 Access\: an API key with scope `agent`
 
@@ -1674,7 +1675,7 @@ Parameters of overview.get
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `path` | query | no | string | at most `1024` bytes | |
+| `path` | query | no | string | `1` to `1024` bytes | |
 | `project` | query | no | integer | `1` to `9007199254740991` | |
 | `Grelot-Version` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
 
@@ -2216,7 +2217,7 @@ Parameters of reservations.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `path` | query | no | string | at most `1024` bytes | |
+| `path` | query | no | string | `1` to `1024` bytes | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 | `Grelot-Version` | header | no | string | pattern `"^[\\x20-\\x7E]*$"` | |
@@ -2424,7 +2425,7 @@ Parameters of subscriptions.delete
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `path` | query | no | string | at most `1024` bytes | |
+| `path` | query | no | string | `1` to `1024` bytes | |
 | `id` | query | no | integer | `1` to `9007199254740991` | |
 | `kind` | query | yes | [`TargetKind`](#shape-targetkind) | | |
 | `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
@@ -2916,10 +2917,10 @@ Parameters of tasks.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `path` | query | no | string | at most `1024` bytes | |
+| `path` | query | no | string | `1` to `1024` bytes | |
 | `project` | query | no | integer | `1` to `9007199254740991` | |
 | `state` | query | no | [`StateFilter`](#shape-statefilter) | | |
-| `blocking` | query | no | string | at most `48` bytes | |
+| `blocking` | query | no | string | at most `98` bytes | |
 | `stale_ms` | query | no | integer | `1` to `7776000000` | |
 | `since` | query | no | string | format `"date-time"` | |
 | `cursor` | query | no | string | at most `1416` bytes | |
@@ -3500,9 +3501,9 @@ Members of Checkout
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `id` | string | yes | at most `128` bytes |
-| `remote` | string | yes | at most `128` bytes |
-| `repo` | string | yes | at most `1024` bytes |
+| `id` | string | yes | at most `32` bytes |
+| `remote` | string | yes | at most `32` bytes |
+| `repo` | string | yes | `1` to `1024` bytes |
 
 ### Shape `CloseBody`
 
@@ -3560,7 +3561,7 @@ Members of DelegateBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `label` | string | yes | at most `48` bytes |
+| `label` | string | yes | at most `97` bytes |
 | `ttl_ms` | integer | yes | `60000` to `86400000` |
 
 ### Shape `DependantRow`
@@ -3975,7 +3976,7 @@ Members of GiveBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `to` | string | yes | at most `48` bytes |
+| `to` | string | yes | at most `97` bytes |
 
 ### Shape `HistoryPage`
 
@@ -4053,7 +4054,7 @@ Members of IdentityRef
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `id` | integer | yes | `1` to `9007199254740991` |
-| `name` | string | no | at most `48` bytes |
+| `name` | string | no | at most `97` bytes |
 | `registered` | boolean | yes | |
 
 ### Shape `IdentityRow`
@@ -4069,7 +4070,7 @@ Members of IdentityRow
 | `generation` | integer | yes | `1` to `9007199254740991` |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `key_id` | string | yes | |
-| `name` | string | yes | at most `48` bytes |
+| `name` | string | yes | at most `97` bytes |
 | `parent` | [`IdentityRef`](#shape-identityref) | no | |
 | `paths` | array of string or null | yes | |
 | `tag` | string | yes | |
@@ -4226,7 +4227,7 @@ Members of MeUpdateBody
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `description` | string | no | at most `49152` bytes |
-| `name` | string | no | at most `48` bytes |
+| `name` | string | no | at most `97` bytes |
 | `paths` | array of string | no | `0` to `256` items |
 | `ttl_ms` | integer | no | `60000` to `86400000` |
 | `where` | [`Where`](#shape-where) | no | |
@@ -4483,8 +4484,8 @@ Members of PostTarget
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `kind` | [`ThreadKind`](#shape-threadkind) | yes | |
-| `name` | string | no | at most `48` bytes |
-| `path` | string | no | at most `1024` bytes |
+| `name` | string | no | at most `97` bytes |
+| `path` | string | no | `1` to `1024` bytes |
 
 ### Shape `Presence`
 
@@ -4500,7 +4501,7 @@ Members of PreviousHolder
 | --- | --- | --- | --- |
 | `dormant_since` | string | no | format `"date-time"` |
 | `id` | integer | yes | `1` to `9007199254740991` |
-| `name` | string | no | at most `48` bytes |
+| `name` | string | no | at most `97` bytes |
 | `presence` | [`Presence`](#shape-presence) | yes | |
 | `registered` | boolean | yes | |
 
@@ -4607,7 +4608,7 @@ Members of RegisterBody
 | --- | --- | --- | --- |
 | `delegate` | string | no | at most `128` bytes |
 | `description` | string | no | at most `49152` bytes |
-| `name` | string | no | at most `48` bytes |
+| `name` | string | no | at most `97` bytes |
 | `paths` | array of string or null | no | `0` to `256` items |
 | `take_over` | boolean | no | |
 | `where` | [`Where`](#shape-where) | no | |
@@ -4624,7 +4625,7 @@ Members of ReleasedRow
 | `freed_since` | string | yes | format `"date-time"` |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `last_holder` | [`PreviousHolder`](#shape-previousholder) | yes | |
-| `path` | string | yes | at most `1024` bytes |
+| `path` | string | yes | `1` to `1024` bytes |
 | `task` | integer | no | `1` to `9007199254740991` |
 
 ### Shape `RemovalKind`
@@ -4651,7 +4652,7 @@ Members of RenamedName
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `name` | string | yes | at most `48` bytes |
+| `name` | string | yes | at most `97` bytes |
 | `now` | [`IdentityRef`](#shape-identityref) | yes | |
 
 ### Shape `RenewBody`
@@ -4721,7 +4722,7 @@ Members of ReservationRow
 | `expires` | string | yes | format `"date-time"` |
 | `holder` | [`IdentityRef`](#shape-identityref) | yes | |
 | `id` | integer | yes | `1` to `9007199254740991` |
-| `path` | string | yes | at most `1024` bytes |
+| `path` | string | yes | `1` to `1024` bytes |
 | `reason` | string | yes | |
 | `task` | integer | no | `1` to `9007199254740991` |
 
@@ -4748,7 +4749,7 @@ Members of ReserveBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `path` | string | yes | at most `1024` bytes |
+| `path` | string | yes | `1` to `1024` bytes |
 | `reason` | string | yes | at most `1120` bytes |
 | `task` | integer | no | `1` to `9007199254740991` |
 | `ttl_ms` | integer | yes | `60000` to `86400000` |
@@ -4773,7 +4774,7 @@ Members of ReviveBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `name` | string | no | at most `48` bytes |
+| `name` | string | no | at most `97` bytes |
 | `ttl_ms` | integer | no | `60000` to `86400000` |
 | `where` | [`Where`](#shape-where) | no | |
 
@@ -4898,7 +4899,7 @@ Members of SubscriptionTarget
 | --- | --- | --- | --- |
 | `id` | integer | no | `1` to `9007199254740991` |
 | `kind` | [`TargetKind`](#shape-targetkind) | yes | |
-| `path` | string | no | at most `1024` bytes |
+| `path` | string | no | `1` to `1024` bytes |
 
 ### Shape `SubscriptionTargetInput`
 
@@ -4910,7 +4911,7 @@ Members of SubscriptionTargetInput
 | --- | --- | --- | --- |
 | `id` | integer | no | `1` to `9007199254740991` |
 | `kind` | [`TargetKind`](#shape-targetkind) | yes | |
-| `path` | string | no | at most `1024` bytes |
+| `path` | string | no | `1` to `1024` bytes |
 
 ### Shape `TakeBody`
 
@@ -4930,7 +4931,7 @@ Members of TakeNextBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `path` | string | no | at most `1024` bytes |
+| `path` | string | no | `1` to `1024` bytes |
 | `project` | integer | no | `1` to `9007199254740991` |
 | `start` | boolean | no | |
 
@@ -4962,7 +4963,7 @@ Members of TaskAnswer
 | `note` | string | no | |
 | `opened` | [`MessageRef`](#shape-messageref) | no | |
 | `owner` | [`IdentityRef`](#shape-identityref) | no | |
-| `path` | string | yes | at most `1024` bytes |
+| `path` | string | yes | `1` to `1024` bytes |
 | `polls` | array of [`PollLinkRow`](#shape-polllinkrow) or null | yes | |
 | `project` | integer | no | `1` to `9007199254740991` |
 | `ready_since` | string | no | format `"date-time"` |
@@ -4985,9 +4986,9 @@ Members of TaskCreateBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `body` | string | no | at most `49152` bytes |
+| `body` | string | no | at most `65536` bytes |
 | `own` | boolean | no | |
-| `path` | string | yes | at most `1024` bytes |
+| `path` | string | yes | `1` to `1024` bytes |
 | `project` | integer | no | `1` to `9007199254740991` |
 | `revisit` | string | no | format `"date-time"` |
 | `state` | [`State`](#shape-state) | no | |
@@ -5032,7 +5033,7 @@ Members of TaskRow
 | `note` | string | no | |
 | `opened` | [`MessageRef`](#shape-messageref) | no | |
 | `owner` | [`IdentityRef`](#shape-identityref) | no | |
-| `path` | string | yes | at most `1024` bytes |
+| `path` | string | yes | `1` to `1024` bytes |
 | `project` | integer | no | `1` to `9007199254740991` |
 | `ready_since` | string | no | format `"date-time"` |
 | `refs` | array of string or null | yes | |
@@ -5066,9 +5067,9 @@ Members of TaskUpdateBody
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `body` | string | no | at most `49152` bytes |
+| `body` | string | no | at most `65536` bytes |
 | `clear` | array of [`TaskField`](#shape-taskfield) or null | no | `0` to `3` items |
-| `owner` | string | no | at most `48` bytes |
+| `owner` | string | no | at most `97` bytes |
 | `project` | integer | no | `1` to `9007199254740991` |
 | `refs` | array of string | no | `0` to `64` items |
 | `revisit` | string | no | format `"date-time"` |
@@ -5086,7 +5087,7 @@ Members of Thread
 | `direct` | [`IdentityRef`](#shape-identityref) | no | |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `kind` | [`ThreadKind`](#shape-threadkind) | yes | |
-| `path` | string | no | at most `1024` bytes |
+| `path` | string | no | `1` to `1024` bytes |
 
 ### Shape `ThreadKind`
 
@@ -5172,7 +5173,7 @@ Members of Where
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `checkouts` | array of [`Checkout`](#shape-checkout) or null | no | `0` to `256` items |
-| `environment` | string | no | at most `128` bytes |
-| `machine` | string | no | at most `128` bytes |
+| `environment` | string | no | at most `32` bytes |
+| `machine` | string | no | at most `64` bytes |
 
-Generated by wiregen from the OpenAPI document; wire version `17cb1c29932beef0`.
+Generated by wiregen from the OpenAPI document; wire version `00fbab0b4812f687`.

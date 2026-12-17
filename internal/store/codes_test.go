@@ -54,6 +54,7 @@ func TestOwnersCoverEverySentinel(t *testing.T) {
 			"ErrNotDraft":        "the task update handler answers it as a field error on revisit",
 			"ErrReplacePoll":     "the posts replace handler answers it, outside the announcements row's union",
 			"ErrChoiceNotBallot": "the replace handler answers it as a field error on choice",
+			"ErrHandleRename":    "the me update handler answers it as a field error on name",
 		},
 	}
 	for _, o := range []*httpwire.Owner{RowOwner, CursorOwner, FeedOwner, RemovalOwner, ReplaceOwner, RootOwner, PollOwner, NameOwner, ReservationOwner, IdentityOwner, AgentsOwner, DelegatesOwner} {
@@ -66,6 +67,7 @@ func TestOwnersCoverEverySentinel(t *testing.T) {
 	all.Sentinels["ErrNotDraft"] = ErrNotDraft
 	all.Sentinels["ErrReplacePoll"] = ErrReplacePoll
 	all.Sentinels["ErrChoiceNotBallot"] = ErrChoiceNotBallot
+	all.Sentinels["ErrHandleRename"] = ErrHandleRename
 	httpwiretest.Sentinels(t, all)
 }
 

@@ -192,8 +192,7 @@ func TestReplaceABallot(t *testing.T) {
 }
 
 // A ballot on a removed poll is never offered for a replace: its render
-// answers no replace_by and its replace is refused root_unknown, one
-// predicate deciding both.
+// answers no replace_by and its replace is refused root_unknown.
 func TestABallotOnARemovedPollIsNotReplaceable(t *testing.T) {
 	tf := newFile(t, nil)
 	runner := agent(t, tf, "runner", "/workspace/lib")

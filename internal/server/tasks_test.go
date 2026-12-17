@@ -397,6 +397,7 @@ func TestTaskListFilters(t *testing.T) {
 		{"unowned open", "unowned=true&state=open", []wire.TaskID{waiting.ID, free.ID}},
 		{"due", "due=true", []wire.TaskID{draft.ID}},
 		{"blocking ada", "blocking=ada", []wire.TaskID{need.ID}},
+		{"blocking @ada", "blocking=%40ada", []wire.TaskID{need.ID}},
 		{"path", "path=/workspace/other", []wire.TaskID{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -421,6 +422,14 @@ func TestTaskListFilters(t *testing.T) {
 	})
 	t.Run("blocking nobody", func(t *testing.T) {
 		wantCode(t, h.call(t, asAda, http.MethodGet, "/api/tasks?blocking=zed", nil), http.StatusNotFound, "not_found")
+	})
+	t.Run("blocking a full handle with its @", func(t *testing.T) {
+		handle := "%40" + strings.Repeat("a", wire.MaxNameBytes) + "/" + strings.Repeat("b", wire.MaxNameBytes)
+		wantCode(t, h.call(t, asAda, http.MethodGet, "/api/tasks?blocking="+handle, nil), http.StatusNotFound, "not_found")
+		env := wantCode(t, h.call(t, asAda, http.MethodGet, "/api/tasks?blocking="+handle+"b", nil), http.StatusBadRequest, "bad_query")
+		if !hasField(env, "blocking", errcode.FieldRange) {
+			t.Errorf("fields %+v, want blocking range", env.Fields)
+		}
 	})
 }
 

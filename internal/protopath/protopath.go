@@ -1,12 +1,9 @@
-// Package protopath holds the rules for grelot's canonical paths, the paths
-// clients and the server exchange. They are slash paths on every OS, never
-// host paths, so nothing here goes through path/filepath.
+// Package protopath holds grelot's path namespace: the slash paths clients
+// and the server exchange on every OS, never host paths, so nothing here
+// goes through path/filepath. wire.WorkPath holds their canonical form.
 package protopath
 
-import (
-	"path"
-	"strings"
-)
+import "strings"
 
 // DefaultRoot is the fixed root of grelot's path namespace, which every
 // stored work path, reservation and path thread is spelled under.
@@ -15,10 +12,6 @@ const DefaultRoot = "/workspace"
 // MaxHolderPaths bounds the distinct paths of one holders query: a patch
 // can name many files, and each path costs the server one index walk.
 const MaxHolderPaths = 256
-
-// IsCanonical reports whether p is absolute and already in path.Clean form,
-// which also rules out any ".." component.
-func IsCanonical(p string) bool { return path.IsAbs(p) && path.Clean(p) == p }
 
 // Word is p as one parse-safe command word, single-quoted since a path may
 // hold a space, comma or &. ok is false when p holds a single quote, which

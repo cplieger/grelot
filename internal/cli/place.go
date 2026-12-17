@@ -12,11 +12,7 @@ import (
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
-// noChange is the field value that keeps the identity's current one.
-const noChange = "no change"
-
-// canonical is each local path in grelot's form, with where each lies;
-// "no change" passes as it is.
+// canonical is each local path in grelot's form, with where each lies.
 func (r *run) canonical(ctx context.Context, locals []string) ([]string, []canon.Location, error) {
 	res, err := r.paths()
 	if err != nil {
@@ -25,10 +21,6 @@ func (r *run) canonical(ctx context.Context, locals []string) ([]string, []canon
 	out := make([]string, 0, len(locals))
 	var locs []canon.Location
 	for _, p := range locals {
-		if p == noChange {
-			out = append(out, p)
-			continue
-		}
 		loc, err := res.Path(ctx, p)
 		if err != nil {
 			return nil, nil, fmt.Errorf("grelot cannot name the path %s: %w", p, err)
@@ -101,7 +93,7 @@ func (r *run) checkoutOf(ctx context.Context, loc canon.Location) *wire.Checkout
 		return nil
 	}
 	return &wire.Checkout{
-		Repo: wire.WorkPath(path.Join(r.root, loc.Clone.Repo)), ID: wire.PlaceID(id), Remote: wire.PlaceID(where.Remote(loc.Clone.Remote)),
+		Repo: wire.WorkPath(path.Join(r.root, loc.Clone.Repo)), ID: wire.PlaceHash(id), Remote: wire.PlaceHash(where.Remote(loc.Clone.Remote)),
 	}
 }
 

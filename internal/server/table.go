@@ -33,10 +33,13 @@ func Table() (*httpwire.Table, error) {
 	if err != nil {
 		return nil, err
 	}
+	rows, err := sized(gated(slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows())))
+	if err != nil {
+		return nil, err
+	}
 	return &httpwire.Table{
-		Catalog: c, Prefix: "/api", ClientHeader: wire.HeaderVersion, Schemes: schemes,
-		Endpoints: gated(slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows())),
-		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner, store.DelegatesOwner}, Areas: areas,
+		Catalog: c, Prefix: "/api", ClientHeader: wire.HeaderVersion, Schemes: schemes, Endpoints: rows,
+		Sources: feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner, store.DelegatesOwner}, Areas: areas,
 	}, nil
 }
 

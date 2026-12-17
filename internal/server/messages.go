@@ -196,11 +196,8 @@ type Thread struct {
 // MessageRow is a stored message, its identities under their current
 // names. A removed message is its tombstone: Removed is set, Subject and
 // Body are absent. A server post carries Status, Actor and its kind's
-// fact fields, Task, Opens, To, Reason, Count, Counts and Result, and no
-// Sender, Subject or Body. A root carries Comments and Following, a poll Poll and
-// a ballot Choice. ReplacedAt, the latest replace's time, is set when the
-// reader is the sender or the posting delegate's parent, or holds a
-// delivery a replace made unread again or a stale ack left unread.
+// fact fields, and no Sender, Subject or Body. ReplacedAt is
+// store.Message's, absent when zero.
 type MessageRow struct {
 	At            time.Time          `json:"at"`
 	ReplacedAt    *time.Time         `json:"replaced_at,omitempty"`
@@ -334,11 +331,6 @@ type SubscriptionBody struct {
 	Target SubscriptionTarget `json:"target"`
 }
 
-// maxPostRequest is a post request's byte bound: a body of
-// wire.MaxPostBytes JSON-escaped is at most six times as long (\u00XX per
-// byte, RFC 8259 section 7), beside the subject and the name lists.
-const maxPostRequest = 7 * wire.MaxPostBytes
-
 func messageRows() []httpwire.Endpoint {
 	storeOwners := []*httpwire.Owner{store.RowOwner}
 	rootOwners := []*httpwire.Owner{store.RowOwner, store.RootOwner}
@@ -355,7 +347,7 @@ func messageRows() []httpwire.Endpoint {
 			Name: "posts.create", Method: http.MethodPost, Path: "/posts", Summary: "Post a message",
 			Description: "Posts a root, with about none, to a path, a name or announce, a poll to a path or announce among them, or a comment on a task, a post or a poll, which goes to its root's thread; the answer names the names that matched nobody.",
 			Request:     reflect.TypeFor[PostBody](), Response: reflect.TypeFor[PostAnswer](),
-			Status: http.StatusCreated, Access: accessAgentOrOwner, Owners: postOwners, MaxBody: maxPostRequest,
+			Status: http.StatusCreated, Access: accessAgentOrOwner, Owners: postOwners,
 			Codes: []errcode.Code{CodeAnnounceAddressed, codeInvalidBody, CodeNotWholeMinutes},
 		},
 		{
@@ -378,7 +370,7 @@ func messageRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "inbox.ack", Method: http.MethodPost, Path: "/inbox/ack", Summary: "Mark a page read",
-			Description: "Marks read the messages the token's page listed, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
+			Description: "Marks read the messages the token's page listed, except one replaced after the page was read, deletes the notices it listed and records the last read, so the caller's next wait can wake again; a repeat marks nothing more and records its time as the last read.",
 			Request:     reflect.TypeFor[AckBody](),
 			Access:      accessAgentOrOwner, Owners: storeOwners, Codes: []errcode.Code{CodeInboxToken},
 		},
@@ -900,10 +892,10 @@ func tokenInvalid() *httpwire.Error {
 func (t pageToken) covers() bool { return t.hi != 0 || t.notices != 0 }
 
 func (t pageToken) seal(ctx context.Context) (wire.PageToken, error) {
-	b := binary.BigEndian.AppendUint64(nil, uint64(t.who)) //nolint:gosec // G115: an id is never negative.
+	b := binary.BigEndian.AppendUint64(nil, uint64(t.who)) //nolint:gosec // G115: keeps the bits openPageToken reads back.
 	b = binary.BigEndian.AppendUint64(b, t.lo)
 	b = binary.BigEndian.AppendUint64(b, t.hi)
-	b = binary.BigEndian.AppendUint64(b, uint64(t.notices)) //nolint:gosec // G115: an id is never negative.
+	b = binary.BigEndian.AppendUint64(b, uint64(t.notices)) //nolint:gosec // G115: keeps the bits openPageToken reads back.
 	b = binary.BigEndian.AppendUint64(b, uint64(t.head.UnixMilli()))
 	v, err := httpwire.Seal(ctx, pageTokenPurpose, b, pageTokenTTL)
 	return wire.PageToken(v), err
@@ -923,9 +915,9 @@ func openPageToken(ctx context.Context, v wire.PageToken) (pageToken, error) {
 		return pageToken{}, tokenInvalid()
 	}
 	t := pageToken{
-		who: ids.Identity(binary.BigEndian.Uint64(b)), //nolint:gosec // G115: ack refuses a who that is not the caller.
+		who: ids.Identity(binary.BigEndian.Uint64(b)), //nolint:gosec // G115: reads back the bits seal wrote.
 		lo:  binary.BigEndian.Uint64(b[8:]), hi: binary.BigEndian.Uint64(b[16:]),
-		notices: ids.Notice(binary.BigEndian.Uint64(b[24:])),                  //nolint:gosec // G115: any value acks only the caller's own notices.
+		notices: ids.Notice(binary.BigEndian.Uint64(b[24:])),                  //nolint:gosec // G115: reads back the bits seal wrote.
 		head:    time.UnixMilli(int64(binary.BigEndian.Uint64(b[32:]))).UTC(), //nolint:gosec // G115: any bit pattern is a millisecond instant.
 	}
 	if !t.covers() {

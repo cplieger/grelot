@@ -15,6 +15,19 @@ func identityRow(name string) string {
 
 // register sends identities.register, then renews the lease it names
 // through me.update, and a 200 says the session's identity came back.
+// "no change" is a post declaration's word only: work project resolves it
+// as the relative path it is, never sending it as written.
+func TestWorkProjectResolvesEveryPath(t *testing.T) {
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/projects": {status: http.StatusCreated, body: `{"id":1,"name":"p","paths":["/workspace/a"],"tag":"t"}`}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	a.run("work", "project", "p", "--paths", "no change")
+	for _, s := range rs.sent("POST /api/projects") {
+		if strings.Contains(s.body, `"no change"`) {
+			t.Errorf("work project sent %s, want the path resolved", s.body)
+		}
+	}
+}
+
 func TestRegister_sendsTheRowThenTheLease(t *testing.T) {
 	for _, c := range []struct {
 		name   string

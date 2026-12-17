@@ -425,7 +425,7 @@ func (r *run) createTask(ctx context.Context, rest []string, project string, sta
 	}
 	b := server.TaskCreateBody{Path: wire.WorkPath(p), Title: wire.Title(rest[1]), State: &state, Own: own}
 	if body != "" {
-		t := wire.Text(body)
+		t := wire.PostText(body)
 		b.Body = &t
 	}
 	if revisit != "" {
@@ -488,7 +488,7 @@ func (r *run) workEdit(ctx context.Context, args []string) error {
 		if rerr != nil {
 			return rerr
 		}
-		u.Body = new(wire.Text(text))
+		u.Body = new(wire.PostText(text))
 	}
 	if body != "" {
 		rerun = append(rerun, body.String())

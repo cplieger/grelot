@@ -130,11 +130,9 @@ func (r *run) sendRegister(ctx context.Context, b *server.RegisterBody) (*regist
 }
 
 func workPaths(ps []string) wire.Paths {
-	out := make(wire.Paths, 0, len(ps))
-	for _, p := range ps {
-		if p != noChange {
-			out = append(out, wire.WorkPath(p))
-		}
+	out := make(wire.Paths, len(ps))
+	for i, p := range ps {
+		out[i] = wire.WorkPath(p)
 	}
 	return out
 }

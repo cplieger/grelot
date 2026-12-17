@@ -16,13 +16,14 @@ type Stats struct{ f *File }
 // Stats answers the file's statistics scans.
 func (f *File) Stats() *Stats { return &Stats{f: f} }
 
-// DailyPosts counts the messages posted on each UTC day of days from the
-// day from starts, by thread kind, in one read; a kind with none is
-// absent. A direct post counts only for a reader it is visible to.
+// DailyPosts counts the messages posted in each of days 24-hour spans
+// from from (UTC days for a from at UTC midnight), by thread kind, in one
+// read; a kind with none is absent. A direct post counts only when it is
+// visible to reader (visible).
 func (s *Stats) DailyPosts(ctx context.Context, from time.Time, days int, reader ids.Identity) (store.Daily[rule.ThreadKind], error) {
 	out := store.Daily[rule.ThreadKind]{ByKind: map[rule.ThreadKind][]int64{}}
 	for i := range days {
-		out.Days = append(out.Days, from.AddDate(0, 0, i))
+		out.Days = append(out.Days, from.Add(time.Duration(i)*24*time.Hour))
 	}
 	count := func(m *postRow) {
 		if m.At.Before(from) {

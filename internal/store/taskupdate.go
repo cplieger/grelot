@@ -50,9 +50,10 @@ func moveAction(to rule.State) rule.Action {
 	}
 }
 
-// Edit sets on t each field u sends and clears each one it clears. An
-// empty refs list clears t's refs, stored as none, and a revisit naming
-// the instant t holds keeps t's, whatever offset it is written in.
+// Edit applies the non-transition fields u sends and clears each one it
+// clears (Moved applies state and owner). An empty refs list is stored as
+// none, and a revisit naming the instant t holds keeps t's, whatever
+// offset it is written in.
 func (u *TaskUpdate) Edit(t *Task) {
 	switch {
 	case u.ClearRevisit:

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="wire-version" content="17cb1c29932beef0">
+<meta name="wire-version" content="00fbab0b4812f687">
 <meta name="generator" content="wiregen">
 <title>grelot 2</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -61,7 +61,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h1>grelot 2</h1>
 <dl>
 <dt>Wire version</dt>
-<dd><code>17cb1c29932beef0</code></dd>
+<dd><code>00fbab0b4812f687</code></dd>
 <dt>Client version header</dt>
 <dd><code>Grelot-Version</code></dd>
 </dl>
@@ -822,7 +822,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>label</code></td><td>path</td><td>yes</td><td>string</td><td>at most <code>48</code> bytes</td><td></td></tr>
+<tr><td><code>label</code></td><td>path</td><td>yes</td><td>string</td><td>at most <code>97</code> bytes</td><td></td></tr>
 <tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td>exactly <code>16</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
 <tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
 <tr><td><code>Grelot-Version</code></td><td>header</td><td>no</td><td>string</td><td>pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
@@ -1119,7 +1119,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opEventsWait"><code>POST /api/events/wait</code> events.wait</h3>
 <p>Wait for a wake</p>
-<p>Holds until the caller has an unread wake-eligible delivery, or for wait_ms; it wakes the caller at most once until its next inbox ack.</p>
+<p>Holds until the caller has an unread wake-eligible delivery, or for wait_ms. Once a wait answers a wake, a wait the same session starts later answers no wake before the caller&#39;s next inbox ack or a server restart, only its wait_ms; waits already holding when the wake lands each answer it.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -1363,7 +1363,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opIdentitiesRegister"><code>POST /api/register</code> identities.register</h3>
 <p>Register</p>
-<p>Registers the identity the caller&#39;s session acts as, spending a delegate link if one is sent; the session&#39;s live identity answers 200 unchanged.</p>
+<p>Registers the identity the caller&#39;s session acts as, spending a delegate link if one is sent; the session&#39;s live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider&#39;s name, a colon, then the host&#39;s session id.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -1409,6 +1409,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td>400</td><td><code>bad_body</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
+<tr><td>400</td><td><code>bad_header</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request headers, then send the request again.</td></tr>
 <tr><td>400</td><td><code>idempotency_key_unsupported</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
 <tr><td>400</td><td><code>invalid_body</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
 <tr><td>400</td><td><code>upgrade_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Install the client release the message names.</td></tr>
@@ -1435,7 +1436,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opIdentitiesRevive"><code>POST /api/revive</code> identities.revive</h3>
 <p>Revive</p>
-<p>Makes the session&#39;s dormant identity live again, or with name a dormant identity of this environment moved to this session.</p>
+<p>Makes the session&#39;s dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header: the provider&#39;s name, a colon, then the host&#39;s session id.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -1524,7 +1525,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td>at most <code>48</code> bytes</td><td></td></tr>
+<tr><td><code>name</code></td><td>path</td><td>yes</td><td>string</td><td>at most <code>97</code> bytes</td><td></td></tr>
 <tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
 <tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td>exactly <code>16</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
 <tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
@@ -1578,7 +1579,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The caller&#39;s unread messages and marking them read.</p>
 <h3 id="opInboxAck"><code>POST /api/inbox/ack</code> inbox.ack</h3>
 <p>Mark a page read</p>
-<p>Marks read the messages the token&#39;s page listed, deletes the notices it listed and records the last read, so the caller&#39;s next wait can wake again; a repeat marks nothing more and records its time as the last read.</p>
+<p>Marks read the messages the token&#39;s page listed, except one replaced after the page was read, deletes the notices it listed and records the last read, so the caller&#39;s next wait can wake again; a repeat marks nothing more and records its time as the last read.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -1963,7 +1964,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1024</code> bytes</td><td></td></tr>
+<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>1024</code> bytes</td><td></td></tr>
 <tr><td><code>project</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>Grelot-Version</code></td><td>header</td><td>no</td><td>string</td><td>pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
 </tbody>
@@ -2585,7 +2586,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1024</code> bytes</td><td></td></tr>
+<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>1024</code> bytes</td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
 <tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
 <tr><td><code>Grelot-Version</code></td><td>header</td><td>no</td><td>string</td><td>pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
@@ -2825,7 +2826,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1024</code> bytes</td><td></td></tr>
+<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>1024</code> bytes</td><td></td></tr>
 <tr><td><code>id</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>kind</code></td><td>query</td><td>yes</td><td><a href="#shapeTargetKind"><code>TargetKind</code></a></td><td></td><td></td></tr>
 <tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td>exactly <code>16</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
@@ -3389,10 +3390,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1024</code> bytes</td><td></td></tr>
+<tr><td><code>path</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>1024</code> bytes</td><td></td></tr>
 <tr><td><code>project</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>9007199254740991</code></td><td></td></tr>
 <tr><td><code>state</code></td><td>query</td><td>no</td><td><a href="#shapeStateFilter"><code>StateFilter</code></a></td><td></td><td></td></tr>
-<tr><td><code>blocking</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>48</code> bytes</td><td></td></tr>
+<tr><td><code>blocking</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>98</code> bytes</td><td></td></tr>
 <tr><td><code>stale_ms</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>7776000000</code></td><td></td></tr>
 <tr><td><code>since</code></td><td>query</td><td>no</td><td>string</td><td>format <code>&#34;date-time&#34;</code></td><td></td></tr>
 <tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
@@ -4055,9 +4056,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>id</code></td><td>string</td><td>yes</td><td>at most <code>128</code> bytes</td></tr>
-<tr><td><code>remote</code></td><td>string</td><td>yes</td><td>at most <code>128</code> bytes</td></tr>
-<tr><td><code>repo</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td>at most <code>32</code> bytes</td></tr>
+<tr><td><code>remote</code></td><td>string</td><td>yes</td><td>at most <code>32</code> bytes</td></tr>
+<tr><td><code>repo</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeCloseBody">Shape <code>CloseBody</code></h3>
@@ -4118,7 +4119,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>label</code></td><td>string</td><td>yes</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>label</code></td><td>string</td><td>yes</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>ttl_ms</code></td><td>integer</td><td>yes</td><td><code>60000</code> to <code>86400000</code></td></tr>
 </tbody>
 </table>
@@ -4554,7 +4555,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>to</code></td><td>string</td><td>yes</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>to</code></td><td>string</td><td>yes</td><td>at most <code>97</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeHistoryPage">Shape <code>HistoryPage</code></h3>
@@ -4636,7 +4637,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>registered</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -4653,7 +4654,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>generation</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>key_id</code></td><td>string</td><td>yes</td><td></td></tr>
-<tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>parent</code></td><td><a href="#shapeIdentityRef"><code>IdentityRef</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>paths</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -4817,7 +4818,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>description</code></td><td>string</td><td>no</td><td>at most <code>49152</code> bytes</td></tr>
-<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>paths</code></td><td>array of string</td><td>no</td><td><code>0</code> to <code>256</code> items</td></tr>
 <tr><td><code>ttl_ms</code></td><td>integer</td><td>no</td><td><code>60000</code> to <code>86400000</code></td></tr>
 <tr><td><code>where</code></td><td><a href="#shapeWhere"><code>Where</code></a></td><td>no</td><td></td></tr>
@@ -5085,8 +5086,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>kind</code></td><td><a href="#shapeThreadKind"><code>ThreadKind</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
-<tr><td><code>path</code></td><td>string</td><td>no</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapePresence">Shape <code>Presence</code></h3>
@@ -5101,7 +5102,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>dormant_since</code></td><td>string</td><td>no</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>presence</code></td><td><a href="#shapePresence"><code>Presence</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>registered</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
@@ -5207,7 +5208,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>delegate</code></td><td>string</td><td>no</td><td>at most <code>128</code> bytes</td></tr>
 <tr><td><code>description</code></td><td>string</td><td>no</td><td>at most <code>49152</code> bytes</td></tr>
-<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>paths</code></td><td>array of string or null</td><td>no</td><td><code>0</code> to <code>256</code> items</td></tr>
 <tr><td><code>take_over</code></td><td>boolean</td><td>no</td><td></td></tr>
 <tr><td><code>where</code></td><td><a href="#shapeWhere"><code>Where</code></a></td><td>no</td><td></td></tr>
@@ -5225,7 +5226,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>freed_since</code></td><td>string</td><td>yes</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>last_holder</code></td><td><a href="#shapePreviousHolder"><code>PreviousHolder</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>task</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 </tbody>
 </table>
@@ -5252,7 +5253,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>now</code></td><td><a href="#shapeIdentityRef"><code>IdentityRef</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -5326,7 +5327,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>expires</code></td><td>string</td><td>yes</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>holder</code></td><td><a href="#shapeIdentityRef"><code>IdentityRef</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>task</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 </tbody>
@@ -5355,7 +5356,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>yes</td><td>at most <code>1120</code> bytes</td></tr>
 <tr><td><code>task</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>ttl_ms</code></td><td>integer</td><td>yes</td><td><code>60000</code> to <code>86400000</code></td></tr>
@@ -5382,7 +5383,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>name</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>ttl_ms</code></td><td>integer</td><td>no</td><td><code>60000</code> to <code>86400000</code></td></tr>
 <tr><td><code>where</code></td><td><a href="#shapeWhere"><code>Where</code></a></td><td>no</td><td></td></tr>
 </tbody>
@@ -5508,7 +5509,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>id</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeTargetKind"><code>TargetKind</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>no</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeSubscriptionTargetInput">Shape <code>SubscriptionTargetInput</code></h3>
@@ -5521,7 +5522,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>id</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeTargetKind"><code>TargetKind</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>no</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeTakeBody">Shape <code>TakeBody</code></h3>
@@ -5543,7 +5544,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>path</code></td><td>string</td><td>no</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>project</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>start</code></td><td>boolean</td><td>no</td><td></td></tr>
 </tbody>
@@ -5574,7 +5575,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>note</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>opened</code></td><td><a href="#shapeMessageRef"><code>MessageRef</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>owner</code></td><td><a href="#shapeIdentityRef"><code>IdentityRef</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>polls</code></td><td>array of <a href="#shapePollLinkRow"><code>PollLinkRow</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>project</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>ready_since</code></td><td>string</td><td>no</td><td>format <code>&#34;date-time&#34;</code></td></tr>
@@ -5598,9 +5599,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>body</code></td><td>string</td><td>no</td><td>at most <code>49152</code> bytes</td></tr>
+<tr><td><code>body</code></td><td>string</td><td>no</td><td>at most <code>65536</code> bytes</td></tr>
 <tr><td><code>own</code></td><td>boolean</td><td>no</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>project</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>revisit</code></td><td>string</td><td>no</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>state</code></td><td><a href="#shapeState"><code>State</code></a></td><td>no</td><td></td></tr>
@@ -5645,7 +5646,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>note</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>opened</code></td><td><a href="#shapeMessageRef"><code>MessageRef</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>owner</code></td><td><a href="#shapeIdentityRef"><code>IdentityRef</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>yes</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>project</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>ready_since</code></td><td>string</td><td>no</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>refs</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
@@ -5681,9 +5682,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>body</code></td><td>string</td><td>no</td><td>at most <code>49152</code> bytes</td></tr>
+<tr><td><code>body</code></td><td>string</td><td>no</td><td>at most <code>65536</code> bytes</td></tr>
 <tr><td><code>clear</code></td><td>array of <a href="#shapeTaskField"><code>TaskField</code></a> or null</td><td>no</td><td><code>0</code> to <code>3</code> items</td></tr>
-<tr><td><code>owner</code></td><td>string</td><td>no</td><td>at most <code>48</code> bytes</td></tr>
+<tr><td><code>owner</code></td><td>string</td><td>no</td><td>at most <code>97</code> bytes</td></tr>
 <tr><td><code>project</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>refs</code></td><td>array of string</td><td>no</td><td><code>0</code> to <code>64</code> items</td></tr>
 <tr><td><code>revisit</code></td><td>string</td><td>no</td><td>format <code>&#34;date-time&#34;</code></td></tr>
@@ -5702,7 +5703,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>direct</code></td><td><a href="#shapeIdentityRef"><code>IdentityRef</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>id</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>kind</code></td><td><a href="#shapeThreadKind"><code>ThreadKind</code></a></td><td>yes</td><td></td></tr>
-<tr><td><code>path</code></td><td>string</td><td>no</td><td>at most <code>1024</code> bytes</td></tr>
+<tr><td><code>path</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
 <h3 id="shapeThreadKind">Shape <code>ThreadKind</code></h3>
@@ -5791,14 +5792,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>checkouts</code></td><td>array of <a href="#shapeCheckout"><code>Checkout</code></a> or null</td><td>no</td><td><code>0</code> to <code>256</code> items</td></tr>
-<tr><td><code>environment</code></td><td>string</td><td>no</td><td>at most <code>128</code> bytes</td></tr>
-<tr><td><code>machine</code></td><td>string</td><td>no</td><td>at most <code>128</code> bytes</td></tr>
+<tr><td><code>environment</code></td><td>string</td><td>no</td><td>at most <code>32</code> bytes</td></tr>
+<tr><td><code>machine</code></td><td>string</td><td>no</td><td>at most <code>64</code> bytes</td></tr>
 </tbody>
 </table>
 </section>
 </main>
 <footer>
-<p>Generated by wiregen from the OpenAPI document; wire version <code>17cb1c29932beef0</code>.</p>
+<p>Generated by wiregen from the OpenAPI document; wire version <code>00fbab0b4812f687</code>.</p>
 </footer>
 </body>
 </html>

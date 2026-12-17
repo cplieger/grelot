@@ -9,10 +9,6 @@ import (
 	"github.com/cplieger/grelot/v2/internal/store"
 )
 
-// render is the message k names as reader reads it at now: a comment
-// with its root's subject, a root with its live comment count and
-// whether reader follows or wrote it, a poll with its tally and reader's
-// ballot, and ReplacedAt as replacedFor sets it.
 func render(r *bolttable.ReadTx, reader int64, now time.Time, k msgKey, m *postRow) (store.Message, error) {
 	out := messageOf(k, m)
 	if err := replacedFor(r, reader, k, m, &out); err != nil {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -138,6 +139,21 @@ func textsAs[To, From ~string](s []From) []To {
 		out[i] = To(v)
 	}
 	return out
+}
+
+// checkoutsOnce refuses a where naming one repo's checkout twice.
+func checkoutsOnce(w *wire.Where) error {
+	if w == nil {
+		return nil
+	}
+	seen := make(map[wire.WorkPath]bool, len(w.Checkouts))
+	for i, c := range w.Checkouts {
+		if seen[c.Repo] {
+			return refuse(codeInvalidBody, "a session names each repo's checkout once", errcode.FieldErrors{{Path: "where.checkouts[" + strconv.Itoa(i) + "].repo", Code: errcode.FieldDuplicate}})
+		}
+		seen[c.Repo] = true
+	}
+	return nil
 }
 
 // whereOf is w as the store records it.

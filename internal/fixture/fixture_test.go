@@ -46,8 +46,6 @@ func refusal(err error) rule.Code {
 	return ""
 }
 
-// An edit that sends the current values, or empties refs a task has
-// none of, changes nothing and keeps the tag, as in the product store.
 func TestANoOpEditKeepsTheTag(t *testing.T) {
 	f := New(nil, people, nil)
 	p, err := f.CreateProject(t.Context(), &store.Project{Name: "p", Paths: []ids.WorkPath{"/workspace/x"}})

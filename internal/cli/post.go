@@ -313,6 +313,9 @@ func (r *run) readReceipt(b *server.PostBody, notify list, by string) error {
 	return nil
 }
 
+// noChange is the declared value that keeps the identity's current one.
+const noChange = "no change"
+
 // declare sends the identity fields a post declares with a new value
 // through POST /api/me/update before the post; "no change" sends nothing.
 func (r *run) declare(ctx context.Context, name, desc string, paths list) error {

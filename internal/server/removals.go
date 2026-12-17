@@ -61,7 +61,7 @@ func removalRows() []httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodPost, Path: path, Summary: summary, Description: desc,
 			Params: reflect.TypeFor[MessageParams](), Request: reflect.TypeFor[ReplaceBody](), Response: reflect.TypeFor[ReplaceAnswer](),
-			Access: accessAgent, Owners: replaceOwners, MaxBody: maxPostRequest, Codes: append([]errcode.Code{codeInvalidBody}, codes...),
+			Access: accessAgent, Owners: replaceOwners, Codes: append([]errcode.Code{codeInvalidBody}, codes...),
 		}
 	}
 	return []httpwire.Endpoint{

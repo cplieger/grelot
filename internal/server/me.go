@@ -106,7 +106,7 @@ func meRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "identities.revive", Method: http.MethodPost, Path: "/revive", Summary: "Revive",
-			Description: "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.",
+			Description: "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
 			Request:     reflect.TypeFor[ReviveBody](), Response: reflect.TypeFor[ReviveAnswer](),
 			Access: accessAgent, Owners: owners, Reasons: nameHeld,
 			Codes: []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes, codeBadHeader, codeInvalidBody},
@@ -157,8 +157,14 @@ func (s *Server) revive(ctx context.Context, c httpwire.Call[httpwire.None, http
 	if callerOf(ctx).As != "" {
 		return ReviveAnswer{}, refuse(codeBadHeader, "a delegate ends with its lease and is not revived: run grelot revive without grelot as", errcode.FieldErrors{{Path: "grelot_as", Code: errcode.FieldEnum}})
 	}
-	p := principalOf(ctx)
-	r := &store.Revival{Session: callerOf(ctx).Session, KeyID: p.ID, Where: whereOf(c.Body.Where)}
+	session, serr := sessionOf(ctx)
+	if serr != nil {
+		return ReviveAnswer{}, serr
+	}
+	if err := checkoutsOnce(c.Body.Where); err != nil {
+		return ReviveAnswer{}, err
+	}
+	r := &store.Revival{Session: session, KeyID: principalOf(ctx).ID, Where: whereOf(c.Body.Where)}
 	if c.Body.Name != nil {
 		if err := checkName(fieldName, *c.Body.Name); err != nil {
 			return ReviveAnswer{}, err
@@ -252,6 +258,9 @@ func (s *Server) meQuery(ctx context.Context) (context.Context, store.MeQuery, e
 
 func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, MeUpdateBody, httpwire.None]) (IdentityRow, error) {
 	b := &c.Body
+	if err := checkoutsOnce(b.Where); err != nil {
+		return IdentityRow{}, err
+	}
 	p := &store.IdentityPatch{Where: whereOf(b.Where)}
 	if b.Name != nil {
 		if err := checkName(fieldName, *b.Name); err != nil {
@@ -273,6 +282,9 @@ func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, ht
 		p.Lease = s.now().Add(d)
 	}
 	got, err := s.stores.Agents.Set(ctx, callerOf(ctx).ID, p)
+	if errors.Is(err, store.ErrHandleRename) {
+		return IdentityRow{}, refuse(codeInvalidBody, "a delegate's name is its handle, which no rename changes", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
+	}
 	if err != nil {
 		return IdentityRow{}, err
 	}

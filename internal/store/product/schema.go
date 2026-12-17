@@ -23,10 +23,9 @@ var (
 	metaCodec = bolttable.JSON[fileMeta](bolttable.JSONOptions{Revision: "1"})
 	meta      = bolttable.Must(bolttable.DefineTable(install, 0x01, "meta", bolttable.StringKey{}, metaCodec, bolttable.TableOptions{ID: "install.meta"}))
 
-	// coordination holds who is here and what they say. Its owner ruled
-	// its rows disposable (grelot's messages are ephemeral, kept 72 hours),
-	// so a format change clears a table with its clear group instead of
-	// migrating it.
+	// coordination holds who is here and what they say. Its rows are
+	// disposable (messages are kept 72 hours), so a format change clears a
+	// table with its clear group instead of migrating it.
 	coordination = bolttable.Must(schema.Namespace("grelot", bolttable.NamespaceOptions{ID: "grelot", Clearable: true}))
 
 	identityCodec  = bolttable.JSON[identityRow](bolttable.JSONOptions{Revision: "1"})
@@ -98,10 +97,7 @@ var (
 	deliveriesByReader = bolttable.Must(bolttable.DefineIndex(deliveries, "by_reader", bolttable.IndexOptions{Unique: true, Revision: "1"}, readerEntries))
 	postsByOpens       = bolttable.Must(bolttable.DefineIndex(posts, "by_opens", bolttable.IndexOptions{Unique: true, Revision: "1"}, opensEntries))
 
-	// pollsByClose orders each standing poll by its close, for the sweep
-	// that writes poll_closed. It is declared before its reader: a unique
-	// index added to a stored file later forces a clear.
-	//deadset:ignore DS1002 -- read by the poll close sweep; a unique index added to a stored file later forces a clear
+	//deadset:ignore DS1002 -- read by the S9 poll sweep (design A.4); a unique index added to a stored file later forces a clear
 	pollsByClose = bolttable.Must(bolttable.DefineIndex(posts, "polls_by_close", bolttable.IndexOptions{Unique: true, Revision: "1"}, closeEntries))
 
 	// work holds the tasks agents coordinate on. It is durable: no clear
@@ -437,8 +433,6 @@ func ballotKey(poll, voter int64) []byte {
 	return ordkey.AppendInt64(ordkey.AppendInt64(nil, poll), voter)
 }
 
-// closeEntries keys each standing poll by its close, the order the
-// sweep reads.
 func closeEntries(id int64, v *postRow) ([]bolttable.Entry, error) {
 	if v.Poll == nil || v.Removal != nil {
 		return nil, nil
@@ -530,7 +524,7 @@ func readerKey(who int64, seq uint64) []byte {
 }
 
 // noticeKey is one removal notice of Who, its id from the notices' own
-// sequence, so an ack deletes a reader's notices up to one id.
+// sequence.
 type noticeKey struct {
 	Who int64
 	ID  int64

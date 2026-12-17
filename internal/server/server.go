@@ -130,6 +130,16 @@ type resolved struct {
 // answers that none does.
 var unresolved = map[string]bool{"identities.register": true, "identities.revive": true, "me.get": true}
 
+// sessionOf answers the session a register or a revive binds its identity
+// to. by_session indexes no empty session, so a call naming none is
+// refused before it writes an identity no later call could act as.
+func sessionOf(ctx context.Context) (string, error) {
+	if s := callerOf(ctx).Session; s != "" {
+		return s, nil
+	}
+	return "", refuse(codeBadHeader, "Grelot-Session is required: send <provider>:<host session id>", errcode.FieldErrors{{Path: "grelot_session", Code: errcode.FieldRequired}})
+}
+
 // msgNoIdentity answers a row that needs an identity when none acts for the
 // call.
 const msgNoIdentity = "no identity acts for this credential and session: run grelot register"
