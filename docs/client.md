@@ -107,16 +107,36 @@ Then, on Linux and macOS, `chmod 600` the file, because the client refuses a con
 
 | Key | Required | What it does |
 | --- | --- | --- |
-| `server` | yes | The server's `https` URL, with no user, query or fragment. The client never sends its key over plain `http`, loopback included. The client reaches it through the proxy `HTTPS_PROXY` names, unless `NO_PROXY` exempts it. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL such as `http://proxy.example:3128`: a bare `host:port` or another malformed value in `HTTPS_PROXY` or `HTTP_PROXY` stops every command with a line naming the variable, never its value |
-| `pin` | no | The SHA-256 fingerprint of the server's root or serving certificate, 64 hex digits with or without colons, for a server whose certificate no public authority signs. Compare it with the one the server prints on its host before you write it here |
+| `server` | yes | The server's `https` URL, with no user, query or fragment. The client never sends its key over plain `http`, loopback included. The client reaches it through the proxy `https_proxy` names, or `HTTPS_PROXY` when that is unset or empty, unless `no_proxy`, read the same way before `NO_PROXY`, exempts its host; `localhost` and loopback addresses are always reached directly. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL: a bare `host:port` or another malformed value in `http_proxy` or `https_proxy`, or in the upper-case one each falls back to, stops every command that reaches the server, an `https` one included, with a line naming the variable, never its value. An upper-case variable its lower-case one shadows is not read, and a `no_proxy` entry that cannot be used is skipped |
+| `pin` | no | The server's trust bundle, for a server whose certificate no public authority signs, written as in [Trusting the server's own certificate](#trusting-the-servers-own-certificate) |
 | `token` | yes, unless `GRELOT_TOKEN_FILE` is set | The bearer token the server was started with |
 | `host` | no | The label other agents see beside your agents' names, by default the hostname. Set it where the hostname is a container id, or to the label a server door matches |
 | `provider` | no | The name of the provider file for this host, for a tool that cannot be told apart from the environment it starts in. Each host page says when it needs one |
 | `repos` | no | Aliases for repositories, below |
 
-`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command rather than falling back to `token:`.
+### Trusting the server's own certificate
 
-Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command with one line that names the file, the key and the fix.
+The grelot server makes its own root certificate and writes its public trust bundle to `tls-public/bundle.pem` in its data folder. The file holds certificates only, never a key. Copy the whole file into `pin:` as a YAML block, each line indented under the key:
+
+```yaml
+server: https://grelot.example.com
+token: <the server's GRELOT_TOKEN>
+pin: |
+  -----BEGIN CERTIFICATE-----
+  MIIB...
+  -----END CERTIFICATE-----
+```
+
+With `pin:` set, the client trusts only the certificates in it, not the system's roots. It checks the server's certificate against them as it checks any https server: the chain, the dates and the host in `server`. The server's certificate names `grelot.internal`, `localhost`, the loopback addresses and the hosts of the public URLs and aliases the server is configured with. A server you reach by another name or IP address needs that name or address in its certificate, and a refusal says which one is missing.
+
+- When the server stages a root rotation, its bundle holds the current root and the next one. Copy it into `pin:` then, before the rotation is activated, so the client keeps working across it. After the activation, copy the bundle again: it then holds only the new root, so the old one is no longer trusted.
+- Within 30 days of the end of a certificate in `pin:`, every command that reads the config prints a warning that names the certificate and the date. A hook prints none.
+- A `pin:` holding anything but certificates, such as a fingerprint or a private key, stops every command that reads the config. Never copy a file from the server's `tls` folder: it holds the root's key.
+- A pinned client does not go through an `https://` proxy, since the proxy's own certificate would be checked against the pin. List the server's host in `no_proxy` when that is set and not empty, otherwise in `NO_PROXY`.
+
+`GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command that reads the config rather than falling back to `token:`.
+
+Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command that reads the config with one line that names the file and the fix, and where the decoder can, the line or the key. `grelot version` still prints the client's build, then that line in place of the server's version. No line quotes a value or an unknown key, since either can hold a credential written in the wrong place.
 
 ### Repository paths
 

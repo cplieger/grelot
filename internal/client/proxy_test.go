@@ -25,8 +25,20 @@ type stubProxy struct {
 
 func newStubProxy(t *testing.T, backend string) *stubProxy {
 	t.Helper()
+	return startStubProxy(t, backend, false)
+}
+
+// newStubProxyTLS is newStubProxy served over TLS, under httptest's own
+// certificate.
+func newStubProxyTLS(t *testing.T, backend string) *stubProxy {
+	t.Helper()
+	return startStubProxy(t, backend, true)
+}
+
+func startStubProxy(t *testing.T, backend string, useTLS bool) *stubProxy {
+	t.Helper()
 	p := &stubProxy{}
-	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	p.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect {
 			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
 			return
@@ -53,6 +65,11 @@ func newStubProxy(t *testing.T, backend string) *stubProxy {
 		}()
 		_, _ = io.Copy(conn, up)
 	}))
+	if useTLS {
+		p.srv.StartTLS()
+	} else {
+		p.srv.Start()
+	}
 	t.Cleanup(p.srv.Close)
 	return p
 }
@@ -64,10 +81,10 @@ func (p *stubProxy) seen() []string {
 }
 
 // With HTTPS_PROXY set, a read and a write each reach the server through
-// the proxy, asked for the configured host: a name only the proxy
-// resolves, since loopback is never proxied.
+// the proxy, asked for the configured host: a name, since loopback is never
+// proxied, which the stub proxy routes to the server.
 func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
-	ca := newTestCAFor(t, nil, []string{"grelot.example"})
+	ca := newChain(t, chainSpec{dns: []string{"grelot.example"}, sendRoot: true})
 	var n atomic.Int64
 	srv := httptest.NewUnstartedServer(countingHandler(&n))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
@@ -76,7 +93,7 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 	proxy := newStubProxy(t, srv.Listener.Addr().String())
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	target := net.JoinHostPort("grelot.example", port)
-	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.srv.URL))
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: pemOf(ca.root)}, "v1.1.0", t.TempDir(), env("HTTPS_PROXY", proxy.srv.URL))
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -96,12 +113,25 @@ func TestNewAPI_sendsThroughTheProxyTheEnvironmentNames(t *testing.T) {
 	}
 }
 
-// With nothing set, a read and a write each dial the configured host
+// With nothing set, or with an https:// proxy that NO_PROXY skips for the
+// server, a pinned client's read and write each dial the configured host
 // itself. The host is a name, not loopback, so a proxy would be used were one
 // chosen; the swapped newTransport records each dial and routes the name to
 // the server, so this test must not run in parallel.
-func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
-	ca := newTestCAFor(t, nil, []string{"grelot.example"})
+func TestNewAPI_dialsDirectWithoutAnEffectiveProxy(t *testing.T) {
+	for _, c := range []struct {
+		lookup func(string) (string, bool)
+		name   string
+	}{
+		{env(), "nothing set"},
+		{env("HTTPS_PROXY", "https://proxy.example:3128", "NO_PROXY", "grelot.example"), "an https proxy NO_PROXY skips"},
+	} {
+		t.Run(c.name, func(t *testing.T) { testDialsDirect(t, c.lookup) })
+	}
+}
+
+func testDialsDirect(t *testing.T, lookup func(string) (string, bool)) {
+	ca := newChain(t, chainSpec{dns: []string{"grelot.example"}, sendRoot: true})
 	var n atomic.Int64
 	srv := httptest.NewUnstartedServer(countingHandler(&n))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{ca.tls}, MinVersion: tls.VersionTLS12}
@@ -126,7 +156,7 @@ func TestNewAPI_dialsDirectWithNothingSet(t *testing.T) {
 		}
 		return tr
 	}
-	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: fingerprint(ca.root)}, "v1.1.0", t.TempDir(), env())
+	a, err := NewAPI(&Config{Server: "https://" + target, Token: "test-token", Pin: pemOf(ca.root)}, "v1.1.0", t.TempDir(), lookup)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}

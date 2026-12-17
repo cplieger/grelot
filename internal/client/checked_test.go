@@ -225,7 +225,7 @@ func TestDoChecked_aRedirectIsNotFollowed(t *testing.T) {
 			if !ok || ae.HTTP != status {
 				t.Fatalf("err = %v, want the %d as an *APIError", err, status)
 			}
-			if !strings.Contains(ae.Msg, "a redirect to "+other.URL+"/api/posts") {
+			if !strings.Contains(ae.Msg, "a redirect to "+other.URL+",") {
 				t.Errorf("msg = %q, want it to name the redirect", ae.Msg)
 			}
 			if n := len(k.requests()); n != 1 {

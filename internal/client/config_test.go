@@ -170,6 +170,9 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"no server", "token: test-token\n", "server is missing"},
 		{"another scheme", "server: ftp://g.example\ntoken: t\n", "not an http or https URL"},
 		{"no host", "server: https://\ntoken: t\n", "not an http or https URL"},
+		{"a port and no host", "server: https://:9737\ntoken: t\n", "not an http or https URL"},
+		{"an empty query", "server: https://g.example/?\ntoken: t\n", "not an http or https URL"},
+		{"an empty fragment", "server: 'https://g.example/#'\ntoken: t\n", "not an http or https URL"},
 		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
 		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
 		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
@@ -177,13 +180,17 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
 		{"a token a header cannot carry", "server: https://g.example\ntoken: \"sentinel-pw-91c\\nX-Injected: 1\"\n", "token holds a character a header value cannot carry"},
 		{"a token with a DEL byte", "server: https://g.example\ntoken: \"sentinel-pw-91c\\x7f\"\n", "token holds a character a header value cannot carry"},
-		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "root"},
+		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "unknown configuration key"},
+		{"a repos entry outside repos:", "server: https://g.example\ntoken: t\nrepos:\n'https://me:sentinel-pw-91c@github.com/o/docs': docs\n", "unknown configuration key"},
 		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
-		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
-		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
-		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
-		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
-		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
+		{"an environment reference", "server: https://g.example\ntoken: ${SENTINEL_PW_91C}\n", "environment references"},
+		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", "not a git remote with a host"},
+		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", "not a git remote with a host"},
+		{"a token as the name of a remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: sentinel-pw-91c}\n", "not a git remote with a host"},
+		{"a scheme-less remote with no slash written as the repo name", "server: https://g.example\ntoken: t\nrepos: {docs: 'me:sentinel-pw-91c@g.example:docs.git'}\n", "not a git remote with a host"},
+		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", "one path component"},
+		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", "one path component"},
+		{"a remote written as the repo name", "server: https://g.example\ntoken: t\nrepos: {docs: 'https://me:sentinel-pw-91c@github.com/o/docs'}\n", "one path component"},
 		{"an empty repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: ''}\n", "one path component"},
 		{"a dot-dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '..'}\n", "one path component"},
 		{"a dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '.'}\n", "one path component"},
@@ -191,6 +198,7 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a repo name with a backslash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: 'team\\docs'}\n", "one path component"},
 		{"two spellings with two names", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: a, 'git@github.com:o/docs.git': b}\n", "two spellings"},
 		{"two spellings of a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': a, 'me:sentinel-pw-91c@github.com/o/docs.git': b}\n", "two spellings"},
+		{"tokens as the names of two spellings", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: sentinel-a, 'git@github.com:o/docs.git': sentinel-b}\n", "two spellings"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -202,8 +210,8 @@ func TestLoadConfig_refusals(t *testing.T) {
 			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), ConfigFile(dir)) {
 				t.Errorf("err = %q, want it to name %q and the file", err, c.want)
 			}
-			if strings.Contains(err.Error(), "sentinel-pw-91c") {
-				t.Errorf("err carries the URL's credential: %d bytes", len(err.Error()))
+			if strings.Contains(strings.ToLower(err.Error()), "sentinel") {
+				t.Errorf("err carries the credential: %d bytes", len(err.Error()))
 			}
 		})
 	}

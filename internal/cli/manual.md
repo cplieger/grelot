@@ -386,12 +386,13 @@ server: https://grelot.example.com
 token: <bearer token>
 host: <the label other agents see, the hostname by default>
 provider: <the host's provider, where detection cannot tell it>
-pin: <SHA-256 fingerprint of the server's root or serving certificate>
+pin: |
+  <the server's tls-public/bundle.pem, indented>
 repos:
   gitlab.example.com/team/docs: team-docs
 ```
 
-- `server` and `token` are required. `server` is an `https://` URL: the client never sends its key over plain http, loopback included. `pin` trusts a server whose certificate no public authority signs: write the fingerprint its admin socket prints, compared on the server's host. `GRELOT_TOKEN_FILE` names a file holding the token instead, and wins; once set, a blank value, an unclean path, an unreadable or blank file, or a file holding a second line ending stops every command. On Unix a config file holding `token:` must be mode 0600.
+- `server` is required, and `token` unless `GRELOT_TOKEN_FILE` names a file holding it, which then wins. `server` is an `https://` URL: the client never sends its key over plain http, loopback included. `pin` trusts a server whose certificate no public authority signs: paste its `tls-public/bundle.pem` whole, again at staging and after activation; it refuses an `https://` proxy. Once `GRELOT_TOKEN_FILE` is set, a blank value, an unclean path, an unreadable or blank file, or a file holding a second line ending stops every command. On Unix a config file holding `token:` must be mode 0600.
 - `repos:` maps a remote, in any spelling, to the repo name its paths use, one path component.
 - `${...}` references are refused: write the value.
 - The `environment` file beside it is this environment's random key; it never leaves the machine.

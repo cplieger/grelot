@@ -107,7 +107,7 @@ func (r *run) hook(ctx context.Context, args []string) error {
 	r.hookSession = p.Name + ":" + own
 	h := &hookCall{run: r, in: in, session: session, own: own, hooks: hooks, marks: hook.NewMarks(r.ConfigDir, r.now)}
 	// A client with no usable config writes no state, and its roles print
-	// only the could-not-check line that names the config's fault.
+	// only the could-not-check line, which sends the agent to grelot me.
 	if _, err := r.config(); err != nil {
 		h.unconfigured = true
 		h.marks = hook.ReadMarks(r.ConfigDir, r.now)
@@ -384,13 +384,17 @@ func (h *hookCall) failText(err error, budget time.Duration) string {
 // failLine is what a hook prints when the server did not say whether the
 // session has an identity: the floor's own line, or that grelot could not
 // check and why, so neither an outage nor a client fault holds the agent.
+// The why is the server's refusal or a fixed reason per error type, naming
+// the server's host at most and never a client error's text: the line
+// reaches the agent, and a server URL's path or a config value can carry a
+// credential. Any other fault sends the agent to grelot me, which names it.
 func failLine(err error, budget time.Duration) string {
 	if budget == 0 {
 		budget = provider.DefaultBudget
 	}
 	var why string
 	ae, isAPI := errors.AsType[*client.APIError](err)
-	_, unreachable := errors.AsType[*client.UnreachableError](err)
+	ue, unreachable := errors.AsType[*client.UnreachableError](err)
 	switch {
 	case isAPI && ae.Code == client.CodeUpgradeRequired:
 		return "grelot: " + ae.Msg + "\n"
@@ -398,10 +402,17 @@ func failLine(err error, budget time.Duration) string {
 		why = fmt.Sprintf("the server answered %d: %s", ae.HTTP, ae.Msg)
 	case errors.Is(err, context.DeadlineExceeded):
 		why = fmt.Sprintf("no answer within %s", budget)
+	case unreachable && ue.Cert != "":
+		// Cert is certReason's class, which names the host at most.
+		why = "the server failed its certificate check: " + ue.Cert
 	case unreachable:
 		why = "the server cannot be reached"
+	case errors.As(err, new(*client.NotJSONError)):
+		why = "the server's answer is not the JSON this client reads: check that the client and server versions match with grelot version"
+	case errors.Is(err, client.ErrPlainHTTP):
+		why = "the server URL is plain http, which would send the key in clear: set server: https://<host>[:<port>]"
 	default:
-		why = safe(strings.TrimPrefix(err.Error(), "grelot: "))
+		why = "run grelot me for the reason"
 	}
 	return fmt.Sprintf(lineNoCheck, why) + "\n"
 }

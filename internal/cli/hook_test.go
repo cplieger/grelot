@@ -136,10 +136,12 @@ func TestHookSessionStart_aSubagentFailsOpen(t *testing.T) {
 		if err := os.Remove(file); err != nil {
 			t.Fatal(err)
 		}
-		code, out := a.hook("session_start", subagent)
-		if code != 0 || strings.Count(out, "\n") != 1 || !strings.HasPrefix(out, "grelot: could not check this session's identity (") ||
-			!strings.Contains(out, file) || !strings.HasSuffix(out, "); nothing is held\n") {
-			t.Errorf("exit %d, stdout %q; want 0 and one could-not-check line naming %s", code, out, file)
+		if code, out := a.hook("session_start", subagent); code != 0 || out != "grelot: could not check this session's identity (run grelot me for the reason); nothing is held\n" {
+			t.Errorf("exit %d, stdout %q; want 0 and the line naming grelot me, not %s", code, out, file)
 		}
+	})
+	t.Run("plain_http", func(t *testing.T) {
+		a := newAgent(t, &testServer{URL: "http://g.example/sentinel-path-Zq9"}, "s-1", "")
+		check(t, hooked(t, a, "alpha", budgeted), "the server URL is plain http, which would send the key in clear: set server: https://<host>[:<port>]")
 	})
 }

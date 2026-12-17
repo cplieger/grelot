@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/v2/internal/canon"
 	"github.com/cplieger/grelot/v2/internal/statefile"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -40,9 +41,12 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
-	// Pin is the SHA-256 fingerprint of the server's root or serving
-	// certificate; empty trusts the system's roots.
-	Pin string `yaml:"pin"`
+	// PinYAML is the pin: value as the decoder resolved it, Kind 0 when the
+	// file has no pin: key; LoadConfig takes Pin from it. Pin is the PEM of
+	// the only certificates the client trusts for the server, its trust
+	// bundle; empty trusts the system's roots.
+	PinYAML yaml.Node `yaml:"pin"`
+	Pin     string    `yaml:"-"`
 }
 
 // Dir is grelot's folder under the user config dir.
@@ -53,8 +57,9 @@ func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), 
 
 // LoadConfig reads the client config under configDir, takes the token from
 // the file EnvTokenFile names when lookup finds it set, and defaults Host
-// to hostname's answer. Every error is one line naming the file and the fix,
-// and none names EnvTokenFile's value.
+// to hostname's answer. Every error is one line naming the file and the fix.
+// None quotes text that can hold a credential: EnvTokenFile's value, the
+// server URL, an unknown key, a reference's name or a repos: entry.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
 	file := ConfigFile(configDir)
 	info, err := os.Stat(file)
@@ -69,15 +74,18 @@ func LoadConfig(configDir string, lookup func(string) (string, bool), hostname f
 		return nil, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
 	}
 	cfg := &Config{}
+	// yamlenv names an unknown key by its line only, by default: a
+	// credentialed remote written outside repos: is read as a key.
 	unresolved, err := yamlenv.Load(data, cfg, func(string) bool { return true },
-		yamlenv.WithLookupEnv(func(string) (string, bool) { return "", false }),
-		yamlenv.WithSanitizeOptions(yamlenv.WithUnknownKeyEcho(true)))
+		yamlenv.WithLookupEnv(func(string) (string, bool) { return "", false }))
 	if err != nil {
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
+	if err := cfg.readPin(); err != nil {
+		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
+	}
 	if len(unresolved) > 0 {
-		return nil, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
-			file, strings.Join(unresolved, "}, ${"), EnvTokenFile)
+		return nil, fmt.Errorf("client config %s: environment references (${...}) are not read; write the value, or the token's file in %s; grelot help lists the keys", file, EnvTokenFile)
 	}
 	if err := checkMode(info, cfg.Token != ""); err != nil {
 		return nil, fmt.Errorf("client config %s %w; run chmod 600 %s", file, err, file)
@@ -124,7 +132,7 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	}
 	c.Provider = strings.TrimSpace(c.Provider)
 	if c.Pin != "" {
-		if _, err := ParsePin(c.Pin); err != nil {
+		if _, err := parsePin(c.Pin); err != nil {
 			return err
 		}
 	}
@@ -155,18 +163,52 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,
-// a host, and no user, query or fragment.
+// a host name or IP address, and no user, query or fragment.
 func checkServer(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("server is missing: set server: <url of the grelot server>")
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-		// The raw URL is never quoted: its user or query can hold a credential.
-		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
+	if _, err := parseServer(raw); err != nil {
+		return "", err
 	}
 	return strings.TrimRight(raw, "/"), nil
+}
+
+// readPin sets Pin from the pin: value the decoder resolved, an alias
+// followed: no key is no pin, and any present value but a non-empty string,
+// null and empty included, is refused, since it would read as no pin and
+// trust the system's roots.
+func (c *Config) readPin() error {
+	n := &c.PinYAML
+	for n.Kind == yaml.AliasNode && n.Alias != nil {
+		n = n.Alias
+	}
+	switch {
+	case n.Kind == 0:
+		return nil
+	case n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" || n.Value == "":
+		return errPinNotPEM
+	}
+	c.Pin = n.Value
+	return nil
+}
+
+// schemeHTTPS is the URL scheme of a TLS server or proxy.
+const schemeHTTPS = "https"
+
+// parseServer parses a server URL as checkServer takes it. A port alone,
+// as in https://:443, names no host: it would dial this machine, and TLS
+// would have no name to check the certificate against. A bare "?" or "#"
+// is refused as a query or fragment is, since every route the client
+// appends would land after it.
+func parseServer(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != schemeHTTPS) || u.Hostname() == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") || u.Opaque != "" {
+		// The raw URL is never quoted: its user or query can hold a credential.
+		return nil, errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
+	}
+	return u, nil
 }
 
 // normalizeRepos keys the alias map by normalized remote, since every
@@ -178,17 +220,19 @@ func (c *Config) normalizeRepos() error {
 	}
 	out := make(map[string]string, len(c.Repos))
 	for remote, name := range c.Repos {
-		norm, ok := canon.RemoteKey(remote)
-		// No refusal quotes the remote, raw or normalized: its user can hold
-		// a credential, which git's scp form keeps in the normalized path.
-		if !ok {
-			return fmt.Errorf("repos: the remote named %q is not a git remote with a host, such as github.com/<owner>/<repo>", name)
-		}
+		// No refusal quotes the remote, raw or normalized, or its name: a
+		// remote's user can hold a credential, which git's scp form keeps in
+		// the normalized path, and a remote written as the name carries it
+		// there.
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
-			return fmt.Errorf("repos: the remote named %q: the name must be one path component, the repo name", name)
+			return errors.New("repos: a remote's name must be one path component, the repo name")
+		}
+		norm, ok := canon.RemoteKey(remote)
+		if !ok {
+			return errors.New("repos: a remote is not a git remote with a host, such as github.com/<owner>/<repo>")
 		}
 		if prev, dup := out[norm]; dup && prev != name {
-			return fmt.Errorf("repos: the remotes named %q and %q are two spellings of one remote", prev, name)
+			return errors.New("repos: two remotes with different names are two spellings of one remote")
 		}
 		out[norm] = name
 	}

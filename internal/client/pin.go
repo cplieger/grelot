@@ -1,86 +1,160 @@
 package client
 
 import (
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
+	"time"
 )
 
-// Pin is the SHA-256 of a certificate's DER, the fingerprint the server's
-// admin socket prints for its serving certificate and its root.
-type Pin [sha256.Size]byte
+// errPinNotPEM is a pin: that is not PEM certificates, the fingerprint
+// form older clients read included. No refusal quotes the value.
+var errPinNotPEM = errors.New("pin is not the server's trust bundle: copy the whole of tls-public/bundle.pem from the server's data folder into pin: as a YAML block (pin: |), BEGIN and END lines included")
 
-// ParsePin reads a fingerprint as 64 hex digits, in either case, with or
-// without the colons between bytes that openssl and browsers print.
-func ParsePin(s string) (Pin, error) {
-	var p Pin
-	h := strings.ReplaceAll(strings.TrimSpace(s), ":", "")
-	if len(h) != 2*len(p) {
-		return p, errors.New("pin is not a SHA-256 fingerprint: write the 64 hex digits the server's admin socket prints")
-	}
-	if _, err := hex.Decode(p[:], []byte(strings.ToLower(h))); err != nil {
-		return p, errors.New("pin is not a SHA-256 fingerprint: write the 64 hex digits the server's admin socket prints")
-	}
-	return p, nil
-}
+// errPinNotCertificate is a PEM block in pin: that holds something other
+// than a certificate, such as the root's private key from the server's tls
+// folder.
+var errPinNotCertificate = errors.New("pin holds a PEM block that is not a certificate, such as a private key: copy tls-public/bundle.pem, never a file from the server's tls folder, and if a key left the server, rotate it there")
 
-// errPinMismatch is a server whose chain holds no certificate the pin
-// names.
-var errPinMismatch = errors.New("no certificate the server presented has the configured pin's fingerprint")
-
-// pinnedTLS is a TLS config that trusts only a chain anchored at the
-// certificate pin names, the root or the serving certificate itself, and
-// checks the serving certificate's name against host, the configured
-// server's host name or IP address, as the system verifier would.
-func pinnedTLS(pin Pin, host string) *tls.Config {
-	return &tls.Config{
-		MinVersion: tls.VersionTLS12,
-		// The handshake's own verification is replaced, not skipped:
-		// VerifyConnection runs on every handshake, a resumed one included.
-		InsecureSkipVerify: true, //nolint:gosec // VerifyConnection verifies the chain against the pin.
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			return verifyPinned(pin, host, &cs)
-		},
-	}
-}
-
-// verifyPinned checks the name against host, never cs.ServerName: Go sends
-// no SNI for an IP address, so ServerName is empty for one and x509 would
-// check no name at all.
-func verifyPinned(pin Pin, host string, cs *tls.ConnectionState) error {
-	certs := cs.PeerCertificates
-	if len(certs) == 0 {
-		return errPinMismatch
-	}
-	var anchor *x509.Certificate
-	inter := x509.NewCertPool()
-	for _, c := range certs {
-		if sha256.Sum256(c.Raw) == pin {
-			anchor = c
+// parsePin reads pin: as the certificates the client trusts, such as the
+// trust bundle the server writes: its live root and, while a rotation is
+// staged, the next one. Each block must be a certificate with no PEM
+// headers, and nothing but whitespace may stand around the blocks.
+func parsePin(s string) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	for rest := strings.TrimSpace(s); rest != ""; {
+		if !strings.HasPrefix(rest, "-----BEGIN ") {
+			return nil, errPinNotPEM
 		}
-		inter.AddCert(c)
+		block, next := pem.Decode([]byte(rest))
+		if block == nil {
+			return nil, errPinNotPEM
+		}
+		if block.Type != "CERTIFICATE" {
+			return nil, errPinNotCertificate
+		}
+		c, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || len(block.Headers) != 0 {
+			return nil, errPinNotPEM
+		}
+		certs = append(certs, c)
+		rest = strings.TrimSpace(string(next))
 	}
-	if anchor == nil {
-		return errPinMismatch
+	// pem.Decode skips a block it cannot frame and reads on, so a cut-off
+	// block before a whole one would pass unnoticed.
+	if len(certs) == 0 || strings.Count(s, "-----BEGIN ") != len(certs) {
+		return nil, errPinNotPEM
+	}
+	return certs, nil
+}
+
+// pinned is the TLS config that trusts only pin's certificates, under Go's
+// own verification of the chain, its dates and the server URL's host, and
+// the proxy the client keeps. A pin is refused where it cannot hold:
+//   - The server must be https: a pin over http would send anonymous reads
+//     in clear.
+//   - Go runs an https:// proxy's handshake under this config too, so the
+//     proxy's own certificate would be checked against the pin.
+//
+// The proxy kept is the one proxy chose for the server URL, fixed for every
+// request, so no request reaches a proxy this check did not see.
+func pinned(server, rawPin string, proxy func(*http.Request) (*url.URL, error)) (*tls.Config, func(*http.Request) (*url.URL, error), error) {
+	certs, err := parsePin(rawPin)
+	if err != nil {
+		return nil, nil, err
+	}
+	u, err := parseServer(server)
+	if err != nil {
+		return nil, nil, err
+	}
+	if u.Scheme != schemeHTTPS {
+		return nil, nil, errors.New("pin needs an https server: set server: https://<host>[:<port>]")
+	}
+	chosen, err := proxy(&http.Request{URL: u})
+	if err != nil {
+		// Never quoted: a proxy setting can hold a credential.
+		return nil, nil, errors.New("the proxy setting for the server cannot be read")
+	}
+	if chosen != nil && chosen.Scheme == schemeHTTPS {
+		return nil, nil, errors.New("pin cannot be used through an https:// proxy, since the proxy's own certificate would be checked against the pin: list the server's host in no_proxy when it is set and not empty, otherwise in NO_PROXY, or remove pin: and serve a certificate a system root signs")
 	}
 	roots := x509.NewCertPool()
-	roots.AddCert(anchor)
-	if _, err := certs[0].Verify(x509.VerifyOptions{DNSName: host, Roots: roots, Intermediates: inter}); err != nil {
-		return fmt.Errorf("the server's certificate does not verify under the configured pin: %w", err)
+	for _, c := range certs {
+		roots.AddCert(c)
 	}
-	return nil
+	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}, func(*http.Request) (*url.URL, error) { return chosen, nil }, nil
 }
 
-// PlainHTTPError is a credentialed request refused before it is sent,
-// since its server URL is plain http, which would carry the key in clear.
-type PlainHTTPError struct {
-	Server string
+// pinNotice is how far ahead of a pinned certificate's end the client
+// warns.
+const pinNotice = 30 * 24 * time.Hour
+
+// PinExpiry is the warning for the pinned certificate that ends first when
+// it ends within 30 days of now, or has ended, and "" otherwise. It names
+// the certificate's subject and end date, never the certificate.
+func (c *Config) PinExpiry(now time.Time) string {
+	certs, err := parsePin(c.Pin)
+	if c.Pin == "" || err != nil {
+		return ""
+	}
+	first := certs[0]
+	for _, cert := range certs[1:] {
+		if cert.NotAfter.Before(first.NotAfter) {
+			first = cert
+		}
+	}
+	if first.NotAfter.Sub(now) > pinNotice {
+		return ""
+	}
+	return fmt.Sprintf("grelot: the pinned certificate %q ends on %s UTC: copy the server's tls-public/bundle.pem into pin: again when it stages its next root, and once more after the rotation completes",
+		first.Subject.String(), first.NotAfter.UTC().Format(time.DateOnly))
 }
 
-func (e *PlainHTTPError) Error() string {
-	return fmt.Sprintf("grelot: the server %s is plain http, which would send this client's key in clear, loopback included: set server: https://<host>[:<port>], and pin: <fingerprint> for a server whose certificate no public authority signs", e.Server)
+// certReason is the reason class of a failed certificate check of host, or
+// "" for any other failure; pin says what the chain was checked against.
+// It never quotes the certificate, and names the host at most.
+func certReason(err error, host string, pin bool) string {
+	invalid, isInvalid := errors.AsType[x509.CertificateInvalidError](err)
+	_, isHost := errors.AsType[x509.HostnameError](err)
+	switch {
+	case isInvalid && invalid.Reason == x509.Expired:
+		return "its certificate has expired or is not valid yet"
+	case isHost && isIP(host):
+		addr := netip.MustParseAddr(host).WithZone("")
+		return "its certificate names no IP address " + addr.String() + ": add the address to the certificate, or reach the server by a name it carries"
+	case isHost:
+		return "its certificate does not name " + host
+	case isInvalid:
+		return "its certificate is not valid for this use, such as by its key usage or a name constraint"
+	}
+	if _, ok := errors.AsType[x509.SystemRootsError](err); ok {
+		return "this system has no root certificates to check it against: install them, or set pin: to the server's trust bundle"
+	}
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok && pin {
+		return "its certificate does not chain to any certificate pin holds; check that pin holds the server's current bundle and that the server sends its intermediates"
+	} else if ok {
+		return "its certificate does not chain to a system root: for a private one, set pin: to the server's trust bundle"
+	}
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return "its certificate failed Go's verification"
+	}
+	return ""
 }
+
+// isIP reports whether host is an IP address, an IPv6 one with a zone
+// included.
+func isIP(host string) bool {
+	_, err := netip.ParseAddr(host)
+	return err == nil
+}
+
+// ErrPlainHTTP is a credentialed request refused before it is sent, since
+// the server URL is plain http, which would carry the key in clear. It
+// quotes no part of the URL.
+var ErrPlainHTTP = errors.New("grelot: the server URL is plain http, which would send this client's key in clear, loopback included: set server: https://<host>[:<port>], and pin: <the server's trust bundle> for a server whose certificate no public authority signs")

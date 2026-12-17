@@ -2,8 +2,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -118,7 +117,7 @@ func TestRun_versionSendsTheWireVersion(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: "+srv.URL+"\ntoken: test-token\npin: "+pin(srv)+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: "+srv.URL+"\ntoken: test-token\n"+pin(srv)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -169,9 +168,9 @@ func TestRun_clientVerbs(t *testing.T) {
 	}
 }
 
-// pin is the fingerprint of srv's certificate, the pin its client
-// configures.
+// pin is the pin: key its client configures for srv: srv's self-signed
+// certificate as a YAML block.
 func pin(srv *httptest.Server) string {
-	sum := sha256.Sum256(srv.Certificate().Raw)
-	return hex.EncodeToString(sum[:])
+	block := strings.TrimSpace(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})))
+	return "pin: |\n  " + strings.ReplaceAll(block, "\n", "\n  ") + "\n"
 }

@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -53,14 +52,21 @@ const clientTimeout = 2 * time.Minute
 // <provider>:<host session id>, empty for a command that acts as no one;
 // As and Self are the delegate headers, Grelot-As and Grelot-Self.
 type API struct {
-	http      *http.Client
-	server    string
-	token     string
-	version   string
-	configDir string
-	Session   string
-	As        string
-	Self      bool
+	http   *http.Client
+	server string
+	// host is the server URL's host, which its certificate must name, and
+	// addr its host and port, the most of the URL an error or a line names:
+	// the URL's path can carry a gateway credential.
+	host, addr string
+	token      string
+	version    string
+	configDir  string
+	Session    string
+	As         string
+	Self       bool
+	// pin is whether a pin: chose the roots the certificate is checked
+	// against.
+	pin bool
 }
 
 // NewAPI builds the API for cfg. clientVersion goes out as Grelot-Version; the
@@ -70,6 +76,8 @@ type API struct {
 // with Request.Check as it says. No redirect is followed, since one would
 // carry the bearer elsewhere. lookup supplies the proxy settings
 // envx.Proxy reads, none meaning a direct dial; its refusal is returned as given.
+// A cfg.Pin replaces the system's roots, and is refused where it cannot
+// hold: see pinned.
 func NewAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool)) (*API, error) {
 	return newAPI(cfg, clientVersion, configDir, lookup, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
 }
@@ -91,35 +99,45 @@ func NewOnceAPI(cfg *Config, clientVersion, configDir string, lookup func(string
 }
 
 func newAPI(cfg *Config, clientVersion, configDir string, lookup func(string) (string, bool), retry httpclient.TransportConfig) (*API, error) {
-	var tlsConf *tls.Config
-	if cfg.Pin != "" {
-		pin, err := ParsePin(cfg.Pin)
-		if err != nil {
-			return nil, err
-		}
-		u, err := url.Parse(cfg.Server)
-		if err != nil {
-			// Never quoted: the URL's user or query can hold a credential.
-			return nil, errors.New("server is not a URL: set server: https://<host>[:<port>]")
-		}
-		tlsConf = pinnedTLS(pin, u.Hostname())
-	}
 	proxy, err := envx.Source{Lookup: lookup}.Proxy(httpclient.ProxyFunc)
 	if err != nil {
 		return nil, err
 	}
+	var tlsConf *tls.Config
+	if cfg.Pin != "" {
+		if tlsConf, proxy, err = pinned(cfg.Server, cfg.Pin, proxy); err != nil {
+			return nil, err
+		}
+	}
 	base := newTransport(httpclient.WithProxy(proxy))
 	if tlsConf != nil {
-		base.TLSClientConfig = tlsConf.Clone()
+		base.TLSClientConfig = tlsConf
 	}
 	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
 	c.Timeout = clientTimeout
-	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
+	a := &API{http: c, server: cfg.Server, pin: cfg.Pin != "", token: cfg.Token, version: clientVersion, configDir: configDir}
+	if u, err := url.Parse(cfg.Server); err == nil {
+		a.host, a.addr = u.Hostname(), u.Host
+	}
+	return a, nil
 }
+
+// Addr is the server URL's host and port, the most of the URL a line may
+// name.
+func (a *API) Addr() string { return a.addr }
 
 // newTransport builds NewAPI's base transport; a test replaces it to
 // reach the dialer.
 var newTransport = httpclient.Transport
+
+// certReason is certReason for this client's server, or "" when the
+// handshake that failed was an https:// proxy's own, not the server's.
+func (a *API) certReason(err error) string {
+	if pce, ok := httpclient.ProxyConnectErrorOf(err); ok && pce.ProxyConnectReason() == httpclient.ProxyTLSFailed {
+		return ""
+	}
+	return certReason(err, a.host, a.pin)
+}
 
 // wireVersion is the Wire-Version of the document this client was built
 // with: a server serving another answers a write that names it
@@ -217,19 +235,25 @@ func (e *APIError) Detail() []string {
 }
 
 // UnreachableError is a call the server never answered: no connection, a
-// network failure or the call's timeout. Timeout tells the last apart in
-// the message.
+// network failure, a certificate check that failed or the call's timeout.
+// Timeout and Cert, the reason class of a failed certificate check, tell
+// the last two apart in the message. Addr is the server's host and port,
+// never its URL, whose path can carry a gateway credential.
 type UnreachableError struct {
 	Err     error
-	Server  string
+	Addr    string
+	Cert    string
 	Timeout bool
 }
 
 func (e *UnreachableError) Error() string {
-	if e.Timeout {
-		return fmt.Sprintf("grelot: the server %s did not answer in time", e.Server)
+	if e.Cert != "" {
+		return fmt.Sprintf("grelot: the server %s failed its certificate check: %s", e.Addr, e.Cert)
 	}
-	return fmt.Sprintf("grelot: cannot reach the server %s: %v", e.Server, e.Err)
+	if e.Timeout {
+		return fmt.Sprintf("grelot: the server %s did not answer in time", e.Addr)
+	}
+	return fmt.Sprintf("grelot: cannot reach the server %s: %v", e.Addr, e.Err)
 }
 
 func (e *UnreachableError) Unwrap() error { return e.Err }
@@ -286,7 +310,7 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 	case err != nil && ctx.Err() != nil:
 		return Response{}, ctx.Err()
 	case err != nil:
-		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
+		return Response{}, &UnreachableError{Addr: a.addr, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
 	}
 	got, server := a.response(resp, body)
 	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
@@ -308,7 +332,7 @@ func (a *API) unanswered(ctx, callCtx context.Context, r *Request, sent bool, er
 		return ctx.Err()
 	case r.Check == "" || !sent:
 		timedOut := callCtx.Err() != nil || httpclient.CauseOf(err) == httpclient.CauseTimeout
-		return &UnreachableError{Server: a.server, Timeout: timedOut, Err: httpclient.LogSafeError(err)}
+		return &UnreachableError{Addr: a.addr, Cert: a.certReason(err), Timeout: timedOut, Err: httpclient.LogSafeError(err)}
 	}
 	why := "the server did not answer"
 	if callCtx.Err() != nil {
@@ -374,9 +398,17 @@ func (a *API) response(resp *http.Response, body []byte) (got Response, server s
 // decode reads a 2xx body into out when out is not nil.
 func decode(r *Request, body []byte, out any) error {
 	if out != nil && json.Unmarshal(body, out) != nil {
-		return fmt.Errorf("grelot: the server's answer to %s %s is not the JSON this client reads; check that the client and server versions match with grelot version", r.Method, r.Path)
+		return &NotJSONError{Route: r.Method + " " + r.Path}
 	}
 	return nil
+}
+
+// NotJSONError is a 2xx answer to Route that is not the JSON this client
+// reads, such as a proxy's sign-in page or a server of another version.
+type NotJSONError struct{ Route string }
+
+func (e *NotJSONError) Error() string {
+	return "grelot: the server's answer to " + e.Route + " is not the JSON this client reads; check that the client and server versions match with grelot version"
 }
 
 // bytes is r's body as the JSON every send of r carries, nil when r has
@@ -392,7 +424,7 @@ func (r *Request) bytes() ([]byte, error) {
 // Wire-Version of this client's document.
 func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Request, error) {
 	if !r.Anonymous && strings.HasPrefix(strings.ToLower(a.server), "http://") {
-		return nil, &PlainHTTPError{Server: a.server}
+		return nil, ErrPlainHTTP
 	}
 	u := a.server + r.Path
 	if len(r.Query) > 0 {
@@ -404,7 +436,8 @@ func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Reque
 	}
 	req, err := http.NewRequestWithContext(ctx, r.Method, u, body)
 	if err != nil {
-		return nil, err
+		// A *url.Error quotes the URL; LogSafeError keeps only its cause.
+		return nil, httpclient.LogSafeError(err)
 	}
 	for name, values := range r.Header {
 		for _, v := range values {
@@ -432,6 +465,17 @@ func (a *API) request(ctx context.Context, r *Request, data []byte) (*http.Reque
 		req.Header.Set(headerWire, wireVersion())
 	}
 	return req, nil
+}
+
+// redirectOrigin is the scheme and host a Location names, "" for one that
+// names none, such as a relative or opaque one. Nothing else of it is ever
+// shown: its user, path, query or fragment can carry a credential.
+func redirectOrigin(location string) string {
+	u, err := url.Parse(location)
+	if err != nil || u.Scheme == "" || u.Hostname() == "" || u.Opaque != "" {
+		return ""
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }
 
 // oneLine is s on one line with the bearer redacted, raw or percent-encoded:
@@ -469,9 +513,10 @@ const CodeUpgradeRequired = "upgrade_required"
 const lineFloor = "this client is too old for this server: run grelot update, or "
 
 // refusal reads a non-2xx answer r, httpwire's error envelope, in resp
-// from a server of version server; a redirect names its Location. A
-// refusal below the floor names grelot update and no skew upgrade: the
-// floor's line already names the client to install.
+// from a server of version server. A redirect with no envelope names at most
+// its Location's scheme and host. A refusal below the floor names grelot
+// update and no skew upgrade: the floor's line already names the client to
+// install.
 func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 	ae := &APIError{Status: r.Status, HTTP: r.Code, Msg: fmt.Sprintf("the server answered %d %s", r.Code, http.StatusText(r.Code))}
 	env, err := httpwire.DecodeEnvelope(r.Body)
@@ -483,7 +528,11 @@ func (a *API) refusal(r *Response, resp *http.Response, server string) error {
 			ae.Fields = append(ae.Fields, Field{Path: a.oneLine(f.Path), Code: a.oneLine(string(f.Code)), Message: a.oneLine(f.Message)})
 		}
 	} else if r.Code >= 300 && r.Code <= 399 && location != "" {
-		ae.Msg += fmt.Sprintf(", a redirect to %s, which this client does not follow: set its server to the address that answers", a.oneLine(location))
+		target := ""
+		if origin := redirectOrigin(location); origin != "" {
+			target = " to " + a.oneLine(origin)
+		}
+		ae.Msg += fmt.Sprintf(", a redirect%s, which this client does not follow: set its server to the address that answers", target)
 	}
 	if ae.Wait = retryAfter(resp, &env); ae.Wait > 0 {
 		ae.Msg += fmt.Sprintf("; try again in %s", ae.Wait)
