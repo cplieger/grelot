@@ -314,7 +314,7 @@ func TestRetiredIdentityKeepsItsName(t *testing.T) {
 		t.Fatalf("Retire: %v", err)
 	}
 	named, err := tf.Identities().Names(t.Context(), []ids.Identity{ada.ID})
-	if err != nil || named[ada.ID] != (store.Named{Name: "ann"}) {
+	if err != nil || named[ada.ID] != (store.Named{Name: "ann", Retired: store.FreedReleased}) {
 		t.Errorf("Names = %+v, %v; want ann, not registered", named, err)
 	}
 	if got := heldAs(t, tf, "ann"); got != reasonRetired {
@@ -441,7 +441,7 @@ func TestIdentityCodecsGolden(t *testing.T) {
 		"user":     {Created: at, Name: "user", Generation: 1, Binding: 1},
 		"provider": {Created: at, LeaseEnd: at, Name: "bob", KeyID: "k2", Session: "claude-code:s2", Provider: "claude-code", Generation: 1, Binding: 1},
 	})
-	bolttabletest.GoldenValues(t, tombstoneCodec, "testdata/tombstone.golden", map[string]tombstoneRow{"retired": {Retired: at, Name: "ada"}})
+	bolttabletest.GoldenValues(t, tombstoneCodec, "testdata/tombstone.golden", map[string]tombstoneRow{"retired": {Retired: at, Name: "ada"}, "transferred": {Retired: at, Name: "ada/review", Cause: store.FreedParentTransferred}})
 	bolttabletest.GoldenValues(t, nameCodec, "testdata/name.golden", map[string]nameRow{
 		"current": {Holder: holderCurrent, ID: 2}, "old": {Holder: holderOld, ID: 2}, "retired": {Holder: holderRetired, ID: 3},
 	})

@@ -252,7 +252,7 @@ func TestByeAndReservations(t *testing.T) {
 			t.Fatalf("OnPath = %+v, want the released row naming ada's id", got)
 		}
 		named, err := tf.Identities().Names(t.Context(), []ids.Identity{ada.ID})
-		if err != nil || named[ada.ID] != (store.Named{Name: "ada"}) {
+		if err != nil || named[ada.ID] != (store.Named{Name: "ada", Retired: store.FreedReleased}) {
 			t.Errorf("the released row's holder reads %+v, %v; want ada, retired", named, err)
 		}
 		if subs := subscriptionsOfWho(t, tf, ada.ID); len(subs) != 0 {

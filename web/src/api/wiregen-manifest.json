@@ -2965,6 +2965,16 @@
     {
       "go": {
         "package": "github.com/cplieger/grelot/v2/internal/store",
+        "name": "FreedParentTransferred"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FreedReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/store",
         "name": "FreedReason"
       },
       "ts": {

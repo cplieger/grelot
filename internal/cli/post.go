@@ -451,15 +451,19 @@ func senderName(id *server.IdentityRef) string {
 }
 
 // refName is an identity as a line names it: @name, with "(no longer
-// registered)" for a retired one.
+// registered)" for a retired one, naming why it ended when the ref says.
 func refName(id server.IdentityRef) string {
+	gone := "(no longer registered)"
+	if id.Retired != nil {
+		gone = "(no longer registered: " + freedPhrase[*id.Retired] + ")"
+	}
 	switch {
 	case id.Registered:
 		return "@" + safe(string(id.Name))
 	case id.Name != "":
-		return "@" + safe(string(id.Name)) + " (no longer registered)"
+		return "@" + safe(string(id.Name)) + " " + gone
 	}
-	return "(no longer registered)"
+	return gone
 }
 
 // followTarget is the argument grelot follow takes for t.

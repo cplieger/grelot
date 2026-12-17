@@ -216,8 +216,26 @@ func newIdentity(tx *bolttable.Tx, now time.Time) (keyed, error) {
 	return keyed{id: id, Created: now, LeaseEnd: now.Add(defaultLease), Generation: 1, Binding: 1}, nil
 }
 
-// unbind empties row's session, so the pair it held binds another.
+// unbind empties row's session, so the pair it held binds another, and
+// retires the delegates that shared that session. A delegate, which is
+// never revived, is retired itself: a delegate with no session is always
+// one that shares its parent's.
 func unbind(tx *bolttable.Tx, row *keyed) error {
+	now := nowOf(tx)
+	if row.Parent != 0 {
+		return retire(tx, row, now, store.FreedSessionEnded)
+	}
+	ds, err := liveDelegates(tx.Read(), row.id, now)
+	if err != nil {
+		return err
+	}
+	for i := range ds {
+		if ds[i].Session == "" {
+			if rerr := retire(tx, &ds[i], now, store.FreedSessionEnded); rerr != nil {
+				return rerr
+			}
+		}
+	}
 	row.Session = ""
 	return identities.Put(tx, row.id, &row.identityRow)
 }
@@ -244,10 +262,9 @@ func (s *Agents) Identities(ctx context.Context, w store.Window) (store.Page[sto
 	return out, err
 }
 
-// Transfer moves t.ID from t.OldKey to t.NewKey when t.Name is its
-// current name and tag, its generation and its key still match, emptying
-// the new pair from any identity holding it; every transfer advances the
-// binding revision.
+// Transfer moves t.ID from t.OldKey to t.NewKey (moveKey) when t.Name is
+// its current name and tag and its generation and its key still match;
+// every transfer advances the binding revision.
 func (s *Agents) Transfer(ctx context.Context, tag string, t *store.Transfer) (store.Identity, error) {
 	var out store.Identity
 	err := s.f.update(ctx, func(tx *bolttable.Tx) error {
@@ -267,25 +284,63 @@ func (s *Agents) Transfer(ctx context.Context, tag string, t *store.Transfer) (s
 		if tagOf(epoch, row.Binding) != tag || row.Generation != int64(t.Generation) || row.KeyID != t.OldKey {
 			return store.ErrStale
 		}
-		other, held, err := boundTo(r, t.NewKey, row.Session)
-		if err != nil {
-			return err
-		}
-		if held && other.id != row.id {
-			if uerr := unbind(tx, &other); uerr != nil {
-				return uerr
-			}
-		}
-		row.KeyID = t.NewKey
-		row.Binding++
-		if perr := putIdentity(tx, &row); perr != nil {
-			return perr
+		if merr := moveKey(tx, &row, t.NewKey); merr != nil {
+			return merr
 		}
 		out = identityOf(&row, epoch)
 		out.Names, err = namedOf(tx.Read(), out.Identities(), nowOf(tx))
 		return err
 	})
 	return out, err
+}
+
+// moveKey binds row to newKey on its session, unbinding any other identity
+// there, and takes its delegates along.
+func moveKey(tx *bolttable.Tx, row *keyed, newKey string) error {
+	other, held, err := boundTo(tx.Read(), newKey, row.Session)
+	if err != nil {
+		return err
+	}
+	if held && other.id != row.id {
+		if uerr := unbind(tx, &other); uerr != nil {
+			return uerr
+		}
+	}
+	oldKey := row.KeyID
+	row.KeyID = newKey
+	row.Binding++
+	if perr := putIdentity(tx, row); perr != nil {
+		return perr
+	}
+	return moveDelegates(tx, row, oldKey)
+}
+
+// moveDelegates moves parent's live delegates that share its session to
+// its new key and ends those with their own session on oldKey as a revoke
+// would, since a key is transferred from when it is lost or retired.
+func moveDelegates(tx *bolttable.Tx, parent *keyed, oldKey string) error {
+	now := nowOf(tx)
+	ds, err := liveDelegates(tx.Read(), parent.id, now)
+	if err != nil {
+		return err
+	}
+	for i := range ds {
+		d := &ds[i]
+		switch {
+		case d.Session == "":
+			d.KeyID = parent.KeyID
+			d.Binding++
+			err = putIdentity(tx, d)
+		case d.KeyID == oldKey && oldKey != parent.KeyID:
+			if _, err = dropLink(tx, parent.id, d.Label); err == nil {
+				err = retire(tx, d, now, store.FreedParentTransferred)
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Revive makes the dormant identity bound to (r.KeyID, r.Session), or with
@@ -649,7 +704,7 @@ func retire(tx *bolttable.Tx, row *keyed, now time.Time, reason store.FreedReaso
 	if _, err := identities.Delete(tx, row.id); err != nil {
 		return err
 	}
-	if err := retired.Insert(tx, row.id, &tombstoneRow{Retired: now, Name: row.Name}); err != nil {
+	if err := retired.Insert(tx, row.id, &tombstoneRow{Retired: now, Name: row.Name, Cause: reason}); err != nil {
 		return err
 	}
 	if err := names.Put(tx, string(row.Name), &nameRow{Holder: holderRetired, ID: row.id}); err != nil {

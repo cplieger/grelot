@@ -2,10 +2,12 @@ package product
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 )
@@ -322,10 +324,133 @@ func TestDelegateLinks(t *testing.T) {
 	})
 }
 
-// A parent transferred to another key does not take its delegates along:
-// the new key's Grelot-As finds none, while the delegate's own key and
-// session still act as it.
-func TestATransferredParentActsForNoDelegate(t *testing.T) {
+// A parent's transfer moves the delegate sharing its session to the new
+// key under a new binding revision and ends the one with its own session
+// on the old key as parent_transferred, dropping its label's link; the
+// spare link stays, spendable by the new key only. After it the gate
+// names only handles the new key can use.
+func TestATransferMovesOrEndsTheParentsDelegates(t *testing.T) {
+	if !servesLeases {
+		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	}
+	tf := newFile(t, nil)
+	ada := register(t, tf, "k1", "s-ada", "ada")
+	spend := func(label, secret, key, session string) store.Registered {
+		t.Helper()
+		got, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink(secret)), KeyID: key, Session: session})
+		if err != nil {
+			t.Fatalf("spending the %s link from (%s, %s): %v", label, key, session, err)
+		}
+		return got
+	}
+	for _, l := range []struct{ label, secret string }{{"review", "s1"}, {"audit", "s2"}, {"spare", "s3"}} {
+		if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: ids.Name(l.label), TTL: 30 * time.Minute, Link: store.HashLink(l.secret), Parent: ada.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shared := spend("review", "s1", "k1", "s-ada").Identity
+	own := spend("audit", "s2", "k1", "s-own").Identity
+	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "audit", TTL: 30 * time.Minute, Link: store.HashLink("s4"), Parent: ada.ID}); err != nil {
+		t.Fatal(err)
+	}
+	as := store.ActQuery{KeyID: "k1", Session: "s-ada", As: string(shared.Name), Key: true}
+	before, err := tf.Identities().Act(t.Context(), as)
+	if err != nil || before.ID != shared.ID {
+		t.Fatalf("the parent's Grelot-As answered %+v, %v; want the shared delegate", before, err)
+	}
+	if _, err := reserve(t, tf, own.ID, "/workspace/own"); err != nil {
+		t.Fatal(err)
+	}
+	cur := listed(t, tf, ada.ID)
+	if _, err := tf.Agents().Transfer(t.Context(), cur.Tag, &store.Transfer{Name: "ada", ID: ada.ID, Generation: cur.Generation, OldKey: "k1", NewKey: "k2"}); err != nil {
+		t.Fatal(err)
+	}
+	as.KeyID = "k2"
+	after, err := tf.Identities().Act(t.Context(), as)
+	if err != nil || after.ID != shared.ID || after.Acts.Binding != before.Acts.Binding+1 {
+		t.Errorf("the new key's Grelot-As answered %+v, %v; want the shared delegate one binding revision on from %+v", after, err, before)
+	}
+	for _, q := range []struct{ key, session, as string }{{"k1", "s-own", ""}, {"k1", "s-ada", ""}, {"k1", "s-ada", string(shared.Name)}, {"k2", "s-ada", string(own.Name)}} {
+		if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: q.key, Session: q.session, As: q.as, Key: true}); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("(%s, %s) as %q answered %+v, %v; want ErrNotFound", q.key, q.session, q.as, b, err)
+		}
+	}
+	named, err := tf.Identities().Names(t.Context(), []ids.Identity{own.ID, shared.ID})
+	if err != nil || named[own.ID].Name != own.Name || named[own.ID].Registered || !named[shared.ID].Registered {
+		t.Errorf("after the transfer the delegates read %+v, %v; want the own-session one's tombstone and the shared one registered", named, err)
+	}
+	held, err := tf.Reservations().OnPath(t.Context(), "/workspace/own", store.Window{Limit: 10})
+	if err != nil || len(held.Held.Rows) != 0 || len(held.Released) != 1 || held.Released[0].Reason != store.FreedParentTransferred {
+		t.Errorf("the ended delegate's reservation reads %+v, %v; want it freed as %s", held, err, store.FreedParentTransferred)
+	}
+	_, err = tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k2", Session: "s-ada", Key: true})
+	var gated *store.DelegatesError
+	if !errors.As(err, &gated) || !slices.Equal(gated.Handles, []ids.Handle{ids.Handle(shared.Name), "ada/spare"}) {
+		t.Errorf("the gate after the transfer answered %v; want the shared delegate and the spare link", err)
+	}
+	if _, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s3")), KeyID: "k1", Session: "s-late"}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the old key spending the spare link answered %v, want ErrNotFound", err)
+	}
+	if got := spend("spare", "s3", "k2", "s-late").Identity; got.Name != "ada/spare" || got.KeyID != "k2" {
+		t.Errorf("the new key spending the spare link registered %+v, want ada/spare on k2", got)
+	}
+	if cause := retiredCause(t, tf, own.ID); cause != store.FreedParentTransferred || named[own.ID].Retired != cause {
+		t.Errorf("the ended delegate's tombstone names %q and reads %+v, want %s in both", cause, named[own.ID], store.FreedParentTransferred)
+	}
+}
+
+// A delegate whose own pair another identity takes, by a transfer or a
+// named revive, is retired as session_ended, so no delegate is left
+// without a session it did not share with its parent.
+func TestADisplacedDelegateEnds(t *testing.T) {
+	if !servesLeases {
+		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	}
+	for _, c := range []struct {
+		take func(t *testing.T, tf *testFile) ids.Identity
+		name string
+	}{
+		{name: "a transfer onto its pair", take: func(t *testing.T, tf *testFile) ids.Identity {
+			yan := register(t, tf, "k9", "s-audit", "yan")
+			if _, err := tf.Agents().Transfer(t.Context(), yan.Tag, &store.Transfer{Name: "yan", ID: yan.ID, Generation: yan.Generation, OldKey: "k9", NewKey: "k1"}); err != nil {
+				t.Fatal(err)
+			}
+			return yan.ID
+		}},
+		{name: "a named revive onto its pair", take: func(t *testing.T, tf *testFile) ids.Identity {
+			got, err := tf.Agents().Revive(t.Context(), &store.Revival{Name: "zed", KeyID: "k1", Session: "s-audit", Where: &testWhere})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got.Identity.ID
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tf := newFile(t, nil)
+			register(t, tf, "k1", "s-zed", "zed")
+			tf.clock.advance(defaultLease)
+			ada := register(t, tf, "k1", "s-ada", "ada")
+			sub := spawnDelegate(t, tf, &ada, "audit")
+			taker := c.take(t, tf)
+			if id, err := act(t, tf, "k1", "s-audit"); err != nil || id != taker {
+				t.Errorf("the taken pair acts as %d, %v; want the taker %d", id, err, taker)
+			}
+			if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-ada", As: string(sub.Name), Key: true}); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("the parent's Grelot-As of the displaced delegate answered %+v, %v; want ErrNotFound", b, err)
+			}
+			if cause := retiredCause(t, tf, sub.ID); cause != store.FreedSessionEnded {
+				t.Errorf("the displaced delegate's tombstone names %q, want %s", cause, store.FreedSessionEnded)
+			}
+			if id, err := act(t, tf, "k1", "s-ada"); err != nil || id != ada.ID {
+				t.Errorf("the parent acts as %d, %v after its delegate's end; want ada and no gate", id, err)
+			}
+		})
+	}
+}
+
+// A transfer onto another live identity's pair retires the delegates that
+// shared that identity's session, which no session reaches any more.
+func TestATransferOntoAPairEndsItsSharedDelegates(t *testing.T) {
 	if !servesLeases {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
@@ -334,24 +459,38 @@ func TestATransferredParentActsForNoDelegate(t *testing.T) {
 	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s1"), Parent: ada.ID}); err != nil {
 		t.Fatal(err)
 	}
-	sub, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s1")), KeyID: "k1", Session: "s-sub"})
+	shared, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s1")), KeyID: "k1", Session: "s-ada"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	as := store.ActQuery{KeyID: "k1", Session: "s-ada", As: string(sub.Identity.Name), Key: true}
-	if b, err := tf.Identities().Act(t.Context(), as); err != nil || b.ID != sub.Identity.ID {
-		t.Fatalf("the parent's Grelot-As answered %+v, %v; want the delegate", b, err)
-	}
-	if _, err := tf.Agents().Transfer(t.Context(), ada.Tag, &store.Transfer{Name: "ada", ID: ada.ID, Generation: ada.Generation, OldKey: "k1", NewKey: "k2"}); err != nil {
+	zed := register(t, tf, "k9", "s-ada", "zed")
+	if _, err := tf.Agents().Transfer(t.Context(), zed.Tag, &store.Transfer{Name: "zed", ID: zed.ID, Generation: zed.Generation, OldKey: "k9", NewKey: "k1"}); err != nil {
 		t.Fatal(err)
 	}
-	as.KeyID = "k2"
-	if _, err := tf.Identities().Act(t.Context(), as); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("the new key's Grelot-As answered %v, want ErrNotFound", err)
+	if id, err := act(t, tf, "k1", "s-ada"); err != nil || id != zed.ID {
+		t.Errorf("the taken pair acts as %d, %v; want zed with no gate", id, err)
 	}
-	if id, err := act(t, tf, "k1", "s-sub"); err != nil || id != sub.Identity.ID {
-		t.Errorf("the delegate's own session acts as %d, %v; want the delegate", id, err)
+	if cause := retiredCause(t, tf, shared.Identity.ID); cause != store.FreedSessionEnded {
+		t.Errorf("the shared delegate's tombstone names %q, want %s", cause, store.FreedSessionEnded)
 	}
+}
+
+// retiredCause is the cause the tombstone of id records.
+func retiredCause(t *testing.T, tf *testFile, id ids.Identity) store.FreedReason {
+	t.Helper()
+	var cause store.FreedReason
+	err := tf.view(t.Context(), func(r *bolttable.ReadTx) error {
+		row, found, err := retired.Get(r, int64(id))
+		if err == nil && !found {
+			err = fmt.Errorf("identity %d has no tombstone", id)
+		}
+		cause = row.Cause
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cause
 }
 
 // A delegate acting from its own session and through its parent's
@@ -432,7 +571,7 @@ func TestRevokeAndRetireEndDelegates(t *testing.T) {
 	if err != nil || got.Link || !slices.Equal(got.Ended, []ids.Identity{sub.Identity.ID}) {
 		t.Errorf("revoking review = %+v, %v; want the delegate ended and no link", got, err)
 	}
-	if got.Names[sub.Identity.ID] != (store.Named{Name: "ada/review"}) {
+	if got.Names[sub.Identity.ID] != (store.Named{Name: "ada/review", Retired: store.FreedDelegateRevoked}) {
 		t.Errorf("the revoke answered the delegate as %+v, want its tombstone, read in the write", got.Names[sub.Identity.ID])
 	}
 	got, err = tf.Agents().Revoke(t.Context(), ada.ID, "spare")
@@ -444,7 +583,7 @@ func TestRevokeAndRetireEndDelegates(t *testing.T) {
 		t.Errorf("revoking none = %+v, %v; want nothing", got, err)
 	}
 	named, _ := tf.Identities().Names(t.Context(), []ids.Identity{sub.Identity.ID})
-	if named[sub.Identity.ID] != (store.Named{Name: "ada/review"}) {
+	if named[sub.Identity.ID] != (store.Named{Name: "ada/review", Retired: store.FreedDelegateRevoked}) {
 		t.Errorf("the revoked delegate reads %+v, want its tombstone", named[sub.Identity.ID])
 	}
 	mint("again", "s3")

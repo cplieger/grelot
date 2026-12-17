@@ -747,7 +747,7 @@ func TestByeAndTasks(t *testing.T) {
 		}
 		got := getTask(t, tf, released.ID)
 		named, err := tf.Identities().Names(t.Context(), []ids.Identity{got.LastOwner})
-		if err != nil || got.LastOwner != ada.ID || named[ada.ID] != (store.Named{Name: "ada"}) {
+		if err != nil || got.LastOwner != ada.ID || named[ada.ID] != (store.Named{Name: "ada", Retired: store.FreedReleased}) {
 			t.Errorf("the released task's last owner reads %d as %+v, %v; want ada, retired", got.LastOwner, named, err)
 		}
 	})
@@ -973,16 +973,21 @@ func TestEndingADelegateFreesItsTasks(t *testing.T) {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	for _, c := range []struct {
-		end    func(tf *testFile, parent ids.Identity) error
+		end    func(t *testing.T, tf *testFile, parent ids.Identity) error
 		name   string
 		reason store.FreedReason
 	}{
-		{name: "revoke", reason: store.FreedDelegateRevoked, end: func(tf *testFile, parent ids.Identity) error {
+		{name: "revoke", reason: store.FreedDelegateRevoked, end: func(t *testing.T, tf *testFile, parent ids.Identity) error {
 			_, err := tf.Agents().Revoke(t.Context(), parent, "review")
 			return err
 		}},
-		{name: "the parent's session end", reason: store.FreedSessionEnded, end: func(tf *testFile, parent ids.Identity) error {
+		{name: "the parent's session end", reason: store.FreedSessionEnded, end: func(t *testing.T, tf *testFile, parent ids.Identity) error {
 			return tf.Hooks().Lifecycle(t.Context(), parent, store.EventSessionEnd, "")
+		}},
+		{name: "the parent's transfer", reason: store.FreedParentTransferred, end: func(t *testing.T, tf *testFile, parent ids.Identity) error {
+			cur := listed(t, tf, parent)
+			_, err := tf.Agents().Transfer(t.Context(), cur.Tag, &store.Transfer{Name: cur.Name, ID: parent, Generation: cur.Generation, OldKey: cur.KeyID, NewKey: "k2"})
+			return err
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -991,7 +996,7 @@ func TestEndingADelegateFreesItsTasks(t *testing.T) {
 			sub := spawnDelegate(t, tf, &ada, "review")
 			task := openTask(t, tf, sub.ID, "/workspace/a", "t", true)
 			mustAct(t, tf, task.ID, call(rule.ActionStart, sub.ID), false)
-			if err := c.end(tf, ada.ID); err != nil {
+			if err := c.end(t, tf, ada.ID); err != nil {
 				t.Fatal(err)
 			}
 			got := getTask(t, tf, task.ID)

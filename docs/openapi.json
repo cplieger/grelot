@@ -1182,7 +1182,8 @@
           "expired",
           "lease_ended",
           "session_ended",
-          "delegate_revoked"
+          "delegate_revoked",
+          "parent_transferred"
         ],
         "type": "string"
       },
@@ -1341,6 +1342,9 @@
           },
           "registered": {
             "type": "boolean"
+          },
+          "retired": {
+            "$ref": "#/components/schemas/FreedReason"
           }
         },
         "required": [
@@ -2442,6 +2446,9 @@
           },
           "registered": {
             "type": "boolean"
+          },
+          "retired": {
+            "$ref": "#/components/schemas/FreedReason"
           }
         },
         "required": [
@@ -14814,7 +14821,7 @@
     },
     "/api/identities/{name}/transfer": {
       "post": {
-        "description": "Moves an identity to a new key; If-Match takes the tag of its identities row.",
+        "description": "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.",
         "operationId": "identities.transfer",
         "parameters": [
           {

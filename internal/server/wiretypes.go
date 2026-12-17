@@ -15,11 +15,13 @@ import (
 
 // IdentityRef names an identity on the wire: its id, and its current name
 // read at answer time. Registered is false for a retired identity's
-// tombstone; Name is absent for an identity with no row left.
+// tombstone, whose Retired says why it ended; Name is absent for an
+// identity with no row left.
 type IdentityRef struct {
-	Name       wire.Name       `json:"name,omitempty"`
-	ID         wire.IdentityID `json:"id"`
-	Registered bool            `json:"registered"`
+	Retired    *store.FreedReason `json:"retired,omitempty"`
+	Name       wire.Name          `json:"name,omitempty"`
+	ID         wire.IdentityID    `json:"id"`
+	Registered bool               `json:"registered"`
 }
 
 // Presence is whether a previous holder is live, dormant or retired.
@@ -39,19 +41,20 @@ func (Presence) Values() []string {
 
 // PreviousHolder is a task's last owner or a released reservation's last
 // holder: the identity under its current name, with its presence and, for
-// a dormant one, its lease end.
+// a dormant one, its lease end, or for a retired one why it ended.
 type PreviousHolder struct {
-	DormantSince *time.Time      `json:"dormant_since,omitempty"`
-	Name         wire.Name       `json:"name,omitempty"`
-	Presence     Presence        `json:"presence"`
-	ID           wire.IdentityID `json:"id"`
-	Registered   bool            `json:"registered"`
+	DormantSince *time.Time         `json:"dormant_since,omitempty"`
+	Retired      *store.FreedReason `json:"retired,omitempty"`
+	Name         wire.Name          `json:"name,omitempty"`
+	Presence     Presence           `json:"presence"`
+	ID           wire.IdentityID    `json:"id"`
+	Registered   bool               `json:"registered"`
 }
 
 // previousOf renders id as names holds it, with its presence.
 func previousOf(names map[ids.Identity]store.Named, id ids.Identity) PreviousHolder {
 	n, ok := names[id]
-	p := PreviousHolder{ID: wire.IdentityID(id), Name: wire.Name(n.Name), Registered: n.Registered, Presence: PresenceLive}
+	p := PreviousHolder{ID: wire.IdentityID(id), Name: wire.Name(n.Name), Registered: n.Registered, Presence: PresenceLive, Retired: retiredOf(&n)}
 	switch {
 	case !ok || !n.Registered:
 		p.Presence = PresenceRetired
@@ -114,7 +117,14 @@ func (s *Server) refs(ctx context.Context, who ...ids.Identity) ([]IdentityRef, 
 // refOf renders id under the name names holds for it.
 func refOf(names map[ids.Identity]store.Named, id ids.Identity) IdentityRef {
 	n := names[id]
-	return IdentityRef{ID: wire.IdentityID(id), Name: wire.Name(n.Name), Registered: n.Registered}
+	return IdentityRef{ID: wire.IdentityID(id), Name: wire.Name(n.Name), Registered: n.Registered, Retired: retiredOf(&n)}
+}
+
+func retiredOf(n *store.Named) *store.FreedReason {
+	if n.Retired == "" {
+		return nil
+	}
+	return new(n.Retired)
 }
 
 // idsAs converts each id of s to To; a nil s stays nil.

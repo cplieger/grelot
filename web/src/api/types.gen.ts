@@ -6,7 +6,7 @@ export type Column = "drafts" | "closed" | "waiting" | "in_progress" | "queued" 
 
 export type FrameType = "series" | "bins" | "categories" | "boxes" | "points" | "grid" | "calendar" | "tree" | "flow" | "events" | "states" | "value";
 
-export type FreedReason = "released" | "expired" | "lease_ended" | "session_ended" | "delegate_revoked";
+export type FreedReason = "released" | "expired" | "lease_ended" | "session_ended" | "delegate_revoked" | "parent_transferred";
 
 export type HoldFor = "stop";
 
@@ -52,7 +52,7 @@ export const ENUM_VALUES = {
   AboutKind: ["none", "task", "post", "poll"],
   Column: ["drafts", "closed", "waiting", "in_progress", "queued", "available"],
   FrameType: ["series", "bins", "categories", "boxes", "points", "grid", "calendar", "tree", "flow", "events", "states", "value"],
-  FreedReason: ["released", "expired", "lease_ended", "session_ended", "delegate_revoked"],
+  FreedReason: ["released", "expired", "lease_ended", "session_ended", "delegate_revoked", "parent_transferred"],
   HoldFor: ["stop"],
   Level: ["mentions", "tasks", "all"],
   LifecycleEvent: ["turn_start", "turn_end", "session_end", "subagent_stop"],
@@ -320,9 +320,11 @@ export interface IdentityParams {
 /**
  * IdentityRef names an identity on the wire: its id, and its current name
  * read at answer time. Registered is false for a retired identity's
- * tombstone; Name is absent for an identity with no row left.
+ * tombstone, whose Retired says why it ended; Name is absent for an
+ * identity with no row left.
  */
 export interface IdentityRef {
+  retired?: FreedReason;
   name?: string;
   id: number;
   registered: boolean;
@@ -726,10 +728,11 @@ export interface PostTarget {
 /**
  * PreviousHolder is a task's last owner or a released reservation's last
  * holder: the identity under its current name, with its presence and, for
- * a dormant one, its lease end.
+ * a dormant one, its lease end, or for a retired one why it ended.
  */
 export interface PreviousHolder {
   dormant_since?: string;
+  retired?: FreedReason;
   name?: string;
   presence: Presence;
   id: number;

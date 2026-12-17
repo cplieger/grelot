@@ -1048,7 +1048,7 @@ export type IdentitiesTransferFieldCode = IdentitiesTransferError | "malformed" 
 /**
  * Transfer an identity
  *
- * Moves an identity to a new key; If-Match takes the tag of its identities row.
+ * Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.
  */
 export const identitiesTransferEndpoint = {
   name: "identities.transfer",
@@ -1092,7 +1092,7 @@ export const identitiesTransferEndpoint = {
 /**
  * Transfer an identity
  *
- * Moves an identity to a new key; If-Match takes the tag of its identities row.
+ * Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.
  */
 export function identitiesTransfer(args: IdentitiesTransferArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, IdentitiesTransferError, 200>> {
   return noDetail(clientRequest<IdentityRow, IdentitiesTransferError, 200>(buildSpec(() => identitiesTransferEndpoint.request(args)), identitiesTransferEndpoint.decode, opts));
@@ -3317,7 +3317,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "00fbab0b4812f687";
+export const WIRE_VERSION = "3fbb150e8fd1d72f";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

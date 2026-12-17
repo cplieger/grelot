@@ -107,7 +107,7 @@ func accessRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
-			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row.",
+			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.",
 			Params:      reflect.TypeFor[IdentityParams](), Request: reflect.TypeFor[TransferBody](), Response: row,
 			IfMatch: true, Access: recentPerson, Owners: owners, Codes: []errcode.Code{codeInvalidBody},
 		},

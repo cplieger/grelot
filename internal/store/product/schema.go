@@ -29,7 +29,7 @@ var (
 	coordination = bolttable.Must(schema.Namespace("grelot", bolttable.NamespaceOptions{ID: "grelot", Clearable: true}))
 
 	identityCodec  = bolttable.JSON[identityRow](bolttable.JSONOptions{Revision: "1"})
-	tombstoneCodec = bolttable.JSON[tombstoneRow](bolttable.JSONOptions{Revision: "1"})
+	tombstoneCodec = bolttable.JSON[tombstoneRow](bolttable.JSONOptions{Revision: "2"})
 	nameCodec      = bolttable.JSON[nameRow](bolttable.JSONOptions{Revision: "1"})
 	linkCodec      = bolttable.JSON[linkRow](bolttable.JSONOptions{Revision: "1"})
 	holdCodec      = bolttable.JSON[reservationRow](bolttable.JSONOptions{Revision: "1"})
@@ -169,10 +169,11 @@ type checkoutRow struct {
 }
 
 // tombstoneRow is a retired identity: its final name, kept so history
-// still renders it, and since when.
+// still renders it, since when and why it ended.
 type tombstoneRow struct {
-	Retired time.Time `json:"retired"`
-	Name    ids.Name  `json:"name"`
+	Retired time.Time         `json:"retired"`
+	Name    ids.Name          `json:"name"`
+	Cause   store.FreedReason `json:"cause,omitempty"`
 }
 
 // nameRow is what holds a name: its identity and how.

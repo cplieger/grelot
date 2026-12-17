@@ -74,7 +74,7 @@ func namedOf(r *bolttable.ReadTx, who []ids.Identity, now time.Time) (map[ids.Id
 			return nil, err
 		}
 		if found {
-			out[id] = store.Named{Name: t.Name}
+			out[id] = store.Named{Name: t.Name, Retired: t.Cause}
 		}
 	}
 	return out, nil
@@ -110,8 +110,7 @@ func (s *Identities) Act(ctx context.Context, q store.ActQuery) (store.Bound, er
 // actingAs is what the live identity q's key acts as in r at now, with the
 // row bound to the pair (KeyID, Session): that row's own identity, or with
 // As the live delegate of it holding the name As and bound to the same
-// key, so a parent transferred to another key does not take its
-// delegates along. The answer carries the revision of every row in the
+// key. The answer carries the revision of every row in the
 // call's authority chain. Anything else is store.ErrNotFound; @user is
 // never a key's.
 func actingAs(r *bolttable.ReadTx, q store.ActQuery, now time.Time) (keyed, store.Bound, error) {

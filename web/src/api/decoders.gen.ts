@@ -5,7 +5,7 @@ import type { AboutRow, BallotDetail, ChangedEvent, ClosedDetail, ConversationRo
 
 const ABOUT_KINDS = ["none", "task", "post", "poll"] as const;
 const COLUMNS = ["drafts", "closed", "waiting", "in_progress", "queued", "available"] as const;
-const FREED_REASONS = ["released", "expired", "lease_ended", "session_ended", "delegate_revoked"] as const;
+const FREED_REASONS = ["released", "expired", "lease_ended", "session_ended", "delegate_revoked", "parent_transferred"] as const;
 const LIFECYCLE_EVENTS = ["turn_start", "turn_end", "session_end", "subagent_stop"] as const;
 const MESSAGE_KINDS = ["post", "announcement", "poll"] as const;
 const POLL_OUTCOMES = ["won", "tied", "none"] as const;
@@ -257,6 +257,10 @@ export const decodeIdentityRef: Decoder<IdentityRef> = (v) => {
     id: checkRange(reqNum(o, "id", "$.identity_ref"), 1, 9007199254740991, "$.identity_ref.id"),
     registered: reqBool(o, "registered", "$.identity_ref"),
   };
+  {
+    const $v = own(o, "retired");
+    if ($v !== undefined && $v !== null) out.retired = reqOneOf(o, "retired", FREED_REASONS, "$.identity_ref");
+  }
   {
     const $v = own(o, "name");
     if ($v !== undefined && $v !== null) out.name = checkBytes(reqStr(o, "name", "$.identity_ref"), 0, 97, "$.identity_ref.name");
@@ -683,6 +687,10 @@ export const decodePreviousHolder: Decoder<PreviousHolder> = (v) => {
   {
     const $v = own(o, "dormant_since");
     if ($v !== undefined && $v !== null) out.dormant_since = reqStr(o, "dormant_since", "$.previous_holder");
+  }
+  {
+    const $v = own(o, "retired");
+    if ($v !== undefined && $v !== null) out.retired = reqOneOf(o, "retired", FREED_REASONS, "$.previous_holder");
   }
   {
     const $v = own(o, "name");

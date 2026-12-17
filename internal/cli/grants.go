@@ -160,11 +160,12 @@ func (r *run) pathReservations(ctx context.Context, p string) error {
 var freedPhrase = map[store.FreedReason]string{
 	store.FreedReleased: "released", store.FreedExpired: "expired", store.FreedLeaseEnded: "lease ended",
 	store.FreedSessionEnded: "session ended", store.FreedDelegateRevoked: "delegate revoked",
+	store.FreedParentTransferred: "parent transferred",
 }
 
 // previous is a previous holder under its current name with its presence.
 func previous(p *server.PreviousHolder) string {
-	ref := refName(server.IdentityRef{ID: p.ID, Name: p.Name, Registered: p.Registered})
+	ref := refName(server.IdentityRef{ID: p.ID, Name: p.Name, Registered: p.Registered, Retired: p.Retired})
 	switch {
 	case p.Presence == server.PresenceDormant && p.DormantSince != nil:
 		return ref + " (dormant since " + stamp(*p.DormantSince) + ")"

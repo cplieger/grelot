@@ -398,7 +398,7 @@ func TestReserve_namesItsTask(t *testing.T) {
 func TestReservations_aPathPrintsItsHoldersAndItsPreviousOnes(t *testing.T) {
 	answer := `{"items":[{"id":5,"path":"/workspace/a/x.go","reason":"editing","holder":{"id":2,"name":"ada","registered":true},"expires":"2030-01-01T12:00:00Z"}],"offset":0,"total":1,` +
 		`"released":[{"id":4,"path":"/workspace/a/retry.go","last_holder":{"id":3,"name":"bob","registered":true,"presence":"dormant","dormant_since":"2030-01-01T09:30:00Z"},"freed_since":"2030-01-01T10:00:00Z","freed_reason":"lease_ended"},` +
-		`{"id":3,"path":"/workspace/a/old.go","last_holder":{"id":9,"name":"zed","registered":false,"presence":"retired"},"freed_since":"2030-01-01T11:00:00Z","freed_reason":"released"}]}`
+		`{"id":3,"path":"/workspace/a/old.go","last_holder":{"id":9,"name":"zed","registered":false,"presence":"retired","retired":"parent_transferred"},"freed_since":"2030-01-01T11:00:00Z","freed_reason":"parent_transferred"}]}`
 	for _, args := range [][]string{{"reservations", "/workspace/a"}, {"who", "--holds", "/workspace/a"}} {
 		rs := newRouteServer(t, map[string]routeAnswer{"GET /api/reservations": {body: answer}})
 		a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
@@ -413,7 +413,7 @@ func TestReservations_aPathPrintsItsHoldersAndItsPreviousOnes(t *testing.T) {
 		for _, want := range []string{
 			"reservation 5 · /workspace/a/x.go · @ada",
 			"/workspace/a/retry.go: free, last held by @bob (dormant since 2030-01-01 09:30 UTC), lease ended 2 h ago",
-			"/workspace/a/old.go: free, last held by @zed (no longer registered), released 1 h ago",
+			"/workspace/a/old.go: free, last held by @zed (no longer registered: parent transferred), parent transferred 1 h ago",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%v: stdout %q, want %q", args, out, want)

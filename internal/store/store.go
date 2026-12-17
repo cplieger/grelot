@@ -484,16 +484,17 @@ type FreedReason string
 // The reasons a hold is freed: Expired is a reservation's own deadline;
 // the others free a task too.
 const (
-	FreedReleased        FreedReason = "released"
-	FreedExpired         FreedReason = "expired"
-	FreedLeaseEnded      FreedReason = "lease_ended"
-	FreedSessionEnded    FreedReason = "session_ended"
-	FreedDelegateRevoked FreedReason = "delegate_revoked"
+	FreedReleased          FreedReason = "released"
+	FreedExpired           FreedReason = "expired"
+	FreedLeaseEnded        FreedReason = "lease_ended"
+	FreedSessionEnded      FreedReason = "session_ended"
+	FreedDelegateRevoked   FreedReason = "delegate_revoked"
+	FreedParentTransferred FreedReason = "parent_transferred"
 )
 
 // Values lists every FreedReason, in the order the document does.
 func (FreedReason) Values() []string {
-	return []string{string(FreedReleased), string(FreedExpired), string(FreedLeaseEnded), string(FreedSessionEnded), string(FreedDelegateRevoked)}
+	return []string{string(FreedReleased), string(FreedExpired), string(FreedLeaseEnded), string(FreedSessionEnded), string(FreedDelegateRevoked), string(FreedParentTransferred)}
 }
 
 // Released is a freed reservation's row under its id: who last held Path,
@@ -835,11 +836,13 @@ type Daily[K comparable] struct {
 }
 
 // Named is an identity's current name; Registered is false for a retired
-// identity's tombstone, which keeps only its id and final name.
-// DormantSince is a dormant identity's lease end, zero for a live one.
+// identity's tombstone, which keeps only its id, final name and Retired,
+// why it ended. DormantSince is a dormant identity's lease end, zero for a
+// live one.
 type Named struct {
 	DormantSince time.Time
 	Name         ids.Name
+	Retired      FreedReason
 	Registered   bool
 }
 

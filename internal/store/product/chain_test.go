@@ -164,7 +164,7 @@ type chainOp struct {
 
 // chainOps are the operations a sequence picks from. A transfer to the
 // key a row is on (a re-key) advances its binding revision like any
-// transfer; a take-over (P only: a delegate is never taken over) advances
+// transfer, and P's transfer off D's key ends D; a take-over (P only: a delegate is never taken over) advances
 // its generation; a rename is P's only, since a delegate's name is its
 // handle; the claim registers another identity on P's admitted pair once
 // P has left it. A build that serves no leases runs only the
@@ -214,6 +214,9 @@ func (c *chainCase) transfer(t *testing.T, x *chainRow, key string) {
 	if x == &c.p && key == chainKeyA && x.session == chainSession {
 		// The transfer empties the pair from the claimer.
 		c.claimer = 0
+	}
+	if x == &c.p && key != x.key && c.d.key == x.key {
+		c.d.ended = true
 	}
 	x.key, x.moved = key, true
 }
