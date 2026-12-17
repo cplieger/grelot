@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -81,16 +82,16 @@ func reservationRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "reservations.create", Method: http.MethodPost, Path: "/reservations", Summary: "Reserve a path",
-			Description: "Tells other agents the caller works on a path, for a time to live in whole minutes.",
+			Description: "Tells other agents the caller works on a path, for a time to live in whole minutes; a path another agent holds, at, above or under it, is refused naming the holder.",
 			Request:     reflect.TypeFor[ReserveBody](), Response: reflect.TypeFor[ReservationRow](),
-			Status: http.StatusCreated, Access: accessAgent, Owners: owners,
+			Status: http.StatusCreated, Access: accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.ReservationOwner},
 			Codes: []errcode.Code{CodeNotWholeMinutes},
 		},
 		{
 			Name: "reservations.list", Method: http.MethodGet, Path: "/reservations", Summary: "List reservations",
 			Description: "Lists the caller's reservations, or with path every reservation on the path, above it or under it, and the released rows there apart from the held ones.",
 			Query:       reflect.TypeFor[ReservationsQuery](), Response: reflect.TypeFor[ReservationsAnswer](),
-			List: true, Personal: true, Access: accessAgentOrOwner, Owners: owners,
+			List: true, Personal: true, Access: accessAgentOrOwner, Owners: listOwners,
 		},
 		{
 			Name: "reservations.renew", Method: http.MethodPost, Path: "/reservations/{id}/renew", Summary: "Renew a reservation",
@@ -137,9 +138,9 @@ func (s *Server) reserve(ctx context.Context, c httpwire.Call[httpwire.None, htt
 	if err != nil {
 		return ReservationRow{}, err
 	}
-	r := &store.Reservation{Expires: s.now().Add(d), Path: c.Body.Path, Reason: string(c.Body.Reason), Holder: callerOf(ctx).ID}
+	r := &store.Reservation{Expires: s.now().Add(d), Path: ids.WorkPath(c.Body.Path), Reason: string(c.Body.Reason), Holder: callerOf(ctx).ID}
 	if c.Body.Task != nil {
-		r.Task = *c.Body.Task
+		r.Task = ids.Task(*c.Body.Task)
 	}
 	got, err := s.stores.Reservations.Reserve(ctx, r)
 	if err != nil {
@@ -149,25 +150,25 @@ func (s *Server) reserve(ctx context.Context, c httpwire.Call[httpwire.None, htt
 }
 
 func (s *Server) reservations(ctx context.Context, c httpwire.Call[httpwire.None, ReservationsQuery, httpwire.None, httpwire.None]) (ReservationsAnswer, error) {
-	w := window(c.Position, c.Backward, c.Limit)
+	w := window(ctx, c.Position, c.Backward, c.Limit)
 	var on store.PathReservations
 	var err error
 	if c.Query.Path != nil {
-		on, err = s.stores.Reservations.OnPath(ctx, *c.Query.Path, w)
+		on, err = s.stores.Reservations.OnPath(ctx, ids.WorkPath(*c.Query.Path), w)
 	} else {
 		on.Held, err = s.stores.Reservations.Reservations(ctx, callerOf(ctx).ID, w)
 	}
 	if err != nil {
 		return ReservationsAnswer{}, err
 	}
-	ids := make([]wire.IdentityID, 0, len(on.Held.Rows)+len(on.Released))
+	who := make([]ids.Identity, 0, len(on.Held.Rows)+len(on.Released))
 	for i := range on.Held.Rows {
-		ids = append(ids, on.Held.Rows[i].Holder)
+		who = append(who, on.Held.Rows[i].Holder)
 	}
 	for i := range on.Released {
-		ids = append(ids, on.Released[i].LastHolder)
+		who = append(who, on.Released[i].LastHolder)
 	}
-	names, err := s.stores.Identities.Names(ctx, ids)
+	names, err := s.stores.Identities.Names(ctx, who)
 	if err != nil {
 		return ReservationsAnswer{}, err
 	}
@@ -178,9 +179,9 @@ func (s *Server) reservations(ctx context.Context, c httpwire.Call[httpwire.None
 	out := ReservationsAnswer{List: list, Released: make([]ReleasedRow, len(on.Released))}
 	for i := range on.Released {
 		r := &on.Released[i]
-		out.Released[i] = ReleasedRow{FreedSince: r.FreedSince, LastHolder: previousOf(names, r.LastHolder), Path: r.Path, Reason: r.Reason, ID: r.ID}
+		out.Released[i] = ReleasedRow{FreedSince: r.FreedSince, LastHolder: previousOf(names, r.LastHolder), Path: wire.WorkPath(r.Path), Reason: r.Reason, ID: wire.ReservationID(r.ID)}
 		if r.Task != 0 {
-			out.Released[i].Task = new(r.Task)
+			out.Released[i].Task = new(wire.TaskID(r.Task))
 		}
 	}
 	return out, nil
@@ -191,7 +192,7 @@ func (s *Server) renew(ctx context.Context, c httpwire.Call[ReservationParams, h
 	if err != nil {
 		return ReservationRow{}, err
 	}
-	got, err := s.stores.Reservations.Renew(ctx, c.Params.ID, callerOf(ctx).ID, s.now().Add(d))
+	got, err := s.stores.Reservations.Renew(ctx, ids.Reservation(c.Params.ID), callerOf(ctx).ID, s.now().Add(d))
 	if err != nil {
 		return ReservationRow{}, err
 	}
@@ -199,11 +200,11 @@ func (s *Server) renew(ctx context.Context, c httpwire.Call[ReservationParams, h
 }
 
 func (s *Server) release(ctx context.Context, c httpwire.Call[ReservationParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
-	return httpwire.None{}, s.stores.Reservations.Release(ctx, c.Params.ID, callerOf(ctx).ID)
+	return httpwire.None{}, s.stores.Reservations.Release(ctx, ids.Reservation(c.Params.ID), callerOf(ctx).ID)
 }
 
 func (s *Server) holders(ctx context.Context, c httpwire.Call[httpwire.None, HoldersQuery, httpwire.None, httpwire.None]) (HoldersAnswer, error) {
-	rs, err := s.stores.Reservations.Holders(ctx, c.Query.Path, callerOf(ctx).ID)
+	rs, err := s.stores.Reservations.Holders(ctx, textsAs[ids.WorkPath](c.Query.Path), callerOf(ctx).ID)
 	if err != nil {
 		return HoldersAnswer{}, err
 	}
@@ -213,11 +214,11 @@ func (s *Server) holders(ctx context.Context, c httpwire.Call[httpwire.None, Hol
 
 // reservationRows renders rs with each holder under its current name.
 func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([]ReservationRow, error) {
-	ids := make([]wire.IdentityID, len(rs))
+	who := make([]ids.Identity, len(rs))
 	for i := range rs {
-		ids[i] = rs[i].Holder
+		who[i] = rs[i].Holder
 	}
-	names, err := s.stores.Identities.Names(ctx, ids)
+	names, err := s.stores.Identities.Names(ctx, who)
 	if err != nil {
 		return nil, err
 	}
@@ -225,14 +226,13 @@ func (s *Server) reservationRows(ctx context.Context, rs []store.Reservation) ([
 }
 
 // reservationRowsOf renders rs under the names names holds.
-func reservationRowsOf(names map[wire.IdentityID]store.Named, rs []store.Reservation) []ReservationRow {
+func reservationRowsOf(names map[ids.Identity]store.Named, rs []store.Reservation) []ReservationRow {
 	rows := make([]ReservationRow, len(rs))
 	for i := range rs {
 		r := &rs[i]
-		rows[i] = ReservationRow{Expires: r.Expires, Holder: refOf(names, r.Holder), Path: r.Path, Reason: r.Reason, ID: r.ID}
+		rows[i] = ReservationRow{Expires: r.Expires, Holder: refOf(names, r.Holder), Path: wire.WorkPath(r.Path), Reason: r.Reason, ID: wire.ReservationID(r.ID)}
 		if r.Task != 0 {
-			t := r.Task
-			rows[i].Task = &t
+			rows[i].Task = new(wire.TaskID(r.Task))
 		}
 	}
 	return rows

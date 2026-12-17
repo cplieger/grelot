@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // TestRowsStoreNoName pins the id-keyed rule: no row holds an identity's
@@ -25,7 +25,7 @@ func TestRowsStoreNoName(t *testing.T) {
 		"TaskUpdate.Owner": true, "TaskQuery.Blocking": true,
 		"Posted.Unmatched": true, "Renamed.Name": true,
 	}
-	name := reflect.TypeFor[wire.Name]()
+	name := reflect.TypeFor[ids.Name]()
 	for _, row := range rows {
 		t.Run(row.Name(), func(t *testing.T) {
 			for f := range row.Fields() {
@@ -51,21 +51,21 @@ func TestMessageRef(t *testing.T) {
 	poll := About{Kind: rule.AboutPoll, ID: 10560}
 	cases := map[string]struct {
 		m    Message
-		want wire.MessageKind
+		want ids.MessageKind
 	}{
-		"poll in announce":       {Message{Target: announce, About: none, Poll: &Poll{}}, wire.MessagePoll},
-		"poll in a path":         {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: none, Poll: &Poll{}}, wire.MessagePoll},
-		"announcement":           {Message{Target: announce, About: none}, wire.MessageAnnouncement},
-		"ballot in announce":     {Message{Target: announce, About: poll, Choice: "A"}, wire.MessagePost},
-		"poll_reached":           {Message{Target: announce, About: poll, Status: rule.StatusPollReached}, wire.MessagePost},
-		"poll_closed":            {Message{Target: announce, About: poll, Status: rule.StatusPollClosed}, wire.MessagePost},
-		"path post":              {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: none}, wire.MessagePost},
-		"comment on a path post": {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: About{Kind: rule.AboutPost, ID: 7}}, wire.MessagePost},
+		"poll in announce":       {Message{Target: announce, About: none, Poll: &Poll{}}, ids.MessagePoll},
+		"poll in a path":         {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: none, Poll: &Poll{}}, ids.MessagePoll},
+		"announcement":           {Message{Target: announce, About: none}, ids.MessageAnnouncement},
+		"ballot in announce":     {Message{Target: announce, About: poll, Choice: "A"}, ids.MessagePost},
+		"poll_reached":           {Message{Target: announce, About: poll, Status: rule.StatusPollReached}, ids.MessagePost},
+		"poll_closed":            {Message{Target: announce, About: poll, Status: rule.StatusPollClosed}, ids.MessagePost},
+		"path post":              {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: none}, ids.MessagePost},
+		"comment on a path post": {Message{Target: Target{Kind: rule.ThreadPath, Path: "/workspace/a"}, About: About{Kind: rule.AboutPost, ID: 7}}, ids.MessagePost},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			c.m.ID = 11
-			if got := c.m.Ref(); got != (wire.MessageRef{Kind: c.want, ID: 11}) {
+			if got := c.m.Ref(); got != (ids.MessageRef{Kind: c.want, ID: 11}) {
 				t.Errorf("Ref() = %v, want %s:11", got, c.want)
 			}
 		})

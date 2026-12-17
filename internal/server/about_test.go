@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -116,7 +117,7 @@ func TestPostRootRefusals(t *testing.T) {
 			code: "poll_choice_unknown", status: http.StatusBadRequest, field: "choice", detail: `{"options":["A","B"]}`,
 		},
 		{
-			err:  &store.RootError{Err: store.ErrPollVoted, Ballot: &wire.MessageRef{Kind: wire.MessagePost, ID: 10561}},
+			err:  &store.RootError{Err: store.ErrPollVoted, Ballot: &ids.MessageRef{Kind: ids.MessagePost, ID: 10561}},
 			code: "poll_voted", status: http.StatusConflict, field: "about.id", detail: `{"ballot":{"kind":"post","id":10561}}`,
 		},
 	} {

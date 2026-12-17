@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "keys",
+  "format": "dev.cplieger.grelot.removal_notices",
+  "revision": "1+o1",
+  "cases": [
+    {
+      "name": "notice",
+      "bytes": "208000000000000003208000000000000009"
+    }
+  ]
+}

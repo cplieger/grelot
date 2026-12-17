@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -77,7 +78,7 @@ func projectRows() []httpwire.Endpoint {
 			Name: "projects.list", Method: http.MethodGet, Path: "/projects", Summary: "List projects",
 			Description: "Lists the projects by id, each with its tag and counts.",
 			Query:       reflect.TypeFor[PageQuery](), Response: reflect.TypeFor[httpwire.List[ProjectRow]](),
-			List: true, Access: accessAgentOrOwner, Owners: owners,
+			List: true, Access: accessAgentOrOwner, Owners: listOwners,
 		},
 		{
 			Name: "projects.update", Method: http.MethodPost, Path: "/projects/{id}/update", Summary: "Change a project",
@@ -97,7 +98,7 @@ func (s *Server) projectBindings() []httpwire.Binding {
 }
 
 func (s *Server) createProject(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, ProjectBody, httpwire.None]) (ProjectRow, error) {
-	p := &store.Project{Name: string(c.Body.Name), Paths: c.Body.Paths}
+	p := &store.Project{Name: string(c.Body.Name), Paths: textsAs[ids.WorkPath](c.Body.Paths)}
 	if c.Body.Outcome != nil {
 		p.Outcome = string(*c.Body.Outcome)
 	}
@@ -109,7 +110,7 @@ func (s *Server) createProject(ctx context.Context, c httpwire.Call[httpwire.Non
 }
 
 func (s *Server) projects(ctx context.Context, c httpwire.Call[httpwire.None, PageQuery, httpwire.None, httpwire.None]) (httpwire.List[ProjectRow], error) {
-	p, err := s.stores.Tasks.Projects(ctx, window(c.Position, c.Backward, c.Limit))
+	p, err := s.stores.Tasks.Projects(ctx, window(ctx, c.Position, c.Backward, c.Limit))
 	if err != nil {
 		return httpwire.List[ProjectRow]{}, err
 	}
@@ -129,12 +130,12 @@ func (s *Server) updateProject(ctx context.Context, c httpwire.Call[ProjectParam
 		u.Name = new(string(*c.Body.Name))
 	}
 	if c.Body.Paths != nil {
-		u.Paths = new([]wire.WorkPath(*c.Body.Paths))
+		u.Paths = new(textsAs[ids.WorkPath](*c.Body.Paths))
 	}
 	if c.Body.Outcome != nil {
 		u.Outcome = new(string(*c.Body.Outcome))
 	}
-	got, err := s.stores.Tasks.UpdateProject(ctx, c.Params.ID, c.IfMatch, u)
+	got, err := s.stores.Tasks.UpdateProject(ctx, ids.Project(c.Params.ID), c.IfMatch, u)
 	if err != nil {
 		return ProjectRow{}, err
 	}
@@ -143,7 +144,7 @@ func (s *Server) updateProject(ctx context.Context, c httpwire.Call[ProjectParam
 
 func projectRow(p *store.Project) ProjectRow {
 	return ProjectRow{
-		Tag: p.Tag, Name: p.Name, Outcome: p.Outcome, Paths: nonNil(p.Paths), ID: p.ID,
+		Tag: p.Tag, Name: p.Name, Outcome: p.Outcome, Paths: nonNil(textsAs[wire.WorkPath](p.Paths)), ID: wire.ProjectID(p.ID),
 		Remaining: wire.Count(p.Remaining), Ready: wire.Count(p.Ready), Drafts: wire.Count(p.Drafts), Due: wire.Count(p.Due),
 	}
 }

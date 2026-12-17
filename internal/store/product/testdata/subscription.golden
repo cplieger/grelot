@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "kind": "values",
+  "format": "bolttable.json",
+  "revision": "1+j1",
+  "cases": [
+    {
+      "name": "path",
+      "bytes": "7b226c6576656c223a227461736b73227d"
+    },
+    {
+      "name": "root",
+      "bytes": "7b7d"
+    }
+  ]
+}

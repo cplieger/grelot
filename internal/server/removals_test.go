@@ -11,9 +11,9 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 func TestRemovalRowsAccess(t *testing.T) {
@@ -28,20 +28,20 @@ func TestRemovalRowsAccess(t *testing.T) {
 	}{
 		{
 			method: http.MethodDelete, target: "/api/posts/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 1},
+			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: ids.MessageRef{Kind: ids.MessagePost, ID: 1}, By: 1},
 		},
 		{
 			method: http.MethodDelete, target: "/api/announcements/1", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 1},
+			remove: &store.Remove{Kind: store.RemovalDeleted, Ref: ids.MessageRef{Kind: ids.MessageAnnouncement, ID: 1}, By: 1},
 		},
 		{method: http.MethodDelete, target: "/api/threads/7", admitted: "session s1", refused: "key k1", refusal: "person_required", want: http.StatusNoContent},
 		{
 			method: http.MethodPost, target: "/api/posts/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, By: 2},
+			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: ids.MessageRef{Kind: ids.MessagePost, ID: 1}, By: 2},
 		},
 		{
 			method: http.MethodPost, target: "/api/announcements/1/retract", admitted: "key k1", acting: "s-ada", refused: "session s1", refusal: "auth_key_required", want: http.StatusOK,
-			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}, By: 2},
+			remove: &store.Remove{Kind: store.RemovalRetracted, Ref: ids.MessageRef{Kind: ids.MessageAnnouncement, ID: 1}, By: 2},
 		},
 	} {
 		t.Run(tc.method+" "+strings.ReplaceAll(tc.target, "/", " "), func(t *testing.T) {
@@ -136,7 +136,7 @@ func TestRetract(t *testing.T) {
 
 func TestDeleteThread(t *testing.T) {
 	h := newHarness(t)
-	for _, id := range []wire.ThreadID{9, 7} {
+	for _, id := range []ids.Thread{9, 7} {
 		target := "/api/threads/" + strconv.FormatInt(int64(id), 10)
 		if rec := h.serve(req(t, http.MethodDelete, target, "session s1", "", nil)); rec.Code != http.StatusNoContent || !slices.Contains(h.msg.deleted, id) {
 			t.Errorf("thread %d answered %d, deleted %v, want 204", id, rec.Code, h.msg.deleted)
@@ -151,11 +151,11 @@ func TestDeleteThread(t *testing.T) {
 func TestInboxNotices(t *testing.T) {
 	h := newHarness(t)
 	h.msg.notices = []store.Notice{
-		{ID: 1, Kind: store.RemovalDeleted, Ref: wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 3}, Thread: 7, By: 1, At: fakeNow},
+		{ID: 1, Kind: store.RemovalDeleted, Ref: ids.MessageRef{Kind: ids.MessageAnnouncement, ID: 3}, Thread: 7, By: 1, At: fakeNow},
 		{ID: 2, Kind: store.RemovalRetracted, Thread: 8, By: 4, At: fakeNow},
 	}
 	in := decode[InboxPage](t, h.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil)))
-	if len(in.Notices) != 2 || in.Notices[0].Ref == nil || *in.Notices[0].Ref != (wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 3}) || in.Notices[1].Ref != nil {
+	if len(in.Notices) != 2 || in.Notices[0].Ref == nil || *in.Notices[0].Ref != (ids.MessageRef{Kind: ids.MessageAnnouncement, ID: 3}) || in.Notices[1].Ref != nil {
 		t.Fatalf("notices %+v, want announcement:3's then thread 8's", in.Notices)
 	}
 	if in.Notices[1].By != (IdentityRef{ID: 4, Name: "zed"}) {

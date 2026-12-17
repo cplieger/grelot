@@ -9,14 +9,11 @@ import (
 	"github.com/cplieger/go/secretscan"
 )
 
-// MaxBody is the longest body Match judges whole: a longer one must be
-// refused before the call, since secretscan judges only its first
-// MaxInput bytes.
-const MaxBody = secretscan.MaxInput
-
 // Match answers the id of the secret pattern a post matched, the subject's
 // when it matches, else the body's. The two are matched in separate calls,
-// so neither runs into the other. body must be at most MaxBody bytes.
+// so neither runs into the other. body must be at most secretscan.MaxInput
+// bytes, since secretscan judges only that much: a longer one is refused
+// before the call.
 func Match(subject, body string) (rule string, ok bool) {
 	if r, ok := match(subject); ok {
 		return r, true
@@ -25,7 +22,8 @@ func Match(subject, body string) (rule string, ok bool) {
 }
 
 // MatchText answers the id of the secret pattern one text matched, as
-// Match judges each of its two; s must be at most MaxBody bytes.
+// Match judges each of its two; s must be at most secretscan.MaxInput
+// bytes.
 func MatchText(s string) (rule string, ok bool) { return match(s) }
 
 // match is secretscan.Match of s, then, for a multiline s that comes back

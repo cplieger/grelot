@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -416,7 +417,7 @@ func messageHead(m *server.MessageRow, inList bool) string {
 	if m.SecretWarning != nil {
 		head = append(head, "looks like it holds a secret")
 	}
-	if m.Thread.Kind == rule.ThreadAnnounce && m.Sender.Registered && m.Poll == nil && m.About.Kind == rule.AboutNone {
+	if m.Thread.Kind == rule.ThreadAnnounce && m.Sender != nil && m.Sender.Registered && m.Poll == nil && m.About.Kind == rule.AboutNone {
 		head = append(head, fmt.Sprintf("reply with grelot post '@%s' --about=none …", safe(string(m.Sender.Name))))
 	}
 	if takesComments(m) {
@@ -442,7 +443,7 @@ func headWho(m *server.MessageRow, inList bool) []string {
 	if comment && !inList {
 		head = append(head, reLabel(&m.About))
 	}
-	who := "from " + refName(m.Sender)
+	who := "from " + senderName(m.Sender)
 	switch {
 	case m.Status != nil:
 		who = statusWords(m)
@@ -469,7 +470,7 @@ func takesComments(m *server.MessageRow) bool {
 
 // said is a comment's sender and subject, a ballot's choice between them.
 func said(m *server.MessageRow) string {
-	line := refName(m.Sender)
+	line := senderName(m.Sender)
 	if m.Choice != nil {
 		line += " " + safe(string(*m.Choice))
 	}
@@ -636,21 +637,21 @@ const refForms = "post:<id>, poll:<id> or announcement:<id>"
 // parseRef reads post:<id>, poll:<id> or announcement:<id>. Posts and
 // announcements are numbered apart, so a bare number is refused naming
 // forms.
-func (r *run) parseRef(s, forms string) (wire.MessageRef, error) {
+func (r *run) parseRef(s, forms string) (ids.MessageRef, error) {
 	kind, n, ok := strings.Cut(s, ":")
 	id, err := strconv.ParseUint(n, 10, 64)
-	k := wire.MessageKind(kind)
+	k := ids.MessageKind(kind)
 	if !ok || !slices.Contains(k.Values(), kind) || !isID(n) || err != nil || id == 0 || id > wire.MaxID {
-		return wire.MessageRef{}, usagef(r.verb, "%s names no message: write %s, as grelot inbox and history print them", safe(s), forms)
+		return ids.MessageRef{}, usagef(r.verb, "%s names no message: write %s, as grelot inbox and history print them", safe(s), forms)
 	}
-	return wire.MessageRef{Kind: k, ID: wire.MessageID(id)}, nil
+	return ids.MessageRef{Kind: k, ID: ids.Message(id)}, nil
 }
 
 // refPath is the route of the message ref names, under /api; a poll is
 // a post there.
-func refPath(ref wire.MessageRef) string {
+func refPath(ref ids.MessageRef) string {
 	kind := "posts"
-	if ref.Kind == wire.MessageAnnouncement {
+	if ref.Kind == ids.MessageAnnouncement {
 		kind = "announcements"
 	}
 	return "/api/" + kind + "/" + strconv.FormatInt(int64(ref.ID), 10)
@@ -718,7 +719,7 @@ func (r *run) threads(ctx context.Context, args []string) error {
 	for i := range rows {
 		c := &rows[i]
 		fmt.Fprintf(r.Stdout, "%s · %d unread · last %s from %s at %s%s\n",
-			threadLabel(&c.Thread), c.Unread, c.Last.Ref, refName(c.Last.Sender), stamp(c.Last.At), dataLabel)
+			threadLabel(&c.Thread), c.Unread, c.Last.Ref, senderName(c.Last.Sender), stamp(c.Last.At), dataLabel)
 	}
 	return nil
 }

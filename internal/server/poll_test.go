@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // pollBody is a poll to /workspace/x with options A, B and C, closing in
@@ -99,7 +99,7 @@ func TestPollCreate(t *testing.T) {
 		t.Errorf("stored poll %+v, want an hour, ballot count 5 and task 31", p)
 	}
 	a := decode[PostAnswer](t, rec)
-	if a.Ref.Kind != wire.MessagePoll || a.ClosesAt == nil || !a.ClosesAt.Equal(time.Unix(0, 0).Add(time.Hour)) {
+	if a.Ref.Kind != ids.MessagePoll || a.ClosesAt == nil || !a.ClosesAt.Equal(time.Unix(0, 0).Add(time.Hour)) {
 		t.Errorf("answer ref %+v closes_at %v, want a poll closing an hour after its post", a.Ref, a.ClosesAt)
 	}
 	t.Run("a task not in work", func(t *testing.T) {
@@ -125,9 +125,9 @@ func TestPollRows(t *testing.T) {
 	poll.Poll = &store.Poll{
 		Options: []rule.OptionCount{{Option: "A", Count: 3}, {Option: "B", Count: 1}, {Option: "C"}}, ClosesAt: closes, Closed: true, BallotCount: 5, Task: 31,
 		Result: &rule.PollResult{Outcome: rule.OutcomeWon, Options: []string{"A"}},
-		Mine:   &store.MyBallot{Ref: wire.MessageRef{Kind: wire.MessagePost, ID: 10561}, Choice: "A", ReplaceBy: closes},
+		Mine:   &store.MyBallot{Ref: ids.MessageRef{Kind: ids.MessagePost, ID: 10561}, Choice: "A", ReplaceBy: closes},
 	}
-	ballot := func(id wire.MessageID, choice string) store.Message {
+	ballot := func(id ids.Message, choice string) store.Message {
 		m := msgs()[0]
 		m.ID, m.Choice, m.About = id, choice, store.About{Kind: rule.AboutPoll, ID: 10560, Subject: "s"}
 		return m

@@ -1,12 +1,13 @@
 package rule
 
-import "github.com/cplieger/grelot/v2/internal/wire"
+// MaxOptionBytes bounds a poll option key.
+const MaxOptionBytes = 24
 
 // ValidOption reports whether key is a poll option key: 1 to
-// wire.MaxOptionBytes bytes of A-Z, a-z, 0-9, '.', '_' and '-', starting with a
+// MaxOptionBytes bytes of A-Z, a-z, 0-9, '.', '_' and '-', starting with a
 // letter or a digit. Keys compare by exact match.
 func ValidOption(key string) bool {
-	if key == "" || len(key) > wire.MaxOptionBytes {
+	if key == "" || len(key) > MaxOptionBytes {
 		return false
 	}
 	for i := range len(key) {
@@ -93,4 +94,12 @@ func Result(counts []OptionCount) PollResult {
 		r.Outcome = OutcomeTied
 	}
 	return r
+}
+
+// Reached reports whether a ballot that moves a poll's live ballot count
+// from before to after brings it to target, the count that wakes the
+// poll's author, when that wake was not sent yet. A target of 0 never
+// fires.
+func Reached(before, after, target int, notified bool) bool {
+	return target > 0 && !notified && before < target && after >= target
 }

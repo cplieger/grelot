@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "kind": "keys",
+  "format": "dev.cplieger.grelot.subscriptions",
+  "revision": "1+o1",
+  "cases": [
+    {
+      "name": "path_hold",
+      "bytes": "11706174680001112f776f726b73706163652f6772656c6f74000120800000000000000211686f6c640001"
+    },
+    {
+      "name": "task",
+      "bytes": "117461736b0001113331000120800000000000000311666f6c6c6f770001"
+    }
+  ]
+}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -15,20 +14,13 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/fixture"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 var _ Tasks = (*fixture.Tasks)(nil)
-
-// The callers the task tests act as: ada and bob through their keys, and
-// the owner's session as @user.
-const (
-	asAda  = "key k1|s-ada"
-	asBob  = "key k2|s-bob"
-	asUser = "session u1|"
-)
 
 var testNow = time.Unix(1000, 0).UTC()
 
@@ -39,60 +31,14 @@ type taskHarness struct {
 
 func newTaskHarness(t testing.TB) *taskHarness {
 	t.Helper()
-	var ids *fakeIdentities
-	tasks := fixture.New(func() time.Time { return testNow }, func(n wire.Name, current bool) (wire.IdentityID, bool) {
-		id, _, ok := ids.resolve(n, current)
+	var idents *fakeIdentities
+	tasks := fixture.New(func() time.Time { return testNow }, func(n ids.Name, current bool) (ids.Identity, bool) {
+		id, _, ok := idents.resolve(n, current)
 		return id, ok
-	})
+	}, func(who []ids.Identity) map[ids.Identity]store.Named { return idents.named(who...) })
 	s, h := newServer(tasks, testNow)
-	ids = h.ids
+	idents = h.ids
 	return &taskHarness{harness: h.serving(t, s), tasks: tasks}
-}
-
-// call serves method target as who (one of the as* callers) with body.
-func (h *taskHarness) call(t testing.TB, who, method, target string, body any) *httptest.ResponseRecorder {
-	t.Helper()
-	p, session, _ := strings.Cut(who, "|")
-	return h.serve(req(t, method, target, p, session, body))
-}
-
-// update serves a POST to an update row carrying If-Match: tag.
-func (h *taskHarness) update(t testing.TB, who, target, tag string, body any) *httptest.ResponseRecorder {
-	t.Helper()
-	p, session, _ := strings.Cut(who, "|")
-	r := req(t, http.MethodPost, target, p, session, body)
-	r.Header.Set("If-Match", `"`+tag+`"`)
-	return h.serve(r)
-}
-
-// create posts body to /api/tasks as ada and answers the created row.
-func (h *taskHarness) create(t testing.TB, body map[string]any) TaskRow {
-	t.Helper()
-	if body["path"] == nil {
-		body["path"] = "/workspace/grelot"
-	}
-	rec := h.call(t, asAda, http.MethodPost, "/api/tasks", body)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create %v: %d %s", body, rec.Code, rec.Body)
-	}
-	return decode[TaskRow](t, rec)
-}
-
-func taskURL(id wire.TaskID, verb string) string {
-	if verb == "" {
-		return fmt.Sprintf("/api/tasks/%d", id)
-	}
-	return fmt.Sprintf("/api/tasks/%d/%s", id, verb)
-}
-
-// wantCode checks rec is a refusal with status and code.
-func wantCode(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) httpwire.Envelope {
-	t.Helper()
-	env := envelope(t, rec)
-	if rec.Code != status || string(env.Code) != code {
-		t.Errorf("answer %d %s (%s), want %d %s", rec.Code, env.Code, env.Message, status, code)
-	}
-	return env
 }
 
 func TestTaskCreateCarriesTag(t *testing.T) {
@@ -614,7 +560,7 @@ func TestOverviewReadsEveryPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := h.tasks.Link(t.Context(), last.ID, need.ID); err != nil {
+	if _, err := h.tasks.Link(t.Context(), last.ID, ids.Task(need.ID)); err != nil {
 		t.Fatal(err)
 	}
 	o := decode[OverviewAnswer](t, h.call(t, asAda, http.MethodGet, "/api/overview?path=/workspace/grelot", nil))
@@ -650,7 +596,7 @@ func TestTaskRowNamesTheLastOwner(t *testing.T) {
 	if rec := h.call(t, asAda, http.MethodPost, taskURL(task.ID, "release"), nil); rec.Code != http.StatusOK {
 		t.Fatalf("release: %d %s", rec.Code, rec.Body)
 	}
-	h.ids.dormant = map[wire.IdentityID]time.Time{2: testNow}
+	h.ids.dormant = map[ids.Identity]time.Time{2: testNow}
 	got := decode[TaskRow](t, h.call(t, asBob, http.MethodGet, taskURL(task.ID, ""), nil))
 	want := PreviousHolder{ID: 2, Name: "ada", Registered: true, Presence: PresenceDormant, DormantSince: &testNow}
 	if got.Owner != nil || got.LastOwner == nil || got.LastOwner.Presence != want.Presence || !got.LastOwner.DormantSince.Equal(testNow) ||
@@ -843,10 +789,10 @@ func TestHistoryAboutATask(t *testing.T) {
 	opened := store.Message{
 		ID: 40, Thread: 7, At: testNow, Wake: rule.WakeAll, Actor: 2, Status: rule.StatusOpened,
 		About: store.About{Kind: rule.AboutNone}, Target: store.Target{Kind: rule.ThreadPath, Path: "/workspace/grelot"},
-		Opens: []store.Opened{{ID: task.ID, Title: "retry loops forever on 503", Ready: true}},
+		Opens: []store.Opened{{ID: ids.Task(task.ID), Title: "retry loops forever on 503", Ready: true}},
 	}
-	h.msg.root = &store.HistoryRoot{Task: task.ID, Opened: &opened}
-	h.msg.polls = []store.PollLink{{Ref: wire.MessageRef{Kind: wire.MessagePoll, ID: 41}, Question: "ship it?", ClosesAt: testNow.Add(time.Hour)}}
+	h.msg.root = &store.HistoryRoot{Task: ids.Task(task.ID), Opened: &opened}
+	h.msg.polls = []store.PollLink{{Ref: ids.MessageRef{Kind: ids.MessagePoll, ID: 41}, Question: "ship it?", ClosesAt: testNow.Add(time.Hour)}}
 	got := decode[HistoryPage](t, h.call(t, asAda, http.MethodGet, fmt.Sprintf("/api/history?about=task:%d", task.ID), nil))
 	want := decode[TaskAnswer](t, h.call(t, asAda, http.MethodGet, taskURL(task.ID, ""), nil))
 	switch r := got.Root; {
@@ -856,7 +802,7 @@ func TestHistoryAboutATask(t *testing.T) {
 		t.Errorf("root task %+v, want tasks.get's %+v", *r.Task, want)
 	case !slices.Equal(r.Task.Polls, want.Polls) || len(r.Task.Polls) != 1 || r.Task.Polls[0].Ref.ID != 41:
 		t.Errorf("root task polls %+v, want tasks.get's %+v", r.Task.Polls, want.Polls)
-	case r.Opened == nil || r.Opened.Ref != (wire.MessageRef{Kind: wire.MessagePost, ID: 40}) || r.Opened.Status == nil || *r.Opened.Status != rule.StatusOpened:
+	case r.Opened == nil || r.Opened.Ref != (ids.MessageRef{Kind: ids.MessagePost, ID: 40}) || r.Opened.Status == nil || *r.Opened.Status != rule.StatusOpened:
 		t.Errorf("opened %+v, want post:40's opened row", r.Opened)
 	}
 	h.msg.root = &store.HistoryRoot{Task: 999}
@@ -872,7 +818,7 @@ func TestTaskPolls(t *testing.T) {
 	task := h.create(t, map[string]any{"title": "retry loops forever on 503"})
 	closes := testNow.Add(time.Hour)
 	for i := range 25 {
-		h.msg.polls = append(h.msg.polls, store.PollLink{Ref: wire.MessageRef{Kind: wire.MessagePoll, ID: wire.MessageID(100 - i)}, Question: fmt.Sprintf("q%d", i), ClosesAt: closes, Closed: i == 24})
+		h.msg.polls = append(h.msg.polls, store.PollLink{Ref: ids.MessageRef{Kind: ids.MessagePoll, ID: ids.Message(100 - i)}, Question: fmt.Sprintf("q%d", i), ClosesAt: closes, Closed: i == 24})
 	}
 	rec := h.call(t, asAda, http.MethodGet, taskURL(task.ID, ""), nil)
 	var got map[string]json.RawMessage
@@ -883,7 +829,7 @@ func TestTaskPolls(t *testing.T) {
 	if err := json.Unmarshal(got["polls"], &polls); err != nil || len(polls) != 25 {
 		t.Fatalf("polls %s: %v, want 25", got["polls"], err)
 	}
-	if polls[0].Ref != (wire.MessageRef{Kind: wire.MessagePoll, ID: 100}) || polls[0].Question != "q0" || polls[0].State != PollOpen || !polls[0].ClosesAt.Equal(closes) {
+	if polls[0].Ref != (ids.MessageRef{Kind: ids.MessagePoll, ID: 100}) || polls[0].Question != "q0" || polls[0].State != PollOpen || !polls[0].ClosesAt.Equal(closes) {
 		t.Errorf("first poll %+v, want poll:100 q0, open, closing %v", polls[0], closes)
 	}
 	if polls[24].State != PollClosed {
@@ -964,7 +910,7 @@ func TestTaskSecretWarning(t *testing.T) {
 // An open task's row carries the ref of the opening post its write
 // returned; a draft's and the fixture's carry none.
 func TestTaskRowCarriesOpened(t *testing.T) {
-	ref := wire.MessageRef{Kind: wire.MessagePost, ID: 10551}
+	ref := ids.MessageRef{Kind: ids.MessagePost, ID: 10551}
 	got := taskRowOf(nil, &store.Task{ID: 31, State: rule.Open, Opened: &ref}, testNow)
 	if got.Opened == nil || *got.Opened != ref {
 		t.Errorf("row opened = %v, want %v", got.Opened, ref)

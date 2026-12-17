@@ -106,7 +106,7 @@ export interface AnnouncementsDeleteArgs {
   readonly id: number;
 }
 
-const announcementsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsDeleteCodes = ["not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsDeleteError = (typeof announcementsDeleteCodes)[number];
 
@@ -133,7 +133,7 @@ export const announcementsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsDeleteCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -158,7 +158,7 @@ export interface AnnouncementsReceiptsArgs {
   readonly id: number;
 }
 
-const announcementsReceiptsCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsReceiptsCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsReceiptsError = (typeof announcementsReceiptsCodes)[number];
 
@@ -185,7 +185,7 @@ export const announcementsReceiptsEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsReceiptsCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -211,7 +211,7 @@ export interface AnnouncementsReplaceArgs {
   readonly body: ReplaceBody;
 }
 
-const announcementsReplaceCodes = ["invalid_body", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsReplaceCodes = ["invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsReplaceError = (typeof announcementsReplaceCodes)[number];
 
@@ -239,7 +239,7 @@ export const announcementsReplaceEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: announcementsReplaceCodes,
-      noEffect: ["invalid_body", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -264,7 +264,7 @@ export interface AnnouncementsRetractArgs {
   readonly id: number;
 }
 
-const announcementsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const announcementsRetractCodes = ["retract_window_closed", "post_not_sender", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type AnnouncementsRetractError = (typeof announcementsRetractCodes)[number];
 
@@ -291,7 +291,7 @@ export const announcementsRetractEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: announcementsRetractCodes,
-      noEffect: ["retract_window_closed", "post_not_sender", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["retract_window_closed", "post_not_sender", "identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -317,7 +317,7 @@ export interface ConversationsListArgs {
   readonly limit?: number;
 }
 
-const conversationsListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const conversationsListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ConversationsListError = (typeof conversationsListCodes)[number];
 
@@ -343,7 +343,7 @@ export const conversationsListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: conversationsListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -368,7 +368,7 @@ export interface DelegatesCreateArgs {
   readonly body: DelegateBody;
 }
 
-const delegatesCreateCodes = ["not_found", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const delegatesCreateCodes = ["invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type DelegatesCreateError = (typeof delegatesCreateCodes)[number];
 
@@ -395,7 +395,7 @@ export const delegatesCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: delegatesCreateCodes,
-      noEffect: ["stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -420,7 +420,7 @@ export interface DelegatesRevokeArgs {
   readonly label: string;
 }
 
-const delegatesRevokeCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const delegatesRevokeCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type DelegatesRevokeError = (typeof delegatesRevokeCodes)[number];
 
@@ -450,7 +450,7 @@ export const delegatesRevokeEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: delegatesRevokeCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -616,7 +616,7 @@ export interface EventsHoldArgs {
   readonly body: HoldBody;
 }
 
-const eventsHoldCodes = ["not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const eventsHoldCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type EventsHoldError = (typeof eventsHoldCodes)[number];
 
@@ -643,7 +643,7 @@ export const eventsHoldEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: eventsHoldCodes,
-      noEffect: ["stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -664,7 +664,7 @@ export function eventsHold(args: EventsHoldArgs, opts?: ClientOpts): globalThis.
   return noDetail(clientRequest<HoldAnswer, EventsHoldError, 200>(buildSpec(() => eventsHoldEndpoint.request(args)), eventsHoldEndpoint.decode, opts));
 }
 
-const eventsStreamCodes = ["store_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const eventsStreamCodes = ["identity_has_delegates", "store_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type EventsStreamError = (typeof eventsStreamCodes)[number];
 
@@ -690,7 +690,7 @@ export const eventsStreamEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "bytes", types: ["text/event-stream"] } },
       codes: eventsStreamCodes,
-      noEffect: ["store_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "store_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -706,7 +706,7 @@ export interface EventsWaitArgs {
   readonly body: WaitBody;
 }
 
-const eventsWaitCodes = ["not_found", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "held_limit", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const eventsWaitCodes = ["not_found", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "held_limit", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type EventsWaitError = (typeof eventsWaitCodes)[number];
 
@@ -733,7 +733,7 @@ export const eventsWaitEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: eventsWaitCodes,
-      noEffect: ["unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "held_limit", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "held_limit", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "held_limit", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -762,7 +762,7 @@ export interface HistoryListArgs {
   readonly limit?: number;
 }
 
-const historyListCodes = ["bad_query", "not_found", "stale_version", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const historyListCodes = ["bad_query", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type HistoryListError = (typeof historyListCodes)[number];
 
@@ -788,7 +788,7 @@ export const historyListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: historyListCodes,
-      noEffect: ["bad_query", "stale_version", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["bad_query", "identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -813,7 +813,7 @@ export interface HoldersListArgs {
   readonly path: readonly string[];
 }
 
-const holdersListCodes = ["not_found", "stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const holdersListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type HoldersListError = (typeof holdersListCodes)[number];
 
@@ -843,7 +843,7 @@ export const holdersListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: holdersListCodes,
-      noEffect: ["stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -869,7 +869,7 @@ export interface IdentitiesListArgs {
   readonly limit?: number;
 }
 
-const identitiesListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesListError = (typeof identitiesListCodes)[number];
 
@@ -895,7 +895,7 @@ export const identitiesListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: identitiesListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -920,7 +920,7 @@ export interface IdentitiesRegisterArgs {
   readonly body: RegisterBody;
 }
 
-const identitiesRegisterCodes = ["name_held", "invalid_body", "not_found", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesRegisterCodes = ["name_held", "invalid_body", "not_found", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesRegisterError = (typeof identitiesRegisterCodes)[number];
 
@@ -951,7 +951,7 @@ export const identitiesRegisterEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" }, 200: { body: "json" } },
       codes: identitiesRegisterCodes,
-      noEffect: ["name_held", "invalid_body", "stale_version", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["name_held", "invalid_body", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -980,7 +980,7 @@ export interface IdentitiesReviveArgs {
   readonly body: ReviveBody;
 }
 
-const identitiesReviveCodes = ["name_held", "duration_not_whole_minutes", "bad_header", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesReviveCodes = ["name_held", "duration_not_whole_minutes", "bad_header", "invalid_body", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesReviveError = (typeof identitiesReviveCodes)[number];
 
@@ -1011,7 +1011,7 @@ export const identitiesReviveEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: identitiesReviveCodes,
-      noEffect: ["name_held", "duration_not_whole_minutes", "bad_header", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["name_held", "duration_not_whole_minutes", "bad_header", "invalid_body", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1039,7 +1039,7 @@ export interface IdentitiesTransferArgs {
   readonly ifMatch: string;
 }
 
-const identitiesTransferCodes = ["invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const identitiesTransferCodes = ["invalid_body", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type IdentitiesTransferError = (typeof identitiesTransferCodes)[number];
 
@@ -1077,7 +1077,7 @@ export const identitiesTransferEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: identitiesTransferCodes,
-      noEffect: ["invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "auth_recent_auth_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1102,7 +1102,7 @@ export interface InboxAckArgs {
   readonly body: AckBody;
 }
 
-const inboxAckCodes = ["inbox_token_invalid", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const inboxAckCodes = ["inbox_token_invalid", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type InboxAckError = (typeof inboxAckCodes)[number];
 
@@ -1129,7 +1129,7 @@ export const inboxAckEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: inboxAckCodes,
-      noEffect: ["inbox_token_invalid", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["inbox_token_invalid", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1155,7 +1155,7 @@ export interface InboxListArgs {
   readonly limit?: number;
 }
 
-const inboxListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const inboxListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type InboxListError = (typeof inboxListCodes)[number];
 
@@ -1181,7 +1181,7 @@ export const inboxListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: inboxListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1206,7 +1206,7 @@ export interface LifecycleReportArgs {
   readonly body: LifecycleBody;
 }
 
-const lifecycleReportCodes = ["not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const lifecycleReportCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type LifecycleReportError = (typeof lifecycleReportCodes)[number];
 
@@ -1233,7 +1233,7 @@ export const lifecycleReportEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: lifecycleReportCodes,
-      noEffect: ["stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1254,7 +1254,7 @@ export function lifecycleReport(args: LifecycleReportArgs, opts?: ClientOpts): g
   return noDetail(clientRequest<LifecycleAnswer, LifecycleReportError, 200>(buildSpec(() => lifecycleReportEndpoint.request(args)), lifecycleReportEndpoint.decode, opts));
 }
 
-const meDeleteCodes = ["identity_holds_work", "not_found", "stale_version", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const meDeleteCodes = ["identity_holds_work", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type MeDeleteError = (typeof meDeleteCodes)[number];
 
@@ -1280,7 +1280,7 @@ export const meDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: meDeleteCodes,
-      noEffect: ["identity_holds_work", "stale_version", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_holds_work", "identity_has_delegates", "stale_version", "store_unavailable", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1305,7 +1305,7 @@ export interface MeGetArgs {
   readonly proc?: string;
 }
 
-const meGetCodes = ["not_found", "stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const meGetCodes = ["not_found", "stale_version", "store_unavailable", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type MeGetError = (typeof meGetCodes)[number];
 
@@ -1331,7 +1331,7 @@ export const meGetEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: meGetCodes,
-      noEffect: ["stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "store_unavailable", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1356,7 +1356,7 @@ export interface MeUpdateArgs {
   readonly body: MeUpdateBody;
 }
 
-const meUpdateCodes = ["name_held", "duration_not_whole_minutes", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const meUpdateCodes = ["name_held", "duration_not_whole_minutes", "invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type MeUpdateError = (typeof meUpdateCodes)[number];
 
@@ -1387,7 +1387,7 @@ export const meUpdateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: meUpdateCodes,
-      noEffect: ["name_held", "duration_not_whole_minutes", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["name_held", "duration_not_whole_minutes", "invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1413,7 +1413,7 @@ export interface OverviewGetArgs {
   readonly project?: number;
 }
 
-const overviewGetCodes = ["bad_query", "not_found", "stale_version", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const overviewGetCodes = ["bad_query", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type OverviewGetError = (typeof overviewGetCodes)[number];
 
@@ -1439,7 +1439,7 @@ export const overviewGetEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: overviewGetCodes,
-      noEffect: ["bad_query", "stale_version", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["bad_query", "identity_has_delegates", "stale_version", "store_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1464,7 +1464,7 @@ export interface PostsCreateArgs {
   readonly body: PostBody;
 }
 
-const postsCreateCodes = ["announce_addressed", "invalid_body", "duration_not_whole_minutes", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsCreateCodes = ["announce_addressed", "invalid_body", "duration_not_whole_minutes", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsCreateError = (typeof postsCreateCodes)[number];
 
@@ -1491,7 +1491,7 @@ export const postsCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: postsCreateCodes,
-      noEffect: ["announce_addressed", "invalid_body", "duration_not_whole_minutes", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["announce_addressed", "invalid_body", "duration_not_whole_minutes", "identity_has_delegates", "stale_version", "store_unavailable", "root_unknown", "root_kind_mismatch", "root_elsewhere", "poll_closed", "poll_unreached", "poll_choice_unknown", "poll_voted", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1516,7 +1516,7 @@ export interface PostsDeleteArgs {
   readonly id: number;
 }
 
-const postsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsDeleteCodes = ["not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsDeleteError = (typeof postsDeleteCodes)[number];
 
@@ -1543,7 +1543,7 @@ export const postsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsDeleteCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1568,7 +1568,7 @@ export interface PostsReceiptsArgs {
   readonly id: number;
 }
 
-const postsReceiptsCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsReceiptsCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsReceiptsError = (typeof postsReceiptsCodes)[number];
 
@@ -1595,7 +1595,7 @@ export const postsReceiptsEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsReceiptsCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1621,7 +1621,7 @@ export interface PostsReplaceArgs {
   readonly body: ReplaceBody;
 }
 
-const postsReplaceCodes = ["invalid_body", "replace_poll", "poll_closed", "poll_choice_unknown", "not_found", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsReplaceCodes = ["invalid_body", "replace_poll", "root_unknown", "poll_closed", "poll_choice_unknown", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsReplaceError = (typeof postsReplaceCodes)[number];
 
@@ -1649,7 +1649,7 @@ export const postsReplaceEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: postsReplaceCodes,
-      noEffect: ["invalid_body", "replace_poll", "poll_closed", "poll_choice_unknown", "stale_version", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "replace_poll", "root_unknown", "poll_closed", "poll_choice_unknown", "identity_has_delegates", "stale_version", "store_unavailable", "retract_window_closed", "post_not_sender", "replace_removed", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1674,7 +1674,7 @@ export interface PostsRetractArgs {
   readonly id: number;
 }
 
-const postsRetractCodes = ["retract_window_closed", "post_not_sender", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const postsRetractCodes = ["retract_window_closed", "post_not_sender", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type PostsRetractError = (typeof postsRetractCodes)[number];
 
@@ -1701,7 +1701,7 @@ export const postsRetractEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: postsRetractCodes,
-      noEffect: ["retract_window_closed", "post_not_sender", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["retract_window_closed", "post_not_sender", "identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1726,7 +1726,7 @@ export interface ProjectsCreateArgs {
   readonly body: ProjectBody;
 }
 
-const projectsCreateCodes = ["not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const projectsCreateCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ProjectsCreateError = (typeof projectsCreateCodes)[number];
 
@@ -1753,7 +1753,7 @@ export const projectsCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: projectsCreateCodes,
-      noEffect: ["stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1779,7 +1779,7 @@ export interface ProjectsListArgs {
   readonly limit?: number;
 }
 
-const projectsListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const projectsListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ProjectsListError = (typeof projectsListCodes)[number];
 
@@ -1805,7 +1805,7 @@ export const projectsListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: projectsListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1833,7 +1833,7 @@ export interface ProjectsUpdateArgs {
   readonly ifMatch: string;
 }
 
-const projectsUpdateCodes = ["invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const projectsUpdateCodes = ["invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ProjectsUpdateError = (typeof projectsUpdateCodes)[number];
 
@@ -1868,7 +1868,7 @@ export const projectsUpdateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: projectsUpdateCodes,
-      noEffect: ["invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1893,7 +1893,7 @@ export interface ReservationsCreateArgs {
   readonly body: ReserveBody;
 }
 
-const reservationsCreateCodes = ["duration_not_whole_minutes", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const reservationsCreateCodes = ["duration_not_whole_minutes", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "reservation_held", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ReservationsCreateError = (typeof reservationsCreateCodes)[number];
 
@@ -1902,7 +1902,7 @@ export type ReservationsCreateFieldCode = ReservationsCreateError | "malformed" 
 /**
  * Reserve a path
  *
- * Tells other agents the caller works on a path, for a time to live in whole minutes.
+ * Tells other agents the caller works on a path, for a time to live in whole minutes; a path another agent holds, at, above or under it, is refused naming the holder.
  */
 export const reservationsCreateEndpoint = {
   name: "reservations.create",
@@ -1920,7 +1920,7 @@ export const reservationsCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: reservationsCreateCodes,
-      noEffect: ["duration_not_whole_minutes", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["duration_not_whole_minutes", "identity_has_delegates", "stale_version", "store_unavailable", "reservation_held", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1935,7 +1935,7 @@ export const reservationsCreateEndpoint = {
 /**
  * Reserve a path
  *
- * Tells other agents the caller works on a path, for a time to live in whole minutes.
+ * Tells other agents the caller works on a path, for a time to live in whole minutes; a path another agent holds, at, above or under it, is refused naming the holder.
  */
 export function reservationsCreate(args: ReservationsCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<ReservationRow, ReservationsCreateError, 201>> {
   return noDetail(clientRequest<ReservationRow, ReservationsCreateError, 201>(buildSpec(() => reservationsCreateEndpoint.request(args)), reservationsCreateEndpoint.decode, opts));
@@ -1947,7 +1947,7 @@ export interface ReservationsListArgs {
   readonly limit?: number;
 }
 
-const reservationsListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const reservationsListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ReservationsListError = (typeof reservationsListCodes)[number];
 
@@ -1973,7 +1973,7 @@ export const reservationsListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: reservationsListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1998,7 +1998,7 @@ export interface ReservationsReleaseArgs {
   readonly id: number;
 }
 
-const reservationsReleaseCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const reservationsReleaseCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ReservationsReleaseError = (typeof reservationsReleaseCodes)[number];
 
@@ -2025,7 +2025,7 @@ export const reservationsReleaseEndpoint = {
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: reservationsReleaseCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2051,7 +2051,7 @@ export interface ReservationsRenewArgs {
   readonly body: RenewBody;
 }
 
-const reservationsRenewCodes = ["duration_not_whole_minutes", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const reservationsRenewCodes = ["duration_not_whole_minutes", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ReservationsRenewError = (typeof reservationsRenewCodes)[number];
 
@@ -2079,7 +2079,7 @@ export const reservationsRenewEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: reservationsRenewCodes,
-      noEffect: ["duration_not_whole_minutes", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["duration_not_whole_minutes", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2104,7 +2104,7 @@ export interface StatsGetArgs {
   readonly days?: number;
 }
 
-const statsGetCodes = ["not_found", "stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const statsGetCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type StatsGetError = (typeof statsGetCodes)[number];
 
@@ -2130,7 +2130,7 @@ export const statsGetEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: statsGetCodes,
-      noEffect: ["stale_version", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "bad_query", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2157,7 +2157,7 @@ export interface SubscriptionsDeleteArgs {
   readonly kind: TargetKind;
 }
 
-const subscriptionsDeleteCodes = ["bad_query", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const subscriptionsDeleteCodes = ["bad_query", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "root_unknown", "root_kind_mismatch", "root_elsewhere", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type SubscriptionsDeleteError = (typeof subscriptionsDeleteCodes)[number];
 
@@ -2183,7 +2183,7 @@ export const subscriptionsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: subscriptionsDeleteCodes,
-      noEffect: ["bad_query", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["bad_query", "identity_has_delegates", "stale_version", "store_unavailable", "root_unknown", "root_kind_mismatch", "root_elsewhere", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2208,7 +2208,7 @@ export interface SubscriptionsFollowArgs {
   readonly body: SubscriptionBody;
 }
 
-const subscriptionsFollowCodes = ["invalid_body", "not_found", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const subscriptionsFollowCodes = ["invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type SubscriptionsFollowError = (typeof subscriptionsFollowCodes)[number];
 
@@ -2235,7 +2235,7 @@ export const subscriptionsFollowEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 204: { body: "none" } },
       codes: subscriptionsFollowCodes,
-      noEffect: ["invalid_body", "stale_version", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "root_unknown", "root_kind_mismatch", "root_elsewhere", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2260,7 +2260,7 @@ export interface TasksBeginArgs {
   readonly id: number;
 }
 
-const tasksBeginCodes = ["task_draft", "task_not_owner", "task_closed", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksBeginCodes = ["task_draft", "task_not_owner", "task_closed", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksBeginError = (typeof tasksBeginCodes)[number];
 
@@ -2287,7 +2287,7 @@ export const tasksBeginEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksBeginCodes,
-      noEffect: ["task_draft", "task_not_owner", "task_closed", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_not_owner", "task_closed", "identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2312,7 +2312,7 @@ export interface TasksCreateArgs {
   readonly body: TaskCreateBody;
 }
 
-const tasksCreateCodes = ["task_draft", "invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksCreateCodes = ["task_draft", "invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksCreateError = (typeof tasksCreateCodes)[number];
 
@@ -2339,7 +2339,7 @@ export const tasksCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: tasksCreateCodes,
-      noEffect: ["task_draft", "invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2365,7 +2365,7 @@ export interface TasksDoneArgs {
   readonly body: CloseBody;
 }
 
-const tasksDoneCodes = ["task_draft", "task_transition", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksDoneCodes = ["task_draft", "task_transition", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksDoneError = (typeof tasksDoneCodes)[number];
 
@@ -2393,7 +2393,7 @@ export const tasksDoneEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksDoneCodes,
-      noEffect: ["task_draft", "task_transition", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_transition", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2419,7 +2419,7 @@ export interface TasksDropArgs {
   readonly body: CloseBody;
 }
 
-const tasksDropCodes = ["task_transition", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksDropCodes = ["task_transition", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksDropError = (typeof tasksDropCodes)[number];
 
@@ -2447,7 +2447,7 @@ export const tasksDropEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksDropCodes,
-      noEffect: ["task_transition", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_transition", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2472,7 +2472,7 @@ export interface TasksGetArgs {
   readonly id: number;
 }
 
-const tasksGetCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksGetCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksGetError = (typeof tasksGetCodes)[number];
 
@@ -2499,7 +2499,7 @@ export const tasksGetEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksGetCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2525,7 +2525,7 @@ export interface TasksGiveArgs {
   readonly body: GiveBody;
 }
 
-const tasksGiveCodes = ["task_draft", "task_not_owner", "task_closed", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksGiveCodes = ["task_draft", "task_not_owner", "task_closed", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksGiveError = (typeof tasksGiveCodes)[number];
 
@@ -2553,7 +2553,7 @@ export const tasksGiveEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksGiveCodes,
-      noEffect: ["task_draft", "task_not_owner", "task_closed", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_not_owner", "task_closed", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2579,7 +2579,7 @@ export interface TasksLinkArgs {
   readonly body: LinkBody;
 }
 
-const tasksLinkCodes = ["task_cycle", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksLinkCodes = ["task_cycle", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksLinkError = (typeof tasksLinkCodes)[number];
 
@@ -2607,7 +2607,7 @@ export const tasksLinkEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksLinkCodes,
-      noEffect: ["task_cycle", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_cycle", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2646,7 +2646,7 @@ export interface TasksListArgs {
   readonly due?: boolean;
 }
 
-const tasksListCodes = ["not_found", "stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksListCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksListError = (typeof tasksListCodes)[number];
 
@@ -2672,7 +2672,7 @@ export const tasksListEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksListCodes,
-      noEffect: ["stale_version", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "cursor_reader_mismatch", "bad_query", "cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["cursor_invalid", "sealing_key_unavailable", "idempotency_key_unsupported", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2698,7 +2698,7 @@ export interface TasksOpenArgs {
   readonly body: OpenBody;
 }
 
-const tasksOpenCodes = ["task_already_open", "task_transition", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksOpenCodes = ["task_already_open", "task_transition", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksOpenError = (typeof tasksOpenCodes)[number];
 
@@ -2726,7 +2726,7 @@ export const tasksOpenEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksOpenCodes,
-      noEffect: ["task_already_open", "task_transition", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_already_open", "task_transition", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2751,7 +2751,7 @@ export interface TasksReleaseArgs {
   readonly id: number;
 }
 
-const tasksReleaseCodes = ["task_draft", "task_not_owner", "task_closed", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksReleaseCodes = ["task_draft", "task_not_owner", "task_closed", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksReleaseError = (typeof tasksReleaseCodes)[number];
 
@@ -2778,7 +2778,7 @@ export const tasksReleaseEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksReleaseCodes,
-      noEffect: ["task_draft", "task_not_owner", "task_closed", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_not_owner", "task_closed", "identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2804,7 +2804,7 @@ export interface TasksTakeArgs {
   readonly body: TakeBody;
 }
 
-const tasksTakeCodes = ["task_draft", "task_taken", "task_closed", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksTakeCodes = ["task_draft", "task_taken", "task_closed", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksTakeError = (typeof tasksTakeCodes)[number];
 
@@ -2832,7 +2832,7 @@ export const tasksTakeEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksTakeCodes,
-      noEffect: ["task_draft", "task_taken", "task_closed", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_taken", "task_closed", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2857,7 +2857,7 @@ export interface TasksTakeNextArgs {
   readonly body: TakeNextBody;
 }
 
-const tasksTakeNextCodes = ["replay_pending", "invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksTakeNextCodes = ["replay_pending", "invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksTakeNextError = (typeof tasksTakeNextCodes)[number];
 
@@ -2884,7 +2884,7 @@ export const tasksTakeNextEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksTakeNextCodes,
-      noEffect: ["replay_pending", "invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["replay_pending", "invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2910,7 +2910,7 @@ export interface TasksUnlinkArgs {
   readonly body: LinkBody;
 }
 
-const tasksUnlinkCodes = ["not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksUnlinkCodes = ["identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksUnlinkError = (typeof tasksUnlinkCodes)[number];
 
@@ -2938,7 +2938,7 @@ export const tasksUnlinkEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksUnlinkCodes,
-      noEffect: ["stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -2966,7 +2966,7 @@ export interface TasksUpdateArgs {
   readonly ifMatch: string;
 }
 
-const tasksUpdateCodes = ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "invalid_body", "not_found", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksUpdateCodes = ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksUpdateError = (typeof tasksUpdateCodes)[number];
 
@@ -3001,7 +3001,7 @@ export const tasksUpdateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: tasksUpdateCodes,
-      noEffect: ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "invalid_body", "stale_version", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_draft", "task_taken", "task_not_owner", "task_closed", "task_transition", "invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "if_match_required", "if_match_invalid", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -3026,7 +3026,7 @@ export interface TasksWaitArgs {
   readonly id: number;
 }
 
-const tasksWaitCodes = ["task_closed", "not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const tasksWaitCodes = ["task_closed", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type TasksWaitError = (typeof tasksWaitCodes)[number];
 
@@ -3053,7 +3053,7 @@ export const tasksWaitEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: tasksWaitCodes,
-      noEffect: ["task_closed", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
+      noEffect: ["task_closed", "identity_has_delegates", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden", "internal_not_run", "account_mismatch"],
     };
   },
@@ -3078,7 +3078,7 @@ export interface ThreadsDeleteArgs {
   readonly id: number;
 }
 
-const threadsDeleteCodes = ["not_found", "stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const threadsDeleteCodes = ["not_found", "stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type ThreadsDeleteError = (typeof threadsDeleteCodes)[number];
 
@@ -3105,7 +3105,7 @@ export const threadsDeleteEndpoint = {
       wire: WIRE_VERSION,
       answers: { 204: { body: "none" } },
       codes: threadsDeleteCodes,
-      noEffect: ["stale_version", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["stale_version", "store_unavailable", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "upgrade_required", "auth_required", "auth_key_invalid", "auth_session_required", "person_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -3239,6 +3239,7 @@ export const ENDPOINTS = {
 export const ERROR_CODES = {
   "not_found": { status: 404, remediation: "Check the path; nothing is served at it.", noEffect: false, preLookup: false },
   "stale_version": { status: 412, remediation: "Read the row again, reapply the change, and resend with the new tag.", noEffect: true, preLookup: false },
+  "store_unavailable": { status: 503, remediation: "Wait for the server's data store to open, then retry.", noEffect: true, preLookup: false },
   "invalid_path": { status: 404, remediation: "Check the path's values; nothing is served at them.", noEffect: true, preLookup: false },
   "idempotency_key_unsupported": { status: 400, remediation: "Resend without the Idempotency-Key header; this endpoint does not take one.", noEffect: true, preLookup: true },
   "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded.", noEffect: true, preLookup: true },
@@ -3253,6 +3254,7 @@ export const ERROR_CODES = {
   "internal_not_run": { status: 500, remediation: "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.", noEffect: true, preLookup: true },
   "method_not_allowed": { status: 405, remediation: "Resend with a method the Allow header lists.", noEffect: false, preLookup: false },
   "account_mismatch": { status: 409, remediation: "Another account is signed in on this server now; reload, then act again as that account or sign in again.", noEffect: true, preLookup: true },
+  "identity_has_delegates": { status: 409, remediation: "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.", noEffect: true, preLookup: false },
   "rate_limited": { status: 429, remediation: "Wait for the Retry-After delay, then retry.", noEffect: true, preLookup: true },
   "auth_scope_required": { status: 403, remediation: "Use a key with the scope this needs.", noEffect: true, preLookup: true },
   "auth_forbidden": { status: 403, remediation: "Your account cannot do this.", noEffect: true, preLookup: true },
@@ -3264,12 +3266,12 @@ export const ERROR_CODES = {
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it.", noEffect: true, preLookup: true },
   "body_too_large": { status: 413, remediation: "Send a smaller request body.", noEffect: true, preLookup: true },
   "auth_key_required": { status: 403, remediation: "Do this with a machine key; a session cannot.", noEffect: true, preLookup: true },
+  "cursor_reader_mismatch": { status: 400, remediation: "Read the list again from its first page, without a cursor.", noEffect: true, preLookup: false },
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request.", noEffect: true, preLookup: false },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor.", noEffect: true, preLookup: true },
   "sealing_key_unavailable": { status: 503, remediation: "Wait for the server's sealing key to load, then retry.", noEffect: true, preLookup: true },
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link.", noEffect: true, preLookup: false },
   "http11_required": { status: 426, remediation: "Retry over HTTP/1.1 or HTTP/2.", noEffect: true, preLookup: true },
-  "store_unavailable": { status: 503, remediation: "Wait for the server's data store to open, then retry.", noEffect: true, preLookup: false },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry.", noEffect: true, preLookup: true },
   "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use.", noEffect: true, preLookup: false },
   "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes.", noEffect: true, preLookup: false },
@@ -3288,6 +3290,7 @@ export const ERROR_CODES = {
   "poll_choice_unknown": { status: 400, remediation: "That is not one of the poll's options; its options are in the detail and in grelot history --about=poll:<id>.", noEffect: true, preLookup: false, detail: decodeOptionsDetail },
   "poll_voted": { status: 409, remediation: "You already voted in this poll: replace your ballot with grelot replace post:<ballot> <subject> --choice=<key> while its hour lasts.", noEffect: true, preLookup: false, detail: decodeBallotDetail },
   "replace_poll": { status: 409, remediation: "A poll is not replaced: retract it within its hour and open a new one.", noEffect: true, preLookup: false },
+  "reservation_held": { status: 409, remediation: "Ask the holder with grelot post '@<name>' --about=none, or reserve again once grelot reservations <path> shows it free.", noEffect: true, preLookup: false },
   "task_draft": { status: 409, remediation: "Promote the draft with open first; a draft has no owner.", noEffect: true, preLookup: false },
   "task_not_owner": { status: 409, remediation: "Only the task's owner can do this; take the task first.", noEffect: true, preLookup: false },
   "task_closed": { status: 409, remediation: "The task is done or dropped; open a new task instead.", noEffect: true, preLookup: false },
@@ -3314,7 +3317,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "c36731601a20414c";
+export const WIRE_VERSION = "17cb1c29932beef0";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

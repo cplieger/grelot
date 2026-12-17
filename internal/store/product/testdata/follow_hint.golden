@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "values",
+  "format": "bolttable.json",
+  "revision": "1+j1",
+  "cases": [
+    {
+      "name": "shown",
+      "bytes": "7b7d"
+    }
+  ]
+}

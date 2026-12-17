@@ -266,3 +266,30 @@ func TestCookieWritesNameAnOrigin(t *testing.T) {
 		})
 	}
 }
+
+// Register, revive, a rename and a delegate's label take only an
+// identity's own name, so no agent registers a handle or a spaced name.
+func TestIdentityNamesHaveOneGrammar(t *testing.T) {
+	for _, bad := range []string{"a", "Ada", "ada/review", "ada review", "-ada"} {
+		for _, c := range []struct {
+			name, path, field string
+			body              map[string]any
+		}{
+			{"register", "/api/register", "name", map[string]any{"name": bad}},
+			{"revive", "/api/revive", "name", map[string]any{"name": bad}},
+			{"rename", "/api/me/update", "name", map[string]any{"name": bad}},
+			{"delegate label", "/api/delegates", "label", map[string]any{"label": bad, "ttl_ms": 600_000}},
+		} {
+			t.Run(c.name+" "+strings.ReplaceAll(bad, "/", "-slash-"), func(t *testing.T) {
+				h := newHarness(t)
+				rec := h.serve(req(t, http.MethodPost, c.path, "key k1", "s-ada", c.body))
+				if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, c.field, errcode.FieldPattern) {
+					t.Errorf("answered %d %+v, want 400 invalid_body naming %s", rec.Code, env, c.field)
+				}
+				if len(h.agt.regs)+len(h.agt.grants)+len(h.agt.me.sets)+len(h.agt.me.revived) != 0 {
+					t.Error("a refused name reached the store")
+				}
+			})
+		}
+	}
+}

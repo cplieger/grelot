@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 func TestEventsStreamWithNoFeed(t *testing.T) {
@@ -123,11 +123,42 @@ func waitFor(t *testing.T, h *harness, ctx context.Context, waitMS int64) <-chan
 	return done
 }
 
-func watchedAda(t *testing.T, who wire.IdentityID) {
+func watchedAda(t *testing.T, who ids.Identity) {
 	t.Helper()
 	if who != 2 {
 		t.Fatalf("the wait watched %d, want ada (2)", who)
 	}
+}
+
+// TestEventsWaitWithNoWakes runs events.wait as a store with no change
+// feed serves it: only the unread wake deliveries the wait reads wake it.
+func TestEventsWaitWithNoWakes(t *testing.T) {
+	serve := func(t *testing.T) (*harness, func() WaitAnswer) {
+		s, h := newServer(nil, fakeNow)
+		st := s.stores
+		st.Wakes = noWakes{}
+		h.serving(t, New(&Config{Stores: st, Now: s.now, Version: testVersion}))
+		return h, func() WaitAnswer {
+			rec := h.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": 1_000}))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("the wait answered %d %s", rec.Code, rec.Body)
+			}
+			return decode[WaitAnswer](t, rec)
+		}
+	}
+	t.Run("only quiet deliveries hold to the deadline", func(t *testing.T) {
+		_, wait := serve(t)
+		if got := wait(); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
+			t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
+		}
+	})
+	t.Run("an unread wake answers", func(t *testing.T) {
+		h, wait := serve(t)
+		deliver(h)
+		if got := wait(); !got.Wake || got.Counts != (UnreadCounts{Wake: 1, Quiet: 2}) {
+			t.Errorf("answer %+v, want a wake with 1 wake and 2 quiet unread", got)
+		}
+	})
 }
 
 // woken decodes a wait's answer, failing when none arrives within 10 s.
@@ -148,7 +179,7 @@ func woken(t *testing.T, done <-chan *httptest.ResponseRecorder) WaitAnswer {
 // deliver commits a wake-eligible post to ada and wakes her watches.
 func deliver(h *harness) {
 	h.msg.mu.Lock()
-	h.msg.extra = append(h.msg.extra, store.Message{ID: wire.MessageID(10 + len(h.msg.extra)), Thread: 7, Sender: 3, Body: "b", Wake: rule.WakeAll, Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: fakeNow})
+	h.msg.extra = append(h.msg.extra, store.Message{ID: ids.Message(10 + len(h.msg.extra)), Thread: 7, Sender: 3, Body: "b", Wake: rule.WakeAll, Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: fakeNow})
 	h.msg.mu.Unlock()
 	h.wakes.wake(2)
 }

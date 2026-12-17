@@ -280,8 +280,69 @@ var (
 )
 
 func TestShippedCodeImportsNoGeneratorOrFixture(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-f", "{{.ImportPath}}{{range .Deps}} {{.}}{{end}}", "./...")
+	for _, h := range forbiddenDeps(listDeps(t, "", "./..."), generatorPackages, forbiddenImports) {
+		t.Errorf("%s: shipped code imports a generator or the fixture", h)
+	}
+}
+
+// The owner packages declare their codes and share internal/ids; the wire
+// types and the rows stay on the server's side of the boundary.
+var (
+	ownerPackages    = []string{"./internal/ids", "./internal/rule", "./internal/store/...", "./internal/fixture"}
+	ownerForbiddenTo = []string{"github.com/cplieger/grelot/v2/internal/wire"}
+)
+
+func TestOwnersImportNoWire(t *testing.T) {
+	for _, h := range forbiddenDeps(listDeps(t, "", append([]string{"-tags=fixture"}, ownerPackages...)...), nil, ownerForbiddenTo) {
+		t.Errorf("%s: an owner package reaches the wire types", h)
+	}
+}
+
+// listDeps answers go list's line per package of args: its path, then its
+// dependencies, space separated.
+// bolttable opens a store on Linux only, and the CLI also runs on macOS
+// and Windows, so no package the CLI builds from reaches a store open.
+var (
+	clientPackages   = []string{".", "./internal/cli", "./internal/client"}
+	storeOpenImports = []string{"github.com/cplieger/bolttable/v2", "github.com/cplieger/grelot/v2/internal/store/product"}
+)
+
+func TestClientImportsNoStoreOpen(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			for _, h := range forbiddenDeps(listDeps(t, goos, clientPackages...), nil, storeOpenImports) {
+				t.Errorf("%s: the CLI reaches a store open", h)
+			}
+		})
+	}
+}
+
+// Store tests run on bolttable's own test kit, never on the engine under it.
+func TestNoPackageImportsBbolt(t *testing.T) {
+	const imports = "{{.ImportPath}}{{range .Imports}} {{.}}{{end}}{{range .TestImports}} {{.}}{{end}}{{range .XTestImports}} {{.}}{{end}}"
+	for name, tags := range map[string]string{"plain": "-tags=", "fixture": "-tags=fixture"} {
+		t.Run(name, func(t *testing.T) {
+			for _, h := range forbiddenDeps(goList(t, "", imports, tags, "./..."), nil, []string{"go.etcd.io/bbolt"}) {
+				t.Errorf("%s: a grelot package imports bbolt", h)
+			}
+		})
+	}
+}
+
+func listDeps(t *testing.T, goos string, args ...string) []string {
+	t.Helper()
+	return goList(t, goos, "{{.ImportPath}}{{range .Deps}} {{.}}{{end}}", args...)
+}
+
+// goList answers one line per package go list names, formatted by format,
+// built for goos ("" is the host's).
+func goList(t *testing.T, goos, format string, args ...string) []string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "go", append([]string{"list", "-f", format}, args...)...)
 	cmd.Env = append(os.Environ(), "GOFLAGS=")
+	if goos != "" {
+		cmd.Env = append(cmd.Env, "GOOS="+goos)
+	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -289,26 +350,24 @@ func TestShippedCodeImportsNoGeneratorOrFixture(t *testing.T) {
 		t.Fatalf("go list: %v\n%s", err, stderr.String())
 	}
 	listed := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(listed) < 2 || !strings.HasPrefix(listed[0], "github.com/cplieger/grelot/v2") {
+	if len(listed) == 0 || !strings.HasPrefix(listed[0], "github.com/cplieger/grelot/v2") {
 		t.Fatalf("go list answered %q, want the module's packages", listed)
 	}
-	for _, h := range forbiddenDeps(listed) {
-		t.Errorf("%s: shipped code imports a generator or the fixture", h)
-	}
+	return listed
 }
 
-// forbiddenDeps reports "package imports dep" for each forbidden dep of a
-// listed package outside generatorPackages; each line is a package's path
-// followed by its dependencies, space separated.
-func forbiddenDeps(listed []string) []string {
+// forbiddenDeps reports "package imports dep" for each dep of a listed
+// package outside exempt that is, or sits under, one of forbidden; each line
+// is a package's path followed by its dependencies, space separated.
+func forbiddenDeps(listed, exempt, forbidden []string) []string {
 	var hits []string
 	for _, line := range listed {
 		fields := strings.Fields(line)
-		if len(fields) == 0 || slices.Contains(generatorPackages, fields[0]) {
+		if len(fields) == 0 || slices.Contains(exempt, fields[0]) {
 			continue
 		}
 		for _, dep := range fields[1:] {
-			for _, f := range forbiddenImports {
+			for _, f := range forbidden {
 				if dep == f || strings.HasPrefix(dep, f) {
 					hits = append(hits, fields[0]+" imports "+dep)
 				}
@@ -342,7 +401,32 @@ func TestForbiddenDeps(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := forbiddenDeps(tc.listed); !slices.Equal(got, tc.want) {
+			if got := forbiddenDeps(tc.listed, generatorPackages, forbiddenImports); !slices.Equal(got, tc.want) {
+				t.Errorf("hits %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOwnerForbiddenDeps(t *testing.T) {
+	cases := []struct {
+		name   string
+		listed []string
+		want   []string
+	}{
+		{name: "owner over ids and httpwire", listed: []string{"github.com/cplieger/grelot/v2/internal/store github.com/cplieger/grelot/v2/internal/ids github.com/cplieger/go/httpwire"}},
+		{
+			name:   "owner reaching the wire types and the registration",
+			listed: []string{"github.com/cplieger/grelot/v2/internal/rule github.com/cplieger/grelot/v2/internal/wire github.com/cplieger/grelot/v2/internal/wirespec"},
+			want: []string{
+				"github.com/cplieger/grelot/v2/internal/rule imports github.com/cplieger/grelot/v2/internal/wire",
+				"github.com/cplieger/grelot/v2/internal/rule imports github.com/cplieger/grelot/v2/internal/wirespec",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := forbiddenDeps(tc.listed, nil, ownerForbiddenTo); !slices.Equal(got, tc.want) {
 				t.Errorf("hits %q, want %q", got, tc.want)
 			}
 		})

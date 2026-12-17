@@ -9,10 +9,10 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/wiregen/v3"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // The generated files, relative to the module root.
@@ -53,7 +53,7 @@ var enums = []wiregen.EnumRef{
 	wiregen.StringEnum[server.StateFilter](),
 	wiregen.StringEnum[rule.Reason](),
 	wiregen.StringEnum[store.RemovalKind](),
-	wiregen.StringEnum[wire.MessageKind](),
+	wiregen.StringEnum[ids.MessageKind](),
 	wiregen.StringEnum[store.LifecycleEvent](),
 	wiregen.StringEnum[server.HoldFor](),
 	wiregen.StringEnum[server.Presence](),

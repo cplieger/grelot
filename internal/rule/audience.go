@@ -177,24 +177,24 @@ func (s Status) task() bool {
 // path, a task comment's home path; Thread is the post's thread id. A
 // comment names its root by About and Root (the task or post id); Author
 // is the root post's sender, or a task's owner, else its creator, 0 for
-// none. Server marks a post a server write commits, carrying Status and,
-// on an opening post, Opens, the number of tasks it opens; its Sender is
-// the actor, 0 for none. Names are a WakeNames post's names that resolved,
-// possibly none; the caller reports the names that matched nobody.
+// none. A Server post carries Status, Opens on an opening post, and its
+// actor as Sender. Names are a WakeNames post's resolved names, possibly
+// none. Members, on an announcement only, is every identity it reaches.
 type Post struct {
-	Kind   ThreadKind
-	About  AboutKind
-	Path   string
-	Root   string
-	Thread string
-	Wake   Wake
-	Status Status
-	Names  []int64
-	Sender int64
-	Direct int64
-	Author int64
-	Opens  int
-	Server bool
+	Kind    ThreadKind
+	About   AboutKind
+	Path    string
+	Root    string
+	Thread  string
+	Wake    Wake
+	Status  Status
+	Names   []int64
+	Members []int64
+	Sender  int64
+	Direct  int64
+	Author  int64
+	Opens   int
+	Server  bool
 }
 
 // Delivery is one recipient's delivery, woken or quiet.
@@ -270,7 +270,8 @@ func Audience(p *Post, subs []Subscription) ([]Delivery, error) {
 }
 
 // rootAudience is a root's: its path's rows at or above it and its thread's
-// rows, by their levels, and the agents it names or is sent to. The most
+// rows, by their levels, an announcement's members, and the agents it
+// names or is sent to. The most
 // specific path row sets the path level, the highest among rows at one
 // path; thread rows keep their highest level apart.
 func (p *Post) rootAudience(subs []Subscription) map[int64]bool {
@@ -286,11 +287,14 @@ func (p *Post) rootAudience(subs []Subscription) map[int64]bool {
 	for i := range subs {
 		s := &subs[i]
 		switch t := s.Target; {
-		case t.Kind == TargetPath && p.Kind == ThreadPath && under(p.Path, t.Key):
+		case t.Kind == TargetPath && p.Kind == ThreadPath && Under(p.Path, t.Key):
 			at(s.Who).byPath(s)
 		case t.Kind == TargetThread && t.Key == p.Thread:
 			at(s.Who).byThread(s.Level)
 		}
+	}
+	for _, id := range p.Members {
+		at(id)
 	}
 	for _, id := range p.Names {
 		at(id).named = true
@@ -351,7 +355,7 @@ func (p *Post) statusPathRows(subs []Subscription) []int64 {
 	paths := map[int64]*recipient{}
 	for i := range subs {
 		s := &subs[i]
-		if s.Target.Kind != TargetPath || !under(p.Path, s.Target.Key) {
+		if s.Target.Kind != TargetPath || !Under(p.Path, s.Target.Key) {
 			continue
 		}
 		if paths[s.Who] == nil {
@@ -467,6 +471,9 @@ func (p *Post) checkWhere() error {
 	if (p.Kind == ThreadDirect) != (p.Direct != 0) {
 		return fmt.Errorf("direct recipient %d in a %s thread", p.Direct, p.Kind)
 	}
+	if p.Kind != ThreadAnnounce && len(p.Members) > 0 {
+		return fmt.Errorf("members in a %s thread", p.Kind)
+	}
 	switch p.Kind {
 	case ThreadPath:
 		if p.Path == "" {
@@ -512,7 +519,7 @@ func levelRank(l Level) int {
 	return -1
 }
 
-// under reports whether p is root or below it.
-func under(p, root string) bool {
+// Under reports whether p is root or below it.
+func Under(p, root string) bool {
 	return p == root || root == "/" || strings.HasPrefix(p, root+"/")
 }

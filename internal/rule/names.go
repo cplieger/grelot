@@ -14,15 +14,21 @@ const Everyone = "all"
 // joined by a slash.
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
 
+// ValidName reports whether s is an identity's own name, the form
+// register, revive, a rename and a delegate's label take: 2 to 48
+// lowercase letters, digits and dashes, starting with a letter or a digit.
+func ValidName(s string) bool { return namePattern.MatchString(s) }
+
 func isName(s string) bool {
-	if namePattern.MatchString(s) {
+	if ValidName(s) {
 		return true
 	}
 	parent, label, ok := strings.Cut(s, "/")
 	return ok && namePattern.MatchString(parent) && namePattern.MatchString(label)
 }
 
-// maxOpeningNames is the most names a post wakes, wire.Names' bound.
+// maxOpeningNames is the most names a post wakes, the wire's bound on a
+// post's names.
 const maxOpeningNames = 100
 
 // OpeningNames lists, once each and in order, the names of the @name or

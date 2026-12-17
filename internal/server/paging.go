@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/store"
 )
@@ -10,9 +12,13 @@ type PageQuery struct {
 	httpwire.Page
 }
 
-// window is the store window a List row's call asks for.
-func window(pos []byte, back bool, limit int) store.Window {
-	return store.Window{After: pos, Back: back, Limit: limit}
+// listOwners are the owners of a List row the store pages.
+var listOwners = []*httpwire.Owner{store.RowOwner, store.CursorOwner}
+
+// window is the store window a List row's call asks for, read as the
+// caller.
+func window(ctx context.Context, pos []byte, back bool, limit int) store.Window {
+	return store.Window{After: pos, As: callerOf(ctx).ID, Back: back, Limit: limit}
 }
 
 // listOf answers rows as httpwire's page of p, sealing p's next and

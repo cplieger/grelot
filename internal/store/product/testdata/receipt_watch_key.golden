@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "keys",
+  "format": "dev.cplieger.grelot.receipt_watches",
+  "revision": "1+o1",
+  "cases": [
+    {
+      "name": "post",
+      "bytes": "11706f73740001208000000000000007"
+    }
+  ]
+}

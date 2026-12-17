@@ -4,10 +4,7 @@
 // decode. It imports no other grelot package.
 package wire
 
-import (
-	"strconv"
-	"time"
-)
+import "time"
 
 // The headers grelot's client sends beside httpwire's own: its version,
 // and the identity headers the server's guard reads raw, before any row's
@@ -24,43 +21,8 @@ const (
 // holds exactly (RFC 8259 section 6).
 const MaxID = 1<<53 - 1
 
-// NotAgent is the line for a name that matches no identity, which the
-// server answers and the CLI prints for a post's unmatched names.
-func NotAgent(name Name) string {
-	return "@" + string(name) + " is not an agent: grelot who lists every agent"
-}
-
 // MessageID is a message's id, 1 to MaxID.
 type MessageID int64
-
-// MessageKind is what a message is: posts and announcements are numbered
-// apart, so both can hold id 7, while a poll takes its id from the posts'
-// sequence wherever it is posted.
-type MessageKind string
-
-// The message kinds.
-const (
-	MessagePost         MessageKind = "post"
-	MessageAnnouncement MessageKind = "announcement"
-	MessagePoll         MessageKind = "poll"
-)
-
-// Values is the kinds the server takes.
-func (MessageKind) Values() []string {
-	return []string{string(MessagePost), string(MessageAnnouncement), string(MessagePoll)}
-}
-
-// MessageRef names one removable message by its kind and its id.
-type MessageRef struct {
-	Kind MessageKind `json:"kind"`
-	ID   MessageID   `json:"id"`
-}
-
-// String is r as the CLI and the log name it: post:7, announcement:7 or
-// poll:7.
-func (r MessageRef) String() string {
-	return string(r.Kind) + ":" + strconv.FormatInt(int64(r.ID), 10)
-}
 
 // ThreadID is a thread's id, 1 to MaxID.
 type ThreadID int64
@@ -222,14 +184,14 @@ type TTLMS int64
 // Range is the times to live the server takes.
 func (TTLMS) Range() (lo, hi int64) { return MinTTLMS, MaxTTLMS }
 
-// MaxOptionBytes bounds a poll option key.
-const MaxOptionBytes = 24
+// maxOptionBytes bounds a poll option key.
+const maxOptionBytes = 24
 
 // OptionKey is a poll option's key; rule.ValidOption holds its grammar.
 type OptionKey string
 
 // Bytes is the lengths the server takes.
-func (OptionKey) Bytes() (lo, hi int) { return 1, MaxOptionBytes }
+func (OptionKey) Bytes() (lo, hi int) { return 1, maxOptionBytes }
 
 // PollOptions is a poll's option keys in the order every read counts
 // them.
@@ -300,7 +262,8 @@ type Count int64
 // Range is the counts an answer holds.
 func (Count) Range() (lo, hi int64) { return 0, MaxID }
 
-// Generation is an identity's generation, which a revive of its name moves.
+// Generation is an identity's generation, which a move to another session
+// advances: a take-over or a revive by name.
 type Generation int64
 
 // Range is the generations the server takes.

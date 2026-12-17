@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/secretwarn"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -79,7 +80,7 @@ func removalRows() []httpwire.Endpoint {
 			"The sender, or its delegate's parent, retracts an announcement within 1 hour of posting; a repeat answers the tombstone."),
 		replace("posts.replace", "/posts/{id}/replace", "Replace a message",
 			"The sender, or its delegate's parent, replaces a message's subject and body, and a ballot's choice while its poll is open, within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A poll is not replaced. A repeat changes nothing.",
-			store.CodeReplacePoll, store.CodePollClosed, store.CodePollChoiceUnknown),
+			store.CodeReplacePoll, store.CodeRootUnknown, store.CodePollClosed, store.CodePollChoiceUnknown),
 		replace("announcements.replace", "/announcements/{id}/replace", "Replace an announcement",
 			"The sender, or its delegate's parent, replaces an announcement's subject and body within 1 hour of posting. Every reader that had read it gets it again, woken as it first was; a reader that had not reads only the replacement. A repeat changes nothing."),
 	}
@@ -87,41 +88,37 @@ func removalRows() []httpwire.Endpoint {
 
 func (s *Server) removalBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		bind("posts.delete", s.remove(store.RemovalDeleted, wire.MessagePost)),
-		bind("announcements.delete", s.remove(store.RemovalDeleted, wire.MessageAnnouncement)),
+		bind("posts.delete", s.remove(store.RemovalDeleted, ids.MessagePost)),
+		bind("announcements.delete", s.remove(store.RemovalDeleted, ids.MessageAnnouncement)),
 		bind("threads.delete", s.deleteThread),
-		bind("posts.retract", s.remove(store.RemovalRetracted, wire.MessagePost)),
-		bind("announcements.retract", s.remove(store.RemovalRetracted, wire.MessageAnnouncement)),
-		bind("posts.replace", s.replace(wire.MessagePost)),
-		bind("announcements.replace", s.replace(wire.MessageAnnouncement)),
+		bind("posts.retract", s.remove(store.RemovalRetracted, ids.MessagePost)),
+		bind("announcements.retract", s.remove(store.RemovalRetracted, ids.MessageAnnouncement)),
+		bind("posts.replace", s.replace(ids.MessagePost)),
+		bind("announcements.replace", s.replace(ids.MessageAnnouncement)),
 	}
 }
 
 // replace answers the handler that replaces a message of msgKind; a poll
 // or a ballot is a post here, and only the store knows which it is.
-func (s *Server) replace(msgKind wire.MessageKind) func(context.Context, httpwire.Call[MessageParams, httpwire.None, ReplaceBody, httpwire.None]) (ReplaceAnswer, error) {
+func (s *Server) replace(msgKind ids.MessageKind) func(context.Context, httpwire.Call[MessageParams, httpwire.None, ReplaceBody, httpwire.None]) (ReplaceAnswer, error) {
 	return func(ctx context.Context, c httpwire.Call[MessageParams, httpwire.None, ReplaceBody, httpwire.None]) (ReplaceAnswer, error) {
 		b := &c.Body
-		if b.Choice != nil && msgKind == wire.MessageAnnouncement {
+		if b.Choice != nil && msgKind == ids.MessageAnnouncement {
 			return ReplaceAnswer{}, choiceNotBallot()
 		}
 		by := callerOf(ctx).ID
-		ref := wire.MessageRef{Kind: msgKind, ID: c.Params.ID}
+		ref := ids.MessageRef{Kind: msgKind, ID: ids.Message(c.Params.ID)}
 		r := replaceOf(b, ref, by)
 		secret, warned := secretwarn.Match(r.Subject, r.Body)
 		r.SecretWarned = warned
-		got, err := s.stores.Messages.Replace(ctx, r)
+		got, err := s.stores.Messages.Replace(ctx, &r)
 		if err != nil {
 			return ReplaceAnswer{}, replaceError(err, msgKind)
 		}
 		if got.Changed {
 			slog.InfoContext(ctx, "message replaced", "actor", by, "ref", ref.String(), "rearmed", got.Rearmed)
 		}
-		rows, err := s.messageRows(ctx, []store.Message{got.Message})
-		if err != nil {
-			return ReplaceAnswer{}, err
-		}
-		a := ReplaceAnswer{MessageRow: rows[0], Rearmed: wire.Count(got.Rearmed)}
+		a := ReplaceAnswer{MessageRow: messageRowsOf(got.Names, []store.Message{got.Message})[0], Rearmed: wire.Count(got.Rearmed)}
 		if warned {
 			a.SecretWarning = &SecretWarning{Rule: secret, Ref: a.Ref, RetractBy: instant(got.RetractBy)}
 			if got.Changed {
@@ -132,7 +129,7 @@ func (s *Server) replace(msgKind wire.MessageKind) func(context.Context, httpwir
 	}
 }
 
-func replaceOf(b *ReplaceBody, ref wire.MessageRef, by wire.IdentityID) store.Replace {
+func replaceOf(b *ReplaceBody, ref ids.MessageRef, by ids.Identity) store.Replace {
 	r := store.Replace{Ref: ref, By: by, Subject: string(b.Subject)}
 	if b.Body != nil {
 		r.Body = string(*b.Body)
@@ -145,11 +142,11 @@ func replaceOf(b *ReplaceBody, ref wire.MessageRef, by wire.IdentityID) store.Re
 
 // replaceError answers the store's refusal of a replace of a message of
 // msgKind as its code.
-func replaceError(err error, msgKind wire.MessageKind) error {
+func replaceError(err error, msgKind ids.MessageKind) error {
 	switch {
 	case errors.Is(err, store.ErrChoiceNotBallot):
 		return choiceNotBallot()
-	case errors.Is(err, store.ErrReplacePoll) && msgKind == wire.MessagePost:
+	case errors.Is(err, store.ErrReplacePoll) && msgKind == ids.MessagePost:
 		return &httpwire.Error{Code: store.CodeReplacePoll, Message: "a poll is not replaced: nothing changed"}
 	}
 	return rootRefusal(err, "")
@@ -161,30 +158,26 @@ func choiceNotBallot() error {
 }
 
 // remove answers the handler that removes a message of msgKind as kind.
-func (s *Server) remove(kind store.RemovalKind, msgKind wire.MessageKind) func(context.Context, httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
+func (s *Server) remove(kind store.RemovalKind, msgKind ids.MessageKind) func(context.Context, httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
 	return func(ctx context.Context, c httpwire.Call[MessageParams, httpwire.None, httpwire.None, httpwire.None]) (MessageRow, error) {
 		cl := callerOf(ctx)
 		by := cl.ID
-		ref := wire.MessageRef{Kind: msgKind, ID: c.Params.ID}
-		m, first, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, Ref: ref, By: by})
+		ref := ids.MessageRef{Kind: msgKind, ID: ids.Message(c.Params.ID)}
+		got, err := s.stores.Messages.Remove(ctx, store.Remove{Kind: kind, Ref: ref, By: by})
 		if err != nil {
 			return MessageRow{}, err
 		}
-		if first {
+		if got.First {
 			slog.InfoContext(ctx, "message removed", "kind", kind, "actor", by, "ref", ref.String())
 		}
-		rows, err := s.messageRows(ctx, []store.Message{m})
-		if err != nil {
-			return MessageRow{}, err
-		}
-		return rows[0], nil
+		return messageRowsOf(got.Names, []store.Message{got.Message})[0], nil
 	}
 }
 
 func (s *Server) deleteThread(ctx context.Context, c httpwire.Call[ThreadParams, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
 	cl := callerOf(ctx)
 	by := cl.ID
-	if err := s.stores.Messages.DeleteThread(ctx, store.ThreadDelete{ID: c.Params.ID, By: by}); err != nil {
+	if err := s.stores.Messages.DeleteThread(ctx, store.ThreadDelete{ID: ids.Thread(c.Params.ID), By: by}); err != nil {
 		return httpwire.None{}, err
 	}
 	slog.InfoContext(ctx, "thread removed", "kind", store.RemovalDeleted, "actor", by, "thread", c.Params.ID)

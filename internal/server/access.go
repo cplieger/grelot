@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -87,6 +88,7 @@ func accessRows() []httpwire.Endpoint {
 			Description: "Makes a one-time link a subagent registers with; only POST /api/register spends it.",
 			Request:     reflect.TypeFor[DelegateBody](), Response: reflect.TypeFor[DelegateAnswer](),
 			Status: http.StatusCreated, Access: accessAgent, ShownOnce: true, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
+			Codes: []errcode.Code{codeInvalidBody},
 		},
 		{
 			Name: "identities.register", Method: http.MethodPost, Path: "/register", Summary: "Register",
@@ -101,7 +103,7 @@ func accessRows() []httpwire.Endpoint {
 			Name: "identities.list", Method: http.MethodGet, Path: "/identities", Summary: "List identities",
 			Description: "Lists every identity with its bound key id and the tag a transfer takes.",
 			Query:       reflect.TypeFor[PageQuery](), Response: reflect.TypeFor[httpwire.List[IdentityRow]](),
-			List: true, Access: accessAgentOrOwner, Owners: owners,
+			List: true, Access: accessAgentOrOwner, Owners: listOwners,
 		},
 		{
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
@@ -122,15 +124,18 @@ func (s *Server) accessBindings() []httpwire.Binding {
 }
 
 func (s *Server) delegate(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, DelegateBody, httpwire.None]) (DelegateAnswer, error) {
+	if err := checkName("label", c.Body.Label); err != nil {
+		return DelegateAnswer{}, err
+	}
 	secret := rand.Text()
 	l, err := s.stores.Agents.Delegate(ctx, &store.Grant{
-		Label: c.Body.Label, TTL: time.Duration(c.Body.TTLMS) * time.Millisecond,
+		Label: ids.Name(c.Body.Label), TTL: time.Duration(c.Body.TTLMS) * time.Millisecond,
 		Link: store.HashLink(secret), Parent: callerOf(ctx).ID,
 	})
 	if err != nil {
 		return DelegateAnswer{}, err
 	}
-	return DelegateAnswer{Expires: l.Expires, Link: secret, Handle: l.Handle}, nil
+	return DelegateAnswer{Expires: l.Expires, Link: secret, Handle: wire.Handle(l.Handle)}, nil
 }
 
 // register runs before any identity is resolved (server.go unresolved):
@@ -146,7 +151,12 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	case b.Delegate != nil && b.TakeOver:
 		return httpwire.Status[IdentityRow]{}, refuse(codeInvalidBody, "a delegate's name is the handle its link names: send the link alone", errcode.FieldErrors{{Path: "take_over", Code: errcode.FieldEnum}})
 	}
-	r := &store.Registration{Name: b.Name, Session: callerOf(ctx).Session, KeyID: p.ID, Paths: b.Paths, TakeOver: b.TakeOver, Where: b.Where}
+	if b.Delegate == nil {
+		if err := checkName(fieldName, b.Name); err != nil {
+			return httpwire.Status[IdentityRow]{}, err
+		}
+	}
+	r := &store.Registration{Name: ids.Name(b.Name), Session: callerOf(ctx).Session, KeyID: p.ID, Paths: textsAs[ids.WorkPath](b.Paths), TakeOver: b.TakeOver, Where: whereOf(b.Where)}
 	if b.Description != nil {
 		r.Description = string(*b.Description)
 	}
@@ -157,19 +167,15 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	if err != nil {
 		return httpwire.Status[IdentityRow]{}, err
 	}
-	rows, err := s.identityRows(ctx, []store.Identity{got.Identity})
-	if err != nil {
-		return httpwire.Status[IdentityRow]{}, err
-	}
 	status := http.StatusCreated
 	if got.Existing {
 		status = http.StatusOK
 	}
-	return httpwire.Answer(status, rows[0]), nil
+	return httpwire.Answer(status, identityAnswer(&got.Identity)), nil
 }
 
 func (s *Server) identities(ctx context.Context, c httpwire.Call[httpwire.None, PageQuery, httpwire.None, httpwire.None]) (httpwire.List[IdentityRow], error) {
-	p, err := s.stores.Agents.Identities(ctx, window(c.Position, c.Backward, c.Limit))
+	p, err := s.stores.Agents.Identities(ctx, window(ctx, c.Position, c.Backward, c.Limit))
 	if err != nil {
 		return httpwire.List[IdentityRow]{}, err
 	}
@@ -183,7 +189,7 @@ func (s *Server) identities(ctx context.Context, c httpwire.Call[httpwire.None, 
 func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, httpwire.None, TransferBody, httpwire.None]) (IdentityRow, error) {
 	b := &c.Body
 	got, err := s.stores.Agents.Transfer(ctx, c.IfMatch, &store.Transfer{
-		Name: c.Params.Name, ID: b.ID, Generation: b.Generation, OldKey: string(b.OldKey), NewKey: string(b.NewKey),
+		Name: ids.Name(c.Params.Name), ID: ids.Identity(b.ID), Generation: ids.Generation(b.Generation), OldKey: string(b.OldKey), NewKey: string(b.NewKey),
 	})
 	if errors.Is(err, store.ErrNameMismatch) {
 		return IdentityRow{}, refuse(codeInvalidBody, "the id is not the identity @"+string(c.Params.Name)+" names", errcode.FieldErrors{{Path: "id", Code: errcode.FieldEnum}})
@@ -191,35 +197,39 @@ func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, h
 	if err != nil {
 		return IdentityRow{}, err
 	}
-	rows, err := s.identityRows(ctx, []store.Identity{got})
-	if err != nil {
-		return IdentityRow{}, err
-	}
-	return rows[0], nil
+	return identityAnswer(&got), nil
 }
 
-// identityRows renders ids with every parent under its current name.
-func (s *Server) identityRows(ctx context.Context, ids []store.Identity) ([]IdentityRow, error) {
-	var parents []wire.IdentityID
-	for i := range ids {
-		if ids[i].Parent != 0 {
-			parents = append(parents, ids[i].Parent)
-		}
+// identityRows renders the rows of a read with every parent under its
+// current name, read after them.
+func (s *Server) identityRows(ctx context.Context, rs []store.Identity) ([]IdentityRow, error) {
+	var parents []ids.Identity
+	for i := range rs {
+		parents = append(parents, rs[i].Identities()...)
 	}
 	names, err := s.stores.Identities.Names(ctx, parents)
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]IdentityRow, len(ids))
-	for i := range ids {
-		id := &ids[i]
+	return identityRowsOf(names, rs), nil
+}
+
+// identityAnswer renders a write's answer under the names it carries.
+func identityAnswer(id *store.Identity) IdentityRow {
+	return identityRowsOf(id.Names, []store.Identity{*id})[0]
+}
+
+func identityRowsOf(names map[ids.Identity]store.Named, rs []store.Identity) []IdentityRow {
+	rows := make([]IdentityRow, len(rs))
+	for i := range rs {
+		id := &rs[i]
 		rows[i] = IdentityRow{
-			Created: id.Created, Name: id.Name, Description: id.Description, KeyID: id.KeyID,
-			Tag: id.Tag, Paths: nonNil(id.Paths), ID: id.ID, Generation: id.Generation,
+			Created: id.Created, Name: wire.Name(id.Name), Description: id.Description, KeyID: id.KeyID,
+			Tag: id.Tag, Paths: nonNil(textsAs[wire.WorkPath](id.Paths)), ID: wire.IdentityID(id.ID), Generation: wire.Generation(id.Generation),
 		}
 		if id.Parent != 0 {
 			rows[i].Parent = new(refOf(names, id.Parent))
 		}
 	}
-	return rows, nil
+	return rows
 }

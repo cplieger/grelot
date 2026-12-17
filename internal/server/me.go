@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -108,7 +109,7 @@ func meRows() []httpwire.Endpoint {
 			Description: "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session.",
 			Request:     reflect.TypeFor[ReviveBody](), Response: reflect.TypeFor[ReviveAnswer](),
 			Access: accessAgent, Owners: owners, Reasons: nameHeld,
-			Codes: []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes, codeBadHeader},
+			Codes: []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes, codeBadHeader, codeInvalidBody},
 		},
 		{
 			Name: "me.get", Method: http.MethodGet, Path: meRowPath, Summary: "Who acts for the caller",
@@ -121,7 +122,7 @@ func meRows() []httpwire.Endpoint {
 			Description: "Sets the caller's description and work paths, renews its lease, or renames it.",
 			Request:     reflect.TypeFor[MeUpdateBody](), Response: row,
 			Access: accessAgent, Owners: owners,
-			Codes:   []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes},
+			Codes:   []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes, codeInvalidBody},
 			Reasons: nameHeld,
 		},
 		{
@@ -157,9 +158,12 @@ func (s *Server) revive(ctx context.Context, c httpwire.Call[httpwire.None, http
 		return ReviveAnswer{}, refuse(codeBadHeader, "a delegate ends with its lease and is not revived: run grelot revive without grelot as", errcode.FieldErrors{{Path: "grelot_as", Code: errcode.FieldEnum}})
 	}
 	p := principalOf(ctx)
-	r := &store.Revival{Session: callerOf(ctx).Session, KeyID: p.ID, Where: c.Body.Where}
+	r := &store.Revival{Session: callerOf(ctx).Session, KeyID: p.ID, Where: whereOf(c.Body.Where)}
 	if c.Body.Name != nil {
-		r.Name = *c.Body.Name
+		if err := checkName(fieldName, *c.Body.Name); err != nil {
+			return ReviveAnswer{}, err
+		}
+		r.Name = ids.Name(*c.Body.Name)
 	}
 	if c.Body.TTLMS != nil {
 		d, err := ttl(*c.Body.TTLMS)
@@ -175,11 +179,7 @@ func (s *Server) revive(ctx context.Context, c httpwire.Call[httpwire.None, http
 	if err != nil {
 		return ReviveAnswer{}, err
 	}
-	rows, err := s.identityRows(ctx, []store.Identity{got.Identity})
-	if err != nil {
-		return ReviveAnswer{}, err
-	}
-	return ReviveAnswer{Identity: rows[0], Unread: unreadOf(got.Unread), Moved: got.Moved}, nil
+	return ReviveAnswer{Identity: identityAnswer(&got.Identity), Unread: unreadOf(got.Unread), Moved: got.Moved}, nil
 }
 
 func unreadOf(u store.Unread) UnreadCounts {
@@ -190,7 +190,7 @@ func unreadOf(u store.Unread) UnreadCounts {
 // key naming a delegate with Grelot-As reads that delegate, and a session
 // reads @user's row.
 func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryParams, httpwire.None, httpwire.None]) (MeAnswer, error) {
-	q, err := s.meQuery(ctx)
+	ctx, q, err := s.meQuery(ctx)
 	if err != nil {
 		return MeAnswer{}, err
 	}
@@ -206,7 +206,7 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 		LeaseEnd: instant(m.LeaseEnd), LastRead: instant(m.LastRead), Reservations: []ReservationRow{}, Delegates: []IdentityRow{}, Links: []LinkRow{},
 	}
 	if m.Current != 0 {
-		out.Current = new(m.Current)
+		out.Current = new(wire.TaskID(m.Current))
 	}
 	if m.Identity != nil {
 		rows, rerr := s.identityRows(ctx, append([]store.Identity{*m.Identity}, m.Delegates...))
@@ -219,40 +219,51 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 		return MeAnswer{}, err
 	}
 	for _, l := range m.Links {
-		out.Links = append(out.Links, LinkRow{Expires: l.Expires, Handle: l.Handle})
+		out.Links = append(out.Links, LinkRow{Expires: l.Expires, Handle: wire.Handle(l.Handle)})
 	}
 	return out, nil
 }
 
 // meQuery is who a GET /api/me asks about: a key's credential and session,
-// the delegate its Grelot-As names, or a session's @user.
-func (s *Server) meQuery(ctx context.Context) (MeQuery, error) {
+// the delegate its Grelot-As names, or a session's @user. The context it
+// answers carries the binding a delegate's Grelot-As resolved under.
+func (s *Server) meQuery(ctx context.Context) (context.Context, store.MeQuery, error) {
 	p := principalOf(ctx)
-	a := callerOf(ctx).Acting
-	q := MeQuery{Session: a.Session}
+	a := callerOf(ctx).acting
+	q := store.MeQuery{Session: a.Session}
 	if p.Key && a.As == "" {
 		q.KeyID = p.ID
-		return q, nil
+		return ctx, q, nil
 	}
 	if !p.Key {
-		a = Acting{}
+		a = acting{}
 	}
-	id, err := s.stores.Identities.Act(ctx, p, a)
+	act := actQuery(p, a)
+	b, err := s.stores.Identities.Act(ctx, act)
 	if p.Key && errors.Is(err, store.ErrNotFound) {
-		return q, &httpwire.Error{Code: codeNotFound, Message: "no delegate @" + a.As + " acts for this credential and session: grelot me lists your delegates"}
+		return ctx, q, &httpwire.Error{Code: codeNotFound, Message: "no delegate @" + a.As + " acts for this credential and session: grelot me lists your delegates"}
 	}
-	q.ID = id
-	return q, err
+	if p.Key && err == nil {
+		ctx = store.WithActing(ctx, &store.Acting{Query: act, Bound: b})
+	}
+	q.ID = b.ID
+	return ctx, q, err
 }
 
 func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, MeUpdateBody, httpwire.None]) (IdentityRow, error) {
 	b := &c.Body
-	p := &store.IdentityPatch{Name: b.Name, Where: b.Where}
+	p := &store.IdentityPatch{Where: whereOf(b.Where)}
+	if b.Name != nil {
+		if err := checkName(fieldName, *b.Name); err != nil {
+			return IdentityRow{}, err
+		}
+		p.Name = new(ids.Name(*b.Name))
+	}
 	if b.Description != nil {
 		p.Description = new(string(*b.Description))
 	}
 	if b.Paths != nil {
-		p.Paths = new([]wire.WorkPath(*b.Paths))
+		p.Paths = new(textsAs[ids.WorkPath](*b.Paths))
 	}
 	if b.TTLMS != nil {
 		d, err := ttl(*b.TTLMS)
@@ -265,11 +276,7 @@ func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	if err != nil {
 		return IdentityRow{}, err
 	}
-	rows, err := s.identityRows(ctx, []store.Identity{got})
-	if err != nil {
-		return IdentityRow{}, err
-	}
-	return rows[0], nil
+	return identityAnswer(&got), nil
 }
 
 func (s *Server) retire(ctx context.Context, _ httpwire.Call[httpwire.None, httpwire.None, httpwire.None, httpwire.None]) (httpwire.None, error) {
@@ -277,17 +284,13 @@ func (s *Server) retire(ctx context.Context, _ httpwire.Call[httpwire.None, http
 }
 
 func (s *Server) revoke(ctx context.Context, c httpwire.Call[DelegateParams, httpwire.None, httpwire.None, httpwire.None]) (RevokeAnswer, error) {
-	got, err := s.stores.Agents.Revoke(ctx, callerOf(ctx).ID, c.Params.Label)
+	got, err := s.stores.Agents.Revoke(ctx, callerOf(ctx).ID, ids.Name(c.Params.Label))
 	if err != nil {
 		return RevokeAnswer{}, err
 	}
-	ended, err := s.refs(ctx, got.Ended...)
-	if err != nil {
-		return RevokeAnswer{}, err
-	}
-	out := RevokeAnswer{Ended: make([]wire.Name, len(ended)), Link: got.Link}
-	for i := range ended {
-		out.Ended[i] = ended[i].Name
+	out := RevokeAnswer{Ended: make([]wire.Name, len(got.Ended)), Link: got.Link}
+	for i, id := range got.Ended {
+		out.Ended[i] = refOf(got.Names, id).Name
 	}
 	return out, nil
 }
@@ -324,11 +327,11 @@ type HoldBody struct {
 // counted, whether the turn is held for the waking ones, and Down once
 // per episode the wake is down with none to show.
 type HoldAnswer struct {
-	Shown  *wire.MessageRef `json:"shown,omitempty"`
-	Wake   string           `json:"wake"`
-	Counts UnreadCounts     `json:"counts"`
-	Block  bool             `json:"block"`
-	Down   bool             `json:"down"`
+	Shown  *ids.MessageRef `json:"shown,omitempty"`
+	Wake   string          `json:"wake"`
+	Counts UnreadCounts    `json:"counts"`
+	Block  bool            `json:"block"`
+	Down   bool            `json:"down"`
 }
 
 func hookRows() []httpwire.Endpoint {

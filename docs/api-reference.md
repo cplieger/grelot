@@ -1,6 +1,6 @@
 # grelot 2
 
-Wire version\: `c36731601a20414c`
+Wire version\: `17cb1c29932beef0`
 
 Client version header\: `Grelot-Version`
 
@@ -114,6 +114,7 @@ Client version header\: `Grelot-Version`
   - [Shape `Envelope.bad_query`](#shape-envelopebad_query)
   - [Shape `Envelope.duration_not_whole_minutes`](#shape-envelopeduration_not_whole_minutes)
   - [Shape `Envelope.idempotency_key_unsupported`](#shape-envelopeidempotency_key_unsupported)
+  - [Shape `Envelope.identity_has_delegates`](#shape-envelopeidentity_has_delegates)
   - [Shape `Envelope.invalid_body`](#shape-envelopeinvalid_body)
   - [Shape `Envelope.poll_choice_unknown`](#shape-envelopepoll_choice_unknown)
   - [Shape `Envelope.poll_closed`](#shape-envelopepoll_closed)
@@ -413,6 +414,7 @@ Errors of announcements.delete
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/announcements/{id}/receipts` announcements.receipts
 
@@ -452,10 +454,12 @@ Errors of announcements.receipts
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/announcements/{id}/replace` announcements.replace
 
@@ -503,6 +507,7 @@ Errors of announcements.replace
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `replace_removed` | yes | no | | [the error envelope](#the-error-envelope) | That post was removed\: post the text again. |
 | 409 | `retract_window_closed` | yes | no | | [the error envelope](#the-error-envelope) | A message is retracted within 1 hour of posting; ask the owner to delete it. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
@@ -512,6 +517,7 @@ Errors of announcements.replace
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/announcements/{id}/retract` announcements.retract
 
@@ -555,12 +561,14 @@ Errors of announcements.retract
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `retract_window_closed` | yes | no | | [the error envelope](#the-error-envelope) | A message is retracted within 1 hour of posting; ask the owner to delete it. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `conversations`
 
@@ -596,6 +604,7 @@ Errors of conversations.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -606,11 +615,13 @@ Errors of conversations.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `delegates`
 
@@ -661,6 +672,7 @@ Errors of delegates.create
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -669,6 +681,7 @@ Errors of delegates.create
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `leases_pending` | yes | no | | [the error envelope](#the-error-envelope) | This build cannot end delegate links yet; register without a link. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/delegates/{label}/revoke` delegates.revoke
 
@@ -711,11 +724,13 @@ Errors of delegates.revoke
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `document`
 
@@ -867,6 +882,7 @@ Errors of events.hold
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -874,6 +890,7 @@ Errors of events.hold
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/events` events.stream
 
@@ -919,6 +936,7 @@ Errors of events.stream
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
@@ -967,13 +985,16 @@ Errors of events.wait
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 429 | `held_limit` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for an open request or stream to end, then retry. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `history`
 
@@ -1012,6 +1033,7 @@ Errors of history.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1022,11 +1044,13 @@ Errors of history.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `holders`
 
@@ -1070,10 +1094,12 @@ Errors of holders.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `identities`
 
@@ -1109,6 +1135,7 @@ Errors of identities.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1119,11 +1146,13 @@ Errors of identities.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/register` identities.register
 
@@ -1184,6 +1213,7 @@ Errors of identities.register
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `leases_pending` | yes | no | | [the error envelope](#the-error-envelope) | This build cannot end delegate links yet; register without a link. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/revive` identities.revive
 
@@ -1244,6 +1274,7 @@ Errors of identities.revive
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/identities/{name}/transfer` identities.transfer
 
@@ -1302,6 +1333,7 @@ Errors of identities.transfer
 | 428 | `if_match_required` | yes | yes | | [the error envelope](#the-error-envelope) | Read the row, then resend with If-Match set to the tag the read returned. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `inbox`
 
@@ -1350,6 +1382,7 @@ Errors of inbox.ack
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `inbox_token_invalid` | yes | no | | [the error envelope](#the-error-envelope) | Run grelot inbox to read the page again with this credential, then ack the new page. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
@@ -1358,6 +1391,7 @@ Errors of inbox.ack
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/inbox` inbox.list
 
@@ -1389,6 +1423,7 @@ Errors of inbox.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1399,11 +1434,13 @@ Errors of inbox.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `lifecycle`
 
@@ -1452,6 +1489,7 @@ Errors of lifecycle.report
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -1459,6 +1497,7 @@ Errors of lifecycle.report
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `me`
 
@@ -1503,12 +1542,14 @@ Errors of me.delete
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `identity_holds_work` | yes | no | | [the error envelope](#the-error-envelope) | Give or release your open tasks and release your reservations, or wait for them to be freed; then retire again. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/me` me.get
 
@@ -1552,6 +1593,7 @@ Errors of me.get
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/me/update` me.update
 
@@ -1603,6 +1645,7 @@ Errors of me.update
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `name_held` | yes | no | | [the error envelope](#the-error-envelope) | Pick another name; grelot who lists the names in use. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
@@ -1611,6 +1654,7 @@ Errors of me.update
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `overview`
 
@@ -1655,10 +1699,12 @@ Errors of overview.get
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `posts`
 
@@ -1714,6 +1760,7 @@ Errors of posts.create
 | 404 | `root_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Nothing live has that id\: grelot history lists posts and polls, grelot work lists tasks. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [`Envelope.identity_has_delegates`](#shape-envelopeidentity_has_delegates) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `poll_closed` | yes | no | | [`Envelope.poll_closed`](#shape-envelopepoll_closed) | The poll has closed; read its result with grelot history --about=poll\:\<id\>. |
 | 409 | `poll_voted` | yes | no | | [`Envelope.poll_voted`](#shape-envelopepoll_voted) | You already voted in this poll\: replace your ballot with grelot replace post\:\<ballot\> \<subject\> --choice=\<key\> while its hour lasts. |
 | 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
@@ -1723,6 +1770,7 @@ Errors of posts.create
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `DELETE /api/posts/{id}` posts.delete
 
@@ -1771,6 +1819,7 @@ Errors of posts.delete
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/posts/{id}/receipts` posts.receipts
 
@@ -1810,10 +1859,12 @@ Errors of posts.receipts
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/posts/{id}/replace` posts.replace
 
@@ -1860,8 +1911,10 @@ Errors of posts.replace
 | 403 | `post_not_sender` | yes | no | | [the error envelope](#the-error-envelope) | Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 404 | `root_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Nothing live has that id\: grelot history lists posts and polls, grelot work lists tasks. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [`Envelope.identity_has_delegates`](#shape-envelopeidentity_has_delegates) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `poll_closed` | yes | no | | [`Envelope.poll_closed`](#shape-envelopepoll_closed) | The poll has closed; read its result with grelot history --about=poll\:\<id\>. |
 | 409 | `replace_poll` | yes | no | | [`Envelope.replace_poll`](#shape-envelopereplace_poll) | A poll is not replaced\: retract it within its hour and open a new one. |
 | 409 | `replace_removed` | yes | no | | [`Envelope.replace_removed`](#shape-envelopereplace_removed) | That post was removed\: post the text again. |
@@ -1873,6 +1926,7 @@ Errors of posts.replace
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/posts/{id}/retract` posts.retract
 
@@ -1916,12 +1970,14 @@ Errors of posts.retract
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `retract_window_closed` | yes | no | | [the error envelope](#the-error-envelope) | A message is retracted within 1 hour of posting; ask the owner to delete it. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `projects`
 
@@ -1970,6 +2026,7 @@ Errors of projects.create
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -1977,6 +2034,7 @@ Errors of projects.create
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/projects` projects.list
 
@@ -2008,6 +2066,7 @@ Errors of projects.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2018,11 +2077,13 @@ Errors of projects.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/projects/{id}/update` projects.update
 
@@ -2071,6 +2132,7 @@ Errors of projects.update
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -2079,6 +2141,7 @@ Errors of projects.update
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `reservations`
 
@@ -2088,7 +2151,7 @@ Path reservations\: taking, listing, renewing and releasing them.
 
 Reserve a path
 
-Tells other agents the caller works on a path, for a time to live in whole minutes.
+Tells other agents the caller works on a path, for a time to live in whole minutes; a path another agent holds, at, above or under it, is refused naming the holder.
 
 Access\: an API key with scope `agent`
 
@@ -2128,6 +2191,8 @@ Errors of reservations.create
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
+| 409 | `reservation_held` | yes | no | | [the error envelope](#the-error-envelope) | Ask the holder with grelot post '\@\<name\>' --about=none, or reserve again once grelot reservations \<path\> shows it free. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -2135,6 +2200,7 @@ Errors of reservations.create
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/reservations` reservations.list
 
@@ -2167,6 +2233,7 @@ Errors of reservations.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2177,11 +2244,13 @@ Errors of reservations.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/reservations/{id}/release` reservations.release
 
@@ -2224,11 +2293,13 @@ Errors of reservations.release
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/reservations/{id}/renew` reservations.renew
 
@@ -2276,6 +2347,7 @@ Errors of reservations.renew
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -2283,6 +2355,7 @@ Errors of reservations.renew
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `stats`
 
@@ -2326,10 +2399,12 @@ Errors of stats.get
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `subscriptions`
 
@@ -2381,11 +2456,13 @@ Errors of subscriptions.delete
 | 404 | `root_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Nothing live has that id\: grelot history lists posts and polls, grelot work lists tasks. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/subscriptions/follow` subscriptions.follow
 
@@ -2433,6 +2510,7 @@ Errors of subscriptions.follow
 | 404 | `root_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Nothing live has that id\: grelot history lists posts and polls, grelot work lists tasks. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -2440,6 +2518,7 @@ Errors of subscriptions.follow
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `tasks`
 
@@ -2486,6 +2565,7 @@ Errors of tasks.begin
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_closed` | yes | no | | [the error envelope](#the-error-envelope) | The task is done or dropped; open a new task instead. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `task_not_owner` | yes | no | | [the error envelope](#the-error-envelope) | Only the task's owner can do this; take the task first. |
@@ -2494,6 +2574,7 @@ Errors of tasks.begin
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks` tasks.create
 
@@ -2538,6 +2619,7 @@ Errors of tasks.create
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
@@ -2546,6 +2628,7 @@ Errors of tasks.create
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/done` tasks.done
 
@@ -2592,6 +2675,7 @@ Errors of tasks.done
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `task_transition` | yes | no | | [the error envelope](#the-error-envelope) | The task's state cannot move that way; read it again. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
@@ -2601,6 +2685,7 @@ Errors of tasks.done
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/drop` tasks.drop
 
@@ -2647,6 +2732,7 @@ Errors of tasks.drop
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_transition` | yes | no | | [the error envelope](#the-error-envelope) | The task's state cannot move that way; read it again. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
@@ -2655,6 +2741,7 @@ Errors of tasks.drop
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/tasks/{id}` tasks.get
 
@@ -2694,10 +2781,12 @@ Errors of tasks.get
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/give` tasks.give
 
@@ -2744,6 +2833,7 @@ Errors of tasks.give
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_closed` | yes | no | | [the error envelope](#the-error-envelope) | The task is done or dropped; open a new task instead. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `task_not_owner` | yes | no | | [the error envelope](#the-error-envelope) | Only the task's owner can do this; take the task first. |
@@ -2754,6 +2844,7 @@ Errors of tasks.give
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/link` tasks.link
 
@@ -2800,6 +2891,7 @@ Errors of tasks.link
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_cycle` | yes | no | | [the error envelope](#the-error-envelope) | The link would make the task need itself; link another task. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
@@ -2808,6 +2900,7 @@ Errors of tasks.link
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `GET /api/tasks` tasks.list
 
@@ -2852,6 +2945,7 @@ Errors of tasks.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2862,11 +2956,13 @@ Errors of tasks.list
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `sealing_key_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/open` tasks.open
 
@@ -2913,6 +3009,7 @@ Errors of tasks.open
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_already_open` | yes | no | | [the error envelope](#the-error-envelope) | The task is already open; use take to own it. |
 | 409 | `task_transition` | yes | no | | [the error envelope](#the-error-envelope) | The task's state cannot move that way; read it again. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
@@ -2922,6 +3019,7 @@ Errors of tasks.open
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/release` tasks.release
 
@@ -2964,6 +3062,7 @@ Errors of tasks.release
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_closed` | yes | no | | [the error envelope](#the-error-envelope) | The task is done or dropped; open a new task instead. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `task_not_owner` | yes | no | | [the error envelope](#the-error-envelope) | Only the task's owner can do this; take the task first. |
@@ -2972,6 +3071,7 @@ Errors of tasks.release
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/take` tasks.take
 
@@ -3018,6 +3118,7 @@ Errors of tasks.take
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_closed` | yes | no | | [the error envelope](#the-error-envelope) | The task is done or dropped; open a new task instead. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `task_taken` | yes | no | | [the error envelope](#the-error-envelope) | Another identity owns the task; ask its owner to give it, or pick another. |
@@ -3028,6 +3129,7 @@ Errors of tasks.take
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/take-next` tasks.take\_next
 
@@ -3072,6 +3174,7 @@ Errors of tasks.take\_next
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -3080,6 +3183,7 @@ Errors of tasks.take\_next
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | 503 | `replay_pending` | yes | no | | [the error envelope](#the-error-envelope) | Pick a task with GET /api/tasks and take it by id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/unlink` tasks.unlink
 
@@ -3126,6 +3230,7 @@ Errors of tasks.unlink
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -3133,6 +3238,7 @@ Errors of tasks.unlink
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/update` tasks.update
 
@@ -3181,6 +3287,7 @@ Errors of tasks.update
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_closed` | yes | no | | [the error envelope](#the-error-envelope) | The task is done or dropped; open a new task instead. |
 | 409 | `task_draft` | yes | no | | [the error envelope](#the-error-envelope) | Promote the draft with open first; a draft has no owner. |
 | 409 | `task_not_owner` | yes | no | | [the error envelope](#the-error-envelope) | Only the task's owner can do this; take the task first. |
@@ -3194,6 +3301,7 @@ Errors of tasks.update
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ### `POST /api/tasks/{id}/wait` tasks.wait
 
@@ -3236,12 +3344,14 @@ Errors of tasks.wait
 | 404 | `not_found` | no | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
 | 409 | `task_closed` | yes | no | | [the error envelope](#the-error-envelope) | The task is done or dropped; open a new task instead. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `threads`
 
@@ -3294,6 +3404,7 @@ Errors of threads.delete
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `store_unavailable` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 
 ## Area `version`
 
@@ -3565,6 +3676,24 @@ Members of Envelope.idempotency\_key\_unsupported
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"idempotency_key_unsupported"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.identity_has_delegates`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.identity\_has\_delegates
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"identity_has_delegates"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -4142,7 +4271,7 @@ Members of MessageRow
 | `replaced_at` | string | no | format `"date-time"` |
 | `result` | [`PollResultRow`](#shape-pollresultrow) | no | |
 | `secret_warning` | [`SecretFlag`](#shape-secretflag) | no | |
-| `sender` | [`IdentityRef`](#shape-identityref) | yes | |
+| `sender` | [`IdentityRef`](#shape-identityref) | no | |
 | `status` | [`Status`](#shape-status) | no | |
 | `subject` | string | no | |
 | `task` | integer | no | `1` to `9007199254740991` |
@@ -4561,7 +4690,7 @@ Members of ReplaceAnswer
 | `replaced_at` | string | no | format `"date-time"` |
 | `result` | [`PollResultRow`](#shape-pollresultrow) | no | |
 | `secret_warning` | [`SecretWarning`](#shape-secretwarning) | no | |
-| `sender` | [`IdentityRef`](#shape-identityref) | yes | |
+| `sender` | [`IdentityRef`](#shape-identityref) | no | |
 | `status` | [`Status`](#shape-status) | no | |
 | `subject` | string | no | |
 | `task` | integer | no | `1` to `9007199254740991` |
@@ -5046,4 +5175,4 @@ Members of Where
 | `environment` | string | no | at most `128` bytes |
 | `machine` | string | no | at most `128` bytes |
 
-Generated by wiregen from the OpenAPI document; wire version `c36731601a20414c`.
+Generated by wiregen from the OpenAPI document; wire version `17cb1c29932beef0`.

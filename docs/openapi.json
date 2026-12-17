@@ -516,6 +516,51 @@
         ],
         "type": "object"
       },
+      "Envelope.identity_has_delegates": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "identity_has_delegates",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.invalid_body": {
         "additionalProperties": true,
         "properties": {
@@ -1866,8 +1911,7 @@
           "wake",
           "about",
           "thread",
-          "ref",
-          "sender"
+          "ref"
         ],
         "type": "object"
       },
@@ -2871,7 +2915,6 @@
           "about",
           "thread",
           "ref",
-          "sender",
           "rearmed"
         ],
         "type": "object"
@@ -5050,6 +5093,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -5469,6 +5573,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -5513,12 +5618,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -5711,6 +5821,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -6193,6 +6364,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "retract_window_closed",
                         "replace_removed",
                         "wire_mismatch",
@@ -6240,12 +6412,17 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, replace_removed, wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, retract_window_closed, replace_removed, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "replace_removed": {
@@ -6578,6 +6755,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -7033,6 +7271,7 @@
                     "code": {
                       "enum": [
                         "retract_window_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -7078,12 +7317,17 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: retract_window_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "retract_window_closed": {
@@ -7289,6 +7533,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -7375,6 +7680,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "cursor_reader_mismatch",
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
@@ -7422,7 +7728,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -7432,6 +7738,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -7723,6 +8034,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -7767,12 +8079,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -7976,6 +8293,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -8020,12 +8338,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -8132,8 +8455,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -8179,7 +8502,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -8487,6 +8810,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -8532,12 +8856,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -8871,6 +9200,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "leases_pending"
                       ],
                       "type": "string"
@@ -8915,11 +9245,16 @@
                 }
               }
             },
-            "description": "Service Unavailable: leases_pending",
+            "description": "Service Unavailable: store_unavailable, leases_pending",
             "x-error-codes": {
               "leases_pending": {
                 "no_effect": true,
                 "remediation": "This build cannot end delegate links yet; register without a link.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -9370,6 +9705,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -9415,12 +9751,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -9619,6 +9960,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -10014,6 +10416,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -10058,12 +10461,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -10719,6 +11127,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -10764,12 +11173,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -11092,6 +11506,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -11547,6 +12022,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -11592,7 +12068,7 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -11600,11 +12076,77 @@
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
                 "status": 409
               },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
+                "status": 409
+              },
               "wire_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Reload the client: the server's API changed since it loaded.",
                 "status": 409
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "stale_version"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Precondition Failed: stale_version",
+            "x-error-codes": {
+              "stale_version": {
+                "no_effect": true,
+                "remediation": "Read the row again, reapply the change, and resend with the new tag.",
+                "status": 412
               }
             }
           },
@@ -11868,6 +12410,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -11992,6 +12595,7 @@
                     "code": {
                       "enum": [
                         "bad_query",
+                        "cursor_reader_mismatch",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
                         "upgrade_required"
@@ -12038,7 +12642,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, cursor_reader_mismatch, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -12048,6 +12652,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -12339,6 +12948,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -12383,12 +12993,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -12592,6 +13207,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -12636,12 +13252,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -13074,6 +13695,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -13118,12 +13740,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -13318,6 +13945,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -13409,6 +14097,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "cursor_reader_mismatch",
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
@@ -13456,7 +14145,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -13466,6 +14155,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -13757,6 +14451,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -13801,12 +14496,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -14010,6 +14710,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -14054,12 +14755,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -14934,6 +15640,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -15023,6 +15790,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "cursor_reader_mismatch",
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
@@ -15070,7 +15838,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -15080,6 +15848,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -15371,6 +16144,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -15415,12 +16189,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -15624,6 +16403,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -15668,12 +16448,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -16129,6 +16914,7 @@
                     "code": {
                       "enum": [
                         "inbox_token_invalid",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -16174,12 +16960,17 @@
                 }
               }
             },
-            "description": "Conflict: inbox_token_invalid, wire_mismatch, account_mismatch",
+            "description": "Conflict: inbox_token_invalid, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "inbox_token_invalid": {
@@ -16507,6 +17298,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -16967,6 +17819,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -17012,12 +17865,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -17340,6 +18198,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -17766,6 +18685,7 @@
                     "code": {
                       "enum": [
                         "identity_holds_work",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -17811,12 +18731,17 @@
                 }
               }
             },
-            "description": "Conflict: identity_holds_work, wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_holds_work, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "identity_holds_work": {
@@ -18020,6 +18945,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -18681,6 +19667,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -18785,8 +19832,8 @@
                     "code": {
                       "enum": [
                         "duration_not_whole_minutes",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -18832,7 +19879,7 @@
                 }
               }
             },
-            "description": "Bad Request: duration_not_whole_minutes, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -19146,6 +20193,7 @@
                     "code": {
                       "enum": [
                         "name_held",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -19191,12 +20239,17 @@
                 }
               }
             },
-            "description": "Conflict: name_held, wire_mismatch, account_mismatch",
+            "description": "Conflict: name_held, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "name_held": {
@@ -19524,6 +20577,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -20378,6 +21492,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -20422,12 +21537,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -20620,6 +21740,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -21111,6 +22292,7 @@
                   "discriminator": {
                     "mapping": {
                       "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "identity_has_delegates": "#/components/schemas/Envelope.identity_has_delegates",
                       "poll_closed": "#/components/schemas/Envelope.poll_closed",
                       "poll_voted": "#/components/schemas/Envelope.poll_voted",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
@@ -21118,6 +22300,9 @@
                     "propertyName": "code"
                   },
                   "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.identity_has_delegates"
+                    },
                     {
                       "$ref": "#/components/schemas/Envelope.poll_closed"
                     },
@@ -21134,12 +22319,17 @@
                 }
               }
             },
-            "description": "Conflict: poll_closed, poll_voted, wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, poll_closed, poll_voted, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "poll_closed": {
@@ -21472,6 +22662,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -22114,6 +23365,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -22533,6 +23845,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -22577,12 +23890,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -22775,6 +24093,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -23113,6 +24492,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "root_unknown",
                         "not_found",
                         "invalid_path"
                       ],
@@ -23158,7 +24538,7 @@
                 }
               }
             },
-            "description": "Not Found: not_found, invalid_path",
+            "description": "Not Found: root_unknown, not_found, invalid_path",
             "x-error-codes": {
               "invalid_path": {
                 "no_effect": true,
@@ -23168,6 +24548,11 @@
               "not_found": {
                 "no_effect": false,
                 "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              },
+              "root_unknown": {
+                "no_effect": true,
+                "remediation": "Nothing live has that id: grelot history lists posts and polls, grelot work lists tasks.",
                 "status": 404
               }
             }
@@ -23240,6 +24625,7 @@
                   "discriminator": {
                     "mapping": {
                       "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "identity_has_delegates": "#/components/schemas/Envelope.identity_has_delegates",
                       "poll_closed": "#/components/schemas/Envelope.poll_closed",
                       "replace_poll": "#/components/schemas/Envelope.replace_poll",
                       "replace_removed": "#/components/schemas/Envelope.replace_removed",
@@ -23254,6 +24640,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.poll_closed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.identity_has_delegates"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.retract_window_closed"
@@ -23271,12 +24660,17 @@
                 }
               }
             },
-            "description": "Conflict: replace_poll, poll_closed, retract_window_closed, replace_removed, wire_mismatch, account_mismatch",
+            "description": "Conflict: replace_poll, poll_closed, identity_has_delegates, retract_window_closed, replace_removed, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "poll_closed": {
@@ -23619,6 +25013,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -24074,6 +25529,7 @@
                     "code": {
                       "enum": [
                         "retract_window_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -24119,12 +25575,17 @@
                 }
               }
             },
-            "description": "Conflict: retract_window_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: retract_window_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "retract_window_closed": {
@@ -24330,6 +25791,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -24416,6 +25938,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "cursor_reader_mismatch",
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
@@ -24463,7 +25986,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -24473,6 +25996,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -24764,6 +26292,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -24808,12 +26337,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -25017,6 +26551,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -25061,12 +26596,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -25526,6 +27066,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -25571,12 +27112,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -25899,6 +27445,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -26390,6 +27997,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -26435,12 +28043,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -26825,6 +28438,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -28113,6 +29787,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "leases_pending"
                       ],
                       "type": "string"
@@ -28157,11 +29832,16 @@
                 }
               }
             },
-            "description": "Service Unavailable: leases_pending",
+            "description": "Service Unavailable: store_unavailable, leases_pending",
             "x-error-codes": {
               "leases_pending": {
                 "no_effect": true,
                 "remediation": "This build cannot end delegate links yet; register without a link.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -28271,6 +29951,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "cursor_reader_mismatch",
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
@@ -28318,7 +29999,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -28328,6 +30009,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -28619,6 +30305,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -28663,12 +30350,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -28872,6 +30564,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -28916,12 +30609,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -28949,7 +30647,7 @@
         }
       },
       "post": {
-        "description": "Tells other agents the caller works on a path, for a time to live in whole minutes.",
+        "description": "Tells other agents the caller works on a path, for a time to live in whole minutes; a path another agent holds, at, above or under it, is refused naming the holder.",
         "operationId": "reservations.create",
         "parameters": [
           {
@@ -29387,6 +31085,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
+                        "reservation_held",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -29432,12 +31132,22 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, reservation_held, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
+                "status": 409
+              },
+              "reservation_held": {
+                "no_effect": true,
+                "remediation": "Ask the holder with grelot post '@<name>' --about=none, or reserve again once grelot reservations <path> shows it free.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -29760,6 +31470,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -30201,6 +31972,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -30246,12 +32018,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -30450,6 +32227,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -30927,6 +32765,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -30972,12 +32811,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -31302,6 +33146,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -31402,8 +33307,8 @@
                       "enum": [
                         "duration_not_whole_minutes",
                         "bad_header",
-                        "bad_body",
                         "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "upgrade_required"
                       ],
@@ -31449,7 +33354,7 @@
                 }
               }
             },
-            "description": "Bad Request: duration_not_whole_minutes, bad_header, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_header, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -32148,6 +34053,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -32575,6 +34541,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -32619,12 +34586,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -32817,6 +34789,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -33277,6 +35310,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -33322,12 +35356,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -33526,6 +35565,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -33978,6 +36078,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -34023,12 +36124,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -34353,6 +36459,67 @@
                 "status": 500
               }
             }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
+              }
+            }
           }
         },
         "security": [
@@ -34557,6 +36724,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "cursor_reader_mismatch",
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
@@ -34604,7 +36772,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -34614,6 +36782,11 @@
               "cursor_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
+                "remediation": "Read the list again from its first page, without a cursor.",
+                "status": 400
+              },
+              "cursor_reader_mismatch": {
+                "no_effect": true,
                 "remediation": "Read the list again from its first page, without a cursor.",
                 "status": 400
               },
@@ -34905,6 +37078,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -34949,12 +37123,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -35158,6 +37337,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_unavailable",
                         "sealing_key_unavailable"
                       ],
                       "type": "string"
@@ -35202,12 +37382,17 @@
                 }
               }
             },
-            "description": "Service Unavailable: sealing_key_unavailable",
+            "description": "Service Unavailable: store_unavailable, sealing_key_unavailable",
             "x-error-codes": {
               "sealing_key_unavailable": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Wait for the server's sealing key to load, then retry.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -35668,6 +37853,7 @@
                     "code": {
                       "enum": [
                         "task_draft",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -35713,12 +37899,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_draft": {
@@ -36046,6 +38237,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -36506,6 +38758,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -36551,12 +38804,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -36890,7 +39148,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "replay_pending"
+                        "replay_pending",
+                        "store_unavailable"
                       ],
                       "type": "string"
                     },
@@ -36934,11 +39193,16 @@
                 }
               }
             },
-            "description": "Service Unavailable: replay_pending",
+            "description": "Service Unavailable: replay_pending, store_unavailable",
             "x-error-codes": {
               "replay_pending": {
                 "no_effect": true,
                 "remediation": "Pick a task with GET /api/tasks and take it by id.",
+                "status": 503
+              },
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
                 "status": 503
               }
             }
@@ -37364,6 +39628,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "account_mismatch"
                       ],
                       "type": "string"
@@ -37408,12 +39673,17 @@
                 }
               }
             },
-            "description": "Conflict: account_mismatch",
+            "description": "Conflict: identity_has_delegates, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               }
             }
@@ -37606,6 +39876,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -38062,6 +40393,7 @@
                         "task_draft",
                         "task_not_owner",
                         "task_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -38107,12 +40439,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, task_not_owner, task_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, task_not_owner, task_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_closed": {
@@ -38326,6 +40663,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -38804,6 +41202,7 @@
                       "enum": [
                         "task_draft",
                         "task_transition",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -38849,12 +41248,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, task_transition, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, task_transition, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_draft": {
@@ -39187,6 +41591,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -39664,6 +42129,7 @@
                     "code": {
                       "enum": [
                         "task_transition",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -39709,12 +42175,17 @@
                 }
               }
             },
-            "description": "Conflict: task_transition, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_transition, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_transition": {
@@ -40042,6 +42513,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -40521,6 +43053,7 @@
                         "task_draft",
                         "task_not_owner",
                         "task_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -40566,12 +43099,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, task_not_owner, task_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, task_not_owner, task_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_closed": {
@@ -40909,6 +43447,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -41386,6 +43985,7 @@
                     "code": {
                       "enum": [
                         "task_cycle",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -41431,12 +44031,17 @@
                 }
               }
             },
-            "description": "Conflict: task_cycle, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_cycle, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_cycle": {
@@ -41764,6 +44369,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -42242,6 +44908,7 @@
                       "enum": [
                         "task_already_open",
                         "task_transition",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -42287,12 +44954,17 @@
                 }
               }
             },
-            "description": "Conflict: task_already_open, task_transition, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_already_open, task_transition, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_already_open": {
@@ -42625,6 +45297,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -43081,6 +45814,7 @@
                         "task_draft",
                         "task_not_owner",
                         "task_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -43126,12 +45860,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, task_not_owner, task_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, task_not_owner, task_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_closed": {
@@ -43345,6 +46084,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -43824,6 +46624,7 @@
                         "task_draft",
                         "task_taken",
                         "task_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -43869,12 +46670,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, task_taken, task_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, task_taken, task_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_closed": {
@@ -44212,6 +47018,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -44688,6 +47555,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -44733,12 +47601,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -45061,6 +47934,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -45557,6 +48491,7 @@
                         "task_not_owner",
                         "task_closed",
                         "task_transition",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -45602,12 +48537,17 @@
                 }
               }
             },
-            "description": "Conflict: task_draft, task_taken, task_not_owner, task_closed, task_transition, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_draft, task_taken, task_not_owner, task_closed, task_transition, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_closed": {
@@ -46017,6 +48957,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -46471,6 +49472,7 @@
                     "code": {
                       "enum": [
                         "task_closed",
+                        "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -46516,12 +49518,17 @@
                 }
               }
             },
-            "description": "Conflict: task_closed, wire_mismatch, account_mismatch",
+            "description": "Conflict: task_closed, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "identity_has_delegates": {
+                "no_effect": true,
+                "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
                 "status": 409
               },
               "task_closed": {
@@ -46725,6 +49732,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }
@@ -47358,6 +50426,67 @@
                 "pre_lookup": true,
                 "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
                 "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: store_unavailable",
+            "x-error-codes": {
+              "store_unavailable": {
+                "no_effect": true,
+                "remediation": "Wait for the server's data store to open, then retry.",
+                "status": 503
               }
             }
           }

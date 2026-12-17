@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "values",
+  "format": "bolttable.json",
+  "revision": "1+j1",
+  "cases": [
+    {
+      "name": "file_id",
+      "bytes": "7b226964223a224d465247475a44464d5a545751324c4b4e4e5747323354504f41227d"
+    }
+  ]
+}

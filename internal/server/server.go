@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -30,9 +31,9 @@ func (p Principal) Credential() string {
 	return "session:" + p.ID
 }
 
-// Acting is the identity headers a request names, read raw by the guard
+// acting is the identity headers a request names, read raw by the guard
 // before any row's binder runs.
-type Acting struct {
+type acting struct {
 	Session string
 	As      string
 	Self    bool
@@ -109,8 +110,8 @@ type Admitter interface {
 // caller is who a call acts as: the identity the guard resolved, or on a
 // row in unresolved only the identity headers it names.
 type caller struct {
-	Acting
-	ID wire.IdentityID
+	acting
+	ID ids.Identity
 }
 
 // resolved is every admitted principal's Ext: its credential, the caller
@@ -119,7 +120,9 @@ type caller struct {
 type resolved struct {
 	err    error
 	who    Principal
+	act    store.ActQuery
 	caller caller
+	bound  store.Bound
 }
 
 // unresolved are the rows a credential calls before any identity acts for
@@ -151,11 +154,17 @@ func principalOf(ctx context.Context) Principal { return resolvedOf(httpwire.Pri
 
 // bind binds a JSON row's handler behind its caller's resolution: a call
 // whose identity could not be resolved answers that error and runs nothing.
+// A key's call acting as an identity runs with its admitted binding
+// attached to ctx (store.WithActing).
 func bind[P, Q, B, H, R any](name string, h httpwire.Handler[P, Q, B, H, R]) httpwire.Binding {
 	return httpwire.Bind(name, func(ctx context.Context, c httpwire.Call[P, Q, B, H]) (R, error) {
-		if err := resolvedOf(httpwire.PrincipalOf(ctx)).err; err != nil {
+		res := resolvedOf(httpwire.PrincipalOf(ctx))
+		if res.err != nil {
 			var zero R
-			return zero, err
+			return zero, res.err
+		}
+		if res.caller.ID != 0 && res.act.Key {
+			ctx = store.WithActing(ctx, &store.Acting{Query: res.act, Bound: res.bound})
 		}
 		return h(ctx, c)
 	})
@@ -211,22 +220,23 @@ func (g resolving) Admit(r *http.Request, row string, a httpwire.Access, holds b
 	if ctx == nil {
 		ctx = r.Context()
 	}
-	act := Acting{Session: r.Header.Get(wire.HeaderSession), As: r.Header.Get(wire.HeaderAs), Self: r.Header.Get(wire.HeaderSelf) == wire.SelfOn}
+	act := acting{Session: r.Header.Get(wire.HeaderSession), As: r.Header.Get(wire.HeaderAs), Self: r.Header.Get(wire.HeaderSelf) == wire.SelfOn}
 	res := g.resolve(ctx, row, d.Who, act)
 	return httpwire.Admitted(ctx, d.principal(&res), d.Scheme)
 }
 
 // resolve answers who's caller on row under the headers a.
-func (g resolving) resolve(ctx context.Context, row string, who Principal, a Acting) resolved {
+func (g resolving) resolve(ctx context.Context, row string, who Principal, a acting) resolved {
 	res := resolved{who: who}
 	if unresolved[row] {
-		res.caller = caller{Acting: a}
+		res.caller = caller{acting: a}
 		return res
 	}
-	id, err := g.s.stores.Identities.Act(ctx, who, a)
+	res.act = actQuery(who, a)
+	b, err := g.s.stores.Identities.Act(ctx, res.act)
 	switch {
 	case err == nil:
-		res.caller = caller{ID: id}
+		res.caller, res.bound = caller{ID: b.ID}, b
 	case errors.Is(err, store.ErrNotFound) && g.shared[row]:
 		res.caller = caller{Session: a.Session}
 	case errors.Is(err, store.ErrNotFound):
@@ -235,6 +245,15 @@ func (g resolving) resolve(ctx context.Context, row string, who Principal, a Act
 		res.err = err
 	}
 	return res
+}
+
+// actQuery is the store's question for a call admitted as p under a.
+func actQuery(p Principal, a acting) store.ActQuery {
+	q := store.ActQuery{Key: p.Key, Session: a.Session, As: a.As, Self: a.Self}
+	if p.Key {
+		q.KeyID = p.ID
+	}
+	return q
 }
 
 // principal answers d.Who as httpwire's principal carrying ext, the zero

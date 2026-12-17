@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // listRow is one List row as the paging tests read it: how to add one
@@ -36,7 +36,7 @@ var listRows = map[string]listRow{
 			h.msg.mu.Lock()
 			defer h.msg.mu.Unlock()
 			h.msg.extra = append(h.msg.extra, store.Message{
-				ID: wire.MessageID(100 + n), Thread: 7, Sender: 3, Subject: "s", Body: "b", Wake: "none",
+				ID: ids.Message(100 + n), Thread: 7, Sender: 3, Subject: "s", Body: "b", Wake: "none",
 				Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(100+n), 0).UTC(),
 			})
 		},
@@ -47,7 +47,7 @@ var listRows = map[string]listRow{
 			h.msg.mu.Lock()
 			defer h.msg.mu.Unlock()
 			m := msgs()[0]
-			m.ID = wire.MessageID(100 + n)
+			m.ID = ids.Message(100 + n)
 			h.msg.extra = append(h.msg.extra, m)
 		},
 	},
@@ -58,7 +58,7 @@ var listRows = map[string]listRow{
 			h.msg.mu.Lock()
 			defer h.msg.mu.Unlock()
 			m := msgs()[0]
-			m.Thread = wire.ThreadID(100 + n)
+			m.Thread = ids.Thread(100 + n)
 			h.msg.threads = append(h.msg.threads, store.Conversation{Thread: m.Thread, Last: m, Target: m.Target})
 		},
 	},

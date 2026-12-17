@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "values",
+  "format": "bolttable.json",
+  "revision": "1+j1",
+  "cases": [
+    {
+      "name": "unspent",
+      "bytes": "7b2265787069726573223a22323032362d31322d31345431323a30303a30305a222c226c6162656c223a22726576696577222c22706172656e74223a327d"
+    }
+  ]
+}

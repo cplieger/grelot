@@ -3,6 +3,7 @@ module github.com/cplieger/grelot/v2
 go 1.27.5
 
 require (
+	github.com/cplieger/bolttable/v2 v2.0.0-dev.1
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.58
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.10
 	github.com/cplieger/go/envx/v3 v3.0.0-dev.13
@@ -32,6 +33,7 @@ require (
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.22 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.11 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
+	go.etcd.io/bbolt v1.5.1 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

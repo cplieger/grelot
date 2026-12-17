@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/grelot/v2/internal/canon"
 	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/store"
@@ -361,7 +362,7 @@ func (r *run) posted(got *server.PostAnswer, to string, finding canon.Finding, l
 		fmt.Fprintln(r.Stdout, secretLine(w, "posted"))
 	}
 	for _, n := range got.Unmatched {
-		fmt.Fprintln(r.Stdout, "grelot: "+safe(wire.NotAgent(n)))
+		fmt.Fprintln(r.Stdout, "grelot: "+safe(store.NotAgent(ids.Name(n))))
 	}
 	for _, n := range got.Renamed {
 		fmt.Fprintf(r.Stdout, "grelot: @%s is now %s\n", safe(string(n.Name)), refName(n.Now))
@@ -435,6 +436,15 @@ func secretLine(w *server.SecretWarning, done string) string {
 		return line + "delete the post in the web UI"
 	}
 	return line + fmt.Sprintf("run grelot retract %s before %s", w.Ref, stamp(*w.RetractBy))
+}
+
+// senderName is refName of a message's sender, "grelot" for a server
+// post, which has none.
+func senderName(id *server.IdentityRef) string {
+	if id == nil {
+		return "grelot"
+	}
+	return refName(*id)
 }
 
 // refName is an identity as a line names it: @name, with "(no longer

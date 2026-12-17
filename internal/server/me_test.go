@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -82,6 +83,10 @@ func TestMe_answersWhoActsForTheCaller(t *testing.T) {
 		as.Header.Set(wire.HeaderAs, "ada/review")
 		if got := decode[MeAnswer](t, h.serve(as)); got.Identity == nil || got.Identity.Name != "ada/review" || got.Identity.ID != 6 {
 			t.Errorf("answered %+v, want ada/review", got)
+		}
+		want := []store.Acting{{Query: store.ActQuery{KeyID: "k1", Session: "s-ada", As: "ada/review", Key: true}, ID: 6}}
+		if got := h.agt.me.acting; !slices.Equal(got, want) {
+			t.Errorf("the reads of Me ran bound to %+v, want %+v", got, want)
 		}
 		other := req(t, http.MethodGet, "/api/me", "key k1", "s-ada", nil)
 		other.Header.Set(wire.HeaderAs, "bob/review")
@@ -232,7 +237,7 @@ func TestLifecycle(t *testing.T) {
 
 func TestHold(t *testing.T) {
 	h := newHarness(t)
-	h.hooks.held = store.Held{Shown: &wire.MessageRef{Kind: wire.MessagePost, ID: 9}, Wake: "down", Unread: store.Unread{Wake: 2}, Block: true}
+	h.hooks.held = store.Held{Shown: &ids.MessageRef{Kind: ids.MessagePost, ID: 9}, Wake: "down", Unread: store.Unread{Wake: 2}, Block: true}
 	rec := h.serve(req(t, http.MethodPost, "/api/events/hold", "key k1", "s-ada", map[string]any{"for": "stop", "last": true}))
 	got := decode[HoldAnswer](t, rec)
 	if rec.Code != http.StatusOK || !got.Block || got.Counts.Wake != 2 || got.Shown == nil || got.Shown.ID != 9 || got.Wake != "down" {

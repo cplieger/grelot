@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -161,7 +162,7 @@ func TestReservations_aPathAnswersItsReleasedRows(t *testing.T) {
 	if len(got.Items) != 0 || len(got.Released) != 1 || !reflect.DeepEqual(got.Released[0], want) {
 		t.Fatalf("answered %+v, want no held row and %+v", got, want)
 	}
-	h.ids.dormant = map[wire.IdentityID]time.Time{2: time.Unix(4500, 0).UTC()}
+	h.ids.dormant = map[ids.Identity]time.Time{2: time.Unix(4500, 0).UTC()}
 	if p := read("/workspace/lib/retry.go").Released[0].LastHolder; p.Presence != PresenceDormant || p.DormantSince == nil || !p.DormantSince.Equal(time.Unix(4500, 0)) {
 		t.Errorf("a dormant holder read %+v", p)
 	}

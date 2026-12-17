@@ -514,6 +514,66 @@
     },
     {
       "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/ids",
+        "name": "MessageAnnouncement"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/ids",
+        "name": "MessageKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/ids",
+        "name": "MessagePoll"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/ids",
+        "name": "MessagePost"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/ids",
+        "name": "MessageRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMessageRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/grelot/v2/internal/ids",
+        "name": "MessageRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MessageRef"
+      }
+    },
+    {
+      "go": {
         "package": "github.com/cplieger/grelot/v2/internal/rule",
         "name": "AboutKind"
       },
@@ -3040,66 +3100,6 @@
       "ts": {
         "file": "types.gen.ts",
         "export": "Checkout"
-      }
-    },
-    {
-      "go": {
-        "package": "github.com/cplieger/grelot/v2/internal/wire",
-        "name": "MessageAnnouncement"
-      },
-      "ts": {
-        "file": "types.gen.ts",
-        "export": "MessageKind"
-      }
-    },
-    {
-      "go": {
-        "package": "github.com/cplieger/grelot/v2/internal/wire",
-        "name": "MessageKind"
-      },
-      "ts": {
-        "file": "types.gen.ts",
-        "export": "MessageKind"
-      }
-    },
-    {
-      "go": {
-        "package": "github.com/cplieger/grelot/v2/internal/wire",
-        "name": "MessagePoll"
-      },
-      "ts": {
-        "file": "types.gen.ts",
-        "export": "MessageKind"
-      }
-    },
-    {
-      "go": {
-        "package": "github.com/cplieger/grelot/v2/internal/wire",
-        "name": "MessagePost"
-      },
-      "ts": {
-        "file": "types.gen.ts",
-        "export": "MessageKind"
-      }
-    },
-    {
-      "go": {
-        "package": "github.com/cplieger/grelot/v2/internal/wire",
-        "name": "MessageRef"
-      },
-      "ts": {
-        "file": "decoders.gen.ts",
-        "export": "decodeMessageRef"
-      }
-    },
-    {
-      "go": {
-        "package": "github.com/cplieger/grelot/v2/internal/wire",
-        "name": "MessageRef"
-      },
-      "ts": {
-        "file": "types.gen.ts",
-        "export": "MessageRef"
       }
     },
     {

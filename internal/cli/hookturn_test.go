@@ -177,12 +177,7 @@ func TestHook_failsOpenOnAFaultItCannotRead(t *testing.T) {
 }
 
 func TestHookSessionEnd_givesUpAtItsBudget(t *testing.T) {
-	slow := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
-		}
-	}))
+	slow := newTestServer(t, http.HandlerFunc(stall))
 	t.Cleanup(slow.Close)
 	file := strings.Replace(hookTurnFile, "session_end: {event: End,", "session_end: {event: End, budget: 200ms,", 1)
 	a := hooked(t, newAgent(t, &testServer{URL: slow.URL}, "s-1", ""), "alpha", file)

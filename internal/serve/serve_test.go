@@ -25,11 +25,11 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/obs"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // guard admits the Principal header "key <id>" or "session <id>" on every
@@ -73,14 +73,14 @@ func (guard) Codes(a httpwire.Access) []errcode.Code { return server.GuardCodes(
 // everyone acts as identity 1.
 type everyone struct{ server.Identities }
 
-func (everyone) Act(context.Context, server.Principal, server.Acting) (wire.IdentityID, error) {
-	return 1, nil
+func (everyone) Act(context.Context, store.ActQuery) (store.Bound, error) {
+	return store.Bound{ID: 1}, nil
 }
 
 // noStats answers a statistics read with no days counted.
 type noStats struct{}
 
-func (noStats) DailyPosts(context.Context, time.Time, int) (store.Daily[rule.ThreadKind], error) {
+func (noStats) DailyPosts(context.Context, time.Time, int, ids.Identity) (store.Daily[rule.ThreadKind], error) {
 	return store.Daily[rule.ThreadKind]{}, nil
 }
 
@@ -88,7 +88,7 @@ func (noStats) DailyPosts(context.Context, time.Time, int) (store.Daily[rule.Thr
 // a wait holds until its deadline or its context ends.
 type heldWakes struct{ held chan struct{} }
 
-func (d heldWakes) Watch(wire.IdentityID) (<-chan struct{}, func()) {
+func (d heldWakes) Watch(ids.Identity) (<-chan struct{}, func()) {
 	d.held <- struct{}{}
 	return nil, func() {}
 }
@@ -96,7 +96,7 @@ func (d heldWakes) Watch(wire.IdentityID) (<-chan struct{}, func()) {
 // nothingUnread is a message store with no delivery past any read.
 type nothingUnread struct{ server.Messages }
 
-func (nothingUnread) Unread(context.Context, wire.IdentityID) (store.Unread, error) {
+func (nothingUnread) Unread(context.Context, ids.Identity) (store.Unread, error) {
 	return store.Unread{}, nil
 }
 
@@ -508,7 +508,7 @@ func TestListenDropsABadAllowedHost(t *testing.T) {
 		t.Fatalf("Listen = %v, want a start past a bad %s entry", err, SettingOpsHosts)
 	}
 	line := logs.String()
-	for _, want := range []string{"dropped the ops host entries", `"setting":"` + SettingOpsHosts + `"`, `"positions":[0]`} {
+	for _, want := range []string{"dropped the ops host entries", `"setting":"` + SettingOpsHosts + `"`, `"positions":[1]`} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the log %s, want %s", line, want)
 		}
@@ -613,13 +613,50 @@ func TestListenStartsPastARefusedProxy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Listen = %v, want a start past a refused trusted proxy", err)
 	}
-	if line := logs.String(); !strings.Contains(line, `"positions":[0]`) || strings.Contains(line, "10.0.0.0") {
-		t.Errorf("the log %s, want the refused position and never the entry", line)
+	if line := logs.String(); !strings.Contains(line, `"positions":[1]`) || strings.Contains(line, "10.0.0.0") {
+		t.Errorf("the log %s, want the refused position counted from 1 and never the entry", line)
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 	if err := l.Serve(ctx); err != nil {
 		t.Errorf("Serve = %v after a stop", err)
+	}
+}
+
+func TestListenStartsPastARefusedHostEntry(t *testing.T) {
+	needsCerts(t)
+	a, _ := newAPI(t, Limits{})
+	c := testConfig(t)
+	var logs bytes.Buffer
+	c.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	c.PublicURLs = []string{"https://grelot.example", "http://plain.example"}
+	c.Aliases = []string{"https://alias.example/path"}
+	l, err := Listen(t.Context(), c, a)
+	if err != nil {
+		t.Fatalf("Listen = %v, want a start past refused host entries", err)
+	}
+	line := logs.String()
+	for _, want := range []string{"host list entries refused", `"public_urls":[2]`, `"aliases":[1]`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the log %s, want %s", line, want)
+		}
+	}
+	if strings.Contains(line, "plain.example") || strings.Contains(line, "alias.example") {
+		t.Errorf("the log %s names a refused entry", line)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if err := l.Serve(ctx); err != nil {
+		t.Errorf("Serve = %v after a stop", err)
+	}
+}
+
+func TestFromOne(t *testing.T) {
+	if got := fromOne([]int{0, 3}); !slices.Equal(got, []int{1, 4}) {
+		t.Errorf("fromOne([0 3]) = %v, want [1 4]", got)
+	}
+	if got := fromOne(nil); len(got) != 0 {
+		t.Errorf("fromOne(nil) = %v, want empty", got)
 	}
 }
 
@@ -686,9 +723,9 @@ type removals struct {
 	calls *atomic.Int32
 }
 
-func (m removals) Remove(context.Context, store.Remove) (store.Message, bool, error) {
+func (m removals) Remove(context.Context, store.Remove) (store.Removed, error) {
 	m.calls.Add(1)
-	return store.Message{}, false, store.ErrNotFound
+	return store.Removed{}, store.ErrNotFound
 }
 
 func (m removals) DeleteThread(context.Context, store.ThreadDelete) error {

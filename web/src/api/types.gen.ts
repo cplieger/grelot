@@ -522,9 +522,10 @@ export interface MessageRef {
  * names. A removed message is its tombstone: Removed is set, Subject and
  * Body are absent. A server post carries Status, Actor and its kind's
  * fact fields, Task, Opens, To, Reason, Count, Counts and Result, and no
- * Subject or Body. A root carries Comments and Following, a poll Poll and
- * a ballot Choice. ReplacedAt is set when the reader's delivery was made
- * unread again by a replace, or the reader is the sender.
+ * Sender, Subject or Body. A root carries Comments and Following, a poll Poll and
+ * a ballot Choice. ReplacedAt, the latest replace's time, is set when the
+ * reader is the sender or the posting delegate's parent, or holds a
+ * delivery a replace made unread again or a stale ack left unread.
  */
 export interface MessageRow {
   at: string;
@@ -539,6 +540,7 @@ export interface MessageRow {
   choice?: string;
   comments?: number;
   following?: boolean;
+  sender?: IdentityRef;
   actor?: IdentityRef;
   task?: number;
   to?: IdentityRef;
@@ -550,7 +552,6 @@ export interface MessageRow {
   about: AboutRow;
   thread: Thread;
   ref: MessageRef;
-  sender: IdentityRef;
 }
 
 /**
@@ -873,6 +874,7 @@ export interface ReplaceAnswer {
   choice?: string;
   comments?: number;
   following?: boolean;
+  sender?: IdentityRef;
   actor?: IdentityRef;
   task?: number;
   to?: IdentityRef;
@@ -884,7 +886,6 @@ export interface ReplaceAnswer {
   about: AboutRow;
   thread: Thread;
   ref: MessageRef;
-  sender: IdentityRef;
   rearmed: number;
 }
 
@@ -1105,6 +1106,10 @@ export interface TaskAnswer {
   last_owner?: PreviousHolder;
   unowned_since?: string;
   unowned_reason?: FreedReason;
+  /**
+   * Project is the project the task counts in: the one it names, else
+   * the one whose path holding it is the most specific.
+   */
   project?: number;
   /**
    * SecretWarning names the rule only on the answer of the write whose
@@ -1201,6 +1206,10 @@ export interface TaskRow {
   last_owner?: PreviousHolder;
   unowned_since?: string;
   unowned_reason?: FreedReason;
+  /**
+   * Project is the project the task counts in: the one it names, else
+   * the one whose path holding it is the most specific.
+   */
   project?: number;
   /**
    * SecretWarning names the rule only on the answer of the write whose

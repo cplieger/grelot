@@ -35,9 +35,20 @@ func Table() (*httpwire.Table, error) {
 	}
 	return &httpwire.Table{
 		Catalog: c, Prefix: "/api", ClientHeader: wire.HeaderVersion, Schemes: schemes,
-		Endpoints: slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows()),
-		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner}, Areas: areas,
+		Endpoints: gated(slices.Concat(messageRows(), removalRows(), reservationRows(), taskRows(), projectRows(), eventRows(), accessRows(), meRows(), hookRows(), metaRows())),
+		Sources:   feedSources, Kinds: feedKinds, Owners: []*httpwire.Owner{store.NameOwner, store.DelegatesOwner}, Areas: areas,
 	}, nil
+}
+
+// gated adds the delegate gate's code to every row a key calls through
+// the guard's identity resolution, which is where the gate refuses.
+func gated(rows []httpwire.Endpoint) []httpwire.Endpoint {
+	for i := range rows {
+		if slices.Contains(rows[i].Access.Schemes, schemeKey) && !unresolved[rows[i].Name] {
+			rows[i].Codes = append(slices.Clip(rows[i].Codes), store.CodeHasDelegates)
+		}
+	}
+	return rows
 }
 
 // areas describe each first row-name segment of the table.

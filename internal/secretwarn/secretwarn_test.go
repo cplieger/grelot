@@ -55,9 +55,9 @@ func TestMatch_theSubjectsRuleWins(t *testing.T) {
 }
 
 // A post body the server takes is never longer than Match judges whole.
-func TestMaxBody_isThePostBodyBound(t *testing.T) {
-	if wire.MaxPostBytes != MaxBody || MaxBody != 64<<10 {
-		t.Errorf("wire.MaxPostBytes %d, MaxBody %d, want both 64 KiB", wire.MaxPostBytes, MaxBody)
+func TestMaxInput_isThePostBodyBound(t *testing.T) {
+	if wire.MaxPostBytes != secretscan.MaxInput || secretscan.MaxInput != 64<<10 {
+		t.Errorf("wire.MaxPostBytes %d, secretscan.MaxInput %d, want both 64 KiB", wire.MaxPostBytes, secretscan.MaxInput)
 	}
 }
 
@@ -69,7 +69,7 @@ func FuzzMatch(f *testing.F) {
 		f.Add(s, "")
 	}
 	f.Fuzz(func(t *testing.T, subject, body string) {
-		if len(subject) > MaxBody || len(body) > MaxBody {
+		if len(subject) > secretscan.MaxInput || len(body) > secretscan.MaxInput {
 			t.Skip()
 		}
 		rule, ok := Match(subject, body)

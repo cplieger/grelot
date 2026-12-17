@@ -446,7 +446,6 @@ export const decodeMessageRow: Decoder<MessageRow> = (v) => {
     about: decodeAboutRow(reqRaw(o, "about", "$.message_row")),
     thread: decodeThread(reqRaw(o, "thread", "$.message_row")),
     ref: decodeMessageRef(reqRaw(o, "ref", "$.message_row")),
-    sender: decodeIdentityRef(reqRaw(o, "sender", "$.message_row")),
   };
   {
     const $v = own(o, "replaced_at");
@@ -491,6 +490,10 @@ export const decodeMessageRow: Decoder<MessageRow> = (v) => {
   {
     const $v = own(o, "following");
     if ($v !== undefined && $v !== null) out.following = reqBool(o, "following", "$.message_row");
+  }
+  {
+    const $v = own(o, "sender");
+    if ($v !== undefined && $v !== null) out.sender = decodeIdentityRef(own(o, "sender"));
   }
   {
     const $v = own(o, "actor");
@@ -781,7 +784,6 @@ export const decodeReplaceAnswer: Decoder<ReplaceAnswer> = (v) => {
     about: decodeAboutRow(reqRaw(o, "about", "$.replace_answer")),
     thread: decodeThread(reqRaw(o, "thread", "$.replace_answer")),
     ref: decodeMessageRef(reqRaw(o, "ref", "$.replace_answer")),
-    sender: decodeIdentityRef(reqRaw(o, "sender", "$.replace_answer")),
     rearmed: checkRange(reqNum(o, "rearmed", "$.replace_answer"), 0, 9007199254740991, "$.replace_answer.rearmed"),
   };
   {
@@ -827,6 +829,10 @@ export const decodeReplaceAnswer: Decoder<ReplaceAnswer> = (v) => {
   {
     const $v = own(o, "following");
     if ($v !== undefined && $v !== null) out.following = reqBool(o, "following", "$.replace_answer");
+  }
+  {
+    const $v = own(o, "sender");
+    if ($v !== undefined && $v !== null) out.sender = decodeIdentityRef(own(o, "sender"));
   }
   {
     const $v = own(o, "actor");

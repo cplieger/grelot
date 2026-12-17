@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "values",
+  "format": "bolttable.json",
+  "revision": "1+j1",
+  "cases": [
+    {
+      "name": "retired",
+      "bytes": "7b2272657469726564223a22323032362d31322d31345431323a30303a30305a222c226e616d65223a22616461227d"
+    }
+  ]
+}

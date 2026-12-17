@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -189,16 +190,16 @@ func (matrixGuard) Admits(s httpwire.Shape, a httpwire.Access) bool {
 type binding struct{ key, session string }
 
 // fakeIdentities names identities in memory: a key acts as the identity
-// bound to it and its Acting.Session; a person session always as @user,
+// bound to it and its acting.Session; a person session always as @user,
 // id 1. old holds old names in their window, retired the ids of retired
 // identities.
 type fakeIdentities struct {
-	names   map[wire.IdentityID]wire.Name
-	old     map[wire.Name]wire.IdentityID
-	retired map[wire.IdentityID]bool
-	acts    map[binding]wire.IdentityID
+	names   map[ids.Identity]ids.Name
+	old     map[ids.Name]ids.Identity
+	retired map[ids.Identity]bool
+	acts    map[binding]ids.Identity
 	// dormant holds a dormant identity's lease end.
-	dormant map[wire.IdentityID]time.Time
+	dormant map[ids.Identity]time.Time
 	// namesErr fails every Names read, as a store whose request ended
 	// after its write committed does; the writes' own resolution still runs.
 	namesErr error
@@ -206,15 +207,15 @@ type fakeIdentities struct {
 
 func newIdentities() *fakeIdentities {
 	return &fakeIdentities{
-		names:   map[wire.IdentityID]wire.Name{1: "user", 2: "ada", 3: "bob", 4: "zed"},
-		old:     map[wire.Name]wire.IdentityID{"amy": 2},
-		retired: map[wire.IdentityID]bool{4: true},
-		acts:    map[binding]wire.IdentityID{{"k1", "s-ada"}: 2, {"k2", "s-bob"}: 3},
+		names:   map[ids.Identity]ids.Name{1: "user", 2: "ada", 3: "bob", 4: "zed"},
+		old:     map[ids.Name]ids.Identity{"amy": 2},
+		retired: map[ids.Identity]bool{4: true},
+		acts:    map[binding]ids.Identity{{"k1", "s-ada"}: 2, {"k2", "s-bob"}: 3},
 	}
 }
 
 // rename gives id the name to, keeping its old name in the window.
-func (f *fakeIdentities) rename(id wire.IdentityID, to wire.Name) {
+func (f *fakeIdentities) rename(id ids.Identity, to ids.Name) {
 	f.old[f.names[id]] = id
 	f.names[id] = to
 }
@@ -222,7 +223,7 @@ func (f *fakeIdentities) rename(id wire.IdentityID, to wire.Name) {
 // resolve answers the live identity holding n, or with current false the
 // one n names in its old-name window, old set; the stores call it inside
 // their writes and reads.
-func (f *fakeIdentities) resolve(n wire.Name, current bool) (id wire.IdentityID, old, ok bool) {
+func (f *fakeIdentities) resolve(n ids.Name, current bool) (id ids.Identity, old, ok bool) {
 	for id, m := range f.names {
 		if m == n && !f.retired[id] {
 			return id, false, true
@@ -236,8 +237,8 @@ func (f *fakeIdentities) resolve(n wire.Name, current bool) (id wire.IdentityID,
 
 // resolveAll answers ns resolved as a post's lists resolve them, filling
 // p's unmatched and renamed names.
-func (f *fakeIdentities) resolveAll(ns []wire.Name, p *store.Posted) []wire.IdentityID {
-	var ids []wire.IdentityID
+func (f *fakeIdentities) resolveAll(ns []ids.Name, p *store.Posted) []ids.Identity {
+	var who []ids.Identity
 	for _, n := range ns {
 		id, old, ok := f.resolve(n, false)
 		switch {
@@ -247,23 +248,23 @@ func (f *fakeIdentities) resolveAll(ns []wire.Name, p *store.Posted) []wire.Iden
 			p.Renamed = append(p.Renamed, store.Renamed{Name: n, Now: id})
 			fallthrough
 		default:
-			ids = append(ids, id)
+			who = append(who, id)
 		}
 	}
-	return ids
+	return who
 }
 
-func (f *fakeIdentities) Names(_ context.Context, ids []wire.IdentityID) (map[wire.IdentityID]store.Named, error) {
+func (f *fakeIdentities) Names(_ context.Context, who []ids.Identity) (map[ids.Identity]store.Named, error) {
 	if f.namesErr != nil {
 		return nil, f.namesErr
 	}
-	return f.named(ids...), nil
+	return f.named(who...), nil
 }
 
-// named answers ids' names as a store resolves them inside its transaction.
-func (f *fakeIdentities) named(ids ...wire.IdentityID) map[wire.IdentityID]store.Named {
-	out := map[wire.IdentityID]store.Named{}
-	for _, id := range ids {
+// named answers who's names as a store resolves them inside its transaction.
+func (f *fakeIdentities) named(who ...ids.Identity) map[ids.Identity]store.Named {
+	out := map[ids.Identity]store.Named{}
+	for _, id := range who {
 		if n, ok := f.names[id]; ok {
 			out[id] = store.Named{Name: n, Registered: !f.retired[id], DormantSince: f.dormant[id]}
 		}
@@ -271,31 +272,31 @@ func (f *fakeIdentities) named(ids ...wire.IdentityID) map[wire.IdentityID]store
 	return out
 }
 
-func (f *fakeIdentities) Act(_ context.Context, p Principal, a Acting) (wire.IdentityID, error) {
-	if !p.Key {
-		return 1, nil
+func (f *fakeIdentities) Act(_ context.Context, a store.ActQuery) (store.Bound, error) {
+	if !a.Key {
+		return store.Bound{ID: 1}, nil
 	}
-	id, ok := f.acts[binding{p.ID, a.Session}]
+	id, ok := f.acts[binding{a.KeyID, a.Session}]
 	if !ok {
-		return 0, store.ErrNotFound
+		return store.Bound{}, store.ErrNotFound
 	}
 	if a.As == "" {
-		return id, nil
+		return store.Bound{ID: id}, nil
 	}
 	for d, n := range f.names {
 		if string(n) == a.As && strings.HasPrefix(a.As, string(f.names[id])+"/") && !f.retired[d] {
-			return d, nil
+			return store.Bound{ID: d}, nil
 		}
 	}
-	return 0, store.ErrNotFound
+	return store.Bound{}, store.ErrNotFound
 }
 
 // routedPost is a post as the fake store routed it: the ids its names
 // resolved to in the write, and its direct target's id.
 type routedPost struct {
 	store.PostWrite
-	Routed  []wire.IdentityID
-	Readers []wire.IdentityID
+	Routed  []ids.Identity
+	Readers []ids.Identity
 }
 
 // fakeMessages records posts, follows, removals and acks. hint is the
@@ -317,6 +318,7 @@ type fakeMessages struct {
 	comments    []store.Message
 	polls       []store.PollLink
 	postErr     error
+	inboxErr    error
 	replaceErr  error
 	replaces    []store.Replace
 	rearmed     int
@@ -325,9 +327,9 @@ type fakeMessages struct {
 	queries     []store.HistoryQuery
 	posts       []routedPost
 	follows     []store.Follow
-	removed     map[wire.MessageRef]*store.Removal
+	removed     map[ids.MessageRef]*store.Removal
 	removes     []store.Remove
-	deleted     []wire.ThreadID
+	deleted     []ids.Thread
 	notices     []store.Notice
 	// extra are messages past the five msgs answers, and threads the
 	// conversations in place of the one default, for paging tests.
@@ -335,7 +337,7 @@ type fakeMessages struct {
 	threads  []store.Conversation
 	acks     []store.Ack
 	read     map[uint64]bool
-	lastRead map[wire.IdentityID]time.Time
+	lastRead map[ids.Identity]time.Time
 }
 
 // Post resolves p's names after beforeWrite, as the store does inside its
@@ -351,7 +353,7 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 		return store.Posted{}, f.postErr
 	}
 	out := store.Posted{FollowHint: f.hint}
-	var ids []wire.IdentityID
+	var who []ids.Identity
 	r := routedPost{PostWrite: *p}
 	if p.Target.Kind == rule.ThreadDirect {
 		id, old, ok := f.ids.resolve(p.To, false)
@@ -385,43 +387,43 @@ func (f *fakeMessages) Post(_ context.Context, p *store.PostWrite) (store.Posted
 	}
 	f.extra = append(f.extra, out.Message)
 	for _, r := range out.Renamed {
-		ids = append(ids, r.Now)
+		who = append(who, r.Now)
 	}
-	out.Names = f.ids.named(ids...)
+	out.Names = f.ids.named(who...)
 	return out, nil
 }
 
 // Remove tombstones a message of the log or announcements: posts and
 // announcements 1 to 5 were posted by ada (2) at second 0 to 4, and a
 // retract is open until RetractWindow after.
-func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Message, bool, error) {
+func (f *fakeMessages) Remove(_ context.Context, r store.Remove) (store.Removed, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removes = append(f.removes, r)
 	ms := f.log()
-	if r.Ref.Kind == wire.MessageAnnouncement {
+	if r.Ref.Kind == ids.MessageAnnouncement {
 		ms = f.applied(announcements())
 	}
 	i := slices.IndexFunc(ms, func(m store.Message) bool { return m.Ref() == r.Ref })
 	if i < 0 {
-		return store.Message{}, false, store.ErrNotFound
+		return store.Removed{}, store.ErrNotFound
 	}
 	m := ms[i]
 	retract := r.Kind == store.RemovalRetracted
 	switch {
 	case retract && r.By != m.Sender:
-		return store.Message{}, false, store.ErrNotSender
+		return store.Removed{}, store.ErrNotSender
 	case m.Removal != nil:
-		return m, false, nil
+		return store.Removed{Message: m, Names: f.ids.named(m.Identities()...)}, nil
 	case retract && !f.now.Before(m.At.Add(store.RetractWindow)):
-		return store.Message{}, false, store.ErrRetractClosed
+		return store.Removed{}, store.ErrRetractClosed
 	}
 	if f.removed == nil {
-		f.removed = map[wire.MessageRef]*store.Removal{}
+		f.removed = map[ids.MessageRef]*store.Removal{}
 	}
 	f.removed[r.Ref] = &store.Removal{Kind: r.Kind, By: r.By, At: f.now}
 	m.Removal, m.Subject, m.Body = f.removed[r.Ref], "", ""
-	return m, true, nil
+	return store.Removed{Message: m, Names: f.ids.named(m.Identities()...), First: true}, nil
 }
 
 // DeleteThread answers a deleted thread store.ErrNotFound.
@@ -466,15 +468,15 @@ func announcements() []store.Message {
 
 // Replace answers replaceErr when set, else the message with r's text as
 // its sender reads it, rearmed re-armed and Changed unless unchanged.
-func (f *fakeMessages) Replace(_ context.Context, r store.Replace) (store.Replaced, error) {
+func (f *fakeMessages) Replace(_ context.Context, r *store.Replace) (store.Replaced, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.replaces = append(f.replaces, r)
+	f.replaces = append(f.replaces, *r)
 	if f.replaceErr != nil {
 		return store.Replaced{}, f.replaceErr
 	}
 	ms := f.log()
-	if r.Ref.Kind == wire.MessageAnnouncement {
+	if r.Ref.Kind == ids.MessageAnnouncement {
 		ms = f.applied(announcements())
 	}
 	i := slices.IndexFunc(ms, func(m store.Message) bool { return m.Ref() == r.Ref })
@@ -486,17 +488,22 @@ func (f *fakeMessages) Replace(_ context.Context, r store.Replace) (store.Replac
 	if r.Choice != nil {
 		m.Choice = *r.Choice
 	}
-	return store.Replaced{Message: m, Rearmed: f.rearmed, Changed: !f.unchanged, RetractBy: m.At.Add(store.RetractWindow)}, nil
+	return store.Replaced{Message: m, Names: f.ids.named(m.Identities()...), Rearmed: f.rearmed, Changed: !f.unchanged, RetractBy: m.At.Add(store.RetractWindow)}, nil
 }
 
 // fakeNow is newHarness's clock.
 var fakeNow = time.Unix(1000, 0).UTC()
 
+// fakeHead is the fake inbox's commit stamp head, apart from every clock
+// reading the tests make, so a token that took the clock in its place
+// fails.
+var fakeHead = time.Unix(700, 0).UTC()
+
 // msgs is the fixed message log the reads page over, ids 1 to 5.
 func msgs() []store.Message {
 	out := make([]store.Message, 5)
 	for i := range out {
-		out[i] = store.Message{ID: wire.MessageID(i + 1), Thread: 7, Sender: 2, Subject: "s", Body: "b", Wake: "none", About: store.About{Kind: rule.AboutNone}, Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(i), 0).UTC()}
+		out[i] = store.Message{ID: ids.Message(i + 1), Thread: 7, Sender: 2, Subject: "s", Body: "b", Wake: "none", About: store.About{Kind: rule.AboutNone}, Target: store.Target{Kind: "path", Path: "/workspace/x"}, At: time.Unix(int64(i), 0).UTC()}
 	}
 	return out
 }
@@ -516,7 +523,7 @@ func (f *fakeMessages) History(_ context.Context, q *store.HistoryQuery) (store.
 	return store.HistoryPage{Page: pageOf(rows, q.Window, func(m store.Message) uint64 { return uint64(m.ID) })}, nil
 }
 
-func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w store.Window) (store.Page[store.Conversation], error) {
+func (f *fakeMessages) Conversations(_ context.Context, _ ids.Identity, w store.Window) (store.Page[store.Conversation], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cs := []store.Conversation{{Thread: 7, Last: msgs()[4], Target: msgs()[4].Target, Unread: 2}}
@@ -529,30 +536,33 @@ func (f *fakeMessages) Conversations(_ context.Context, _ wire.IdentityID, w sto
 	return pageOf(cs, w, func(c store.Conversation) uint64 { return uint64(c.Thread) }), nil
 }
 
-func (f *fakeMessages) Inbox(_ context.Context, _ wire.IdentityID, w store.Window) (store.InboxPage, error) {
+func (f *fakeMessages) Inbox(_ context.Context, _ ids.Identity, w store.Window) (store.InboxPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.onInbox != nil {
 		f.onInbox()
 	}
+	if f.inboxErr != nil {
+		return store.InboxPage{}, f.inboxErr
+	}
 	unread := slices.DeleteFunc(f.log()[3:], func(m store.Message) bool { return f.read[m.Seq] })
-	in := store.InboxPage{Page: pageOf(unread, w, func(m store.Message) uint64 { return m.Seq }), Notices: slices.Clone(f.notices)}
-	var ids []wire.IdentityID
+	in := store.InboxPage{Head: fakeHead, Page: pageOf(unread, w, func(m store.Message) uint64 { return m.Seq }), Notices: slices.Clone(f.notices)}
+	var who []ids.Identity
 	for i := range in.Page.Rows {
 		m := &in.Page.Rows[i]
-		ids = append(ids, m.Sender, m.Target.Direct)
+		who = append(who, m.Sender, m.Target.Direct)
 		if m.Removal != nil {
-			ids = append(ids, m.Removal.By)
+			who = append(who, m.Removal.By)
 		}
 	}
 	for i := range in.Notices {
-		ids = append(ids, in.Notices[i].By)
+		who = append(who, in.Notices[i].By)
 	}
-	in.Names = f.ids.named(ids...)
+	in.Names = f.ids.named(who...)
 	return in, nil
 }
 
-func (f *fakeMessages) Ack(_ context.Context, who wire.IdentityID, a store.Ack) error {
+func (f *fakeMessages) Ack(_ context.Context, who ids.Identity, a store.Ack) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.acks = append(f.acks, a)
@@ -560,7 +570,7 @@ func (f *fakeMessages) Ack(_ context.Context, who wire.IdentityID, a store.Ack) 
 		f.read = map[uint64]bool{}
 	}
 	if f.lastRead == nil {
-		f.lastRead = map[wire.IdentityID]time.Time{}
+		f.lastRead = map[ids.Identity]time.Time{}
 	}
 	for seq := a.Lo; a.Hi != 0 && seq <= a.Hi; seq++ {
 		f.read[seq] = true
@@ -572,7 +582,7 @@ func (f *fakeMessages) Ack(_ context.Context, who wire.IdentityID, a store.Ack) 
 
 // Unread counts the inbox's unread messages: a message posted with a wake
 // wakes, one posted with none is quiet.
-func (f *fakeMessages) Unread(context.Context, wire.IdentityID) (store.Unread, error) {
+func (f *fakeMessages) Unread(context.Context, ids.Identity) (store.Unread, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var u store.Unread
@@ -589,7 +599,7 @@ func (f *fakeMessages) Unread(context.Context, wire.IdentityID) (store.Unread, e
 }
 
 // lastReadOf answers who's newest ack's time, zero before its first.
-func (f *fakeMessages) lastReadOf(who wire.IdentityID) time.Time {
+func (f *fakeMessages) lastReadOf(who ids.Identity) time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastRead[who]
@@ -598,11 +608,11 @@ func (f *fakeMessages) lastReadOf(who wire.IdentityID) time.Time {
 // Receipts answers posts 1 to 5 as read by bob and unread by ada, and
 // announcements 1 to 5 as read by ada alone, so post:N and announcement:N
 // answer apart.
-func (*fakeMessages) Receipts(_ context.Context, ref wire.MessageRef) ([]store.Receipt, error) {
+func (*fakeMessages) Receipts(_ context.Context, ref ids.MessageRef, _ ids.Identity) ([]store.Receipt, error) {
 	switch {
 	case ref.ID > 5:
 		return nil, store.ErrNotFound
-	case ref.Kind == wire.MessageAnnouncement:
+	case ref.Kind == ids.MessageAnnouncement:
 		return []store.Receipt{{Who: 2, Read: time.Unix(8, 0).UTC()}}, nil
 	}
 	return []store.Receipt{{Who: 3, Woken: true, Read: time.Unix(9, 0).UTC()}, {Who: 2}}, nil
@@ -629,7 +639,7 @@ func (f *fakeMessages) Unfollow(_ context.Context, fl store.Follow) error {
 }
 
 // TaskPolls answers the configured links, whatever the task.
-func (f *fakeMessages) TaskPolls(context.Context, wire.TaskID) ([]store.PollLink, error) {
+func (f *fakeMessages) TaskPolls(context.Context, ids.Task) ([]store.PollLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.polls), nil
@@ -638,7 +648,7 @@ func (f *fakeMessages) TaskPolls(context.Context, wire.TaskID) ([]store.PollLink
 // fakeReservations keeps reservations in memory.
 type fakeReservations struct {
 	ids      *fakeIdentities
-	parents  map[wire.IdentityID]wire.IdentityID
+	parents  map[ids.Identity]ids.Identity
 	rows     []store.Reservation
 	released []store.Released
 	mu       sync.Mutex
@@ -648,7 +658,7 @@ type fakeReservations struct {
 var freedAt = time.Unix(4000, 0).UTC()
 
 // overlap reports whether one of two paths is the other or under it.
-func overlap(a, b wire.WorkPath) bool {
+func overlap(a, b ids.WorkPath) bool {
 	return a == b || strings.HasPrefix(string(a), string(b)+"/") || strings.HasPrefix(string(b), string(a)+"/")
 }
 
@@ -662,13 +672,13 @@ func (f *fakeReservations) Reserve(_ context.Context, r *store.Reservation) (sto
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	got := *r
-	got.ID = wire.ReservationID(len(f.rows) + len(f.released) + 1)
+	got.ID = ids.Reservation(len(f.rows) + len(f.released) + 1)
 	f.rows = append(f.rows, got)
 	f.released = slices.DeleteFunc(f.released, func(x store.Released) bool { return overlap(x.Path, got.Path) })
 	return f.reserved(got), nil
 }
 
-func (f *fakeReservations) find(id wire.ReservationID, by wire.IdentityID) (int, error) {
+func (f *fakeReservations) find(id ids.Reservation, by ids.Identity) (int, error) {
 	for i := range f.rows {
 		if f.rows[i].ID == id && f.rows[i].Holder == by {
 			return i, nil
@@ -677,7 +687,7 @@ func (f *fakeReservations) find(id wire.ReservationID, by wire.IdentityID) (int,
 	return 0, store.ErrNotFound
 }
 
-func (f *fakeReservations) Renew(_ context.Context, id wire.ReservationID, by wire.IdentityID, until time.Time) (store.Reserved, error) {
+func (f *fakeReservations) Renew(_ context.Context, id ids.Reservation, by ids.Identity, until time.Time) (store.Reserved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	i, err := f.find(id, by)
@@ -688,7 +698,7 @@ func (f *fakeReservations) Renew(_ context.Context, id wire.ReservationID, by wi
 	return f.reserved(f.rows[i]), nil
 }
 
-func (f *fakeReservations) Release(_ context.Context, id wire.ReservationID, by wire.IdentityID) error {
+func (f *fakeReservations) Release(_ context.Context, id ids.Reservation, by ids.Identity) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	i, err := f.find(id, by)
@@ -701,7 +711,7 @@ func (f *fakeReservations) Release(_ context.Context, id wire.ReservationID, by 
 	return nil
 }
 
-func (f *fakeReservations) OnPath(_ context.Context, path wire.WorkPath, w store.Window) (store.PathReservations, error) {
+func (f *fakeReservations) OnPath(_ context.Context, path ids.WorkPath, w store.Window) (store.PathReservations, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var held []store.Reservation
@@ -719,7 +729,7 @@ func (f *fakeReservations) OnPath(_ context.Context, path wire.WorkPath, w store
 	return out, nil
 }
 
-func (f *fakeReservations) Reservations(_ context.Context, holder wire.IdentityID, w store.Window) (store.Page[store.Reservation], error) {
+func (f *fakeReservations) Reservations(_ context.Context, holder ids.Identity, w store.Window) (store.Page[store.Reservation], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var mine []store.Reservation
@@ -731,7 +741,7 @@ func (f *fakeReservations) Reservations(_ context.Context, holder wire.IdentityI
 	return pageOf(mine, w, func(r store.Reservation) uint64 { return uint64(r.ID) }), nil
 }
 
-func (f *fakeReservations) Holders(_ context.Context, paths []wire.WorkPath, by wire.IdentityID) ([]store.Reservation, error) {
+func (f *fakeReservations) Holders(_ context.Context, paths []ids.WorkPath, by ids.Identity) ([]store.Reservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []store.Reservation
@@ -817,12 +827,12 @@ const testVersion = "v2.0.0"
 // newServer answers a Server over fresh fakes, and h holding them; tasks
 // is nil outside the fixture build.
 func newServer(tasks Tasks, now time.Time) (*Server, *harness) {
-	ids := newIdentities()
+	idents := newIdentities()
 	agt := newAgents()
-	agt.ids = ids
-	msg := &fakeMessages{now: now, ids: ids}
+	agt.ids = idents
+	msg := &fakeMessages{now: now, ids: idents}
 	agt.msg = msg
-	h := &harness{ids: ids, msg: msg, res: &fakeReservations{ids: ids, parents: map[wire.IdentityID]wire.IdentityID{6: 2}}, agt: agt, wakes: newWakes(), hooks: &fakeHooks{}}
+	h := &harness{ids: idents, msg: msg, res: &fakeReservations{ids: idents, parents: map[ids.Identity]ids.Identity{6: 2}}, agt: agt, wakes: newWakes(), hooks: &fakeHooks{}}
 	s := New(&Config{
 		Stores: Stores{
 			Identities: h.ids, Messages: h.msg, Reservations: h.res, Tasks: tasks,
@@ -866,11 +876,11 @@ func nextTag(tag string) string {
 type fakeAgents struct {
 	mu     sync.Mutex
 	ids    *fakeIdentities
-	links  map[store.LinkHash]wire.IdentityID
+	links  map[store.LinkHash]ids.Identity
 	grants []store.Grant
 	regs   []store.Registration
 	rows   []store.Identity
-	held   map[wire.Name]string
+	held   map[ids.Name]string
 	leases bool
 	me     meFake
 	// msg answers each identity's last read.
@@ -879,8 +889,8 @@ type fakeAgents struct {
 
 func newAgents() *fakeAgents {
 	return &fakeAgents{
-		links: map[store.LinkHash]wire.IdentityID{}, leases: true, me: newMeFake(),
-		held: map[wire.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
+		links: map[store.LinkHash]ids.Identity{}, leases: true, me: newMeFake(),
+		held: map[ids.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
 		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: testTag(1), Created: time.Unix(0, 0).UTC()}},
 	}
 }
@@ -893,7 +903,7 @@ func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, er
 	}
 	f.grants = append(f.grants, *g)
 	f.links[g.Link] = g.Parent
-	return store.Link{Handle: wire.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
+	return store.Link{Handle: ids.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
 }
 
 func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.Registered, error) {
@@ -901,12 +911,12 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 	defer f.mu.Unlock()
 	f.regs = append(f.regs, *r)
 	if r.Session == "s-ada" {
-		return store.Registered{Identity: f.rows[0], Existing: true}, nil
+		return store.Registered{Identity: f.answer(f.rows[0]), Existing: true}, nil
 	}
 	if h, ok := f.held[r.Name]; ok && (h != reasonLive || !r.TakeOver) {
 		return store.Registered{}, &store.NameHeldError{Name: r.Name, Reason: h}
 	}
-	var parent wire.IdentityID
+	var parent ids.Identity
 	if r.Link != nil {
 		p, ok := f.links[*r.Link]
 		if !ok || r.KeyID != f.keyOf(p) {
@@ -916,20 +926,27 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 		parent = p
 		for _, g := range f.grants {
 			if g.Link == *r.Link {
-				r.Name = wire.Name(string(f.ids.names[p]) + "/" + string(g.Label))
+				r.Name = ids.Name(string(f.ids.names[p]) + "/" + string(g.Label))
 			}
 		}
 	}
 	id := store.Identity{
-		ID: wire.IdentityID(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
+		ID: ids.Identity(10 + len(f.rows)), Name: r.Name, KeyID: r.KeyID, Generation: 1, Parent: parent,
 		Tag: testTag(1), Paths: r.Paths, Description: r.Description,
 	}
 	f.rows = append(f.rows, id)
 	f.ids.acts[binding{r.KeyID, r.Session}] = id.ID
-	return store.Registered{Identity: id}, nil
+	return store.Registered{Identity: f.answer(id)}, nil
 }
 
-func (f *fakeAgents) keyOf(id wire.IdentityID) string {
+// answer is the write answer id with its parent's name, as a store reads
+// it inside the write; the caller holds f.mu.
+func (f *fakeAgents) answer(id store.Identity) store.Identity {
+	id.Names = f.ids.named(id.Identities()...)
+	return id
+}
+
+func (f *fakeAgents) keyOf(id ids.Identity) string {
 	for i := range f.rows {
 		if f.rows[i].ID == id {
 			return f.rows[i].KeyID
@@ -965,21 +982,21 @@ func (f *fakeAgents) Transfer(_ context.Context, tag string, t *store.Transfer) 
 		}
 	}
 	row.KeyID, row.Tag = t.NewKey, nextTag(row.Tag)
-	return *row, nil
+	return f.answer(*row), nil
 }
 
 // fakeWakes records each watch and sends a wake to who's open watches.
 type fakeWakes struct {
 	mu      sync.Mutex
-	watches map[wire.IdentityID]map[*chan struct{}]bool
-	watched chan wire.IdentityID
+	watches map[ids.Identity]map[*chan struct{}]bool
+	watched chan ids.Identity
 }
 
 func newWakes() *fakeWakes {
-	return &fakeWakes{watches: map[wire.IdentityID]map[*chan struct{}]bool{}, watched: make(chan wire.IdentityID, 16)}
+	return &fakeWakes{watches: map[ids.Identity]map[*chan struct{}]bool{}, watched: make(chan ids.Identity, 16)}
 }
 
-func (f *fakeWakes) Watch(who wire.IdentityID) (<-chan struct{}, func()) {
+func (f *fakeWakes) Watch(who ids.Identity) (<-chan struct{}, func()) {
 	ch := make(chan struct{}, 1)
 	f.mu.Lock()
 	if f.watches[who] == nil {
@@ -996,7 +1013,7 @@ func (f *fakeWakes) Watch(who wire.IdentityID) (<-chan struct{}, func()) {
 }
 
 // wake sends to every open watch of who, as a commit that woke who does.
-func (f *fakeWakes) wake(who wire.IdentityID) {
+func (f *fakeWakes) wake(who ids.Identity) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for ch := range f.watches[who] {
@@ -1011,13 +1028,69 @@ func (f *fakeWakes) wake(who wire.IdentityID) {
 // posts, and only the first day has a direct post.
 type fakeStats struct{}
 
-func (fakeStats) DailyPosts(_ context.Context, from time.Time, days int) (store.Daily[rule.ThreadKind], error) {
+func (fakeStats) DailyPosts(_ context.Context, from time.Time, days int, _ ids.Identity) (store.Daily[rule.ThreadKind], error) {
 	dp := store.Daily[rule.ThreadKind]{ByKind: map[rule.ThreadKind][]int64{"path": make([]int64, days), "direct": {1}}}
 	for i := range days {
 		dp.Days = append(dp.Days, from.AddDate(0, 0, i))
 		dp.ByKind["path"][i] = int64(i)
 	}
 	return dp, nil
+}
+
+// The callers the tests act as: ada and bob through their keys, and
+// the owner's session as @user.
+const (
+	asAda  = "key k1|s-ada"
+	asBob  = "key k2|s-bob"
+	asUser = "session u1|"
+)
+
+// call serves method target as who (one of the as* callers) with body.
+func (h *harness) call(t testing.TB, who, method, target string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	p, session, _ := strings.Cut(who, "|")
+	return h.serve(req(t, method, target, p, session, body))
+}
+
+// update serves a POST to an update row carrying If-Match: tag.
+func (h *harness) update(t testing.TB, who, target, tag string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	p, session, _ := strings.Cut(who, "|")
+	r := req(t, http.MethodPost, target, p, session, body)
+	r.Header.Set("If-Match", `"`+tag+`"`)
+	return h.serve(r)
+}
+
+// create posts body to /api/tasks as ada and answers the created row.
+func (h *harness) create(t testing.TB, body map[string]any) TaskRow {
+	t.Helper()
+	if body["path"] == nil {
+		body["path"] = "/workspace/grelot"
+	}
+	rec := h.call(t, asAda, http.MethodPost, "/api/tasks", body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %v: %d %s", body, rec.Code, rec.Body)
+	}
+	return decode[TaskRow](t, rec)
+}
+
+// taskURL is task id's row path, with verb its action row's.
+func taskURL(id wire.TaskID, verb string) string {
+	u := "/api/tasks/" + strconv.FormatInt(int64(id), 10)
+	if verb == "" {
+		return u
+	}
+	return u + "/" + verb
+}
+
+// wantCode checks rec is a refusal with status and code.
+func wantCode(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) httpwire.Envelope {
+	t.Helper()
+	env := envelope(t, rec)
+	if rec.Code != status || string(env.Code) != code {
+		t.Errorf("answer %d %s (%s), want %d %s", rec.Code, env.Code, env.Message, status, code)
+	}
+	return env
 }
 
 // req builds a request as principal p ("key k1", "session s1" or ""),
@@ -1082,3 +1155,11 @@ func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
 	}
 	return v
 }
+
+// noWakes is the wake source of a store with no change feed (bolttable
+// dev.1): no commit wakes a watch, so events.wait answers on the unread
+// wake deliveries it reads at once, or at its deadline.
+type noWakes struct{}
+
+// Watch answers a nil channel, which never receives.
+func (noWakes) Watch(ids.Identity) (wake <-chan struct{}, stop func()) { return nil, func() {} }

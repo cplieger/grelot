@@ -12,8 +12,8 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/v2/docs"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // A replace takes a new subject, body and, on a ballot, choice; every
@@ -107,7 +107,7 @@ func TestRowUnions(t *testing.T) {
 		row       string
 		has, lack []string
 	}{
-		{row: "posts.replace", has: append(slices.Clone(replace), "replace_poll", "poll_closed", "poll_choice_unknown"), lack: []string{"poll_voted", "poll_unreached", "root_unknown"}},
+		{row: "posts.replace", has: append(slices.Clone(replace), "replace_poll", "root_unknown", "poll_closed", "poll_choice_unknown"), lack: []string{"poll_voted", "poll_unreached"}},
 		{row: "announcements.replace", has: replace, lack: []string{"replace_poll", "poll_closed", "poll_choice_unknown"}},
 		{row: "posts.retract", has: []string{"retract_window_closed", "post_not_sender"}, lack: []string{"replace_removed", "replace_poll"}},
 		{row: "posts.delete", lack: []string{"replace_removed", "replace_poll", "retract_window_closed", "post_not_sender"}},
@@ -147,7 +147,7 @@ func TestReplaceAnswer(t *testing.T) {
 		t.Fatalf("answer %d %s, want 200", rec.Code, rec.Body)
 	}
 	got := decode[ReplaceAnswer](t, rec)
-	ref := wire.MessageRef{Kind: wire.MessagePost, ID: 1}
+	ref := ids.MessageRef{Kind: ids.MessagePost, ID: 1}
 	if want := []store.Replace{{Ref: ref, By: 2, Subject: "fixed", Body: "the right hash"}}; !slices.EqualFunc(h.msg.replaces, want, func(a, b store.Replace) bool {
 		return a.Ref == b.Ref && a.By == b.By && a.Subject == b.Subject && a.Body == b.Body && a.Choice == nil && !a.SecretWarned
 	}) {
@@ -196,7 +196,7 @@ func TestReplaceAnswer(t *testing.T) {
 	t.Run("an announcement", func(t *testing.T) {
 		h := newHarness(t)
 		rec := h.serve(req(t, http.MethodPost, "/api/announcements/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed"}))
-		if got := decode[ReplaceAnswer](t, rec); rec.Code != http.StatusOK || got.Ref != (wire.MessageRef{Kind: wire.MessageAnnouncement, ID: 1}) {
+		if got := decode[ReplaceAnswer](t, rec); rec.Code != http.StatusOK || got.Ref != (ids.MessageRef{Kind: ids.MessageAnnouncement, ID: 1}) {
 			t.Errorf("answer %d %s, want announcement:1", rec.Code, rec.Body)
 		}
 	})
@@ -217,9 +217,10 @@ func TestRowsCarryReplacedAt(t *testing.T) {
 	}
 }
 
-// An ack hands the store the instant its page was served, which the
-// sealed token carries, so a post replaced after it stays unread.
-func TestAckCarriesServedAt(t *testing.T) {
+// An ack hands the store the commit stamp head its page's read saw, which
+// the sealed token carries whatever the clock reads at either call, so a
+// post replaced after that read stays unread.
+func TestAckCarriesThePagesHead(t *testing.T) {
 	s, h := newServer(nil, fakeNow)
 	clock := fakeNow
 	s.now = func() time.Time { return clock }
@@ -230,7 +231,7 @@ func TestAckCarriesServedAt(t *testing.T) {
 	if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
 		t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 	}
-	if want := []store.Ack{{At: clock, ServedAt: fakeNow, Lo: 4, Hi: 5}}; !slices.Equal(h.msg.acks, want) {
+	if want := []store.Ack{{At: clock, Head: fakeHead, Lo: 4, Hi: 5}}; !slices.Equal(h.msg.acks, want) {
 		t.Errorf("acks %+v, want %+v", h.msg.acks, want)
 	}
 }

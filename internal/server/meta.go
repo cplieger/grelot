@@ -82,7 +82,7 @@ func (s *Server) stats(ctx context.Context, c httpwire.Call[httpwire.None, Stats
 	}
 	y, m, d := s.now().UTC().Date()
 	from := time.Date(y, m, d-days+1, 0, 0, 0, 0, time.UTC)
-	dp, err := s.stores.Stats.DailyPosts(ctx, from, days)
+	dp, err := s.stores.Stats.DailyPosts(ctx, from, days, callerOf(ctx).ID)
 	if err != nil {
 		return StatsAnswer{}, err
 	}

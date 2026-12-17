@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -49,14 +48,5 @@ func TestPageTokenBoundIsCursors(t *testing.T) {
 	_, got := PageToken("").Bytes()
 	if _, want := httpwire.Cursor("").Bytes(); got != want {
 		t.Errorf("PageToken.Bytes() hi = %d, want httpwire.Cursor's %d", got, want)
-	}
-}
-
-func TestMessageKindValues(t *testing.T) {
-	if got, want := MessageKind("").Values(), []string{"post", "announcement", "poll"}; !slices.Equal(got, want) {
-		t.Errorf("Values() = %q, want %q", got, want)
-	}
-	if got := (MessageRef{Kind: MessagePoll, ID: 10560}).String(); got != "poll:10560" {
-		t.Errorf("String() = %q, want poll:10560", got)
 	}
 }

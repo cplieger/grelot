@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/server"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -27,9 +28,9 @@ func (r *run) replace(ctx context.Context, args []string) error {
 	switch {
 	case err != nil:
 		return err
-	case ref.Kind == wire.MessagePoll:
+	case ref.Kind == ids.MessagePoll:
 		return usagef(r.verb, "a poll is not replaced: retract it within its hour with grelot retract %s and open a new one", ref)
-	case ref.Kind == wire.MessageAnnouncement && *choice != "":
+	case ref.Kind == ids.MessageAnnouncement && *choice != "":
 		return usagef(r.verb, "--choice goes only with a ballot: grelot replace post:<id> <subject> --choice=<key>")
 	}
 	body, err := readBody(r.Stdin)
@@ -58,7 +59,7 @@ func (r *run) replace(ctx context.Context, args []string) error {
 	}
 	switch {
 	case !unreached:
-	case ref.Kind == wire.MessageAnnouncement:
+	case ref.Kind == ids.MessageAnnouncement:
 		fmt.Fprintln(r.Stdout, "grelot: a replace reaches only the announcement's first recipients: to wake everyone, post again to announce opening with @all")
 	default:
 		fmt.Fprintf(r.Stdout, "grelot: a replace reaches only the post's first recipients: name others in a comment with grelot post --about=post:%d\n", ref.ID)
@@ -73,16 +74,16 @@ func (r *run) replace(ctx context.Context, args []string) error {
 // announcement only @all can open it, unreached unless every recipient was
 // woken. Unreadable receipts count as unreached, so the line errs toward
 // being said.
-func (r *run) unreached(ctx context.Context, ref wire.MessageRef, body string) bool {
+func (r *run) unreached(ctx context.Context, ref ids.MessageRef, body string) bool {
 	names := rule.OpeningNames(body)
 	everyone := slices.Contains(names, rule.Everyone)
 	switch {
 	case len(names) == 0:
 		return false
-	case ref.Kind == wire.MessagePost && everyone:
+	case ref.Kind == ids.MessagePost && everyone:
 		return true
-	case ref.Kind == wire.MessageAnnouncement && everyone:
-	case ref.Kind != wire.MessagePost:
+	case ref.Kind == ids.MessageAnnouncement && everyone:
+	case ref.Kind != ids.MessagePost:
 		return false
 	}
 	var got server.ReceiptsAnswer

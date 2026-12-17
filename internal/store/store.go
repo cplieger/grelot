@@ -7,12 +7,13 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"time"
 
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // ErrNotFound is a row that does not exist.
@@ -29,18 +30,31 @@ var ErrNotDraft = errors.New("store: revisit on a task that is not a draft")
 // a ballot.
 var ErrChoiceNotBallot = errors.New("store: a choice on a post that is not a ballot")
 
+// ErrUnavailable is a call the store could not begin: its file is closed
+// or reopening, or its writes are fenced after a commit whose outcome is
+// unknown. Nothing of the call ran.
+var ErrUnavailable = errors.New("store: unavailable")
+
 // ErrFeedUnserved is never returned: FeedOwner maps it so events.stream's
 // union holds the store_unavailable its stand-in writes.
 var ErrFeedUnserved = errors.New("store: the change feed is not served by this build")
 
 // Window is one page of a list: up to Limit rows after the row whose
 // sort key is After, or before it when Back is set. A nil After starts at
-// the first row (the last when Back).
+// the first row (the last when Back). As is the identity the page is read
+// as: a position opens only for As, live with the generation it had when
+// the position was read, in the file that answered it, else the list
+// answers ErrCursorMismatch.
 type Window struct {
 	After []byte
+	As    ids.Identity
 	Back  bool
 	Limit int
 }
+
+// ErrCursorMismatch is a list position minted by another file, or for
+// another identity or generation than the window's As.
+var ErrCursorMismatch = errors.New("store: the cursor was read as another identity or file")
 
 // Page is the rows of a Window in list order. Next and Prev are the sort
 // keys a following or earlier window starts from, nil where no row lies.
@@ -59,8 +73,8 @@ type Page[T any] struct {
 // thread by To instead.
 type Target struct {
 	Kind   rule.ThreadKind
-	Path   wire.WorkPath
-	Direct wire.IdentityID
+	Path   ids.WorkPath
+	Direct ids.Identity
 }
 
 // PostWrite is one post by Sender, its names as the request spelled them:
@@ -76,13 +90,13 @@ type PostWrite struct {
 	Subject    string
 	Body       string
 	Wake       rule.Wake
-	To         wire.Name
+	To         ids.Name
 	Choice     string
-	Names      []wire.Name
-	NotifyRead []wire.Name
+	Names      []ids.Name
+	NotifyRead []ids.Name
 	Target     Target
 	About      About
-	Sender     wire.IdentityID
+	Sender     ids.Identity
 	By         time.Duration
 	// SecretWarned records that the post matched a secret pattern, never
 	// which one: every reader but its author gets a generic warning.
@@ -107,7 +121,7 @@ type PollWrite struct {
 	Options     []string
 	ClosesIn    time.Duration
 	BallotCount int
-	Task        wire.TaskID
+	Task        ids.Task
 }
 
 // Poll is a poll as one reader reads it: every option's live count in
@@ -119,7 +133,7 @@ type Poll struct {
 	Mine        *MyBallot
 	Options     []rule.OptionCount
 	BallotCount int
-	Task        wire.TaskID
+	Task        ids.Task
 	Closed      bool
 }
 
@@ -129,7 +143,7 @@ type Poll struct {
 type MyBallot struct {
 	ReplaceBy time.Time
 	Choice    string
-	Ref       wire.MessageRef
+	Ref       ids.MessageRef
 }
 
 // PollLink is one live poll linked to a task: the poll, its question, its
@@ -137,14 +151,14 @@ type MyBallot struct {
 type PollLink struct {
 	ClosesAt time.Time
 	Question string
-	Ref      wire.MessageRef
+	Ref      ids.MessageRef
 	Closed   bool
 }
 
 // Opened is one task an opening post opens, as the read finds it.
 type Opened struct {
 	Title     string
-	ID        wire.TaskID
+	ID        ids.Task
 	Comments  int
 	Ready     bool
 	Following bool
@@ -152,7 +166,7 @@ type Opened struct {
 
 // UnknownNameError is a name that matches no identity where one must.
 type UnknownNameError struct {
-	Name wire.Name
+	Name ids.Name
 }
 
 func (e *UnknownNameError) Error() string {
@@ -164,8 +178,8 @@ func (e *UnknownNameError) Error() string {
 // A server post has Status, Actor (0 for none) and the fact fields its
 // kind carries: Task, Opens, To, Reason, Count, Counts and Result. A root
 // carries Comments, its live agent comments, and Following, whether the
-// reader follows it or wrote it. ReplacedAt is set when the reader's
-// delivery was re-armed by a replace, or the reader is the sender.
+// reader follows it or wrote it. ReplacedAt is a replace's time as this
+// reader sees it.
 type Message struct {
 	At         time.Time
 	ReplacedAt time.Time
@@ -182,12 +196,12 @@ type Message struct {
 	Opens      []Opened
 	Counts     []rule.OptionCount
 	About      About
-	ID         wire.MessageID
-	Thread     wire.ThreadID
-	Sender     wire.IdentityID
-	Actor      wire.IdentityID
-	To         wire.IdentityID
-	Task       wire.TaskID
+	ID         ids.Message
+	Thread     ids.Thread
+	Sender     ids.Identity
+	Actor      ids.Identity
+	To         ids.Identity
+	Task       ids.Task
 	Comments   int
 	Count      int
 	// Seq is the message's place in its readers' delivery order, the key
@@ -198,17 +212,35 @@ type Message struct {
 	Following    bool
 }
 
+// Identities is every identity m's row names: its sender, actor and
+// addressee, a direct thread's other side and a tombstone's remover.
+func (m *Message) Identities() []ids.Identity {
+	var who []ids.Identity
+	for _, id := range []ids.Identity{m.Sender, m.Actor, m.To} {
+		if id != 0 {
+			who = append(who, id)
+		}
+	}
+	if m.Target.Kind == rule.ThreadDirect {
+		who = append(who, m.Target.Direct)
+	}
+	if m.Removal != nil {
+		who = append(who, m.Removal.By)
+	}
+	return who
+}
+
 // Ref is m's typed reference: a poll is a poll wherever it is posted, a
 // root in announce an announcement, any other message a post, a ballot or
 // status post on a poll in announce included.
-func (m *Message) Ref() wire.MessageRef {
+func (m *Message) Ref() ids.MessageRef {
 	switch {
 	case m.Poll != nil:
-		return wire.MessageRef{Kind: wire.MessagePoll, ID: m.ID}
+		return ids.MessageRef{Kind: ids.MessagePoll, ID: m.ID}
 	case m.Target.Kind == rule.ThreadAnnounce && m.About.Kind == rule.AboutNone:
-		return wire.MessageRef{Kind: wire.MessageAnnouncement, ID: m.ID}
+		return ids.MessageRef{Kind: ids.MessageAnnouncement, ID: m.ID}
 	}
-	return wire.MessageRef{Kind: wire.MessagePost, ID: m.ID}
+	return ids.MessageRef{Kind: ids.MessagePost, ID: m.ID}
 }
 
 // RemovalKind is how a post was removed.
@@ -233,7 +265,7 @@ const RetractWindow = time.Hour
 type Removal struct {
 	At   time.Time
 	Kind RemovalKind
-	By   wire.IdentityID
+	By   ids.Identity
 }
 
 // Posted is a post's answer. FollowHint is the thread's path on an
@@ -247,8 +279,8 @@ type Removal struct {
 type Posted struct {
 	RetractBy  time.Time
 	FollowHint *Target
-	Names      map[wire.IdentityID]Named
-	Unmatched  []wire.Name
+	Names      map[ids.Identity]Named
+	Unmatched  []ids.Name
 	Renamed    []Renamed
 	Message    Message
 	Comments   int
@@ -282,7 +314,7 @@ var (
 // RootRef is a root as a refusal's detail names it.
 type RootRef struct {
 	Kind rule.AboutKind `json:"kind"`
-	ID   wire.RootID    `json:"id"`
+	ID   ids.Root       `json:"id"`
 }
 
 // RootError is one of the root answers above with the fact its code's
@@ -293,7 +325,7 @@ type RootError struct {
 	ClosesAt time.Time
 	Err      error
 	Root     *RootRef
-	Ballot   *wire.MessageRef
+	Ballot   *ids.MessageRef
 	Options  []string
 }
 
@@ -307,16 +339,18 @@ type Replace struct {
 	Choice       *string
 	Subject      string
 	Body         string
-	Ref          wire.MessageRef
-	By           wire.IdentityID
+	Ref          ids.MessageRef
+	By           ids.Identity
 	SecretWarned bool
 }
 
 // Replaced is a replace's answer: the row as its sender reads it, how many
 // read deliveries it re-armed, and the instant the retract window closes.
-// Changed is false for a repeat, which writes nothing.
+// Changed is false for a repeat, which writes nothing. Names holds the
+// name of every identity the row names, read in the same write.
 type Replaced struct {
 	RetractBy time.Time
+	Names     map[ids.Identity]Named
 	Message   Message
 	Rearmed   int
 	Changed   bool
@@ -327,14 +361,23 @@ type Replaced struct {
 // RetractWindow.
 type Remove struct {
 	Kind RemovalKind
-	Ref  wire.MessageRef
-	By   wire.IdentityID
+	Ref  ids.MessageRef
+	By   ids.Identity
+}
+
+// Removed is a removal's answer: the tombstone as its remover reads it,
+// with the name of every identity it names, read in the same write. First
+// is false for a repeat, which writes nothing.
+type Removed struct {
+	Names   map[ids.Identity]Named
+	Message Message
+	First   bool
 }
 
 // ThreadDelete is the owner By's delete of thread ID.
 type ThreadDelete struct {
-	ID wire.ThreadID
-	By wire.IdentityID
+	ID ids.Thread
+	By ids.Identity
 }
 
 // Notice tells a reader that a post or a whole thread it had read was
@@ -343,33 +386,35 @@ type ThreadDelete struct {
 type Notice struct {
 	At     time.Time
 	Kind   RemovalKind
-	Ref    wire.MessageRef
-	ID     wire.NoticeID
-	Thread wire.ThreadID
-	By     wire.IdentityID
+	Ref    ids.MessageRef
+	ID     ids.Notice
+	Thread ids.Thread
+	By     ids.Identity
 }
 
 // InboxPage is an inbox read, which changes nothing: a Window of the
 // unread deliveries in Seq order, Total the unread count and Offset the
 // unread before the first, and every removal notice not yet acked, in ID
 // order. Names holds the current name of every identity they name, read
-// in the same read.
+// in the same read. Head is the newest commit stamp that read saw, zero
+// when the file has issued none: the page's ack carries it.
 type InboxPage struct {
-	Names   map[wire.IdentityID]Named
+	Head    time.Time
+	Names   map[ids.Identity]Named
 	Notices []Notice
 	Page    Page[Message]
 }
 
 // Ack is an ack of one inbox page, in one write: it marks read the
 // deliveries from seq Lo to Hi (none when both are 0), deletes the
-// notices up to NoticeThrough and records At as the last read. ServedAt
-// is when the page was read: a post replaced after it stays unread.
+// notices up to NoticeThrough and records At as the last read. Head is
+// the page's InboxPage.Head.
 type Ack struct {
 	At            time.Time
-	ServedAt      time.Time
+	Head          time.Time
 	Lo            uint64
 	Hi            uint64
-	NoticeThrough wire.NoticeID
+	NoticeThrough ids.Notice
 }
 
 // HistoryQuery selects the roots of a thread, or of every thread when
@@ -379,10 +424,10 @@ type HistoryQuery struct {
 	Choice string
 	About  About
 	Window Window
-	Thread wire.ThreadID
+	Thread ids.Thread
 	// Reader is the reading identity, whose follows, ballots and reads
 	// decide each row's following, poll.mine and replaced_at.
-	Reader wire.IdentityID
+	Reader ids.Identity
 }
 
 // HistoryPage is a history read. Root is set on an About read while the
@@ -397,7 +442,7 @@ type HistoryPage struct {
 type HistoryRoot struct {
 	Message *Message
 	Opened  *Message
-	Task    wire.TaskID
+	Task    ids.Task
 }
 
 // Conversation is a thread as the caller sees it: its last message and
@@ -405,14 +450,14 @@ type HistoryRoot struct {
 type Conversation struct {
 	Target Target
 	Last   Message
-	Thread wire.ThreadID
+	Thread ids.Thread
 	Unread int
 }
 
 // Receipt is one recipient's delivery of a message.
 type Receipt struct {
 	Read  time.Time
-	Who   wire.IdentityID
+	Who   ids.Identity
 	Woken bool
 }
 
@@ -420,17 +465,17 @@ type Receipt struct {
 type Follow struct {
 	Target rule.Target
 	Level  rule.Level
-	Who    wire.IdentityID
+	Who    ids.Identity
 }
 
 // Reservation is a notice that Holder works on Path.
 type Reservation struct {
 	Expires time.Time
-	Path    wire.WorkPath
+	Path    ids.WorkPath
 	Reason  string
-	ID      wire.ReservationID
-	Holder  wire.IdentityID
-	Task    wire.TaskID
+	ID      ids.Reservation
+	Holder  ids.Identity
+	Task    ids.Task
 }
 
 // FreedReason is why a task lost its owner or a reservation its holder.
@@ -455,11 +500,11 @@ func (FreedReason) Values() []string {
 // and since when and why it is free.
 type Released struct {
 	FreedSince time.Time
-	Path       wire.WorkPath
+	Path       ids.WorkPath
 	Reason     FreedReason
-	ID         wire.ReservationID
-	LastHolder wire.IdentityID
-	Task       wire.TaskID
+	ID         ids.Reservation
+	LastHolder ids.Identity
+	Task       ids.Task
 }
 
 // PathReservations is what one read answers for a path: the held
@@ -470,10 +515,27 @@ type PathReservations struct {
 	Held     Page[Reservation]
 }
 
+// ReservationHeldError is a reservation refused because another identity
+// holds ID on Path, at, above or under the path asked for, until Expires
+// for Reason; Holder is its current name.
+type ReservationHeldError struct {
+	Expires time.Time
+	Path    ids.WorkPath
+	Holder  ids.Name
+	Reason  string
+	ID      ids.Reservation
+	// Task is the task the reservation is for, 0 for none.
+	Task ids.Task
+}
+
+func (*ReservationHeldError) Error() string {
+	return "store: the path is reserved by another identity"
+}
+
 // Reserved is a reservation write's answer: the row, and the current name
 // of its holder, read in the write's transaction.
 type Reserved struct {
-	Names       map[wire.IdentityID]Named
+	Names       map[ids.Identity]Named
 	Reservation Reservation
 }
 
@@ -491,17 +553,21 @@ type Task struct {
 	UnownedSince time.Time
 	// Opened is set only on the answer of the write that opened the task:
 	// the ref of the opening post it wrote.
-	Opened        *wire.MessageRef
+	Opened *ids.MessageRef
+	// Names is set only on a write's answer: the name of every identity
+	// the row names, read in the write's transaction, so a write that
+	// committed reads nothing after its commit to answer.
+	Names         map[ids.Identity]Named
 	State         rule.State
 	UnownedReason FreedReason
-	Path          wire.WorkPath
+	Path          ids.WorkPath
 	Title         string
 	Body          string
 	Note          string
 	Tag           string
 	Refs          []string
-	NeededBy      []wire.TaskID
-	Needs         []wire.TaskID
+	NeededBy      []ids.Task
+	Needs         []ids.Task
 	// Dependants, UnblocksCount and HoldsBack are derived only by a
 	// blocking read: the open tasks and drafts that directly need this
 	// one, those it alone holds back, and the distinct open tasks and
@@ -509,11 +575,14 @@ type Task struct {
 	Dependants    []Dependant
 	UnblocksCount int
 	HoldsBack     int
-	ID            wire.TaskID
+	ID            ids.Task
 	// Owner is 0 for none, and always 0 on a draft.
-	Owner     wire.IdentityID
-	LastOwner wire.IdentityID
-	Project   wire.ProjectID
+	Owner     ids.Identity
+	LastOwner ids.Identity
+	// Project is the project the task names, 0 for none; Counted is the
+	// one it counts in (CountedIn).
+	Project   ids.Project
+	Counted   ids.Project
 	NeedsDone bool
 	Current   bool
 	// SecretWarnedTitle and SecretWarnedBody record that the field matched
@@ -528,9 +597,26 @@ type Task struct {
 type Dependant struct {
 	Title    string
 	Column   rule.Column
-	ID       wire.TaskID
-	Owner    wire.IdentityID
+	ID       ids.Task
+	Owner    ids.Identity
 	Unblocks bool
+}
+
+// Identities is every identity t's row names: its owner, the owner it
+// last had and its dependants' owners.
+func (t *Task) Identities() []ids.Identity {
+	var who []ids.Identity
+	for _, id := range []ids.Identity{t.Owner, t.LastOwner} {
+		if id != 0 {
+			who = append(who, id)
+		}
+	}
+	for i := range t.Dependants {
+		if t.Dependants[i].Owner != 0 {
+			who = append(who, t.Dependants[i].Owner)
+		}
+	}
+	return who
 }
 
 // Rule is the part of t the rule package reads.
@@ -541,12 +627,12 @@ func (t *Task) Rule() rule.Task {
 // TaskCreate is a new task by By. Own makes By its owner in the same write.
 type TaskCreate struct {
 	Revisit time.Time
-	Path    wire.WorkPath
+	Path    ids.WorkPath
 	Title   string
 	Body    string
 	State   rule.State
-	By      wire.IdentityID
-	Project wire.ProjectID
+	By      ids.Identity
+	Project ids.Project
 	Own     bool
 	// SecretWarnedTitle and SecretWarnedBody are the fields' secret
 	// matches, stored on the row.
@@ -565,9 +651,9 @@ type TaskUpdate struct {
 	Refs         *[]string
 	Revisit      *time.Time
 	State        *rule.State
-	Owner        *wire.Name
-	Project      *wire.ProjectID
-	By           wire.IdentityID
+	Owner        *ids.Name
+	Project      *ids.Project
+	By           ids.Identity
 	ClearBody    bool
 	ClearProject bool
 	ClearRevisit bool
@@ -587,14 +673,14 @@ type TaskUpdate struct {
 type TaskQuery struct {
 	UpdatedBefore time.Time
 	Since         time.Time
-	Path          wire.WorkPath
-	Blocking      wire.Name
+	Path          ids.WorkPath
+	Blocking      ids.Name
 	States        []rule.State
 	Columns       []rule.Column
 	Window        Window
-	Project       wire.ProjectID
-	Owner         wire.IdentityID
-	BlockingID    wire.IdentityID
+	Project       ids.Project
+	Owner         ids.Identity
+	BlockingID    ids.Identity
 	Unowned       bool
 	Due           bool
 }
@@ -604,8 +690,8 @@ type Project struct {
 	Name      string
 	Outcome   string
 	Tag       string
-	Paths     []wire.WorkPath
-	ID        wire.ProjectID
+	Paths     []ids.WorkPath
+	ID        ids.Project
 	Remaining int
 	Ready     int
 	Drafts    int
@@ -616,7 +702,7 @@ type Project struct {
 // outcome.
 type ProjectUpdate struct {
 	Name         *string
-	Paths        *[]wire.WorkPath
+	Paths        *[]ids.WorkPath
 	Outcome      *string
 	ClearOutcome bool
 }
@@ -628,11 +714,22 @@ var ErrLeasesPending = errors.New("store: leases are not served by this build")
 // NameHeldError is a name another identity holds. Reason, the name_held
 // answer's reason, is live, dormant, old_name or retired.
 type NameHeldError struct {
-	Name   wire.Name
+	Name   ids.Name
 	Reason string
 }
 
 func (e *NameHeldError) Error() string { return "store: the name is held (" + e.Reason + ")" }
+
+// DelegatesError refuses a key's call from a session whose identity holds
+// an unspent delegate link or a live delegate sharing that session, when
+// the call names neither a delegate (As) nor Self: a subagent or workflow
+// step shares its parent's session, so the call may be one that forgot
+// grelot as. Handles are those delegates', sorted.
+type DelegatesError struct {
+	Handles []ids.Handle
+}
+
+func (*DelegatesError) Error() string { return "store: the session's identity has delegates" }
 
 // LinkHash is a delegate link's SHA-256, the only form a store keeps.
 type LinkHash [sha256.Size]byte
@@ -643,17 +740,33 @@ func HashLink(secret string) LinkHash { return sha256.Sum256([]byte(secret)) }
 // Grant is a delegate link Parent asks for, named Label; Link is the
 // hash of the secret shown once to Parent.
 type Grant struct {
-	Label  wire.Name
+	Label  ids.Name
 	TTL    time.Duration
 	Link   LinkHash
-	Parent wire.IdentityID
+	Parent ids.Identity
 }
 
 // Link is a minted delegate link's deadline and the handle its delegate
 // registers as.
 type Link struct {
 	Expires time.Time
-	Handle  wire.Handle
+	Handle  ids.Handle
+}
+
+// Where is where a session runs, as keyed hashes only; an empty field is
+// unknown.
+type Where struct {
+	Machine     string
+	Environment string
+	Checkouts   []Checkout
+}
+
+// Checkout is the working tree of the repo whose canonical root is Repo:
+// ID its checkout id, Remote the hash of its remote's key.
+type Checkout struct {
+	Repo   ids.WorkPath
+	ID     string
+	Remote string
 }
 
 // Registration registers the identity a key's session acts as. Link is
@@ -662,27 +775,37 @@ type Link struct {
 // the session runs, nil for a delegate, which runs in its parent's.
 type Registration struct {
 	Link        *LinkHash
-	Where       *wire.Where
-	Name        wire.Name
+	Where       *Where
+	Name        ids.Name
 	Description string
 	Session     string
 	KeyID       string
-	Paths       []wire.WorkPath
+	Paths       []ids.WorkPath
 	TakeOver    bool
 }
 
 // Identity is an identity row. Tag is built from the binding revision and
-// the current open; KeyID is the key it is bound to.
+// the current open; KeyID is the key it is bound to. Names is set only on
+// a write's answer: its parent's name, read in the write's transaction.
 type Identity struct {
 	Created     time.Time
-	Name        wire.Name
+	Names       map[ids.Identity]Named
+	Name        ids.Name
 	Description string
 	KeyID       string
 	Tag         string
-	Paths       []wire.WorkPath
-	ID          wire.IdentityID
-	Generation  wire.Generation
-	Parent      wire.IdentityID
+	Paths       []ids.WorkPath
+	ID          ids.Identity
+	Generation  ids.Generation
+	Parent      ids.Identity
+}
+
+// Identities is the identity id's row names: its parent, if any.
+func (id *Identity) Identities() []ids.Identity {
+	if id.Parent == 0 {
+		return nil
+	}
+	return []ids.Identity{id.Parent}
 }
 
 // Registered is a registration's answer: Existing says the session's live
@@ -698,11 +821,11 @@ var ErrNameMismatch = errors.New("store: the name does not name the identity")
 // Transfer moves identity ID of generation Generation, which Name names
 // now, from key OldKey to key NewKey.
 type Transfer struct {
-	Name       wire.Name
+	Name       ids.Name
 	OldKey     string
 	NewKey     string
-	ID         wire.IdentityID
-	Generation wire.Generation
+	ID         ids.Identity
+	Generation ids.Generation
 }
 
 // Daily is a count per day from Days[0], one series per key: DailyPosts
@@ -717,15 +840,15 @@ type Daily[K comparable] struct {
 // DormantSince is a dormant identity's lease end, zero for a live one.
 type Named struct {
 	DormantSince time.Time
-	Name         wire.Name
+	Name         ids.Name
 	Registered   bool
 }
 
 // Renamed is an old name a request spelled and the identity it resolved
 // to in its window.
 type Renamed struct {
-	Name wire.Name
-	Now  wire.IdentityID
+	Name ids.Name
+	Now  ids.Identity
 }
 
 // ErrHoldsWork is a retirement refused while the identity, or a delegate
@@ -736,8 +859,8 @@ var ErrHoldsWork = errors.New("store: the identity holds work")
 // Name a dormant identity of Where's environment moved to Session; a TTL
 // of 0 keeps the store's default lease.
 type Revival struct {
-	Where   *wire.Where
-	Name    wire.Name
+	Where   *Where
+	Name    ids.Name
 	Session string
 	KeyID   string
 	TTL     time.Duration
@@ -765,12 +888,67 @@ const (
 	StateNone    = "none"
 )
 
-// MeQuery asks who acts for KeyID and Session; Proc names the caller's CLI
+// MeQuery asks who acts for KeyID and Session, or, with ID set, reads that
+// identity, as for a session acting as @user. Proc names the caller's CLI
 // process, for the take-over hint of a key acting for no identity.
 type MeQuery struct {
 	KeyID   string
 	Session string
 	Proc    string
+	ID      ids.Identity
+}
+
+// ActQuery is what a call was admitted with: a machine key, KeyID, with
+// the identity headers it sent, or, with Key false, a person's session,
+// which acts as @user.
+type ActQuery struct {
+	KeyID   string
+	Session string
+	As      string
+	Key     bool
+	Self    bool
+}
+
+// Revision is an identity row's generation and binding revision. A
+// take-over and a revive onto another session advance the generation,
+// and every transfer the binding revision.
+type Revision struct {
+	Generation int64
+	Binding    uint64
+}
+
+// Bound is what a call resolves to: the identity it acts as and, for a
+// key, the revision of every row in the call's authority chain as it was
+// admitted: Acts, the row of the identity the call acts as, and Session,
+// the row its key and session are bound to, which is that same row unless
+// the call acts through Grelot-As as a delegate of it. The chain has no
+// third link: Grelot-As names only a delegate of the session's identity,
+// and a delegate mints no delegate.
+type Bound struct {
+	ID      ids.Identity
+	Acts    Revision
+	Session Revision
+}
+
+// Acting is the binding a key's call was admitted under: the query its
+// key and identity headers made and what it resolved to.
+type Acting struct {
+	Query ActQuery
+	Bound
+}
+
+type actingKey struct{}
+
+// WithActing attaches a, the binding a key's call was admitted under, to
+// ctx, for the store's transactions run under ctx to check.
+func WithActing(ctx context.Context, a *Acting) context.Context {
+	return context.WithValue(ctx, actingKey{}, *a)
+}
+
+// ActingOf answers the binding WithActing put on ctx.
+func ActingOf(ctx context.Context) (Acting, bool) {
+	a, ok := ctx.Value(actingKey{}).(Acting)
+	return a, ok
 }
 
 // Me is GET /api/me's row. State none has only Hint, the take-over line
@@ -787,24 +965,25 @@ type Me struct {
 	Delegates    []Identity
 	Links        []Link
 	Unread       Unread
-	Current      wire.TaskID
+	Current      ids.Task
 	Push         bool
 }
 
 // IdentityPatch changes the fields it sets on an identity; a zero Lease
 // renews nothing, a nil Where keeps the recorded one.
 type IdentityPatch struct {
-	Name        *wire.Name
+	Name        *ids.Name
 	Description *string
-	Paths       *[]wire.WorkPath
-	Where       *wire.Where
+	Paths       *[]ids.WorkPath
+	Where       *Where
 	Lease       time.Time
 }
 
-// Revoked is a delegate revoke's answer: the delegates it ended and
-// whether an unspent link went.
+// Revoked is a delegate revoke's answer: the delegates it ended, with
+// their names read in the same write, and whether an unspent link went.
 type Revoked struct {
-	Ended []wire.IdentityID
+	Names map[ids.Identity]Named
+	Ended []ids.Identity
 	Link  bool
 }
 
@@ -828,7 +1007,7 @@ func (LifecycleEvent) Values() []string {
 // says the turn is held for the waking ones, Down that the identity's wake
 // is down with none to show, once per episode.
 type Held struct {
-	Shown  *wire.MessageRef
+	Shown  *ids.MessageRef
 	Wake   string
 	Unread Unread
 	Block  bool

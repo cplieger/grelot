@@ -15,14 +15,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 var (
@@ -42,35 +43,39 @@ type project struct {
 
 // Names resolves a name a call spells to the identity holding it; with
 // current false a name in its old-name window resolves too.
-type Names func(name wire.Name, current bool) (wire.IdentityID, bool)
+type Names func(name ids.Name, current bool) (ids.Identity, bool)
+
+// Named answers each id's current name, read under the store's lock.
+type Named func(who []ids.Identity) map[ids.Identity]store.Named
 
 // Tasks is the fixture store. The zero value is not usable; call New.
 type Tasks struct {
 	now      func() time.Time
 	names    Names
-	tasks    map[wire.TaskID]*task
-	projects map[wire.ProjectID]*project
-	waits    map[wire.TaskID][]wire.IdentityID
+	named    Named
+	tasks    map[ids.Task]*task
+	projects map[ids.Project]*project
+	waits    map[ids.Task][]ids.Identity
 	open     string
-	lastTask wire.TaskID
-	lastProj wire.ProjectID
+	lastTask ids.Task
+	lastProj ids.Project
 	mu       sync.Mutex
 }
 
 // New answers an empty store whose clock is now, time.Now when nil, whose
-// names resolve through names under the store's lock, as the bolttable
-// store resolves them in its transaction. Each store is its own open, so a tag
-// read from another store is stale.
-func New(now func() time.Time, names Names) *Tasks {
+// names resolve through names under the store's lock and whose write
+// answers carry the names named reads under it, none when nil. Each store is its own
+// open, so a tag read from another store is stale.
+func New(now func() time.Time, names Names, named Named) *Tasks {
 	if now == nil {
 		now = time.Now
 	}
 	var epoch [16]byte
 	_, _ = rand.Read(epoch[:]) // crypto/rand.Read never fails (Go 1.24).
 	return &Tasks{
-		now: now, names: names, open: hex.EncodeToString(epoch[:]),
-		tasks: map[wire.TaskID]*task{}, projects: map[wire.ProjectID]*project{},
-		waits: map[wire.TaskID][]wire.IdentityID{},
+		now: now, names: names, named: named, open: hex.EncodeToString(epoch[:]),
+		tasks: map[ids.Task]*task{}, projects: map[ids.Project]*project{},
+		waits: map[ids.Task][]ids.Identity{},
 	}
 }
 
@@ -87,7 +92,7 @@ func (f *Tasks) CreateTask(_ context.Context, c *store.TaskCreate) (store.Task, 
 	if c.Project != 0 && f.projects[c.Project] == nil {
 		return store.Task{}, fmt.Errorf("project %d: %w", c.Project, store.ErrNotFound)
 	}
-	if f.lastTask == wire.MaxID {
+	if f.lastTask == ids.Max {
 		return store.Task{}, errTaskIDs
 	}
 	f.lastTask++
@@ -102,11 +107,11 @@ func (f *Tasks) CreateTask(_ context.Context, c *store.TaskCreate) (store.Task, 
 	}
 	f.tasks[t.ID] = t
 	f.touch(t, now)
-	return f.view(t), nil
+	return f.answer(t), nil
 }
 
 // Task answers the task id, or store.ErrNotFound.
-func (f *Tasks) Task(_ context.Context, id wire.TaskID) (store.Task, error) {
+func (f *Tasks) Task(_ context.Context, id ids.Task) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.tasks[id]
@@ -129,17 +134,17 @@ func (f *Tasks) Tasks(_ context.Context, q *store.TaskQuery) (store.Page[store.T
 		}
 		blocking = id
 	}
-	var ids []wire.TaskID
+	var matched []ids.Task
 	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
 		if f.selects(q, f.tasks[id], blocking) {
-			ids = append(ids, id)
+			matched = append(matched, id)
 		}
 	}
 	if blocking == 0 {
-		return window(ids, q.Window, func(id wire.TaskID) store.Task { return f.view(f.tasks[id]) })
+		return window(matched, q.Window, func(id ids.Task) store.Task { return f.view(f.tasks[id]) })
 	}
-	rows := make([]store.Task, 0, len(ids))
-	for _, id := range ids {
+	rows := make([]store.Task, 0, len(matched))
+	for _, id := range matched {
 		v, err := f.blockingView(f.tasks[id])
 		if err != nil {
 			return store.Page[store.Task]{}, err
@@ -151,7 +156,7 @@ func (f *Tasks) Tasks(_ context.Context, q *store.TaskQuery) (store.Page[store.T
 }
 
 // resolve answers the identity name holds, or a *store.UnknownNameError.
-func (f *Tasks) resolve(name wire.Name, current bool) (wire.IdentityID, error) {
+func (f *Tasks) resolve(name ids.Name, current bool) (ids.Identity, error) {
 	if f.names != nil {
 		if id, ok := f.names(name, current); ok {
 			return id, nil
@@ -160,10 +165,10 @@ func (f *Tasks) resolve(name wire.Name, current bool) (wire.IdentityID, error) {
 	return 0, &store.UnknownNameError{Name: name}
 }
 
-func (f *Tasks) selects(q *store.TaskQuery, t *task, blocking wire.IdentityID) bool {
+func (f *Tasks) selects(q *store.TaskQuery, t *task, blocking ids.Identity) bool {
 	switch {
 	case q.Path != "" && t.Path != q.Path,
-		q.Project != 0 && t.Project != q.Project,
+		q.Project != 0 && (f.projects[q.Project] == nil || !f.projects[q.Project].Member(t.Path, t.Project)),
 		len(q.States) > 0 && !slices.Contains(q.States, t.State),
 		len(q.Columns) > 0 && !slices.Contains(q.Columns, f.column(t)),
 		q.Owner != 0 && t.Owner != q.Owner,
@@ -179,7 +184,7 @@ func (f *Tasks) selects(q *store.TaskQuery, t *task, blocking wire.IdentityID) b
 
 // blocks reports whether t is an open task of owner that another open
 // task or draft directly needs.
-func (f *Tasks) blocks(t *task, owner wire.IdentityID) bool {
+func (f *Tasks) blocks(t *task, owner ids.Identity) bool {
 	if t.State != rule.Open || t.Owner != owner {
 		return false
 	}
@@ -227,7 +232,7 @@ func (f *Tasks) blockingView(t *task) (store.Task, error) {
 
 // dependant is o as a dependant of the task need, unblocking it when
 // every other need of o is done.
-func (f *Tasks) dependant(o *task, need wire.TaskID) store.Dependant {
+func (f *Tasks) dependant(o *task, need ids.Task) store.Dependant {
 	others := make([]rule.State, 0, len(o.Needs))
 	for _, n := range o.Needs {
 		if n != need {
@@ -248,7 +253,7 @@ func (f *Tasks) column(t *task) rule.Column {
 }
 
 // UpdateTask applies u if tag is the task's current tag.
-func (f *Tasks) UpdateTask(_ context.Context, id wire.TaskID, tag string, u *store.TaskUpdate) (store.Task, error) {
+func (f *Tasks) UpdateTask(_ context.Context, id ids.Task, tag string, u *store.TaskUpdate) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.tasks[id]
@@ -261,7 +266,7 @@ func (f *Tasks) UpdateTask(_ context.Context, id wire.TaskID, tag string, u *sto
 	if u.Project != nil && f.projects[*u.Project] == nil {
 		return store.Task{}, fmt.Errorf("project %d: %w", *u.Project, store.ErrNotFound)
 	}
-	var owner *wire.IdentityID
+	var owner *ids.Identity
 	if u.Owner != nil {
 		id, err := f.resolve(*u.Owner, false)
 		if err != nil {
@@ -269,104 +274,26 @@ func (f *Tasks) UpdateTask(_ context.Context, id wire.TaskID, tag string, u *sto
 		}
 		owner = &id
 	}
-	next, err := moved(&t.Task, u, owner)
+	next, err := u.Moved(&t.Task, owner)
 	if err != nil {
 		return store.Task{}, err
 	}
 	if (u.Revisit != nil || u.ClearRevisit) && next.State != rule.Draft {
 		return store.Task{}, store.ErrNotDraft
 	}
-	edited(&next, u)
+	u.Edit(&next)
 	now := f.now()
-	keepLastOwner(&next, t.Owner, now)
+	next.KeepLastOwner(t.Owner, now, store.FreedReleased)
+	if reflect.DeepEqual(next, t.Task) {
+		return f.answer(t), nil
+	}
 	t.Task = next
 	f.touch(t, now)
-	return f.view(t), nil
-}
-
-// edited sets on t each field u sends and clears each it clears.
-func edited(t *store.Task, u *store.TaskUpdate) {
-	switch {
-	case u.ClearRevisit:
-		t.Revisit = time.Time{}
-	case u.Revisit != nil:
-		t.Revisit = *u.Revisit
-	}
-	switch {
-	case u.ClearBody:
-		t.Body, t.SecretWarnedBody = "", false
-	case u.Body != nil:
-		t.Body, t.SecretWarnedBody = *u.Body, u.SecretWarnedBody
-	}
-	switch {
-	case u.ClearProject:
-		t.Project = 0
-	case u.Project != nil:
-		t.Project = *u.Project
-	}
-	if u.Title != nil {
-		t.Title, t.SecretWarnedTitle = *u.Title, u.SecretWarnedTitle
-	}
-	if u.Refs != nil {
-		t.Refs = slices.Clone(*u.Refs)
-	}
-}
-
-// keepLastOwner records on t, whose owner was prev, the owner a release
-// left it without, and clears the record once t has an owner again or is
-// closed, as the store's writes do.
-func keepLastOwner(t *store.Task, prev wire.IdentityID, now time.Time) {
-	switch {
-	case t.Owner != 0 || t.State == rule.Done || t.State == rule.Dropped:
-		t.LastOwner, t.UnownedSince, t.UnownedReason = 0, time.Time{}, ""
-	case prev != 0:
-		t.LastOwner, t.UnownedSince, t.UnownedReason = prev, now, store.FreedReleased
-	}
-}
-
-// moved answers t after p's state move and the move to owner, each checked
-// by the rule package as the matching action row would be.
-func moved(from *store.Task, p *store.TaskUpdate, owner *wire.IdentityID) (store.Task, error) {
-	t := *from
-	if p.State != nil && *p.State != t.State {
-		if !t.State.CanMoveTo(*p.State) {
-			return t, &rule.RefusalError{Code: rule.CodeTransition, From: t.State, To: *p.State}
-		}
-		r, _, err := rule.Apply(t.Rule(), rule.Call{Action: moveAction(*p.State), Caller: int64(p.By)})
-		if err != nil {
-			return t, err
-		}
-		t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
-	}
-	if owner != nil && *owner != t.Owner {
-		c := rule.Call{Action: rule.ActionGive, Caller: int64(p.By), To: int64(*owner)}
-		if *owner == p.By {
-			c = rule.Call{Action: rule.ActionTake, Caller: int64(p.By)}
-		}
-		r, _, err := rule.Apply(t.Rule(), c)
-		if err != nil {
-			return t, err
-		}
-		t.Owner, t.Current = wire.IdentityID(r.Owner), r.Current
-	}
-	return t, nil
-}
-
-// moveAction is the action an update's state field takes to reach to, a move
-// the transition table allows.
-func moveAction(to rule.State) rule.Action {
-	switch to {
-	case rule.Done:
-		return rule.ActionDone
-	case rule.Dropped:
-		return rule.ActionDrop
-	default:
-		return rule.ActionOpen
-	}
+	return f.answer(t), nil
 }
 
 // Give hands by's task to the identity to names.
-func (f *Tasks) Give(_ context.Context, id wire.TaskID, by wire.IdentityID, to wire.Name) (store.Task, error) {
+func (f *Tasks) Give(_ context.Context, id ids.Task, by ids.Identity, to ids.Name) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	who, err := f.resolve(to, false)
@@ -377,21 +304,21 @@ func (f *Tasks) Give(_ context.Context, id wire.TaskID, by wire.IdentityID, to w
 }
 
 // Act applies c, and with start makes the task the caller's current one.
-func (f *Tasks) Act(_ context.Context, id wire.TaskID, c rule.Call, start bool) (store.Task, error) {
+func (f *Tasks) Act(_ context.Context, id ids.Task, c rule.Call, start bool) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.act(id, c, start, "")
 }
 
 // Close applies c, a done or a drop, and records a non-empty note.
-func (f *Tasks) Close(_ context.Context, id wire.TaskID, c rule.Call, note string) (store.Task, error) {
+func (f *Tasks) Close(_ context.Context, id ids.Task, c rule.Call, note string) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.act(id, c, false, note)
 }
 
 // act is Act under f.mu, recording note when the call changes the task.
-func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool, note string) (store.Task, error) {
+func (f *Tasks) act(id ids.Task, c rule.Call, start bool, note string) (store.Task, error) {
 	t, ok := f.tasks[id]
 	if !ok {
 		return store.Task{}, fmt.Errorf("task %d: %w", id, store.ErrNotFound)
@@ -406,29 +333,29 @@ func (f *Tasks) act(id wire.TaskID, c rule.Call, start bool, note string) (store
 		return store.Task{}, err
 	}
 	if !changed {
-		return f.view(t), nil
+		return f.answer(t), nil
 	}
 	now := f.now()
 	if r.Current && !t.Current {
 		for _, o := range f.tasks {
-			if o.ID != id && o.Owner == wire.IdentityID(r.Owner) && o.Current {
+			if o.ID != id && o.Owner == ids.Identity(r.Owner) && o.Current {
 				o.Current = false
 				f.touch(o, now)
 			}
 		}
 	}
 	prev := t.Owner
-	t.State, t.Owner, t.Current = r.State, wire.IdentityID(r.Owner), r.Current
-	keepLastOwner(&t.Task, prev, now)
+	t.State, t.Owner, t.Current = r.State, ids.Identity(r.Owner), r.Current
+	t.KeepLastOwner(prev, now, store.FreedReleased)
 	if note != "" {
 		t.Note = note
 	}
 	f.touch(t, now)
-	return f.view(t), nil
+	return f.answer(t), nil
 }
 
 // Wait records who's wait on an open or draft task.
-func (f *Tasks) Wait(_ context.Context, id wire.TaskID, who wire.IdentityID) (store.Task, error) {
+func (f *Tasks) Wait(_ context.Context, id ids.Task, who ids.Identity) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.tasks[id]
@@ -441,11 +368,11 @@ func (f *Tasks) Wait(_ context.Context, id wire.TaskID, who wire.IdentityID) (st
 	if !slices.Contains(f.waits[id], who) {
 		f.waits[id] = append(f.waits[id], who)
 	}
-	return f.view(t), nil
+	return f.answer(t), nil
 }
 
 // Link records that id needs needs, refusing a link that closes a loop.
-func (f *Tasks) Link(_ context.Context, id, needs wire.TaskID) (store.Task, error) {
+func (f *Tasks) Link(_ context.Context, id, needs ids.Task) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, n := f.tasks[id], f.tasks[needs]
@@ -453,7 +380,7 @@ func (f *Tasks) Link(_ context.Context, id, needs wire.TaskID) (store.Task, erro
 		return store.Task{}, fmt.Errorf("link %d to %d: %w", id, needs, store.ErrNotFound)
 	}
 	if slices.Contains(t.Needs, needs) {
-		return f.view(t), nil
+		return f.answer(t), nil
 	}
 	if err := rule.CheckLink(graph{f}, rule.Link{Task: key(id), Needs: key(needs)}); err != nil {
 		return store.Task{}, err
@@ -461,11 +388,11 @@ func (f *Tasks) Link(_ context.Context, id, needs wire.TaskID) (store.Task, erro
 	t.Needs = append(t.Needs, needs)
 	slices.Sort(t.Needs)
 	f.touch(t, f.now())
-	return f.view(t), nil
+	return f.answer(t), nil
 }
 
 // Unlink removes the link id needs needs, if there is one.
-func (f *Tasks) Unlink(_ context.Context, id, needs wire.TaskID) (store.Task, error) {
+func (f *Tasks) Unlink(_ context.Context, id, needs ids.Task) (store.Task, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t := f.tasks[id]
@@ -476,14 +403,14 @@ func (f *Tasks) Unlink(_ context.Context, id, needs wire.TaskID) (store.Task, er
 		t.Needs = slices.Delete(t.Needs, i, i+1)
 		f.touch(t, f.now())
 	}
-	return f.view(t), nil
+	return f.answer(t), nil
 }
 
 // CreateProject records p's name, paths and outcome under a new id.
 func (f *Tasks) CreateProject(_ context.Context, p *store.Project) (store.Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.lastProj == wire.MaxID {
+	if f.lastProj == ids.Max {
 		return store.Project{}, errProjectIDs
 	}
 	f.lastProj++
@@ -496,12 +423,12 @@ func (f *Tasks) CreateProject(_ context.Context, p *store.Project) (store.Projec
 func (f *Tasks) Projects(_ context.Context, w store.Window) (store.Page[store.Project], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	ids := slices.Sorted(maps.Keys(f.projects))
-	return window(ids, w, func(id wire.ProjectID) store.Project { return f.projectView(f.projects[id]) })
+	keys := slices.Sorted(maps.Keys(f.projects))
+	return window(keys, w, func(id ids.Project) store.Project { return f.projectView(f.projects[id]) })
 }
 
 // UpdateProject applies u if tag is the project's current tag.
-func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag string, u *store.ProjectUpdate) (store.Project, error) {
+func (f *Tasks) UpdateProject(_ context.Context, id ids.Project, tag string, u *store.ProjectUpdate) (store.Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.projects[id]
@@ -511,6 +438,7 @@ func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag string, 
 	if tag != f.tag(r.rev) {
 		return store.Project{}, store.ErrStale
 	}
+	name, paths, outcome := r.Name, slices.Clone(r.Paths), r.Outcome
 	if u.Name != nil {
 		r.Name = *u.Name
 	}
@@ -523,7 +451,9 @@ func (f *Tasks) UpdateProject(_ context.Context, id wire.ProjectID, tag string, 
 	case u.Outcome != nil:
 		r.Outcome = *u.Outcome
 	}
-	r.rev++
+	if r.Name != name || r.Outcome != outcome || !slices.Equal(r.Paths, paths) {
+		r.rev++
+	}
 	return f.projectView(r), nil
 }
 
@@ -558,6 +488,16 @@ func (f *Tasks) needsDone(t *task) bool {
 	return rule.NeedsDone(states)
 }
 
+// answer is a write's answer: t's view with the names it names, read under
+// f.mu.
+func (f *Tasks) answer(t *task) store.Task {
+	v := f.view(t)
+	if f.named != nil {
+		v.Names = f.named(v.Identities())
+	}
+	return v
+}
+
 // view answers a copy of t with its derived fields, so a caller holds no
 // slice the store later changes.
 func (f *Tasks) view(t *task) store.Task {
@@ -566,6 +506,7 @@ func (f *Tasks) view(t *task) store.Task {
 	v.Needs = slices.Clone(t.Needs)
 	v.Refs = slices.Clone(t.Refs)
 	v.NeedsDone = f.needsDone(t)
+	v.Counted = store.CountedIn(t.Path, t.Project, f.projectList())
 	v.NeededBy = nil
 	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
 		if slices.Contains(f.tasks[id].Needs, t.ID) {
@@ -579,8 +520,9 @@ func (f *Tasks) projectView(r *project) store.Project {
 	v := r.Project
 	v.Tag = f.tag(r.rev)
 	v.Paths = slices.Clone(r.Paths)
+	ps := f.projectList()
 	for _, t := range f.tasks {
-		if t.Project != r.ID {
+		if store.CountedIn(t.Path, t.Project, ps) != r.ID {
 			continue
 		}
 		switch t.State {
@@ -599,6 +541,15 @@ func (f *Tasks) projectView(r *project) store.Project {
 		}
 	}
 	return v
+}
+
+// projectList is every project by id.
+func (f *Tasks) projectList() []store.Project {
+	out := make([]store.Project, 0, len(f.projects))
+	for _, id := range slices.Sorted(maps.Keys(f.projects)) {
+		out = append(out, f.projects[id].Project)
+	}
+	return out
 }
 
 type graph struct{ f *Tasks }
@@ -631,13 +582,13 @@ func (g graph) NeededBy(id string) ([]string, error) {
 
 func (g graph) task(id string) (*task, error) {
 	n, err := strconv.ParseInt(id, 10, 64)
-	if err != nil || g.f.tasks[wire.TaskID(n)] == nil {
+	if err != nil || g.f.tasks[ids.Task(n)] == nil {
 		return nil, fmt.Errorf("task %q: %w", id, store.ErrNotFound)
 	}
-	return g.f.tasks[wire.TaskID(n)], nil
+	return g.f.tasks[ids.Task(n)], nil
 }
 
-func key(id wire.TaskID) string { return strconv.FormatInt(int64(id), 10) }
+func key(id ids.Task) string { return strconv.FormatInt(int64(id), 10) }
 
 // order is a window's sort: compare is the list order of its keys, and
 // put and get write and read a key as a position of size bytes.
@@ -663,16 +614,16 @@ var blockingOrder = order[store.Task]{
 	get: func(b []byte) store.Task {
 		return store.Task{
 			HoldsBack: int(binary.BigEndian.Uint64(b)), UnblocksCount: int(binary.BigEndian.Uint64(b[8:])),
-			ID: wire.TaskID(binary.BigEndian.Uint64(b[16:])),
+			ID: ids.Task(binary.BigEndian.Uint64(b[16:])),
 		}
 	},
 	size: 24,
 }
 
-// window answers the page of ids, ascending, that w selects; a position
+// window answers the page of keys, ascending, that w selects; a position
 // is the row's id as 8 big-endian bytes.
-func window[K ~int64, T any](ids []K, w store.Window, row func(K) T) (store.Page[T], error) {
-	return ordered(ids, w, order[K]{
+func window[K ~int64, T any](keys []K, w store.Window, row func(K) T) (store.Page[T], error) {
+	return ordered(keys, w, order[K]{
 		compare: cmp.Compare[K],
 		put:     func(k K) []byte { return binary.BigEndian.AppendUint64(nil, uint64(k)) },
 		get:     func(b []byte) K { return K(binary.BigEndian.Uint64(b)) },

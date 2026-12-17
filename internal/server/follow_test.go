@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
-	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // A follow's target is {kind, path?, id?}: a path names its path, every
@@ -109,11 +109,11 @@ func TestHistoryAbout(t *testing.T) {
 		name     string
 		target   string
 		wantKind rule.AboutKind
-		wantRef  wire.MessageRef
+		wantRef  ids.MessageRef
 		want     store.HistoryQuery
 	}{
-		{name: "a post", target: "/api/history?about=post:1", root: &store.HistoryRoot{Message: &root}, wantKind: rule.AboutPost, wantRef: wire.MessageRef{Kind: wire.MessagePost, ID: 1}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 1}}},
-		{name: "a poll by choice", target: "/api/history?about=poll:2&choice=A", root: &store.HistoryRoot{Message: &poll}, wantKind: rule.AboutPoll, wantRef: wire.MessageRef{Kind: wire.MessagePoll, ID: 2}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPoll, ID: 2}, Choice: "A"}},
+		{name: "a post", target: "/api/history?about=post:1", root: &store.HistoryRoot{Message: &root}, wantKind: rule.AboutPost, wantRef: ids.MessageRef{Kind: ids.MessagePost, ID: 1}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 1}}},
+		{name: "a poll by choice", target: "/api/history?about=poll:2&choice=A", root: &store.HistoryRoot{Message: &poll}, wantKind: rule.AboutPoll, wantRef: ids.MessageRef{Kind: ids.MessagePoll, ID: 2}, want: store.HistoryQuery{About: store.About{Kind: rule.AboutPoll, ID: 2}, Choice: "A"}},
 		{name: "a ref naming nothing", target: "/api/history?about=post:999", want: store.HistoryQuery{About: store.About{Kind: rule.AboutPost, ID: 999}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

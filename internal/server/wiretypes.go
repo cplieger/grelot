@@ -6,6 +6,8 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/v2/internal/ids"
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -46,9 +48,9 @@ type PreviousHolder struct {
 }
 
 // previousOf renders id as names holds it, with its presence.
-func previousOf(names map[wire.IdentityID]store.Named, id wire.IdentityID) PreviousHolder {
+func previousOf(names map[ids.Identity]store.Named, id ids.Identity) PreviousHolder {
 	n, ok := names[id]
-	p := PreviousHolder{ID: id, Name: n.Name, Registered: n.Registered, Presence: PresenceLive}
+	p := PreviousHolder{ID: wire.IdentityID(id), Name: wire.Name(n.Name), Registered: n.Registered, Presence: PresenceLive}
 	switch {
 	case !ok || !n.Registered:
 		p.Presence = PresenceRetired
@@ -74,6 +76,15 @@ func refuse(c errcode.Code, msg string, fields errcode.FieldErrors) *httpwire.Er
 	return &httpwire.Error{Code: c, Message: msg, Fields: fields}
 }
 
+// checkName refuses n, the request member at path, unless it is an
+// identity's own name.
+func checkName(path string, n wire.Name) error {
+	if rule.ValidName(string(n)) {
+		return nil
+	}
+	return refuse(codeInvalidBody, "a name is 2 to 48 lowercase letters, digits and dashes, starting with a letter or a digit", errcode.FieldErrors{{Path: path, Code: errcode.FieldPattern}})
+}
+
 // The request members the handlers' own refusals name most.
 const (
 	fieldName = "name"
@@ -86,21 +97,57 @@ func sentAndCleared() *httpwire.Error {
 	return refuse(codeInvalidBody, "a field is either sent or named in clear, not both", errcode.FieldErrors{{Path: "clear", Code: errcode.FieldDuplicate}})
 }
 
-// refs renders ids as IdentityRefs under their current names.
-func (s *Server) refs(ctx context.Context, ids ...wire.IdentityID) ([]IdentityRef, error) {
-	names, err := s.stores.Identities.Names(ctx, ids)
+// refs renders who as IdentityRefs under their current names.
+func (s *Server) refs(ctx context.Context, who ...ids.Identity) ([]IdentityRef, error) {
+	names, err := s.stores.Identities.Names(ctx, who)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]IdentityRef, len(ids))
-	for i, id := range ids {
+	out := make([]IdentityRef, len(who))
+	for i, id := range who {
 		out[i] = refOf(names, id)
 	}
 	return out, nil
 }
 
 // refOf renders id under the name names holds for it.
-func refOf(names map[wire.IdentityID]store.Named, id wire.IdentityID) IdentityRef {
+func refOf(names map[ids.Identity]store.Named, id ids.Identity) IdentityRef {
 	n := names[id]
-	return IdentityRef{ID: id, Name: n.Name, Registered: n.Registered}
+	return IdentityRef{ID: wire.IdentityID(id), Name: wire.Name(n.Name), Registered: n.Registered}
+}
+
+// idsAs converts each id of s to To; a nil s stays nil.
+func idsAs[To, From ~int64](s []From) []To {
+	if s == nil {
+		return nil
+	}
+	out := make([]To, len(s))
+	for i, v := range s {
+		out[i] = To(v)
+	}
+	return out
+}
+
+// textsAs converts each value of s to To; a nil s stays nil.
+func textsAs[To, From ~string](s []From) []To {
+	if s == nil {
+		return nil
+	}
+	out := make([]To, len(s))
+	for i, v := range s {
+		out[i] = To(v)
+	}
+	return out
+}
+
+// whereOf is w as the store records it.
+func whereOf(w *wire.Where) *store.Where {
+	if w == nil {
+		return nil
+	}
+	out := &store.Where{Machine: string(w.Machine), Environment: string(w.Environment), Checkouts: make([]store.Checkout, len(w.Checkouts))}
+	for i, c := range w.Checkouts {
+		out.Checkouts[i] = store.Checkout{Repo: ids.WorkPath(c.Repo), ID: string(c.ID), Remote: string(c.Remote)}
+	}
+	return out
 }

@@ -54,15 +54,21 @@ func (a *agent) hook(role, stdin string) (code int, stdout string) {
 	return code, stdout
 }
 
+// stall answers nothing for 5 s, or until the client gives up. It aborts
+// instead of returning: a handler that returns sends an empty 200, which
+// can reach the client before its own deadline does.
+func stall(_ http.ResponseWriter, r *http.Request) {
+	select {
+	case <-r.Context().Done():
+	case <-time.After(5 * time.Second):
+	}
+	panic(http.ErrAbortHandler)
+}
+
 // The hook fails open: when the server cannot say whether the session has
 // an identity, it prints one line and holds nothing.
 func TestHookSessionStart_failsOpen(t *testing.T) {
-	slow := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
-		}
-	}))
+	slow := newTestServer(t, http.HandlerFunc(stall))
 	t.Cleanup(slow.Close)
 	failing := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -100,12 +106,7 @@ func TestHookSessionStart_failsOpen(t *testing.T) {
 // no answer it prints the one could-not-check line, within the role's
 // budget, and holds nothing.
 func TestHookSessionStart_aSubagentFailsOpen(t *testing.T) {
-	slow := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
-		}
-	}))
+	slow := newTestServer(t, http.HandlerFunc(stall))
 	t.Cleanup(slow.Close)
 	closed := unreachableURL(t)
 

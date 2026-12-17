@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/docs"
+	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
@@ -42,12 +44,12 @@ func TestPostUnmatchedNames(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		names     []wire.Name
-		resolved  []wire.IdentityID
+		resolved  []ids.Identity
 		unmatched []wire.Name
 	}{
 		{name: "unknown only", names: []wire.Name{"zed"}, resolved: nil, unmatched: []wire.Name{"zed"}},
-		{name: "known and unknown", names: []wire.Name{"bob", "zed"}, resolved: []wire.IdentityID{3}, unmatched: []wire.Name{"zed"}},
-		{name: "known only", names: []wire.Name{"bob"}, resolved: []wire.IdentityID{3}, unmatched: []wire.Name{}},
+		{name: "known and unknown", names: []wire.Name{"bob", "zed"}, resolved: []ids.Identity{3}, unmatched: []wire.Name{"zed"}},
+		{name: "known only", names: []wire.Name{"bob"}, resolved: []ids.Identity{3}, unmatched: []wire.Name{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
@@ -173,7 +175,7 @@ func TestAReplyToAnAnnouncement(t *testing.T) {
 		b := postBody(rule.WakeNames, "ada")
 		b["target"], b["body"] = map[string]any{"kind": "direct", "name": "ada"}, "@ada thanks, works here"
 		rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k2", "s-bob", b))
-		if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || h.msg.posts[0].Target.Direct != 2 || !slices.Equal(h.msg.posts[0].Routed, []wire.IdentityID{2}) {
+		if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || h.msg.posts[0].Target.Direct != 2 || !slices.Equal(h.msg.posts[0].Routed, []ids.Identity{2}) {
 			t.Errorf("answer %d %s, posts %+v; want 201 and a direct post waking ada (2)", rec.Code, rec.Body, h.msg.posts)
 		}
 	})
@@ -262,7 +264,7 @@ func TestCallerResolution(t *testing.T) {
 
 func TestHistoryPages(t *testing.T) {
 	h := newHarness(t)
-	var ids []wire.MessageID
+	var got []ids.Message
 	target := "/api/history?limit=2"
 	for range 4 {
 		rec := h.serve(req(t, http.MethodGet, target, "key k1", "s-ada", nil))
@@ -274,8 +276,8 @@ func TestHistoryPages(t *testing.T) {
 			t.Errorf("total %d, want 5", l.Total)
 		}
 		for _, m := range l.Items {
-			ids = append(ids, m.Ref.ID)
-			if m.Sender != (IdentityRef{ID: 2, Name: "ada", Registered: true}) {
+			got = append(got, m.Ref.ID)
+			if m.Sender == nil || *m.Sender != (IdentityRef{ID: 2, Name: "ada", Registered: true}) {
 				t.Errorf("sender %+v, want ada", m.Sender)
 			}
 		}
@@ -284,8 +286,8 @@ func TestHistoryPages(t *testing.T) {
 		}
 		target = "/api/history?limit=2&cursor=" + l.NextCursor
 	}
-	if !slices.Equal(ids, []wire.MessageID{1, 2, 3, 4, 5}) {
-		t.Errorf("ids %v, want 1 to 5 once each", ids)
+	if !slices.Equal(got, []ids.Message{1, 2, 3, 4, 5}) {
+		t.Errorf("ids %v, want 1 to 5 once each", got)
 	}
 }
 
@@ -392,8 +394,8 @@ func ackAs(t *testing.T, h *harness, key, session string, token wire.PageToken) 
 
 // seqs answers the message ids a page lists, which the fake numbers as
 // their seqs.
-func seqs(p *InboxPage) []wire.MessageID {
-	out := make([]wire.MessageID, len(p.Items))
+func seqs(p *InboxPage) []ids.Message {
+	out := make([]ids.Message, len(p.Items))
 	for i := range p.Items {
 		out[i] = p.Items[i].Ref.ID
 	}
@@ -404,11 +406,11 @@ func TestInboxPage(t *testing.T) {
 	t.Run("a page and its token", func(t *testing.T) {
 		h := newHarness(t)
 		in := readInbox(t, h, "/api/inbox")
-		if !slices.Equal(seqs(&in), []wire.MessageID{4, 5}) || in.Total != 2 || in.Offset != 0 || in.NextCursor != "" || in.PrevCursor != "" || in.Token == "" {
+		if !slices.Equal(seqs(&in), []ids.Message{4, 5}) || in.Total != 2 || in.Offset != 0 || in.NextCursor != "" || in.PrevCursor != "" || in.Token == "" {
 			t.Errorf("inbox %+v, want messages 4 and 5 of 2, no cursor and a token", in)
 		}
 		one := readInbox(t, h, "/api/inbox?limit=1")
-		if !slices.Equal(seqs(&one), []wire.MessageID{4}) || one.Total != 2 || one.NextCursor == "" || one.Token == "" {
+		if !slices.Equal(seqs(&one), []ids.Message{4}) || one.Total != 2 || one.NextCursor == "" || one.Token == "" {
 			t.Errorf("inbox with limit 1 answered %+v, want message 4 of 2 and a next cursor", one)
 		}
 	})
@@ -418,6 +420,14 @@ func TestInboxPage(t *testing.T) {
 			if env := envelope(t, h.serve(req(t, http.MethodGet, "/api/inbox?"+q, "key k1", "s-ada", nil))); env.Code != "bad_query" || !hasField(env, "limit", "range") {
 				t.Errorf("%s: %s %+v, want bad_query with a limit range field", q, env.Code, env.Fields)
 			}
+		}
+	})
+	t.Run("a cursor the store refuses", func(t *testing.T) {
+		h := newHarness(t)
+		h.msg.inboxErr = fmt.Errorf("wrapped: %w", store.ErrCursorMismatch)
+		rec := h.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil))
+		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != store.CodeCursorMismatch {
+			t.Errorf("answered %d %s, want 400 cursor_reader_mismatch", rec.Code, env.Code)
 		}
 	})
 	t.Run("a read writes nothing", func(t *testing.T) {
@@ -449,10 +459,10 @@ func TestInboxAck(t *testing.T) {
 		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 		}
-		if want := []store.Ack{{At: fakeNow, ServedAt: fakeNow, Lo: 4, Hi: 4}}; !slices.Equal(h.msg.acks, want) {
+		if want := []store.Ack{{At: fakeNow, Head: fakeHead, Lo: 4, Hi: 4}}; !slices.Equal(h.msg.acks, want) {
 			t.Errorf("acks %+v, want %+v", h.msg.acks, want)
 		}
-		if next := readInbox(t, h, "/api/inbox"); !slices.Equal(seqs(&next), []wire.MessageID{5}) {
+		if next := readInbox(t, h, "/api/inbox"); !slices.Equal(seqs(&next), []ids.Message{5}) {
 			t.Errorf("after the ack the inbox lists %v, want 5 alone", seqs(&next))
 		}
 		me := decode[MeAnswer](t, h.serve(req(t, http.MethodGet, "/api/me", "key k1", "s-ada", nil)))
@@ -468,7 +478,7 @@ func TestInboxAck(t *testing.T) {
 		if in.Token == "" || len(in.Notices) != 2 || in.Notices[1].ID != 7 {
 			t.Fatalf("inbox %+v, want both notices and a token", in)
 		}
-		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.acks, []store.Ack{{At: fakeNow, ServedAt: fakeNow, NoticeThrough: 7}}) {
+		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent || !slices.Equal(h.msg.acks, []store.Ack{{At: fakeNow, Head: fakeHead, NoticeThrough: 7}}) {
 			t.Fatalf("ack answered %d %s with acks %+v, want the notices through 7", rec.Code, rec.Body, h.msg.acks)
 		}
 		if again := readInbox(t, h, "/api/inbox"); len(again.Notices) != 0 || again.Token != "" {
@@ -508,7 +518,7 @@ func TestInboxPagesAckApart(t *testing.T) {
 		h := newHarness(t)
 		for i := range 118 {
 			m := msgs()[0]
-			m.ID = wire.MessageID(6 + i)
+			m.ID = ids.Message(6 + i)
 			h.msg.extra = append(h.msg.extra, m)
 		}
 		return h
@@ -523,7 +533,7 @@ func TestInboxPagesAckApart(t *testing.T) {
 		if rec := ackAs(t, h, "key k1", "s-ada", p2.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack: %d %s", rec.Code, rec.Body)
 		}
-		if want := []store.Ack{{At: fakeNow, ServedAt: fakeNow, Lo: 54, Hi: 103}}; !slices.Equal(h.msg.acks, want) {
+		if want := []store.Ack{{At: fakeNow, Head: fakeHead, Lo: 54, Hi: 103}}; !slices.Equal(h.msg.acks, want) {
 			t.Errorf("acks %+v, want %+v", h.msg.acks, want)
 		}
 		again := readInbox(t, h, "/api/inbox?limit=50")
@@ -566,7 +576,7 @@ func TestPostToAnOldNameAnswersRenamed(t *testing.T) {
 		if !slices.Equal(got.Renamed, []RenamedName{{Name: "amy", Now: IdentityRef{ID: 2, Name: "ada", Registered: true}}}) || !slices.Equal(got.Unmatched, []wire.Name{"zed"}) {
 			t.Errorf("renamed %v unmatched %v, want amy now ada and zed unmatched", got.Renamed, got.Unmatched)
 		}
-		if len(h.msg.posts) != 1 || !slices.Equal(h.msg.posts[0].Routed, []wire.IdentityID{2}) {
+		if len(h.msg.posts) != 1 || !slices.Equal(h.msg.posts[0].Routed, []ids.Identity{2}) {
 			t.Errorf("stored %+v, want the post naming ada's id", h.msg.posts)
 		}
 	})
@@ -607,7 +617,7 @@ func TestPostResolvesAtTheWrite(t *testing.T) {
 	b := postBody(rule.WakeNames, "bob", "bea")
 	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", b))
 	got := decode[PostAnswer](t, rec)
-	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || !slices.Equal(h.msg.posts[0].Routed, []wire.IdentityID{3, 3}) {
+	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 || !slices.Equal(h.msg.posts[0].Routed, []ids.Identity{3, 3}) {
 		t.Fatalf("answer %d %s, posts %+v; want both names routed to id 3", rec.Code, rec.Body, h.msg.posts)
 	}
 	want := []RenamedName{{Name: "bob", Now: IdentityRef{ID: 3, Name: "bea", Registered: true}}}
@@ -630,7 +640,7 @@ func TestRenameChangesEveryHistorySender(t *testing.T) {
 	h.ids.rename(2, "ava")
 	l := decode[httpwire.List[MessageRow]](t, h.serve(req(t, http.MethodGet, "/api/history", "session s1", "", nil)))
 	for _, m := range l.Items {
-		if m.Sender != (IdentityRef{ID: 2, Name: "ava", Registered: true}) {
+		if m.Sender == nil || *m.Sender != (IdentityRef{ID: 2, Name: "ava", Registered: true}) {
 			t.Errorf("message %s sender %+v, want ava", m.Ref, m.Sender)
 		}
 	}
@@ -700,7 +710,7 @@ func TestPostSecretWarning(t *testing.T) {
 	}
 	read := h.serve(req(t, http.MethodGet, "/api/history?limit=50", "key k2", "s-bob", nil))
 	l := decode[httpwire.List[MessageRow]](t, read)
-	var flagged []wire.MessageRef
+	var flagged []ids.MessageRef
 	for _, m := range l.Items {
 		if m.SecretWarning != nil && m.SecretWarning.Generic {
 			flagged = append(flagged, m.Ref)
@@ -778,10 +788,9 @@ func TestDocumentCarriesTheWireFields(t *testing.T) {
 	}
 }
 
-// TestWritesReadNoNamesAfterTheCommit fails every Names read: a write
-// that committed still answers, so its client never reads a refusal for a
-// write that happened, and an inbox page names its identities from its
-// own read.
+// TestWritesReadNoNamesAfterTheCommit fails every Names read: each write
+// below still answers, with the names it read in its own write, and an
+// inbox page names its identities from its own read.
 func TestWritesReadNoNamesAfterTheCommit(t *testing.T) {
 	closed := errors.New("store: request ended")
 	t.Run("post", func(t *testing.T) {
@@ -806,6 +815,31 @@ func TestWritesReadNoNamesAfterTheCommit(t *testing.T) {
 			t.Errorf("renew answered %d %s, want 200 held by ada", rec.Code, rec.Body)
 		}
 	})
+	transfer := req(t, http.MethodPost, "/api/identities/ada/transfer", "session s1", "", map[string]any{"id": 2, "generation": 1, "old_key": "k1", "new_key": "k9"})
+	transfer.Header.Set("If-Match", `"`+testTag(1)+`"`)
+	for _, w := range []struct {
+		r    *http.Request
+		name string
+		want string
+		code int
+	}{
+		{name: "register", r: req(t, http.MethodPost, "/api/register", "key k2", "s-new", registerBody("fay", "")), code: http.StatusCreated, want: `"fay"`},
+		{name: "revive", r: req(t, http.MethodPost, "/api/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 3_600_000}), code: http.StatusOK, want: `"cyd"`},
+		{name: "transfer", r: transfer, code: http.StatusOK, want: `"k9"`},
+		{name: "set", r: req(t, http.MethodPost, "/api/me/update", "key k1", "s-ada", map[string]any{"description": "contract"}), code: http.StatusOK, want: `"contract"`},
+		{name: "revoke", r: req(t, http.MethodPost, "/api/delegates/review/revoke", "key k1", "s-ada", nil), code: http.StatusOK, want: `"ada/review"`},
+		{name: "retract", r: req(t, http.MethodPost, "/api/posts/1/retract", "key k1", "s-ada", nil), code: http.StatusOK, want: `"name":"ada","id":2,"registered":true`},
+		{name: "delete", r: req(t, http.MethodDelete, "/api/posts/2", "session u1", "", nil), code: http.StatusOK, want: `"registered":true`},
+		{name: "replace", r: req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed", "body": "the right hash"}), code: http.StatusOK, want: `"name":"ada","id":2,"registered":true`},
+	} {
+		t.Run(w.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.ids.namesErr = closed
+			if rec := h.serve(w.r); rec.Code != w.code || !strings.Contains(rec.Body.String(), w.want) {
+				t.Errorf("answered %d %s, want %d naming %s", rec.Code, rec.Body, w.code, w.want)
+			}
+		})
+	}
 	t.Run("inbox", func(t *testing.T) {
 		h := newHarness(t)
 		h.ids.namesErr = closed

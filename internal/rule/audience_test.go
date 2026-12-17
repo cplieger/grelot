@@ -181,6 +181,17 @@ func TestAudience_roots(t *testing.T) {
 			want: map[int64]bool{w1: false, w2: true},
 		},
 		{
+			name: "an announcement reaches every member, waking by its rows",
+			post: Post{Kind: ThreadAnnounce, About: AboutNone, Sender: sender, Thread: "announce", Wake: WakeNone, Members: []int64{sender, w1, w2, w3}},
+			subs: []Subscription{threadRow(w2, "announce", LevelAll, ReasonFollow)},
+			want: map[int64]bool{w1: false, w2: true, w3: false},
+		},
+		{
+			name: "an announcement to all wakes every member",
+			post: Post{Kind: ThreadAnnounce, About: AboutNone, Sender: sender, Thread: "announce", Wake: WakeAll, Members: []int64{w1, w2}},
+			want: map[int64]bool{w1: true, w2: true},
+		},
+		{
 			name: "a thread's rows take the highest level",
 			post: Post{Kind: ThreadAnnounce, About: AboutNone, Sender: sender, Thread: "announce", Wake: WakeNone},
 			subs: []Subscription{
@@ -461,6 +472,7 @@ func TestAudience_badCalls(t *testing.T) {
 		{name: "thread post without a thread", edit: func(p *Post) { p.Kind = ThreadCards; p.Path, p.Thread = "", "" }},
 		{name: "direct post without a recipient", edit: func(p *Post) { p.Kind = ThreadDirect; p.Thread = "d" }},
 		{name: "unknown wake", edit: func(p *Post) { p.Wake = "some" }},
+		{name: "members off an announcement", edit: func(p *Post) { p.Members = []int64{w1} }},
 		{name: "names without wake names", edit: func(p *Post) { p.Names = []int64{w1} }},
 		{name: "path post without a thread", edit: func(p *Post) { p.Thread = "" }},
 		{name: "no about", edit: func(p *Post) { p.About = "" }},

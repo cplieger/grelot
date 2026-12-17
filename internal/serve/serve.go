@@ -130,6 +130,17 @@ type Config struct {
 	Aliases        []string
 }
 
+// fromOne turns httpserver's zero-based refused positions into the
+// one-based ones every refusal line of the log reports, as httpserver's
+// own lines do (cplieger/go#879).
+func fromOne(positions []int) []int {
+	out := make([]int, len(positions))
+	for i, p := range positions {
+		out[i] = p + 1
+	}
+	return out
+}
+
 // fixedName is the DNS name every serving certificate carries, in the
 // .internal domain reserved for private use, so no public DNS answers it.
 const fixedName = "grelot.internal"
@@ -168,10 +179,10 @@ func Listen(ctx context.Context, c *Config, a *API) (*Listeners, error) {
 	trusted, proxyRefused := httpserver.NewTrustedProxies(ctx, c.TrustedProxies, logger)
 	authorities, hostsRefused := httpserver.NewAuthorities(c.PublicURLs, c.Aliases)
 	if len(proxyRefused) > 0 {
-		logger.Warn("trusted proxy entries refused", "positions", proxyRefused)
+		logger.Warn("trusted proxy entries refused", "positions", fromOne(proxyRefused))
 	}
 	if len(hostsRefused.PublicURLs)+len(hostsRefused.Aliases) > 0 {
-		logger.Warn("host list entries refused", "public_urls", hostsRefused.PublicURLs, "aliases", hostsRefused.Aliases)
+		logger.Warn("host list entries refused", "public_urls", fromOne(hostsRefused.PublicURLs), "aliases", fromOne(hostsRefused.Aliases))
 	}
 	// The operations listener closes when its context ends, which is how
 	// a failed start releases it.

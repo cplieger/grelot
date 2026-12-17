@@ -75,3 +75,23 @@ func TestPollOutcomeValues(t *testing.T) {
 		t.Errorf("Values() = %q; want %q", got, want)
 	}
 }
+
+func TestReached(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		before, after, target int
+		notified, want        bool
+	}{
+		{name: "the ballot that reaches the count", before: 1, after: 2, target: 2, want: true},
+		{name: "the ballot before it", before: 0, after: 1, target: 2},
+		{name: "a ballot past it", before: 2, after: 3, target: 2},
+		{name: "reached again after a retract, already told", before: 1, after: 2, target: 2, notified: true},
+		{name: "no count set", before: 0, after: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Reached(tc.before, tc.after, tc.target, tc.notified); got != tc.want {
+				t.Errorf("Reached(%d, %d, %d, %v) = %v; want %v", tc.before, tc.after, tc.target, tc.notified, got, tc.want)
+			}
+		})
+	}
+}
