@@ -89,11 +89,12 @@ hooks:
     # SessionEnd also fires when the server unloads an idle chat or a client
     # disconnects; only a deleted chat has closed.
     when: {reason: [delete]}
-# No guard: in kiro-cli 3.4.0 nothing a PreToolUse or PostToolUse hook prints
-# reaches the model unless the hook blocks the call with exit 2, and the
-# guard never blocks a write. Plain stdout, additionalContext, stderr with
-# exit 1, and an allow with a permissionDecisionReason all reached neither
-# the model nor the stored session, and the allow also skipped the write's
-# permission prompt (measured on 3.4.0 on Linux;
-# https://kiro.dev/docs/hooks/types.md, "Structured decision").
+# No guard. A reservation notice must never block a write, and on kiro-cli
+# 3.4.0 no PreToolUse or PostToolUse output reached the model without an
+# exit 2 block: stdout, additionalContext, stderr with exit 1 and an allow
+# with a permissionDecisionReason reached neither the model nor the stored
+# session, and the allow skipped the write's permission prompt (measured on
+# Linux; https://kiro.dev/docs/hooks/types.md, "Structured decision").
+# 3.10.3's agent server code appends a synchronous PostToolUse command
+# hook's additionalContext to the tool result; no 3.10.3 chat measured it.
 notes: docs/hosts/kiro-cli.md
