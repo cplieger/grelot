@@ -1,3 +1,5 @@
+//go:build linux
+
 package providers_test
 
 import (
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/push"
 	"github.com/cplieger/grelot/internal/transport"
 	"github.com/cplieger/grelot/providers"
 )
@@ -57,7 +60,7 @@ func unsetEnv(t *testing.T, name string) {
 // one door, which must come from marotte.yaml.
 func loadMarotte(t *testing.T, fsys fs.FS) (*provider.ServerDoors, *provider.Door) {
 	t.Helper()
-	doors, skipped, err := provider.LoadServerDir(fsys)
+	doors, skipped, err := provider.LoadServerDir(fsys, push.EnvSecret)
 	if err != nil || len(skipped) != 0 {
 		t.Fatalf("LoadServerDir: %v, skipped %v", err, skipped)
 	}
@@ -153,7 +156,7 @@ func TestMarotteNotify_outcomes(t *testing.T) {
 			t.Cleanup(srv.Close)
 			_, door := loadMarotte(t, marotteAt(t, srv.URL))
 
-			res, err := transport.NewHTTP(nil).Send(t.Context(), door, marotteNudge())
+			res, err := push.NewHTTP(nil).Send(t.Context(), door, marotteNudge())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,7 +203,7 @@ func TestMarotteNotify_match(t *testing.T) {
 func TestMarotteNotify_withoutItsKey(t *testing.T) {
 	unsetEnv(t, "SECRET_MAROTTE_TOKEN")
 	unsetEnv(t, "SECRET_MAROTTE_TOKEN_FILE")
-	doors, skipped, err := provider.LoadServerDir(providers.FS)
+	doors, skipped, err := provider.LoadServerDir(providers.FS, push.EnvSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

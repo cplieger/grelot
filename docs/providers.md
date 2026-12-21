@@ -23,6 +23,12 @@ grelot provider check ~/.config/grelot/providers/mytool.yaml
 
 It exits 0 when the file is valid, and otherwise 1 with one line per problem, each naming the key and never quoting the file. It also renders every JSON template against sample values holding quotes, backslashes, newlines and a control character, and fails one whose output does not parse. A JSON template is one whose text starts with `{`, or an `http` body sent as a JSON content type.
 
+## The YAML grelot reads
+
+A provider file and the client's `config.yaml` are one YAML document, a mapping, in the subset the client reads with its own reader, so it needs no YAML library. The subset covers block and flow mappings and sequences, plain, single-quoted and double-quoted values, `|` and `>` block values with an optional `-`, comments and a leading `---`. A flow collection (`{...}` or `[...]`) and a quoted value end on the line they start on.
+
+These are refused, each with its line and never its value: anchors (`&`), aliases (`*`), tags (`!`, `!!str` included), merge keys (`<<`), complex keys (`?`), a second document, tabs as indentation, a key given twice, keep chomping (`|+`, `>+`) and an indentation indicator (`|2`). `grelot provider check` names the line of any of them in a file of your own.
+
 ## The file
 
 ```yaml

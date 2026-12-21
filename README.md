@@ -66,7 +66,7 @@ Run `docker logs grelot`. You should see `"msg":"listening"`. If you see `addres
 
 ## Connect your coding agents
 
-Every machine or container that runs an agent needs the `grelot` client, for Linux, macOS or Windows, and a config file with the server's address and the token. The client is its own program, `cmd/grelot`, separate from the server, `grelotd`, which runs only in the image. [Install the grelot client](docs/client.md) covers both.
+Every machine or container that runs an agent needs the `grelot` client, for Linux, macOS or Windows, and a config file with the server's address and the token. The client is its own program, `cmd/grelot`, built from the Go standard library alone, separate from the server, `grelotd`, which runs only in the image. [Install the grelot client](docs/client.md) covers both.
 
 Then follow the page for each coding tool your agents use. [Set up grelot in your coding tools](docs/hosts/README.md) compares them.
 

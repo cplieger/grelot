@@ -6,12 +6,16 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
-	"strings"
-
-	"github.com/cplieger/go/envx/v3"
-	"github.com/cplieger/go/masked"
-	"golang.org/x/net/http/httpguts"
 )
+
+// Secret is a door secret's value, kept hidden until a header renders it.
+type Secret interface{ Reveal() string }
+
+// SecretResolver answers the value of the door secret name, or the problem
+// that names why it cannot be read: one line naming the variable that
+// failed and why, never a value or a path. The server builds it from its
+// environment.
+type SecretResolver func(name string) (value Secret, problem string)
 
 // ServerDoor is one http door the server pushes through, with the file it
 // came from.
@@ -28,13 +32,13 @@ type ServerDoors struct {
 }
 
 // LoadServerDir loads the server's providers folder, read as LoadSet reads a
-// layer: the full schema, extends unresolved, only http doors kept. A file
-// that fails to load, whose secret cannot be read or holds a byte no header
-// may carry, or whose door can match an identity an earlier file's door (by
-// file name) matches is skipped and returned in skipped, for the caller's one
-// "provider invalid" line each; no error text carries a value. A missing
-// folder holds no doors; another read error is returned.
-func LoadServerDir(fsys fs.FS) (doors *ServerDoors, skipped []*LoadError, err error) {
+// layer: the full schema, extends unresolved, only http doors kept, each
+// secret read through resolve. A file that fails to load, whose secret
+// resolve refuses, or whose door can match an identity an earlier file's
+// door (by file name) matches is skipped and returned in skipped, for the
+// caller's one "provider invalid" line each; no error text carries a value.
+// A missing folder holds no doors; another read error is returned.
+func LoadServerDir(fsys fs.FS, resolve SecretResolver) (doors *ServerDoors, skipped []*LoadError, err error) {
 	files, err := readLayers([]fs.FS{fsys})
 	if err != nil {
 		return nil, nil, err
@@ -50,7 +54,7 @@ func LoadServerDir(fsys fs.FS) (doors *ServerDoors, skipped []*LoadError, err er
 			skipped = append(skipped, le)
 			continue
 		}
-		if le := doors.add(p); le != nil {
+		if le := doors.add(p, resolve); le != nil {
 			skipped = append(skipped, le)
 		}
 	}
@@ -59,7 +63,7 @@ func LoadServerDir(fsys fs.FS) (doors *ServerDoors, skipped []*LoadError, err er
 
 // add keeps p's http doors when every secret resolves and no door conflicts,
 // all or none of them.
-func (s *ServerDoors) add(p *Provider) *LoadError {
+func (s *ServerDoors) add(p *Provider, resolve SecretResolver) *LoadError {
 	fail := func(door, problem string) *LoadError {
 		return &LoadError{Provider: p.Name, Key: "doors", Problem: "door " + door + ": " + problem}
 	}
@@ -75,7 +79,7 @@ func (s *ServerDoors) add(p *Provider) *LoadError {
 				return fail(d.Name, fmt.Sprintf("can serve the identities door %s of provider %s serves", other.Door.Name, other.File))
 			}
 		}
-		resolved, problem := resolveSecrets(d)
+		resolved, problem := resolveSecrets(d, resolve)
 		if problem != "" {
 			return fail(d.Name, problem)
 		}
@@ -87,26 +91,20 @@ func (s *ServerDoors) add(p *Provider) *LoadError {
 	return nil
 }
 
-// resolveSecrets reads each secret d's headers name and binds it, returning
-// the values in clear for the server's log redaction, or the problem that
-// names the failed one.
-func resolveSecrets(d *Door) (values []string, problem string) {
-	resolved := map[string]masked.Secret{}
+// resolveSecrets reads each secret d's headers name through resolve and
+// binds it, returning the values in clear for the server's log redaction,
+// or the problem that names the failed one.
+func resolveSecrets(d *Door, resolve SecretResolver) (values []string, problem string) {
+	resolved := map[string]Secret{}
 	for _, name := range d.secretNames() {
-		v, source, err := envx.SecretWithSource(secretKey(name))
-		if err != nil {
-			return nil, secretProblem(name, err)
-		}
-		if !httpguts.ValidHeaderFieldValue(v.Reveal()) {
-			if source == envx.SecretSourceFile {
-				return nil, fmt.Sprintf("secret %s: %s_FILE names a file holding a character a header value cannot carry", name, secretKey(name))
-			}
-			return nil, fmt.Sprintf("secret %s: %s holds a character a header value cannot carry", name, secretKey(name))
+		v, problem := resolve(name)
+		if problem != "" {
+			return nil, problem
 		}
 		resolved[name] = v
 		values = append(values, v.Reveal())
 	}
-	if err := d.ResolveSecrets(func(name string) (masked.Secret, error) { return resolved[name], nil }); err != nil {
+	if err := d.ResolveSecrets(func(name string) (Secret, error) { return resolved[name], nil }); err != nil {
 		return nil, err.Error()
 	}
 	return values, ""
@@ -116,26 +114,6 @@ func resolveSecrets(d *Door) (values []string, problem string) {
 // provider, and the same host or either one left out.
 func overlaps(a, b Match) bool {
 	return a.Provider == b.Provider && (a.Host == "" || b.Host == "" || a.Host == b.Host)
-}
-
-// secretKey is the variable a secret name reads. Load admits only
-// [a-z0-9_]+ names, so the key is always a valid name and envx never panics.
-func secretKey(name string) envx.Key { return envx.Key("SECRET_" + strings.ToUpper(name)) }
-
-// secretProblem names why a secret failed: the unset key, the blank _FILE
-// with its fix, or else envx's own message, which names the variable that
-// failed and why but never the value or the path.
-func secretProblem(name string, err error) string {
-	key := string(secretKey(name))
-	_, missing := errors.AsType[*envx.MissingError](err)
-	switch {
-	case missing:
-		return fmt.Sprintf("secret %s: %s is not set", name, key)
-	case errors.Is(err, envx.ErrBlankSecretFilePath):
-		return fmt.Sprintf("secret %s: %s_FILE is set but blank: unset it or name the file", name, key)
-	default:
-		return fmt.Sprintf("secret %s: %v", name, err)
-	}
 }
 
 // For returns the door that serves an identity of provider on host, if any.

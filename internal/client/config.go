@@ -9,24 +9,19 @@ import (
 	"io/fs"
 	"net/textproto"
 	"net/url"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
-	"github.com/cplieger/go/envx/v3"
-	"github.com/cplieger/go/yamlenv"
 	"github.com/cplieger/grelot/internal/canon"
+	"github.com/cplieger/grelot/internal/safetext"
 	"github.com/cplieger/grelot/internal/statefile"
-	"golang.org/x/net/http/httpguts"
+	"github.com/cplieger/grelot/internal/yamlite"
 )
 
 // EnvTokenFile names a file holding the bearer token, which wins over the
 // config file's token.
 const EnvTokenFile = "GRELOT_TOKEN_FILE" //nolint:gosec // an environment variable name, not a credential
-
-// tokenKey is the envx secret whose file form is EnvTokenFile.
-const tokenKey envx.Key = "GRELOT_TOKEN" //nolint:gosec // an environment variable name, not a credential
 
 // maxConfigFile bounds the config file read.
 const maxConfigFile = 64 << 10
@@ -48,30 +43,36 @@ func Dir(configDir string) string { return filepath.Join(configDir, "grelot") }
 // ConfigFile is the client config's path under the user config dir.
 func ConfigFile(configDir string) string { return filepath.Join(Dir(configDir), "config.yaml") }
 
+// loaded, when set, sees every config file LoadConfig reads; the tests
+// compare each one's decoding with go-yaml's.
+var loaded func(data []byte)
+
 // LoadConfig reads the client config under configDir, takes the token from
 // the file EnvTokenFile names when lookup finds it set, and defaults Host
 // to hostname's answer. Every error is one line naming the file and the fix,
 // and none names EnvTokenFile's value.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
 	file := ConfigFile(configDir)
-	info, err := os.Stat(file)
-	if errors.Is(err, fs.ErrNotExist) {
+	// The mode checked is the one of the file read, from the open file.
+	data, info, err := statefile.ReadInfo(file, maxConfigFile)
+	if err != nil {
+		return nil, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
+	}
+	if info == nil {
 		return nil, fmt.Errorf("grelot has no client config: write %s with server: <url> and token: <token>; run grelot help for the keys", file)
 	}
-	if err != nil {
-		return nil, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
-	}
-	data, err := statefile.Read(file, maxConfigFile)
-	if err != nil {
-		return nil, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
+	if loaded != nil {
+		loaded(data)
 	}
 	cfg := &Config{}
-	unresolved, err := yamlenv.Load(data, cfg, func(string) bool { return true },
-		yamlenv.WithLookupEnv(func(string) (string, bool) { return "", false }),
-		yamlenv.WithSanitizeOptions(yamlenv.WithUnknownKeyEcho(true)))
+	root, err := yamlite.Parse(data)
+	if err == nil {
+		err = root.Decode(cfg)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
+	unresolved := root.Refs()
 	if len(unresolved) > 0 {
 		return nil, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
 			file, strings.Join(unresolved, "}, ${"), EnvTokenFile)
@@ -94,21 +95,21 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	token, err := tokenFromFile(lookup)
 	switch {
 	case err == nil:
-		// net/http refuses to send a value httpguts refuses, as a transport
-		// error naming no channel, so load refuses it here instead.
-		if !httpguts.ValidHeaderFieldValue(token) {
+		// net/http refuses to send a value a header cannot carry, as a
+		// transport error naming no channel, so load refuses it here instead.
+		if !safetext.HeaderValue(token) {
 			return fmt.Errorf("%s names a file holding a character a header value cannot carry, such as a second line ending; write the token on one line", EnvTokenFile)
 		}
 		// A header drops the token's trailing spaces and tabs, and the server
 		// refuses a padded token, so the token kept, and every redaction
 		// needle, is the trimmed form.
 		c.Token = textproto.TrimString(token)
-	case errors.As(err, new(*envx.MissingError)):
+	case errors.Is(err, errNoTokenFile):
 		if c.Token, err = configToken(c.Token); err != nil {
 			return err
 		}
 	default:
-		// envx's message ends with its fix for the file; the config file's
+		// The message ends with its fix for the file; the config file's
 		// token is the other way out, offered only when it would load.
 		if tok, terr := configToken(c.Token); terr == nil && tok != "" {
 			return fmt.Errorf("%w, or unset %s to use the config file's token", err, EnvTokenFile)
@@ -133,28 +134,10 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 // cannot carry. An empty result is no token.
 func configToken(raw string) (string, error) {
 	token := textproto.TrimString(raw)
-	if !httpguts.ValidHeaderFieldValue(token) {
+	if !safetext.HeaderValue(token) {
 		return "", errors.New("token holds a character a header value cannot carry; write the token on one line")
 	}
 	return token, nil
-}
-
-// tokenFromFile reads the token from the file EnvTokenFile names, as envx
-// reads every secret file. lookup is shown only EnvTokenFile and the read is
-// FileOnly, so GRELOT_TOKEN itself is never a channel and envx's errors name
-// EnvTokenFile alone. An unset EnvTokenFile is a *envx.MissingError.
-func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
-	src := envx.Source{Lookup: func(name string) (string, bool) {
-		if name != EnvTokenFile {
-			return "", false
-		}
-		return lookup(name)
-	}}
-	token, err := src.Secret(tokenKey, envx.FileOnly())
-	if err != nil {
-		return "", err
-	}
-	return token.Reveal(), nil
 }
 
 // checkServer answers the server URL with no trailing slash: http or https,
@@ -164,7 +147,7 @@ func checkServer(raw string) (string, error) {
 		return "", errors.New("server is missing: set server: <url of the grelot server>")
 	}
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+	if err != nil || (u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS) || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
 		// The raw URL is never quoted: its user or query can hold a credential.
 		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")

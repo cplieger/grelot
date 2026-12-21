@@ -8,14 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"net/url"
 	"time"
 
-	"github.com/cplieger/go/envx/v3"
-	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/grelot/internal/safetext"
 	"github.com/cplieger/grelot/internal/version"
 )
 
@@ -66,37 +63,31 @@ type API struct {
 // with backoff on a network error or a retryable status other than 429,
 // which answers at once naming its wait. No redirect is followed, since
 // one would carry the bearer and the key elsewhere. lookup supplies the
-// proxy settings envx.Proxy reads, none meaning a direct dial; its refusal
+// proxy variables proxyFunc reads, none meaning a direct dial; its refusal
 // is returned as given.
 func NewAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, lookup, clientVersion, configDir, httpclient.TransportConfig{BaseDelay: retryDelay, CheckRetry: checkRetry})
-}
-
-// checkRetry is the library's verdict less 429: a rate-limited post's wait
-// is up to a minute, past a call's budget.
-func checkRetry(_ context.Context, resp *http.Response, err error) (bool, error) {
-	if err != nil {
-		return httpclient.IsTransient(err), nil
-	}
-	return resp.StatusCode != http.StatusTooManyRequests && httpclient.IsRetryableStatus(resp.StatusCode), nil
+	return newAPI(cfg, lookup, clientVersion, configDir, maxAttempts)
 }
 
 // NewOnceAPI is NewAPI sending every request once: a hook makes at most
 // one request within its budget, and a version check reports a server
 // that does not answer at once.
 func NewOnceAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, lookup, clientVersion, configDir, httpclient.TransportConfig{MaxAttempts: -1})
+	return newAPI(cfg, lookup, clientVersion, configDir, 1)
 }
 
-func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string, retry httpclient.TransportConfig) (*API, error) {
-	proxy, err := envx.Source{Lookup: lookup}.Proxy(httpclient.ProxyFunc)
+func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string, attempts int) (*API, error) {
+	proxy, err := proxyFunc(lookup)
 	if err != nil {
 		return nil, err
 	}
-	base := httpclient.Transport(httpclient.WithProxy(proxy))
+	base := newTransport(proxy)
 	tuneTransport(base)
-	c := httpclient.NewRetry(base, httpclient.RefuseAllRedirects, retry)
-	c.Timeout = clientTimeout
+	c := &http.Client{
+		Transport:     &retryTransport{next: base, retry: retryAnswer, attempts: attempts, delay: retryDelay},
+		CheckRedirect: refuseRedirects,
+		Timeout:       clientTimeout,
+	}
 	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
 }
 
@@ -151,9 +142,12 @@ func (e *APIError) Error() string { return "grelot: " + e.Msg }
 // UnreachableError is a call the server never answered: no connection, a
 // network failure or the call's timeout. Timeout tells the last apart, so a
 // post can say its outcome is unknown instead of reading it as a refusal.
+// Its text names the server's configured URL, which holds no user, query or
+// fragment, and the failure's class, never the error's own text, which can
+// carry a proxy's login or an address.
 type UnreachableError struct {
-	Err     error
 	Server  string
+	failure failure
 	Timeout bool
 }
 
@@ -161,10 +155,8 @@ func (e *UnreachableError) Error() string {
 	if e.Timeout {
 		return fmt.Sprintf("grelot: the server %s did not answer in time", e.Server)
 	}
-	return fmt.Sprintf("grelot: cannot reach the server %s: %v", e.Server, e.Err)
+	return fmt.Sprintf("grelot: cannot reach the server %s: %s", e.Server, e.failure)
 }
-
-func (e *UnreachableError) Unwrap() error { return e.Err }
 
 // Do sends r and decodes a 2xx JSON body into out when out is not nil. A
 // non-2xx answer is an *APIError, a call never answered an
@@ -185,16 +177,16 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()
 		}
-		timedOut := httpclient.CauseOf(err) == httpclient.CauseTimeout
-		return Response{}, &UnreachableError{Server: a.server, Timeout: timedOut, Err: httpclient.LogSafeError(err)}
+		f := failureOf(err)
+		return Response{}, &UnreachableError{Server: a.server, Timeout: f == failTimeout || f == failDeadline, failure: f}
 	}
 	defer resp.Body.Close()
-	body, err := httpclient.ReadLimitedBody(resp.Body, maxResponse)
+	body, err := readLimited(resp.Body, maxResponse)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()
 		}
-		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, Err: httpclient.LogSafeError(err)}
+		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, failure: failureOf(err)}
 	}
 	got := Response{
 		Status:  a.oneLine(resp.Header.Get(headerStatus)),
@@ -272,8 +264,7 @@ type errorBody struct {
 // oneLine is s on one line with the bearer redacted, raw or percent-encoded:
 // a server or proxy can reflect the Authorization it was sent.
 func (a *API) oneLine(s string) string {
-	t, _ := textsafe.RedactSingleLineCapped(s, math.MaxInt, "", a.token, url.QueryEscape(a.token), url.PathEscape(a.token))
-	return t
+	return safetext.Redact(s, a.token, url.QueryEscape(a.token), url.PathEscape(a.token))
 }
 
 // noteVersion caches the server version an answer names and answers it,

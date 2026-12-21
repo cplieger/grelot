@@ -13,8 +13,7 @@ import (
 	"text/template"
 	"text/template/parse"
 
-	"github.com/cplieger/go/masked"
-	"golang.org/x/net/http/httpguts"
+	"github.com/cplieger/grelot/internal/safetext"
 )
 
 // Data is what a door or hook output template reads. Every value is made by
@@ -150,7 +149,7 @@ func parseTemplate(text string, sc scope) (*compiled, error) {
 	if err != nil {
 		return nil, errors.New("fails when rendered against sample data")
 	}
-	if sc == scopeHeader && !httpguts.ValidHeaderFieldValue(rendered) {
+	if sc == scopeHeader && !safetext.HeaderValue(rendered) {
 		return nil, errors.New("renders a character a header value cannot carry; put a field through json")
 	}
 	return out, nil
@@ -442,7 +441,7 @@ func (d *Door) RenderRequest(data *Data) (Request, error) {
 		if err != nil {
 			return Request{}, err
 		}
-		if !httpguts.ValidHeaderFieldValue(v) {
+		if !safetext.HeaderValue(v) {
 			return Request{}, fmt.Errorf("provider: header %s renders a character a header value cannot carry", name)
 		}
 		req.Header[name] = v
@@ -471,11 +470,11 @@ func (d *Door) secretNames() []string {
 // once, before the door is rendered; it is not safe to call while another
 // goroutine renders the door. A value stays masked until a header renders
 // it. An error names the secret, never a value.
-func (d *Door) ResolveSecrets(lookup func(name string) (masked.Secret, error)) error {
+func (d *Door) ResolveSecrets(lookup func(name string) (Secret, error)) error {
 	if d.tmpl == nil {
 		return errNotLoaded
 	}
-	values := map[string]masked.Secret{}
+	values := map[string]Secret{}
 	for _, name := range d.secretNames() {
 		v, err := lookup(name)
 		if err != nil {
@@ -492,7 +491,12 @@ func (d *Door) ResolveSecrets(lookup func(name string) (masked.Secret, error)) e
 		if err != nil {
 			return err
 		}
-		c.Funcs(template.FuncMap{funcSecret: func(n string) string { return values[n].Reveal() }})
+		c.Funcs(template.FuncMap{funcSecret: func(n string) string {
+			if v := values[n]; v != nil {
+				return v.Reveal()
+			}
+			return ""
+		}})
 		resolved[name] = c
 	}
 	d.tmpl.resolved = resolved

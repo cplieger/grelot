@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/grelot/internal/obs"
 	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/push"
 )
 
 const msgProviderInvalid = "provider invalid"
@@ -30,7 +31,7 @@ func loadDoors(o *Options, log *slog.Logger, m *obs.Metrics) *provider.ServerDoo
 }
 
 func loadDoorsFrom(fsys fs.FS, log *slog.Logger, m *obs.Metrics) *provider.ServerDoors {
-	doors, skipped, err := provider.LoadServerDir(fsys)
+	doors, skipped, err := provider.LoadServerDir(fsys, push.EnvSecret)
 	if err != nil {
 		log.Error(msgProviderInvalid, "key", string(keyProvidersDir), "problem", err.Error())
 		m.ProvidersInvalid.Set(1)

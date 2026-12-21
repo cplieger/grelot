@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/cplieger/go/filesafe"
 )
 
 func TestReplace_createsDirectoryAndReplacesWhole(t *testing.T) {
@@ -75,8 +73,8 @@ func TestRead(t *testing.T) {
 		if err := os.WriteFile(file, []byte("0123456789"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := Read(file, 4); got != nil || !errors.Is(err, filesafe.ErrFileTooLarge) {
-			t.Errorf("Read(cap 4) = %q, %v; want nil and filesafe.ErrFileTooLarge", got, err)
+		if got, err := Read(file, 4); got != nil || !errors.Is(err, ErrTooLarge) {
+			t.Errorf("Read(cap 4) = %q, %v; want nil and ErrTooLarge", got, err)
 		}
 	})
 	t.Run("directory", func(t *testing.T) {

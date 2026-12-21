@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/grelot/internal/obs"
 	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/push"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/transport"
 )
@@ -37,7 +38,7 @@ const lookupRetry = 15 * time.Second
 // a restart turns every door and identity back on.
 type hostPush struct {
 	s       *Server
-	client  *transport.HTTP
+	client  *push.HTTP
 	doors   *provider.ServerDoors
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -94,7 +95,7 @@ type sendKey struct {
 func startHostPush(s *Server, doors *provider.ServerDoors) *hostPush {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &hostPush{
-		s: s, client: transport.NewHTTP(s.cfg.Proxy), doors: doors, cancel: cancel,
+		s: s, client: push.NewHTTP(s.cfg.Proxy), doors: doors, cancel: cancel,
 		done: make(chan struct{}), kick: make(chan struct{}, 1),
 		ids: map[uint64]*pushee{}, doorOff: map[*provider.Door]bool{}, marks: map[uint64]struct{}{},
 	}
@@ -450,7 +451,7 @@ func (p *hostPush) accepted(id uint64, cur *pushee) {
 // the failing run of cur's receiver unless one is open.
 // Meanwhile push is failing, so id's standing waits may send the
 // nudge, which ends the retry.
-func (p *hostPush) retryLater(ctx context.Context, id uint64, cur *pushee, key sendKey, res transport.HTTPResult, attrs []any) {
+func (p *hostPush) retryLater(ctx context.Context, id uint64, cur *pushee, key sendKey, res push.HTTPResult, attrs []any) {
 	level := slog.LevelWarn
 	if res.Status != 0 && res.Status != http.StatusTooManyRequests && res.Status != http.StatusServiceUnavailable {
 		level = slog.LevelError
