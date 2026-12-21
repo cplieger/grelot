@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 package cli
 
@@ -16,7 +16,7 @@ import (
 // agents' v1.1.0, and upgrade the line naming it.
 const (
 	newerServer = "v1.2.0"
-	upgrade     = "this client is v1.1.0 and the server v1.2.0: install grelot v1.2.0 with go install github.com/cplieger/grelot@v1.2.0 or from https://github.com/cplieger/grelot/releases/tag/v1.2.0, then check both with grelot version"
+	upgrade     = "this client is v1.1.0 and the server v1.2.0: install grelot v1.2.0 with go install github.com/cplieger/grelot/cmd/grelot@v1.2.0 or from https://github.com/cplieger/grelot/releases/tag/v1.2.0, then check both with grelot version"
 )
 
 func refuseAck(r *http.Request) bool {
@@ -77,7 +77,7 @@ func TestWatch_stopsOnceTheServerRefusesItsAck(t *testing.T) {
 		if got := w.stdout.String(); got != "end "+end+"\n" {
 			t.Errorf("stdout %q, want only the end line", got)
 		}
-		if got := w.stderr.String(); !strings.Contains(got, "go install github.com/cplieger/grelot@v1.2.0") {
+		if got := w.stderr.String(); !strings.Contains(got, "go install github.com/cplieger/grelot/cmd/grelot@v1.2.0") {
 			t.Errorf("stderr %q, want the upgrade named", got)
 		}
 	})

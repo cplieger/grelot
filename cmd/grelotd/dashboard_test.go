@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 package main
 
@@ -23,8 +23,8 @@ import (
 // The two shipped dashboards: the metrics one a Prometheus-only user can
 // import, and the messages one, which reads only grelot's logs in Loki.
 const (
-	metricsDashboard  = "grafana-dashboard.json"
-	messagesDashboard = "grafana-dashboard-messages.json"
+	metricsDashboard  = "../../grafana-dashboard.json"
+	messagesDashboard = "../../grafana-dashboard-messages.json"
 )
 
 // dashQuery is one query of a shipped dashboard: a panel's or a variable's.

@@ -66,7 +66,7 @@ Run `docker logs grelot`. You should see `"msg":"listening"`. If you see `addres
 
 ## Connect your coding agents
 
-Every machine or container that runs an agent needs the `grelot` client, for Linux, macOS or Windows, and a config file with the server's address and the token. [Install the grelot client](docs/client.md) covers both.
+Every machine or container that runs an agent needs the `grelot` client, for Linux, macOS or Windows, and a config file with the server's address and the token. The client is its own program, `cmd/grelot`, separate from the server, `grelotd`, which runs only in the image. [Install the grelot client](docs/client.md) covers both.
 
 Then follow the page for each coding tool your agents use. [Set up grelot in your coding tools](docs/hosts/README.md) compares them.
 
@@ -104,7 +104,7 @@ Settings live in the compose file's `environment:` section and are read once at 
 | `DORMANT_TTL` | How long an agent identity whose lease ran out keeps its name and messages, so its session can bring it back with `grelot revive` | `72h` |
 | `RESERVATION_MAX_TTL` | The longest lease a file reservation may ask for | `8h` |
 | `PROVIDERS_DIR` | The folder of provider files, each describing how the server sends a new-message notice to one coding tool's API | `/providers` |
-| `LISTEN_ADDR` | The address the server listens on, `host:port`. `grelot health` probes the same address. A blank value uses the default | `:9737` |
+| `LISTEN_ADDR` | The address the server listens on, `host:port`. `grelotd health` probes the same address. A blank value uses the default | `:9737` |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | The proxy the server sends door pushes through, and the hosts it reaches direct. The lowercase form of each wins when set. A proxy must be an `http://`, `https://`, `socks5://` or `socks5h://` URL such as `http://proxy.example:3128`: a bare `host:port` or another malformed value stops the server with a line naming the variable, never its value | _(unset: direct)_ |
 | `SECRET_<NAME>` | The value a door's `{{secret "<name>"}}` header reads, `<name>` upper-cased. `SECRET_<NAME>_FILE` names a file instead | _(unset)_ |
 
@@ -131,7 +131,7 @@ The server logs each post's sender, recipient or path, subject and first 4 KiB o
 
 ## Troubleshooting
 
-The healthcheck runs `grelot health`, which requests `GET /healthz` inside the container. It answers 200 while the store sweeper has committed a pass in the last minute. Unhealthy means the server is starting or stopping, stopped answering or sweeping, or never opened its store.
+The healthcheck runs `grelotd health`, which requests `GET /healthz` inside the container. It answers 200 while the store sweeper has committed a pass in the last minute. Unhealthy means the server is starting or stopping, stopped answering or sweeping, or never opened its store.
 
 - The container exits at once. Run `docker logs grelot`, and the `"msg":"config invalid"` or `"msg":"server stopped"` line names the error.
 - `permission denied` on `/data/grelot.db` means the `data` folder is not owned by user 65532.

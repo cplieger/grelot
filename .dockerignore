@@ -3,10 +3,8 @@
 *
 !go.mod
 !go.sum
-!*.go
+!cmd/grelotd/
 !internal/
-!providers/*.go
-!providers/*.yaml
 !LICENSE
 !NOTICE
 !scripts/collect-licenses.sh

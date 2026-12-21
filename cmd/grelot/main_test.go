@@ -22,6 +22,39 @@ func TestRun_unknownCommand(t *testing.T) {
 	}
 }
 
+// The server's commands answer with one line naming the server program and
+// its image, before any config is read: a blank GRELOT_TOKEN_FILE refuses
+// any config read with a line of its own.
+func TestRun_serverCommandsNameTheServer(t *testing.T) {
+	t.Setenv("GRELOT_TOKEN", "test-token")
+	t.Setenv("GRELOT_TOKEN_FILE", "")
+	for _, cmd := range []string{"serve", "health"} {
+		t.Run(cmd, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{cmd}, &stdout, &stderr); code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			want := "grelot " + cmd + ": the server is grelotd, in the image ghcr.io/cplieger/grelot; this program is the client\n"
+			if got := stderr.String(); got != want || stdout.Len() != 0 {
+				t.Errorf("stdout %q, stderr %q; want no stdout and %q", stdout.String(), got, want)
+			}
+		})
+	}
+}
+
+// A bare grelot is a usage error that reads no config: a blank
+// GRELOT_TOKEN_FILE refuses any config read with a line of its own.
+func TestRun_noCommandIsAUsageError(t *testing.T) {
+	t.Setenv("GRELOT_TOKEN_FILE", "")
+	var stdout, stderr bytes.Buffer
+	if code := run(nil, &stdout, &stderr); code != 2 {
+		t.Errorf("exit %d, want 2", code)
+	}
+	if want := "grelot: name a command: grelot help lists them\n"; stderr.String() != want || stdout.Len() != 0 {
+		t.Errorf("stdout %q, stderr %q; want no stdout and %q", stdout.String(), stderr.String(), want)
+	}
+}
+
 // isolateConfig points os.UserConfigDir at a temporary folder on every
 // system, HOME covering macOS, XDG_CONFIG_HOME Linux and AppData Windows,
 // and unsets GRELOT_TOKEN_FILE, whose blank value is a refusal of its own.

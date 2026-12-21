@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 package main
 
@@ -8,43 +8,15 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/grelot/internal/obs"
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/store"
 	buildver "github.com/cplieger/grelot/internal/version"
 )
-
-// serverCommand runs serve or health, the image's two server commands.
-func serverCommand(cmd string, stderr io.Writer) int {
-	switch cmd {
-	case cmdServe:
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		defer stop()
-		h, _ := slogx.NewHandler(slogx.Options{Output: stderr, Format: slogx.JSON})
-		logger := slog.New(h)
-		slog.SetDefault(logger)
-		cfg, err := server.LoadConfig()
-		if err != nil {
-			logger.Error("config invalid", "error", err)
-			return 1
-		}
-		if err := serve(ctx, &cfg, server.ListenAddr(), logger); err != nil {
-			logger.Error("server stopped", "error", err)
-			return 1
-		}
-		return 0
-	case cmdHealth:
-		return probeHealth(stderr, server.ListenAddr(), probe.DefaultTimeout)
-	}
-	return 0
-}
 
 // probeHealth is the image's healthcheck: a GET of /healthz at the local URL
 // of addr, the listen address, so a wedged listener fails it as well as a

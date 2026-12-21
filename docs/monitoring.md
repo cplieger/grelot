@@ -27,7 +27,7 @@ Unless a bullet names another level, these lines sit at `ERROR`, and the alert r
 
 Before the first pass commits, and from the moment the server begins to stop, it answers `503` with `{"status":"unhealthy","reasons":["grelot is starting or shutting down"]}`. A stopping server answers 503 at once, before it releases the open waits and drains its requests, and stays unhealthy until it exits.
 
-The image's healthcheck runs `grelot health` every 30 seconds. That command requests `/healthz` on the port `LISTEN_ADDR` names, at the container's loopback address unless `LISTEN_ADDR` names a host, and gives up after 5 seconds, so a listener that stopped answering fails it too. Three failures in a row mark the container unhealthy.
+The image's healthcheck runs `grelotd health` every 30 seconds. That command requests `/healthz` on the port `LISTEN_ADDR` names, at the container's loopback address unless `LISTEN_ADDR` names a host, and gives up after 5 seconds, so a listener that stopped answering fails it too. Three failures in a row mark the container unhealthy.
 
 ## Metrics
 

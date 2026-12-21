@@ -1,5 +1,5 @@
-// Command grelot is the grelot server, which coordinates coding agents
-// through one HTTP API, its healthcheck, and the client every agent runs.
+// Command grelot is grelot's client, the command every coding agent runs to
+// talk to the grelot server. The server is grelotd, which the image runs.
 package main
 
 import (
@@ -28,27 +28,24 @@ var version = "dev"
 // which.
 func buildVersion() string { return buildver.Build(version, debug.ReadBuildInfo) }
 
-// The server's two commands; serve is also what grelot runs with no
-// arguments.
-const (
-	cmdServe  = "serve"
-	cmdHealth = "health"
-)
-
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // run dispatches one subcommand and returns the process exit code: 0 on
-// success, 1 on a runtime failure, 2 on a usage error.
+// success, 1 on a runtime failure, 2 on a usage error. A bare grelot is a
+// usage error, answered before any config or provider file is read.
 func run(args []string, stdout, stderr io.Writer) int {
-	cmd := cmdServe
-	if len(args) > 0 {
-		cmd = args[0]
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "grelot: name a command: grelot help lists them")
+		return 2
 	}
-	switch cmd {
-	case cmdServe, cmdHealth:
-		return serverCommand(cmd, stderr)
+	switch args[0] {
+	case "serve", "health":
+		// The server's two commands belong to grelotd since the split; the
+		// answer is the one the Windows client gave before it.
+		fmt.Fprintf(stderr, "grelot %s: the server is grelotd, in the image ghcr.io/cplieger/grelot; this program is the client\n", args[0])
+		return 1
 	case "provider":
 		return providerCommand(args[1:], stderr)
 	default:

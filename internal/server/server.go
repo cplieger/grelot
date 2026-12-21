@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 // Package server is grelot's HTTP API: the routes of every client verb and
 // hook, the standing and in-turn waits, and the in-memory state behind
