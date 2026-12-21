@@ -309,7 +309,8 @@ var serverOnly = []string{
 }
 
 // serverDirs hold the server's files, which build only on Linux. Each
-// must exist, but for the push door's, which is still to come.
+// must hold a Go file of its own, but for the push door's, which is still
+// to come.
 var serverDirs = []string{"cmd/grelotd", "internal/server", "internal/store", "internal/obs", "internal/push"}
 
 // notYet are the server folders that may be absent.
@@ -579,7 +580,9 @@ func TestServerFilesAreLinuxOnly(t *testing.T) {
 				return err
 			}
 			files++
-			inDir++
+			if filepath.Dir(path) == filepath.Join(root, filepath.FromSlash(dir)) {
+				inDir++
+			}
 			src, err := os.ReadFile(path)
 			if err != nil {
 				return err
@@ -605,8 +608,8 @@ func TestServerFilesAreLinuxOnly(t *testing.T) {
 		if err != nil && !absent {
 			t.Fatal(err)
 		}
-		if inDir == 0 && !absent {
-			t.Errorf("%s holds no Go file; the server's folders are %s", dir, strings.Join(serverDirs, ", "))
+		if inDir == 0 && !slices.Contains(notYet, dir) {
+			t.Errorf("%s holds no Go file of its own; the server's folders are %s", dir, strings.Join(serverDirs, ", "))
 		}
 	}
 	if files < 100 {
