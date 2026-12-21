@@ -45,6 +45,11 @@ func TestStatus_Line(t *testing.T) {
 			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.24 and the server v1.1.0-dev.25: install grelot v1.1.0-dev.25 with go install github.com/cplieger/grelot/cmd/grelot@v1.1.0-dev.25, then check both with grelot version",
 		},
 		{
+			"an older release base adds where a version from before the split installs",
+			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.3.0-dev.1", ServerVersion: "v1.2.0-dev.194"},
+			"grelot: @a · 0 unread · wake: watcher · this client is v1.3.0-dev.1 and the server v1.2.0-dev.194: install grelot v1.2.0-dev.194 with go install github.com/cplieger/grelot/cmd/grelot@v1.2.0-dev.194, then check both with grelot version; a version from before grelot's client and server split installs with go install github.com/cplieger/grelot@v1.2.0-dev.194",
+		},
+		{
 			"a later dev build than the server says nothing",
 			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.1.0-dev.26", ServerVersion: "v1.1.0-dev.25"},
 			"grelot: @a · 0 unread · wake: watcher",

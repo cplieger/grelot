@@ -61,6 +61,13 @@ func Install(v string) string {
 	return line + ", then check both with grelot version"
 }
 
+// InstallBeforeSplit is the note an install line for an older version
+// adds: a version from before the client and the server became two
+// programs has its client at the module root, not at cmd/grelot.
+func InstallBeforeSplit(v string) string {
+	return "a version from before grelot's client and server split installs with go install github.com/cplieger/grelot@" + v
+}
+
 func isNumber(s string) bool {
 	if s == "" || len(s) > 9 || (len(s) > 1 && s[0] == '0') {
 		return false

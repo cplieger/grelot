@@ -70,7 +70,11 @@ func upgradeLine(client, server string) string {
 	if !ok || !sok || (c.Release == s.Release && (c.Dev < 0 || s.Dev <= c.Dev)) {
 		return ""
 	}
-	return "this client is " + client + " and the server " + server + ": " + version.Install(server)
+	line := "this client is " + client + " and the server " + server + ": " + version.Install(server)
+	if older(server, client) {
+		line += "; " + version.InstallBeforeSplit(server)
+	}
+	return line
 }
 
 // older reports whether client is an earlier build than server: an earlier

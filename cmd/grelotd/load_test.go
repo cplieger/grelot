@@ -33,7 +33,7 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// go test -tags loadtest -run TestLoad -timeout 60m -v . starts the server
+// go test -tags loadtest -run TestLoad -timeout 60m -v ./cmd/grelotd starts the server
 // as a child process, so the memory it reads is the server's alone, and
 // drives it at the API's limits until the store refuses posts. Optional:
 // LOAD_IDENTITIES (100), LOAD_STORE_MAX_BYTES (the default ceiling),

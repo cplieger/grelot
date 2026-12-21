@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -17,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/cplieger/go/masked"
-	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/store"
@@ -34,10 +32,6 @@ type pipeShell struct {
 func newPipeShell(t *testing.T) *pipeShell {
 	t.Helper()
 	isolateConfig(t)
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
 	logger := slog.New(slog.DiscardHandler)
 	hub := server.NewHub()
 	st, err := store.Open(filepath.Join(t.TempDir(), "grelot.db"), &store.Options{Logger: logger, PathRoot: protopath.DefaultRoot, Woke: hub.Woke})
@@ -57,16 +51,7 @@ func newPipeShell(t *testing.T) *pipeShell {
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(hs.Close)
-	dir := client.Dir(configDir)
-	if err := os.MkdirAll(filepath.Join(dir, "providers"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: "+hs.URL+"\ntoken: test-token\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "providers", "pipetest.yaml"), []byte("name: pipetest\ndetect: {env: [PIPETEST_ID]}\nsession: {env: PIPETEST_ID}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writePipeConfig(t, hs.URL)
 	return s
 }
 

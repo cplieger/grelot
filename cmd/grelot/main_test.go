@@ -30,13 +30,13 @@ func TestRun_serverCommandsNameTheServer(t *testing.T) {
 	t.Setenv("GRELOT_TOKEN_FILE", "")
 	for _, cmd := range []string{"serve", "health"} {
 		t.Run(cmd, func(t *testing.T) {
-			var stderr bytes.Buffer
-			if code := run([]string{cmd}, io.Discard, &stderr); code != 1 {
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{cmd}, &stdout, &stderr); code != 1 {
 				t.Errorf("exit %d, want 1", code)
 			}
 			want := "grelot " + cmd + ": the server is grelotd, in the image ghcr.io/cplieger/grelot; this program is the client\n"
-			if got := stderr.String(); got != want {
-				t.Errorf("stderr %q, want %q", got, want)
+			if got := stderr.String(); got != want || stdout.Len() != 0 {
+				t.Errorf("stdout %q, stderr %q; want no stdout and %q", stdout.String(), got, want)
 			}
 		})
 	}

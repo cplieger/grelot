@@ -308,8 +308,12 @@ var serverOnly = []string{
 	"github.com/cplieger/go/keyenc",
 }
 
-// serverDirs hold the server's files, which build only on Linux.
+// serverDirs hold the server's files, which build only on Linux. Each
+// must exist, but for the push door's, which is still to come.
 var serverDirs = []string{"cmd/grelotd", "internal/server", "internal/store", "internal/obs", "internal/push"}
+
+// notYet are the server folders that may be absent.
+var notYet = []string{"internal/push"}
 
 // moduleRoot answers the folder of the module's go.mod, found from the
 // test's working directory up.
@@ -345,6 +349,31 @@ func goTool(t *testing.T) string {
 	return path
 }
 
+// statSources stats every file under root go list reads, so the test
+// cache, which records the test's own file reads but not its child's,
+// runs the test again when one of them changes.
+func statSources(t *testing.T, root string) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != root && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(path, ".go") || d.Name() == "go.mod" || d.Name() == "go.sum" {
+			_, err = os.Stat(path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // goList runs go list args from root for one target, with cgo off, and
 // answers its standard output; any error or any output on stderr fails
 // the test.
@@ -371,6 +400,7 @@ func refusedInClient(path string) bool {
 // package or server-only module, naming the import chain that reaches it.
 func TestClientLinksNoServerCode(t *testing.T) {
 	tool, root := goTool(t), moduleRoot(t)
+	statSources(t, root)
 	for _, tg := range clientTargets {
 		t.Run(tg.goos+"-"+tg.goarch, func(t *testing.T) {
 			t.Parallel()
@@ -465,22 +495,49 @@ var unixLike = []string{
 // knownOS are the systems a tag can name, the ones above and linux.
 var knownOS = append(slices.Clone(nonLinux), "android", "hurd", "linux", "zos")
 
-// buildsOn reports whether expr selects a file on goos: a system tag holds
-// for goos alone (unix for the Unix-like ones, darwin for ios too), and
-// every other tag, an architecture, a release or a custom tag such as
-// loadtest, is taken to hold.
+// buildsOn reports whether expr can select a file on goos: a system tag
+// holds for goos alone (unix for the Unix-like ones, darwin for ios too),
+// and every other tag, an architecture, a release or a custom tag such as
+// loadtest, is tried both set and unset, so any one build that takes the
+// file counts.
 func buildsOn(expr constraint.Expr, goos string) bool {
-	return expr.Eval(func(tag string) bool {
-		switch {
-		case tag == "unix":
-			return slices.Contains(unixLike, goos)
-		case tag == "darwin" && goos == "ios":
-			return true
-		case slices.Contains(knownOS, tag):
-			return tag == goos
+	var free []string
+	for _, tag := range tagsOf(expr) {
+		if tag != "unix" && !slices.Contains(knownOS, tag) && !slices.Contains(free, tag) {
+			free = append(free, tag)
 		}
-		return true
-	})
+	}
+	for set := range 1 << len(free) {
+		if expr.Eval(func(tag string) bool {
+			switch {
+			case tag == "unix":
+				return slices.Contains(unixLike, goos)
+			case tag == "darwin" && goos == "ios":
+				return true
+			case slices.Contains(knownOS, tag):
+				return tag == goos
+			}
+			return set&(1<<slices.Index(free, tag)) != 0
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// tagsOf answers every tag expr names, in order, repeats included.
+func tagsOf(expr constraint.Expr) []string {
+	switch e := expr.(type) {
+	case *constraint.TagExpr:
+		return []string{e.Tag}
+	case *constraint.NotExpr:
+		return tagsOf(e.X)
+	case *constraint.AndExpr:
+		return append(tagsOf(e.X), tagsOf(e.Y)...)
+	case *constraint.OrExpr:
+		return append(tagsOf(e.X), tagsOf(e.Y)...)
+	}
+	return nil
 }
 
 // fileConstraint answers the //go:build expression of a Go file's header,
@@ -534,7 +591,8 @@ func TestServerFilesAreLinuxOnly(t *testing.T) {
 			}
 			return nil
 		})
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		absent := errors.Is(err, fs.ErrNotExist) && slices.Contains(notYet, dir)
+		if err != nil && !absent {
 			t.Fatal(err)
 		}
 	}
@@ -557,6 +615,9 @@ func TestBuildsOn(t *testing.T) {
 		{line: "//go:build linux || darwin"},
 		{line: "//go:build !linux"},
 		{line: "//go:build loadtest"},
+		{line: "//go:build linux || (darwin && !loadtest)"},
+		{line: "//go:build (linux && !loadtest) || (linux && loadtest)", linux: true},
+		{line: "//go:build ios"},
 	}
 	for _, c := range cases {
 		t.Run(strings.TrimPrefix(c.line, "//go:build "), func(t *testing.T) {
