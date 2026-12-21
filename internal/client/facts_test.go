@@ -68,7 +68,7 @@ func TestCannotAck(t *testing.T) {
 		t.Errorf("before a refusal: %q, want nothing", got)
 	}
 	NoteAck(dir, "v1.1.0-dev.24", true)
-	if got := CannotAck(dir, "v1.1.0-dev.24"); !strings.Contains(got, "go install github.com/cplieger/grelot@v1.1.0-dev.25") {
+	if got := CannotAck(dir, "v1.1.0-dev.24"); !strings.Contains(got, "go install github.com/cplieger/grelot/cmd/grelot@v1.1.0-dev.25") {
 		t.Errorf("after a refusal: %q, want the upgrade line", got)
 	}
 	t.Run("an upgraded client", func(t *testing.T) {

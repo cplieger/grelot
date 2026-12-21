@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package obs is grelot's /metrics page: the counters and histograms the
 // server and store record into, and the gauges read from the store at
 // scrape time. No label value is ever an agent name, path, subject or

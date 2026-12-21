@@ -283,7 +283,7 @@ var bareForm = regexp.MustCompile(`--(ttl|timeout|by|since|until) [<0-9%]|(post|
 func TestHints_everyCommandIsParseSafe(t *testing.T) {
 	checkParseSafe(t, "hook lines", spans(strings.Join([]string{lineDormant, lineUnregistered, lineRegisterTurn, lineRegisterHold, lineManualLeftOut, lineCardLeftOut}, " ")))
 	var files []string
-	for _, g := range []string{"../*/*.go", "../../*.go", "../../providers/*.yaml", "../../docs/*.md", "../../docs/hosts/*.md", "../../README.md"} {
+	for _, g := range []string{"../*/*.go", "../../cmd/*/*.go", "../../providers/*.yaml", "../../docs/*.md", "../../docs/hosts/*.md", "../../README.md"} {
 		m, _ := filepath.Glob(g)
 		files = append(files, m...)
 	}

@@ -1,12 +1,18 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
+	"go/build/constraint"
 	"go/scanner"
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +24,7 @@ import (
 var toolNames = []string{"marotte", "claude", "codex", "kiro", "copilot", "antigravity"}
 
 func TestNoToolNamesInCode(t *testing.T) {
-	hits, err := toolNameHits(".")
+	hits, err := toolNameHits(moduleRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,4 +270,310 @@ func plantTree(t *testing.T, files map[string]string) string {
 		}
 	}
 	return root
+}
+
+// The module's two programs: the client every agent runs, for every
+// system the release ships, and the server, which runs only in the Linux
+// image.
+const (
+	clientPkg = "github.com/cplieger/grelot/cmd/grelot"
+	modPath   = "github.com/cplieger/grelot"
+)
+
+// clientTargets are the systems and architectures the client ships for
+// (ci's release-assets.sh BINARY_TARGETS).
+var clientTargets = []struct{ goos, goarch string }{
+	{"linux", "amd64"},
+	{"linux", "arm64"},
+	{"darwin", "amd64"},
+	{"darwin", "arm64"},
+	{"windows", "amd64"},
+	{"windows", "arm64"},
+}
+
+// serverOnly are the packages and modules only the server may link: a
+// path equal to one, or below one, is refused in the client.
+var serverOnly = []string{
+	modPath + "/internal/server",
+	modPath + "/internal/store",
+	modPath + "/internal/obs",
+	modPath + "/internal/push",
+	"github.com/cplieger/bolttable",
+	"go.etcd.io/bbolt",
+	"github.com/cplieger/go/httpserver",
+	"github.com/cplieger/go/health",
+	"github.com/cplieger/go/measure",
+	"github.com/cplieger/go/slogx",
+	"github.com/cplieger/go/errcode",
+	"github.com/cplieger/go/keyenc",
+}
+
+// serverDirs hold the server's files, which build only on Linux.
+var serverDirs = []string{"cmd/grelotd", "internal/server", "internal/store", "internal/obs", "internal/push"}
+
+// moduleRoot answers the folder of the module's go.mod, found from the
+// test's working directory up.
+func moduleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("no go.mod above the test's working directory")
+		}
+		dir = parent
+	}
+}
+
+// goTool answers the go command, or skips the test when there is none,
+// except under CI, where a missing go command fails it.
+func goTool(t *testing.T) string {
+	t.Helper()
+	path, err := exec.LookPath("go")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("CI is set and there is no go command: %v", err)
+		}
+		t.Skipf("no go command to list the client's packages: %v", err)
+	}
+	return path
+}
+
+// goList runs go list args from root for one target, with cgo off, and
+// answers its standard output; any error or any output on stderr fails
+// the test.
+func goList(t *testing.T, tool, root, goos, goarch string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), tool, append([]string{"list"}, args...)...)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=-mod=readonly")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil || stderr.Len() > 0 {
+		t.Fatalf("go list %s for %s/%s: %v\n%s", strings.Join(args, " "), goos, goarch, err, stderr.String())
+	}
+	return stdout.String()
+}
+
+// refusedInClient reports whether the client may not link path.
+func refusedInClient(path string) bool {
+	return slices.ContainsFunc(serverOnly, func(p string) bool { return path == p || strings.HasPrefix(path, p+"/") })
+}
+
+// TestClientLinksNoServerCode lists the packages the client links on each
+// system it ships for, test files left out, and refuses any server
+// package or server-only module, naming the import chain that reaches it.
+func TestClientLinksNoServerCode(t *testing.T) {
+	tool, root := goTool(t), moduleRoot(t)
+	for _, tg := range clientTargets {
+		t.Run(tg.goos+"-"+tg.goarch, func(t *testing.T) {
+			t.Parallel()
+			deps := strings.Fields(goList(t, tool, root, tg.goos, tg.goarch,
+				"-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "./cmd/grelot"))
+			if !slices.Contains(deps, clientPkg) {
+				t.Fatalf("go list names no %s among %d packages; the check would pass on nothing", clientPkg, len(deps))
+			}
+			var refused []string
+			for _, d := range deps {
+				if refusedInClient(d) {
+					refused = append(refused, d)
+				}
+			}
+			if len(refused) == 0 {
+				return
+			}
+			graph := importGraph(t, goList(t, tool, root, tg.goos, tg.goarch,
+				"-deps", "-f", "{{.ImportPath}}:{{range .Imports}} {{.}}{{end}}", "./cmd/grelot"))
+			for _, r := range refused {
+				t.Errorf("the client links %s, which only the server may: %s", r, strings.Join(importChain(graph, clientPkg, r), " -> "))
+			}
+		})
+	}
+}
+
+// importGraph reads go list's "path: import import..." lines.
+func importGraph(t *testing.T, out string) map[string][]string {
+	t.Helper()
+	graph := map[string][]string{}
+	sc := bufio.NewScanner(strings.NewReader(out))
+	for sc.Scan() {
+		pkg, imports, ok := strings.Cut(sc.Text(), ":")
+		if !ok {
+			t.Fatalf("go list line %q has no colon", sc.Text())
+		}
+		graph[pkg] = strings.Fields(imports)
+	}
+	return graph
+}
+
+// importChain answers the shortest import path from from to to in graph,
+// both ends included, or just to when there is none.
+func importChain(graph map[string][]string, from, to string) []string {
+	prev := map[string]string{from: ""}
+	queue := []string{from}
+	for len(queue) > 0 {
+		pkg := queue[0]
+		queue = queue[1:]
+		if pkg == to {
+			var chain []string
+			for p := to; p != ""; p = prev[p] {
+				chain = append(chain, p)
+			}
+			slices.Reverse(chain)
+			return chain
+		}
+		for _, next := range graph[pkg] {
+			if _, seen := prev[next]; !seen {
+				prev[next] = pkg
+				queue = append(queue, next)
+			}
+		}
+	}
+	return []string{to}
+}
+
+func TestImportChain(t *testing.T) {
+	graph := map[string][]string{"a": {"b", "c"}, "b": {"d"}, "c": {"d"}, "d": {"e"}}
+	if got := strings.Join(importChain(graph, "a", "e"), " "); got != "a b d e" {
+		t.Errorf("chain %q, want a b d e", got)
+	}
+	if got := strings.Join(importChain(graph, "a", "x"), " "); got != "x" {
+		t.Errorf("chain to an unreachable package %q, want x alone", got)
+	}
+}
+
+// nonLinux are the systems a server file must not build for. android also
+// satisfies the linux tag, and no one builds grelot for it, so it is left
+// out; ios also satisfies darwin.
+var nonLinux = []string{
+	"aix", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js", "netbsd",
+	"openbsd", "plan9", "solaris", "wasip1", "windows",
+}
+
+// unixLike are the systems the unix tag holds for (go/build's unixOS).
+var unixLike = []string{
+	"aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios",
+	"linux", "netbsd", "openbsd", "solaris",
+}
+
+// knownOS are the systems a tag can name, the ones above and linux.
+var knownOS = append(slices.Clone(nonLinux), "android", "hurd", "linux", "zos")
+
+// buildsOn reports whether expr selects a file on goos: a system tag holds
+// for goos alone (unix for the Unix-like ones, darwin for ios too), and
+// every other tag, an architecture, a release or a custom tag such as
+// loadtest, is taken to hold.
+func buildsOn(expr constraint.Expr, goos string) bool {
+	return expr.Eval(func(tag string) bool {
+		switch {
+		case tag == "unix":
+			return slices.Contains(unixLike, goos)
+		case tag == "darwin" && goos == "ios":
+			return true
+		case slices.Contains(knownOS, tag):
+			return tag == goos
+		}
+		return true
+	})
+}
+
+// fileConstraint answers the //go:build expression of a Go file's header,
+// nil when it has none.
+func fileConstraint(src []byte) (constraint.Expr, error) {
+	sc := bufio.NewScanner(bytes.NewReader(src))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		switch {
+		case constraint.IsGoBuild(line):
+			return constraint.Parse(line)
+		case line == "", strings.HasPrefix(line, "//"):
+			continue
+		}
+		return nil, nil
+	}
+	return nil, sc.Err()
+}
+
+// TestServerFilesAreLinuxOnly holds every Go file of the server's folders,
+// tests included, to a //go:build line that excludes every other system,
+// so go vet, the linter and the tests compile only the client on macOS
+// and Windows.
+func TestServerFilesAreLinuxOnly(t *testing.T) {
+	root := moduleRoot(t)
+	files := 0
+	for _, dir := range serverDirs {
+		err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+				return err
+			}
+			files++
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			expr, err := fileConstraint(src)
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, path)
+			if expr == nil {
+				t.Errorf("%s has no //go:build line; a server file starts with //go:build linux", filepath.ToSlash(rel))
+				return nil
+			}
+			for _, goos := range nonLinux {
+				if buildsOn(expr, goos) {
+					t.Errorf("%s builds on %s (//go:build %s); a server file builds on linux only", filepath.ToSlash(rel), goos, expr)
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+	if files < 100 {
+		t.Errorf("found %d server files, want the server, store and obs packages", files)
+	}
+}
+
+func TestBuildsOn(t *testing.T) {
+	cases := []struct {
+		line  string
+		linux bool
+	}{
+		{line: "//go:build linux", linux: true},
+		{line: "//go:build loadtest && linux", linux: true},
+		{line: "//go:build linux && loadtest", linux: true},
+		{line: "//go:build linux && amd64", linux: true},
+		{line: "//go:build !windows"},
+		{line: "//go:build unix"},
+		{line: "//go:build linux || darwin"},
+		{line: "//go:build !linux"},
+		{line: "//go:build loadtest"},
+	}
+	for _, c := range cases {
+		t.Run(strings.TrimPrefix(c.line, "//go:build "), func(t *testing.T) {
+			expr, err := constraint.Parse(c.line)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := slices.ContainsFunc(nonLinux, func(goos string) bool { return buildsOn(expr, goos) })
+			if onlyLinux := buildsOn(expr, "linux") && !other; onlyLinux != c.linux {
+				t.Errorf("linux only = %v, want %v", onlyLinux, c.linux)
+			}
+		})
+	}
+	t.Run("a header without a constraint", func(t *testing.T) {
+		expr, err := fileConstraint([]byte("// Package x does y.\npackage x\n\n//go:build linux\n"))
+		if err != nil || expr != nil {
+			t.Errorf("constraint %v, error %v; want none: a //go:build line after the package clause is a comment", expr, err)
+		}
+	})
 }

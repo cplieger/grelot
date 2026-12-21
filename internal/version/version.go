@@ -54,7 +54,7 @@ func Parse(s string) (V, bool) {
 // at its tag, and for a release also its release page, which carries the
 // client binaries. A dev build's tag has no release, so the page is left out.
 func Install(v string) string {
-	line := "install grelot " + v + " with go install github.com/cplieger/grelot@" + v
+	line := "install grelot " + v + " with go install github.com/cplieger/grelot/cmd/grelot@" + v
 	if p, ok := Parse(v); ok && p.Dev < 0 {
 		line += " or from https://github.com/cplieger/grelot/releases/tag/" + v
 	}

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 package main
 
@@ -144,7 +144,7 @@ func deployedPageServes(served map[string]bool, name string) bool {
 // readRules returns alerts/promql.yaml's expressions by alert name.
 func readRules(t *testing.T) map[string]string {
 	t.Helper()
-	raw, err := os.ReadFile("alerts/promql.yaml")
+	raw, err := os.ReadFile("../../alerts/promql.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

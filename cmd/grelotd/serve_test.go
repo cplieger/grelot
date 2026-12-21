@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 package main
 
@@ -73,7 +73,7 @@ func TestServe(t *testing.T) {
 	t.Run("grelot health probes LISTEN_ADDR", func(t *testing.T) {
 		t.Setenv("LISTEN_ADDR", addr)
 		var stderr bytes.Buffer
-		if code := run([]string{"health"}, io.Discard, &stderr); code != 0 {
+		if code := run([]string{"health"}, &stderr); code != 0 {
 			t.Errorf("exit %d, want 0; stderr %q", code, stderr.String())
 		}
 	})
@@ -189,7 +189,7 @@ func TestProbeHealth(t *testing.T) {
 }
 
 func TestListenAddr_theImageAndComposeExampleNameItsPort(t *testing.T) {
-	for file, want := range map[string]string{"Dockerfile": "\nEXPOSE 9737\n", "compose.yaml": `- "9737:9737"`} {
+	for file, want := range map[string]string{"../../Dockerfile": "\nEXPOSE 9737\n", "../../compose.yaml": `- "9737:9737"`} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -396,7 +396,7 @@ func TestRun_serveRefusesAMissingToken(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	var stderr bytes.Buffer
-	if code := run([]string{"serve"}, io.Discard, &stderr); code != 1 {
+	if code := run([]string{"serve"}, &stderr); code != 1 {
 		t.Errorf("exit %d, want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "GRELOT_TOKEN is not set: put the bearer token") {

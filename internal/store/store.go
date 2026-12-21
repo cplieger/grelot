@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 // Package store holds grelot's state in one bolttable file: identities
 // and their delegate links, threads, messages and their deliveries,

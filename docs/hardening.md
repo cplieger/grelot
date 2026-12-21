@@ -13,7 +13,7 @@ Anyone who can reach port 9737 can read both. Publish the port only to a network
 
 ## What the image contains
 
-The image is built on `scratch`. It holds the static `grelot` binary, a CA certificate bundle for doors that push over https and an empty `/data` owned by user 65532. It also carries the license text of every bundled component under `/usr/share/licenses/`. It has no shell. The server runs as the numeric non-root user 65532 and writes only its store under `/data`.
+The image is built on `scratch`. It holds the static `grelotd` binary, the server, built from the module's `cmd/grelotd` (the `grelot` client is a separate program), a CA certificate bundle for doors that push over https and an empty `/data` owned by user 65532. It also carries the license text of every bundled component under `/usr/share/licenses/`. It has no shell. The server runs as the numeric non-root user 65532 and writes only its store under `/data`.
 
 ## Resource limits
 

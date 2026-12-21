@@ -1,4 +1,4 @@
-//go:build loadtest && !windows
+//go:build loadtest && linux
 
 package main
 
