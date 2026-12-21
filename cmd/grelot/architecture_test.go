@@ -349,7 +349,8 @@ func goTool(t *testing.T) string {
 	return path
 }
 
-// statSources stats every file under root go list reads, so the test
+// statSources stats every Go file, go.mod and go.sum under root, testdata
+// included, since an import can name a package there, so the test
 // cache, which records the test's own file reads but not its child's,
 // runs the test again when one of them changes.
 func statSources(t *testing.T, root string) {
@@ -359,7 +360,7 @@ func statSources(t *testing.T, root string) {
 			return err
 		}
 		if d.IsDir() {
-			if path != root && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+			if d.Name() == ".git" {
 				return filepath.SkipDir
 			}
 			return nil
@@ -495,6 +496,10 @@ var unixLike = []string{
 // knownOS are the systems a tag can name, the ones above and linux.
 var knownOS = append(slices.Clone(nonLinux), "android", "hurd", "linux", "zos")
 
+// maxFreeTags bounds the non-system tags buildsOn tries every setting of;
+// a line with more is taken to build everywhere.
+const maxFreeTags = 16
+
 // buildsOn reports whether expr can select a file on goos: a system tag
 // holds for goos alone (unix for the Unix-like ones, darwin for ios too),
 // and every other tag, an architecture, a release or a custom tag such as
@@ -506,6 +511,9 @@ func buildsOn(expr constraint.Expr, goos string) bool {
 		if tag != "unix" && !slices.Contains(knownOS, tag) && !slices.Contains(free, tag) {
 			free = append(free, tag)
 		}
+	}
+	if len(free) > maxFreeTags {
+		return true
 	}
 	for set := range 1 << len(free) {
 		if expr.Eval(func(tag string) bool {
@@ -565,11 +573,13 @@ func TestServerFilesAreLinuxOnly(t *testing.T) {
 	root := moduleRoot(t)
 	files := 0
 	for _, dir := range serverDirs {
+		inDir := 0
 		err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 				return err
 			}
 			files++
+			inDir++
 			src, err := os.ReadFile(path)
 			if err != nil {
 				return err
@@ -594,6 +604,9 @@ func TestServerFilesAreLinuxOnly(t *testing.T) {
 		absent := errors.Is(err, fs.ErrNotExist) && slices.Contains(notYet, dir)
 		if err != nil && !absent {
 			t.Fatal(err)
+		}
+		if inDir == 0 && !absent {
+			t.Errorf("%s holds no Go file; the server's folders are %s", dir, strings.Join(serverDirs, ", "))
 		}
 	}
 	if files < 100 {
@@ -631,6 +644,22 @@ func TestBuildsOn(t *testing.T) {
 			}
 		})
 	}
+	t.Run("ios takes ios and darwin files", func(t *testing.T) {
+		ios, darwin := constraint.Expr(&constraint.TagExpr{Tag: "ios"}), constraint.Expr(&constraint.TagExpr{Tag: "darwin"})
+		if !buildsOn(ios, "ios") || !buildsOn(darwin, "ios") || buildsOn(ios, "darwin") {
+			t.Errorf("ios file on ios %v, darwin file on ios %v, ios file on darwin %v; want true, true, false",
+				buildsOn(ios, "ios"), buildsOn(darwin, "ios"), buildsOn(ios, "darwin"))
+		}
+	})
+	t.Run("more free tags than it tries", func(t *testing.T) {
+		var expr constraint.Expr = &constraint.TagExpr{Tag: "linux"}
+		for i := range maxFreeTags + 1 {
+			expr = &constraint.AndExpr{X: expr, Y: &constraint.TagExpr{Tag: fmt.Sprintf("t%d", i)}}
+		}
+		if !buildsOn(expr, "darwin") {
+			t.Error("a line past the free-tag bound is taken as linux only, want it taken to build everywhere")
+		}
+	})
 	t.Run("a header without a constraint", func(t *testing.T) {
 		expr, err := fileConstraint([]byte("// Package x does y.\npackage x\n\n//go:build linux\n"))
 		if err != nil || expr != nil {
