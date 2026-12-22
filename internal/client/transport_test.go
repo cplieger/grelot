@@ -57,39 +57,50 @@ func TestRetryAfter(t *testing.T) {
 
 func TestFailureOf(t *testing.T) {
 	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	expired, cancelExpired := context.WithDeadline(t.Context(), time.Now())
+	t.Cleanup(cancelExpired)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
 	cases := []struct {
-		name      string
+		ended     context.Context
 		err       error
+		name      string
 		want      failure
 		transient bool
 	}{
-		{"a refused dial", refused, failRefused, true},
-		{"a reset", &net.OpError{Op: "read", Err: os.NewSyscallError("read", syscall.ECONNRESET)}, failReset, true},
-		{"a hang-up before any answer", fmt.Errorf("wrapped: %w", io.EOF), failClosed, true},
-		{"a cut answer", io.ErrUnexpectedEOF, failClosed, true},
-		{"a dial timeout", &net.OpError{Op: "dial", Err: timeoutError{}}, failTimeout, true},
-		{"the call's deadline", context.DeadlineExceeded, failDeadline, false},
-		{"a cancel", context.Canceled, failCanceled, false},
-		{"no such host", &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, failNoHost, false},
-		{"a DNS timeout", &net.DNSError{Err: "timeout", Name: "x", IsTimeout: true}, failDNS, true},
-		{"an unknown authority", x509.UnknownAuthorityError{}, failTLS, false},
-		{"a proxy that cannot be reached", &net.OpError{Op: "proxyconnect", Err: errors.New("x")}, failProxy, true},
-		{"a SOCKS proxy's failure", &net.OpError{Op: "socks connect", Err: errors.New("unknown code: host unreachable")}, failProxy, true},
-		{"a proxy answering 503 to CONNECT", &proxyAnswerError{status: 503}, failProxy, true},
-		{"a proxy asking for its login", &proxyAnswerError{status: 407}, failProxyRefused, false},
-		{"a proxy answering 500 to CONNECT", &proxyAnswerError{status: 500}, failProxy, true},
-		{"a proxy answering 501 to CONNECT", &proxyAnswerError{status: 501}, failProxyRefused, false},
-		{"a SOCKS proxy refusing the login", &net.OpError{Op: "socks connect", Err: errors.New("username/password authentication failed")}, failProxyRefused, false},
-		{"a SOCKS ruleset's denial", &net.OpError{Op: "socks connect", Err: errors.New("connection not allowed by ruleset")}, failProxyRefused, false},
-		{"a SOCKS reply cut short", &net.OpError{Op: "socks connect", Err: io.ErrUnexpectedEOF}, failProxy, true},
-		{"a SOCKS handshake timeout", &net.OpError{Op: "socks connect", Err: timeoutError{}}, failTimeout, true},
-		{"a body over the cap", errTooLarge, failTooLarge, false},
-		{"an HTTP/2 GOAWAY", errors.New("http2: server sent GOAWAY and closed the connection"), failReset, true},
-		{"anything else", errors.New("odd"), failOther, false},
+		{name: "a refused dial", err: refused, want: failRefused, transient: true},
+		{name: "a reset", err: &net.OpError{Op: "read", Err: os.NewSyscallError("read", syscall.ECONNRESET)}, want: failReset, transient: true},
+		{name: "a hang-up before any answer", err: fmt.Errorf("wrapped: %w", io.EOF), want: failClosed, transient: true},
+		{name: "a cut answer", err: io.ErrUnexpectedEOF, want: failClosed, transient: true},
+		{name: "a dial timeout", err: &net.OpError{Op: "dial", Err: timeoutError{}}, want: failTimeout, transient: true},
+		{name: "a dial's own timeout with the call's time left", err: dialTimeout(t), want: failTimeout, transient: true},
+		{name: "the call's deadline", ended: expired, err: context.DeadlineExceeded, want: failDeadline},
+		{name: "a dial timeout past the call's deadline", ended: expired, err: dialTimeout(t), want: failDeadline},
+		{name: "a cancel", ended: cancelled, err: context.Canceled, want: failCanceled},
+		{name: "no such host", err: &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, want: failNoHost},
+		{name: "a DNS timeout", err: &net.DNSError{Err: "timeout", Name: "x", IsTimeout: true}, want: failDNS, transient: true},
+		{name: "an unknown authority", err: x509.UnknownAuthorityError{}, want: failTLS},
+		{name: "a proxy that cannot be reached", err: &net.OpError{Op: "proxyconnect", Err: errors.New("x")}, want: failProxy, transient: true},
+		{name: "a SOCKS proxy's failure", err: &net.OpError{Op: "socks connect", Err: errors.New("unknown code: host unreachable")}, want: failProxy, transient: true},
+		{name: "a proxy answering 503 to CONNECT", err: &proxyAnswerError{status: 503}, want: failProxy, transient: true},
+		{name: "a proxy asking for its login", err: &proxyAnswerError{status: 407}, want: failProxyRefused},
+		{name: "a proxy answering 500 to CONNECT", err: &proxyAnswerError{status: 500}, want: failProxy, transient: true},
+		{name: "a proxy answering 501 to CONNECT", err: &proxyAnswerError{status: 501}, want: failProxyRefused},
+		{name: "a SOCKS proxy refusing the login", err: &net.OpError{Op: "socks connect", Err: errors.New("username/password authentication failed")}, want: failProxyRefused},
+		{name: "a SOCKS ruleset's denial", err: &net.OpError{Op: "socks connect", Err: errors.New("connection not allowed by ruleset")}, want: failProxyRefused},
+		{name: "a SOCKS reply cut short", err: &net.OpError{Op: "socks connect", Err: io.ErrUnexpectedEOF}, want: failProxy, transient: true},
+		{name: "a SOCKS handshake timeout", err: &net.OpError{Op: "socks connect", Err: timeoutError{}}, want: failTimeout, transient: true},
+		{name: "a body over the cap", err: errTooLarge, want: failTooLarge},
+		{name: "an HTTP/2 GOAWAY", err: errors.New("http2: server sent GOAWAY and closed the connection"), want: failReset, transient: true},
+		{name: "anything else", err: errors.New("odd"), want: failOther},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f := failureOf(c.err)
+			ctx := c.ended
+			if ctx == nil {
+				ctx = t.Context()
+			}
+			f := failureOf(ctx, c.err)
 			if f != c.want || f.transient() != c.transient {
 				t.Errorf("failureOf = %v (transient %v), want %v (transient %v)", f, f.transient(), c.want, c.transient)
 			}
@@ -205,6 +216,65 @@ func TestRetryTransport_drainsADiscardedAnswer(t *testing.T) {
 	_ = resp.Body.Close()
 	if string(body) != "ok" || hits.Load() != 2 || conns.Load() != 1 {
 		t.Errorf("body %q after %d requests on %d connections, want ok after 2 on one", body, hits.Load(), conns.Load())
+	}
+}
+
+// dialTimeout is the error a net.Dialer answers when its own time is up.
+// It matches context.DeadlineExceeded, though no caller's deadline passed.
+func dialTimeout(t *testing.T) error {
+	t.Helper()
+	_, err := (&net.Dialer{Deadline: time.Now().Add(-time.Second)}).DialContext(t.Context(), "tcp", "192.0.2.1:9")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the dial answered %v, want its own timeout", err)
+	}
+	return err
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A dial that runs out of its own time is tried again while the call has
+// time left, and a call whose own deadline passed is not: it ends in the
+// dial's error, where a retry cut short by the deadline would end in the
+// context's.
+func TestRetryTransport_retriesADialTimeoutWithinTheCall(t *testing.T) {
+	dialErr := dialTimeout(t)
+	cases := []struct {
+		ctx   func(t *testing.T) context.Context
+		want  error
+		name  string
+		tries int32
+	}{
+		{name: "the call has time left", ctx: func(t *testing.T) context.Context { return t.Context() }, tries: 2},
+		{name: "the call's deadline passed", ctx: func(t *testing.T) context.Context {
+			ctx, cancel := context.WithDeadline(t.Context(), time.Now())
+			t.Cleanup(cancel)
+			return ctx
+		}, want: dialErr, tries: 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var tries atomic.Int32
+			next := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				if tries.Add(1) == 1 {
+					return nil, dialErr
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+			})
+			rt := &retryTransport{next: next, retry: retryAnswer, attempts: maxAttempts, delay: time.Millisecond}
+			req, err := http.NewRequestWithContext(c.ctx(t), http.MethodGet, "http://grelot.invalid/v1/me", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := rt.RoundTrip(req)
+			if resp != nil {
+				_ = resp.Body.Close()
+			}
+			if tries.Load() != c.tries || !errors.Is(err, c.want) {
+				t.Errorf("%d tries ending in %v, want %d ending in %v", tries.Load(), err, c.tries, c.want)
+			}
+		})
 	}
 }
 

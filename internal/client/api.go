@@ -177,8 +177,7 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()
 		}
-		f := failureOf(err)
-		return Response{}, &UnreachableError{Server: a.server, Timeout: f == failTimeout || f == failDeadline, failure: f}
+		return Response{}, a.unreachable(callCtx, err)
 	}
 	defer resp.Body.Close()
 	body, err := readLimited(resp.Body, maxResponse)
@@ -186,7 +185,7 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()
 		}
-		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, failure: failureOf(err)}
+		return Response{}, a.unreachable(callCtx, err)
 	}
 	got := Response{
 		Status:  a.oneLine(resp.Header.Get(headerStatus)),
@@ -202,6 +201,11 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		return got, fmt.Errorf("grelot: the server's answer to %s %s is not the JSON this client reads; check that the client and server versions match with grelot version", r.Method, r.Path)
 	}
 	return got, nil
+}
+
+func (a *API) unreachable(callCtx context.Context, err error) *UnreachableError {
+	f := failureOf(callCtx, err)
+	return &UnreachableError{Server: a.server, Timeout: f == failTimeout || f == failDeadline, failure: f}
 }
 
 func (a *API) request(ctx context.Context, r *Request) (*http.Request, error) {

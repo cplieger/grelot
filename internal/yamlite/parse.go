@@ -8,9 +8,12 @@
 package yamlite
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -53,9 +56,6 @@ func (e *syntaxError) Error() string {
 	return e.Problem
 }
 
-// errMultipleDocuments is a stream of more than one document.
-var errMultipleDocuments = errors.New("more than one YAML document; remove the '---' separator")
-
 // Parse reads data as one YAML document, a mapping, and answers its root,
 // nil for an empty document.
 func Parse(data []byte) (*Node, error) {
@@ -68,6 +68,9 @@ func Parse(data []byte) (*Node, error) {
 	}
 	if p.atEnd() {
 		return nil, nil
+	}
+	if marker(p.lines[p.pos], "...") {
+		return nil, p.documentEnd()
 	}
 	first := p.lines[p.pos]
 	var root *Node
@@ -103,10 +106,9 @@ type parser struct {
 }
 
 func newParser(data []byte) (*parser, error) {
-	s := string(data)
-	s = strings.TrimPrefix(s, "\ufeff")
-	if !utf8.ValidString(s) {
-		return nil, &syntaxError{Problem: "the file is not valid UTF-8"}
+	s, err := text(data)
+	if err != nil {
+		return nil, err
 	}
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	if i := strings.IndexByte(s, '\r'); i >= 0 {
@@ -123,6 +125,57 @@ func newParser(data []byte) (*parser, error) {
 		p.lines = append(p.lines, line{text: raw[indent:], num: num, indent: indent})
 	}
 	return p, nil
+}
+
+// text answers data as UTF-8 with no byte order mark. UTF-16 with its
+// mark is decoded (YAML 1.2, section 5.2); a mark anywhere else stays in
+// the text, as a character the parser refuses.
+func text(data []byte) (string, error) {
+	switch {
+	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
+		return decodeUTF16(data[2:], binary.LittleEndian)
+	case bytes.HasPrefix(data, []byte{0xfe, 0xff}):
+		return decodeUTF16(data[2:], binary.BigEndian)
+	}
+	s := strings.TrimPrefix(string(data), "\ufeff")
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && n == 1 {
+			return "", &syntaxError{Line: strings.Count(s[:i], "\n") + 1, Problem: "the file is not valid UTF-8"}
+		}
+		i += n
+	}
+	return s, nil
+}
+
+// decodeUTF16 answers data, UTF-16 of byte order order, as UTF-8. An odd
+// byte, or a surrogate that is not half of a pair, is refused with its line.
+func decodeUTF16(data []byte, order binary.ByteOrder) (string, error) {
+	var b strings.Builder
+	num := 1
+	for len(data) >= 2 {
+		r := rune(order.Uint16(data))
+		data = data[2:]
+		if utf16.IsSurrogate(r) {
+			low := utf8.RuneError
+			if len(data) >= 2 {
+				low = rune(order.Uint16(data))
+				data = data[2:]
+			}
+			// A pair decodes above U+FFFF, so U+FFFD here is a broken one.
+			if r = utf16.DecodeRune(r, low); r == utf8.RuneError {
+				return "", &syntaxError{Line: num, Problem: "the file is not valid UTF-16"}
+			}
+		}
+		if r == '\n' {
+			num++
+		}
+		b.WriteRune(r)
+	}
+	if len(data) > 0 {
+		return "", &syntaxError{Line: num, Problem: "the file is not valid UTF-16"}
+	}
+	return b.String(), nil
 }
 
 // unprintable reports whether r is outside YAML's printable set or one of
@@ -193,10 +246,17 @@ func (p *parser) documentStart() error {
 		return &syntaxError{Line: l.num, Problem: "a document end marker '...' before any value"}
 	}
 	if marker(l, "---") {
-		if rest := strings.Trim(l.text[3:], " \t"); rest != "" && rest[0] != '#' {
-			return &syntaxError{Line: l.num, Problem: "a value on the '---' line is not allowed; start it on the next line"}
+		rest := strings.TrimLeft(l.text[3:], " \t")
+		switch {
+		case rest == "" || rest[0] == '#':
+			p.pos++
+		case rest[0] == '{':
+			p.lines[p.pos] = line{text: rest, num: l.num, indent: len(l.text) - len(rest)}
+		default:
+			// YAML starts no block mapping on this line, and the document
+			// must be a mapping.
+			return &syntaxError{Line: l.num, Problem: "only a flow mapping {...} may follow '---' on its line; start the value on the next line"}
 		}
-		p.pos++
 	}
 	return nil
 }
@@ -218,7 +278,7 @@ func (p *parser) documentEnd() error {
 		}
 	}
 	if marker(p.lines[p.pos], "---") {
-		return errMultipleDocuments
+		return &syntaxError{Line: p.lines[p.pos].num, Problem: "more than one YAML document; remove the '---' separator"}
 	}
 	return &syntaxError{Line: p.lines[p.pos].num, Problem: "unexpected text after the document's value; check its indentation"}
 }
@@ -496,15 +556,16 @@ func (p *parser) plainScalar(parent int) (*Node, error) {
 }
 
 // continuation refuses next, whose text is t, as a further line of a plain
-// value: a tab as its indentation, a key, a sequence item or a document
-// marker, or any line after one that ended in a comment.
+// value: a tab as its indentation, a key or a document marker, or any line
+// after one that ended in a comment. A line starting "- " continues the
+// value, as YAML reads it.
 func continuation(next line, t string, commented bool) error {
 	if err := tabIndent(next); err != nil {
 		return err
 	}
 	body := stripComment(t) + " "
 	colon := strings.Contains(body, ": ") || strings.Contains(body, ":\t")
-	if _, _, ok := splitKey(next.text); ok || colon || commented || isSeqItem(next.text) || marker(next, "---") || marker(next, "...") {
+	if _, _, ok := splitKey(next.text); ok || colon || commented || marker(next, "---") || marker(next, "...") {
 		return &syntaxError{Line: next.num, Problem: "unexpected indentation after a plain value"}
 	}
 	return nil
@@ -939,6 +1000,10 @@ func (f *flow) mapping(depth int) (*Node, error) {
 		if f.i < len(f.s) && f.s[f.i] == '}' {
 			f.i++
 			return m, nil
+		}
+		if len(m.Content) > 0 && f.i < len(f.s) && f.s[f.i] == ':' {
+			// After a ',', YAML reads the ':' as the value of an empty key.
+			return nil, f.fail("a key cannot start with ':' after a ','; quote it")
 		}
 		key, err := f.key(depth, seen)
 		if err != nil {

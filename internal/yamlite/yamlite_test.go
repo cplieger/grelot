@@ -1,6 +1,7 @@
 package yamlite
 
 import (
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -147,9 +149,14 @@ func TestParse_readsTheSubset(t *testing.T) {
 		{"an empty document", ""},
 		{"a comment-only document", "# nothing\n"},
 		{"a document end", "a: 1\n...\n"},
+		{"an empty document with its markers", "# c\n---\n...\n"},
 		{"quoted keys", "'a b': 1\n\"c: d\": 2\n"},
 		{"flow mapping with a null value", "a: {b, c: d}\n"},
 		{"an indented top-level mapping", "  a: 1\n  b: [x]\n"},
+		{"a flow mapping on the '---' line", "--- {a: 1, b: [x]} # c\n"},
+		{"a plain value continued by a dash", "a: one\n  - two\nb: x\n"},
+		{"a sequence item continued by a dash", "a:\n- one\n  - two\n"},
+		{"a ':' starting a flow mapping's first key", "a: {:x}\nb: [c, :d]\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -180,7 +187,10 @@ func TestParse_refuses(t *testing.T) {
 		{"a merge key in flow", "a: {<<: {b: 2}}\n", "merge key", 1},
 		{"a complex key", "a:\n  ? b\n  : c\n", "complex key", 2},
 		{"a sequence as the document", "- a\n", "must be a mapping", 1},
-		{"a second document", "a: 1\n---\nb: 2\n", "more than one YAML document", 0},
+		{"a second document", "a: 1\n---\nb: 2\n", "more than one YAML document", 2},
+		{"a second document after an end marker", "--- {a: 1}\n...\n--- {b: 2}\n", "more than one YAML document", 3},
+		{"a second document after an empty one", "---\n...\n--- {b: " + secret + "}\n", "more than one YAML document", 3},
+		{"a ':' key after a ','", "a: {b: 1, :" + secret + "}\n", "key cannot start", 1},
 		{"a tab as indentation", "a:\n\tb: " + secret + "\n", "tab", 2},
 		{"a duplicate key", "a: 1\nb: 2\na: " + secret + "\n", "given twice", 3},
 		{"a duplicate key in flow", "a: {b: 1, b: 2}\n", "given twice", 1},
@@ -193,6 +203,14 @@ func TestParse_refuses(t *testing.T) {
 		{"a control character", "a: \x01" + secret + "\n", "control character", 1},
 		{"text after a quoted value", "a: 'x' " + secret + "\n", "after a value", 1},
 		{"bad indentation", "a:\n    b: 1\n  c: " + secret + "\n", "indentation", 3},
+		{"a block mapping on the '---' line", "--- a: " + secret + "\n", "'---'", 1},
+		{"a byte that is not UTF-8", "a: 1\nb: \xff" + secret + "\n", "not valid UTF-8", 2},
+		{"a byte order mark past the start", "a: 1\nb: \ufeff" + secret + "\n", "control character", 2},
+		{"a lone UTF-16 surrogate", string(utf16Text("a: 1\nb: "+secret, binary.LittleEndian)) + "\x00\xd8\n\x00", "not valid UTF-16", 2},
+		{"a UTF-16 low surrogate first", string(utf16Text("a: 1\n\nb: ", binary.BigEndian)) + "\xdc\x00\x00x", "not valid UTF-16", 3},
+		{"an odd UTF-16 byte count", string(utf16Text("a: 1\nb: "+secret, binary.LittleEndian)) + "x", "not valid UTF-16", 2},
+		{"a UTF-16 byte order mark past the start", string(utf16Text("a: 1\nb: \ufeff"+secret, binary.BigEndian)), "control character", 2},
+		{"UTF-16 with no byte order mark", string(utf16Text("a: "+secret, binary.LittleEndian)[2:]), "control character", 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -203,14 +221,42 @@ func TestParse_refuses(t *testing.T) {
 			if !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), secret) {
 				t.Errorf("err = %q, want %q and no value", err, c.want)
 			}
-			if c.line == 0 {
-				if !errors.Is(err, errMultipleDocuments) {
-					t.Errorf("err = %v, want errMultipleDocuments", err)
-				}
-				return
-			}
 			if e, ok := errors.AsType[*syntaxError](err); !ok || e.Line != c.line {
 				t.Errorf("err = %#v, want line %d", err, c.line)
+			}
+		})
+	}
+}
+
+// utf16Text is s in UTF-16 of byte order order, its byte order mark first.
+func utf16Text(s string, order binary.AppendByteOrder) []byte {
+	b := order.AppendUint16(nil, 0xfeff)
+	for _, u := range utf16.Encode([]rune(s)) {
+		b = order.AppendUint16(b, u)
+	}
+	return b
+}
+
+// A UTF-16 file with its byte order mark reads as its UTF-8 text, as
+// go-yaml reads it: Windows PowerShell 5.1 writes UTF-16 by default.
+func TestParse_readsUTF16(t *testing.T) {
+	const text = "a: caf\u00e9\r\nb:\r\n  - '\U0001f600'\r\n"
+	want, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, order := range map[string]binary.AppendByteOrder{"little-endian": binary.LittleEndian, "big-endian": binary.BigEndian} {
+		t.Run(name, func(t *testing.T) {
+			data := utf16Text(text, order)
+			got, err := Parse(data)
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if !reflect.DeepEqual(liteShape(got), liteShape(want)) {
+				t.Error("the tree differs from the UTF-8 text's")
+			}
+			if d := differ(data); d != "" {
+				t.Error(d)
 			}
 		})
 	}
@@ -222,6 +268,7 @@ func FuzzParse(f *testing.F) {
 		"a: 1\nb: [x, {y: z}]\n", "doors:\n  - name: n\n    notes: >-\n      a\n      b\n",
 		"a: \"\\u00e9\\t\"\nb: 'it''s'\n", "a: |-\n  x\n\n", "a:\n- 1\n- 2\n", "a: one\n  two\n",
 		"|\n 0", ":", "0\n:", "a: 0\n :", ",0:", "0: 0\n \":", "0: |-\n ", "---", "... :", "a: 1\n... x", "0: |\n\t", "0: |\n 0\n  ", "0: |-\n 0\n  ", "0: |\n 0\r", "0: 0 #\n 0", "0:\n-\t0:", "0: \uffff", "0: [-]", "0:\n- \t", "0:\n- \t-", "0: {0:{}}", "0:\n  |1\n  000", "0:\n  > \n #", "\u2029:", "0:\n- > \n #", "0: 0\n 0\u00a0",
+		"--- {a: 1}", "a: x\n  - y", "\xff\xfea\x00:\x00 \x001\x00\n\x00", "\xfe\xff\x00a\x00:\x00 \x00[\x00]\x00\r\x00\n",
 	} {
 		f.Add([]byte(seed))
 	}

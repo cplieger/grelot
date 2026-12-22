@@ -16,8 +16,8 @@ func Machine(context.Context) string {
 	return machineValue(kindWindows, raw)
 }
 
-// machineGUID reads HKLM\SOFTWARE\Microsoft\Cryptography's MachineGuid, a
-// REG_SZ, from the registry's 64-bit view.
+// machineGUID reads HKLM\SOFTWARE\Microsoft\Cryptography's MachineGuid
+// from the registry's 64-bit view.
 func machineGUID() (string, bool) {
 	subkey, err := syscall.UTF16PtrFromString(`SOFTWARE\Microsoft\Cryptography`)
 	if err != nil {
@@ -35,7 +35,8 @@ func machineGUID() (string, bool) {
 	}
 	size := uint32(128)
 	for range 3 {
-		buf := make([]uint16, size/2)
+		// Rounded up: an odd byte count must not offer a byte buf lacks.
+		buf := make([]uint16, (size+1)/2)
 		var kind uint32
 		n := size
 		err := syscall.RegQueryValueEx(k, name, nil, &kind, (*byte)(unsafe.Pointer(&buf[0])), &n)
@@ -43,12 +44,21 @@ func machineGUID() (string, bool) {
 		case err == syscall.ERROR_MORE_DATA: //nolint:errorlint // RegQueryValueEx answers the Errno itself
 			size = n + 2
 			continue
-		case err != nil, kind != syscall.REG_SZ:
+		case err != nil:
 			return "", false
 		}
-		return syscall.UTF16ToString(buf[:n/2]), true
+		return regString(kind, buf[:n/2])
 	}
 	return "", false
+}
+
+// regString is the string a registry value of type kind holds in buf; a
+// REG_EXPAND_SZ is read as written, unexpanded.
+func regString(kind uint32, buf []uint16) (string, bool) {
+	if kind != syscall.REG_SZ && kind != syscall.REG_EXPAND_SZ {
+		return "", false
+	}
+	return syscall.UTF16ToString(buf), true
 }
 
 // InContainer is false: the container check reads Linux marker files.

@@ -1,12 +1,14 @@
 package client
 
 import (
+	"encoding/binary"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 func TestLoadConfig_full(t *testing.T) {
@@ -44,6 +46,23 @@ func TestLoadConfig_tokenKeepsANonASCIISpace(t *testing.T) {
 	cfg, err := LoadConfig(dir, env(), noHostname)
 	if err != nil || cfg.Token != "test-token\u00a0" {
 		t.Errorf("LoadConfig = %+v, %v; want token test-token followed by U+00A0", cfg, err)
+	}
+}
+
+// A config.yaml in UTF-16 with its byte order mark, as Windows PowerShell
+// 5.1 writes one, reads as its UTF-8 text.
+func TestLoadConfig_readsUTF16(t *testing.T) {
+	for name, order := range map[string]binary.AppendByteOrder{"little-endian": binary.LittleEndian, "big-endian": binary.BigEndian} {
+		t.Run(name, func(t *testing.T) {
+			data := order.AppendUint16(nil, 0xfeff)
+			for _, u := range utf16.Encode([]rune("server: https://grelot.example.com\r\ntoken: test-token\r\n")) {
+				data = order.AppendUint16(data, u)
+			}
+			cfg, err := LoadConfig(writeConfig(t, string(data), 0o600), env(), noHostname)
+			if err != nil || cfg.Server != "https://grelot.example.com" || cfg.Token != "test-token" {
+				t.Errorf("LoadConfig = %+v, %v; want the server and token", cfg, err)
+			}
+		})
 	}
 }
 

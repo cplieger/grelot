@@ -213,6 +213,10 @@ func (np *noProxy) add(p string) {
 		return
 	}
 	if prefix, err := netip.ParsePrefix(p); err == nil {
+		// A server address is matched unmapped, so a mapped prefix is too.
+		if a := prefix.Addr(); a.Is4In6() && prefix.Bits() >= 96 {
+			prefix = netip.PrefixFrom(a.Unmap(), prefix.Bits()-96)
+		}
 		np.cidrs = append(np.cidrs, prefix.Masked())
 		return
 	}
@@ -223,8 +227,9 @@ func (np *noProxy) add(p string) {
 	case host == "":
 		return
 	}
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	if ip, err := netip.ParseAddr(host); err == nil {
+	// A zoned entry matches nothing, as x/net's does: the server's address
+	// is matched without its zone.
+	if ip, err := netip.ParseAddr(host); err == nil && ip.Zone() == "" {
 		np.ips = append(np.ips, hostPort{ip: ip.Unmap(), port: port})
 		return
 	}
@@ -252,7 +257,8 @@ func (np *noProxy) direct(u *url.URL) bool {
 		return true
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
-		return np.directIP(ip.Unmap(), port)
+		// The server's zone names an interface: the address is matched without it.
+		return np.directIP(ip.Unmap().WithZone(""), port)
 	}
 	if np.all {
 		return true
