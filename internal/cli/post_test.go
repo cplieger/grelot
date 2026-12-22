@@ -262,15 +262,37 @@ func TestPost_notifyAllAndARename(t *testing.T) {
 	}
 }
 
-// A delegate's claim sends the link alone: its name is its handle.
+// A delegate's claim sends the link alone, its name being its handle,
+// and prints the handle the registration answered.
 func TestRegister_aDelegateClaimSendsNoName(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/register": {status: http.StatusCreated, body: identityRow("ada/review")}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/register": {status: http.StatusCreated, body: identityRow("ann/review")}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
-	if code, _, errOut := a.run("register", "--delegate", "the-link", "--desc", "reviewing"); code != 0 {
+	code, out, errOut := a.run("register", "--delegate", "the-link", "--desc", "reviewing")
+	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	if b := rs.sent("POST /api/register")[0].body; b != `{"description":"reviewing","delegate":"the-link"}` {
 		t.Errorf("body %s", b)
+	}
+	if want := "grelot: you are @ann/review; prefix every grelot command with `grelot as ann/review`\n"; !strings.Contains(out, want) {
+		t.Errorf("stdout %q, want %q", out, want)
+	}
+}
+
+// The prompt line a grant prints names the link and sends the subagent to
+// the handle its registration prints: a rename of the parent before the
+// spend changes the handle.
+func TestDelegate_thePromptNamesNoHandle(t *testing.T) {
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/delegates": {status: http.StatusCreated, body: `{"expires":"2026-11-05T10:00:00Z","link":"the-link","handle":"ada/review"}`}})
+	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
+	code, out, errOut := a.run("delegate", "review", "--ttl=30m")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	_, prompt, _ := strings.Cut(out, "Put this line in the subagent's prompt:\n")
+	prompt, _, _ = strings.Cut(prompt, "\n")
+	if !strings.Contains(prompt, "`grelot register --delegate the-link --desc <your task>`") || !strings.Contains(prompt, "`grelot as <handle>`") || strings.Contains(prompt, "ada/review") {
+		t.Errorf("prompt line %q, want the link and the handle registration prints", prompt)
 	}
 }
 

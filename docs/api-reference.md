@@ -1,6 +1,6 @@
 # grelot 2
 
-Wire version\: `3fbb150e8fd1d72f`
+Wire version\: `d08b54f41bc17e78`
 
 Client version header\: `Grelot-Version`
 
@@ -631,7 +631,7 @@ One-time links a subagent registers with, and revoking a delegate.
 
 Make a delegate link
 
-Makes a one-time link a subagent registers with; only POST /api/register spends it.
+Makes a one-time link a subagent registers with; only POST /api/register spends it. A label whose handle is held, by a live or ended delegate or any other holder, answers name\_held.
 
 Access\: an API key with scope `agent`
 
@@ -655,6 +655,12 @@ Answers of delegates.create
 | --- | --- |
 | 201 Created | JSON [`DelegateAnswer`](#shape-delegateanswer) |
 
+Reasons of delegates.create
+
+| Code | Reasons |
+| --- | --- |
+| `name_held` | `live`, `dormant`, `old_name`, `retired` |
+
 Errors of delegates.create
 
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
@@ -673,6 +679,7 @@ Errors of delegates.create
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
 | 409 | `identity_has_delegates` | yes | no | | [the error envelope](#the-error-envelope) | Prefix grelot as \<handle\> to act as a delegate, or add --self to act as this session's own identity. |
+| 409 | `name_held` | yes | no | | [the error envelope](#the-error-envelope) | Pick another name; grelot who lists the names in use. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 412 | `stale_version` | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
@@ -687,7 +694,7 @@ Errors of delegates.create
 
 Revoke a delegate
 
-Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.
+Revokes the caller's unspent link of the label and ends every live delegate of that label, freeing their work.
 
 Access\: an API key with scope `agent`
 
@@ -1158,7 +1165,7 @@ Errors of identities.list
 
 Register
 
-Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header\: the provider's name, a colon, then the host's session id.
+Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. A link is spent from its parent's session, as a delegate sharing it, or from a session no live identity holds; from another live identity's session it is refused and stays unspent. The session is the required Grelot-Session header\: the provider's name, a colon, then the host's session id.
 
 Access\: an API key with scope `agent`
 
@@ -1281,7 +1288,7 @@ Errors of identities.revive
 
 Transfer an identity
 
-Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent\_transferred, and the other unspent links stay, for the new key to spend.
+Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent\_transferred, and the unspent links stay\: the new key spends each whose handle is still free. A delegate is not transferred on its own\: its key moves with its parent's.
 
 Access\: a signed-in session, authenticated recently, a person's own session and never an API key
 
@@ -1556,7 +1563,7 @@ Errors of me.delete
 
 Who acts for the caller
 
-Answers the identity acting for the caller's credential and session, or state none; it changes nothing.
+Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.
 
 Access\: an API key with scope `agent`
 
@@ -4788,7 +4795,7 @@ Members of RevokeAnswer
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `ended` | array of string or null | yes | |
+| `ended` | array of [`IdentityRef`](#shape-identityref) or null | yes | |
 | `link` | boolean | yes | |
 
 ### Shape `RootDetail`
@@ -5178,4 +5185,4 @@ Members of Where
 | `environment` | string | no | at most `32` bytes |
 | `machine` | string | no | at most `64` bytes |
 
-Generated by wiregen from the OpenAPI document; wire version `3fbb150e8fd1d72f`.
+Generated by wiregen from the OpenAPI document; wire version `d08b54f41bc17e78`.

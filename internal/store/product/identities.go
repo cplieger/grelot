@@ -1,6 +1,7 @@
 package product
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -83,8 +84,8 @@ func namedOf(r *bolttable.ReadTx, who []ids.Identity, now time.Time) (map[ids.Id
 // Act answers the live identity q's call acts as: @user for a person's
 // session; for a key, the identity by_session binds to (KeyID, Session),
 // or with As the live delegate of that identity holding the name As. A
-// key's call naming neither As nor Self, while that identity holds an
-// unspent link or a live delegate with no session of its own, is a
+// key's call naming neither As nor Self, while that identity holds a
+// spendable link or a live delegate with no session of its own, is a
 // *store.DelegatesError. A key's answer carries the revisions its
 // transactions compare (store.Bound).
 func (s *Identities) Act(ctx context.Context, q store.ActQuery) (store.Bound, error) {
@@ -156,18 +157,16 @@ func stillActing(ctx context.Context, r *bolttable.ReadTx, now time.Time) error 
 	return err
 }
 
-// gate refuses a call acting as row when row holds an unspent link or a
+// gate refuses a call acting as row when row holds a spendable link or a
 // live delegate bound to no session of its own, which shares row's.
 func gate(r *bolttable.ReadTx, row *keyed, now time.Time) error {
-	var handles []ids.Handle
-	err := links.Scan(r, bolttable.Range{}, func(_ []byte, l *linkRow) (bool, error) {
-		if l.Parent == row.id && l.Expires.After(now) {
-			handles = append(handles, handleOf(row.Name, l.Label))
-		}
-		return true, nil
-	})
+	ls, err := spendableLinks(r, row, now)
 	if err != nil {
 		return err
+	}
+	var handles []ids.Handle
+	for i := range ls {
+		handles = append(handles, ls[i].Handle)
 	}
 	ds, err := liveDelegates(r, row.id, now)
 	if err != nil {
@@ -254,47 +253,78 @@ func (v *identityRow) live(now time.Time) bool {
 // *store.NameHeldError and writes nothing; an old-name entry whose window
 // has ended is deleted.
 func claimName(tx *bolttable.Tx, n ids.Name, self *keyed, now time.Time) error {
-	if n == rule.Everyone {
-		return &store.NameHeldError{Name: n, Reason: reasonLive}
-	}
-	e, found, err := names.Get(tx.Read(), string(n))
-	if err != nil {
+	stale, err := claimable(tx.Read(), n, self.id, now)
+	switch {
+	case err != nil:
 		return err
-	}
-	if found {
-		if err := freeName(tx, n, &e, self, now); err != nil {
+	case stale == self.id:
+		self.Old = slices.DeleteFunc(self.Old, func(o ids.Name) bool { return o == n })
+	case stale != 0:
+		holder, _, err := identityAt(tx.Read(), stale)
+		if err != nil {
+			return err
+		}
+		holder.Old = slices.DeleteFunc(holder.Old, func(o ids.Name) bool { return o == n })
+		if err := identities.Put(tx, holder.id, &holder.identityRow); err != nil {
 			return err
 		}
 	}
 	return names.Put(tx, string(n), &nameRow{Holder: holderCurrent, ID: self.id})
 }
 
-// freeName clears n's entry e for self's claim, or refuses it.
-func freeName(tx *bolttable.Tx, n ids.Name, e *nameRow, self *keyed, now time.Time) error {
-	if e.ID == self.id {
-		self.Old = slices.DeleteFunc(self.Old, func(o ids.Name) bool { return o == n })
-		return nil
+// claimable answers whether self may claim n in r at now: a
+// *store.NameHeldError when another identity holds it in any state, else
+// nil with the id of the identity whose entry on n the claim replaces, 0
+// for none. self 0 asks for an identity that holds no name yet.
+func claimable(r *bolttable.ReadTx, n ids.Name, self int64, now time.Time) (int64, error) {
+	if n == rule.Everyone {
+		return 0, &store.NameHeldError{Name: n, Reason: reasonLive}
 	}
-	if e.Holder == holderRetired {
-		return &store.NameHeldError{Name: n, Reason: reasonRetired}
-	}
-	holder, found, err := identityAt(tx.Read(), e.ID)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return fmt.Errorf("product: the name %q points at identity %d, which has no row", n, e.ID)
-	}
+	e, found, err := names.Get(r, string(n))
 	switch {
-	case e.Holder == holderCurrent && holder.live(now):
-		return &store.NameHeldError{Name: n, Reason: reasonLive}
-	case e.Holder == holderCurrent:
-		return &store.NameHeldError{Name: n, Reason: reasonDormant}
-	case holder.live(now):
-		return &store.NameHeldError{Name: n, Reason: reasonOldName}
+	case err != nil || !found:
+		return 0, err
+	case e.ID == self:
+		return self, nil
+	case e.Holder == holderRetired:
+		return 0, &store.NameHeldError{Name: n, Reason: reasonRetired}
 	}
-	holder.Old = slices.DeleteFunc(holder.Old, func(o ids.Name) bool { return o == n })
-	return identities.Put(tx, holder.id, &holder.identityRow)
+	holder, found, err := identityAt(r, e.ID)
+	switch {
+	case err != nil:
+		return 0, err
+	case !found:
+		return 0, fmt.Errorf("product: the name %q points at identity %d, which has no row", n, e.ID)
+	case e.Holder == holderCurrent && holder.live(now):
+		return 0, &store.NameHeldError{Name: n, Reason: reasonLive}
+	case e.Holder == holderCurrent:
+		return 0, &store.NameHeldError{Name: n, Reason: reasonDormant}
+	case holder.live(now):
+		return 0, &store.NameHeldError{Name: n, Reason: reasonOldName}
+	}
+	return holder.id, nil
+}
+
+// spendableLinks is parent's unspent links a spend can still register in
+// r at now, by handle: before their deadline, their handle claimable.
+func spendableLinks(r *bolttable.ReadTx, parent *keyed, now time.Time) ([]store.Link, error) {
+	var out []store.Link
+	err := links.Scan(r, bolttable.Range{}, func(_ []byte, l *linkRow) (bool, error) {
+		if l.Parent != parent.id || !l.Expires.After(now) {
+			return true, nil
+		}
+		h := handleOf(parent.Name, l.Label)
+		_, err := claimable(r, ids.Name(h), 0, now)
+		if _, held := errors.AsType[*store.NameHeldError](err); held {
+			return true, nil
+		}
+		if err == nil {
+			out = append(out, store.Link{Expires: l.Expires, Handle: h})
+		}
+		return err == nil, err
+	})
+	slices.SortFunc(out, func(a, b store.Link) int { return cmp.Compare(a.Handle, b.Handle) })
+	return out, err
 }
 
 // dropOldNames deletes every old-name entry of row, which a renewal and a

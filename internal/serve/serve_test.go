@@ -106,16 +106,20 @@ func origins() []string { return []string{"https://grelot.example"} }
 func newAPI(t *testing.T, l Limits) (*API, heldWakes) {
 	t.Helper()
 	bell := heldWakes{held: make(chan struct{}, 16)}
-	s := server.New(&server.Config{
-		Stores: server.Stores{Identities: everyone{}, Messages: nothingUnread{}, Wakes: bell, Stats: noStats{}},
-	})
+	return newAPIOver(t, l, &server.Stores{Identities: everyone{}, Messages: nothingUnread{}, Wakes: bell, Stats: noStats{}}), bell
+}
+
+// newAPIOver is the API over stores, behind the test guard.
+func newAPIOver(t *testing.T, l Limits, stores *server.Stores) *API {
+	t.Helper()
+	s := server.New(&server.Config{Stores: *stores})
 	a, err := NewAPI(s, guard{}, origins, httpwire.ClientFloor{
 		Below: func(string) bool { return false }, Message: func(string) string { return "" },
 	}, l)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
-	return a, bell
+	return a
 }
 
 func waitRequest(ctx context.Context, t *testing.T, base, principal string) *http.Request {
@@ -324,14 +328,22 @@ func needsCerts(t *testing.T) {
 
 func listen(t *testing.T) (*Listeners, heldWakes, http.RoundTripper) {
 	t.Helper()
-	needsCerts(t)
 	a, bell := newAPI(t, Limits{})
+	l, rt := listenAPI(t, a)
+	return l, bell, rt
+}
+
+// listenAPI binds a's listeners as a server does, with a client that
+// trusts their bundle.
+func listenAPI(t *testing.T, a *API) (*Listeners, http.RoundTripper) {
+	t.Helper()
+	needsCerts(t)
 	c := testConfig(t)
 	l, err := Listen(t.Context(), c, a)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
 	}
-	return l, bell, client(t, c)
+	return l, client(t, c)
 }
 
 // reply is a finished round trip's status, headers and body.
@@ -562,6 +574,63 @@ func TestServeRefusesANonCanonicalPath(t *testing.T) {
 		if env, err := httpwire.DecodeEnvelope([]byte(res.body)); res.status != http.StatusBadRequest || err != nil || env.Code != "non_canonical_path" {
 			t.Errorf("GET %s answered %d %s, want 400 non_canonical_path", path, res.status, res.body)
 		}
+	}
+	stop()
+	if err := <-served; err != nil {
+		t.Errorf("Serve = %v after a stop", err)
+	}
+}
+
+// refusedTransfers answers every transfer as the store answers a
+// delegate's, sending the name the route decoded on names.
+type refusedTransfers struct {
+	server.Agents
+	names chan ids.Name
+}
+
+func (f refusedTransfers) Transfer(_ context.Context, _ string, t *store.Transfer) (store.Identity, error) {
+	f.names <- t.Name
+	return store.Identity{}, store.ErrDelegateTransfer
+}
+
+// A delegate's handle, its slash escaped inside one path segment, passes
+// the production gates to the transfer route, which answers the delegate
+// refusal on the name field.
+func TestServeAnswersADelegatesTransferOnItsName(t *testing.T) {
+	names := make(chan ids.Name, 1)
+	a := newAPIOver(t, Limits{}, &server.Stores{
+		Identities: everyone{}, Agents: refusedTransfers{names: names}, Messages: nothingUnread{}, Wakes: heldWakes{held: make(chan struct{}, 1)}, Stats: noStats{},
+	})
+	l, rt := listenAPI(t, a)
+	ctx, stop := context.WithCancel(t.Context())
+	served := make(chan error, 1)
+	go func() { served <- l.Serve(ctx) }()
+	body := `{"id":5,"generation":1,"old_key":"k1","new_key":"k2"}`
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://"+l.Addr().String()+"/api/identities/ada%2Freview/transfer", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Principal", "session s1")
+	r.Header.Set("Account-Expect", strconv.Quote(sessionHint))
+	r.Header.Set("If-Match", `"open1.1"`)
+	res, err := rt.RoundTrip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	env, err := httpwire.DecodeEnvelope(b)
+	if res.StatusCode != http.StatusBadRequest || err != nil || env.Code != "invalid_body" || len(env.Fields) != 1 || env.Fields[0].Path != "name" || env.Fields[0].Code != errcode.FieldEnum {
+		t.Errorf("the transfer of ada/review answered %d %s, want 400 invalid_body on name, enum", res.StatusCode, b)
+	}
+	select {
+	case n := <-names:
+		if n != "ada/review" {
+			t.Errorf("the route decoded the name %q, want ada/review", n)
+		}
+	default:
+		t.Error("the transfer never reached the store")
 	}
 	stop()
 	if err := <-served; err != nil {

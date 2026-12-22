@@ -198,18 +198,23 @@ func TestRetire(t *testing.T) {
 	}
 }
 
+// sameRef reports whether a and b name the same identity in the same state.
+func sameRef(a, b IdentityRef) bool {
+	return a.ID == b.ID && a.Name == b.Name && a.Registered == b.Registered && (a.Retired == nil) == (b.Retired == nil) && (a.Retired == nil || *a.Retired == *b.Retired)
+}
+
 func TestRevokeDelegate(t *testing.T) {
 	h := newHarness(t)
 	for _, c := range []struct {
 		label string
 		want  RevokeAnswer
 	}{
-		{"review", RevokeAnswer{Ended: []wire.Name{"ada/review"}}},
-		{"spare", RevokeAnswer{Ended: []wire.Name{}, Link: true}},
-		{"none", RevokeAnswer{Ended: []wire.Name{}}},
+		{"review", RevokeAnswer{Ended: []IdentityRef{{ID: 6, Name: "ada/review", Retired: new(store.FreedDelegateRevoked)}}}},
+		{"spare", RevokeAnswer{Ended: []IdentityRef{}, Link: true}},
+		{"none", RevokeAnswer{Ended: []IdentityRef{}}},
 	} {
 		got := decode[RevokeAnswer](t, h.serve(req(t, http.MethodPost, "/api/delegates/"+c.label+"/revoke", "key k1", "s-ada", nil)))
-		if !slices.Equal(got.Ended, c.want.Ended) || got.Link != c.want.Link {
+		if !slices.EqualFunc(got.Ended, c.want.Ended, sameRef) || got.Link != c.want.Link {
 			t.Errorf("%s: answered %+v, want %+v", c.label, got, c.want)
 		}
 	}

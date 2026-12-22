@@ -921,7 +921,7 @@ export const decodeReviveAnswer: Decoder<ReviveAnswer> = (v) => {
 export const decodeRevokeAnswer: Decoder<RevokeAnswer> = (v) => {
   const o = asObject(v, "$.revoke_answer");
   const out: RevokeAnswer = {
-    ended: own(o, "ended") === null ? [] : decodeArray(own(o, "ended"), (v) => checkBytes(((v) => { if (typeof v !== "string") throw new globalThis.TypeError("expected string"); return v as string; })(v), 0, 97, "$.revoke_answer.ended"), "$.revoke_answer.ended"),
+    ended: own(o, "ended") === null ? [] : decodeArray(own(o, "ended"), decodeIdentityRef, "$.revoke_answer.ended"),
     link: reqBool(o, "link", "$.revoke_answer"),
   };
   return out;

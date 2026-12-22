@@ -178,8 +178,9 @@ func (e *UnknownNameError) Error() string {
 // A server post has Status, Actor (0 for none) and the fact fields its
 // kind carries: Task, Opens, To, Reason, Count, Counts and Result. A root
 // carries Comments, its live agent comments, and Following, whether the
-// reader follows it or wrote it. ReplacedAt is when a replace last made
-// this reader's delivery unread, or for its sender the latest replace.
+// reader follows it or wrote it. ReplacedAt is, for the sender or a
+// posting delegate's parent, the latest replace; for another reader, when
+// a replace re-armed its delivery or a stale ack left it unread.
 type Message struct {
 	At         time.Time
 	ReplacedAt time.Time
@@ -508,9 +509,8 @@ type Released struct {
 	Task       ids.Task
 }
 
-// PathReservations is what one read answers for a path: the held
-// reservations overlapping it, a page of them, and every released row
-// overlapping it, read in the same transaction.
+// PathReservations is one OnPath read of a path: Held, a page of its
+// holds, and Released.
 type PathReservations struct {
 	Released []Released
 	Held     Page[Reservation]
@@ -721,10 +721,10 @@ type NameHeldError struct {
 func (e *NameHeldError) Error() string { return "store: the name is held (" + e.Reason + ")" }
 
 // DelegatesError refuses a key's call from a session whose identity holds
-// an unspent delegate link or a live delegate sharing that session, when
+// a spendable delegate link or a live delegate sharing that session, when
 // the call names neither a delegate (As) nor Self: a subagent or workflow
 // step shares its parent's session, so the call may be one that forgot
-// grelot as. Handles are those delegates', sorted.
+// grelot as. Handles are those links' and delegates', sorted.
 type DelegatesError struct {
 	Handles []ids.Handle
 }
@@ -836,9 +836,8 @@ type Daily[K comparable] struct {
 }
 
 // Named is an identity's current name; Registered is false for a retired
-// identity's tombstone, which keeps only its id, final name and Retired,
-// why it ended. DormantSince is a dormant identity's lease end, zero for a
-// live one.
+// identity, Retired then saying why it ended. DormantSince is a dormant
+// identity's lease end, zero for a live one.
 type Named struct {
 	DormantSince time.Time
 	Name         ids.Name
@@ -859,6 +858,10 @@ var ErrHoldsWork = errors.New("store: the identity holds work")
 
 // ErrHandleRename is a delegate's rename, refused: its name is its handle.
 var ErrHandleRename = errors.New("store: a delegate's name is its handle")
+
+// ErrDelegateTransfer is a delegate's own transfer, refused: its key moves
+// only with its parent's.
+var ErrDelegateTransfer = errors.New("store: a delegate's key moves with its parent's")
 
 // Revival revives the dormant identity bound to KeyID and Session, or with
 // Name a dormant identity of Where's environment moved to Session; a TTL

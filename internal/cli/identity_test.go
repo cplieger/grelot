@@ -13,21 +13,24 @@ func identityRow(name string) string {
 	return `{"id":2,"name":"` + name + `","description":"work","key_id":"k1","paths":["/workspace/a"],"tag":"0000000000000001.1","generation":1,"created":"2026-11-05T09:00:00Z"}`
 }
 
-// register sends identities.register, then renews the lease it names
-// through me.update, and a 200 says the session's identity came back.
 // "no change" is a post declaration's word only: work project resolves it
 // as the relative path it is, never sending it as written.
 func TestWorkProjectResolvesEveryPath(t *testing.T) {
 	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/projects": {status: http.StatusCreated, body: `{"id":1,"name":"p","paths":["/workspace/a"],"tag":"t"}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
-	a.run("work", "project", "p", "--paths", "no change")
-	for _, s := range rs.sent("POST /api/projects") {
-		if strings.Contains(s.body, `"no change"`) {
-			t.Errorf("work project sent %s, want the path resolved", s.body)
-		}
+	t.Chdir(gitClone(t))
+	code, _, errOut := a.run("work", "project", "p", "--paths", "no change")
+	sent := rs.sent("POST /api/projects")
+	if code != 0 || len(sent) != 1 {
+		t.Fatalf("work project: exit %d, stderr %q, sent %+v; want one POST", code, errOut, sent)
+	}
+	if got := mustJSON(bodyOf(t, sent[0])["paths"]); got != `["/workspace/lib/no change"]` {
+		t.Errorf("work project sent paths %s, want the clone's /workspace/lib/no change", got)
 	}
 }
 
+// register sends identities.register, then renews the lease it names
+// through me.update, and a 200 says the session's identity came back.
 func TestRegister_sendsTheRowThenTheLease(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -205,7 +208,7 @@ func TestBye_holdsWorkListsEachHoldWithItsCommand(t *testing.T) {
 }
 
 func TestDelegateRevoke(t *testing.T) {
-	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/delegates/review/revoke": {body: `{"ended":["ada/review"],"link":true}`}})
+	rs := newRouteServer(t, map[string]routeAnswer{"POST /api/delegates/review/revoke": {body: `{"ended":[{"id":7,"name":"ada/review","registered":false,"retired":"delegate_revoked"}],"link":true}`}})
 	a := newAgent(t, &testServer{URL: rs.URL}, "s-1", "")
 	code, out, errOut := a.run("delegate", "revoke", "review")
 	if code != 0 || !strings.Contains(out, "the unused link review is revoked") || !strings.Contains(out, "@ada/review ended") {

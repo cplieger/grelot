@@ -368,16 +368,20 @@ export interface DelegatesCreateArgs {
   readonly body: DelegateBody;
 }
 
-const delegatesCreateCodes = ["invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
+const delegatesCreateCodes = ["name_held", "invalid_body", "identity_has_delegates", "not_found", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "host_not_allowed", "internal_error", "internal_not_run", "method_not_allowed", "account_mismatch"] as const;
 
 export type DelegatesCreateError = (typeof delegatesCreateCodes)[number];
 
 export type DelegatesCreateFieldCode = DelegatesCreateError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
 
+export interface DelegatesCreateReasons {
+  readonly name_held: "live" | "dormant" | "old_name" | "retired";
+}
+
 /**
  * Make a delegate link
  *
- * Makes a one-time link a subagent registers with; only POST /api/register spends it.
+ * Makes a one-time link a subagent registers with; only POST /api/register spends it. A label whose handle is held, by a live or ended delegate or any other holder, answers name_held.
  */
 export const delegatesCreateEndpoint = {
   name: "delegates.create",
@@ -395,7 +399,7 @@ export const delegatesCreateEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 201: { body: "json" } },
       codes: delegatesCreateCodes,
-      noEffect: ["invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
+      noEffect: ["name_held", "invalid_body", "identity_has_delegates", "stale_version", "store_unavailable", "leases_pending", "unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "upgrade_required", "auth_required", "auth_key_invalid", "auth_key_required", "auth_scope_required", "internal_not_run", "account_mismatch"],
     };
   },
@@ -410,7 +414,7 @@ export const delegatesCreateEndpoint = {
 /**
  * Make a delegate link
  *
- * Makes a one-time link a subagent registers with; only POST /api/register spends it.
+ * Makes a one-time link a subagent registers with; only POST /api/register spends it. A label whose handle is held, by a live or ended delegate or any other holder, answers name_held.
  */
 export function delegatesCreate(args: DelegatesCreateArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<DelegateAnswer, DelegatesCreateError, 201>> {
   return noDetail(clientRequest<DelegateAnswer, DelegatesCreateError, 201>(buildSpec(() => delegatesCreateEndpoint.request(args)), delegatesCreateEndpoint.decode, opts));
@@ -429,7 +433,7 @@ export type DelegatesRevokeFieldCode = DelegatesRevokeError | "malformed" | "req
 /**
  * Revoke a delegate
  *
- * Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.
+ * Revokes the caller's unspent link of the label and ends every live delegate of that label, freeing their work.
  */
 export const delegatesRevokeEndpoint = {
   name: "delegates.revoke",
@@ -465,7 +469,7 @@ export const delegatesRevokeEndpoint = {
 /**
  * Revoke a delegate
  *
- * Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.
+ * Revokes the caller's unspent link of the label and ends every live delegate of that label, freeing their work.
  */
 export function delegatesRevoke(args: DelegatesRevokeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<RevokeAnswer, DelegatesRevokeError, 200>> {
   return noDetail(clientRequest<RevokeAnswer, DelegatesRevokeError, 200>(buildSpec(() => delegatesRevokeEndpoint.request(args)), delegatesRevokeEndpoint.decode, opts));
@@ -933,7 +937,7 @@ export interface IdentitiesRegisterReasons {
 /**
  * Register
  *
- * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
+ * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. A link is spent from its parent's session, as a delegate sharing it, or from a session no live identity holds; from another live identity's session it is refused and stays unspent. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
  */
 export const identitiesRegisterEndpoint = {
   name: "identities.register",
@@ -970,7 +974,7 @@ export const identitiesRegisterEndpoint = {
 /**
  * Register
  *
- * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
+ * Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. A link is spent from its parent's session, as a delegate sharing it, or from a session no live identity holds; from another live identity's session it is refused and stays unspent. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.
  */
 export function identitiesRegister(args: IdentitiesRegisterArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, IdentitiesRegisterError, 201 | 200>> {
   return noDetail(clientRequest<IdentityRow, IdentitiesRegisterError, 201 | 200>(buildSpec(() => identitiesRegisterEndpoint.request(args)), identitiesRegisterEndpoint.decode, opts));
@@ -1048,7 +1052,7 @@ export type IdentitiesTransferFieldCode = IdentitiesTransferError | "malformed" 
 /**
  * Transfer an identity
  *
- * Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.
+ * Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent's.
  */
 export const identitiesTransferEndpoint = {
   name: "identities.transfer",
@@ -1092,7 +1096,7 @@ export const identitiesTransferEndpoint = {
 /**
  * Transfer an identity
  *
- * Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.
+ * Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent's.
  */
 export function identitiesTransfer(args: IdentitiesTransferArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<IdentityRow, IdentitiesTransferError, 200>> {
   return noDetail(clientRequest<IdentityRow, IdentitiesTransferError, 200>(buildSpec(() => identitiesTransferEndpoint.request(args)), identitiesTransferEndpoint.decode, opts));
@@ -1314,7 +1318,7 @@ export type MeGetFieldCode = MeGetError | "malformed" | "required" | "unknown" |
 /**
  * Who acts for the caller
  *
- * Answers the identity acting for the caller's credential and session, or state none; it changes nothing.
+ * Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.
  */
 export const meGetEndpoint = {
   name: "me.get",
@@ -1346,7 +1350,7 @@ export const meGetEndpoint = {
 /**
  * Who acts for the caller
  *
- * Answers the identity acting for the caller's credential and session, or state none; it changes nothing.
+ * Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.
  */
 export function meGet(args: MeGetArgs = {}, opts?: ClientOpts): globalThis.Promise<ClientResult<MeAnswer, MeGetError, 200>> {
   return noDetail(clientRequest<MeAnswer, MeGetError, 200>(buildSpec(() => meGetEndpoint.request(args)), meGetEndpoint.decode, opts));
@@ -3270,10 +3274,10 @@ export const ERROR_CODES = {
   "bad_query": { status: 400, remediation: "Fix the query parameters as the fields describe, then resend the request.", noEffect: true, preLookup: false },
   "cursor_invalid": { status: 400, remediation: "Read the list again from its first page, without a cursor.", noEffect: true, preLookup: true },
   "sealing_key_unavailable": { status: 503, remediation: "Wait for the server's sealing key to load, then retry.", noEffect: true, preLookup: true },
+  "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use.", noEffect: true, preLookup: false },
   "leases_pending": { status: 503, remediation: "This build cannot end delegate links yet; register without a link.", noEffect: true, preLookup: false },
   "http11_required": { status: 426, remediation: "Retry over HTTP/1.1 or HTTP/2.", noEffect: true, preLookup: true },
   "held_limit": { status: 429, remediation: "Wait for an open request or stream to end, then retry.", noEffect: true, preLookup: true },
-  "name_held": { status: 409, remediation: "Pick another name; grelot who lists the names in use.", noEffect: true, preLookup: false },
   "bad_header": { status: 400, remediation: "Fix the request headers, then send the request again.", noEffect: true, preLookup: false },
   "duration_not_whole_minutes": { status: 400, remediation: "Send the duration as a whole number of minutes.", noEffect: true, preLookup: false },
   "if_match_required": { status: 428, remediation: "Read the row, then resend with If-Match set to the tag the read returned.", noEffect: true, preLookup: true },
@@ -3317,7 +3321,7 @@ export const LOGGED_SOURCES = ["product"] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "3fbb150e8fd1d72f";
+export const WIRE_VERSION = "d08b54f41bc17e78";
 
 /** The change feed's frame format, the feed row's x-feed version, which createFeed checks against its parser's. */
 export const FEED_VERSION = 1;

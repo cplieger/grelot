@@ -206,8 +206,8 @@ func (r *run) delegate(ctx context.Context, args []string) error {
 	h := safe(string(got.Handle))
 	fmt.Fprintf(r.Stdout, "grelot: link for @%s, unused until %s:\n  %s\n", h, stamp(got.Expires), safe(got.Link))
 	fmt.Fprintln(r.Stdout, "Put this line in the subagent's prompt:")
-	fmt.Fprintf(r.Stdout, "  Run `grelot help`, then register with `grelot register --delegate %s --desc <your task>`, prefix every grelot command with `grelot as %s`, never `--self`, and finish with `grelot as %s bye`.\n",
-		safe(got.Link), h, h)
+	fmt.Fprintf(r.Stdout, "  Run `grelot help`, then register with `grelot register --delegate %s --desc <your task>`; it prints your handle: prefix every grelot command with `grelot as <handle>`, never `--self`, and finish with `grelot as <handle> bye`.\n",
+		safe(got.Link))
 	fmt.Fprintln(r.Stdout, "grelot: until the link is used and its delegate has ended, add --self to your own commands, such as grelot --self inbox")
 	return nil
 }
@@ -228,7 +228,7 @@ func (r *run) revoke(ctx context.Context, args []string) error {
 		fmt.Fprintf(r.Stdout, "grelot: the unused link %s is revoked\n", safe(rest[0]))
 	}
 	for _, h := range got.Ended {
-		fmt.Fprintf(r.Stdout, "grelot: @%s ended; its tasks and reservations are freed\n", safe(string(h)))
+		fmt.Fprintf(r.Stdout, "grelot: @%s ended; its tasks and reservations are freed\n", safe(string(h.Name)))
 	}
 	if !got.Link && len(got.Ended) == 0 {
 		fmt.Fprintf(r.Stdout, "grelot: no link or delegate is labelled %s\n", safe(rest[0]))

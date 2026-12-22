@@ -42,9 +42,7 @@ func render(r *bolttable.ReadTx, reader int64, now time.Time, k msgKey, m *postR
 	return out, err
 }
 
-// replacedFor sets out.ReplacedAt as reader reads it: the post's own for
-// its sender or the posting delegate's parent, else the time a replace
-// re-armed reader's delivery, or a stale ack left it unread.
+// replacedFor sets out.ReplacedAt as store.Message defines it for reader.
 func replacedFor(r *bolttable.ReadTx, reader int64, k msgKey, m *postRow, out *store.Message) error {
 	if reader == m.Sender || (m.Parent != 0 && reader == m.Parent) {
 		out.ReplacedAt = m.ReplacedAt

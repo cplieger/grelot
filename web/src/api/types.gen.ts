@@ -974,7 +974,7 @@ export interface ReviveBody {
  * unspent link went.
  */
 export interface RevokeAnswer {
-  ended: string[];
+  ended: IdentityRef[];
   link: boolean;
 }
 

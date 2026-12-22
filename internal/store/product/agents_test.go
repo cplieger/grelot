@@ -325,10 +325,10 @@ func TestDelegateLinks(t *testing.T) {
 }
 
 // A parent's transfer moves the delegate sharing its session to the new
-// key under a new binding revision and ends the one with its own session
-// on the old key as parent_transferred, dropping its label's link; the
-// spare link stays, spendable by the new key only. After it the gate
-// names only handles the new key can use.
+// key under a new binding revision and ends the ones with their own
+// session on the old key as parent_transferred, whether they held work or
+// not; the spare link stays, spendable by the new key only. After it the
+// gate names only handles the new key can use.
 func TestATransferMovesOrEndsTheParentsDelegates(t *testing.T) {
 	if !servesLeases {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
@@ -343,16 +343,14 @@ func TestATransferMovesOrEndsTheParentsDelegates(t *testing.T) {
 		}
 		return got
 	}
-	for _, l := range []struct{ label, secret string }{{"review", "s1"}, {"audit", "s2"}, {"spare", "s3"}} {
+	for _, l := range []struct{ label, secret string }{{"review", "s1"}, {"audit", "s2"}, {"spare", "s3"}, {"idle", "s5"}} {
 		if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: ids.Name(l.label), TTL: 30 * time.Minute, Link: store.HashLink(l.secret), Parent: ada.ID}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	shared := spend("review", "s1", "k1", "s-ada").Identity
 	own := spend("audit", "s2", "k1", "s-own").Identity
-	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "audit", TTL: 30 * time.Minute, Link: store.HashLink("s4"), Parent: ada.ID}); err != nil {
-		t.Fatal(err)
-	}
+	idle := spend("idle", "s5", "k1", "s-idle").Identity
 	as := store.ActQuery{KeyID: "k1", Session: "s-ada", As: string(shared.Name), Key: true}
 	before, err := tf.Identities().Act(t.Context(), as)
 	if err != nil || before.ID != shared.ID {
@@ -375,9 +373,12 @@ func TestATransferMovesOrEndsTheParentsDelegates(t *testing.T) {
 			t.Errorf("(%s, %s) as %q answered %+v, %v; want ErrNotFound", q.key, q.session, q.as, b, err)
 		}
 	}
-	named, err := tf.Identities().Names(t.Context(), []ids.Identity{own.ID, shared.ID})
+	named, err := tf.Identities().Names(t.Context(), []ids.Identity{own.ID, idle.ID, shared.ID})
 	if err != nil || named[own.ID].Name != own.Name || named[own.ID].Registered || !named[shared.ID].Registered {
 		t.Errorf("after the transfer the delegates read %+v, %v; want the own-session one's tombstone and the shared one registered", named, err)
+	}
+	if named[idle.ID] != (store.Named{Name: idle.Name, Retired: store.FreedParentTransferred}) {
+		t.Errorf("the own-session delegate that held nothing reads %+v, want its tombstone as %s", named[idle.ID], store.FreedParentTransferred)
 	}
 	held, err := tf.Reservations().OnPath(t.Context(), "/workspace/own", store.Window{Limit: 10})
 	if err != nil || len(held.Held.Rows) != 0 || len(held.Released) != 1 || held.Released[0].Reason != store.FreedParentTransferred {

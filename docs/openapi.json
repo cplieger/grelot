@@ -3121,9 +3121,7 @@
         "properties": {
           "ended": {
             "items": {
-              "maxLength": 97,
-              "type": "string",
-              "x-max-bytes": 97
+              "$ref": "#/components/schemas/IdentityRef"
             },
             "type": [
               "array",
@@ -8403,7 +8401,7 @@
     },
     "/api/delegates": {
       "post": {
-        "description": "Makes a one-time link a subagent registers with; only POST /api/register spends it.",
+        "description": "Makes a one-time link a subagent registers with; only POST /api/register spends it. A label whose handle is held, by a live or ended delegate or any other holder, answers name_held.",
         "operationId": "delegates.create",
         "parameters": [
           {
@@ -8835,6 +8833,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "name_held",
                         "identity_has_delegates",
                         "wire_mismatch",
                         "account_mismatch"
@@ -8881,7 +8880,7 @@
                 }
               }
             },
-            "description": "Conflict: identity_has_delegates, wire_mismatch, account_mismatch",
+            "description": "Conflict: name_held, identity_has_delegates, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -8892,6 +8891,11 @@
               "identity_has_delegates": {
                 "no_effect": true,
                 "remediation": "Prefix grelot as <handle> to act as a delegate, or add --self to act as this session's own identity.",
+                "status": 409
+              },
+              "name_held": {
+                "no_effect": true,
+                "remediation": "Pick another name; grelot who lists the names in use.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -9300,12 +9304,22 @@
           "class": "key",
           "scope": "agent"
         },
+        "x-reasons": {
+          "name_held": {
+            "listed": [
+              "live",
+              "dormant",
+              "old_name",
+              "retired"
+            ]
+          }
+        },
         "x-shown-once": true
       }
     },
     "/api/delegates/{label}/revoke": {
       "post": {
-        "description": "Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.",
+        "description": "Revokes the caller's unspent link of the label and ends every live delegate of that label, freeing their work.",
         "operationId": "delegates.revoke",
         "parameters": [
           {
@@ -14821,7 +14835,7 @@
     },
     "/api/identities/{name}/transfer": {
       "post": {
-        "description": "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.",
+        "description": "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent's.",
         "operationId": "identities.transfer",
         "parameters": [
           {
@@ -19053,7 +19067,7 @@
         }
       },
       "get": {
-        "description": "Answers the identity acting for the caller's credential and session, or state none; it changes nothing.",
+        "description": "Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.",
         "operationId": "me.get",
         "parameters": [
           {
@@ -28969,7 +28983,7 @@
     },
     "/api/register": {
       "post": {
-        "description": "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
+        "description": "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. A link is spent from its parent's session, as a delegate sharing it, or from a session no live identity holds; from another live identity's session it is refused and stays unspent. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
         "operationId": "identities.register",
         "parameters": [
           {

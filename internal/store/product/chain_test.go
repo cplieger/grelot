@@ -70,8 +70,8 @@ func TestAHeldCallEndsAtALeaseEnd(t *testing.T) {
 }
 
 // A revoked delegate's handle stays held as retired: a new link of its
-// label registers nothing, so no later delegate takes the handle a
-// Grelot-As call was admitted under, and that call ends.
+// label is refused, so no later delegate takes the handle a Grelot-As call
+// was admitted under, and that call ends.
 func TestARevokedHandleIsNeverReissued(t *testing.T) {
 	if !servesLeases {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
@@ -79,13 +79,13 @@ func TestARevokedHandleIsNeverReissued(t *testing.T) {
 	c := newChainCase(t)
 	calls := c.admit(t)
 	c.revoke(t)
-	if _, err := c.tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s2"), Parent: c.p.id}); err != nil {
-		t.Fatal(err)
-	}
-	_, err := c.tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s2")), KeyID: chainKeyA, Session: "s-sub2"})
+	_, err := c.tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s2"), Parent: c.p.id})
 	var held *store.NameHeldError
 	if !errors.As(err, &held) || held.Reason != reasonRetired {
-		t.Fatalf("a new link of the revoked label registered: %v; want %s held as retired", err, chainAs)
+		t.Fatalf("a new link of the revoked label answered %v; want %s held as retired", err, chainAs)
+	}
+	if _, err := c.tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s2")), KeyID: chainKeyA, Session: "s-sub2"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the refused link was spent: %v; want ErrNotFound", err)
 	}
 	for i := range calls {
 		calls[i].check(t, c)
@@ -163,18 +163,17 @@ type chainOp struct {
 }
 
 // chainOps are the operations a sequence picks from. A transfer to the
-// key a row is on (a re-key) advances its binding revision like any
-// transfer, and P's transfer off D's key ends D; a take-over (P only: a delegate is never taken over) advances
-// its generation; a rename is P's only, since a delegate's name is its
-// handle; the claim registers another identity on P's admitted pair once
-// P has left it. A build that serves no leases runs only the
+// key P is on (a re-key) advances its binding revision like any transfer,
+// and P's transfer off D's key ends D; a delegate is never transferred on
+// its own, since its key moves with P's. A take-over (P only: a delegate is
+// never taken over) advances its generation; a rename is P's only, since a
+// delegate's name is its handle; the claim registers another identity on
+// P's admitted pair once P has left it. A build that serves no leases runs only the
 // operations on P.
 func chainOps() []chainOp {
 	all := []chainOp{
 		{name: "transfer P to A", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.p, chainKeyA) }},
 		{name: "transfer P to B", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.p, chainKeyB) }},
-		{name: "transfer D to A", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.d, chainKeyA) }, delegate: true},
-		{name: "transfer D to B", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.d, chainKeyB) }, delegate: true},
 		{name: "rename P", run: func(c *chainCase, t *testing.T) { c.rename(t, &c.p) }},
 		{name: "take over P", run: (*chainCase).takeOver},
 		{name: "revoke D", run: (*chainCase).revoke, delegate: true},

@@ -29,7 +29,7 @@ var (
 	coordination = bolttable.Must(schema.Namespace("grelot", bolttable.NamespaceOptions{ID: "grelot", Clearable: true}))
 
 	identityCodec  = bolttable.JSON[identityRow](bolttable.JSONOptions{Revision: "1"})
-	tombstoneCodec = bolttable.JSON[tombstoneRow](bolttable.JSONOptions{Revision: "2"})
+	tombstoneCodec = bolttable.JSON[tombstoneRow](bolttable.JSONOptions{Revision: "3"})
 	nameCodec      = bolttable.JSON[nameRow](bolttable.JSONOptions{Revision: "1"})
 	linkCodec      = bolttable.JSON[linkRow](bolttable.JSONOptions{Revision: "1"})
 	holdCodec      = bolttable.JSON[reservationRow](bolttable.JSONOptions{Revision: "1"})
@@ -97,7 +97,7 @@ var (
 	deliveriesByReader = bolttable.Must(bolttable.DefineIndex(deliveries, "by_reader", bolttable.IndexOptions{Unique: true, Revision: "1"}, readerEntries))
 	postsByOpens       = bolttable.Must(bolttable.DefineIndex(posts, "by_opens", bolttable.IndexOptions{Unique: true, Revision: "1"}, opensEntries))
 
-	//deadset:ignore DS1002 -- read by the S9 poll sweep (design A.4); a unique index added to a stored file later forces a clear
+	//deadset:ignore DS1002 -- no reader until the poll close sweep; declared now, since a unique index added to a stored file later forces a clear
 	pollsByClose = bolttable.Must(bolttable.DefineIndex(posts, "polls_by_close", bolttable.IndexOptions{Unique: true, Revision: "1"}, closeEntries))
 
 	// work holds the tasks agents coordinate on. It is durable: no clear

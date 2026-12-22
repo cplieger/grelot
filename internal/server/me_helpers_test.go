@@ -169,6 +169,11 @@ func (f *fakeAgents) Revoke(_ context.Context, parent ids.Identity, label ids.Na
 		f.ids.retired[d] = true
 	}
 	out.Names = f.ids.named(out.Ended...)
+	for _, d := range out.Ended {
+		n := out.Names[d]
+		n.Retired = store.FreedDelegateRevoked
+		out.Names[d] = n
+	}
 	return out, nil
 }
 

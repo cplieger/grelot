@@ -901,6 +901,9 @@ func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, er
 	if !f.leases {
 		return store.Link{}, store.ErrLeasesPending
 	}
+	if g.Label == "taken" {
+		return store.Link{}, &store.NameHeldError{Name: "ada/taken", Reason: reasonRetired}
+	}
 	f.grants = append(f.grants, *g)
 	f.links[g.Link] = g.Parent
 	return store.Link{Handle: ids.Handle("ada/" + g.Label), Expires: time.Unix(1000, 0).UTC().Add(g.TTL)}, nil
@@ -970,6 +973,8 @@ func (f *fakeAgents) Transfer(_ context.Context, tag string, t *store.Transfer) 
 		return store.Identity{}, &store.UnknownNameError{Name: t.Name}
 	case id != t.ID:
 		return store.Identity{}, store.ErrNameMismatch
+	case strings.Contains(string(t.Name), "/"):
+		return store.Identity{}, store.ErrDelegateTransfer
 	}
 	row := &f.rows[0]
 	if t.ID != row.ID || tag != row.Tag || t.Generation != row.Generation || t.OldKey != row.KeyID {
@@ -1156,8 +1161,6 @@ func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) T {
 	return v
 }
 
-// noWakes is a wake source whose watches answer a nil channel, which
-// never receives.
 type noWakes struct{}
 
 func (noWakes) Watch(ids.Identity) (wake <-chan struct{}, stop func()) { return nil, func() {} }

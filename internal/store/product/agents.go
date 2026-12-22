@@ -32,10 +32,11 @@ type Agents struct{ f *File }
 func (f *File) Agents() *Agents { return &Agents{f: f} }
 
 // Delegate mints g's link, replacing g.Parent's unspent link of the same
-// label; store.ErrLeasesPending on a build that serves no leases, and
-// store.ErrNotFound for a parent that is a delegate itself. The
-// link stops being spendable after g.TTL or at its parent's lease end,
-// whichever is first.
+// label; store.ErrLeasesPending on a build that serves no leases,
+// store.ErrNotFound for a parent that is a delegate itself, and a
+// *store.NameHeldError when the link's handle is held in any state at
+// the mint. The link stops being spendable after g.TTL or at its parent's
+// lease end, whichever is first.
 func (s *Agents) Delegate(ctx context.Context, g *store.Grant) (store.Link, error) {
 	if !servesLeases {
 		return store.Link{}, store.ErrLeasesPending
@@ -50,6 +51,10 @@ func (s *Agents) Delegate(ctx context.Context, g *store.Grant) (store.Link, erro
 		case !found || !parent.live(now) || parent.Parent != 0:
 			return store.ErrNotFound
 		}
+		h := handleOf(parent.Name, string(g.Label))
+		if _, err := claimable(tx.Read(), ids.Name(h), 0, now); err != nil {
+			return err
+		}
 		if _, err := dropLink(tx, parent.id, string(g.Label)); err != nil {
 			return err
 		}
@@ -60,7 +65,7 @@ func (s *Agents) Delegate(ctx context.Context, g *store.Grant) (store.Link, erro
 		if err := links.Insert(tx, g.Link[:], &l); err != nil {
 			return err
 		}
-		out = store.Link{Expires: l.Expires, Handle: handleOf(parent.Name, l.Label)}
+		out = store.Link{Expires: l.Expires, Handle: h}
 		return markIdentity(tx, parent.id)
 	})
 	return out, err
@@ -118,7 +123,11 @@ func registerIn(tx *bolttable.Tx, r *store.Registration) (row keyed, existing bo
 		return own, true, nil
 	case owned && own.live(now):
 		// A subagent shares its parent's session: its delegate binds no
-		// session and acts through grelot as <handle>.
+		// session and acts through grelot as <handle>. A link of another
+		// identity than the session's is not spent here.
+		if p, perr := linkParent(tx.Read(), r.Link); perr != nil || p != own.id {
+			return keyed{}, false, cmp.Or(perr, store.ErrNotFound)
+		}
 		shared := *r
 		shared.Session = ""
 		r = &shared
@@ -207,6 +216,16 @@ func delegateOf(tx *bolttable.Tx, r *store.Registration, now time.Time) (keyed, 
 	return row, err
 }
 
+// linkParent is the id of the identity whose unspent link hash is, or
+// store.ErrNotFound for none.
+func linkParent(r *bolttable.ReadTx, hash *store.LinkHash) (int64, error) {
+	l, found, err := links.Get(r, hash[:])
+	if err == nil && !found {
+		err = store.ErrNotFound
+	}
+	return l.Parent, err
+}
+
 // newIdentity allocates a live identity's row with the default lease.
 func newIdentity(tx *bolttable.Tx, now time.Time) (keyed, error) {
 	id, err := nextID(tx, identities, "identity")
@@ -264,7 +283,8 @@ func (s *Agents) Identities(ctx context.Context, w store.Window) (store.Page[sto
 
 // Transfer moves t.ID from t.OldKey to t.NewKey (moveKey) when t.Name is
 // its current name and tag and its generation and its key still match;
-// every transfer advances the binding revision.
+// every transfer advances the binding revision. A delegate's key moves
+// only with its parent's: its own transfer is store.ErrDelegateTransfer.
 func (s *Agents) Transfer(ctx context.Context, tag string, t *store.Transfer) (store.Identity, error) {
 	var out store.Identity
 	err := s.f.update(ctx, func(tx *bolttable.Tx) error {
@@ -279,6 +299,8 @@ func (s *Agents) Transfer(ctx context.Context, tag string, t *store.Transfer) (s
 			return store.ErrNameMismatch
 		case row.id == int64(userID):
 			return &store.UnknownNameError{Name: t.Name}
+		case row.Parent != 0:
+			return store.ErrDelegateTransfer
 		}
 		epoch := s.f.live.Epoch()
 		if tagOf(epoch, row.Binding) != tag || row.Generation != int64(t.Generation) || row.KeyID != t.OldKey {
@@ -294,8 +316,6 @@ func (s *Agents) Transfer(ctx context.Context, tag string, t *store.Transfer) (s
 	return out, err
 }
 
-// moveKey binds row to newKey on its session, unbinding any other identity
-// there, and takes its delegates along.
 func moveKey(tx *bolttable.Tx, row *keyed, newKey string) error {
 	other, held, err := boundTo(tx.Read(), newKey, row.Session)
 	if err != nil {
@@ -332,9 +352,7 @@ func moveDelegates(tx *bolttable.Tx, parent *keyed, oldKey string) error {
 			d.Binding++
 			err = putIdentity(tx, d)
 		case d.KeyID == oldKey && oldKey != parent.KeyID:
-			if _, err = dropLink(tx, parent.id, d.Label); err == nil {
-				err = retire(tx, d, now, store.FreedParentTransferred)
-			}
+			err = retire(tx, d, now, store.FreedParentTransferred)
 		}
 		if err != nil {
 			return err
@@ -388,7 +406,10 @@ func reviveIn(tx *bolttable.Tx, r *store.Revival) (row keyed, moved bool, err er
 		row.Session, row.Provider = r.Session, providerOf(r.Session)
 		row.Generation++
 	}
-	row.LeaseEnd, row.Ended = now.Add(cmp.Or(r.TTL, defaultLease)), false
+	row.Ended = false
+	if rerr := renew(tx, &row, now.Add(cmp.Or(r.TTL, defaultLease))); rerr != nil {
+		return keyed{}, false, rerr
+	}
 	if r.Where != nil {
 		row.Where = whereOf(r.Where)
 	}
@@ -463,7 +484,7 @@ func (s *Agents) Me(ctx context.Context, q store.MeQuery) (store.Me, error) {
 }
 
 // meOf is row's GET /api/me row at now: a dormant identity's row and
-// lease end, or a live one's with its delegates and unspent links.
+// lease end, or a live one's with its delegates and spendable links.
 func meOf(r *bolttable.ReadTx, row *keyed, epoch [16]byte, now time.Time) (store.Me, error) {
 	id := identityOf(row, epoch)
 	out := store.Me{Identity: &id, LeaseEnd: row.LeaseEnd, State: store.StateDormant}
@@ -478,22 +499,14 @@ func meOf(r *bolttable.ReadTx, row *keyed, epoch [16]byte, now time.Time) (store
 	if out.Reservations, err = heldBy(r, row.id, now); err != nil {
 		return store.Me{}, err
 	}
-	err = identities.Scan(r, bolttable.Range{}, func(did int64, v *identityRow) (bool, error) {
-		if v.Parent == row.id && v.live(now) {
-			out.Delegates = append(out.Delegates, identityOf(&keyed{identityRow: *v, id: did}, epoch))
-		}
-		return true, nil
-	})
+	ds, err := liveDelegates(r, row.id, now)
 	if err != nil {
 		return store.Me{}, err
 	}
-	err = links.Scan(r, bolttable.Range{}, func(_ []byte, l *linkRow) (bool, error) {
-		if l.Parent == row.id && l.Expires.After(now) {
-			out.Links = append(out.Links, store.Link{Expires: l.Expires, Handle: handleOf(row.Name, l.Label)})
-		}
-		return true, nil
-	})
-	slices.SortFunc(out.Links, func(a, b store.Link) int { return cmp.Compare(a.Handle, b.Handle) })
+	for i := range ds {
+		out.Delegates = append(out.Delegates, identityOf(&ds[i], epoch))
+	}
+	out.Links, err = spendableLinks(r, row, now)
 	return out, err
 }
 
@@ -713,9 +726,9 @@ func retire(tx *bolttable.Tx, row *keyed, now time.Time, reason store.FreedReaso
 	return markIdentity(tx, row.id)
 }
 
-// Revoke deletes parent's unspent link of label and retires the live
-// delegate registered from one, in one write that also reads the ended
-// delegates' names.
+// Revoke deletes parent's unspent link of label and retires every live
+// delegate of label, in one write that also reads the ended delegates'
+// names.
 func (s *Agents) Revoke(ctx context.Context, parent ids.Identity, label ids.Name) (store.Revoked, error) {
 	var out store.Revoked
 	err := s.f.update(ctx, func(tx *bolttable.Tx) error {

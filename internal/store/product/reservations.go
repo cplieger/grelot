@@ -290,9 +290,7 @@ func heldBy(r *bolttable.ReadTx, holder int64, now time.Time) ([]store.Reservati
 	return out, err
 }
 
-// OnPath answers the held reservations overlapping p, a page of them by
-// id, and every released row overlapping p that no held reservation
-// overlaps, in one read.
+// OnPath is the server's OnPath over the file, its holds paged by id.
 func (s *Reservations) OnPath(ctx context.Context, p ids.WorkPath, w store.Window) (store.PathReservations, error) {
 	var out store.PathReservations
 	now := s.f.now()

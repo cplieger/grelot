@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="wire-version" content="3fbb150e8fd1d72f">
+<meta name="wire-version" content="d08b54f41bc17e78">
 <meta name="generator" content="wiregen">
 <title>grelot 2</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -61,7 +61,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h1>grelot 2</h1>
 <dl>
 <dt>Wire version</dt>
-<dd><code>3fbb150e8fd1d72f</code></dd>
+<dd><code>d08b54f41bc17e78</code></dd>
 <dt>Client version header</dt>
 <dd><code>Grelot-Version</code></dd>
 </dl>
@@ -745,7 +745,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>One-time links a subagent registers with, and revoking a delegate.</p>
 <h3 id="opDelegatesCreate"><code>POST /api/delegates</code> delegates.create</h3>
 <p>Make a delegate link</p>
-<p>Makes a one-time link a subagent registers with; only POST /api/register spends it.</p>
+<p>Makes a one-time link a subagent registers with; only POST /api/register spends it. A label whose handle is held, by a live or ended delegate or any other holder, answers name_held.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -777,6 +777,15 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <table>
+<caption>Reasons of delegates.create</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>name_held</code></td><td><code>live</code>, <code>dormant</code>, <code>old_name</code>, <code>retired</code></td></tr>
+</tbody>
+</table>
+<table>
 <caption>Errors of delegates.create</caption>
 <thead>
 <tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col">No effect</th><th scope="col">Before lookup</th><th scope="col">Adapter</th><th scope="col">Body</th><th scope="col">Remediation</th></tr>
@@ -796,6 +805,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
 <tr><td>409</td><td><code>identity_has_delegates</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Prefix grelot as &lt;handle&gt; to act as a delegate, or add --self to act as this session&#39;s own identity.</td></tr>
+<tr><td>409</td><td><code>name_held</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Pick another name; grelot who lists the names in use.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>412</td><td><code>stale_version</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row again, reapply the change, and resend with the new tag.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
@@ -809,7 +819,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opDelegatesRevoke"><code>POST /api/delegates/{label}/revoke</code> delegates.revoke</h3>
 <p>Revoke a delegate</p>
-<p>Revokes the caller&#39;s unspent link of the label and ends the delegate registered from it, freeing its work.</p>
+<p>Revokes the caller&#39;s unspent link of the label and ends every live delegate of that label, freeing their work.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -1363,7 +1373,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opIdentitiesRegister"><code>POST /api/register</code> identities.register</h3>
 <p>Register</p>
-<p>Registers the identity the caller&#39;s session acts as, spending a delegate link if one is sent; the session&#39;s live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider&#39;s name, a colon, then the host&#39;s session id.</p>
+<p>Registers the identity the caller&#39;s session acts as, spending a delegate link if one is sent; the session&#39;s live identity answers 200 unchanged. A link is spent from its parent&#39;s session, as a delegate sharing it, or from a session no live identity holds; from another live identity&#39;s session it is refused and stays unspent. The session is the required Grelot-Session header: the provider&#39;s name, a colon, then the host&#39;s session id.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -1508,7 +1518,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opIdentitiesTransfer"><code>POST /api/identities/{name}/transfer</code> identities.transfer</h3>
 <p>Transfer an identity</p>
-<p>Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.</p>
+<p>Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent&#39;s.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session, authenticated recently, a person&#39;s own session and never an API key</dd>
@@ -1823,7 +1833,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opMeGet"><code>GET /api/me</code> me.get</h3>
 <p>Who acts for the caller</p>
-<p>Answers the identity acting for the caller&#39;s credential and session, or state none; it changes nothing.</p>
+<p>Answers the identity acting for the caller&#39;s credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>agent</code></dd>
@@ -5398,7 +5408,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>ended</code></td><td>array of string or null</td><td>yes</td><td></td></tr>
+<tr><td><code>ended</code></td><td>array of <a href="#shapeIdentityRef"><code>IdentityRef</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>link</code></td><td>boolean</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
@@ -5801,7 +5811,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 </main>
 <footer>
-<p>Generated by wiregen from the OpenAPI document; wire version <code>3fbb150e8fd1d72f</code>.</p>
+<p>Generated by wiregen from the OpenAPI document; wire version <code>d08b54f41bc17e78</code>.</p>
 </footer>
 </body>
 </html>

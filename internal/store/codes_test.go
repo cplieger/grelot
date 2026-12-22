@@ -50,11 +50,12 @@ func TestOwnersCoverEverySentinel(t *testing.T) {
 		Types:     map[string]reflect.Type{},
 		Through:   map[string]string{},
 		Outside: map[string]string{
-			"ErrNameMismatch":    "the transfer handler answers it as a field error on id",
-			"ErrNotDraft":        "the task update handler answers it as a field error on revisit",
-			"ErrReplacePoll":     "the posts replace handler answers it, outside the announcements row's union",
-			"ErrChoiceNotBallot": "the replace handler answers it as a field error on choice",
-			"ErrHandleRename":    "the me update handler answers it as a field error on name",
+			"ErrNameMismatch":     "the transfer handler answers it as a field error on id",
+			"ErrNotDraft":         "the task update handler answers it as a field error on revisit",
+			"ErrReplacePoll":      "the posts replace handler answers it, outside the announcements row's union",
+			"ErrChoiceNotBallot":  "the replace handler answers it as a field error on choice",
+			"ErrHandleRename":     "the me update handler answers it as a field error on name",
+			"ErrDelegateTransfer": "the transfer handler answers it as a field error on name",
 		},
 	}
 	for _, o := range []*httpwire.Owner{RowOwner, CursorOwner, FeedOwner, RemovalOwner, ReplaceOwner, RootOwner, PollOwner, NameOwner, ReservationOwner, IdentityOwner, AgentsOwner, DelegatesOwner} {
@@ -68,6 +69,7 @@ func TestOwnersCoverEverySentinel(t *testing.T) {
 	all.Sentinels["ErrReplacePoll"] = ErrReplacePoll
 	all.Sentinels["ErrChoiceNotBallot"] = ErrChoiceNotBallot
 	all.Sentinels["ErrHandleRename"] = ErrHandleRename
+	all.Sentinels["ErrDelegateTransfer"] = ErrDelegateTransfer
 	httpwiretest.Sentinels(t, all)
 }
 

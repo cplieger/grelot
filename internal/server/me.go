@@ -88,8 +88,8 @@ type DelegateParams struct {
 // RevokeAnswer names the delegates a revoke ended and says whether an
 // unspent link went.
 type RevokeAnswer struct {
-	Ended []wire.Name `json:"ended"`
-	Link  bool        `json:"link"`
+	Ended []IdentityRef `json:"ended"`
+	Link  bool          `json:"link"`
 }
 
 // nameHeld is the reasons a held name's 409 carries.
@@ -113,7 +113,7 @@ func meRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "me.get", Method: http.MethodGet, Path: meRowPath, Summary: "Who acts for the caller",
-			Description: "Answers the identity acting for the caller's credential and session, or state none; it changes nothing.",
+			Description: "Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.",
 			Query:       reflect.TypeFor[MeQueryParams](), Response: reflect.TypeFor[MeAnswer](),
 			Personal: true, Access: accessAgentOrOwner, Owners: owners,
 		},
@@ -133,7 +133,7 @@ func meRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "delegates.revoke", Method: http.MethodPost, Path: "/delegates/{label}/revoke", Summary: "Revoke a delegate",
-			Description: "Revokes the caller's unspent link of the label and ends the delegate registered from it, freeing its work.",
+			Description: "Revokes the caller's unspent link of the label and ends every live delegate of that label, freeing their work.",
 			Params:      reflect.TypeFor[DelegateParams](), Response: reflect.TypeFor[RevokeAnswer](),
 			Access: accessAgent, Owners: owners,
 		},
@@ -300,9 +300,9 @@ func (s *Server) revoke(ctx context.Context, c httpwire.Call[DelegateParams, htt
 	if err != nil {
 		return RevokeAnswer{}, err
 	}
-	out := RevokeAnswer{Ended: make([]wire.Name, len(got.Ended)), Link: got.Link}
+	out := RevokeAnswer{Ended: make([]IdentityRef, len(got.Ended)), Link: got.Link}
 	for i, id := range got.Ended {
-		out.Ended[i] = refOf(got.Names, id).Name
+		out.Ended[i] = refOf(got.Names, id)
 	}
 	return out, nil
 }

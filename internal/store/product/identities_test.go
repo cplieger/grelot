@@ -218,6 +218,27 @@ func TestOldNameWindow(t *testing.T) {
 			t.Errorf("a register of ada at the lease end answered %q, want it registered", got)
 		}
 	})
+	for _, c := range []struct {
+		name   string
+		revive store.Revival
+	}{
+		{"a revive of the session's own ends it", store.Revival{KeyID: "k1", Session: "s1"}},
+		{"a named revive ends it", store.Revival{Name: "ann", KeyID: "k1", Session: "s2", Where: &testWhere}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tf, ada := setup(t)
+			tf.clock.advance(defaultLease)
+			if got, err := tf.Agents().Revive(t.Context(), &c.revive); err != nil || got.Identity.ID != ada.ID {
+				t.Fatalf("Revive = %+v, %v; want ann live again", got, err)
+			}
+			if _, _, found := resolve(t, tf, "ada", false); found {
+				t.Error("ada resolves again after the revive")
+			}
+			if got := heldAs(t, tf, "ada"); got != "" {
+				t.Errorf("a register of ada after the revive answered %q, want it registered", got)
+			}
+		})
+	}
 	t.Run("a register racing the renewal loses before it and wins after", func(t *testing.T) {
 		tf, ada := setup(t)
 		if got := heldAs(t, tf, "ada"); got != reasonOldName {
@@ -441,7 +462,7 @@ func TestIdentityCodecsGolden(t *testing.T) {
 		"user":     {Created: at, Name: "user", Generation: 1, Binding: 1},
 		"provider": {Created: at, LeaseEnd: at, Name: "bob", KeyID: "k2", Session: "claude-code:s2", Provider: "claude-code", Generation: 1, Binding: 1},
 	})
-	bolttabletest.GoldenValues(t, tombstoneCodec, "testdata/tombstone.golden", map[string]tombstoneRow{"retired": {Retired: at, Name: "ada"}, "transferred": {Retired: at, Name: "ada/review", Cause: store.FreedParentTransferred}})
+	bolttabletest.GoldenValues(t, tombstoneCodec, "testdata/tombstone.golden", map[string]tombstoneRow{"retired": {Retired: at, Name: "ada", Cause: store.FreedReleased}, "transferred": {Retired: at, Name: "ada/review", Cause: store.FreedParentTransferred}})
 	bolttabletest.GoldenValues(t, nameCodec, "testdata/name.golden", map[string]nameRow{
 		"current": {Holder: holderCurrent, ID: 2}, "old": {Holder: holderOld, ID: 2}, "retired": {Holder: holderRetired, ID: 3},
 	})

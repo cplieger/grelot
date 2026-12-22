@@ -2,11 +2,11 @@
   "version": 1,
   "kind": "values",
   "format": "bolttable.json",
-  "revision": "2+j1",
+  "revision": "3+j1",
   "cases": [
     {
       "name": "retired",
-      "bytes": "7b2272657469726564223a22323032362d31322d31345431323a30303a30305a222c226e616d65223a22616461227d"
+      "bytes": "7b2272657469726564223a22323032362d31322d31345431323a30303a30305a222c226e616d65223a22616461222c226361757365223a2272656c6561736564227d"
     },
     {
       "name": "transferred",

@@ -138,10 +138,11 @@ func workPaths(ps []string) wire.Paths {
 }
 
 // registered prints a register's or revive's answer: the identity card,
-// then the manual for a delegate and a pointer to it for anyone else, and
-// for a new identity outside a one-shot run the ask to follow or start a
-// thread. Every path to a top-level register or revive sends the agent to
-// grelot help first; nothing does for a subagent's link.
+// then for a delegate its handle line and the manual, and for anyone else
+// a pointer to the manual and, for a new identity outside a one-shot run,
+// the ask to follow or start a thread. Every path to a top-level register
+// or revive sends the agent to grelot help first; nothing does for a
+// subagent's link.
 func (r *run) registered(got *registeredRow, delegate, fresh bool) {
 	switch {
 	case got.existing && got.renewed:
@@ -154,6 +155,8 @@ func (r *run) registered(got *registeredRow, delegate, fresh bool) {
 	writeCard(r.Stdout, &got.row, nil)
 	fmt.Fprintln(r.Stdout)
 	if delegate {
+		h := safe(string(got.row.Name))
+		fmt.Fprintf(r.Stdout, lineHandle+"\n", h, h)
 		fmt.Fprint(r.Stdout, manual)
 		return
 	}

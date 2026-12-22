@@ -58,6 +58,10 @@ func TestDelegateLink(t *testing.T) {
 	if rec := h.serve(req(t, http.MethodPost, "/api/delegates", "session s1", "", map[string]any{"label": "x", "ttl_ms": 600_000})); envelope(t, rec).Code != "auth_key_required" {
 		t.Errorf("session answer %d, want auth_key_required", rec.Code)
 	}
+	rec = h.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "s-ada", map[string]any{"label": "taken", "ttl_ms": 600_000}))
+	if env := envelope(t, rec); rec.Code != http.StatusConflict || env.Code != store.CodeNameHeld || env.Reason != reasonRetired {
+		t.Errorf("a held handle answered %d %s reason %q, want 409 name_held retired", rec.Code, env.Code, env.Reason)
+	}
 }
 
 func TestDelegateLinkTTL(t *testing.T) {
@@ -201,19 +205,22 @@ func TestTransferIdentity(t *testing.T) {
 		p      string
 		target string
 		code   string
+		field  string
 		rev    uint64
 		id     int
 		gen    int
 	}{
-		{name: "current tag", target: "/api/identities/ada/transfer", rev: 1, id: 2},
-		{name: "moved tag", target: "/api/identities/ada/transfer", rev: 2, id: 2, code: "stale_version"},
-		{name: "another generation", target: "/api/identities/ada/transfer", rev: 1, id: 2, gen: 2, code: "stale_version"},
-		{name: "another identity's id", target: "/api/identities/bob/transfer", rev: 1, id: 2, code: "invalid_body"},
-		{name: "a stale sign-in", p: "session s1 stale", target: "/api/identities/ada/transfer", rev: 1, id: 2, code: "auth_recent_auth_required"},
-		{name: "a key", p: "key k1", target: "/api/identities/ada/transfer", rev: 1, id: 2, code: "person_required"},
+		{name: "current tag", target: "/api/identities/ada/transfer", rev: 1},
+		{name: "moved tag", target: "/api/identities/ada/transfer", rev: 2, code: "stale_version"},
+		{name: "another generation", target: "/api/identities/ada/transfer", rev: 1, gen: 2, code: "stale_version"},
+		{name: "another identity's id", target: "/api/identities/bob/transfer", rev: 1, code: "invalid_body", field: "id"},
+		{name: "a delegate by its handle", target: "/api/identities/ada%2Freview/transfer", rev: 1, id: 5, code: "invalid_body", field: "name"},
+		{name: "a stale sign-in", p: "session s1 stale", target: "/api/identities/ada/transfer", rev: 1, code: "auth_recent_auth_required"},
+		{name: "a key", p: "key k1", target: "/api/identities/ada/transfer", rev: 1, code: "person_required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
+			h.ids.names[5] = "ada/review"
 			p := tc.p
 			if p == "" {
 				p = "session s1"
@@ -222,12 +229,19 @@ func TestTransferIdentity(t *testing.T) {
 			if tc.gen != 0 {
 				b["generation"] = tc.gen
 			}
+			if tc.id != 0 {
+				b["id"] = tc.id
+			}
 			r := req(t, http.MethodPost, tc.target, p, "", b)
 			r.Header.Set("If-Match", `"`+testTag(tc.rev)+`"`)
 			rec := h.serve(r)
 			if tc.code != "" {
-				if env := envelope(t, rec); env.Code != errcode.Code(tc.code) || h.agt.rows[0].KeyID != "k1" {
+				env := envelope(t, rec)
+				if env.Code != errcode.Code(tc.code) || h.agt.rows[0].KeyID != "k1" {
 					t.Errorf("answer %d %s, key %s, want %s with ada still on k1", rec.Code, env.Code, h.agt.rows[0].KeyID, tc.code)
+				}
+				if tc.field != "" && (rec.Code != http.StatusBadRequest || len(env.Fields) != 1 || env.Fields[0].Path != tc.field || env.Fields[0].Code != errcode.FieldEnum) {
+					t.Errorf("answer %d fields %+v, want 400 with %s enum", rec.Code, env.Fields, tc.field)
 				}
 				return
 			}

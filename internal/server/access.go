@@ -85,14 +85,15 @@ func accessRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		{
 			Name: "delegates.create", Method: http.MethodPost, Path: "/delegates", Summary: "Make a delegate link",
-			Description: "Makes a one-time link a subagent registers with; only POST /api/register spends it.",
+			Description: "Makes a one-time link a subagent registers with; only POST /api/register spends it. A label whose handle is held, by a live or ended delegate or any other holder, answers name_held.",
 			Request:     reflect.TypeFor[DelegateBody](), Response: reflect.TypeFor[DelegateAnswer](),
 			Status: http.StatusCreated, Access: accessAgent, ShownOnce: true, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
-			Codes: []errcode.Code{codeInvalidBody},
+			Codes:   []errcode.Code{store.CodeNameHeld, codeInvalidBody},
+			Reasons: map[errcode.Code]httpwire.ReasonSet{store.CodeNameHeld: {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
 			Name: "identities.register", Method: http.MethodPost, Path: "/register", Summary: "Register",
-			Description: "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
+			Description: "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. A link is spent from its parent's session, as a delegate sharing it, or from a session no live identity holds; from another live identity's session it is refused and stays unspent. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
 			Request:     reflect.TypeFor[RegisterBody](), Response: row,
 			Status: http.StatusCreated, Successes: []httpwire.Success{{Status: http.StatusOK, Response: row}},
 			Access: accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
@@ -107,7 +108,7 @@ func accessRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
-			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the other unspent links stay, for the new key to spend.",
+			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent's.",
 			Params:      reflect.TypeFor[IdentityParams](), Request: reflect.TypeFor[TransferBody](), Response: row,
 			IfMatch: true, Access: recentPerson, Owners: owners, Codes: []errcode.Code{codeInvalidBody},
 		},
@@ -198,8 +199,11 @@ func (s *Server) transfer(ctx context.Context, c httpwire.Call[IdentityParams, h
 	got, err := s.stores.Agents.Transfer(ctx, c.IfMatch, &store.Transfer{
 		Name: ids.Name(c.Params.Name), ID: ids.Identity(b.ID), Generation: ids.Generation(b.Generation), OldKey: string(b.OldKey), NewKey: string(b.NewKey),
 	})
-	if errors.Is(err, store.ErrNameMismatch) {
+	switch {
+	case errors.Is(err, store.ErrNameMismatch):
 		return IdentityRow{}, refuse(codeInvalidBody, "the id is not the identity @"+string(c.Params.Name)+" names", errcode.FieldErrors{{Path: "id", Code: errcode.FieldEnum}})
+	case errors.Is(err, store.ErrDelegateTransfer):
+		return IdentityRow{}, refuse(codeInvalidBody, "@"+string(c.Params.Name)+" is a delegate, whose key moves with its parent's: transfer the parent", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
 	}
 	if err != nil {
 		return IdentityRow{}, err
