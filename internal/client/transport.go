@@ -67,7 +67,7 @@ func refuseRedirects(*http.Request, []*http.Request) error { return http.ErrUseL
 // once, and only when its body can be read again.
 type retryTransport struct {
 	next     http.RoundTripper
-	retry    func(*http.Response, error) bool
+	retry    func(context.Context, *http.Response, error) bool
 	attempts int
 	delay    time.Duration
 }
@@ -84,7 +84,7 @@ func (rt *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 		resp, err := rt.next.RoundTrip(try)
-		if n == rt.attempts-1 || !rt.retry(resp, err) {
+		if n == rt.attempts-1 || !rt.retry(ctx, resp, err) {
 			return resp, err
 		}
 		wait := waitBefore(resp, backoff)
@@ -211,11 +211,11 @@ func retryStatus(code int) bool {
 	return code >= 500 && code <= 599
 }
 
-// retryAnswer is the client's retry rule: a transient failure, or an
-// answer retryStatus accepts.
-func retryAnswer(resp *http.Response, err error) bool {
+// retryAnswer is the client's retry rule for a request under ctx: a
+// transient failure, or an answer retryStatus accepts.
+func retryAnswer(ctx context.Context, resp *http.Response, err error) bool {
 	if err != nil {
-		return failureOf(err).transient()
+		return failureOf(ctx, err).transient()
 	}
 	return resp != nil && retryStatus(resp.StatusCode)
 }
@@ -275,9 +275,10 @@ func (f failure) transient() bool {
 // errTooLarge is a body over its cap.
 var errTooLarge = errors.New("grelot: the answer is over the client's limit")
 
-// failureOf classifies err, the error of a round trip, by type and errno
-// only.
-func failureOf(err error) failure { //nolint:gocyclo // one flat switch over the error classes, in the order they must be tried
+// failureOf classifies err, the error of a round trip under ctx, by type
+// and errno only. Only ctx's own end is the call's deadline or a cancel: a
+// net.Dialer's timeout matches context.DeadlineExceeded too.
+func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one flat switch over the error classes, in the order they must be tried
 	var (
 		dnsErr      *net.DNSError
 		opErr       *net.OpError
@@ -293,9 +294,9 @@ func failureOf(err error) failure { //nolint:gocyclo // one flat switch over the
 	switch {
 	case errors.Is(err, errTooLarge):
 		return failTooLarge
-	case errors.Is(err, context.Canceled):
+	case errors.Is(ctx.Err(), context.Canceled):
 		return failCanceled
-	case errors.Is(err, context.DeadlineExceeded):
+	case ctx.Err() != nil:
 		return failDeadline
 	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host),
 		errors.As(err, &recErr), errors.As(err, &alert):

@@ -177,7 +177,7 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()
 		}
-		f := failureOf(err)
+		f := failureOf(callCtx, err)
 		return Response{}, &UnreachableError{Server: a.server, Timeout: f == failTimeout || f == failDeadline, failure: f}
 	}
 	defer resp.Body.Close()
@@ -186,7 +186,7 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()
 		}
-		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, failure: failureOf(err)}
+		return Response{}, &UnreachableError{Server: a.server, Timeout: callCtx.Err() != nil, failure: failureOf(callCtx, err)}
 	}
 	got := Response{
 		Status:  a.oneLine(resp.Header.Get(headerStatus)),

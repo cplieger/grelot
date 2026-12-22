@@ -8,9 +8,11 @@ import (
 	"go/scanner"
 	"go/token"
 	"io/fs"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +32,49 @@ func TestNoToolNamesInCode(t *testing.T) {
 	for _, h := range hits {
 		t.Errorf("%s: a tool name in Go code; move the fact to a provider file", h)
 	}
+}
+
+// The repository is public, so no file names a host by its address on a
+// private network: an example takes a documentation address (RFC 5737).
+func TestNoPrivateNetworkAddresses(t *testing.T) {
+	root := moduleRoot(t)
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != root && strings.HasPrefix(d.Name(), ".") && d.Name() != ".github" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || bytes.IndexByte(data, 0) >= 0 {
+			return err
+		}
+		for i, l := range bytes.Split(data, []byte("\n")) {
+			if slices.ContainsFunc(dottedQuad.FindAll(l, -1), privateAddress) {
+				rel, _ := filepath.Rel(root, path)
+				t.Errorf("%s:%d: a private network address; use one from 192.0.2.0/24, 198.51.100.0/24 or 203.0.113.0/24", rel, i+1)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+var (
+	dottedQuad  = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
+	sharedSpace = netip.PrefixFrom(netip.AddrFrom4([4]byte{100, 64}), 10)
+)
+
+// privateAddress reports an address of a private, shared (RFC 6598) or
+// link-local IPv4 network.
+func privateAddress(b []byte) bool {
+	a, err := netip.ParseAddr(string(b))
+	return err == nil && (a.IsPrivate() || a.IsLinkLocalUnicast() || sharedSpace.Contains(a))
 }
 
 // toolNameHits tokenizes every non-test Go file under root and reports each
