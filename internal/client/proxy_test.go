@@ -32,6 +32,7 @@ func TestProxyFunc_choosesTheProxy(t *testing.T) {
 		{"no_proxy leading dot not the domain", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", ".example.com"}, "https://example.com/", "http://p.example:1"},
 		{"no_proxy leading dot a name under it", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", ".example.com"}, "https://a.example.com/", ""},
 		{"no_proxy star dot", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "*.example.com"}, "https://a.example.com/", ""},
+		{"no_proxy star without its dot is no wildcard", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "*example.com"}, "https://example.com/", "http://p.example:1"},
 		{"no_proxy suffix is not a domain", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "example.com"}, "https://badexample.com/", "http://p.example:1"},
 		{"no_proxy port match", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "g.example:443"}, "https://g.example/", ""},
 		{"no_proxy other port", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "g.example:9737"}, "https://g.example/", "http://p.example:1"},
@@ -77,6 +78,7 @@ func TestProxyFunc_refusals(t *testing.T) {
 		{"https_proxy", "http://bad_host-.example:1", "bad_host"},
 		{"https_proxy", "http://10.0.0.256:1", "bad_host"},
 		{"https_proxy", "socks5://:" + secret + "@p.example:1", "bad_userinfo"},
+		{"no_proxy", "bücher.example", "non_ascii_host"},
 	}
 	for _, c := range cases {
 		t.Run(c.reason+" "+c.key, func(t *testing.T) {

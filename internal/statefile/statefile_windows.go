@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -15,7 +17,7 @@ const renameRetry = time.Second
 // openRead opens file sharing read, write and delete access, so a reader
 // never stops a Replace from renaming over the file.
 func openRead(file string) (*os.File, error) {
-	p, err := syscall.UTF16PtrFromString(file)
+	p, err := syscall.UTF16PtrFromString(longPath(file))
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: file, Err: err}
 	}
@@ -26,6 +28,21 @@ func openRead(file string) (*os.File, error) {
 		return nil, &fs.PathError{Op: "open", Path: file, Err: err}
 	}
 	return os.NewFile(uintptr(h), file), nil
+}
+
+// longPath gives an absolute path of MAX_PATH or more the \\?\ prefix,
+// which CreateFile needs to open it where long paths are not turned on, as
+// package os does for its own calls.
+func longPath(p string) string {
+	const maxPath = 248
+	if len(p) < maxPath || !filepath.IsAbs(p) || strings.HasPrefix(p, `\\?\`) {
+		return p
+	}
+	p = filepath.Clean(p)
+	if strings.HasPrefix(p, `\\`) {
+		return `\\?\UNC\` + p[2:]
+	}
+	return `\\?\` + p
 }
 
 // rename retries, for up to renameRetry, a rename another process's handle

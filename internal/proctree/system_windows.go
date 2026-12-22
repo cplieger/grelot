@@ -154,9 +154,12 @@ func splitCommandLine(line string) ([]string, error) {
 		return nil, err
 	}
 	defer func() { _, _ = syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(argv)))) }()
+	// The answer is argc pointers, more than the 8192 the syscall
+	// package's array type spells when the line holds that many.
+	ptrs := unsafe.Slice((**uint16)(unsafe.Pointer(argv)), argc)
 	args := make([]string, argc)
-	for i, a := range argv[:argc] {
-		args[i] = utf16PtrToString(&a[0])
+	for i, a := range ptrs {
+		args[i] = utf16PtrToString(a)
 	}
 	return args, nil
 }

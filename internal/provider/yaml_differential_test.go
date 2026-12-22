@@ -1,11 +1,13 @@
 package provider
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -38,7 +40,7 @@ func TestMain(m *testing.M) {
 			code = 1
 		}
 	}
-	if code == 0 && len(files) < 100 {
+	if code == 0 && flag.Lookup("test.run").Value.String() == "" && len(files) < 100 {
 		fmt.Fprintf(os.Stderr, "the tests loaded %d provider files, want the package's test literals\n", len(files))
 		code = 1
 	}
@@ -50,12 +52,12 @@ func TestMain(m *testing.M) {
 // yamlite refuses agrees with anything.
 func providerDiffer(data []byte) string {
 	root, err := yamlite.Parse(data)
-	if err != nil {
-		return ""
-	}
 	var lite Provider
-	if err := root.Decode(&lite); err != nil {
-		return ""
+	if err == nil {
+		err = root.Decode(&lite)
+	}
+	if err != nil {
+		return refusedOnlyBySubset(data, err)
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -96,6 +98,30 @@ func providerDiffer(data []byte) string {
 		return "the keys present differ"
 	}
 	return ""
+}
+
+// subsetRefusals are the refusals of constructs the YAML subset leaves out
+// on purpose, which go-yaml reads.
+var subsetRefusals = []string{
+	"anchor", "alias", "tag (!)", "merge key", "complex key", "keep chomping", "indentation indicator",
+	"must end on its line", "must be a mapping", "a tab", "control character", "carriage return", "plain value cannot start",
+	"key cannot start", "directive",
+}
+
+// refusedOnlyBySubset answers "" when yamlite's refusal err is one the
+// subset makes on purpose, or when go-yaml, reading the file strictly,
+// refuses it too; else the difference.
+func refusedOnlyBySubset(data []byte, err error) string {
+	for _, r := range subsetRefusals {
+		if strings.Contains(err.Error(), r) {
+			return ""
+		}
+	}
+	var v4 Provider
+	if yaml.Load(data, &v4, yaml.WithKnownFields()) != nil {
+		return ""
+	}
+	return "yamlite refuses a file go-yaml reads strictly: " + err.Error()
 }
 
 // The shipped files decode the same under both, keys included.

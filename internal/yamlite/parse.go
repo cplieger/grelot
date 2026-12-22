@@ -70,10 +70,15 @@ func Parse(data []byte) (*Node, error) {
 		return nil, nil
 	}
 	first := p.lines[p.pos]
-	if _, _, ok := splitKey(first.text); !ok || isSeqItem(first.text) || first.indent != 0 {
+	var root *Node
+	switch _, _, ok := splitKey(first.text); {
+	case first.indent == 0 && strings.HasPrefix(first.text, "{"):
+		root, err = p.flowValue(0)
+	case !ok || isSeqItem(first.text) || first.indent != 0:
 		return nil, &Error{Line: first.num, Problem: "the file must be a mapping of keys to values, starting at its first column"}
+	default:
+		root, err = p.block(0, -1, 0)
 	}
-	root, err := p.block(0, -1, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -115,11 +120,7 @@ func newParser(data []byte) (*parser, error) {
 			return nil, &Error{Line: num, Problem: "a control character is not allowed"}
 		}
 		indent := len(raw) - len(strings.TrimLeft(raw, " "))
-		rest := raw[indent:]
-		if strings.HasPrefix(rest, "\t") && strings.Trim(rest, " \t") != "" && !strings.HasPrefix(strings.TrimLeft(rest, " \t"), "#") {
-			return nil, &Error{Line: num, Problem: "a tab is not allowed as indentation"}
-		}
-		p.lines = append(p.lines, line{text: rest, num: num, indent: indent})
+		p.lines = append(p.lines, line{text: raw[indent:], num: num, indent: indent})
 	}
 	return p, nil
 }
@@ -129,6 +130,30 @@ func newParser(data []byte) (*parser, error) {
 func unprintable(r rune) bool {
 	return (r < 0x20 && r != '\t') || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == '\u2028' || r == '\u2029' ||
 		r == '\ufeff' || r == 0xfffe || r == 0xffff
+}
+
+// nextLine answers the next line of structure, past blank and comment
+// lines; more is false at the input's end or a document marker. A tab as
+// its indentation is refused.
+func (p *parser) nextLine() (l line, more bool, err error) {
+	p.skipBlank()
+	if p.pos >= len(p.lines) {
+		return line{}, false, nil
+	}
+	l = p.lines[p.pos]
+	if marker(l, "---") || marker(l, "...") {
+		return l, false, nil
+	}
+	return l, true, tabIndent(l)
+}
+
+// tabIndent refuses a line of structure whose indentation holds a tab; a
+// block scalar's own lines may start with one past their indentation.
+func tabIndent(l line) error {
+	if strings.HasPrefix(l.text, "\t") {
+		return &Error{Line: l.num, Problem: "a tab is not allowed as indentation"}
+	}
+	return nil
 }
 
 // blank reports whether l holds nothing but a comment or white space.
@@ -209,6 +234,9 @@ func (p *parser) block(minIndent, parent, depth int) (*Node, error) {
 		return nil, &Error{Line: p.lines[len(p.lines)-1].num, Problem: "a value is missing"}
 	}
 	l := p.lines[p.pos]
+	if err := tabIndent(l); err != nil {
+		return nil, err
+	}
 	if l.indent < minIndent {
 		return nil, &Error{Line: l.num, Problem: "a value is missing; check the indentation"}
 	}
@@ -229,12 +257,11 @@ func isSeqItem(text string) bool {
 func (p *parser) sequence(indent, depth int) (*Node, error) {
 	seq := &Node{Kind: Sequence, Line: p.lines[p.pos].num}
 	for {
-		p.skipBlank()
-		if p.pos >= len(p.lines) {
-			return seq, nil
+		l, more, err := p.nextLine()
+		if err != nil {
+			return nil, err
 		}
-		l := p.lines[p.pos]
-		if marker(l, "---") || marker(l, "...") {
+		if !more {
 			return seq, nil
 		}
 		if l.indent != indent || !isSeqItem(l.text) {
@@ -289,12 +316,11 @@ func (p *parser) mapping(indent, depth int) (*Node, error) {
 	m := &Node{Kind: Mapping, Line: p.lines[p.pos].num}
 	seen := map[string]bool{}
 	for {
-		p.skipBlank()
-		if p.pos >= len(p.lines) {
-			return m, nil
+		l, more, err := p.nextLine()
+		if err != nil {
+			return nil, err
 		}
-		l := p.lines[p.pos]
-		if l.indent < indent || marker(l, "---") || marker(l, "...") {
+		if !more || l.indent < indent {
 			return m, nil
 		}
 		if l.indent > indent {
@@ -327,7 +353,7 @@ func entryKey(l line, seen map[string]bool) (*Node, string, error) {
 		return nil, "", err
 	}
 	if seen[key.Value] {
-		return nil, "", &Error{Line: l.num, Problem: fmt.Sprintf("the key %q is given twice", key.Value)}
+		return nil, "", &Error{Line: l.num, Problem: "a key is given twice in one mapping"}
 	}
 	seen[key.Value] = true
 	return key, rest, nil
@@ -446,10 +472,8 @@ func (p *parser) plainScalar(parent int) (*Node, error) {
 		if next.indent <= parent || t[0] == '#' || strings.HasPrefix(next.text, "#") {
 			break
 		}
-		body := stripComment(t) + " "
-		colon := strings.Contains(body, ": ") || strings.Contains(body, ":\t")
-		if _, _, ok := splitKey(next.text); ok || colon || commented || isSeqItem(next.text) || marker(next, "---") || marker(next, "...") {
-			return nil, &Error{Line: next.num, Problem: "unexpected indentation after a plain value"}
+		if err := continuation(next, t, commented); err != nil {
+			return nil, err
 		}
 		if breaks == 0 {
 			parts = append(parts, " ")
@@ -469,6 +493,21 @@ func (p *parser) plainScalar(parent int) (*Node, error) {
 		return nil, &Error{Line: l.num, Problem: "a value is missing"}
 	}
 	return n, nil
+}
+
+// continuation refuses next, whose text is t, as a further line of a plain
+// value: a tab as its indentation, a key, a sequence item or a document
+// marker, or any line after one that ended in a comment.
+func continuation(next line, t string, commented bool) error {
+	if err := tabIndent(next); err != nil {
+		return err
+	}
+	body := stripComment(t) + " "
+	colon := strings.Contains(body, ": ") || strings.Contains(body, ":\t")
+	if _, _, ok := splitKey(next.text); ok || colon || commented || isSeqItem(next.text) || marker(next, "---") || marker(next, "...") {
+		return &Error{Line: next.num, Problem: "unexpected indentation after a plain value"}
+	}
+	return nil
 }
 
 // stripComment cuts a " #" comment and the white space at the end.
@@ -728,44 +767,41 @@ func (p *parser) detectIndent(parent int) int {
 // string for a line with no text), as YAML does: a literal scalar keeps
 // every line break; a folded one joins two adjacent lines of text with a
 // space unless either is more indented. Chomping: strip drops the final
-// line break, clip keeps one, keep keeps all of them. open is set when the
-// last line ends the input with no line break of its own.
-func fold(lines []string, literal bool, chomp byte, open bool) string { //nolint:gocognit // the folding rules as libyaml's block scalar scanner writes them, kept in one piece so the two compare line by line
+// line break, clip keeps one. open is set when the last line ends the
+// input with no line break of its own. Blank lines are counted, so a long
+// run of them costs one pass.
+func fold(lines []string, literal bool, chomp byte, open bool) string { //nolint:gocognit // libyaml's block scalar folding, kept in its own shape so the two compare line by line
 	var b strings.Builder
-	leadingBreak, trailingBreaks := "", ""
+	leadingBreak, trailingBreaks := false, 0
 	leadingBlank := false
 	for i, text := range lines {
 		final := open && i == len(lines)-1
 		if text == "" {
 			if !final {
-				trailingBreaks += "\n"
+				trailingBreaks++
 			}
 			continue
 		}
 		trailingBlank := text[0] == ' ' || text[0] == '\t'
-		if !literal && leadingBreak == "\n" && !leadingBlank && !trailingBlank {
-			if trailingBreaks == "" {
+		if !literal && leadingBreak && !leadingBlank && !trailingBlank {
+			if trailingBreaks == 0 {
 				b.WriteByte(' ')
 			}
-			leadingBreak = ""
+			leadingBreak = false
 		}
-		b.WriteString(leadingBreak)
-		b.WriteString(trailingBreaks)
-		leadingBreak, trailingBreaks = "", ""
+		if leadingBreak {
+			b.WriteByte('\n')
+		}
+		b.WriteString(strings.Repeat("\n", trailingBreaks))
+		trailingBreaks = 0
 		leadingBlank = trailingBlank
 		b.WriteString(text)
-		leadingBreak = "\n"
 		// go-yaml ends a last line of text with no break, but one of
 		// spaces alone with one.
-		if final && strings.TrimLeft(text, " \t") != "" {
-			leadingBreak = ""
-		}
+		leadingBreak = !final || strings.TrimLeft(text, " \t") == ""
 	}
-	if chomp != '-' {
-		b.WriteString(leadingBreak)
-	}
-	if chomp == '+' {
-		b.WriteString(trailingBreaks)
+	if chomp != '-' && leadingBreak {
+		b.WriteByte('\n')
 	}
 	return b.String()
 }
@@ -931,7 +967,7 @@ func (f *flow) key(depth int, seen map[string]bool) (*Node, error) {
 	case key.Plain && key.Value == "<<":
 		return nil, f.fail("a merge key (<<) is not allowed")
 	case seen[key.Value]:
-		return nil, f.fail(fmt.Sprintf("the key %q is given twice", key.Value))
+		return nil, f.fail("a key is given twice in one mapping")
 	}
 	seen[key.Value] = true
 	return key, nil

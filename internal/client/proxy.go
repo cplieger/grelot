@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // The two schemes a proxy is chosen for.
@@ -49,7 +50,10 @@ func proxyFunc(lookup func(string) (string, bool)) (func(*http.Request) (*url.UR
 	if err != "" {
 		return nil, proxyError(keys[1], err)
 	}
-	bypass := parseNoProxy(values[2])
+	bypass, err := parseNoProxy(values[2])
+	if err != "" {
+		return nil, proxyError(keys[2], err)
+	}
 	return func(req *http.Request) (*url.URL, error) {
 		var proxy *url.URL
 		switch req.URL.Scheme {
@@ -182,16 +186,22 @@ type domainMatch struct {
 	self   bool
 }
 
-func parseNoProxy(v string) noProxy {
-	var np noProxy
+// parseNoProxy reads NO_PROXY, or answers why it cannot: a name that is
+// not ASCII, which the client cannot match the way the library's IDNA
+// matching did, is refused rather than sending a request through the
+// proxy it names.
+func parseNoProxy(v string) (np noProxy, reason string) {
 	for p := range strings.SplitSeq(v, ",") {
 		p = strings.ToLower(strings.TrimSpace(p))
 		if p == "*" {
-			return noProxy{all: true}
+			return noProxy{all: true}, ""
+		}
+		if strings.ContainsFunc(p, func(r rune) bool { return r >= utf8.RuneSelf }) {
+			return noProxy{}, "non_ascii_host"
 		}
 		np.add(p)
 	}
-	return np
+	return np, ""
 }
 
 // add reads one NO_PROXY entry, lowercased and trimmed; an empty or
@@ -216,7 +226,9 @@ func (np *noProxy) add(p string) {
 		np.ips = append(np.ips, hostPort{ip: ip.Unmap(), port: port})
 		return
 	}
-	host = strings.TrimPrefix(host, "*")
+	if strings.HasPrefix(host, "*.") {
+		host = host[1:]
+	}
 	if host == "" {
 		return
 	}

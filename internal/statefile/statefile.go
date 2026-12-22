@@ -37,10 +37,7 @@ func Replace(file string, data []byte) (err error) {
 	if dir == "" {
 		dir = "."
 	}
-	if mkErr := os.MkdirAll(dir, 0o700); mkErr != nil {
-		return mkErr
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := openFolder(dir)
 	if err != nil {
 		return err
 	}
@@ -76,6 +73,42 @@ func Replace(file string, data []byte) (err error) {
 		return renameErr
 	}
 	return syncDir(root)
+}
+
+// openFolder opens dir, creating its missing folders (0700 off Windows)
+// through the nearest folder that exists, so a folder swapped for a link
+// while they are made cannot move them, or the write, elsewhere.
+func openFolder(dir string) (*os.Root, error) {
+	dir = filepath.Clean(dir)
+	root, err := os.OpenRoot(dir)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return root, err
+	}
+	ancestor, rel, err := nearestFolder(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer ancestor.Close()
+	if err := ancestor.MkdirAll(rel, 0o700); err != nil {
+		return nil, err
+	}
+	return ancestor.OpenRoot(rel)
+}
+
+// nearestFolder opens the nearest folder above dir that exists, and
+// answers dir's path below it.
+func nearestFolder(dir string) (*os.Root, string, error) {
+	missing := []string{filepath.Base(dir)}
+	for base := filepath.Dir(dir); ; base = filepath.Dir(base) {
+		ancestor, err := os.OpenRoot(base)
+		switch {
+		case err == nil:
+			return ancestor, filepath.Join(missing...), nil
+		case !errors.Is(err, fs.ErrNotExist) || filepath.Dir(base) == base:
+			return nil, "", err
+		}
+		missing = append([]string{filepath.Base(base)}, missing...)
+	}
 }
 
 // createTemp creates .<name>.<random>.tmp beside name, mode 0600, failing

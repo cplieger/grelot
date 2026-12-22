@@ -38,6 +38,8 @@ func TestRetryAfter(t *testing.T) {
 	}{
 		{"", 0, 0},
 		{"1", time.Second, time.Second},
+		{"0000001", time.Second, time.Second},
+		{"0", 0, 0},
 		{" 2 ", 2 * time.Second, 2 * time.Second},
 		{"120", retryAfterCap, retryAfterCap},
 		{"99999999999999999999", retryAfterCap, retryAfterCap},
@@ -72,6 +74,9 @@ func TestFailureOf(t *testing.T) {
 		{"a DNS timeout", &net.DNSError{Err: "timeout", Name: "x", IsTimeout: true}, failDNS, true},
 		{"an unknown authority", x509.UnknownAuthorityError{}, failTLS, false},
 		{"a proxy that cannot be reached", &net.OpError{Op: "proxyconnect", Err: errors.New("x")}, failProxy, true},
+		{"a SOCKS proxy's failure", &net.OpError{Op: "socks connect", Err: errors.New("host unreachable")}, failProxy, true},
+		{"a proxy answering 503 to CONNECT", &proxyAnswerError{status: 503}, failProxy, true},
+		{"a proxy asking for its login", &proxyAnswerError{status: 407}, failProxyRefused, false},
 		{"a body over the cap", errTooLarge, failTooLarge, false},
 		{"an HTTP/2 GOAWAY", errors.New("http2: server sent GOAWAY and closed the connection"), failReset, true},
 		{"anything else", errors.New("odd"), failOther, false},
@@ -156,7 +161,7 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 		t.Fatal("Do succeeded through a closed proxy port")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "cannot reach the server http://grelot.invalid:9737/base: ") ||
+	if !strings.Contains(msg, "cannot reach the server http://grelot.invalid:9737/base: the proxy could not be reached") ||
 		strings.Contains(msg, secret) || strings.Contains(msg, proxyAddr) || strings.Contains(msg, "user") {
 		t.Errorf("err = %q, want the server's URL and a failure class, and no proxy detail", msg)
 	}
@@ -194,5 +199,27 @@ func TestRetryTransport_drainsADiscardedAnswer(t *testing.T) {
 	_ = resp.Body.Close()
 	if string(body) != "ok" || hits.Load() != 2 || conns.Load() != 1 {
 		t.Errorf("body %q after %d requests on %d connections, want ok after 2 on one", body, hits.Load(), conns.Load())
+	}
+}
+
+// A proxy that answers CONNECT with 503 failed on its side: the call is
+// tried again, as with the library.
+func TestDo_retriesAProxyThatIsUnavailable(t *testing.T) {
+	var connects atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			connects.Add(1)
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(proxy.Close)
+	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Token: "test-token"}, env("https_proxy", proxy.URL), "v1.1.0", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me", Timeout: 10 * time.Second}, nil)
+	var ue *UnreachableError
+	if !errors.As(err, &ue) || ue.failure != failProxy || connects.Load() != maxAttempts {
+		t.Errorf("err %v after %d CONNECTs, want the proxy failure after %d", err, connects.Load(), maxAttempts)
 	}
 }

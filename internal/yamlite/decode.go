@@ -3,6 +3,7 @@ package yamlite
 import (
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -12,10 +13,6 @@ import (
 )
 
 var durationType = reflect.TypeFor[time.Duration]()
-
-// decimal is the integer form Decode reads: no leading zero, which go-yaml
-// would read as octal, and no underscore or other base.
-var decimal = regexp.MustCompile(`^[-+]?(0|[1-9]\d*)$`)
 
 // refRe is an environment reference, ${NAME}.
 var refRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
@@ -232,23 +229,51 @@ func decodeBool(n *Node, v reflect.Value, path string) error {
 }
 
 func decodeInt(n *Node, v reflect.Value, path string) error {
-	if n.Kind != Scalar || !n.Plain || !decimal.MatchString(n.Value) {
+	i, ok := n.integer()
+	if !ok || v.OverflowInt(i) {
 		return typeError(n, path, "a whole number")
-	}
-	i, err := strconv.ParseInt(n.Value, 10, 64)
-	if err != nil || v.OverflowInt(i) {
-		return typeError(n, path, "a whole number in range")
 	}
 	v.SetInt(i)
 	return nil
+}
+
+// integer is the whole number go-yaml reads a plain scalar as: an int in
+// any base ParseInt reads with underscores dropped, or a float with no
+// fraction.
+func (n *Node) integer() (int64, bool) {
+	if n.Kind != Scalar || !n.Plain || n.Value == "" {
+		return 0, false
+	}
+	plain := strings.ReplaceAll(n.Value, "_", "")
+	if c := n.Value[0]; (c >= '0' && c <= '9') || c == '-' || c == '+' {
+		if i, err := strconv.ParseInt(plain, 0, 64); err == nil {
+			return i, true
+		}
+		if u, err := strconv.ParseUint(strings.TrimPrefix(plain, "+"), 0, 64); err == nil {
+			return int64(u), u <= math.MaxInt64 //nolint:gosec // the bound is checked beside it
+		}
+	}
+	return wholeFloat(n.Value, plain)
+}
+
+// wholeFloat is the whole number a plain float with no fraction reads as.
+func wholeFloat(v, plain string) (int64, bool) {
+	if (v[0] != '.' && !yamlStyleFloat.MatchString(plain)) || !number(v) {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(plain, 64)
+	if err != nil || f != math.Trunc(f) || f < math.MinInt64 || f >= math.MaxInt64 {
+		return 0, false
+	}
+	return int64(f), true
 }
 
 func decodeDuration(n *Node, v reflect.Value, path string) error {
 	if n.Kind != Scalar {
 		return typeError(n, path, "a duration with its unit (30s, 1m, 2h)")
 	}
-	if n.Plain && decimal.MatchString(n.Value) {
-		if i, err := strconv.ParseInt(n.Value, 10, 64); err == nil && i == 0 {
+	if i, ok := n.integer(); ok {
+		if i == 0 {
 			v.SetInt(0)
 			return nil
 		}
@@ -269,16 +294,32 @@ func decodeSlice(n *Node, v reflect.Value, path string) error {
 	if n.Kind != Sequence {
 		return typeError(n, path, "a list")
 	}
-	s := reflect.MakeSlice(v.Type(), len(n.Content), len(n.Content))
+	s := reflect.MakeSlice(v.Type(), 0, len(n.Content))
 	for i, item := range n.Content {
-		if err := decode(item, s.Index(i), fmt.Sprintf("%s[%d]", path, i)); err != nil {
+		// go-yaml leaves out a null item of a type that cannot be nil.
+		if item.null() && !nillable(v.Type().Elem().Kind()) {
+			continue
+		}
+		e := reflect.New(v.Type().Elem()).Elem()
+		if err := decode(item, e, fmt.Sprintf("%s[%d]", path, i)); err != nil {
 			return err
 		}
+		s = reflect.Append(s, e)
 	}
 	v.Set(s)
 	return nil
 }
 
+func nillable(k reflect.Kind) bool {
+	switch k {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return true
+	}
+	return false
+}
+
+// decodeMap fills a map with string keys. An entry's path names its
+// position, never its key, which can be a remote URL with a login.
 func decodeMap(n *Node, v reflect.Value, path string) error {
 	if n.Kind != Mapping {
 		return typeError(n, path, "a mapping")
@@ -291,12 +332,14 @@ func decodeMap(n *Node, v reflect.Value, path string) error {
 	}
 	for i := 0; i < len(n.Content); i += 2 {
 		key, value := n.Content[i], n.Content[i+1]
-		k := reflect.New(v.Type().Key()).Elem()
-		if !key.null() {
-			k.SetString(key.Value)
+		if key.null() || key.Kind != Scalar {
+			// go-yaml leaves out an entry whose key is null.
+			continue
 		}
+		k := reflect.New(v.Type().Key()).Elem()
+		k.SetString(key.Value)
 		e := reflect.New(v.Type().Elem()).Elem()
-		if err := decode(value, e, join(path, key.Value)); err != nil {
+		if err := decode(value, e, fmt.Sprintf("%s entry %d", where(path), i/2+1)); err != nil {
 			return err
 		}
 		v.SetMapIndex(k, e)
@@ -352,6 +395,11 @@ func fields(t reflect.Type) map[string]field {
 func inline(out map[string]field, i int, t reflect.Type) {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		// An inline map, which go-yaml fills with the keys left over, is
+		// not read: those keys are refused as unknown.
+		return
 	}
 	for k, sub := range fields(t) {
 		out[k] = field{index: append([]int{i}, sub.index...)}

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/cplieger/grelot/internal/canon"
 	"github.com/cplieger/grelot/internal/safetext"
@@ -151,6 +152,11 @@ func checkServer(raw string) (string, error) {
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
 		// The raw URL is never quoted: its user or query can hold a credential.
 		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
+	}
+	if strings.ContainsFunc(u.Host, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		// NO_PROXY matches ASCII names alone, so a host written otherwise
+		// could reach a proxy it names.
+		return "", errors.New("server's host is not ASCII: write it in its ASCII (xn--) form")
 	}
 	return strings.TrimRight(raw, "/"), nil
 }

@@ -40,7 +40,20 @@ func newTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
+		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
+			if resp.StatusCode < 200 || resp.StatusCode > 299 {
+				return &proxyAnswerError{status: resp.StatusCode}
+			}
+			return nil
+		},
 	}
+}
+
+// proxyAnswerError is a proxy's refusal of a CONNECT, by its status only.
+type proxyAnswerError struct{ status int }
+
+func (e *proxyAnswerError) Error() string {
+	return "the proxy answered " + strconv.Itoa(e.status) + " to CONNECT"
 }
 
 // refuseRedirects answers a 3xx as it is: no redirect is followed, since
@@ -152,6 +165,9 @@ func retryAfter(h string) time.Duration {
 		return 0
 	}
 	if strings.Trim(h, "0123456789") == "" {
+		if h = strings.TrimLeft(h, "0"); h == "" {
+			return 0
+		}
 		if len(h) > 6 {
 			return retryAfterCap
 		}
@@ -219,23 +235,25 @@ const (
 	failDNS
 	failNoHost
 	failProxy
+	failProxyRefused
 	failCanceled
 	failTooLarge
 )
 
 var failureText = [...]string{
-	failOther:    "a network error",
-	failRefused:  "connection refused",
-	failReset:    "connection reset",
-	failClosed:   "the connection closed before an answer",
-	failTimeout:  "timed out",
-	failDeadline: "timed out",
-	failTLS:      "TLS handshake failed",
-	failDNS:      "the host name did not resolve in time",
-	failNoHost:   "no such host",
-	failProxy:    "the proxy could not be reached",
-	failCanceled: "cancelled",
-	failTooLarge: "the answer is over the client's limit",
+	failOther:        "a network error",
+	failRefused:      "connection refused",
+	failReset:        "connection reset",
+	failClosed:       "the connection closed before an answer",
+	failTimeout:      "timed out",
+	failDeadline:     "timed out",
+	failTLS:          "TLS handshake failed",
+	failDNS:          "the host name did not resolve in time",
+	failNoHost:       "no such host",
+	failProxy:        "the proxy could not be reached",
+	failProxyRefused: "the proxy refused the connection",
+	failCanceled:     "cancelled",
+	failTooLarge:     "the answer is over the client's limit",
 }
 
 func (f failure) String() string { return failureText[f] }
@@ -258,17 +276,18 @@ var errTooLarge = errors.New("grelot: the answer is over the client's limit")
 
 // failureOf classifies err, the error of a round trip, by type and errno
 // only.
-func failureOf(err error) failure {
+func failureOf(err error) failure { //nolint:gocyclo // one flat switch over the error classes, in the order they must be tried
 	var (
-		dnsErr  *net.DNSError
-		opErr   *net.OpError
-		netErr  net.Error
-		certErr *tls.CertificateVerificationError
-		unknown x509.UnknownAuthorityError
-		invalid x509.CertificateInvalidError
-		host    x509.HostnameError
-		recErr  tls.RecordHeaderError
-		alert   tls.AlertError
+		dnsErr      *net.DNSError
+		opErr       *net.OpError
+		netErr      net.Error
+		certErr     *tls.CertificateVerificationError
+		unknown     x509.UnknownAuthorityError
+		invalid     x509.CertificateInvalidError
+		host        x509.HostnameError
+		recErr      tls.RecordHeaderError
+		alert       tls.AlertError
+		proxyAnswer *proxyAnswerError
 	)
 	switch {
 	case errors.Is(err, errTooLarge):
@@ -285,7 +304,9 @@ func failureOf(err error) failure {
 			return failNoHost
 		}
 		return failDNS
-	case errors.As(err, &opErr) && opErr.Op == "proxyconnect":
+	case errors.As(err, &proxyAnswer):
+		return proxyAnswerClass(proxyAnswer.status)
+	case errors.As(err, &opErr) && (opErr.Op == "proxyconnect" || opErr.Op == "socks connect"):
 		return failProxy
 	case errnoIn(err, refusedErrnos):
 		return failRefused
@@ -299,6 +320,17 @@ func failureOf(err error) failure {
 		return failReset
 	}
 	return failOther
+}
+
+// proxyAnswerClass is the class of a proxy's CONNECT refusal: a proxy that
+// failed on its side (502, 503, 504) is worth a retry; one that refused the
+// tunnel, its login for one, is not.
+func proxyAnswerClass(status int) failure {
+	switch status {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return failProxy
+	}
+	return failProxyRefused
 }
 
 func errnoIn(err error, errnos []syscall.Errno) bool {

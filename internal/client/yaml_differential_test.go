@@ -1,6 +1,7 @@
 package client
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"reflect"
@@ -37,7 +38,7 @@ func TestMain(m *testing.M) {
 			code = 1
 		}
 	}
-	if code == 0 && len(files) < 20 {
+	if code == 0 && flag.Lookup("test.run").Value.String() == "" && len(files) < 20 {
 		fmt.Fprintf(os.Stderr, "the tests loaded %d config files, want the package's test literals\n", len(files))
 		code = 1
 	}
