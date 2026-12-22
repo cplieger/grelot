@@ -1,4 +1,6 @@
-package transport
+//go:build linux
+
+package push
 
 import (
 	"context"
@@ -15,6 +17,7 @@ import (
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/transport"
 )
 
 // httpFile is a provider file with one http door posting to base; extra is
@@ -52,7 +55,7 @@ func statusServer(t *testing.T, status int, retryAfter string) (*httptest.Server
 }
 
 func nudgeData() *provider.Data {
-	return &provider.Data{Line: SignalLine(7, 2), Seq: 7, Session: "a/b?c%", Identity: "test-agent", DedupeKey: "id1:3:1"}
+	return &provider.Data{Line: transport.SignalLine(7, 2), Seq: 7, Session: "a/b?c%", Identity: "test-agent", DedupeKey: "id1:3:1"}
 }
 
 func TestHTTPAccepted(t *testing.T) {
@@ -68,7 +71,7 @@ func TestHTTPAccepted(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	door := loadDoor(t, httpFile(srv.URL, "    headers:\n      Authorization: 'Bearer {{secret \"test_token\"}}'\n      Content-Type: application/json\n"))
-	if err := door.ResolveSecrets(func(string) (masked.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
+	if err := door.ResolveSecrets(func(string) (provider.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
 		t.Fatalf("ResolveSecrets: %v", err)
 	}
 
@@ -76,8 +79,8 @@ func TestHTTPAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if res.Outcome != Accepted || res.Status != http.StatusAccepted {
-		t.Errorf("result = %+v, want Accepted with status 202", res)
+	if res.Outcome != transport.Accepted || res.Status != http.StatusAccepted {
+		t.Errorf("result = %+v, want transport.Accepted with status 202", res)
 	}
 	s := <-got
 	if s.method != http.MethodPost {
@@ -115,8 +118,8 @@ func TestHTTPSendsThroughTheProxy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if res.Outcome != Accepted || res.Status != http.StatusAccepted {
-		t.Errorf("result = %+v, want Accepted with status 202", res)
+	if res.Outcome != transport.Accepted || res.Status != http.StatusAccepted {
+		t.Errorf("result = %+v, want transport.Accepted with status 202", res)
 	}
 	select {
 	case uri := <-asked:
@@ -133,8 +136,8 @@ func TestHTTPAnyTwoXXAccepted(t *testing.T) {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			srv, _ := statusServer(t, status, "")
 			res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
-			if err != nil || res.Outcome != Accepted || res.Status != status {
-				t.Errorf("Send = %+v, %v; want Accepted with status %d", res, err, status)
+			if err != nil || res.Outcome != transport.Accepted || res.Status != status {
+				t.Errorf("Send = %+v, %v; want transport.Accepted with status %d", res, err, status)
 			}
 		})
 	}
@@ -168,8 +171,8 @@ func TestHTTPRetryLater(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Send: %v", err)
 			}
-			if res.Outcome != RetryLater || res.Status != c.status || res.RetryAfter != c.want {
-				t.Errorf("result = %+v, want RetryLater, status %d, after %s", res, c.status, c.want)
+			if res.Outcome != transport.RetryLater || res.Status != c.status || res.RetryAfter != c.want {
+				t.Errorf("result = %+v, want transport.RetryLater, status %d, after %s", res, c.status, c.want)
 			}
 		})
 	}
@@ -181,8 +184,8 @@ func TestHTTPRetryAfterDate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if res.Outcome != RetryLater || res.RetryAfter < 37*time.Second || res.RetryAfter > 40*time.Second {
-		t.Errorf("result = %+v, want RetryLater about 40s out", res)
+	if res.Outcome != transport.RetryLater || res.RetryAfter < 37*time.Second || res.RetryAfter > 40*time.Second {
+		t.Errorf("result = %+v, want transport.RetryLater about 40s out", res)
 	}
 }
 
@@ -191,8 +194,8 @@ func TestHTTPGiveUp(t *testing.T) {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			srv, _ := statusServer(t, status, "30")
 			res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
-			if err != nil || res.Outcome != GiveUp || res.Status != status || res.RetryAfter != 0 {
-				t.Errorf("Send = %+v, %v; want GiveUp with status %d", res, err, status)
+			if err != nil || res.Outcome != transport.GiveUp || res.Status != status || res.RetryAfter != 0 {
+				t.Errorf("Send = %+v, %v; want transport.GiveUp with status %d", res, err, status)
 			}
 		})
 	}
@@ -201,15 +204,15 @@ func TestHTTPGiveUp(t *testing.T) {
 func TestHTTPGone(t *testing.T) {
 	cases := []struct {
 		status int
-		want   Outcome
-	}{{404, Gone}, {410, Gone}, {400, GiveUp}}
+		want   transport.Outcome
+	}{{404, transport.Gone}, {410, transport.Gone}, {400, transport.GiveUp}}
 	for _, c := range cases {
 		t.Run(strconv.Itoa(c.status), func(t *testing.T) {
 			srv, _ := statusServer(t, c.status, "")
 			door := loadDoor(t, httpFile(srv.URL, "    gone: [404, 410]\n"))
 			res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
 			if err != nil || res.Outcome != c.want || res.Status != c.status {
-				t.Errorf("Send = %+v, %v; want %s with status %d", res, err, c.want, c.status)
+				t.Errorf("Send = %+v, %v; want outcome %d with status %d", res, err, c.want, c.status)
 			}
 		})
 	}
@@ -222,12 +225,12 @@ func TestHTTPRedirectNotFollowed(t *testing.T) {
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/elsewhere", http.StatusFound))
 	t.Cleanup(srv.Close)
 	door := loadDoor(t, httpFile(srv.URL, "    headers:\n      Authorization: 'Bearer {{secret \"test_token\"}}'\n"))
-	if err := door.ResolveSecrets(func(string) (masked.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
+	if err := door.ResolveSecrets(func(string) (provider.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
 		t.Fatalf("ResolveSecrets: %v", err)
 	}
 	res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
-	if err != nil || res.Outcome != GiveUp || res.Status != http.StatusFound {
-		t.Errorf("Send = %+v, %v; want GiveUp with status 302", res, err)
+	if err != nil || res.Outcome != transport.GiveUp || res.Status != http.StatusFound {
+		t.Errorf("Send = %+v, %v; want transport.GiveUp with status 302", res, err)
 	}
 	if n := otherHits.Load(); n != 0 {
 		t.Errorf("the redirect target got %d requests, want 0", n)
@@ -263,8 +266,8 @@ func TestHTTPNetworkError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if res.Outcome != RetryLater || res.Status != 0 || res.RetryAfter != 15*time.Second || res.Err == nil {
-		t.Errorf("result = %+v, want RetryLater after 15s with the cause", res)
+	if res.Outcome != transport.RetryLater || res.Status != 0 || res.RetryAfter != 15*time.Second || res.Err == nil {
+		t.Errorf("result = %+v, want transport.RetryLater after 15s with the cause", res)
 	}
 }
 
@@ -279,8 +282,8 @@ func TestHTTPTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-	if res.Outcome != RetryLater || res.Status != 0 || res.RetryAfter != 15*time.Second || res.Err == nil {
-		t.Errorf("result = %+v, want RetryLater after 15s with the cause", res)
+	if res.Outcome != transport.RetryLater || res.Status != 0 || res.RetryAfter != 15*time.Second || res.Err == nil {
+		t.Errorf("result = %+v, want transport.RetryLater after 15s with the cause", res)
 	}
 }
 
@@ -300,7 +303,7 @@ func TestHTTPReadsNoBody(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	start := time.Now()
 	res, err := NewHTTP(nil).Send(t.Context(), loadDoor(t, httpFile(srv.URL, "")), nudgeData())
-	if err != nil || res.Outcome != Accepted {
+	if err != nil || res.Outcome != transport.Accepted {
 		t.Errorf("Send = %+v, %v; want Accepted", res, err)
 	}
 	if took := time.Since(start); took >= 2*time.Second {

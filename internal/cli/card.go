@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/safetext"
 )
 
 // dataLabel ends the first line of each block that carries another
@@ -28,7 +28,7 @@ func labelFor(relation string) string {
 }
 
 // safe is s on one line with no terminal escapes or bidi controls.
-func safe(s string) string { return textsafe.SanitizeSingleLine(s) }
+func safe(s string) string { return safetext.Line(s) }
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 

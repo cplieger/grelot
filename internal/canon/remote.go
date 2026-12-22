@@ -6,8 +6,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/cplieger/go/urlform"
 )
 
 // NormalizeRemote turns a git remote URL into <host>/<owner path>/<name>: no
@@ -29,7 +27,7 @@ func NormalizeRemote(raw string) (string, bool) {
 	}
 	// Only A-Z fold: Unicode lowercasing maps U+0130 and U+212A to "i" and
 	// "k", so a homograph host would name the real forge's repositories.
-	host = urlform.FoldHostASCII(host)
+	host = foldASCII(host)
 	norm := host + "/" + p
 	// A reread trims whitespace from the ends of the form and strips a ".git".
 	if !urlHost(host) || strings.TrimSpace(norm) != norm || strings.HasSuffix(p, ".git") {
@@ -116,4 +114,17 @@ func repoName(norm string, repos map[string]string) string {
 		return r
 	}
 	return path.Base(norm)
+}
+
+// foldASCII lowercases A-Z and nothing else, so a host that is not ASCII
+// stays not ASCII: Unicode lowercasing maps U+0130 to "i" and U+212A to
+// "k".
+func foldASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }

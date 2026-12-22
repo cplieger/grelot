@@ -12,8 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cplieger/go/yamlenv"
-	"go.yaml.in/yaml/v4"
+	"github.com/cplieger/grelot/internal/yamlite"
 )
 
 const (
@@ -85,25 +84,30 @@ var doorLayer = map[Transport]int{
 	TransportHTTP: 1, TransportExec: 2, TransportStdout: 2, TransportExit: 2,
 }
 
+// loaded, when set, sees every file Load reads; the tests compare each
+// one's decoding with go-yaml's.
+var loaded func(data []byte)
+
 // Load decodes and checks one provider file. name is the file's name without
 // its .yaml extension, and must equal the file's name key. The file never
 // reads the environment: a ${…} reference in it is refused, named.
 func Load(name string, data []byte) (*Provider, error) {
 	fail := func(key, problem string) error { return &LoadError{Provider: name, Key: key, Problem: problem} }
+	if loaded != nil {
+		loaded(data)
+	}
 	p := &Provider{}
-	unresolved, err := yamlenv.Load(data, p, func(string) bool { return true },
-		yamlenv.WithLookupEnv(func(string) (string, bool) { return "", false }),
-		yamlenv.WithSanitizeOptions(yamlenv.WithUnknownKeyEcho(true)))
+	root, err := yamlite.Parse(data)
+	if err == nil {
+		err = root.Decode(p)
+	}
 	if err != nil {
 		return nil, fail("", err.Error())
 	}
-	if len(unresolved) > 0 {
+	if unresolved := root.Refs(); len(unresolved) > 0 {
 		return nil, fail("", "environment references are not allowed: ${"+strings.Join(unresolved, "}, ${")+"}")
 	}
-	raw, err := presence(data)
-	if err != nil {
-		return nil, fail("", err.Error())
-	}
+	raw := presence(root)
 	p.set = raw.top
 	if err := p.check(name, raw.doors); err != nil {
 		if le, ok := errors.AsType[*LoadError](err); ok {
@@ -132,29 +136,32 @@ type rawKeys struct {
 	doors []map[string]bool
 }
 
-func presence(data []byte) (rawKeys, error) {
-	var doc struct {
-		Top   map[string]any   `yaml:",inline"`
-		Doors []map[string]any `yaml:"doors"`
-	}
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return rawKeys{}, yamlenv.SanitizeDecodeError(err)
-	}
+// presence reads the keys root spells: doors counts only when it holds a
+// list, so a null doors inherits as an absent one does.
+func presence(root *yamlite.Node) rawKeys {
 	r := rawKeys{top: map[string]bool{}}
-	for k := range doc.Top {
-		r.top[k] = true
+	for _, k := range root.Keys() {
+		if k != "doors" {
+			r.top[k] = true
+		}
 	}
-	if doc.Doors != nil {
-		r.top["doors"] = true
+	doors := root.Get("doors")
+	if doors.IsNull() {
+		return r
 	}
-	for _, d := range doc.Doors {
+	r.top["doors"] = true
+	for _, d := range doors.Content {
+		if d.IsNull() {
+			// The decoder leaves a null door out; its keys must line up.
+			continue
+		}
 		keys := map[string]bool{}
-		for k := range d {
+		for _, k := range d.Keys() {
 			keys[k] = true
 		}
 		r.doors = append(r.doors, keys)
 	}
-	return r, nil
+	return r
 }
 
 func (p *Provider) check(name string, doorSets []map[string]bool) error {

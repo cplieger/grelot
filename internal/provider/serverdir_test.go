@@ -18,8 +18,8 @@ func pushFile(name, match string) string {
 		"    headers: {Authorization: 'Bearer {{secret \"door_token\"}}'}\n" + match
 }
 
-// setSecret sets key to value, unset for "", and unsets key_FILE, which
-// envx reads in key's place: an inherited one would swap in its credential.
+// setSecret sets key to value, unset for "", and unsets key_FILE, so an
+// inherited one never reaches a test.
 func setSecret(t *testing.T, key, value string) {
 	t.Helper()
 	t.Setenv(key+"_FILE", "")
@@ -34,9 +34,26 @@ func setSecret(t *testing.T, key, value string) {
 	}
 }
 
+// plainSecret is a resolved secret for the tests.
+type plainSecret string
+
+func (s plainSecret) Reveal() string { return string(s) }
+
+// envResolver reads a secret from SECRET_<NAME> alone, a stand-in for the
+// server's resolver, whose own rules (the _FILE form, the header check)
+// internal/push tests.
+func envResolver(name string) (Secret, string) {
+	key := "SECRET_" + strings.ToUpper(name)
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return nil, "secret " + name + ": " + key + " is not set"
+	}
+	return plainSecret(v), ""
+}
+
 func loadServer(t *testing.T, fsys fstest.MapFS) (*ServerDoors, []*LoadError) {
 	t.Helper()
-	doors, skipped, err := LoadServerDir(fsys)
+	doors, skipped, err := LoadServerDir(fsys, envResolver)
 	if err != nil {
 		t.Fatalf("LoadServerDir: %v", err)
 	}
@@ -98,7 +115,7 @@ func TestLoadServerDir(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustSymlink(t, target, filepath.Join(dir, "host.yaml"))
-		doors, skipped, err := LoadServerDir(os.DirFS(dir))
+		doors, skipped, err := LoadServerDir(os.DirFS(dir), envResolver)
 		if err != nil {
 			t.Fatalf("LoadServerDir: %v", err)
 		}
@@ -107,7 +124,7 @@ func TestLoadServerDir(t *testing.T) {
 		}
 	})
 	t.Run("a missing folder holds no doors", func(t *testing.T) {
-		doors, skipped, err := LoadServerDir(os.DirFS(filepath.Join(t.TempDir(), "absent")))
+		doors, skipped, err := LoadServerDir(os.DirFS(filepath.Join(t.TempDir(), "absent")), envResolver)
 		if err != nil || len(skipped) != 0 || len(doors.All()) != 0 {
 			t.Errorf("got %v doors, skipped %v, err %v; want an empty set", doors.All(), skipped, err)
 		}
@@ -206,18 +223,12 @@ func TestLoadServerDirSkips(t *testing.T) {
 	const value = "tok-value-1"
 	badName := strings.Replace(pushFile("bad-name", ""), "door_token", "door-token", 1)
 	unset := strings.Replace(pushFile("unset", ""), "door_token", "unset_token", 1)
-	setSecret(t, "SECRET_SPLIT_TOKEN", value+"\r\nX-Injected: 1")
-	split := strings.Replace(pushFile("split", ""), "door_token", "split_token", 1)
-	setSecret(t, "SECRET_DEL_TOKEN", value+"\x7f")
-	del := strings.Replace(pushFile("del", ""), "door_token", "del_token", 1)
 	cases := []struct {
 		name, file, want string
 	}{
 		{"an unknown key", "name: broken\ncolour: red\ndoors: []\n", "colour"},
 		{"a secret name outside [a-z0-9_]+", badName, "headers.Authorization"},
 		{"an unset secret", unset, "SECRET_UNSET_TOKEN is not set"},
-		{"a secret with a line break", split, "SECRET_SPLIT_TOKEN holds a character a header value cannot carry"},
-		{"a secret with a DEL byte", del, "SECRET_DEL_TOKEN holds a character a header value cannot carry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -232,51 +243,6 @@ func TestLoadServerDirSkips(t *testing.T) {
 			msg := skipped[0].Error()
 			if skipped[0].Provider != name || !strings.Contains(msg, c.want) || strings.Contains(msg, value) {
 				t.Errorf("skipped = %q, want %s naming %q and no secret value", msg, name, c.want)
-			}
-		})
-	}
-}
-
-func TestLoadServerDirSecretFile(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, content string) string {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	cases := []struct {
-		name, path, want string
-	}{
-		{"read from the _FILE path", write("token", "file-value\n"), ""},
-		{"a blank file", write("blank", " \n"), "secret file is blank"},
-		{"a blank path", "", "is set but blank"},
-		{"a path with a .. component", dir + "/../" + filepath.Base(dir) + "/token", "must be clean"},
-		{"a file that is not there", filepath.Join(dir, "absent"), "could not be read"},
-		{"the secret itself set as the path", "file-value", "could not be read"},
-		{"a directory", dir, "not a regular file"},
-		{"a file over 1 MiB", write("big", "file-value"+strings.Repeat("x", 1<<20)), "1048576 byte limit"},
-		{"a file with a line break inside", write("split", "file-value\r\nX-Injected: 1\n"), "SECRET_DOOR_TOKEN_FILE names a file holding a character a header value cannot carry"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Setenv("SECRET_DOOR_TOKEN", "env-value")
-			t.Setenv("SECRET_DOOR_TOKEN_FILE", c.path)
-			doors, skipped := loadServer(t, files("host", pushFile("host", "")))
-			if c.want == "" {
-				if len(skipped) != 0 || !slices.Equal(doors.Secrets(), []string{"file-value"}) {
-					t.Errorf("%d secrets, skipped %v; want the file's value", len(doors.Secrets()), skipped)
-				}
-				return
-			}
-			if len(skipped) != 1 {
-				t.Fatalf("skipped = %v, want one", skipped)
-			}
-			msg := skipped[0].Error()
-			if !strings.Contains(msg, "SECRET_DOOR_TOKEN_FILE") || !strings.Contains(msg, c.want) ||
-				strings.Contains(msg, "file-value") || strings.Contains(msg, dir) {
-				t.Errorf("skipped = %q, want the _FILE key and %q, no value and no path", msg, c.want)
 			}
 		})
 	}

@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"fmt"
 	"go/build/constraint"
 	"go/scanner"
@@ -291,30 +290,30 @@ var clientTargets = []struct{ goos, goarch string }{
 	{"windows", "arm64"},
 }
 
-// serverOnly are the packages and modules only the server may link: a
-// path equal to one, or below one, is refused in the client.
-var serverOnly = []string{
-	modPath + "/internal/server",
-	modPath + "/internal/store",
-	modPath + "/internal/obs",
-	modPath + "/internal/push",
-	"github.com/cplieger/bolttable",
-	"go.etcd.io/bbolt",
-	"github.com/cplieger/go/httpserver",
-	"github.com/cplieger/go/health",
-	"github.com/cplieger/go/measure",
-	"github.com/cplieger/go/slogx",
-	"github.com/cplieger/go/errcode",
-	"github.com/cplieger/go/keyenc",
+// clientPackages are the only packages besides the standard library the
+// client may link: its own. No first-party library or other module is
+// among them, so the client builds from the standard library alone.
+var clientPackages = []string{
+	clientPkg,
+	modPath + "/providers",
+	modPath + "/internal/canon",
+	modPath + "/internal/cli",
+	modPath + "/internal/client",
+	modPath + "/internal/hook",
+	modPath + "/internal/proctree",
+	modPath + "/internal/protopath",
+	modPath + "/internal/provider",
+	modPath + "/internal/safetext",
+	modPath + "/internal/statefile",
+	modPath + "/internal/transport",
+	modPath + "/internal/version",
+	modPath + "/internal/where",
+	modPath + "/internal/yamlite",
 }
 
 // serverDirs hold the server's files, which build only on Linux. Each
-// must hold a Go file of its own, but for the push door's, which is still
-// to come.
+// must hold a Go file of its own.
 var serverDirs = []string{"cmd/grelotd", "internal/server", "internal/store", "internal/obs", "internal/push"}
-
-// notYet are the server folders that may be absent.
-var notYet = []string{"internal/push"}
 
 // moduleRoot answers the folder of the module's go.mod, found from the
 // test's working directory up.
@@ -392,15 +391,12 @@ func goList(t *testing.T, tool, root, goos, goarch string, args ...string) strin
 	return stdout.String()
 }
 
-// refusedInClient reports whether the client may not link path.
-func refusedInClient(path string) bool {
-	return slices.ContainsFunc(serverOnly, func(p string) bool { return path == p || strings.HasPrefix(path, p+"/") })
-}
-
-// TestClientLinksNoServerCode lists the packages the client links on each
-// system it ships for, test files left out, and refuses any server
-// package or server-only module, naming the import chain that reaches it.
-func TestClientLinksNoServerCode(t *testing.T) {
+// TestClientIsStdlibOnly lists the packages the client links on each system
+// it ships for, test files left out, and refuses every one that is neither
+// in the standard library nor one of the client's own, naming the import
+// chain that reaches it: a server package, a first-party library and any
+// other module alike.
+func TestClientIsStdlibOnly(t *testing.T) {
 	tool, root := goTool(t), moduleRoot(t)
 	statSources(t, root)
 	for _, tg := range clientTargets {
@@ -413,7 +409,7 @@ func TestClientLinksNoServerCode(t *testing.T) {
 			}
 			var refused []string
 			for _, d := range deps {
-				if refusedInClient(d) {
+				if !slices.Contains(clientPackages, d) {
 					refused = append(refused, d)
 				}
 			}
@@ -423,7 +419,7 @@ func TestClientLinksNoServerCode(t *testing.T) {
 			graph := importGraph(t, goList(t, tool, root, tg.goos, tg.goarch,
 				"-deps", "-f", "{{.ImportPath}}:{{range .Imports}} {{.}}{{end}}", "./cmd/grelot"))
 			for _, r := range refused {
-				t.Errorf("the client links %s, which only the server may: %s", r, strings.Join(importChain(graph, clientPkg, r), " -> "))
+				t.Errorf("the client links %s, which is not the standard library or a client package: %s", r, strings.Join(importChain(graph, clientPkg, r), " -> "))
 			}
 		})
 	}
@@ -604,11 +600,10 @@ func TestServerFilesAreLinuxOnly(t *testing.T) {
 			}
 			return nil
 		})
-		absent := errors.Is(err, fs.ErrNotExist) && slices.Contains(notYet, dir)
-		if err != nil && !absent {
+		if err != nil {
 			t.Fatal(err)
 		}
-		if inDir == 0 && !slices.Contains(notYet, dir) {
+		if inDir == 0 {
 			t.Errorf("%s holds no Go file of its own; the server's folders are %s", dir, strings.Join(serverDirs, ", "))
 		}
 	}

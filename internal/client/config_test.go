@@ -211,6 +211,7 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
 		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
 		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
+		{"a host that is not ASCII", "server: https://bücher.example\ntoken: t\n", "not ASCII"},
 		{"no token", "server: https://g.example\n", "token is missing"},
 		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
 		{"a token a header cannot carry", "server: https://g.example\ntoken: \"sentinel-pw-91c\\nX-Injected: 1\"\n", "token holds a character a header value cannot carry"},

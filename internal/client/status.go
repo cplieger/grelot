@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/go/textsafe"
 	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/safetext"
 	"github.com/cplieger/grelot/internal/version"
 )
 
@@ -38,10 +38,10 @@ type Status struct {
 func (s *Status) Line() string {
 	var extra []string
 	if s.Start != "" && strings.Contains(s.Server, wakeDown) {
-		extra = append(extra, textsafe.SanitizeSingleLine(s.Start))
+		extra = append(extra, safetext.Line(s.Start))
 	}
 	if s.HooksLost != "" && strings.Contains(s.Server, wakeShown) {
-		extra = append(extra, "grelot's hooks did not run in this session; ask the user to "+textsafe.SanitizeSingleLine(s.HooksLost))
+		extra = append(extra, "grelot's hooks did not run in this session; ask the user to "+safetext.Line(s.HooksLost))
 	}
 	if line := upgradeLine(s.Client, s.ServerVersion); line != "" {
 		extra = append(extra, line)
@@ -55,7 +55,7 @@ func (s *Status) Line() string {
 	case s.Server == "":
 		return "grelot: " + strings.Join(extra, " · ")
 	}
-	return strings.Join(append([]string{textsafe.SanitizeSingleLine(s.Server)}, extra...), " · ")
+	return strings.Join(append([]string{safetext.Line(s.Server)}, extra...), " · ")
 }
 
 // upgradeLine is the line naming the client to install for a server of

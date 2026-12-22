@@ -9,6 +9,10 @@ import (
 	"github.com/cplieger/grelot/internal/provider"
 )
 
+// tokenKey is the server's token variable, whose file form is
+// EnvTokenFile; the client never reads it.
+const tokenKey = "GRELOT_TOKEN"
+
 // env is a lookup over kv pairs.
 func env(kv ...string) func(string) (string, bool) {
 	m := map[string]string{}
