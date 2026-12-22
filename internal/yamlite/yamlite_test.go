@@ -155,6 +155,7 @@ func TestParse_readsTheSubset(t *testing.T) {
 		{"a flow mapping on the '---' line", "--- {a: 1, b: [x]} # c\n"},
 		{"a plain value continued by a dash", "a: one\n  - two\nb: x\n"},
 		{"a sequence item continued by a dash", "a:\n- one\n  - two\n"},
+		{"a ':' starting a flow mapping's first key", "a: {:x}\nb: [c, :d]\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -185,7 +186,9 @@ func TestParse_refuses(t *testing.T) {
 		{"a merge key in flow", "a: {<<: {b: 2}}\n", "merge key", 1},
 		{"a complex key", "a:\n  ? b\n  : c\n", "complex key", 2},
 		{"a sequence as the document", "- a\n", "must be a mapping", 1},
-		{"a second document", "a: 1\n---\nb: 2\n", "more than one YAML document", 0},
+		{"a second document", "a: 1\n---\nb: 2\n", "more than one YAML document", 2},
+		{"a second document after an end marker", "--- {a: 1}\n...\n--- {b: 2}\n", "more than one YAML document", 3},
+		{"a ':' key after a ','", "a: {b: 1, :" + secret + "}\n", "key cannot start", 1},
 		{"a tab as indentation", "a:\n\tb: " + secret + "\n", "tab", 2},
 		{"a duplicate key", "a: 1\nb: 2\na: " + secret + "\n", "given twice", 3},
 		{"a duplicate key in flow", "a: {b: 1, b: 2}\n", "given twice", 1},
@@ -215,12 +218,6 @@ func TestParse_refuses(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), secret) {
 				t.Errorf("err = %q, want %q and no value", err, c.want)
-			}
-			if c.line == 0 {
-				if !errors.Is(err, errMultipleDocuments) {
-					t.Errorf("err = %v, want errMultipleDocuments", err)
-				}
-				return
 			}
 			if e, ok := errors.AsType[*syntaxError](err); !ok || e.Line != c.line {
 				t.Errorf("err = %#v, want line %d", err, c.line)

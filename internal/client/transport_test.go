@@ -235,11 +235,14 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // A dial that runs out of its own time is tried again while the call has
-// time left, and a call whose own deadline passed is not.
+// time left, and a call whose own deadline passed is not: it ends in the
+// dial's error, where a retry cut short by the deadline would end in the
+// context's.
 func TestRetryTransport_retriesADialTimeoutWithinTheCall(t *testing.T) {
 	dialErr := dialTimeout(t)
 	cases := []struct {
 		ctx   func(t *testing.T) context.Context
+		want  error
 		name  string
 		tries int32
 	}{
@@ -248,7 +251,7 @@ func TestRetryTransport_retriesADialTimeoutWithinTheCall(t *testing.T) {
 			ctx, cancel := context.WithDeadline(t.Context(), time.Now())
 			t.Cleanup(cancel)
 			return ctx
-		}, tries: 1},
+		}, want: dialErr, tries: 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -268,8 +271,8 @@ func TestRetryTransport_retriesADialTimeoutWithinTheCall(t *testing.T) {
 			if resp != nil {
 				_ = resp.Body.Close()
 			}
-			if tries.Load() != c.tries || (c.tries == 2) != (err == nil) {
-				t.Errorf("%d tries ending in %v, want %d", tries.Load(), err, c.tries)
+			if tries.Load() != c.tries || !errors.Is(err, c.want) {
+				t.Errorf("%d tries ending in %v, want %d ending in %v", tries.Load(), err, c.tries, c.want)
 			}
 		})
 	}

@@ -44,6 +44,8 @@ func TestProxyFunc_choosesTheProxy(t *testing.T) {
 		{"no_proxy ipv4-mapped cidr holds an ipv4 server", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "::ffff:198.51.100.0/120"}, "https://198.51.100.7/", ""},
 		{"no_proxy ipv4-mapped cidr not holding the server", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "::ffff:198.51.100.0/120"}, "https://203.0.113.7/", "http://p.example:1"},
 		{"no_proxy ipv4 cidr holds an ipv4-mapped server", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "198.51.100.0/24"}, "https://[::ffff:198.51.100.7]/", ""},
+		{"no_proxy zoned entry matches nothing", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "::ffff:198.51.100.7%eth0"}, "https://198.51.100.7/", "http://p.example:1"},
+		{"no_proxy bracketed ipv6 without a port matches nothing", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "[2001:db8::1]"}, "https://[2001:db8::1]/", "http://p.example:1"},
 		{"no_proxy ipv6 with port", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", "[fd00::1]:9737"}, "https://[fd00::1]:9737/", ""},
 		{"no_proxy case", []string{"HTTPS_PROXY", "http://p.example:1", "no_proxy", "G.Example"}, "https://g.EXAMPLE/", ""},
 		{"no_proxy lists", []string{"HTTPS_PROXY", "http://p.example:1", "NO_PROXY", " a.example , g.example "}, "https://g.example/", ""},

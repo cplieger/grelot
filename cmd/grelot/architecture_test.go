@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"go/build/constraint"
 	"go/scanner"
@@ -18,6 +20,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf16"
 )
 
 // toolNames are matched anywhere in an identifier, literal or comment. Every
@@ -34,34 +37,41 @@ func TestNoToolNamesInCode(t *testing.T) {
 	}
 }
 
-// The repository is public, so no file names a host by its address on a
-// private network: an example takes a documentation address (RFC 5737).
+// The repository is public, so no file git tracks, or would add, names a
+// host by its address on a private network: an example takes a
+// documentation address (RFC 5737).
 func TestNoPrivateNetworkAddresses(t *testing.T) {
 	root := moduleRoot(t)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	git, err := exec.LookPath("git")
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("CI is set and there is no git command: %v", err)
 		}
-		if d.IsDir() {
-			if path != root && strings.HasPrefix(d.Name(), ".") && d.Name() != ".github" {
-				return filepath.SkipDir
-			}
-			return nil
+		t.Skipf("no git command to list the repository's files: %v", err)
+	}
+	out, err := exec.CommandContext(t.Context(), git, "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v", err)
+	}
+	for name := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.Mode().IsRegular() {
+			continue
 		}
 		data, err := os.ReadFile(path)
-		if err != nil || bytes.IndexByte(data, 0) >= 0 {
-			return err
+		if err != nil {
+			t.Fatal(err)
 		}
-		for i, l := range bytes.Split(data, []byte("\n")) {
-			if slices.ContainsFunc(dottedQuad.FindAll(l, -1), privateAddress) {
-				rel, _ := filepath.Rel(root, path)
-				t.Errorf("%s:%d: a private network address; use one from 192.0.2.0/24, 198.51.100.0/24 or 203.0.113.0/24", rel, i+1)
-			}
+		for _, n := range privateAddressLines(data) {
+			t.Errorf("%s:%d: a private network address; use one from 192.0.2.0/24, 198.51.100.0/24 or 203.0.113.0/24", name, n)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -70,11 +80,63 @@ var (
 	sharedSpace = netip.PrefixFrom(netip.AddrFrom4([4]byte{100, 64}), 10)
 )
 
-// privateAddress reports an address of a private, shared (RFC 6598) or
-// link-local IPv4 network.
-func privateAddress(b []byte) bool {
-	a, err := netip.ParseAddr(string(b))
-	return err == nil && (a.IsPrivate() || a.IsLinkLocalUnicast() || sharedSpace.Contains(a))
+// privateAddressLines answers the lines of data, read as UTF-16 when it
+// starts with that byte order mark, that hold an IPv4 address of a
+// private, shared (RFC 6598) or link-local network.
+func privateAddressLines(data []byte) []int {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(data, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	}
+	if order != nil {
+		units := make([]uint16, (len(data)-2)/2)
+		for i := range units {
+			units[i] = order.Uint16(data[2+2*i:])
+		}
+		data = []byte(string(utf16.Decode(units)))
+	}
+	var lines []int
+	for i, l := range bytes.Split(data, []byte("\n")) {
+		if slices.ContainsFunc(dottedQuad.FindAll(l, -1), func(b []byte) bool {
+			a, err := netip.ParseAddr(string(b))
+			return err == nil && (a.IsPrivate() || a.IsLinkLocalUnicast() || sharedSpace.Contains(a))
+		}) {
+			lines = append(lines, i+1)
+		}
+	}
+	return lines
+}
+
+func TestPrivateAddressLines(t *testing.T) {
+	quad := func(a, b, c, d byte) string { return netip.AddrFrom4([4]byte{a, b, c, d}).String() }
+	utf16LE := func(s string) string {
+		b := []byte{0xff, 0xfe}
+		for _, u := range utf16.Encode([]rune(s)) {
+			b = binary.LittleEndian.AppendUint16(b, u)
+		}
+		return string(b)
+	}
+	cases := []struct {
+		name, in string
+		want     []int
+	}{
+		{"each private network", "a " + quad(10, 1, 2, 3) + "\n" + quad(172, 31, 0, 1) + ":9737\nok\nhttp://" + quad(192, 168, 7, 7) + "/", []int{1, 2, 4}},
+		{"shared and link-local", quad(100, 127, 0, 1) + "\n" + quad(169, 254, 1, 1), []int{1, 2}},
+		{"documentation, loopback and public", quad(192, 0, 2, 1) + " " + quad(127, 0, 0, 1) + " " + quad(100, 128, 0, 1) + " " + quad(172, 32, 0, 1), nil},
+		{"no address", "10.0.0.256 v1.2.0.1", nil},
+		{"a binary file", "\x00\x01" + quad(10, 9, 8, 7) + "\x00", []int{1}},
+		{"UTF-16", utf16LE("x\r\nhost: " + quad(10, 0, 0, 1) + "\r\n"), []int{2}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := privateAddressLines([]byte(c.in)); !slices.Equal(got, c.want) {
+				t.Errorf("lines %v, want %v", got, c.want)
+			}
+		})
+	}
 }
 
 // toolNameHits tokenizes every non-test Go file under root and reports each

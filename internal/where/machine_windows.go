@@ -35,7 +35,8 @@ func machineGUID() (string, bool) {
 	}
 	size := uint32(128)
 	for range 3 {
-		buf := make([]uint16, size/2)
+		// Rounded up: an odd byte count must not offer a byte buf lacks.
+		buf := make([]uint16, (size+1)/2)
 		var kind uint32
 		n := size
 		err := syscall.RegQueryValueEx(k, name, nil, &kind, (*byte)(unsafe.Pointer(&buf[0])), &n)

@@ -291,12 +291,13 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 		alert       tls.AlertError
 		proxyAnswer *proxyAnswerError
 	)
+	ended := ctx.Err()
 	switch {
 	case errors.Is(err, errTooLarge):
 		return failTooLarge
-	case errors.Is(ctx.Err(), context.Canceled):
+	case errors.Is(ended, context.Canceled):
 		return failCanceled
-	case ctx.Err() != nil:
+	case ended != nil:
 		return failDeadline
 	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host),
 		errors.As(err, &recErr), errors.As(err, &alert):

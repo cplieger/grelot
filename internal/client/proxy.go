@@ -227,8 +227,9 @@ func (np *noProxy) add(p string) {
 	case host == "":
 		return
 	}
-	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	if ip, err := netip.ParseAddr(host); err == nil {
+	// A zoned entry matches nothing, as x/net's does: the server's address
+	// is matched without its zone.
+	if ip, err := netip.ParseAddr(host); err == nil && ip.Zone() == "" {
 		np.ips = append(np.ips, hostPort{ip: ip.Unmap(), port: port})
 		return
 	}

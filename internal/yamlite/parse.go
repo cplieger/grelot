@@ -56,9 +56,6 @@ func (e *syntaxError) Error() string {
 	return e.Problem
 }
 
-// errMultipleDocuments is a stream of more than one document.
-var errMultipleDocuments = errors.New("more than one YAML document; remove the '---' separator")
-
 // Parse reads data as one YAML document, a mapping, and answers its root,
 // nil for an empty document.
 func Parse(data []byte) (*Node, error) {
@@ -278,7 +275,7 @@ func (p *parser) documentEnd() error {
 		}
 	}
 	if marker(p.lines[p.pos], "---") {
-		return errMultipleDocuments
+		return &syntaxError{Line: p.lines[p.pos].num, Problem: "more than one YAML document; remove the '---' separator"}
 	}
 	return &syntaxError{Line: p.lines[p.pos].num, Problem: "unexpected text after the document's value; check its indentation"}
 }
@@ -1000,6 +997,10 @@ func (f *flow) mapping(depth int) (*Node, error) {
 		if f.i < len(f.s) && f.s[f.i] == '}' {
 			f.i++
 			return m, nil
+		}
+		if len(m.Content) > 0 && f.i < len(f.s) && f.s[f.i] == ':' {
+			// After a ',', YAML reads the ':' as the value of an empty key.
+			return nil, f.fail("a key cannot start with ':' after a ','; quote it")
 		}
 		key, err := f.key(depth, seen)
 		if err != nil {
