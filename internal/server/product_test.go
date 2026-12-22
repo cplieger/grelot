@@ -47,8 +47,15 @@ type productServer struct {
 // test on a system bolttable opens no store on.
 func newProductServer(t *testing.T) *productServer {
 	t.Helper()
+	return newProductServerAt(t, nil)
+}
+
+// newProductServerAt is newProductServer with a store whose writes read
+// now, nil being time.Now.
+func newProductServerAt(t *testing.T, now func() time.Time) *productServer {
+	t.Helper()
 	f, err := product.Create(t.Context(), filepath.Join(t.TempDir(), "grelot.db"), product.Options{
-		Logger: slog.New(slog.DiscardHandler), Build: "test", Fatal: func(error) { t.Error("the store ended the process") },
+		Logger: slog.New(slog.DiscardHandler), Build: "test", Now: now, Fatal: func(error) { t.Error("the store ended the process") },
 	})
 	if errors.Is(err, errors.ErrUnsupported) {
 		t.Skipf("bolttable opens no store here: %v", err)
@@ -89,12 +96,12 @@ func (ps *productServer) register(t *testing.T, key, session string, name wire.N
 	}
 }
 
-// people registers ada (k1, s-ada), working on /workspace/x, and bob
+// people registers ada (k1, test:s-ada), working on /workspace/x, and bob
 // (k2, s-bob), the identities the fakes start with.
 func (ps *productServer) people(t *testing.T) *productServer {
 	t.Helper()
-	ps.register(t, "k1", "s-ada", "ada", "/workspace/x")
-	ps.register(t, "k2", "s-bob", "bob")
+	ps.register(t, "k1", "test:s-ada", "ada", "/workspace/x")
+	ps.register(t, "k2", "test:s-bob", "bob")
 	return ps
 }
 
@@ -112,7 +119,7 @@ func TestStoresAnswerAlike(t *testing.T) {
 		t.Run(kind.name, func(t *testing.T) {
 			t.Run("a post naming nobody lists the name unmatched", func(t *testing.T) {
 				h := kind.build(t)
-				rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k2", "s-bob", postBody(rule.WakeNames, "zed")))
+				rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k2", "test:s-bob", postBody(rule.WakeNames, "zed")))
 				if rec.Code != http.StatusCreated {
 					t.Fatalf("post: %d %s", rec.Code, rec.Body)
 				}
@@ -122,21 +129,21 @@ func TestStoresAnswerAlike(t *testing.T) {
 			})
 			t.Run("a name outside the grammar is refused", func(t *testing.T) {
 				h := kind.build(t)
-				rec := h.serve(req(t, http.MethodPost, "/api/register", "key k9", "s-new", map[string]any{"name": "ada/review"}))
+				rec := h.serve(req(t, http.MethodPost, "/api/register", "key k9", "test:s-new", map[string]any{"name": "ada/review"}))
 				if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, fieldName, "pattern") {
 					t.Errorf("answer %d %s %+v, want 400 invalid_body with a name pattern field", rec.Code, env.Code, env.Fields)
 				}
 			})
 			t.Run("a session no identity holds acts as nobody", func(t *testing.T) {
 				h := kind.build(t)
-				rec := h.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "s-nobody", nil))
+				rec := h.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-nobody", nil))
 				if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != codeNotFound {
 					t.Errorf("answer %d %s, want 404 not_found", rec.Code, env.Code)
 				}
 			})
 			t.Run("me answers the session's identity", func(t *testing.T) {
 				h := kind.build(t)
-				rec := h.serve(req(t, http.MethodGet, "/api/me", "key k1", "s-ada", nil))
+				rec := h.serve(req(t, http.MethodGet, "/api/me", "key k1", "test:s-ada", nil))
 				if got := decode[MeAnswer](t, rec); got.State != "live" || got.Identity == nil || got.Identity.Name != "ada" {
 					t.Errorf("me answered %d %s, want ada live", rec.Code, rec.Body)
 				}
@@ -159,16 +166,16 @@ func postAs(t *testing.T, h *harness, key, session string, body map[string]any) 
 // follower is delivered quietly, and the receipts say who woke.
 func TestProductOnlyNamesWake(t *testing.T) {
 	ps := newProductServer(t).people(t)
-	ps.register(t, "k3", "s-cyd", "cyd")
+	ps.register(t, "k3", "test:s-cyd", "cyd")
 	level := rule.LevelMentions
-	rec := ps.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k3", "s-cyd", SubscriptionBody{
+	rec := ps.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k3", "test:s-cyd", SubscriptionBody{
 		Target: SubscriptionTarget{Kind: rule.TargetPath, Path: new(wire.WorkPath("/workspace"))}, Level: &level,
 	}))
 	if rec.Code >= 300 {
 		t.Fatalf("follow: %d %s", rec.Code, rec.Body)
 	}
-	posted := postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada"))
-	rec = ps.serve(req(t, http.MethodGet, "/api/posts/"+strconv.FormatInt(int64(posted.Ref.ID), 10)+"/receipts", "key k2", "s-bob", nil))
+	posted := postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
+	rec = ps.serve(req(t, http.MethodGet, "/api/posts/"+strconv.FormatInt(int64(posted.Ref.ID), 10)+"/receipts", "key k2", "test:s-bob", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("receipts: %d %s", rec.Code, rec.Body)
 	}
@@ -191,7 +198,7 @@ func directTo(name wire.Name, wake rule.Wake) map[string]any {
 // waitAs is ada's events.wait over ctx, answered on the channel.
 func waitAs(t *testing.T, h *harness, ctx context.Context, waitMS int64) <-chan *httptest.ResponseRecorder {
 	t.Helper()
-	r := req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx)
+	r := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- h.serve(r) }()
 	return done
@@ -236,12 +243,12 @@ func within[T any](t *testing.T, ch <-chan T, what string) T {
 // unread wake answers the first at once, a later one only after an ack
 // or a restart.
 func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
-	quiet := func(ps *productServer) { postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNone)) }
-	loud := func(ps *productServer) { postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada")) }
+	quiet := func(ps *productServer) { postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNone)) }
+	loud := func(ps *productServer) { postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada")) }
 	ack := func(t *testing.T, ps *productServer) {
 		t.Helper()
 		in := readInbox(t, ps.harness, "/api/inbox")
-		if rec := ackAs(t, ps.harness, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
+		if rec := ackAs(t, ps.harness, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack: %d %s", rec.Code, rec.Body)
 		}
 	}
@@ -289,7 +296,7 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
 		in := readInbox(t, ps.harness, "/api/inbox?limit=1")
-		if rec := ackAs(t, ps.harness, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
+		if rec := ackAs(t, ps.harness, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack: %d %s", rec.Code, rec.Body)
 		}
 		if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake || got.Counts != (UnreadCounts{Wake: 1}) {
@@ -351,10 +358,10 @@ func TestProductATakeOverEndsTheOldSessionsWait(t *testing.T) {
 	// read is the one that meets the ended binding.
 	within(t, read, "the old session's first unread read")
 	body := map[string]any{"name": "ada", "take_over": true}
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-ada2", body)); rec.Code >= 300 {
+	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
 		t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
 	}
-	postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada"))
+	postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
 	wakes.wake(ada)
 	select {
 	case rec := <-old:
@@ -364,7 +371,7 @@ func TestProductATakeOverEndsTheOldSessionsWait(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the taken-over session's wait was not answered within 10 s")
 	}
-	rec := ps.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada2", map[string]any{"wait_ms": 30_000}))
+	rec := ps.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada2", map[string]any{"wait_ms": 30_000}))
 	if rec.Code != http.StatusOK || !decode[WaitAnswer](t, rec).Wake {
 		t.Errorf("the new session's wait answered %d %s, want a wake at once", rec.Code, rec.Body)
 	}
@@ -374,15 +381,15 @@ func TestProductATakeOverEndsTheOldSessionsWait(t *testing.T) {
 // the session that takes the identity over.
 func TestProductATakeOverIsWokenByAWakeTheOldSessionTook(t *testing.T) {
 	ps := newProductServer(t).people(t)
-	postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada"))
+	postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
 	if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
 		t.Fatalf("the old session's wait answered %+v, want a wake", got)
 	}
 	body := map[string]any{"name": "ada", "take_over": true}
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-ada2", body)); rec.Code >= 300 {
+	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
 		t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
 	}
-	rec := ps.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada2", map[string]any{"wait_ms": 2_000}))
+	rec := ps.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada2", map[string]any{"wait_ms": 2_000}))
 	if rec.Code != http.StatusOK || !decode[WaitAnswer](t, rec).Wake {
 		t.Errorf("the new session's wait answered %d %s, want a wake at once", rec.Code, rec.Body)
 	}
@@ -392,11 +399,11 @@ func TestProductATakeOverIsWokenByAWakeTheOldSessionTook(t *testing.T) {
 // naming Grelot-Self does not wake again before an ack.
 func TestProductALaterSelfWaitDoesNotWakeAgain(t *testing.T) {
 	ps := newProductServer(t).people(t)
-	postAs(t, ps.harness, "k2", "s-bob", postBody(rule.WakeNames, "ada"))
+	postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
 	if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
 		t.Fatalf("the first wait answered %+v, want a wake", got)
 	}
-	self := req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": 1_000})
+	self := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000})
 	self.Header.Set(wire.HeaderSelf, wire.SelfOn)
 	if rec := ps.serve(self); rec.Code != http.StatusOK || decode[WaitAnswer](t, rec).Wake {
 		t.Errorf("a wait naming Grelot-Self answered %d %s, want no second wake before an ack", rec.Code, rec.Body)
@@ -416,7 +423,7 @@ func TestProductATakenOverWaitAnswersNotFoundAtItsDeadline(t *testing.T) {
 	old := waitAs(t, ps.harness, t.Context(), 1_000)
 	within(t, read, "the wait's first unread read")
 	body := map[string]any{"name": "ada", "take_over": true}
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-ada2", body)); rec.Code >= 300 {
+	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
 		t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
 	}
 	if rec := within(t, old, "the taken-over wait's answer"); rec.Code != http.StatusNotFound {
@@ -428,12 +435,12 @@ func TestProductATakenOverWaitAnswersNotFoundAtItsDeadline(t *testing.T) {
 // for an unrelated agent: the caller reaches the store's scan.
 func TestProductStatsCountADirectPostForItsReaders(t *testing.T) {
 	ps := newProductServer(t).people(t)
-	ps.register(t, "k3", "s-cyd", "cyd")
-	postAs(t, ps.harness, "k2", "s-bob", directTo("ada", rule.WakeNone))
+	ps.register(t, "k3", "test:s-cyd", "cyd")
+	postAs(t, ps.harness, "k2", "test:s-bob", directTo("ada", rule.WakeNone))
 	for _, c := range []struct {
 		principal, session string
 		want               float64
-	}{{"key k1", "s-ada", 1}, {"key k2", "s-bob", 1}, {"session s1", "", 1}, {"key k3", "s-cyd", 0}} {
+	}{{"key k1", "test:s-ada", 1}, {"key k2", "test:s-bob", 1}, {"session s1", "", 1}, {"key k3", "test:s-cyd", 0}} {
 		rec := ps.serve(req(t, http.MethodGet, "/api/stats?days=2", c.principal, c.session, nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: stats answered %d %s", c.principal, rec.Code, rec.Body)
@@ -456,11 +463,11 @@ func TestProductStatsCountADirectPostForItsReaders(t *testing.T) {
 // a retired side is its tombstone's name, no longer registered.
 func TestProductConversationWithARetiredSide(t *testing.T) {
 	ps := newProductServer(t).people(t)
-	postAs(t, ps.harness, "k2", "s-bob", directTo("ada", rule.WakeNone))
-	if rec := ps.serve(req(t, http.MethodDelete, "/api/me", "key k2", "s-bob", nil)); rec.Code >= 300 {
+	postAs(t, ps.harness, "k2", "test:s-bob", directTo("ada", rule.WakeNone))
+	if rec := ps.serve(req(t, http.MethodDelete, "/api/me", "key k2", "test:s-bob", nil)); rec.Code >= 300 {
 		t.Fatalf("bye: %d %s", rec.Code, rec.Body)
 	}
-	rec := ps.serve(req(t, http.MethodGet, "/api/conversations", "key k1", "s-ada", nil))
+	rec := ps.serve(req(t, http.MethodGet, "/api/conversations", "key k1", "test:s-ada", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("conversations: %d %s", rec.Code, rec.Body)
 	}
@@ -480,10 +487,10 @@ func TestProductClosedStoreIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range []*http.Request{
-		req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil),
-		req(t, http.MethodPost, "/api/register", "key k3", "s-cyd", map[string]any{"name": "cyd"}),
-		req(t, http.MethodGet, "/api/me", "key k1", "s-ada", nil),
-		req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": 1000}),
+		req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-ada", nil),
+		req(t, http.MethodPost, "/api/register", "key k3", "test:s-cyd", map[string]any{"name": "cyd"}),
+		req(t, http.MethodGet, "/api/me", "key k1", "test:s-ada", nil),
+		req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1000}),
 	} {
 		rec := ps.serve(r)
 		if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != codeUnavailable || rec.Header().Get("Retry-After") == "" {
@@ -526,7 +533,7 @@ func TestProductClosedStoreIsUnavailable(t *testing.T) {
 // naming neither Grelot-As nor Grelot-Self is refused naming the handle.
 func TestProductDelegateGate(t *testing.T) {
 	ps := newProductServer(t).people(t)
-	rec := ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
+	rec := ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
 	if !servedLeases {
 		// Until leases are served no retry can succeed, so the
 		// refusal names no Retry-After.
@@ -538,18 +545,18 @@ func TestProductDelegateGate(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("grant: %d %s", rec.Code, rec.Body)
 	}
-	rec = ps.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil))
+	rec = ps.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-ada", nil))
 	env := envelope(t, rec)
 	if rec.Code != http.StatusConflict || env.Code != "identity_has_delegates" || !strings.Contains(env.Message, "@ada/review") ||
 		!strings.Contains(env.Message, "grelot as") || !strings.Contains(env.Message, "--self") {
 		t.Errorf("a call naming neither answered %d %s %q, want 409 identity_has_delegates naming @ada/review, grelot as and --self", rec.Code, env.Code, env.Message)
 	}
-	self := req(t, http.MethodGet, "/api/inbox", "key k1", "s-ada", nil)
+	self := req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-ada", nil)
 	self.Header.Set(wire.HeaderSelf, wire.SelfOn)
 	if rec := ps.serve(self); rec.Code != http.StatusOK {
 		t.Errorf("a call with Grelot-Self answered %d %s, want 200", rec.Code, rec.Body)
 	}
-	if rec := ps.serve(req(t, http.MethodGet, "/api/inbox", "key k2", "s-bob", nil)); rec.Code != http.StatusOK {
+	if rec := ps.serve(req(t, http.MethodGet, "/api/inbox", "key k2", "test:s-bob", nil)); rec.Code != http.StatusOK {
 		t.Errorf("another identity's call answered %d %s, want 200", rec.Code, rec.Body)
 	}
 }
@@ -560,40 +567,114 @@ func TestProductADelegateKeepsItsHandle(t *testing.T) {
 		t.Skip("this build serves no leases, so no delegate exists: TestProductDelegateGate checks the refusal")
 	}
 	ps := newProductServer(t).people(t)
-	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "s-sub", map[string]any{"delegate": link})); rec.Code != http.StatusCreated {
+	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-sub", map[string]any{"delegate": link})); rec.Code != http.StatusCreated {
 		t.Fatalf("the link's spend answered %d %s, want 201", rec.Code, rec.Body)
 	}
-	rec := ps.serve(req(t, http.MethodPost, "/api/me/update", "key k1", "s-sub", map[string]any{"name": "bob"}))
+	rec := ps.serve(req(t, http.MethodPost, "/api/me/update", "key k1", "test:s-sub", map[string]any{"name": "bob"}))
 	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, "name", errcode.FieldEnum) {
 		t.Errorf("a delegate's rename answered %d %+v, want 400 invalid_body naming name", rec.Code, env)
 	}
+	rec = ps.serve(req(t, http.MethodPost, "/api/me/update", "key k1", "test:s-sub", map[string]any{"name": "ada/review", "ttl_ms": 300_000}))
+	if row := decode[IdentityRow](t, rec); rec.Code != http.StatusOK || row.Name != "ada/review" {
+		t.Errorf("a renewal sending the delegate's own handle answered %d %+v, want 200 as ada/review", rec.Code, row)
+	}
 }
 
-// A task takes a post's body bound, and an update every ref at its full
-// length too, with every byte JSON-escaped (Go escapes < and > as \u003c
-// and \u003e); one byte more of body is refused naming body.
+// A delegate acting from its own session and through its parent's
+// Grelot-As holds two bindings, so a wake one wait takes leaves the other
+// wait's wake to it, both before any ack.
+func TestProductADelegatesTwoBindingsWakeApart(t *testing.T) {
+	if !servedLeases {
+		t.Skip("this build serves no leases, so no delegate exists: TestProductDelegateGate checks the refusal")
+	}
+	ps := newProductServer(t).people(t)
+	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-sub", map[string]any{"delegate": link})); rec.Code != http.StatusCreated {
+		t.Fatalf("the link's spend answered %d %s, want 201", rec.Code, rec.Body)
+	}
+	sent := postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada/review"))
+	wait := func(session, as string) <-chan *httptest.ResponseRecorder {
+		r := req(t, http.MethodPost, "/api/events/wait", "key k1", session, map[string]any{"wait_ms": 30_000})
+		if as != "" {
+			r.Header.Set(wire.HeaderAs, as)
+		}
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- ps.serve(r) }()
+		return done
+	}
+	if got := woken(t, wait("test:s-sub", "")); !got.Wake {
+		t.Fatalf("the delegate's own wait answered %+v, want a wake", got)
+	}
+	if got := woken(t, wait("test:s-ada", "ada/review")); !got.Wake {
+		t.Errorf("the parent's Grelot-As wait answered %+v after the own wait's wake, want its own wake", got)
+	}
+	for _, b := range []struct{ session, as string }{{"test:s-sub", ""}, {"test:s-ada", "ada/review"}} {
+		r := req(t, http.MethodPost, "/api/events/wait", "key k1", b.session, map[string]any{"wait_ms": 1_000})
+		if b.as != "" {
+			r.Header.Set(wire.HeaderAs, b.as)
+		}
+		rec := ps.serve(r)
+		if got := decode[WaitAnswer](t, rec); rec.Code != http.StatusOK || got.Wake || got.Counts.Wake != 1 {
+			t.Errorf("a second wait of %s%s before the ack answered %d %+v, want 200 held with the one unread wake", b.session, b.as, rec.Code, got)
+		}
+	}
+	// A delegate in its own session may name itself with Grelot-As, so one
+	// instruction serves both kinds of delegate.
+	self := req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-sub", nil)
+	self.Header.Set(wire.HeaderAs, "ada/review")
+	rec := ps.serve(self)
+	if page := decode[InboxPage](t, rec); rec.Code != http.StatusOK || len(page.Items) != 1 || page.Items[0].Ref != sent.Ref {
+		t.Errorf("the delegate naming itself answered %d %s, want 200 with its delivery %v", rec.Code, rec.Body, sent.Ref)
+	}
+}
+
+// A handle is a delegate's own name: a rename onto one is refused naming
+// name, and a name outside both grammars is refused as a pattern.
+func TestProductNoRenameTakesAHandle(t *testing.T) {
+	ps := newProductServer(t).people(t)
+	rec := ps.serve(req(t, http.MethodPost, "/api/me/update", "key k1", "test:s-ada", map[string]any{"name": "ada/review"}))
+	if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, "name", errcode.FieldEnum) {
+		t.Errorf("a rename onto a handle answered %d %+v, want 400 invalid_body naming name", rec.Code, env)
+	}
+	for _, name := range []string{"ada/", "/review", "ada/review/x", "Ada/review"} {
+		rec := ps.serve(req(t, http.MethodPost, "/api/me/update", "key k1", "test:s-ada", map[string]any{"name": name}))
+		if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, "name", errcode.FieldPattern) {
+			t.Errorf("a rename to %q answered %d %+v, want 400 invalid_body naming name's pattern", name, rec.Code, env)
+		}
+	}
+}
+
+// A task takes its largest legal create, a draft with every member at its
+// bound (a post's body bound, a full title and path, a project, the latest
+// revisit), and its largest update, every ref at its full length too, with
+// every byte JSON-escaped (Go escapes < and > as \u003c and \u003e); one
+// byte more of body is refused naming body.
 func TestProductTaskTakesItsLargestRequest(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	full := strings.Repeat("<", wire.MaxPostBytes)
-	rec := ps.call(t, asAda, http.MethodPost, "/api/tasks", map[string]any{"title": "notes", "path": "/workspace/x", "body": full})
+	title := strings.Repeat("<", wire.MaxTitleBytes)
+	path := fullPaths(1, "t")[0]
+	project := decode[ProjectRow](t, ps.call(t, asAda, http.MethodPost, "/api/projects", map[string]any{"name": "notes", "paths": []string{path}}))
+	create := map[string]any{"title": title, "path": path, "body": full, "project": project.ID, "state": "draft", "revisit": latest}
+	rec := ps.call(t, asAda, http.MethodPost, "/api/tasks", create)
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("a %d-byte body answered %d %.200s, want 201", len(full), rec.Code, rec.Body)
+		t.Fatalf("the largest create answered %d %.200s, want 201", rec.Code, rec.Body)
 	}
 	row := decode[TaskRow](t, rec)
-	if row.Body != full {
-		t.Errorf("the stored body holds %d bytes, want %d", len(row.Body), len(full))
+	if row.Body != full || row.Title != title || row.Revisit == nil || !row.Revisit.Equal(latest) {
+		t.Errorf("the create stored a %d-byte body, a %d-byte title and revisit %v; want %d, %d and %v", len(row.Body), len(row.Title), row.Revisit, len(full), len(title), latest)
 	}
 	over := map[string]any{"title": "notes", "path": "/workspace/x", "body": full + "<"}
 	if env := envelope(t, ps.call(t, asAda, http.MethodPost, "/api/tasks", over)); env.Code != codeInvalidBody || !hasField(env, "body", errcode.FieldRange) {
 		t.Errorf("a create body past the bound answered %+v, want invalid_body naming body", env)
 	}
-	refs := make([]string, wire.MaxRefs)
+	refs := make([]string, 16)
 	for i := range refs {
 		refs[i] = strings.Repeat(">", wire.MaxPathBytes-3) + fmt.Sprintf("%03d", i)
 	}
 	body := full[1:] + ">"
-	rec = ps.update(t, asAda, taskURL(row.ID, "update"), row.Tag, map[string]any{"body": body, "refs": refs})
+	rec = ps.update(t, asAda, taskURL(row.ID, "update"), row.Tag, map[string]any{"title": title, "body": body, "refs": refs, "revisit": latest})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("an update of a %d-byte body and %d full refs answered %d %.200s, want 200", len(body), len(refs), rec.Code, rec.Body)
 	}
@@ -601,25 +682,12 @@ func TestProductTaskTakesItsLargestRequest(t *testing.T) {
 	if got.Body != body || !slices.Equal(got.Refs, refs) {
 		t.Errorf("the update stored a %d-byte body and %d refs, want the %d-byte body and %d refs sent", len(got.Body), len(got.Refs), len(body), len(refs))
 	}
+	refs17 := append(slices.Clone(refs), "/seventeenth")
+	if env := envelope(t, ps.update(t, asAda, taskURL(row.ID, "update"), got.Tag, map[string]any{"refs": refs17})); env.Code != codeInvalidBody || !hasField(env, "refs", errcode.FieldRange) {
+		t.Errorf("17 refs answered %+v, want invalid_body naming refs", env)
+	}
 	over = map[string]any{"body": full + ">"}
 	if env := envelope(t, ps.update(t, asAda, taskURL(row.ID, "update"), got.Tag, over)); env.Code != codeInvalidBody || !hasField(env, "body", errcode.FieldRange) {
 		t.Errorf("an update body past the bound answered %+v, want invalid_body naming body", env)
-	}
-}
-
-// A project takes its count bound of paths, each at its full length and
-// every byte JSON-escaped.
-func TestProductProjectTakesItsLargestPaths(t *testing.T) {
-	ps := newProductServer(t).people(t)
-	paths := make([]string, 256)
-	for i := range paths {
-		paths[i] = "/" + strings.Repeat("<", wire.MaxPathBytes-4) + fmt.Sprintf("%03d", i)
-	}
-	rec := ps.call(t, asAda, http.MethodPost, "/api/projects", map[string]any{"name": "wide", "paths": paths})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("a project of %d full paths answered %d %.200s, want 201", len(paths), rec.Code, rec.Body)
-	}
-	if got := decode[ProjectRow](t, rec).Paths; len(got) != len(paths) {
-		t.Errorf("the project holds %d paths, want %d", len(got), len(paths))
 	}
 }

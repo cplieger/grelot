@@ -108,7 +108,7 @@ func (testGuard) Admit(r *http.Request, a httpwire.Access, _ bool) Decision {
 	return Decision{Who: p.Principal, Scheme: schemeSession, Hint: testHint(p.ID)}
 }
 
-func (testGuard) Codes(a httpwire.Access) []errcode.Code { return GuardCodes(a) }
+func (testGuard) Codes(a httpwire.Access) []errcode.Code { return AdmitterCodes(a) }
 
 // matrixGuard is testGuard as httpwire's guard for AccessMatrix, which
 // needs a ShapeGuard: each principal it admits carries its parsed header.
@@ -203,6 +203,8 @@ type fakeIdentities struct {
 	// namesErr fails every Names read, as a store whose request ended
 	// after its write committed does; the writes' own resolution still runs.
 	namesErr error
+	// asked holds the session of each Act question a key's call asked.
+	asked []string
 }
 
 func newIdentities() *fakeIdentities {
@@ -210,7 +212,7 @@ func newIdentities() *fakeIdentities {
 		names:   map[ids.Identity]ids.Name{1: "user", 2: "ada", 3: "bob", 4: "zed"},
 		old:     map[ids.Name]ids.Identity{"amy": 2},
 		retired: map[ids.Identity]bool{4: true},
-		acts:    map[binding]ids.Identity{{"k1", "s-ada"}: 2, {"k2", "s-bob"}: 3},
+		acts:    map[binding]ids.Identity{{"k1", "test:s-ada"}: 2, {"k2", "test:s-bob"}: 3},
 	}
 }
 
@@ -276,6 +278,7 @@ func (f *fakeIdentities) Act(_ context.Context, a store.ActQuery) (store.Bound, 
 	if !a.Key {
 		return store.Bound{ID: 1}, nil
 	}
+	f.asked = append(f.asked, a.Session)
 	id, ok := f.acts[binding{a.KeyID, a.Session}]
 	if !ok {
 		return store.Bound{}, store.ErrNotFound
@@ -913,7 +916,7 @@ func (f *fakeAgents) Register(_ context.Context, r *store.Registration) (store.R
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.regs = append(f.regs, *r)
-	if r.Session == "s-ada" {
+	if r.Session == "test:s-ada" {
 		return store.Registered{Identity: f.answer(f.rows[0]), Existing: true}, nil
 	}
 	if h, ok := f.held[r.Name]; ok && (h != reasonLive || !r.TakeOver) {
@@ -1045,8 +1048,8 @@ func (fakeStats) DailyPosts(_ context.Context, from time.Time, days int, _ ids.I
 // The callers the tests act as: ada and bob through their keys, and
 // the owner's session as @user.
 const (
-	asAda  = "key k1|s-ada"
-	asBob  = "key k2|s-bob"
+	asAda  = "key k1|test:s-ada"
+	asBob  = "key k2|test:s-bob"
 	asUser = "session u1|"
 )
 

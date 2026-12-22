@@ -28,7 +28,7 @@ type meFake struct {
 
 func newMeFake() meFake {
 	return meFake{
-		dormant: map[binding]store.Identity{{"k1", "s-cyd"}: {
+		dormant: map[binding]store.Identity{{"k1", "test:s-cyd"}: {
 			ID: 5, Name: "cyd", KeyID: "k1", Generation: 1, Tag: testTag(1), Created: time.Unix(0, 0).UTC(),
 		}},
 		holds:     map[ids.Identity]bool{},

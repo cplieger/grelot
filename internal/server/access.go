@@ -92,12 +92,12 @@ func accessRows() []httpwire.Endpoint {
 			Reasons: map[errcode.Code]httpwire.ReasonSet{store.CodeNameHeld: {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
-			Name: "identities.register", Method: http.MethodPost, Path: "/register", Summary: "Register",
+			Name: rowRegister, Method: http.MethodPost, Path: "/register", Summary: "Register",
 			Description: "Registers the identity the caller's session acts as, spending a delegate link if one is sent; the session's live identity answers 200 unchanged. A link is spent from its parent's session, as a delegate sharing it, or from a session no live identity holds; from another live identity's session it is refused and stays unspent. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
 			Request:     reflect.TypeFor[RegisterBody](), Response: row,
 			Status: http.StatusCreated, Successes: []httpwire.Success{{Status: http.StatusOK, Response: row}},
 			Access: accessAgent, Owners: []*httpwire.Owner{store.RowOwner, store.AgentsOwner},
-			Codes:   []errcode.Code{store.CodeNameHeld, codeBadHeader, codeInvalidBody},
+			Codes:   []errcode.Code{store.CodeNameHeld, codeInvalidBody},
 			Reasons: map[errcode.Code]httpwire.ReasonSet{store.CodeNameHeld: {Listed: []string{reasonLive, reasonDormant, reasonOldName, reasonRetired}}},
 		},
 		{
@@ -108,7 +108,7 @@ func accessRows() []httpwire.Endpoint {
 		},
 		{
 			Name: "identities.transfer", Method: http.MethodPost, Path: "/identities/{name}/transfer", Summary: "Transfer an identity",
-			Description: "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent's.",
+			Description: "Moves an identity to a new key; If-Match takes the tag GET /api/identities answers for it. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its tasks and reservations freed as parent_transferred, and the unused links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: transfer its parent.",
 			Params:      reflect.TypeFor[IdentityParams](), Request: reflect.TypeFor[TransferBody](), Response: row,
 			IfMatch: true, Access: recentPerson, Owners: owners, Codes: []errcode.Code{codeInvalidBody},
 		},
@@ -118,7 +118,7 @@ func accessRows() []httpwire.Endpoint {
 func (s *Server) accessBindings() []httpwire.Binding {
 	return []httpwire.Binding{
 		bind("delegates.create", s.delegate),
-		bind("identities.register", s.register),
+		bind(rowRegister, s.register),
 		bind("identities.list", s.identities),
 		bind("identities.transfer", s.transfer),
 	}
@@ -139,13 +139,9 @@ func (s *Server) delegate(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	return DelegateAnswer{Expires: l.Expires, Link: secret, Handle: wire.Handle(l.Handle)}, nil
 }
 
-// register runs before any identity is resolved (server.go unresolved):
-// the caller is the key and the session it names.
+// register runs before any identity is resolved: the caller is the key
+// and the session it names (server.go bindingRows).
 func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, RegisterBody, httpwire.None]) (httpwire.Status[IdentityRow], error) {
-	session, serr := sessionOf(ctx)
-	if serr != nil {
-		return httpwire.Status[IdentityRow]{}, serr
-	}
 	p := principalOf(ctx)
 	b := &c.Body
 	switch {
@@ -164,7 +160,7 @@ func (s *Server) register(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	if err := checkoutsOnce(b.Where); err != nil {
 		return httpwire.Status[IdentityRow]{}, err
 	}
-	r := &store.Registration{Name: ids.Name(b.Name), Session: session, KeyID: p.ID, Paths: textsAs[ids.WorkPath](b.Paths), TakeOver: b.TakeOver, Where: whereOf(b.Where)}
+	r := &store.Registration{Name: ids.Name(b.Name), Session: callerOf(ctx).Session, KeyID: p.ID, Paths: textsAs[ids.WorkPath](b.Paths), TakeOver: b.TakeOver, Where: whereOf(b.Where)}
 	if b.Description != nil {
 		r.Description = string(*b.Description)
 	}

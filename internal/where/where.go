@@ -20,14 +20,6 @@ import (
 	"time"
 )
 
-// Machine kinds, the prefix of a machine value.
-const (
-	kindDMI       = "dmi"
-	kindMacOS     = "macos"
-	kindWindows   = "windows"
-	kindMachineID = "machine-id"
-)
-
 // machineKey is published on purpose: the hash keeps the raw id out of the
 // server and its logs, and a machine value never grants anything.
 const machineKey = "grelot machine"

@@ -48,7 +48,7 @@ func TestAV1PathIsNotFound(t *testing.T) {
 		{http.MethodGet, "/v1/inbox"},
 		{http.MethodGet, "/v1/me"},
 	} {
-		r := req(t, c.method, c.target, "key k1", "s-ada", map[string]string{})
+		r := req(t, c.method, c.target, "key k1", "test:s-ada", map[string]string{})
 		r.Header.Set(wire.HeaderVersion, testVersion)
 		if env := envelope(t, h.serve(r)); env.Code != "not_found" {
 			t.Errorf("%s %s answered %s, want not_found", c.method, c.target, env.Code)
@@ -67,7 +67,7 @@ func TestDocumentHasNoTaskThread(t *testing.T) {
 // challenge, which AccessMatrix leaves to the guard's owner.
 func TestScopeRefusalCarriesItsChallenge(t *testing.T) {
 	h := newHarness(t)
-	rec := h.serve(req(t, http.MethodGet, "/api/stats", "key k1 other", "s-ada", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/stats", "key k1 other", "test:s-ada", nil))
 	if env := envelope(t, rec); rec.Code != http.StatusForbidden || env.Code != "auth_scope_required" {
 		t.Fatalf("answer %d %s, want 403 auth_scope_required", rec.Code, env.Code)
 	}

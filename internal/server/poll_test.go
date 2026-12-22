@@ -62,7 +62,7 @@ func TestPollShape(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", tc.body))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "test:s-ada", tc.body))
 			want := tc.envelope
 			if want == "" {
 				want = codeInvalidBody
@@ -86,7 +86,7 @@ func TestPollCreate(t *testing.T) {
 	b := pollBody()
 	b["poll"].(map[string]any)["ballot_count"] = 5
 	b["poll"].(map[string]any)["task"] = 31
-	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", b))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "test:s-ada", b))
 	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
 		t.Fatalf("answer %d %s, posts %+v", rec.Code, rec.Body, h.msg.posts)
 	}
@@ -107,7 +107,7 @@ func TestPollCreate(t *testing.T) {
 		h.msg.postErr = store.ErrRootUnknown
 		b := pollBody()
 		b["poll"].(map[string]any)["task"] = 999
-		rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", b))
+		rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "test:s-ada", b))
 		if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "root_unknown" || !hasField(env, "poll.task", "root_unknown") {
 			t.Errorf("answer %d %s %+v, want 404 root_unknown with {poll.task, root_unknown}", rec.Code, env.Code, env.Fields)
 		}
@@ -134,7 +134,7 @@ func TestPollRows(t *testing.T) {
 	}
 	h.msg.root = &store.HistoryRoot{Message: &poll}
 	h.msg.comments = []store.Message{ballot(10561, "A"), ballot(10562, "B"), ballot(10563, "A")}
-	rec := h.serve(req(t, http.MethodGet, "/api/history?about=poll:10560&choice=A", "key k1", "s-ada", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/history?about=poll:10560&choice=A", "key k1", "test:s-ada", nil))
 	var page struct {
 		Root struct {
 			Message map[string]json.RawMessage `json:"message"`

@@ -66,7 +66,7 @@ var listRows = map[string]listRow{
 		target: "/api/reservations", as: asAda, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) {
 			body := map[string]any{"path": fmt.Sprintf("/workspace/x%d", n), "reason": "r", "ttl_ms": 600_000}
-			if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "s-ada", body)); rec.Code != http.StatusCreated {
+			if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "test:s-ada", body)); rec.Code != http.StatusCreated {
 				t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 			}
 		},
@@ -87,7 +87,7 @@ var listRows = map[string]listRow{
 	"identities.list": {
 		target: "/api/identities", as: asUser, id: itemID,
 		add: func(t *testing.T, h *taskHarness, n int) {
-			r := req(t, http.MethodPost, "/api/register", fmt.Sprint("key n", n), fmt.Sprint("s-n", n), registerBody(fmt.Sprint("n", n), ""))
+			r := req(t, http.MethodPost, "/api/register", fmt.Sprint("key n", n), fmt.Sprint("test:s-n", n), registerBody(fmt.Sprint("n", n), ""))
 			if rec := h.serve(r); rec.Code != http.StatusCreated {
 				t.Fatalf("register: %d %s", rec.Code, rec.Body)
 			}

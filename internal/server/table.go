@@ -47,7 +47,7 @@ func Table() (*httpwire.Table, error) {
 // the guard's identity resolution, which is where the gate refuses.
 func gated(rows []httpwire.Endpoint) []httpwire.Endpoint {
 	for i := range rows {
-		if slices.Contains(rows[i].Access.Schemes, schemeKey) && !unresolved[rows[i].Name] {
+		if keyRow(rows[i].Access) && !unresolved(rows[i].Name) {
 			rows[i].Codes = append(slices.Clip(rows[i].Codes), store.CodeHasDelegates)
 		}
 	}
@@ -95,10 +95,23 @@ var guardSpecs = map[errcode.Code]httpwire.Spec{
 	"auth_scope_required":       {Status: http.StatusForbidden, Remediation: "Use a key with the scope this needs.", NoEffect: true, PreLookup: true},
 	"auth_recent_auth_required": {Status: http.StatusForbidden, Remediation: "Sign in again, then retry.", NoEffect: true, PreLookup: true},
 	"auth_forbidden":            {Status: http.StatusForbidden, Remediation: "Your account cannot do this.", NoEffect: true, PreLookup: true},
+	codeIdentityHeader:          {Status: http.StatusBadRequest, Remediation: "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.", NoEffect: true, PreLookup: true},
 }
 
-// GuardCodes are the codes the guard may answer for a row with Access a.
+// GuardCodes are the codes grelot's guard may answer for a row with
+// Access a: its Admitter's (AdmitterCodes) and, on a row a key calls, the
+// identity headers' refusal.
 func GuardCodes(a httpwire.Access) []errcode.Code {
+	codes := AdmitterCodes(a)
+	if keyRow(a) {
+		codes = append(codes, codeIdentityHeader)
+	}
+	return codes
+}
+
+// AdmitterCodes are the codes an Admitter may answer for a row with
+// Access a.
+func AdmitterCodes(a httpwire.Access) []errcode.Code {
 	codes := []errcode.Code{"auth_required", "auth_key_invalid"}
 	switch a.Class {
 	case httpwire.Public:

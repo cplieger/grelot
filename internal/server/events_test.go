@@ -17,7 +17,7 @@ import (
 func TestEventsStreamWithNoFeed(t *testing.T) {
 	h := newHarness(t)
 	for _, p := range []string{"key k1", "session s1"} {
-		rec := h.serve(req(t, http.MethodGet, "/api/events", p, "s-ada", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/events", p, "test:s-ada", nil))
 		if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != codeUnavailable {
 			t.Errorf("%s: answer %d %s, want 503 store_unavailable", p, rec.Code, env.Code)
 		}
@@ -31,7 +31,7 @@ func TestEventsStreamServesTheFeed(t *testing.T) {
 		_, _ = w.Write([]byte("event: changed\ndata: {\"kinds\":[\"tasks\"],\"revision\":1}\n\n"))
 	})
 	h.serving(t, s)
-	for _, session := range []string{"s-ada", "s-nobody"} {
+	for _, session := range []string{"test:s-ada", "test:s-nobody"} {
 		rec := h.serve(req(t, http.MethodGet, "/api/events", "key k1", session, nil))
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" {
 			t.Errorf("%s: answer %d %q, want 200 text/event-stream", session, rec.Code, rec.Header().Get("Content-Type"))
@@ -88,7 +88,7 @@ func TestEventsWaitBounds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": tc.waitMS}))
+			rec := h.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": tc.waitMS}))
 			if env := envelope(t, rec); env.Code != "invalid_body" || !hasField(env, "wait_ms", "range") {
 				t.Errorf("answer %d %s %+v, want invalid_body with a wait_ms range field", rec.Code, env.Code, env.Fields)
 			}
@@ -103,7 +103,7 @@ func TestEventsWaitBounds(t *testing.T) {
 // with the channel its answer arrives on.
 func waitFor(t *testing.T, h *harness, ctx context.Context, waitMS int64) <-chan *httptest.ResponseRecorder {
 	t.Helper()
-	r := req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx)
+	r := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- h.serve(r) }()
 	select {
@@ -139,7 +139,7 @@ func TestEventsWaitWithNoWakes(t *testing.T) {
 		st.Wakes = noWakes{}
 		h.serving(t, New(&Config{Stores: st, Now: s.now, Version: testVersion}))
 		return h, func() WaitAnswer {
-			rec := h.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "s-ada", map[string]any{"wait_ms": 1_000}))
+			rec := h.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000}))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("the wait answered %d %s", rec.Code, rec.Body)
 			}
@@ -231,7 +231,7 @@ func TestEventsWait(t *testing.T) {
 		}
 		done := waitFor(t, h, t.Context(), 30_000)
 		in := readInbox(t, h, "/api/inbox?limit=3")
-		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
+		if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 		}
 		if got := woken(t, done); !got.Wake || got.Counts != (UnreadCounts{Wake: 1}) {
@@ -246,7 +246,7 @@ func TestEventsWait(t *testing.T) {
 		}
 		done := waitFor(t, h, t.Context(), 1_000)
 		in := readInbox(t, h, "/api/inbox")
-		if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
+		if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 		}
 		if got := woken(t, done); got.Wake || got.Counts != (UnreadCounts{}) {

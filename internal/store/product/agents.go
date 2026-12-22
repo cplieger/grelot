@@ -337,7 +337,7 @@ func moveKey(tx *bolttable.Tx, row *keyed, newKey string) error {
 
 // moveDelegates moves parent's live delegates that share its session to
 // its new key and ends those with their own session on oldKey as a revoke
-// would, since a key is transferred from when it is lost or retired.
+// would.
 func moveDelegates(tx *bolttable.Tx, parent *keyed, oldKey string) error {
 	now := nowOf(tx)
 	ds, err := liveDelegates(tx.Read(), parent.id, now)
@@ -544,7 +544,7 @@ func patch(tx *bolttable.Tx, row *keyed, p *store.IdentityPatch, now time.Time) 
 		}
 	}
 	if p.Name != nil && *p.Name != row.Name {
-		if row.Parent != 0 {
+		if row.Parent != 0 || strings.Contains(string(*p.Name), "/") {
 			return store.ErrHandleRename
 		}
 		if err := rename(tx, row, *p.Name, now); err != nil {

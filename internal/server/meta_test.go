@@ -16,7 +16,7 @@ func TestStatsFrames(t *testing.T) {
 	h := newHarness(t)
 	var bodies [][]byte
 	for _, p := range []string{"key k1", "session s1"} {
-		rec := h.serve(req(t, http.MethodGet, "/api/stats?days=3", p, "s-ada", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/stats?days=3", p, "test:s-ada", nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: answer %d %s, want 200", p, rec.Code, rec.Body)
 		}
@@ -25,7 +25,7 @@ func TestStatsFrames(t *testing.T) {
 	if !bytes.Equal(bodies[0], bodies[1]) {
 		t.Errorf("a key read %s and a session %s, want the same frames", bodies[0], bodies[1])
 	}
-	got := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/stats?days=3", "key k1", "s-ada", nil))).Posts
+	got := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/stats?days=3", "key k1", "test:s-ada", nil))).Posts
 	first := float64(time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -2).UnixMilli())
 	if got.Name != "grelot_posts_daily" || got.Unit != "count" || len(got.X) != 3 || got.X[0] != first {
 		t.Fatalf("frame %s %s x %v, want grelot_posts_daily count over 3 days from %v", got.Name, got.Unit, got.X, first)
@@ -40,7 +40,7 @@ func TestStatsFrames(t *testing.T) {
 	if path := got.Series[1].Values; path[2] == nil || *path[2] != 2 {
 		t.Errorf("path values %v, want 2 on the third day", path)
 	}
-	if def := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/stats", "key k1", "s-ada", nil))).Posts; len(def.X) != defaultStatsDays {
+	if def := decode[StatsAnswer](t, h.serve(req(t, http.MethodGet, "/api/stats", "key k1", "test:s-ada", nil))).Posts; len(def.X) != defaultStatsDays {
 		t.Errorf("default span %d days, want %d", len(def.X), defaultStatsDays)
 	}
 }
@@ -48,7 +48,7 @@ func TestStatsFrames(t *testing.T) {
 func TestStatsSpanBounds(t *testing.T) {
 	h := newHarness(t)
 	for _, q := range []string{"days=0", "days=91"} {
-		rec := h.serve(req(t, http.MethodGet, "/api/stats?"+q, "key k1", "s-ada", nil))
+		rec := h.serve(req(t, http.MethodGet, "/api/stats?"+q, "key k1", "test:s-ada", nil))
 		if env := envelope(t, rec); env.Code != "bad_query" || !hasField(env, "days", "range") {
 			t.Errorf("%s: answer %d %s %+v, want bad_query with a days range field", q, rec.Code, env.Code, env.Fields)
 		}
@@ -107,7 +107,7 @@ func TestResolvingRowsAnswerNotFound(t *testing.T) {
 	}
 	for i := range d.Endpoints {
 		ep := &d.Endpoints[i]
-		if ep.Access.Class == httpwire.Public || unresolved[ep.Name] || shared(ep) {
+		if ep.Access.Class == httpwire.Public || unresolved(ep.Name) || shared(ep) {
 			continue
 		}
 		if !slices.Contains(ep.Errors, codeNotFound) {

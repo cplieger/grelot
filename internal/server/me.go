@@ -10,6 +10,7 @@ import (
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/ids"
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -105,15 +106,15 @@ func meRows() []httpwire.Endpoint {
 	row := reflect.TypeFor[IdentityRow]()
 	return []httpwire.Endpoint{
 		{
-			Name: "identities.revive", Method: http.MethodPost, Path: "/revive", Summary: "Revive",
+			Name: rowRevive, Method: http.MethodPost, Path: "/revive", Summary: "Revive",
 			Description: "Makes the session's dormant identity live again, or with name a dormant identity of this environment moved to this session. The session is the required Grelot-Session header: the provider's name, a colon, then the host's session id.",
 			Request:     reflect.TypeFor[ReviveBody](), Response: reflect.TypeFor[ReviveAnswer](),
 			Access: accessAgent, Owners: owners, Reasons: nameHeld,
-			Codes: []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes, codeBadHeader, codeInvalidBody},
+			Codes: []errcode.Code{store.CodeNameHeld, CodeNotWholeMinutes, codeInvalidBody},
 		},
 		{
 			Name: "me.get", Method: http.MethodGet, Path: meRowPath, Summary: "Who acts for the caller",
-			Description: "Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.",
+			Description: "Answers the identity acting for the caller's credential and session, with its live delegates and the unused links a subagent can still register with (before their deadline, while their handle is free), or state none; it changes nothing.",
 			Query:       reflect.TypeFor[MeQueryParams](), Response: reflect.TypeFor[MeAnswer](),
 			Personal: true, Access: accessAgentOrOwner, Owners: owners,
 		},
@@ -142,7 +143,7 @@ func meRows() []httpwire.Endpoint {
 
 func (s *Server) meBindings() []httpwire.Binding {
 	return []httpwire.Binding{
-		bind("identities.revive", s.revive),
+		bind(rowRevive, s.revive),
 		bind("me.get", s.me),
 		bind("me.update", s.updateMe),
 		bind("me.delete", s.retire),
@@ -150,21 +151,13 @@ func (s *Server) meBindings() []httpwire.Binding {
 	}
 }
 
-// revive runs unresolved, before any identity acts for the call. A
-// delegate ends with its lease and is never revived, so a revive as one
-// is refused.
+// revive runs unresolved, before any identity acts for the call
+// (server.go bindingRows).
 func (s *Server) revive(ctx context.Context, c httpwire.Call[httpwire.None, httpwire.None, ReviveBody, httpwire.None]) (ReviveAnswer, error) {
-	if callerOf(ctx).As != "" {
-		return ReviveAnswer{}, refuse(codeBadHeader, "a delegate ends with its lease and is not revived: run grelot revive without grelot as", errcode.FieldErrors{{Path: "grelot_as", Code: errcode.FieldEnum}})
-	}
-	session, serr := sessionOf(ctx)
-	if serr != nil {
-		return ReviveAnswer{}, serr
-	}
 	if err := checkoutsOnce(c.Body.Where); err != nil {
 		return ReviveAnswer{}, err
 	}
-	r := &store.Revival{Session: session, KeyID: principalOf(ctx).ID, Where: whereOf(c.Body.Where)}
+	r := &store.Revival{Session: callerOf(ctx).Session, KeyID: principalOf(ctx).ID, Where: whereOf(c.Body.Where)}
 	if c.Body.Name != nil {
 		if err := checkName(fieldName, *c.Body.Name); err != nil {
 			return ReviveAnswer{}, err
@@ -193,7 +186,7 @@ func unreadOf(u store.Unread) UnreadCounts {
 }
 
 // me runs unresolved: a key acting for no identity reads state none, a
-// key naming a delegate with Grelot-As reads that delegate, and a session
+// key whose Grelot-As names a handle reads that identity, and a session
 // reads @user's row.
 func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryParams, httpwire.None, httpwire.None]) (MeAnswer, error) {
 	ctx, q, err := s.meQuery(ctx)
@@ -231,8 +224,8 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 }
 
 // meQuery is who a GET /api/me asks about: a key's credential and session,
-// the delegate its Grelot-As names, or a session's @user. The context it
-// answers carries the binding a delegate's Grelot-As resolved under.
+// the identity its Grelot-As names, or a session's @user. The context it
+// answers carries the binding its Grelot-As resolved under.
 func (s *Server) meQuery(ctx context.Context) (context.Context, store.MeQuery, error) {
 	p := principalOf(ctx)
 	a := callerOf(ctx).acting
@@ -263,8 +256,12 @@ func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	}
 	p := &store.IdentityPatch{Where: whereOf(b.Where)}
 	if b.Name != nil {
-		if err := checkName(fieldName, *b.Name); err != nil {
-			return IdentityRow{}, err
+		// A delegate renewing may send its own handle back unchanged; the
+		// store refuses any other handle (store.ErrHandleRename).
+		if !rule.ValidHandle(string(*b.Name)) {
+			if err := checkName(fieldName, *b.Name); err != nil {
+				return IdentityRow{}, err
+			}
 		}
 		p.Name = new(ids.Name(*b.Name))
 	}
@@ -283,7 +280,7 @@ func (s *Server) updateMe(ctx context.Context, c httpwire.Call[httpwire.None, ht
 	}
 	got, err := s.stores.Agents.Set(ctx, callerOf(ctx).ID, p)
 	if errors.Is(err, store.ErrHandleRename) {
-		return IdentityRow{}, refuse(codeInvalidBody, "a delegate's name is its handle, which no rename changes", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
+		return IdentityRow{}, refuse(codeInvalidBody, "a handle is a delegate's own name: a delegate keeps its handle, and no other identity takes one", errcode.FieldErrors{{Path: fieldName, Code: errcode.FieldEnum}})
 	}
 	if err != nil {
 		return IdentityRow{}, err

@@ -562,6 +562,51 @@
         ],
         "type": "object"
       },
+      "Envelope.identity_header_invalid": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "identity_header_invalid",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.invalid_body": {
         "additionalProperties": true,
         "properties": {
@@ -1779,7 +1824,7 @@
               "x-max-bytes": 1024,
               "x-min-bytes": 1
             },
-            "maxItems": 256,
+            "maxItems": 16,
             "minItems": 0,
             "type": "array"
           },
@@ -2478,7 +2523,7 @@
               "x-max-bytes": 1024,
               "x-min-bytes": 1
             },
-            "maxItems": 256,
+            "maxItems": 16,
             "minItems": 1,
             "type": "array"
           }
@@ -2589,7 +2634,7 @@
               "x-max-bytes": 1024,
               "x-min-bytes": 1
             },
-            "maxItems": 256,
+            "maxItems": 16,
             "minItems": 1,
             "type": "array"
           }
@@ -2712,7 +2757,7 @@
               "x-max-bytes": 1024,
               "x-min-bytes": 1
             },
-            "maxItems": 256,
+            "maxItems": 16,
             "minItems": 0,
             "type": [
               "array",
@@ -3860,7 +3905,7 @@
               "type": "string",
               "x-max-bytes": 1024
             },
-            "maxItems": 64,
+            "maxItems": 16,
             "minItems": 0,
             "type": "array"
           },
@@ -4045,7 +4090,7 @@
             "items": {
               "$ref": "#/components/schemas/Checkout"
             },
-            "maxItems": 256,
+            "maxItems": 16,
             "minItems": 0,
             "type": [
               "array",
@@ -4058,9 +4103,9 @@
             "x-max-bytes": 32
           },
           "machine": {
-            "maxLength": 64,
+            "maxLength": 43,
             "type": "string",
-            "x-max-bytes": 64
+            "x-max-bytes": 43
           }
         },
         "type": "object"
@@ -5256,7 +5301,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -5300,12 +5346,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -6023,7 +6075,8 @@
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -6067,7 +6120,7 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -6079,6 +6132,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -6940,7 +6999,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -6984,12 +7044,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -7707,7 +7773,8 @@
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -7751,7 +7818,7 @@
                 }
               }
             },
-            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -7773,6 +7840,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -8481,7 +8554,8 @@
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -8525,7 +8599,7 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -8537,6 +8611,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -9397,7 +9477,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -9441,12 +9522,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -10121,7 +10208,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -10165,12 +10253,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -10814,7 +10908,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -10858,7 +10953,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -10870,6 +10965,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -11709,7 +11810,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -11753,7 +11855,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -11765,6 +11867,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -12637,7 +12745,8 @@
                         "cursor_reader_mismatch",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -12681,7 +12790,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, cursor_reader_mismatch, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, cursor_reader_mismatch, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -12703,6 +12812,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -13396,7 +13511,8 @@
                       "enum": [
                         "bad_query",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -13440,7 +13556,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -13451,6 +13567,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -14141,7 +14263,8 @@
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -14185,7 +14308,7 @@
                 }
               }
             },
-            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -14207,6 +14330,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -14835,7 +14964,7 @@
     },
     "/api/identities/{name}/transfer": {
       "post": {
-        "description": "Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent_transferred, and the unspent links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: its key moves with its parent's.",
+        "description": "Moves an identity to a new key; If-Match takes the tag GET /api/identities answers for it. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its tasks and reservations freed as parent_transferred, and the unused links stay: the new key spends each whose handle is still free. A delegate is not transferred on its own: transfer its parent.",
         "operationId": "identities.transfer",
         "parameters": [
           {
@@ -15834,7 +15963,8 @@
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -15878,7 +16008,7 @@
                 }
               }
             },
-            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -15900,6 +16030,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -16601,7 +16737,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -16645,7 +16782,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -16657,6 +16794,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -17507,7 +17650,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -17551,7 +17695,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -17563,6 +17707,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -18383,7 +18533,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -18427,12 +18578,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -19067,7 +19224,7 @@
         }
       },
       "get": {
-        "description": "Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.",
+        "description": "Answers the identity acting for the caller's credential and session, with its live delegates and the unused links a subagent can still register with (before their deadline, while their handle is free), or state none; it changes nothing.",
         "operationId": "me.get",
         "parameters": [
           {
@@ -19124,7 +19281,8 @@
                       "enum": [
                         "bad_query",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -19168,7 +19326,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -19179,6 +19337,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -19875,7 +20039,8 @@
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -19919,7 +20084,7 @@
                 }
               }
             },
-            "description": "Bad Request: duration_not_whole_minutes, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -19936,6 +20101,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -21194,7 +21365,8 @@
                       "enum": [
                         "bad_query",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -21238,7 +21410,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -21249,6 +21421,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -21949,6 +22127,7 @@
                       "bad_body": "#/components/schemas/Envelope.bad_body",
                       "duration_not_whole_minutes": "#/components/schemas/Envelope.duration_not_whole_minutes",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "identity_header_invalid": "#/components/schemas/Envelope.identity_header_invalid",
                       "invalid_body": "#/components/schemas/Envelope.invalid_body",
                       "poll_choice_unknown": "#/components/schemas/Envelope.poll_choice_unknown",
                       "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
@@ -21984,12 +22163,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.identity_header_invalid"
                     }
                   ]
                 }
               }
             },
-            "description": "Bad Request: announce_addressed, invalid_body, duration_not_whole_minutes, root_kind_mismatch, root_elsewhere, poll_choice_unknown, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: announce_addressed, invalid_body, duration_not_whole_minutes, root_kind_mismatch, root_elsewhere, poll_choice_unknown, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "announce_addressed": {
                 "no_effect": true,
@@ -22011,6 +22193,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -23546,7 +23734,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -23590,12 +23779,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -24310,6 +24505,7 @@
                     "mapping": {
                       "bad_body": "#/components/schemas/Envelope.bad_body",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "identity_header_invalid": "#/components/schemas/Envelope.identity_header_invalid",
                       "invalid_body": "#/components/schemas/Envelope.invalid_body",
                       "poll_choice_unknown": "#/components/schemas/Envelope.poll_choice_unknown",
                       "upgrade_required": "#/components/schemas/Envelope.upgrade_required"
@@ -24331,12 +24527,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.identity_header_invalid"
                     }
                   ]
                 }
               }
             },
-            "description": "Bad Request: invalid_body, poll_choice_unknown, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, poll_choice_unknown, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -24348,6 +24547,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -25216,7 +25421,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -25260,12 +25466,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -25983,7 +26195,8 @@
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -26027,7 +26240,7 @@
                 }
               }
             },
-            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -26049,6 +26262,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -26755,7 +26974,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -26799,7 +27019,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -26811,6 +27031,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -27674,7 +27900,8 @@
                         "bad_body",
                         "if_match_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -27718,7 +27945,7 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -27730,6 +27957,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "if_match_invalid": {
@@ -29083,11 +29316,11 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "bad_header",
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -29131,7 +29364,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_header, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -29139,15 +29372,16 @@
                 "remediation": "Fix the request body as the fields describe, then resend it.",
                 "status": 400
               },
-              "bad_header": {
-                "no_effect": true,
-                "remediation": "Fix the request headers, then send the request again.",
-                "status": 400
-              },
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -30003,7 +30237,8 @@
                         "bad_query",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -30047,7 +30282,7 @@
                 }
               }
             },
-            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -30069,6 +30304,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -30776,7 +31017,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -30820,7 +31062,7 @@
                 }
               }
             },
-            "description": "Bad Request: duration_not_whole_minutes, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -30837,6 +31079,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -31673,7 +31921,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -31717,12 +31966,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -32450,7 +32705,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -32494,7 +32750,7 @@
                 }
               }
             },
-            "description": "Bad Request: duration_not_whole_minutes, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -32511,6 +32767,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -33354,11 +33616,11 @@
                     "code": {
                       "enum": [
                         "duration_not_whole_minutes",
-                        "bad_header",
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -33402,17 +33664,12 @@
                 }
               }
             },
-            "description": "Bad Request: duration_not_whole_minutes, bad_header, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: duration_not_whole_minutes, invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Fix the request body as the fields describe, then resend it.",
-                "status": 400
-              },
-              "bad_header": {
-                "no_effect": true,
-                "remediation": "Fix the request headers, then send the request again.",
                 "status": 400
               },
               "duration_not_whole_minutes": {
@@ -33424,6 +33681,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -34250,7 +34513,8 @@
                       "enum": [
                         "bad_query",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -34294,7 +34558,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -34305,6 +34569,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -35015,6 +35285,7 @@
                     "mapping": {
                       "bad_query": "#/components/schemas/Envelope.bad_query",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "identity_header_invalid": "#/components/schemas/Envelope.identity_header_invalid",
                       "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
                       "root_kind_mismatch": "#/components/schemas/Envelope.root_kind_mismatch",
                       "upgrade_required": "#/components/schemas/Envelope.upgrade_required"
@@ -35036,12 +35307,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.identity_header_invalid"
                     }
                   ]
                 }
               }
             },
-            "description": "Bad Request: bad_query, root_kind_mismatch, root_elsewhere, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, root_kind_mismatch, root_elsewhere, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -35052,6 +35326,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "root_elsewhere": {
@@ -35773,6 +36053,7 @@
                     "mapping": {
                       "bad_body": "#/components/schemas/Envelope.bad_body",
                       "idempotency_key_unsupported": "#/components/schemas/Envelope.idempotency_key_unsupported",
+                      "identity_header_invalid": "#/components/schemas/Envelope.identity_header_invalid",
                       "invalid_body": "#/components/schemas/Envelope.invalid_body",
                       "root_elsewhere": "#/components/schemas/Envelope.root_elsewhere",
                       "root_kind_mismatch": "#/components/schemas/Envelope.root_kind_mismatch",
@@ -35798,12 +36079,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.upgrade_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.identity_header_invalid"
                     }
                   ]
                 }
               }
             },
-            "description": "Bad Request: invalid_body, root_kind_mismatch, root_elsewhere, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, root_kind_mismatch, root_elsewhere, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -35815,6 +36099,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -36774,11 +37064,12 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "cursor_reader_mismatch",
                         "bad_query",
+                        "cursor_reader_mismatch",
                         "cursor_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -36822,7 +37113,7 @@
                 }
               }
             },
-            "description": "Bad Request: cursor_reader_mismatch, bad_query, cursor_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_query, cursor_reader_mismatch, cursor_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_query": {
                 "no_effect": true,
@@ -36844,6 +37135,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -37550,7 +37847,8 @@
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -37594,7 +37892,7 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -37606,6 +37904,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -38456,7 +38760,8 @@
                         "invalid_body",
                         "bad_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -38500,7 +38805,7 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -38512,6 +38817,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -39338,7 +39649,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -39382,12 +39694,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -40093,7 +40411,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -40137,12 +40456,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -40892,7 +41217,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -40936,7 +41262,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -40948,6 +41274,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -41820,7 +42152,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -41864,7 +42197,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -41876,6 +42209,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -42742,7 +43081,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -42786,7 +43126,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -42798,6 +43138,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -43676,7 +44022,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -43720,7 +44067,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -43732,6 +44079,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -44598,7 +44951,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -44642,7 +44996,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -44654,6 +45008,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -45514,7 +45874,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -45558,12 +45919,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -46313,7 +46680,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -46357,7 +46725,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -46369,6 +46737,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -47247,7 +47621,8 @@
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -47291,7 +47666,7 @@
                 }
               }
             },
-            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -47303,6 +47678,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -48172,7 +48553,8 @@
                         "bad_body",
                         "if_match_invalid",
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -48216,7 +48598,7 @@
                 }
               }
             },
-            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: invalid_body, bad_body, if_match_invalid, idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "bad_body": {
                 "no_effect": true,
@@ -48228,6 +48610,12 @@
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "if_match_invalid": {
@@ -49174,7 +49562,8 @@
                     "code": {
                       "enum": [
                         "idempotency_key_unsupported",
-                        "upgrade_required"
+                        "upgrade_required",
+                        "identity_header_invalid"
                       ],
                       "type": "string"
                     },
@@ -49218,12 +49607,18 @@
                 }
               }
             },
-            "description": "Bad Request: idempotency_key_unsupported, upgrade_required",
+            "description": "Bad Request: idempotency_key_unsupported, upgrade_required, identity_header_invalid",
             "x-error-codes": {
               "idempotency_key_unsupported": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "identity_header_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {

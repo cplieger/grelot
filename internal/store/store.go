@@ -856,8 +856,9 @@ type Renamed struct {
 // it would end, owns an open task or holds a reservation.
 var ErrHoldsWork = errors.New("store: the identity holds work")
 
-// ErrHandleRename is a delegate's rename, refused: its name is its handle.
-var ErrHandleRename = errors.New("store: a delegate's name is its handle")
+// ErrHandleRename is a rename that changes a delegate's handle or gives
+// another identity a handle, refused: a handle is a delegate's own name.
+var ErrHandleRename = errors.New("store: a handle is a delegate's own name")
 
 // ErrDelegateTransfer is a delegate's own transfer, refused: its key moves
 // only with its parent's.
@@ -926,11 +927,11 @@ type Revision struct {
 }
 
 // Bound is what a call resolves to: the identity ID it acts as and, for a
-// key, the identity Through its key and session are bound to, the same
-// one unless the call acts through Grelot-As as a delegate of it, with
-// each row's revision as it was admitted, Acts and Session. The chain has
-// no third link: Grelot-As names only a delegate of the session's
-// identity, and a delegate mints no delegate.
+// key, the identity Through its key and session are bound to, with each
+// row's revision as it was admitted, Acts and Session. ID differs from
+// Through only when Grelot-As names a live delegate of Through; Grelot-As
+// naming Through itself acts as Through. The chain has no third link: a
+// delegate mints no delegate.
 type Bound struct {
 	ID      ids.Identity
 	Through ids.Identity

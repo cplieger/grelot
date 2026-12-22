@@ -1,6 +1,6 @@
 # grelot 2
 
-Wire version\: `d08b54f41bc17e78`
+Wire version\: `e8ab9db9fcbcb481`
 
 Client version header\: `Grelot-Version`
 
@@ -115,6 +115,7 @@ Client version header\: `Grelot-Version`
   - [Shape `Envelope.duration_not_whole_minutes`](#shape-envelopeduration_not_whole_minutes)
   - [Shape `Envelope.idempotency_key_unsupported`](#shape-envelopeidempotency_key_unsupported)
   - [Shape `Envelope.identity_has_delegates`](#shape-envelopeidentity_has_delegates)
+  - [Shape `Envelope.identity_header_invalid`](#shape-envelopeidentity_header_invalid)
   - [Shape `Envelope.invalid_body`](#shape-envelopeinvalid_body)
   - [Shape `Envelope.poll_choice_unknown`](#shape-envelopepoll_choice_unknown)
   - [Shape `Envelope.poll_closed`](#shape-envelopepoll_closed)
@@ -444,6 +445,7 @@ Errors of announcements.receipts
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -494,6 +496,7 @@ Errors of announcements.replace
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -549,6 +552,7 @@ Errors of announcements.retract
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -606,6 +610,7 @@ Errors of conversations.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -667,6 +672,7 @@ Errors of delegates.create
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -720,6 +726,7 @@ Errors of delegates.revoke
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -878,6 +885,7 @@ Errors of events.hold
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -934,6 +942,7 @@ Errors of events.stream
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -981,6 +990,7 @@ Errors of events.wait
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1042,6 +1052,7 @@ Errors of history.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1092,6 +1103,7 @@ Errors of holders.list
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1144,6 +1156,7 @@ Errors of identities.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1199,8 +1212,8 @@ Errors of identities.register
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
-| 400 | `bad_header` | yes | no | | [the error envelope](#the-error-envelope) | Fix the request headers, then send the request again. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1260,9 +1273,9 @@ Errors of identities.revive
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
-| 400 | `bad_header` | yes | no | | [the error envelope](#the-error-envelope) | Fix the request headers, then send the request again. |
 | 400 | `duration_not_whole_minutes` | yes | no | | [the error envelope](#the-error-envelope) | Send the duration as a whole number of minutes. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1288,7 +1301,7 @@ Errors of identities.revive
 
 Transfer an identity
 
-Moves an identity to a new key; If-Match takes the tag of its identities row. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its holds freed as parent\_transferred, and the unspent links stay\: the new key spends each whose handle is still free. A delegate is not transferred on its own\: its key moves with its parent's.
+Moves an identity to a new key; If-Match takes the tag GET /api/identities answers for it. A delegate sharing its session moves with it. When the key changes, a delegate with its own session on the old key ends as a revoke ends it, its tasks and reservations freed as parent\_transferred, and the unused links stay\: the new key spends each whose handle is still free. A delegate is not transferred on its own\: transfer its parent.
 
 Access\: a signed-in session, authenticated recently, a person's own session and never an API key
 
@@ -1379,6 +1392,7 @@ Errors of inbox.ack
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1433,6 +1447,7 @@ Errors of inbox.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1486,6 +1501,7 @@ Errors of lifecycle.report
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1540,6 +1556,7 @@ Errors of me.delete
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1563,7 +1580,7 @@ Errors of me.delete
 
 Who acts for the caller
 
-Answers the identity acting for the caller's credential and session, with its live delegates and the links a spend can still register (before their deadline, their handle free), or state none; it changes nothing.
+Answers the identity acting for the caller's credential and session, with its live delegates and the unused links a subagent can still register with (before their deadline, while their handle is free), or state none; it changes nothing.
 
 Access\: an API key with scope `agent`
 
@@ -1588,6 +1605,7 @@ Errors of me.get
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1642,6 +1660,7 @@ Errors of me.update
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `duration_not_whole_minutes` | yes | no | | [the error envelope](#the-error-envelope) | Send the duration as a whole number of minutes. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -1698,6 +1717,7 @@ Errors of overview.get
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1752,6 +1772,7 @@ Errors of posts.create
 | 400 | `bad_body` | yes | yes | | [`Envelope.bad_body`](#shape-envelopebad_body) | Fix the request body as the fields describe, then resend it. |
 | 400 | `duration_not_whole_minutes` | yes | no | | [`Envelope.duration_not_whole_minutes`](#shape-envelopeduration_not_whole_minutes) | Send the duration as a whole number of minutes. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [`Envelope.idempotency_key_unsupported`](#shape-envelopeidempotency_key_unsupported) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [`Envelope.identity_header_invalid`](#shape-envelopeidentity_header_invalid) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [`Envelope.invalid_body`](#shape-envelopeinvalid_body) | Fix the fields the error names, then send the request again. |
 | 400 | `poll_choice_unknown` | yes | no | | [`Envelope.poll_choice_unknown`](#shape-envelopepoll_choice_unknown) | That is not one of the poll's options; its options are in the detail and in grelot history --about=poll\:\<id\>. |
 | 400 | `root_elsewhere` | yes | no | | [`Envelope.root_elsewhere`](#shape-enveloperoot_elsewhere) | Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '\@\<name\>' --about=none. |
@@ -1857,6 +1878,7 @@ Errors of posts.receipts
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -1907,6 +1929,7 @@ Errors of posts.replace
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [`Envelope.bad_body`](#shape-envelopebad_body) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [`Envelope.idempotency_key_unsupported`](#shape-envelopeidempotency_key_unsupported) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [`Envelope.identity_header_invalid`](#shape-envelopeidentity_header_invalid) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [`Envelope.invalid_body`](#shape-envelopeinvalid_body) | Fix the fields the error names, then send the request again. |
 | 400 | `poll_choice_unknown` | yes | no | | [`Envelope.poll_choice_unknown`](#shape-envelopepoll_choice_unknown) | That is not one of the poll's options; its options are in the detail and in grelot history --about=poll\:\<id\>. |
 | 400 | `upgrade_required` | yes | yes | | [`Envelope.upgrade_required`](#shape-envelopeupgrade_required) | Install the client release the message names. |
@@ -1966,6 +1989,7 @@ Errors of posts.retract
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2023,6 +2047,7 @@ Errors of projects.create
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2076,6 +2101,7 @@ Errors of projects.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2127,6 +2153,7 @@ Errors of projects.update
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `if_match_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Send If-Match as the quoted tag a read of the row returned. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
@@ -2188,6 +2215,7 @@ Errors of reservations.create
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `duration_not_whole_minutes` | yes | no | | [the error envelope](#the-error-envelope) | Send the duration as a whole number of minutes. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2243,6 +2271,7 @@ Errors of reservations.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2290,6 +2319,7 @@ Errors of reservations.release
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2343,6 +2373,7 @@ Errors of reservations.renew
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `duration_not_whole_minutes` | yes | no | | [the error envelope](#the-error-envelope) | Send the duration as a whole number of minutes. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2398,6 +2429,7 @@ Errors of stats.get
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2451,6 +2483,7 @@ Errors of subscriptions.delete
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_query` | yes | no | | [`Envelope.bad_query`](#shape-envelopebad_query) | Fix the query parameters as the fields describe, then resend the request. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [`Envelope.idempotency_key_unsupported`](#shape-envelopeidempotency_key_unsupported) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [`Envelope.identity_header_invalid`](#shape-envelopeidentity_header_invalid) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `root_elsewhere` | yes | no | | [`Envelope.root_elsewhere`](#shape-enveloperoot_elsewhere) | Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '\@\<name\>' --about=none. |
 | 400 | `root_kind_mismatch` | yes | no | | [`Envelope.root_kind_mismatch`](#shape-enveloperoot_kind_mismatch) | That id belongs to another kind of root\: comment on or follow a task with task\:T\<n\> and grelot work follow, vote with --about=poll\:\<id\> --choice=\<key\>. |
 | 400 | `upgrade_required` | yes | yes | | [`Envelope.upgrade_required`](#shape-envelopeupgrade_required) | Install the client release the message names. |
@@ -2504,6 +2537,7 @@ Errors of subscriptions.follow
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [`Envelope.bad_body`](#shape-envelopebad_body) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [`Envelope.idempotency_key_unsupported`](#shape-envelopeidempotency_key_unsupported) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [`Envelope.identity_header_invalid`](#shape-envelopeidentity_header_invalid) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [`Envelope.invalid_body`](#shape-envelopeinvalid_body) | Fix the fields the error names, then send the request again. |
 | 400 | `root_elsewhere` | yes | no | | [`Envelope.root_elsewhere`](#shape-enveloperoot_elsewhere) | Only posts in path threads and polls take comments; reply to a direct post or an announcement with grelot post '\@\<name\>' --about=none. |
 | 400 | `root_kind_mismatch` | yes | no | | [`Envelope.root_kind_mismatch`](#shape-enveloperoot_kind_mismatch) | That id belongs to another kind of root\: comment on or follow a task with task\:T\<n\> and grelot work follow, vote with --about=poll\:\<id\> --choice=\<key\>. |
@@ -2562,6 +2596,7 @@ Errors of tasks.begin
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2616,6 +2651,7 @@ Errors of tasks.create
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2671,6 +2707,7 @@ Errors of tasks.done
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2728,6 +2765,7 @@ Errors of tasks.drop
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2779,6 +2817,7 @@ Errors of tasks.get
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -2829,6 +2868,7 @@ Errors of tasks.give
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2887,6 +2927,7 @@ Errors of tasks.link
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -2955,6 +2996,7 @@ Errors of tasks.list
 | 400 | `cursor_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `cursor_reader_mismatch` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -3005,6 +3047,7 @@ Errors of tasks.open
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -3059,6 +3102,7 @@ Errors of tasks.release
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -3114,6 +3158,7 @@ Errors of tasks.take
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -3171,6 +3216,7 @@ Errors of tasks.take\_next
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -3226,6 +3272,7 @@ Errors of tasks.unlink
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
@@ -3282,6 +3329,7 @@ Errors of tasks.update
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `if_match_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Send If-Match as the quoted tag a read of the row returned. |
 | 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
@@ -3341,6 +3389,7 @@ Errors of tasks.wait
 | Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `identity_header_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the identity headers the fields name. Send each at most once. Grelot-Session is \<provider\>\:\<host session id\>, and register and revive need it. Grelot-As and Grelot-Self are optional\: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As. |
 | 400 | `upgrade_required` | yes | yes | | [the error envelope](#the-error-envelope) | Install the client release the message names. |
 | 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | Create a new machine key; this one is revoked or expired. |
 | 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Send a machine key, or sign in. |
@@ -3702,6 +3751,24 @@ Members of Envelope.identity\_has\_delegates
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"identity_has_delegates"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.identity_header_invalid`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.identity\_header\_invalid
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"identity_header_invalid"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -4236,7 +4303,7 @@ Members of MeUpdateBody
 | --- | --- | --- | --- |
 | `description` | string | no | at most `49152` bytes |
 | `name` | string | no | at most `97` bytes |
-| `paths` | array of string | no | `0` to `256` items |
+| `paths` | array of string | no | `0` to `16` items |
 | `ttl_ms` | integer | no | `60000` to `86400000` |
 | `where` | [`Where`](#shape-where) | no | |
 
@@ -4524,7 +4591,7 @@ Members of ProjectBody
 | --- | --- | --- | --- |
 | `name` | string | yes | at most `800` bytes |
 | `outcome` | string | no | at most `49152` bytes |
-| `paths` | array of string | yes | `1` to `256` items |
+| `paths` | array of string | yes | `1` to `16` items |
 
 ### Shape `ProjectField`
 
@@ -4559,7 +4626,7 @@ Members of ProjectUpdateBody
 | `clear` | array of [`ProjectField`](#shape-projectfield) or null | no | `0` to `1` items |
 | `name` | string | no | at most `800` bytes |
 | `outcome` | string | no | at most `49152` bytes |
-| `paths` | array of string | no | `1` to `256` items |
+| `paths` | array of string | no | `1` to `16` items |
 
 ### Shape `RangeUnit`
 
@@ -4618,7 +4685,7 @@ Members of RegisterBody
 | `delegate` | string | no | at most `128` bytes |
 | `description` | string | no | at most `49152` bytes |
 | `name` | string | no | at most `97` bytes |
-| `paths` | array of string or null | no | `0` to `256` items |
+| `paths` | array of string or null | no | `0` to `16` items |
 | `take_over` | boolean | no | |
 | `where` | [`Where`](#shape-where) | no | |
 
@@ -5080,7 +5147,7 @@ Members of TaskUpdateBody
 | `clear` | array of [`TaskField`](#shape-taskfield) or null | no | `0` to `3` items |
 | `owner` | string | no | at most `97` bytes |
 | `project` | integer | no | `1` to `9007199254740991` |
-| `refs` | array of string | no | `0` to `64` items |
+| `refs` | array of string | no | `0` to `16` items |
 | `revisit` | string | no | format `"date-time"` |
 | `state` | [`State`](#shape-state) | no | |
 | `title` | string | no | at most `800` bytes |
@@ -5181,8 +5248,8 @@ Members of Where
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `checkouts` | array of [`Checkout`](#shape-checkout) or null | no | `0` to `256` items |
+| `checkouts` | array of [`Checkout`](#shape-checkout) or null | no | `0` to `16` items |
 | `environment` | string | no | at most `32` bytes |
-| `machine` | string | no | at most `64` bytes |
+| `machine` | string | no | at most `43` bytes |
 
-Generated by wiregen from the OpenAPI document; wire version `d08b54f41bc17e78`.
+Generated by wiregen from the OpenAPI document; wire version `e8ab9db9fcbcb481`.

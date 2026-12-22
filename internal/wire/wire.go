@@ -8,13 +8,15 @@ import (
 	"bytes"
 	"errors"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
 
 // The headers grelot's client sends beside httpwire's own: its version,
-// and the identity headers the server's guard reads raw, before any row's
-// binder runs. HeaderSelf is SelfOn or absent.
+// and the identity headers the server's guard parses. HeaderSession is a
+// session (ValidSession), HeaderAs a delegate's handle, and HeaderSelf is
+// SelfOn or absent.
 const (
 	HeaderVersion = "Grelot-Version"
 	HeaderSession = "Grelot-Session"
@@ -22,6 +24,27 @@ const (
 	HeaderSelf    = "Grelot-Self"
 	SelfOn        = "true"
 )
+
+// ProviderNamePattern is the grammar of a provider's name, the part of a
+// session before its colon.
+const ProviderNamePattern = `^[a-z0-9][a-z0-9-]{1,47}$`
+
+var providerName = regexp.MustCompile(ProviderNamePattern)
+
+// MaxSessionIDBytes bounds the host's session id in a session: v1's bound,
+// which the ids of the hosts grelot ships providers for (UUIDs, 36 bytes)
+// fit.
+const MaxSessionIDBytes = 256
+
+// ValidSession reports whether s is a session as a client sends it: a
+// provider's name, a colon, then the host's session id, 1 to
+// MaxSessionIDBytes visible ASCII bytes other than a comma, which joins
+// repeated header values.
+func ValidSession(s string) bool {
+	p, id, ok := strings.Cut(s, ":")
+	return ok && providerName.MatchString(p) && id != "" && len(id) <= MaxSessionIDBytes &&
+		strings.IndexFunc(id, func(r rune) bool { return r <= ' ' || r > '~' || r == ',' }) < 0
+}
 
 // MaxID is the largest id grelot issues, the largest integer a JSON number
 // holds exactly (RFC 8259 section 6).
@@ -171,11 +194,17 @@ func (s *Subject) UnmarshalText(b []byte) error { return oneLine(s, b) }
 var errLineBreak = errors.New("a line break in a one-line value")
 
 func oneLine[T ~string](v *T, b []byte) error {
-	if bytes.ContainsAny(b, "\r\n") {
+	if bytes.ContainsFunc(b, isLineBreak) {
 		return errLineBreak
 	}
 	*v = T(b)
 	return nil
+}
+
+// isLineBreak reports whether r ends a line: LF, VT, FF, CR, NEL, or the
+// line and paragraph separators (Unicode UAX #14 classes BK, CR, LF, NL).
+func isLineBreak(r rune) bool {
+	return r >= '\n' && r <= '\r' || r == '\u0085' || r == '\u2028' || r == '\u2029'
 }
 
 // Reason is why a reservation is held.
@@ -270,14 +299,21 @@ type WorkPaths []WorkPath
 // Count is the paths one query names.
 func (WorkPaths) Count() (lo, hi int) { return 0, 256 }
 
-// MaxRefs is the references one task holds.
-const MaxRefs = 64
+// maxWorkPaths is the paths one identity works on: v1's bound on an
+// identity's work paths, which agents work within, since each added path
+// owes a card to every identity overlapping it.
+const maxWorkPaths = 16
+
+// maxRefs is the references one task holds: links or files a task points
+// at. Tasks are new in v2, so no use measures them yet; 16 matches an
+// identity's work paths and is raised when real tasks need more.
+const maxRefs = 16
 
 // Refs is a task's references, such as links or file paths.
 type Refs []Ref
 
 // Count is the lengths the server takes.
-func (Refs) Count() (lo, hi int) { return 0, MaxRefs }
+func (Refs) Count() (lo, hi int) { return 0, maxRefs }
 
 // Ref is one task reference.
 type Ref string
@@ -288,8 +324,14 @@ func (Ref) Bytes() (lo, hi int) { return 0, MaxPathBytes }
 // ProjectPaths is the paths a project spans, one or more.
 type ProjectPaths []WorkPath
 
+// maxProjectPaths bounds a project's paths. Projects are new in v2, so no
+// use measures them yet; the identities that work on a project hold at
+// most maxWorkPaths paths each, and the bound is raised when a real
+// project needs more.
+const maxProjectPaths = 16
+
 // Count is the lengths the server takes.
-func (ProjectPaths) Count() (lo, hi int) { return 1, 256 }
+func (ProjectPaths) Count() (lo, hi int) { return 1, maxProjectPaths }
 
 // StaleMS is how long a task has gone unwritten, in milliseconds.
 type StaleMS int64
@@ -332,7 +374,7 @@ func (PageToken) Bytes() (lo, hi int) { return 0, 1416 }
 type Paths []WorkPath
 
 // Count is the lengths the server takes.
-func (Paths) Count() (lo, hi int) { return 0, 256 }
+func (Paths) Count() (lo, hi int) { return 0, maxWorkPaths }
 
 // The bounds of a held wait.
 const (
@@ -358,17 +400,28 @@ type AgentID string
 // Bytes is the lengths the server takes.
 func (AgentID) Bytes() (lo, hi int) { return 0, 256 }
 
+// The machine kinds, a MachineID's prefix: where a client read the raw id
+// (package where).
+const (
+	MachineDMI       = "dmi"
+	MachineMacOS     = "macos"
+	MachineWindows   = "windows"
+	MachineMachineID = "machine-id"
+)
+
 // MachineID is the machine a session runs on as a client sends it,
 // <kind>:<keyed hash> (package where), or empty when unknown.
 type MachineID string
 
-// Bytes is the lengths the server takes.
-func (MachineID) Bytes() (lo, hi int) { return 0, 64 }
+// Bytes is the lengths the server takes: the longest kind, a colon and a
+// hash.
+func (MachineID) Bytes() (lo, hi int) { return 0, len(MachineMachineID) + 1 + hashDigits }
 
 // UnmarshalText takes b only in that form, so no raw id is stored.
 func (m *MachineID) UnmarshalText(b []byte) error {
-	kind, h, ok := strings.Cut(string(b), ":")
-	if len(b) == 0 || ok && kind != "" && strings.Trim(kind, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && isHash(h) {
+	kind, h, _ := strings.Cut(string(b), ":")
+	switch {
+	case len(b) == 0, isHash(h) && (kind == MachineDMI || kind == MachineMacOS || kind == MachineWindows || kind == MachineMachineID):
 		*m = MachineID(b)
 		return nil
 	}
@@ -408,11 +461,12 @@ type Checkout struct {
 	Remote PlaceHash `json:"remote"`
 }
 
-// Checkouts is a session's checkouts, one per repo.
+// Checkouts is a session's checkouts. A client names one per repo its
+// paths lie in, so a where carries at most maxWorkPaths of them.
 type Checkouts []Checkout
 
 // Count is the lengths the server takes.
-func (Checkouts) Count() (lo, hi int) { return 0, 256 }
+func (Checkouts) Count() (lo, hi int) { return 0, maxWorkPaths }
 
 // Where is where a session runs, as keyed hashes only; an empty field is
 // unknown.

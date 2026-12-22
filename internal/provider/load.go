@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/cplieger/go/yamlenv"
+	"github.com/cplieger/grelot/v2/internal/wire"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -42,7 +43,7 @@ const (
 )
 
 var (
-	nameRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
+	nameRE      = regexp.MustCompile(wire.ProviderNamePattern)
 	envNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	stdinPathRE = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
 	headerRE    = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")

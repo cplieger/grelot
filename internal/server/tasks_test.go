@@ -423,6 +423,14 @@ func TestTaskListFilters(t *testing.T) {
 	t.Run("blocking nobody", func(t *testing.T) {
 		wantCode(t, h.call(t, asAda, http.MethodGet, "/api/tasks?blocking=zed", nil), http.StatusNotFound, "not_found")
 	})
+	for _, empty := range []string{"blocking=", "blocking=%40"} {
+		t.Run(empty, func(t *testing.T) {
+			env := wantCode(t, h.call(t, asAda, http.MethodGet, "/api/tasks?"+empty, nil), http.StatusBadRequest, "bad_query")
+			if !hasField(env, "blocking", errcode.FieldRequired) {
+				t.Errorf("fields %+v, want blocking required", env.Fields)
+			}
+		})
+	}
 	t.Run("blocking a full handle with its @", func(t *testing.T) {
 		handle := "%40" + strings.Repeat("a", wire.MaxNameBytes) + "/" + strings.Repeat("b", wire.MaxNameBytes)
 		wantCode(t, h.call(t, asAda, http.MethodGet, "/api/tasks?blocking="+handle, nil), http.StatusNotFound, "not_found")
@@ -436,10 +444,10 @@ func TestTaskListFilters(t *testing.T) {
 func TestUnregisteredTaskList(t *testing.T) {
 	h := newTaskHarness(t)
 	h.create(t, map[string]any{"title": "a"})
-	if rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/api/tasks", nil); rec.Code != http.StatusOK {
+	if rec := h.call(t, "key k1|test:s-nobody", http.MethodGet, "/api/tasks", nil); rec.Code != http.StatusOK {
 		t.Errorf("list: %d %s, want 200", rec.Code, rec.Body)
 	}
-	rec := h.call(t, "key k1|s-nobody", http.MethodGet, "/api/tasks?mine=true", nil)
+	rec := h.call(t, "key k1|test:s-nobody", http.MethodGet, "/api/tasks?mine=true", nil)
 	if env := envelope(t, rec); rec.Code != http.StatusNotFound || env.Code != "not_found" {
 		t.Errorf("mine: %d %s, want 404 not_found", rec.Code, env.Code)
 	}
@@ -785,7 +793,7 @@ func TestTheUserBlockingView(t *testing.T) {
 		t.Errorf("the view once T90 is done = %+v, want empty", l.Items)
 	}
 	t.Run("no identity", func(t *testing.T) {
-		wantCode(t, h.call(t, "key k1|s-nobody", http.MethodGet, "/api/tasks?blocking=@me", nil), http.StatusNotFound, "not_found")
+		wantCode(t, h.call(t, "key k1|test:s-nobody", http.MethodGet, "/api/tasks?blocking=@me", nil), http.StatusNotFound, "not_found")
 	})
 }
 

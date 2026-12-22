@@ -24,7 +24,7 @@ func TestReplaceRefusals(t *testing.T) {
 		t.Run(field+" is unknown", func(t *testing.T) {
 			h := newHarness(t)
 			body := map[string]any{"subject": "fixed", field: json.RawMessage(`{}`)}
-			rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", body))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "test:s-ada", body))
 			env := envelope(t, rec)
 			if rec.Code != http.StatusBadRequest || !hasField(env, field, errcode.FieldUnknown) || len(h.msg.replaces) != 0 {
 				t.Errorf("answer %d %s %+v, want 400 with {%s, unknown} and no replace", rec.Code, env.Code, env.Fields, field)
@@ -33,7 +33,7 @@ func TestReplaceRefusals(t *testing.T) {
 	}
 	t.Run("choice on an announcement", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodPost, "/api/announcements/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed", "choice": "A"}))
+		rec := h.serve(req(t, http.MethodPost, "/api/announcements/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "fixed", "choice": "A"}))
 		env := envelope(t, rec)
 		if rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || len(env.Fields) != 1 || !hasField(env, "choice", errcode.FieldUnknown) || len(h.msg.replaces) != 0 {
 			t.Errorf("answer %d %s %+v, want 400 invalid_body {choice, unknown} and no replace", rec.Code, env.Code, env.Fields)
@@ -58,7 +58,7 @@ func TestReplaceRefusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
 			h.msg.replaceErr = tc.err
-			rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed", "choice": "C"}))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "fixed", "choice": "C"}))
 			env := envelope(t, rec)
 			if rec.Code != tc.status || env.Code != tc.code {
 				t.Errorf("answer %d %s (%s), want %d %s", rec.Code, env.Code, env.Message, tc.status, tc.code)
@@ -142,7 +142,7 @@ func TestReplaceAnswer(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	h := newHarness(t)
 	h.msg.rearmed = 2
-	rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed", "body": "the right hash"}))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "fixed", "body": "the right hash"}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("answer %d %s, want 200", rec.Code, rec.Body)
 	}
@@ -157,13 +157,13 @@ func TestReplaceAnswer(t *testing.T) {
 		t.Errorf("answer %s, want post:1 with the new subject, replaced_at, rearmed 2 and no secret_warning", rec.Body)
 	}
 	t.Run("a ballot's choice", func(t *testing.T) {
-		h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", map[string]any{"subject": "B after all", "choice": "B"}))
+		h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "B after all", "choice": "B"}))
 		if c := h.msg.replaces[len(h.msg.replaces)-1].Choice; c == nil || *c != "B" {
 			t.Errorf("store choice %v, want B", c)
 		}
 	})
 	t.Run("a secret-shaped replacement", func(t *testing.T) {
-		rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed", "body": secretBody}))
+		rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "fixed", "body": secretBody}))
 		w := decode[ReplaceAnswer](t, rec).SecretWarning
 		if w == nil || w.Rule != "github-pat" || w.Ref != ref || w.RetractBy == nil || !w.RetractBy.Equal(time.Unix(0, 0).Add(time.Hour)) || !h.msg.replaces[len(h.msg.replaces)-1].SecretWarned {
 			t.Errorf("answer %s, want github-pat on post:1 until an hour after its posting, and the row marked warned", rec.Body)
@@ -173,7 +173,7 @@ func TestReplaceAnswer(t *testing.T) {
 		h.msg.unchanged = true
 		before := strings.Count(logged.String(), "message replaced")
 		secrets := strings.Count(logged.String(), "post matched a secret pattern")
-		if rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed", "body": secretBody})); rec.Code != http.StatusOK || decode[ReplaceAnswer](t, rec).SecretWarning == nil {
+		if rec := h.serve(req(t, http.MethodPost, "/api/posts/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "fixed", "body": secretBody})); rec.Code != http.StatusOK || decode[ReplaceAnswer](t, rec).SecretWarning == nil {
 			t.Fatalf("repeat answered %d %s, want 200 with its secret_warning", rec.Code, rec.Body)
 		}
 		if n := strings.Count(logged.String(), "message replaced"); n != before {
@@ -195,7 +195,7 @@ func TestReplaceAnswer(t *testing.T) {
 	}
 	t.Run("an announcement", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodPost, "/api/announcements/1/replace", "key k1", "s-ada", map[string]any{"subject": "fixed"}))
+		rec := h.serve(req(t, http.MethodPost, "/api/announcements/1/replace", "key k1", "test:s-ada", map[string]any{"subject": "fixed"}))
 		if got := decode[ReplaceAnswer](t, rec); rec.Code != http.StatusOK || got.Ref != (ids.MessageRef{Kind: ids.MessageAnnouncement, ID: 1}) {
 			t.Errorf("answer %d %s, want announcement:1", rec.Code, rec.Body)
 		}
@@ -228,7 +228,7 @@ func TestAckCarriesThePagesHead(t *testing.T) {
 	h.msg.onInbox = func() { clock = fakeNow.Add(time.Second) }
 	in := readInbox(t, h, "/api/inbox")
 	clock = fakeNow.Add(time.Minute)
-	if rec := ackAs(t, h, "key k1", "s-ada", in.Token); rec.Code != http.StatusNoContent {
+	if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 		t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 	}
 	if want := []store.Ack{{At: clock, Head: fakeHead, Lo: 4, Hi: 5}}; !slices.Equal(h.msg.acks, want) {

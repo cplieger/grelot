@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/v2/internal/ids"
+	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -31,12 +33,108 @@ func (p Principal) Credential() string {
 	return "session:" + p.ID
 }
 
-// acting is the identity headers a request names, read raw by the guard
-// before any row's binder runs.
+// acting is the identity headers a key's request names (actingOf).
 type acting struct {
 	Session string
 	As      string
 	Self    bool
+}
+
+// The identity headers' paths in a refusal's field errors.
+const (
+	fieldSession = "grelot_session"
+	fieldAs      = "grelot_as"
+	fieldSelf    = "grelot_self"
+)
+
+// codeIdentityHeader is the guard's refusal of a key's identity headers.
+const codeIdentityHeader errcode.Code = "identity_header_invalid"
+
+// msgIdentityHeader is codeIdentityHeader's message; its field errors name
+// each header that is wrong.
+const msgIdentityHeader = "the identity headers are wrong: the field errors name each one"
+
+// actingOf parses h's identity headers for row once, before any identity
+// is looked up or any body is read, or answers the refusal naming each
+// one that is wrong. Grelot-Self asks for the session's own identity,
+// which a binding row acts as anyway, so it is taken there.
+func actingOf(h http.Header, row string) (acting, *httpwire.Error) {
+	p := headerParse{h: h, binds: bindingRows[row]}
+	a := acting{Session: p.session(), As: p.as(), Self: p.self()}
+	if a.As != "" && a.Self {
+		p.refuse(fieldAs, errcode.FieldEnum)
+	}
+	if len(p.bad) > 0 {
+		return acting{}, refuse(codeIdentityHeader, msgIdentityHeader, p.bad)
+	}
+	return a, nil
+}
+
+// headerParse is one actingOf parse of h: the field errors so far, and
+// whether its row binds the session's own identity.
+type headerParse struct {
+	h     http.Header
+	bad   errcode.FieldErrors
+	binds bool
+}
+
+func (p *headerParse) refuse(field string, code errcode.Code) {
+	p.bad = append(p.bad, errcode.Field{Path: field, Code: code})
+}
+
+// The ways a header is sent.
+const (
+	headerAbsent = iota
+	headerOnce
+	headerRepeated
+)
+
+// one answers name's value and how it was sent; a header sent more than
+// once is refused as field's duplicate.
+func (p *headerParse) one(name, field string) (value string, sent int) {
+	switch vs := p.h.Values(name); len(vs) {
+	case 0:
+		return "", headerAbsent
+	case 1:
+		return vs[0], headerOnce
+	}
+	p.refuse(field, errcode.FieldDuplicate)
+	return "", headerRepeated
+}
+
+func (p *headerParse) session() string {
+	s, sent := p.one(wire.HeaderSession, fieldSession)
+	switch {
+	case sent == headerOnce && wire.ValidSession(s):
+		return s
+	case sent == headerOnce:
+		p.refuse(fieldSession, errcode.FieldPattern)
+	case sent == headerAbsent && p.binds:
+		p.refuse(fieldSession, errcode.FieldRequired)
+	}
+	return ""
+}
+
+func (p *headerParse) as() string {
+	as, sent := p.one(wire.HeaderAs, fieldAs)
+	switch {
+	case sent != headerOnce:
+	case !rule.ValidHandle(as):
+		p.refuse(fieldAs, errcode.FieldPattern)
+	case p.binds:
+		p.refuse(fieldAs, errcode.FieldEnum)
+	default:
+		return as
+	}
+	return ""
+}
+
+func (p *headerParse) self() bool {
+	self, sent := p.one(wire.HeaderSelf, fieldSelf)
+	if sent == headerOnce && self != wire.SelfOn {
+		p.refuse(fieldSelf, errcode.FieldEnum)
+	}
+	return sent == headerOnce && self == wire.SelfOn
 }
 
 // Stores is every store the handlers read and write.
@@ -125,20 +223,27 @@ type resolved struct {
 	bound  store.Bound
 }
 
-// unresolved are the rows a credential calls before any identity acts for
-// it: register and revive make the identity its session acts as, and me
-// answers that none does.
-var unresolved = map[string]bool{"identities.register": true, "identities.revive": true, "me.get": true}
+// The rows that bind the session's own identity to the session.
+const (
+	rowRegister = "identities.register"
+	rowRevive   = "identities.revive"
+)
 
-// sessionOf answers the session a register or a revive binds its identity
-// to. by_session indexes no empty session, so a call naming none is
-// refused before it writes an identity no later call could act as.
-func sessionOf(ctx context.Context) (string, error) {
-	if s := callerOf(ctx).Session; s != "" {
-		return s, nil
-	}
-	return "", refuse(codeBadHeader, "Grelot-Session is required: send <provider>:<host session id>", errcode.FieldErrors{{Path: "grelot_session", Code: errcode.FieldRequired}})
-}
+// bindingRows are the rows that bind the session's own identity to the
+// session: by_session indexes no empty session, so the guard refuses one
+// that names none before it writes an identity no later call could act
+// as; and a delegate ends with its lease and is never revived, so they
+// take no Grelot-As.
+var bindingRows = map[string]bool{rowRegister: true, rowRevive: true}
+
+// unresolved reports whether a credential calls row before any identity
+// acts for it: register and revive make the identity its session acts as,
+// and me answers that none does.
+func unresolved(row string) bool { return bindingRows[row] || row == "me.get" }
+
+// keyRow reports whether a row with Access a takes a key, whose identity
+// headers the guard parses.
+func keyRow(a httpwire.Access) bool { return slices.Contains(a.Schemes, schemeKey) }
 
 // msgNoIdentity answers a row that needs an identity when none acts for the
 // call.
@@ -211,9 +316,14 @@ type resolving struct {
 	shared map[string]bool
 }
 
+// Codes are inner's and, on a row a key calls, the identity headers'
+// refusal (GuardCodes).
 func (g resolving) Codes(a httpwire.Access) []errcode.Code {
-	if a.Class == httpwire.Public {
+	switch {
+	case a.Class == httpwire.Public:
 		return nil
+	case keyRow(a):
+		return append(slices.Clip(g.inner.Codes(a)), codeIdentityHeader)
 	}
 	return g.inner.Codes(a)
 }
@@ -230,7 +340,15 @@ func (g resolving) Admit(r *http.Request, row string, a httpwire.Access, holds b
 	if ctx == nil {
 		ctx = r.Context()
 	}
-	act := acting{Session: r.Header.Get(wire.HeaderSession), As: r.Header.Get(wire.HeaderAs), Self: r.Header.Get(wire.HeaderSelf) == wire.SelfOn}
+	// The identity headers are a key's: a person's session acts as @user
+	// whatever they name.
+	var act acting
+	if d.Who.Key {
+		var refusal *httpwire.Error
+		if act, refusal = actingOf(r.Header, row); refusal != nil {
+			return httpwire.Refuse(d.principal(&resolved{who: d.Who}), refusal, "")
+		}
+	}
 	res := g.resolve(ctx, row, d.Who, act)
 	return httpwire.Admitted(ctx, d.principal(&res), d.Scheme)
 }
@@ -238,7 +356,7 @@ func (g resolving) Admit(r *http.Request, row string, a httpwire.Access, holds b
 // resolve answers who's caller on row under the headers a.
 func (g resolving) resolve(ctx context.Context, row string, who Principal, a acting) resolved {
 	res := resolved{who: who}
-	if unresolved[row] {
+	if unresolved(row) {
 		res.caller = caller{acting: a}
 		return res
 	}

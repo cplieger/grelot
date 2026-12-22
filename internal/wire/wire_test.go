@@ -79,6 +79,12 @@ func TestOneLineValues(t *testing.T) {
 		{new(Title), "two\rlines", false},
 		{new(Note), "a\r\nb", false},
 		{new(Note), "", true},
+		{new(Subject), "line\u2028separator", false},
+		{new(Title), "paragraph\u2029separator", false},
+		{new(Note), "next\u0085line", false},
+		{new(Subject), "vertical\vtab", false},
+		{new(Title), "form\ffeed", false},
+		{new(Title), "no break\u00a0space, \u2027 and \u202f", true},
 	} {
 		if err := c.v.UnmarshalText([]byte(c.text)); (err == nil) != c.ok {
 			t.Errorf("%T.UnmarshalText(%q) = %v, want ok %v", c.v, c.text, err, c.ok)
@@ -96,6 +102,10 @@ func TestPlaceValuesAreKeyedHashes(t *testing.T) {
 		{new(MachineID), "", true},
 		{new(MachineID), "dmi:" + hash, true},
 		{new(MachineID), "machine-id:" + hash, true},
+		{new(MachineID), "macos:" + hash, true},
+		{new(MachineID), "windows:" + hash, true},
+		{new(MachineID), "host:" + hash, false},
+		{new(MachineID), "dmi:" + hash + ":" + hash, false},
 		{new(MachineID), hash, false},
 		{new(MachineID), ":" + hash, false},
 		{new(MachineID), "DMI:" + hash, false},
@@ -109,6 +119,16 @@ func TestPlaceValuesAreKeyedHashes(t *testing.T) {
 	} {
 		if err := c.v.UnmarshalText([]byte(c.text)); (err == nil) != c.ok {
 			t.Errorf("%T.UnmarshalText(%q) = %v, want ok %v", c.v, c.text, err, c.ok)
+		}
+	}
+}
+
+// The list bounds behind the body caps, pinned so a change is a decision:
+// 16 work paths, checkouts, project paths and task refs.
+func TestListBoundsAreSixteen(t *testing.T) {
+	for _, c := range []interface{ Count() (lo, hi int) }{Paths(nil), Checkouts(nil), ProjectPaths(nil), Refs(nil)} {
+		if _, hi := c.Count(); hi != 16 {
+			t.Errorf("%T.Count() hi = %d, want 16", c, hi)
 		}
 	}
 }

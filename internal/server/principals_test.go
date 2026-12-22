@@ -20,7 +20,7 @@ func TestOneRowPerQuestion(t *testing.T) {
 	if rec := h.call(t, asAda, http.MethodPost, "/api/projects", map[string]any{"name": "p", "paths": []string{"/workspace/grelot"}}); rec.Code != http.StatusCreated {
 		t.Fatalf("project: %d %s", rec.Code, rec.Body)
 	}
-	if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "s-ada", reserveBody(600_000))); rec.Code != http.StatusCreated {
+	if rec := h.serve(req(t, http.MethodPost, "/api/reservations", "key k1", "test:s-ada", reserveBody(600_000))); rec.Code != http.StatusCreated {
 		t.Fatalf("reserve: %d %s", rec.Code, rec.Body)
 	}
 	targets := map[string]string{

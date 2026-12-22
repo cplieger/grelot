@@ -4,6 +4,8 @@ import (
 	"context"
 	"io/fs"
 	"os"
+
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // Machine is this machine's value for where.machine, or "" when no source
@@ -18,7 +20,7 @@ func InContainer() bool { return inContainer(os.DirFS("/")) }
 // only outside one.
 func linuxMachine(sys fs.FS) string {
 	if raw, err := readSmall(sys, "sys/class/dmi/id/product_uuid"); err == nil {
-		if v := machineValue(kindDMI, raw); v != "" {
+		if v := machineValue(wire.MachineDMI, raw); v != "" {
 			return v
 		}
 	}
@@ -26,7 +28,7 @@ func linuxMachine(sys fs.FS) string {
 		return ""
 	}
 	if raw, err := readSmall(sys, "etc/machine-id"); err == nil {
-		return machineValue(kindMachineID, raw)
+		return machineValue(wire.MachineMachineID, raw)
 	}
 	return ""
 }

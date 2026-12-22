@@ -190,7 +190,7 @@ func boundRequest(t *testing.T, ep *httpwire.Endpoint, part string, b bound, val
 		body = m
 	}
 	// Each request is its own key, so the key rate refuses none.
-	p, session := "key b"+strconv.Itoa(n), "s-ada"
+	p, session := "key b"+strconv.Itoa(n), "test:s-ada"
 	if ep.Access.Class == httpwire.Session {
 		p, session = "session s1", ""
 	}
@@ -229,7 +229,7 @@ func TestStaticBounds(t *testing.T) {
 					if part == "path" || !ok {
 						return
 					}
-					h.ids.acts[binding{"b" + strconv.Itoa(seen), "s-ada"}] = 2
+					h.ids.acts[binding{"b" + strconv.Itoa(seen), "test:s-ada"}] = 2
 					rec := h.serve(boundRequest(t, ep, part, b, value, seen))
 					env := envelope(t, rec)
 					if ep.List && b.name() == "cursor" {

@@ -242,7 +242,7 @@ func TestProductFiveWorkersOnThreeTasks(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	workers := []string{asAda, asBob}
 	for _, name := range []wire.Name{"cyd", "dan", "eve"} {
-		key, session := "k-"+string(name), "s-"+string(name)
+		key, session := "k-"+string(name), "test:s-"+string(name)
 		ps.register(t, key, session, name)
 		workers = append(workers, "key "+key+"|"+session)
 	}
@@ -374,7 +374,7 @@ func TestProductTaskContract(t *testing.T) {
 	c := ps.create(t, map[string]any{"title": "c"})
 	d := ps.create(t, map[string]any{"title": "d", "state": "draft", "revisit": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 	project := ps.project(t, "p", "/workspace/grelot")
-	ada := func(m, target string, body any) *http.Request { return req(t, m, target, "key k1", "s-ada", body) }
+	ada := func(m, target string, body any) *http.Request { return req(t, m, target, "key k1", "test:s-ada", body) }
 	tagged := func(r *http.Request, tag string) *http.Request {
 		r.Header.Set("If-Match", `"`+tag+`"`)
 		return r
@@ -387,7 +387,7 @@ func TestProductTaskContract(t *testing.T) {
 		{Row: "tasks.update", Request: tagged(ada(http.MethodPost, taskURL(a.ID, "update"), map[string]any{"title": "a2"}), a.Tag)},
 		{Row: "tasks.take", Request: ada(http.MethodPost, taskURL(a.ID, "take"), map[string]any{})},
 		{Row: "tasks.give", Request: ada(http.MethodPost, taskURL(a.ID, "give"), map[string]any{"to": "bob"})},
-		{Row: "tasks.release", Request: req(t, http.MethodPost, taskURL(a.ID, "release"), "key k2", "s-bob", nil)},
+		{Row: "tasks.release", Request: req(t, http.MethodPost, taskURL(a.ID, "release"), "key k2", "test:s-bob", nil)},
 		{Row: "tasks.begin", Request: ada(http.MethodPost, taskURL(b.ID, "begin"), nil)},
 		{Row: "tasks.link", Request: ada(http.MethodPost, taskURL(c.ID, "link"), map[string]any{"needs": b.ID})},
 		{Row: "tasks.unlink", Request: ada(http.MethodPost, taskURL(c.ID, "unlink"), map[string]any{"needs": b.ID})},

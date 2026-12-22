@@ -27,7 +27,7 @@ func TestFollowTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", tc.body))
+			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "test:s-ada", tc.body))
 			if rec.Code != http.StatusNoContent || !slices.Equal(h.msg.follows, []store.Follow{tc.want}) {
 				t.Errorf("answer %d %s, follows %+v, want %+v", rec.Code, rec.Body, h.msg.follows, tc.want)
 			}
@@ -48,7 +48,7 @@ func TestFollowTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", tc.body))
+			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "test:s-ada", tc.body))
 			if env := envelope(t, rec); env.Code != codeInvalidBody || !hasField(env, tc.field, tc.code) {
 				t.Errorf("answer %d %s %+v, want invalid_body with {%s, %s}", rec.Code, env.Code, env.Fields, tc.field, tc.code)
 			}
@@ -59,7 +59,7 @@ func TestFollowTargets(t *testing.T) {
 	}
 	t.Run("an unknown kind", func(t *testing.T) {
 		h := newHarness(t)
-		rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "card", "id": 3}}))
+		rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "test:s-ada", map[string]any{"target": map[string]any{"kind": "card", "id": 3}}))
 		if env := envelope(t, rec); env.Code != "invalid_body" || !hasField(env, "target.kind", errcode.FieldEnum) {
 			t.Errorf("answer %d %s %+v, want invalid_body with {target.kind, enum}", rec.Code, env.Code, env.Fields)
 		}
@@ -83,12 +83,12 @@ func TestFollowRootRefusals(t *testing.T) {
 		t.Run(string(tc.code), func(t *testing.T) {
 			h := newHarness(t)
 			h.msg.followErr = tc.err
-			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "s-ada", map[string]any{"target": map[string]any{"kind": "post", "id": 10552}}))
+			rec := h.serve(req(t, http.MethodPost, "/api/subscriptions/follow", "key k1", "test:s-ada", map[string]any{"target": map[string]any{"kind": "post", "id": 10552}}))
 			env := envelope(t, rec)
 			if rec.Code != tc.status || env.Code != tc.code || !hasField(env, "target.id", tc.code) || string(env.Detail) != tc.detail {
 				t.Errorf("follow answer %d %s %+v %s, want %d %s with {target.id, %s} and detail %q", rec.Code, env.Code, env.Fields, env.Detail, tc.status, tc.code, tc.code, tc.detail)
 			}
-			rec = h.serve(req(t, http.MethodDelete, "/api/subscriptions?kind=post&id=10552", "key k1", "s-ada", nil))
+			rec = h.serve(req(t, http.MethodDelete, "/api/subscriptions?kind=post&id=10552", "key k1", "test:s-ada", nil))
 			if env := envelope(t, rec); rec.Code != tc.status || env.Code != tc.code || !hasField(env, "id", tc.code) {
 				t.Errorf("unfollow answer %d %s %+v, want %d %s with {id, %s}", rec.Code, env.Code, env.Fields, tc.status, tc.code, tc.code)
 			}
@@ -119,7 +119,7 @@ func TestHistoryAbout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
 			h.msg.root = tc.root
-			rec := h.serve(req(t, http.MethodGet, tc.target, "key k1", "s-ada", nil))
+			rec := h.serve(req(t, http.MethodGet, tc.target, "key k1", "test:s-ada", nil))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("answer %d %s", rec.Code, rec.Body)
 			}
@@ -157,7 +157,7 @@ func TestHistoryAbout(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodGet, tc.target, "key k1", "s-ada", nil))
+			rec := h.serve(req(t, http.MethodGet, tc.target, "key k1", "test:s-ada", nil))
 			if env := envelope(t, rec); env.Code != codeBadQuery || !hasField(env, tc.field, tc.code) {
 				t.Errorf("answer %d %s %+v, want bad_query with {%s, %s}", rec.Code, env.Code, env.Fields, tc.field, tc.code)
 			}

@@ -494,9 +494,9 @@ func retiredCause(t *testing.T, tf *testFile, id ids.Identity) store.FreedReason
 	return cause
 }
 
-// A delegate acting from its own session and through its parent's
-// Grelot-As resolves to two bindings, so a wake one takes holds back no
-// wait of the other.
+// A delegate acting from its own session, with or without its own handle
+// as Grelot-As, and through its parent's Grelot-As resolves to two
+// bindings, so a wake one takes holds back no wait of the other.
 func TestADelegatesTwoBindingsDiffer(t *testing.T) {
 	if !servesLeases {
 		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
@@ -517,6 +517,13 @@ func TestADelegatesTwoBindingsDiffer(t *testing.T) {
 	via, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-ada", As: string(sub.Identity.Name), Key: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	named, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-sub", As: string(sub.Identity.Name), Key: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named != own {
+		t.Errorf("the delegate naming its own handle from its own session bound %+v; want its unprefixed binding %+v", named, own)
 	}
 	if own.ID != sub.Identity.ID || via.ID != sub.Identity.ID || own.Through != sub.Identity.ID || via.Through != ada.ID {
 		t.Errorf("the delegate's own session bound %+v and its parent's Grelot-As %+v; want both acting as %d, through %d and %d", own, via, sub.Identity.ID, sub.Identity.ID, ada.ID)
@@ -547,6 +554,19 @@ func TestADelegateKeepsItsHandle(t *testing.T) {
 	}
 	if named, _ := tf.Identities().Names(t.Context(), []ids.Identity{sub.Identity.ID}); named[sub.Identity.ID].Name != "ada/review" {
 		t.Errorf("the delegate reads as %+v, want ada/review", named[sub.Identity.ID])
+	}
+}
+
+// A handle is a delegate's own name, so no rename gives one to another
+// identity.
+func TestNoRenameTakesAHandle(t *testing.T) {
+	tf := newFile(t, nil)
+	ada := register(t, tf, "k1", "s-ada", "ada")
+	if _, err := tf.Agents().Set(t.Context(), ada.ID, &store.IdentityPatch{Name: new(ids.Name("ada/review"))}); !errors.Is(err, store.ErrHandleRename) {
+		t.Errorf("a rename onto a handle answered %v, want ErrHandleRename", err)
+	}
+	if named, _ := tf.Identities().Names(t.Context(), []ids.Identity{ada.ID}); named[ada.ID].Name != "ada" {
+		t.Errorf("the identity reads as %+v, want ada", named[ada.ID])
 	}
 }
 

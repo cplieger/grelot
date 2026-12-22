@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 // Machine is this machine's value for where.machine, or "" when no source
@@ -19,7 +21,7 @@ func Machine(context.Context) string {
 	if err != nil {
 		return ""
 	}
-	return machineValue(kindWindows, raw)
+	return machineValue(wire.MachineWindows, raw)
 }
 
 // InContainer is false: the container check reads Linux marker files.

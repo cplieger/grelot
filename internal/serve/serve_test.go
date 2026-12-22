@@ -68,7 +68,7 @@ func (guard) Admit(r *http.Request, a httpwire.Access, _ bool) server.Decision {
 // sessionHint is every test session's account hint.
 const sessionHint = "AAAAAAAAAAAAAAAAAAAAAA"
 
-func (guard) Codes(a httpwire.Access) []errcode.Code { return server.GuardCodes(a) }
+func (guard) Codes(a httpwire.Access) []errcode.Code { return server.AdmitterCodes(a) }
 
 // everyone acts as identity 1.
 type everyone struct{ server.Identities }

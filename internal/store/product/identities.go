@@ -82,8 +82,7 @@ func namedOf(r *bolttable.ReadTx, who []ids.Identity, now time.Time) (map[ids.Id
 }
 
 // Act answers the live identity q's call acts as: @user for a person's
-// session; for a key, the identity by_session binds to (KeyID, Session),
-// or with As the live delegate of that identity holding the name As. A
+// session; for a key, what actingAs resolves (KeyID, Session) and As to. A
 // key's call naming neither As nor Self, while that identity holds a
 // spendable link or a live delegate with no session of its own, is a
 // *store.DelegatesError. A key's answer carries the revisions its
@@ -109,11 +108,11 @@ func (s *Identities) Act(ctx context.Context, q store.ActQuery) (store.Bound, er
 }
 
 // actingAs is what the live identity q's key acts as in r at now, with the
-// row bound to the pair (KeyID, Session): that row's own identity, or with
-// As the live delegate of it holding the name As and bound to the same
-// key. The answer carries the revision of every row in the
-// call's authority chain. Anything else is store.ErrNotFound; @user is
-// never a key's.
+// row bound to the pair (KeyID, Session): that row's own identity, also
+// when As names it (a delegate in its own session), or with As the live
+// delegate of it holding the name As and bound to the same key. The
+// answer carries the revision of every row in the call's authority chain.
+// Anything else is store.ErrNotFound; @user is never a key's.
 func actingAs(r *bolttable.ReadTx, q store.ActQuery, now time.Time) (keyed, store.Bound, error) {
 	row, found, err := boundTo(r, q.KeyID, q.Session)
 	switch {
@@ -121,7 +120,7 @@ func actingAs(r *bolttable.ReadTx, q store.ActQuery, now time.Time) (keyed, stor
 		return keyed{}, store.Bound{}, err
 	case !found || !row.live(now) || row.id == int64(userID):
 		return keyed{}, store.Bound{}, store.ErrNotFound
-	case q.As == "":
+	case q.As == "" || ids.Name(q.As) == row.Name:
 		return row, store.Bound{ID: ids.Identity(row.id), Through: ids.Identity(row.id), Acts: revisionOf(&row), Session: revisionOf(&row)}, nil
 	}
 	d, found, err := nameHolder(r, ids.Name(q.As))

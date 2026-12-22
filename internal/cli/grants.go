@@ -236,7 +236,8 @@ func (r *run) revoke(ctx context.Context, args []string) error {
 	return nil
 }
 
-// as runs a verb as one of this session's delegates.
+// as runs a verb as the delegate holding the handle it names: one of this
+// session's delegates, or the session's own identity when it is a delegate.
 func (r *run) as(ctx context.Context, args []string) error {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		return errHelp
@@ -245,7 +246,7 @@ func (r *run) as(ctx context.Context, args []string) error {
 		return usagef(r.verb, "name the handle and the command: grelot as <handle> <command> ...")
 	}
 	if r.self {
-		return usagef(r.verb, "--self acts as this session's own identity and as acts as a delegate: use one")
+		return usagef(r.verb, "--self acts as this session's own identity and as acts as the handle it names: use one")
 	}
 	verb := args[1]
 	fn, ok := verbs[verb]

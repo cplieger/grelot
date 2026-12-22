@@ -6,7 +6,6 @@ import "github.com/cplieger/go/errcode"
 const (
 	codeNotFound    errcode.Code = "not_found"
 	codeBadQuery    errcode.Code = "bad_query"
-	codeBadHeader   errcode.Code = "bad_header"
 	codeUnavailable errcode.Code = "store_unavailable"
 	codeInvalidBody errcode.Code = "invalid_body"
 )

@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"regexp"
 	"time"
+
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 var ioregUUID = regexp.MustCompile(`"IOPlatformUUID" = "([^"]+)"`)
@@ -23,7 +25,7 @@ func Machine(ctx context.Context) string {
 	if m == nil {
 		return ""
 	}
-	return machineValue(kindMacOS, string(m[1]))
+	return machineValue(wire.MachineMacOS, string(m[1]))
 }
 
 // InContainer is false: the container check reads Linux marker files.

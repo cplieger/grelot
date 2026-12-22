@@ -52,7 +52,7 @@ func TestPostAboutShape(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)
-			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", tc.body))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "test:s-ada", tc.body))
 			if env := envelope(t, rec); rec.Code != http.StatusBadRequest || env.Code != codeInvalidBody || !hasField(env, tc.field, tc.code) {
 				t.Errorf("answer %d %s %+v, want 400 invalid_body with {%s, %s}", rec.Code, env.Code, env.Fields, tc.field, tc.code)
 			}
@@ -69,7 +69,7 @@ func TestPostAboutShape(t *testing.T) {
 func TestPostComment(t *testing.T) {
 	h := newHarness(t)
 	h.msg.hint = &store.Target{Kind: rule.ThreadPath, Path: "/workspace/x"}
-	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", commentBody("poll", 10560, rule.WakeNone)))
+	rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "test:s-ada", commentBody("poll", 10560, rule.WakeNone)))
 	if rec.Code != http.StatusCreated || len(h.msg.posts) != 1 {
 		t.Fatalf("answer %d %s, posts %+v", rec.Code, rec.Body, h.msg.posts)
 	}
@@ -124,7 +124,7 @@ func TestPostRootRefusals(t *testing.T) {
 		t.Run(string(tc.code), func(t *testing.T) {
 			h := newHarness(t)
 			h.msg.postErr = tc.err
-			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "s-ada", commentBody("poll", 10560, rule.WakeNone)))
+			rec := h.serve(req(t, http.MethodPost, "/api/posts", "key k1", "test:s-ada", commentBody("poll", 10560, rule.WakeNone)))
 			env := envelope(t, rec)
 			if rec.Code != tc.status || env.Code != tc.code || !hasField(env, tc.field, tc.code) {
 				t.Errorf("answer %d %s %+v, want %d %s with {%s, %s}", rec.Code, env.Code, env.Fields, tc.status, tc.code, tc.field, tc.code)
@@ -155,7 +155,7 @@ func TestRowsOfServerPostsAndComments(t *testing.T) {
 			About: store.About{Kind: rule.AboutPost, ID: 4, Removed: true}, Subject: "late", Body: "b",
 		},
 	}
-	rec := h.serve(req(t, http.MethodGet, "/api/history?limit=10", "key k1", "s-ada", nil))
+	rec := h.serve(req(t, http.MethodGet, "/api/history?limit=10", "key k1", "test:s-ada", nil))
 	var page struct {
 		Items []map[string]json.RawMessage `json:"items"`
 	}

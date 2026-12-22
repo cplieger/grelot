@@ -87,8 +87,8 @@ func TestContract(t *testing.T) {
 		t.Fatalf("project: %d %s", pr.Code, pr.Body)
 	}
 	project := decode[ProjectRow](t, pr)
-	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	ada := func(m, target string, body any) *http.Request { return req(t, m, target, "key k1", "s-ada", body) }
+	link := decode[DelegateAnswer](t, h.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+	ada := func(m, target string, body any) *http.Request { return req(t, m, target, "key k1", "test:s-ada", body) }
 	user := func(m, target string, body any) *http.Request { return req(t, m, target, "session s1", "", body) }
 	tagged := func(r *http.Request, tag string) *http.Request {
 		r.Header.Set("If-Match", `"`+tag+`"`)
@@ -125,7 +125,7 @@ func TestContract(t *testing.T) {
 		{Row: "tasks.update", Request: tagged(ada(http.MethodPost, taskURL(a.ID, "update"), map[string]any{"title": "a2"}), a.Tag)},
 		{Row: "tasks.take", Request: ada(http.MethodPost, taskURL(a.ID, "take"), map[string]any{})},
 		{Row: "tasks.give", Request: ada(http.MethodPost, taskURL(a.ID, "give"), map[string]any{"to": "bob"})},
-		{Row: "tasks.release", Request: req(t, http.MethodPost, taskURL(a.ID, "release"), "key k2", "s-bob", nil)},
+		{Row: "tasks.release", Request: req(t, http.MethodPost, taskURL(a.ID, "release"), "key k2", "test:s-bob", nil)},
 		{Row: "tasks.begin", Request: ada(http.MethodPost, taskURL(b.ID, "begin"), nil)},
 		{Row: "tasks.link", Request: ada(http.MethodPost, taskURL(c.ID, "link"), map[string]any{"needs": b.ID})},
 		{Row: "tasks.unlink", Request: ada(http.MethodPost, taskURL(c.ID, "unlink"), map[string]any{"needs": b.ID})},
@@ -139,7 +139,7 @@ func TestContract(t *testing.T) {
 		{Row: "projects.update", Request: tagged(ada(http.MethodPost, fmt.Sprintf("/api/projects/%d/update", project.ID), map[string]any{"outcome": "shipped"}), project.Tag)},
 		{Row: "events.wait", Request: ada(http.MethodPost, "/api/events/wait", map[string]any{"wait_ms": 1000})},
 		{Row: "delegates.create", Request: ada(http.MethodPost, "/api/delegates", map[string]any{"label": "other", "ttl_ms": 600_000})},
-		{Row: "identities.register", Request: req(t, http.MethodPost, "/api/register", "key k1", "s-sub", registerBody("", link))},
+		{Row: "identities.register", Request: req(t, http.MethodPost, "/api/register", "key k1", "test:s-sub", registerBody("", link))},
 		{Row: "identities.list", Request: user(http.MethodGet, "/api/identities", nil)},
 		{Row: "identities.transfer", Request: tagged(user(http.MethodPost, "/api/identities/ada/transfer", map[string]any{"id": ident.ID, "generation": 1, "old_key": "k1", "new_key": "k9"}), ident.Tag)},
 		{Row: "stats.get", Request: user(http.MethodGet, "/api/stats?days=3", nil)},
@@ -147,13 +147,13 @@ func TestContract(t *testing.T) {
 		{Row: "document.get", Request: req(t, http.MethodGet, "/api/openapi.json", "", "", nil)},
 		{Row: "document.reference", Request: req(t, http.MethodGet, "/api/reference", "", "", nil)},
 		{Row: "document.catalog", Request: req(t, http.MethodGet, httpwire.APICatalogPath, "", "", nil)},
-		{Row: "identities.revive", Request: req(t, http.MethodPost, "/api/revive", "key k1", "s-cyd", map[string]any{"ttl_ms": 600_000})},
+		{Row: "identities.revive", Request: req(t, http.MethodPost, "/api/revive", "key k1", "test:s-cyd", map[string]any{"ttl_ms": 600_000})},
 		{Row: "me.get", Request: ada(http.MethodGet, "/api/me", nil)},
 		{Row: "me.update", Request: ada(http.MethodPost, "/api/me/update", map[string]any{"description": "contract"})},
 		{Row: "delegates.revoke", Request: ada(http.MethodPost, "/api/delegates/spare/revoke", nil)},
 		{Row: "lifecycle.report", Request: ada(http.MethodPost, "/api/lifecycle/report", map[string]any{"event": "turn_end"})},
 		{Row: "events.hold", Request: ada(http.MethodPost, "/api/events/hold", map[string]any{"for": "stop"})},
-		{Row: "me.delete", Request: req(t, http.MethodDelete, "/api/me", "key k2", "s-bob", nil)},
+		{Row: "me.delete", Request: req(t, http.MethodDelete, "/api/me", "key k2", "test:s-bob", nil)},
 	}
 	// Every row but the Stream row, which Contract does not serve, has a
 	// case.

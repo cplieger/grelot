@@ -19,13 +19,14 @@ var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
 // lowercase letters, digits and dashes, starting with a letter or a digit.
 func ValidName(s string) bool { return namePattern.MatchString(s) }
 
-func isName(s string) bool {
-	if ValidName(s) {
-		return true
-	}
+// ValidHandle reports whether s is a delegate's handle: two names joined by
+// a slash, its parent's and its label.
+func ValidHandle(s string) bool {
 	parent, label, ok := strings.Cut(s, "/")
-	return ok && namePattern.MatchString(parent) && namePattern.MatchString(label)
+	return ok && ValidName(parent) && ValidName(label)
 }
+
+func isName(s string) bool { return ValidName(s) || ValidHandle(s) }
 
 // maxOpeningNames is the most names a post wakes, the wire's bound on a
 // post's names.

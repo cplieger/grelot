@@ -307,7 +307,7 @@ func taskRows() []httpwire.Endpoint {
 			Name: "tasks.list", Method: http.MethodGet, Path: "/tasks", Summary: "List tasks",
 			Description: "Lists the tasks the query selects, by id; without state, open tasks and drafts. With blocking, @me, @user or a name with or without its @, it lists that identity's open tasks another open task or draft directly needs, each with its dependants, unblocks_count and holds_back, by holds_back, then unblocks_count, most first, then id.",
 			Query:       reflect.TypeFor[TaskListQuery](), Response: reflect.TypeFor[httpwire.List[TaskRow]](),
-			List: true, Access: accessAgentOrOwner, Owners: listOwners,
+			List: true, Access: accessAgentOrOwner, Owners: listOwners, Codes: []errcode.Code{codeBadQuery},
 		},
 		{
 			Name: "overview.get", Method: http.MethodGet, Path: "/overview", Summary: "Overview of work",
@@ -481,7 +481,9 @@ func (s *Server) taskQuery(ctx context.Context, lq *TaskListQuery) (*store.TaskQ
 			return nil, &httpwire.Error{Code: codeNotFound, Message: msgNoIdentity}
 		}
 	default:
-		q.Blocking = ids.Name(strings.TrimPrefix(string(*lq.Blocking), "@"))
+		if q.Blocking = ids.Name(strings.TrimPrefix(string(*lq.Blocking), "@")); q.Blocking == "" {
+			return nil, refuse(codeBadQuery, "blocking names an identity: @me, @user, or a name with or without its @", errcode.FieldErrors{{Path: "blocking", Code: errcode.FieldRequired}})
+		}
 	}
 	return q, nil
 }
