@@ -59,10 +59,13 @@ func TestEnvSecret_refusals(t *testing.T) {
 	setSecret(t, "SECRET_UNSET_TOKEN", "")
 	setSecret(t, "SECRET_SPLIT_TOKEN", value+"\r\nX-Injected: 1")
 	setSecret(t, "SECRET_DEL_TOKEN", value+"\x7f")
+	setSecret(t, "SECRET_BLANK_TOKEN", "")
+	t.Setenv("SECRET_BLANK_TOKEN", "")
 	cases := []struct {
 		name, secret, want string
 	}{
 		{"an unset secret", "unset_token", "SECRET_UNSET_TOKEN is not set"},
+		{"a secret set but blank", "blank_token", "secret SECRET_BLANK_TOKEN: secret is blank"},
 		{"a secret with a line break", "split_token", "SECRET_SPLIT_TOKEN holds a character a header value cannot carry"},
 		{"a secret with a DEL byte", "del_token", "SECRET_DEL_TOKEN holds a character a header value cannot carry"},
 	}
@@ -79,6 +82,22 @@ func TestEnvSecret_refusals(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a name no variable can complete is refused without a panic", func(t *testing.T) {
+		long := strings.Repeat("a", 33)
+		value, problem := EnvSecret(long)
+		if value != nil || !strings.Contains(problem, "1 to 32 bytes") || strings.Contains(problem, long) {
+			t.Errorf("EnvSecret(33 bytes) = %v, %q; want KeyOf's refusal without the name", value, problem)
+		}
+	})
+	t.Run("a 32-byte name loads and resolves", func(t *testing.T) {
+		long := strings.Repeat("a", 32)
+		setSecret(t, "SECRET_"+strings.ToUpper(long), value)
+		file := strings.Replace(pushFile("host", ""), "door_token", long, 1)
+		doors, skipped := loadServer(t, files("host", file))
+		if len(skipped) != 0 || !slices.Equal(doors.Secrets(), []string{value}) {
+			t.Errorf("%d secrets, skipped %v; want the value", len(doors.Secrets()), skipped)
+		}
+	})
 	t.Run("a set secret resolves", func(t *testing.T) {
 		setSecret(t, "SECRET_DOOR_TOKEN", value)
 		doors, skipped := loadServer(t, files("host", pushFile("host", "")))
@@ -131,4 +150,12 @@ func TestEnvSecret_file(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the _FILE path decides beside a blank variable", func(t *testing.T) {
+		t.Setenv("SECRET_DOOR_TOKEN", "")
+		t.Setenv("SECRET_DOOR_TOKEN_FILE", write("beside", "file-value\n"))
+		doors, skipped := loadServer(t, files("host", pushFile("host", "")))
+		if len(skipped) != 0 || !slices.Equal(doors.Secrets(), []string{"file-value"}) {
+			t.Errorf("%d secrets, skipped %v; want the file's value", len(doors.Secrets()), skipped)
+		}
+	})
 }

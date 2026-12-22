@@ -223,11 +223,13 @@ func TestLoadServerDirSkips(t *testing.T) {
 	const value = "tok-value-1"
 	badName := strings.Replace(pushFile("bad-name", ""), "door_token", "door-token", 1)
 	unset := strings.Replace(pushFile("unset", ""), "door_token", "unset_token", 1)
+	longName := strings.Replace(pushFile("long-name", ""), "door_token", strings.Repeat("a", 33), 1)
 	cases := []struct {
 		name, file, want string
 	}{
 		{"an unknown key", "name: broken\ncolour: red\ndoors: []\n", "colour"},
 		{"a secret name outside [a-z0-9_]+", badName, "headers.Authorization"},
+		{"a secret name over 32 characters", longName, "1 to 32 characters"},
 		{"an unset secret", unset, "SECRET_UNSET_TOKEN is not set"},
 	}
 	for _, c := range cases {

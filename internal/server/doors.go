@@ -33,7 +33,7 @@ func loadDoors(o *Options, log *slog.Logger, m *obs.Metrics) *provider.ServerDoo
 func loadDoorsFrom(fsys fs.FS, log *slog.Logger, m *obs.Metrics) *provider.ServerDoors {
 	doors, skipped, err := provider.LoadServerDir(fsys, push.EnvSecret)
 	if err != nil {
-		log.Error(msgProviderInvalid, "key", string(keyProvidersDir), "problem", err.Error())
+		log.Error(msgProviderInvalid, "key", keyProvidersDir.String(), "problem", err.Error())
 		m.ProvidersInvalid.Set(1)
 		return &provider.ServerDoors{}
 	}

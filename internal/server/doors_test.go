@@ -154,6 +154,14 @@ func TestDoors_anUnreadableFolderIsOneLineAndNoDoor(t *testing.T) {
 	if len(lines) != 1 || lines[0]["key"] != "PROVIDERS_DIR" {
 		t.Errorf("provider invalid lines = %v, want one naming PROVIDERS_DIR", lines)
 	}
+	for _, r := range h.logs.lines(slog.LevelError, msgProviderInvalid) {
+		r.Attrs(func(a slog.Attr) bool {
+			if a.Key == "key" && a.Value.Kind() != slog.KindString {
+				t.Errorf("key attribute is a %v, want a string a JSON handler writes as the name", a.Value.Kind())
+			}
+			return true
+		})
+	}
 }
 
 func TestDoors_aMissingFolderHoldsNoDoorAndLogsNothing(t *testing.T) {

@@ -18,10 +18,13 @@ import (
 // masked.Secret until a header renders it; no problem text names a value
 // or a path.
 func EnvSecret(name string) (value provider.Secret, problem string) {
-	key := secretKey(name)
+	key, err := envx.KeyOf("SECRET_", strings.ToUpper(name))
+	if err != nil {
+		return nil, "secret: " + err.Error()
+	}
 	v, source, err := envx.SecretWithSource(key)
 	if err != nil {
-		return nil, secretProblem(name, err)
+		return nil, secretProblem(name, key, err)
 	}
 	if !safetext.HeaderValue(v.Reveal()) {
 		if source == envx.SecretSourceFile {
@@ -34,15 +37,7 @@ func EnvSecret(name string) (value provider.Secret, problem string) {
 
 var _ provider.SecretResolver = EnvSecret
 
-// secretKey is the variable a secret name reads. Load admits only
-// [a-z0-9_]+ names, so the key is always a valid name and envx never panics.
-func secretKey(name string) envx.Key { return envx.Key("SECRET_" + strings.ToUpper(name)) }
-
-// secretProblem names why a secret failed: the unset key, the blank _FILE
-// with its fix, or else envx's own message, which names the variable that
-// failed and why but never the value or the path.
-func secretProblem(name string, err error) string {
-	key := string(secretKey(name))
+func secretProblem(name string, key envx.Key, err error) string {
 	_, missing := errors.AsType[*envx.MissingError](err)
 	switch {
 	case missing:

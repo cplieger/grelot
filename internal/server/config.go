@@ -44,17 +44,16 @@ type Config struct {
 	ReservationMaxTTL time.Duration
 }
 
-// The environment keys LoadConfig reads.
-const (
-	keyToken             envx.Key = "GRELOT_TOKEN" //nolint:gosec // an environment variable name, not a credential
-	keyPathRoot          envx.Key = "GRELOT_PATH_ROOT"
-	keyStorePath         envx.Key = "STORE_PATH"
-	keyMaxBytes          envx.Key = "STORE_MAX_BYTES"
-	keyThreadTTL         envx.Key = "THREAD_TTL"
-	keyDormantTTL        envx.Key = "DORMANT_TTL"
-	keyReservationMaxTTL envx.Key = "RESERVATION_MAX_TTL"
-	keyProvidersDir      envx.Key = "PROVIDERS_DIR"
-	keyListenAddr        envx.Key = "LISTEN_ADDR"
+var (
+	keyToken             = envx.K("GRELOT_TOKEN")
+	keyPathRoot          = envx.K("GRELOT_PATH_ROOT")
+	keyStorePath         = envx.K("STORE_PATH")
+	keyMaxBytes          = envx.K("STORE_MAX_BYTES")
+	keyThreadTTL         = envx.K("THREAD_TTL")
+	keyDormantTTL        = envx.K("DORMANT_TTL")
+	keyReservationMaxTTL = envx.K("RESERVATION_MAX_TTL")
+	keyProvidersDir      = envx.K("PROVIDERS_DIR")
+	keyListenAddr        = envx.K("LISTEN_ADDR")
 )
 
 // defaultListenAddr is the port the image exposes.
