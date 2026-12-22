@@ -11,26 +11,33 @@ import (
 )
 
 // pushFile is a provider file with one http door whose header reads the
-// secret token_name.
+// secret door_token.
 func pushFile(name, match string) string {
 	return "name: " + name + "\ndoors:\n  - name: push\n    layer: 1\n    transport: http\n" +
 		"    url: 'https://receiver.example/notify/{{path .Session}}'\n    body: '{\"line\": {{json .Line}}}'\n" +
 		"    headers: {Authorization: 'Bearer {{secret \"door_token\"}}'}\n" + match
 }
 
-// setSecret sets key to value, unset for "", and unsets key_FILE, so an
-// inherited one never reaches a test.
+// setSecret sets key to value, a blank one included, and unsets key_FILE,
+// so an inherited one never reaches a test.
 func setSecret(t *testing.T, key, value string) {
 	t.Helper()
-	t.Setenv(key+"_FILE", "")
-	if err := os.Unsetenv(key + "_FILE"); err != nil {
-		t.Fatal(err)
-	}
+	unsetEnv(t, key+"_FILE")
 	t.Setenv(key, value)
-	if value == "" {
-		if err := os.Unsetenv(key); err != nil {
-			t.Fatal(err)
-		}
+}
+
+// unsetSecret unsets key and key_FILE.
+func unsetSecret(t *testing.T, key string) {
+	t.Helper()
+	unsetEnv(t, key+"_FILE")
+	unsetEnv(t, key)
+}
+
+func unsetEnv(t *testing.T, name string) {
+	t.Helper()
+	t.Setenv(name, "")
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -219,7 +226,7 @@ func TestLoadServerDirConflict(t *testing.T) {
 
 func TestLoadServerDirSkips(t *testing.T) {
 	setSecret(t, "SECRET_DOOR_TOKEN", "tok-value-1")
-	setSecret(t, "SECRET_UNSET_TOKEN", "")
+	unsetSecret(t, "SECRET_UNSET_TOKEN")
 	const value = "tok-value-1"
 	badName := strings.Replace(pushFile("bad-name", ""), "door_token", "door-token", 1)
 	unset := strings.Replace(pushFile("unset", ""), "door_token", "unset_token", 1)

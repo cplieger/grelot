@@ -38,29 +38,36 @@ func loadServer(t *testing.T, fsys fstest.MapFS) (*provider.ServerDoors, []*prov
 	return doors, skipped
 }
 
-// setSecret sets key to value, unset for "", and unsets key_FILE, which
-// envx reads in key's place: an inherited one would swap in its credential.
+// setSecret sets key to value, a blank one included, and unsets key_FILE,
+// which envx reads in key's place: an inherited one would swap in its
+// credential.
 func setSecret(t *testing.T, key, value string) {
 	t.Helper()
-	t.Setenv(key+"_FILE", "")
-	if err := os.Unsetenv(key + "_FILE"); err != nil {
-		t.Fatal(err)
-	}
+	unsetEnv(t, key+"_FILE")
 	t.Setenv(key, value)
-	if value == "" {
-		if err := os.Unsetenv(key); err != nil {
-			t.Fatal(err)
-		}
+}
+
+// unsetSecret unsets key and key_FILE.
+func unsetSecret(t *testing.T, key string) {
+	t.Helper()
+	unsetEnv(t, key+"_FILE")
+	unsetEnv(t, key)
+}
+
+func unsetEnv(t *testing.T, name string) {
+	t.Helper()
+	t.Setenv(name, "")
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestEnvSecret_refusals(t *testing.T) {
 	const value = "tok-value-1"
-	setSecret(t, "SECRET_UNSET_TOKEN", "")
+	unsetSecret(t, "SECRET_UNSET_TOKEN")
 	setSecret(t, "SECRET_SPLIT_TOKEN", value+"\r\nX-Injected: 1")
 	setSecret(t, "SECRET_DEL_TOKEN", value+"\x7f")
 	setSecret(t, "SECRET_BLANK_TOKEN", "")
-	t.Setenv("SECRET_BLANK_TOKEN", "")
 	cases := []struct {
 		name, secret, want string
 	}{
@@ -89,6 +96,10 @@ func TestEnvSecret_refusals(t *testing.T) {
 			t.Errorf("EnvSecret(33 bytes) = %v, %q; want KeyOf's refusal without the name", value, problem)
 		}
 	})
+}
+
+func TestEnvSecret_resolves(t *testing.T) {
+	const value = "tok-value-1"
 	t.Run("a 32-byte name loads and resolves", func(t *testing.T) {
 		long := strings.Repeat("a", 32)
 		setSecret(t, "SECRET_"+strings.ToUpper(long), value)
