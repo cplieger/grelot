@@ -81,6 +81,8 @@ func TestFailureOf(t *testing.T) {
 		{"a proxy answering 501 to CONNECT", &proxyAnswerError{status: 501}, failProxyRefused, false},
 		{"a SOCKS proxy refusing the login", &net.OpError{Op: "socks connect", Err: errors.New("username/password authentication failed")}, failProxyRefused, false},
 		{"a SOCKS ruleset's denial", &net.OpError{Op: "socks connect", Err: errors.New("connection not allowed by ruleset")}, failProxyRefused, false},
+		{"a SOCKS reply cut short", &net.OpError{Op: "socks connect", Err: io.ErrUnexpectedEOF}, failProxy, true},
+		{"a SOCKS handshake timeout", &net.OpError{Op: "socks connect", Err: timeoutError{}}, failTimeout, true},
 		{"a body over the cap", errTooLarge, failTooLarge, false},
 		{"an HTTP/2 GOAWAY", errors.New("http2: server sent GOAWAY and closed the connection"), failReset, true},
 		{"anything else", errors.New("odd"), failOther, false},

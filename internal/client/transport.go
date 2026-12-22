@@ -344,10 +344,15 @@ var socksTransient = []string{
 }
 
 func socksClass(err error) failure {
-	if err != nil && slices.ContainsFunc(socksTransient, func(s string) bool { return strings.Contains(err.Error(), s) }) {
-		return failProxy
-	}
-	if errnoIn(err, refusedErrnos) || errnoIn(err, resetErrnos) || errors.Is(err, io.EOF) {
+	var netErr net.Error
+	switch {
+	case err == nil:
+		return failProxyRefused
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return failTimeout
+	case slices.ContainsFunc(socksTransient, func(s string) bool { return strings.Contains(err.Error(), s) }),
+		errnoIn(err, refusedErrnos), errnoIn(err, resetErrnos), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		// A reply cut short by a closed connection is a proxy failing for now.
 		return failProxy
 	}
 	return failProxyRefused

@@ -62,12 +62,12 @@ func providerDiffer(data []byte) string {
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return "go-yaml refuses a file yamlite reads: " + err.Error()
+		return "go-yaml refuses a file yamlite reads"
 	}
 	var v4 Provider
 	if len(doc.Content) > 0 {
 		if err := doc.Decode(&v4); err != nil {
-			return "go-yaml cannot decode a file yamlite decodes: " + err.Error()
+			return "go-yaml cannot decode a file yamlite decodes"
 		}
 	}
 	if !reflect.DeepEqual(lite, v4) {
@@ -78,7 +78,7 @@ func providerDiffer(data []byte) string {
 		Doors []map[string]any `yaml:"doors"`
 	}
 	if err := yaml.Unmarshal(data, &keys); err != nil {
-		return "go-yaml cannot read the keys: " + err.Error()
+		return "go-yaml cannot read the keys"
 	}
 	got := presence(root)
 	want := rawKeys{top: map[string]bool{}}
@@ -126,7 +126,7 @@ func refusedOnlyBySubset(data []byte, err error) string {
 	if yaml.Load(data, &v4, yaml.WithKnownFields()) != nil {
 		return ""
 	}
-	return "yamlite refuses a file go-yaml reads strictly: " + err.Error()
+	return "yamlite refuses a file go-yaml reads strictly"
 }
 
 // The shipped files decode the same under both, keys included.
