@@ -203,8 +203,6 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 	return got, nil
 }
 
-// unreachable is the error of a call under callCtx that ended in err
-// before its answer was read whole.
 func (a *API) unreachable(callCtx context.Context, err error) *UnreachableError {
 	f := failureOf(callCtx, err)
 	return &UnreachableError{Server: a.server, Timeout: f == failTimeout || f == failDeadline, failure: f}

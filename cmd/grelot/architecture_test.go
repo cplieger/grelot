@@ -51,7 +51,11 @@ func TestNoPrivateNetworkAddresses(t *testing.T) {
 	}
 	out, err := exec.CommandContext(t.Context(), git, "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output()
 	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
+		// A source copy with no repository, such as a module download.
+		if os.Getenv("CI") != "" {
+			t.Fatalf("CI is set and git cannot list the repository's files: %v", err)
+		}
+		t.Skipf("git cannot list the repository's files: %v", err)
 	}
 	for name := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -80,10 +84,12 @@ var (
 	sharedSpace = netip.PrefixFrom(netip.AddrFrom4([4]byte{100, 64}), 10)
 )
 
-// privateAddressLines answers the lines of data, read as UTF-16 when it
-// starts with that byte order mark, that hold an IPv4 address of a
-// private, shared (RFC 6598) or link-local network.
+// privateAddressLines answers the lines of data that hold an address of a
+// private, shared (RFC 6598) or link-local IPv4 network. A file that starts
+// with a UTF-16 byte order mark is read both as UTF-16 and as bytes, since
+// a binary file can start with those bytes too.
 func privateAddressLines(data []byte) []int {
+	texts := [][]byte{data}
 	var order binary.ByteOrder
 	switch {
 	case bytes.HasPrefix(data, []byte{0xff, 0xfe}):
@@ -96,18 +102,21 @@ func privateAddressLines(data []byte) []int {
 		for i := range units {
 			units[i] = order.Uint16(data[2+2*i:])
 		}
-		data = []byte(string(utf16.Decode(units)))
+		texts = append(texts, []byte(string(utf16.Decode(units))))
 	}
 	var lines []int
-	for i, l := range bytes.Split(data, []byte("\n")) {
-		if slices.ContainsFunc(dottedQuad.FindAll(l, -1), func(b []byte) bool {
-			a, err := netip.ParseAddr(string(b))
-			return err == nil && (a.IsPrivate() || a.IsLinkLocalUnicast() || sharedSpace.Contains(a))
-		}) {
-			lines = append(lines, i+1)
+	for _, text := range texts {
+		for i, l := range bytes.Split(text, []byte("\n")) {
+			if slices.ContainsFunc(dottedQuad.FindAll(l, -1), func(b []byte) bool {
+				a, err := netip.ParseAddr(string(b))
+				return err == nil && (a.IsPrivate() || a.IsLinkLocalUnicast() || sharedSpace.Contains(a))
+			}) {
+				lines = append(lines, i+1)
+			}
 		}
 	}
-	return lines
+	slices.Sort(lines)
+	return slices.Compact(lines)
 }
 
 func TestPrivateAddressLines(t *testing.T) {
@@ -129,6 +138,7 @@ func TestPrivateAddressLines(t *testing.T) {
 		{"no address", "10.0.0.256 v1.2.0.1", nil},
 		{"a binary file", "\x00\x01" + quad(10, 9, 8, 7) + "\x00", []int{1}},
 		{"UTF-16", utf16LE("x\r\nhost: " + quad(10, 0, 0, 1) + "\r\n"), []int{2}},
+		{"a binary file starting like UTF-16", "\xff\xfe\x00" + quad(10, 2, 3, 4) + "\x00", []int{1}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

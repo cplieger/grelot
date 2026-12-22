@@ -69,6 +69,9 @@ func Parse(data []byte) (*Node, error) {
 	if p.atEnd() {
 		return nil, nil
 	}
+	if marker(p.lines[p.pos], "...") {
+		return nil, p.documentEnd()
+	}
 	first := p.lines[p.pos]
 	var root *Node
 	switch _, _, ok := splitKey(first.text); {

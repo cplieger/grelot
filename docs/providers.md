@@ -25,7 +25,7 @@ It exits 0 when the file is valid, and otherwise 1 with one line per problem, ea
 
 ## The YAML grelot reads
 
-A provider file and the client's `config.yaml` are one YAML document, a mapping, in the subset the client reads with its own reader, so it needs no YAML library. Save the file as UTF-8 or UTF-16. A UTF-16 file must start with a byte order mark, which Windows PowerShell 5.1 writes when you save with `>` or `Out-File`. The subset covers block and flow mappings and sequences, plain, single-quoted and double-quoted values, `|` and `>` block values with an optional `-`, comments and a leading `---`. A flow collection (`{...}` or `[...]`) and a quoted value end on the line they start on.
+A provider file and the client's `config.yaml` are one YAML document, a mapping, in the subset the client reads with its own reader, so it needs no YAML library. Save the file as UTF-8 or UTF-16. A UTF-16 file must start with a byte order mark, which Windows PowerShell 5.1 writes by default when you save with `>` or `Out-File`. The subset covers block and flow mappings and sequences, plain, single-quoted and double-quoted values, `|` and `>` block values with an optional `-`, comments and a leading `---`. A flow collection (`{...}` or `[...]`) and a quoted value end on the line they start on.
 
 These are refused, each with its line and never its value:
 
