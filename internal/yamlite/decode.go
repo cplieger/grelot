@@ -14,13 +14,17 @@ import (
 
 var durationType = reflect.TypeFor[time.Duration]()
 
+// keyLike is a key an unknown-key refusal may name: a word of the kind a
+// field is spelled with, never a URL or other text that can hold a login.
+var keyLike = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 // refRe is an environment reference, ${NAME}.
 var refRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
 // null reports whether n is a null: an empty value, "~" or null in any of
 // YAML's three spellings, unquoted.
 func (n *Node) null() bool {
-	if n.Kind != Scalar || !n.Plain {
+	if n.kind != scalarNode || !n.Plain {
 		return false
 	}
 	switch n.Value {
@@ -37,7 +41,7 @@ var yamlStyleFloat = regexp.MustCompile(`^[-+]?(\.\d+|\d+(\.\d*)?)([eE][-+]?\d+)
 // plain one that go-yaml resolves to no null, bool or number. A plain
 // timestamp counts as a string, the text a string field takes.
 func (n *Node) str() bool {
-	if n.Kind != Scalar {
+	if n.kind != scalarNode {
 		return false
 	}
 	if !n.Plain {
@@ -94,13 +98,13 @@ func (n *Node) strings() []string {
 	switch {
 	case n == nil:
 		return nil
-	case n.Kind == Mapping:
+	case n.kind == mappingNode:
 		var out []string
 		for i := 1; i < len(n.Content); i += 2 {
 			out = append(out, n.Content[i].strings()...)
 		}
 		return out
-	case n.Kind == Sequence:
+	case n.kind == sequenceNode:
 		var out []string
 		for _, c := range n.Content {
 			out = append(out, c.strings()...)
@@ -114,7 +118,7 @@ func (n *Node) strings() []string {
 
 // Keys answers a mapping's keys in order, nil for any other node.
 func (n *Node) Keys() []string {
-	if n == nil || n.Kind != Mapping {
+	if n == nil || n.kind != mappingNode {
 		return nil
 	}
 	keys := make([]string, 0, len(n.Content)/2)
@@ -126,7 +130,7 @@ func (n *Node) Keys() []string {
 
 // Get answers a mapping's value for key, nil when it has none.
 func (n *Node) Get(key string) *Node {
-	if n == nil || n.Kind != Mapping {
+	if n == nil || n.kind != mappingNode {
 		return nil
 	}
 	for i := 0; i < len(n.Content); i += 2 {
@@ -177,7 +181,7 @@ func decode(n *Node, v reflect.Value, path string) error {
 	case reflect.Slice:
 		return decodeSlice(n, v, path)
 	case reflect.String:
-		if n.Kind != Scalar {
+		if n.kind != scalarNode {
 			return typeError(n, path, "a string")
 		}
 		v.SetString(n.Value)
@@ -190,7 +194,7 @@ func decode(n *Node, v reflect.Value, path string) error {
 		}
 		return decodeInt(n, v, path)
 	}
-	return &Error{Line: n.Line, Problem: fmt.Sprintf("%s: yamlite cannot decode into %s", where(path), v.Type())}
+	return &syntaxError{Line: n.Line, Problem: fmt.Sprintf("%s: yamlite cannot decode into %s", where(path), v.Type())}
 }
 
 func where(path string) string {
@@ -201,11 +205,11 @@ func where(path string) string {
 }
 
 func typeError(n *Node, path, want string) error {
-	return &Error{Line: n.Line, Problem: fmt.Sprintf("%s must be %s", where(path), want)}
+	return &syntaxError{Line: n.Line, Problem: fmt.Sprintf("%s must be %s", where(path), want)}
 }
 
 func decodeBool(n *Node, v reflect.Value, path string) error {
-	if n.Kind == Scalar {
+	if n.kind == scalarNode {
 		switch n.Value {
 		case "y", "Y", "yes", "Yes", "YES", "on", "On", "ON":
 			v.SetBool(true)
@@ -237,11 +241,30 @@ func decodeInt(n *Node, v reflect.Value, path string) error {
 	return nil
 }
 
-// integer is the whole number go-yaml reads a plain scalar as: an int in
-// any base ParseInt reads with underscores dropped, or a float with no
-// fraction.
+// wholeInt is the integer go-yaml resolves a plain scalar to, in any base
+// ParseInt reads with underscores dropped; a float is none.
+func (n *Node) wholeInt() (int64, bool) {
+	if n.kind != scalarNode || !n.Plain || n.Value == "" {
+		return 0, false
+	}
+	if c := n.Value[0]; (c < '0' || c > '9') && c != '-' && c != '+' {
+		return 0, false
+	}
+	plain := strings.ReplaceAll(n.Value, "_", "")
+	if i, err := strconv.ParseInt(plain, 0, 64); err == nil {
+		return i, true
+	}
+	u, err := strconv.ParseUint(strings.TrimPrefix(plain, "+"), 0, 64)
+	if err != nil || u > math.MaxInt64 {
+		return 0, false
+	}
+	return int64(u), true
+}
+
+// integer is the whole number go-yaml reads a plain scalar as into an int:
+// an integer, or a float with no fraction.
 func (n *Node) integer() (int64, bool) {
-	if n.Kind != Scalar || !n.Plain || n.Value == "" {
+	if n.kind != scalarNode || !n.Plain || n.Value == "" {
 		return 0, false
 	}
 	plain := strings.ReplaceAll(n.Value, "_", "")
@@ -250,7 +273,10 @@ func (n *Node) integer() (int64, bool) {
 			return i, true
 		}
 		if u, err := strconv.ParseUint(strings.TrimPrefix(plain, "+"), 0, 64); err == nil {
-			return int64(u), u <= math.MaxInt64 //nolint:gosec // the bound is checked beside it
+			if u > math.MaxInt64 {
+				return 0, false
+			}
+			return int64(u), true
 		}
 	}
 	return wholeFloat(n.Value, plain)
@@ -269,10 +295,10 @@ func wholeFloat(v, plain string) (int64, bool) {
 }
 
 func decodeDuration(n *Node, v reflect.Value, path string) error {
-	if n.Kind != Scalar {
+	if n.kind != scalarNode {
 		return typeError(n, path, "a duration with its unit (30s, 1m, 2h)")
 	}
-	if i, ok := n.integer(); ok {
+	if i, ok := n.wholeInt(); ok {
 		if i == 0 {
 			v.SetInt(0)
 			return nil
@@ -291,7 +317,7 @@ func decodeDuration(n *Node, v reflect.Value, path string) error {
 }
 
 func decodeSlice(n *Node, v reflect.Value, path string) error {
-	if n.Kind != Sequence {
+	if n.kind != sequenceNode {
 		return typeError(n, path, "a list")
 	}
 	s := reflect.MakeSlice(v.Type(), 0, len(n.Content))
@@ -321,18 +347,18 @@ func nillable(k reflect.Kind) bool {
 // decodeMap fills a map with string keys. An entry's path names its
 // position, never its key, which can be a remote URL with a login.
 func decodeMap(n *Node, v reflect.Value, path string) error {
-	if n.Kind != Mapping {
+	if n.kind != mappingNode {
 		return typeError(n, path, "a mapping")
 	}
 	if v.Type().Key().Kind() != reflect.String {
-		return &Error{Line: n.Line, Problem: fmt.Sprintf("%s: yamlite decodes only string keys", where(path))}
+		return &syntaxError{Line: n.Line, Problem: fmt.Sprintf("%s: yamlite decodes only string keys", where(path))}
 	}
 	if v.IsNil() {
 		v.Set(reflect.MakeMap(v.Type()))
 	}
 	for i := 0; i < len(n.Content); i += 2 {
 		key, value := n.Content[i], n.Content[i+1]
-		if key.null() || key.Kind != Scalar {
+		if key.null() || key.kind != scalarNode {
 			// go-yaml leaves out an entry whose key is null.
 			continue
 		}
@@ -422,7 +448,7 @@ func fieldOf(v reflect.Value, index []int) reflect.Value {
 }
 
 func decodeStruct(n *Node, v reflect.Value, path string) error {
-	if n.Kind != Mapping {
+	if n.kind != mappingNode {
 		return typeError(n, path, "a mapping")
 	}
 	byKey := fields(v.Type())
@@ -430,11 +456,14 @@ func decodeStruct(n *Node, v reflect.Value, path string) error {
 		key, value := n.Content[i], n.Content[i+1]
 		f, ok := byKey[key.Value]
 		if !ok {
-			msg := fmt.Sprintf("unknown configuration key %q", key.Value)
+			msg := "an unknown configuration key"
+			if keyLike.MatchString(key.Value) {
+				msg = fmt.Sprintf("unknown configuration key %q", key.Value)
+			}
 			if path != "" {
 				msg += " in " + path
 			}
-			return &Error{Line: key.Line, Problem: msg}
+			return &syntaxError{Line: key.Line, Problem: msg}
 		}
 		if err := decode(value, fieldOf(v, f.index), join(path, key.Value)); err != nil {
 			return err

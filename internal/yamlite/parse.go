@@ -14,47 +14,47 @@ import (
 	"unicode/utf8"
 )
 
-// Kind is a node's kind.
-type Kind int
+// kind is a node's kind.
+type kind int
 
-// The node kinds. Null is an empty value, "~" or a plain null.
+// The node kinds.
 const (
-	Scalar Kind = iota + 1
-	Mapping
-	Sequence
+	scalarNode kind = iota + 1
+	mappingNode
+	sequenceNode
 )
 
 // maxDepth bounds the nesting of mappings and sequences.
 const maxDepth = 64
 
-// Node is one value of the document. A Mapping's Content holds its keys
-// and values in turn, a Sequence's its items. A Scalar's Value is its text;
+// Node is one value of the document. A mappingNode's Content holds its keys
+// and values in turn, a sequenceNode's its items. A scalarNode's Value is its text;
 // Plain tells a plain scalar, whose type its text resolves, from a quoted
 // or block one, which is always a string.
 type Node struct {
 	Value   string
 	Content []*Node
-	Kind    Kind
+	kind    kind
 	Line    int
 	Plain   bool
 }
 
-// Error is a refusal of the input: its line, 1-based, and the problem,
-// which names a key or a construct and never a value.
-type Error struct {
+// syntaxError is a refusal of the input: its line, 1-based, and the
+// problem, which names a key or a construct and never a value.
+type syntaxError struct {
 	Problem string
 	Line    int
 }
 
-func (e *Error) Error() string {
+func (e *syntaxError) Error() string {
 	if e.Line > 0 {
 		return fmt.Sprintf("line %d: %s", e.Line, e.Problem)
 	}
 	return e.Problem
 }
 
-// ErrMultipleDocuments is a stream of more than one document.
-var ErrMultipleDocuments = errors.New("more than one YAML document; remove the '---' separator")
+// errMultipleDocuments is a stream of more than one document.
+var errMultipleDocuments = errors.New("more than one YAML document; remove the '---' separator")
 
 // Parse reads data as one YAML document, a mapping, and answers its root,
 // nil for an empty document.
@@ -72,10 +72,10 @@ func Parse(data []byte) (*Node, error) {
 	first := p.lines[p.pos]
 	var root *Node
 	switch _, _, ok := splitKey(first.text); {
-	case first.indent == 0 && strings.HasPrefix(first.text, "{"):
+	case strings.HasPrefix(first.text, "{"):
 		root, err = p.flowValue(0)
-	case !ok || isSeqItem(first.text) || first.indent != 0:
-		return nil, &Error{Line: first.num, Problem: "the file must be a mapping of keys to values, starting at its first column"}
+	case !ok || isSeqItem(first.text):
+		return nil, &syntaxError{Line: first.num, Problem: "the file must be a mapping of keys to values"}
 	default:
 		root, err = p.block(0, -1, 0)
 	}
@@ -106,18 +106,18 @@ func newParser(data []byte) (*parser, error) {
 	s := string(data)
 	s = strings.TrimPrefix(s, "\ufeff")
 	if !utf8.ValidString(s) {
-		return nil, &Error{Problem: "the file is not valid UTF-8"}
+		return nil, &syntaxError{Problem: "the file is not valid UTF-8"}
 	}
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	if i := strings.IndexByte(s, '\r'); i >= 0 {
-		return nil, &Error{Line: strings.Count(s[:i], "\n") + 1, Problem: "a carriage return is allowed only before a line feed"}
+		return nil, &syntaxError{Line: strings.Count(s[:i], "\n") + 1, Problem: "a carriage return is allowed only before a line feed"}
 	}
 	p := &parser{open: !strings.HasSuffix(s, "\n")}
 	// A final line break ends the last line; it starts no empty one.
 	for i, raw := range strings.Split(strings.TrimSuffix(s, "\n"), "\n") {
 		num := i + 1
 		if strings.ContainsFunc(raw, unprintable) {
-			return nil, &Error{Line: num, Problem: "a control character is not allowed"}
+			return nil, &syntaxError{Line: num, Problem: "a control character is not allowed"}
 		}
 		indent := len(raw) - len(strings.TrimLeft(raw, " "))
 		p.lines = append(p.lines, line{text: raw[indent:], num: num, indent: indent})
@@ -151,7 +151,7 @@ func (p *parser) nextLine() (l line, more bool, err error) {
 // block scalar's own lines may start with one past their indentation.
 func tabIndent(l line) error {
 	if strings.HasPrefix(l.text, "\t") {
-		return &Error{Line: l.num, Problem: "a tab is not allowed as indentation"}
+		return &syntaxError{Line: l.num, Problem: "a tab is not allowed as indentation"}
 	}
 	return nil
 }
@@ -187,14 +187,14 @@ func (p *parser) documentStart() error {
 	}
 	l := p.lines[p.pos]
 	if l.indent == 0 && strings.HasPrefix(l.text, "%") {
-		return &Error{Line: l.num, Problem: "a YAML directive is not allowed"}
+		return &syntaxError{Line: l.num, Problem: "a YAML directive is not allowed"}
 	}
 	if marker(l, "...") {
-		return &Error{Line: l.num, Problem: "a document end marker '...' before any value"}
+		return &syntaxError{Line: l.num, Problem: "a document end marker '...' before any value"}
 	}
 	if marker(l, "---") {
 		if rest := strings.Trim(l.text[3:], " \t"); rest != "" && rest[0] != '#' {
-			return &Error{Line: l.num, Problem: "a value on the '---' line is not allowed; start it on the next line"}
+			return &syntaxError{Line: l.num, Problem: "a value on the '---' line is not allowed; start it on the next line"}
 		}
 		p.pos++
 	}
@@ -209,7 +209,7 @@ func (p *parser) documentEnd() error {
 	l := p.lines[p.pos]
 	if marker(l, "...") {
 		if rest := strings.Trim(l.text[3:], " \t"); rest != "" && rest[0] != '#' {
-			return &Error{Line: l.num, Problem: "unexpected text after the document end marker '...'"}
+			return &syntaxError{Line: l.num, Problem: "unexpected text after the document end marker '...'"}
 		}
 		p.pos++
 		p.skipBlank()
@@ -218,27 +218,27 @@ func (p *parser) documentEnd() error {
 		}
 	}
 	if marker(p.lines[p.pos], "---") {
-		return ErrMultipleDocuments
+		return errMultipleDocuments
 	}
-	return &Error{Line: p.lines[p.pos].num, Problem: "unexpected text after the document's value; check its indentation"}
+	return &syntaxError{Line: p.lines[p.pos].num, Problem: "unexpected text after the document's value; check its indentation"}
 }
 
 // block reads the block node whose first line is the next non-blank line,
 // indented at least min, under a key or dash indented parent.
 func (p *parser) block(minIndent, parent, depth int) (*Node, error) {
 	if depth > maxDepth {
-		return nil, &Error{Line: p.lines[p.pos].num, Problem: fmt.Sprintf("nesting deeper than %d levels", maxDepth)}
+		return nil, &syntaxError{Line: p.lines[p.pos].num, Problem: fmt.Sprintf("nesting deeper than %d levels", maxDepth)}
 	}
 	p.skipBlank()
 	if p.pos >= len(p.lines) {
-		return nil, &Error{Line: p.lines[len(p.lines)-1].num, Problem: "a value is missing"}
+		return nil, &syntaxError{Line: p.lines[len(p.lines)-1].num, Problem: "a value is missing"}
 	}
 	l := p.lines[p.pos]
 	if err := tabIndent(l); err != nil {
 		return nil, err
 	}
 	if l.indent < minIndent {
-		return nil, &Error{Line: l.num, Problem: "a value is missing; check the indentation"}
+		return nil, &syntaxError{Line: l.num, Problem: "a value is missing; check the indentation"}
 	}
 	if isSeqItem(l.text) {
 		return p.sequence(l.indent, depth)
@@ -255,7 +255,7 @@ func isSeqItem(text string) bool {
 }
 
 func (p *parser) sequence(indent, depth int) (*Node, error) {
-	seq := &Node{Kind: Sequence, Line: p.lines[p.pos].num}
+	seq := &Node{kind: sequenceNode, Line: p.lines[p.pos].num}
 	for {
 		l, more, err := p.nextLine()
 		if err != nil {
@@ -266,7 +266,7 @@ func (p *parser) sequence(indent, depth int) (*Node, error) {
 		}
 		if l.indent != indent || !isSeqItem(l.text) {
 			if l.indent > indent {
-				return nil, &Error{Line: l.num, Problem: "unexpected indentation in a sequence"}
+				return nil, &syntaxError{Line: l.num, Problem: "unexpected indentation in a sequence"}
 			}
 			return seq, nil
 		}
@@ -284,7 +284,7 @@ func (p *parser) seqItem(indent, depth int) (*Node, error) {
 	l := p.lines[p.pos]
 	rest := strings.TrimLeft(l.text[1:], " \t")
 	if strings.Contains(l.text[1:len(l.text)-len(rest)], "\t") {
-		return nil, &Error{Line: l.num, Problem: "a tab after '-' is not allowed; use a space"}
+		return nil, &syntaxError{Line: l.num, Problem: "a tab after '-' is not allowed; use a space"}
 	}
 	if rest == "" || rest[0] == '#' {
 		p.pos++
@@ -303,17 +303,17 @@ func (p *parser) seqItem(indent, depth int) (*Node, error) {
 func (p *parser) nested(indent, depth, num int) (*Node, error) {
 	p.skipBlank()
 	if p.pos >= len(p.lines) {
-		return &Node{Kind: Scalar, Line: num, Plain: true}, nil
+		return &Node{kind: scalarNode, Line: num, Plain: true}, nil
 	}
 	l := p.lines[p.pos]
 	if l.indent > indent {
 		return p.block(indent+1, indent, depth)
 	}
-	return &Node{Kind: Scalar, Line: num, Plain: true}, nil
+	return &Node{kind: scalarNode, Line: num, Plain: true}, nil
 }
 
 func (p *parser) mapping(indent, depth int) (*Node, error) {
-	m := &Node{Kind: Mapping, Line: p.lines[p.pos].num}
+	m := &Node{kind: mappingNode, Line: p.lines[p.pos].num}
 	seen := map[string]bool{}
 	for {
 		l, more, err := p.nextLine()
@@ -324,7 +324,7 @@ func (p *parser) mapping(indent, depth int) (*Node, error) {
 			return m, nil
 		}
 		if l.indent > indent {
-			return nil, &Error{Line: l.num, Problem: "unexpected indentation in a mapping"}
+			return nil, &syntaxError{Line: l.num, Problem: "unexpected indentation in a mapping"}
 		}
 		if isSeqItem(l.text) {
 			return m, nil
@@ -346,14 +346,14 @@ func (p *parser) mapping(indent, depth int) (*Node, error) {
 func entryKey(l line, seen map[string]bool) (*Node, string, error) {
 	keyText, rest, ok := splitKey(l.text)
 	if !ok {
-		return nil, "", &Error{Line: l.num, Problem: "a mapping entry needs a key and a ':'"}
+		return nil, "", &syntaxError{Line: l.num, Problem: "a mapping entry needs a key and a ':'"}
 	}
 	key, err := scalarKey(keyText, l.num)
 	if err != nil {
 		return nil, "", err
 	}
 	if seen[key.Value] {
-		return nil, "", &Error{Line: l.num, Problem: "a key is given twice in one mapping"}
+		return nil, "", &syntaxError{Line: l.num, Problem: "a key is given twice in one mapping"}
 	}
 	seen[key.Value] = true
 	return key, rest, nil
@@ -412,9 +412,9 @@ func (p *parser) inlineValue(parent, depth int, collections bool) (*Node, error)
 	case isKey && collections:
 		return p.mapping(l.indent, depth)
 	case isSeqItem(text):
-		return nil, &Error{Line: l.num, Problem: "a sequence cannot start on its key's line; start it on the next line"}
+		return nil, &syntaxError{Line: l.num, Problem: "a sequence cannot start on its key's line; start it on the next line"}
 	case isKey:
-		return nil, &Error{Line: l.num, Problem: "a value holds ': '; quote it, or start a mapping on the next line"}
+		return nil, &syntaxError{Line: l.num, Problem: "a value holds ': '; quote it, or start a mapping on the next line"}
 	}
 	return p.plainScalar(parent)
 }
@@ -426,17 +426,17 @@ func refuseStart(text string, num int) error {
 	alone := len(text) == 1 || text[1] == ' ' || text[1] == '\t'
 	switch c := text[0]; {
 	case c == '&':
-		return &Error{Line: num, Problem: "an anchor (&) is not allowed"}
+		return &syntaxError{Line: num, Problem: "an anchor (&) is not allowed"}
 	case c == '*':
-		return &Error{Line: num, Problem: "an alias (*) is not allowed"}
+		return &syntaxError{Line: num, Problem: "an alias (*) is not allowed"}
 	case c == '!':
-		return &Error{Line: num, Problem: "a tag (!) is not allowed"}
+		return &syntaxError{Line: num, Problem: "a tag (!) is not allowed"}
 	case c == '?' && alone:
-		return &Error{Line: num, Problem: "a complex key (?) is not allowed"}
+		return &syntaxError{Line: num, Problem: "a complex key (?) is not allowed"}
 	case c == ':' && alone:
-		return &Error{Line: num, Problem: "a key is missing before ':'"}
+		return &syntaxError{Line: num, Problem: "a key is missing before ':'"}
 	case strings.IndexByte("@`,]}%#", c) >= 0:
-		return &Error{Line: num, Problem: fmt.Sprintf("a plain value cannot start with %q; quote it", c)}
+		return &syntaxError{Line: num, Problem: fmt.Sprintf("a plain value cannot start with %q; quote it", c)}
 	}
 	return nil
 }
@@ -448,14 +448,14 @@ func endOfLine(rest string, num int) error {
 	if t == "" || (t[0] == '#' && len(t) < len(rest)) {
 		return nil
 	}
-	return &Error{Line: num, Problem: "unexpected text after a value"}
+	return &syntaxError{Line: num, Problem: "unexpected text after a value"}
 }
 
 // plainScalar reads a block-context plain scalar: the current line's text
 // to a comment, folded with every later line indented past parent.
 func (p *parser) plainScalar(parent int) (*Node, error) {
 	l := p.lines[p.pos]
-	n := &Node{Kind: Scalar, Line: l.num, Plain: true}
+	n := &Node{kind: scalarNode, Line: l.num, Plain: true}
 	parts := []string{stripComment(l.text)}
 	// A comment ends the value: no later line continues it.
 	commented := parts[0] != strings.TrimRight(l.text, " \t")
@@ -490,7 +490,7 @@ func (p *parser) plainScalar(parent int) (*Node, error) {
 	p.pos -= breaks
 	n.Value = strings.Join(parts, "")
 	if n.Value == "" {
-		return nil, &Error{Line: l.num, Problem: "a value is missing"}
+		return nil, &syntaxError{Line: l.num, Problem: "a value is missing"}
 	}
 	return n, nil
 }
@@ -505,7 +505,7 @@ func continuation(next line, t string, commented bool) error {
 	body := stripComment(t) + " "
 	colon := strings.Contains(body, ": ") || strings.Contains(body, ":\t")
 	if _, _, ok := splitKey(next.text); ok || colon || commented || isSeqItem(next.text) || marker(next, "---") || marker(next, "...") {
-		return &Error{Line: next.num, Problem: "unexpected indentation after a plain value"}
+		return &syntaxError{Line: next.num, Problem: "unexpected indentation after a plain value"}
 	}
 	return nil
 }
@@ -583,25 +583,25 @@ func scalarKey(text string, num int) (*Node, error) {
 			return nil, err
 		}
 		if strings.Trim(rest, " \t") != "" {
-			return nil, &Error{Line: num, Problem: "unexpected text after a quoted key"}
+			return nil, &syntaxError{Line: num, Problem: "unexpected text after a quoted key"}
 		}
 		return n, nil
 	case '&':
-		return nil, &Error{Line: num, Problem: "an anchor (&) is not allowed"}
+		return nil, &syntaxError{Line: num, Problem: "an anchor (&) is not allowed"}
 	case '*':
-		return nil, &Error{Line: num, Problem: "an alias (*) is not allowed"}
+		return nil, &syntaxError{Line: num, Problem: "an alias (*) is not allowed"}
 	case '!':
-		return nil, &Error{Line: num, Problem: "a tag (!) is not allowed"}
+		return nil, &syntaxError{Line: num, Problem: "a tag (!) is not allowed"}
 	case '?':
-		return nil, &Error{Line: num, Problem: "a complex key (?) is not allowed"}
+		return nil, &syntaxError{Line: num, Problem: "a complex key (?) is not allowed"}
 	}
 	if text == "<<" {
-		return nil, &Error{Line: num, Problem: "a merge key (<<) is not allowed"}
+		return nil, &syntaxError{Line: num, Problem: "a merge key (<<) is not allowed"}
 	}
 	if strings.IndexByte(",[]{}#|>%@`", text[0]) >= 0 || (strings.IndexByte("-:", text[0]) >= 0 && (len(text) == 1 || text[1] == ' ' || text[1] == '\t')) {
-		return nil, &Error{Line: num, Problem: fmt.Sprintf("a key cannot start with %q; quote it", text[0])}
+		return nil, &syntaxError{Line: num, Problem: fmt.Sprintf("a key cannot start with %q; quote it", text[0])}
 	}
-	return &Node{Kind: Scalar, Value: text, Line: num, Plain: true}, nil
+	return &Node{kind: scalarNode, Value: text, Line: num, Plain: true}, nil
 }
 
 // quoted reads the quoted scalar text starts with, on one line, and
@@ -618,20 +618,20 @@ func quoted(text string, num int) (*Node, string, error) {
 				i++
 				continue
 			}
-			return &Node{Kind: Scalar, Value: b.String(), Line: num}, text[i+1:], nil
+			return &Node{kind: scalarNode, Value: b.String(), Line: num}, text[i+1:], nil
 		case q == '"' && c == '"':
-			return &Node{Kind: Scalar, Value: b.String(), Line: num}, text[i+1:], nil
+			return &Node{kind: scalarNode, Value: b.String(), Line: num}, text[i+1:], nil
 		case q == '"' && c == '\\':
 			n, err := escape(text[i+1:], &b)
 			if err != nil {
-				return nil, "", &Error{Line: num, Problem: err.Error()}
+				return nil, "", &syntaxError{Line: num, Problem: err.Error()}
 			}
 			i += n
 		default:
 			b.WriteByte(c)
 		}
 	}
-	return nil, "", &Error{Line: num, Problem: "a quoted value must end on its line"}
+	return nil, "", &syntaxError{Line: num, Problem: "a quoted value must end on its line"}
 }
 
 // escape writes the double-quoted escape s starts with, past its
@@ -696,7 +696,7 @@ func (p *parser) blockScalar(parent int) (*Node, error) {
 		return nil, err
 	}
 	last := p.pos == len(p.lines) && len(content) > 0
-	return &Node{Kind: Scalar, Value: fold(content, literal, chomp, last && p.open), Line: l.num}, nil
+	return &Node{kind: scalarNode, Value: fold(content, literal, chomp, last && p.open), Line: l.num}, nil
 }
 
 // blockHeader reads a block scalar header's chomping indicator: '-' to
@@ -708,9 +708,9 @@ func blockHeader(l line) (byte, error) {
 	for ; i < len(l.text) && i < 3; i++ {
 		switch c := l.text[i]; {
 		case c == '+':
-			return 0, &Error{Line: l.num, Problem: "keep chomping (|+ or >+) is not allowed; use | or |-"}
+			return 0, &syntaxError{Line: l.num, Problem: "keep chomping (|+ or >+) is not allowed; use | or |-"}
 		case c >= '1' && c <= '9':
-			return 0, &Error{Line: l.num, Problem: "an indentation indicator in a block scalar's header is not allowed; indent its lines instead"}
+			return 0, &syntaxError{Line: l.num, Problem: "an indentation indicator in a block scalar's header is not allowed; indent its lines instead"}
 		case c == '-' && chomp == 0:
 			chomp = c
 			continue
@@ -718,7 +718,7 @@ func blockHeader(l line) (byte, error) {
 		break
 	}
 	if err := endOfLine(l.text[i:], l.num); err != nil {
-		return 0, &Error{Line: l.num, Problem: "unexpected text after a block scalar's header"}
+		return 0, &syntaxError{Line: l.num, Problem: "unexpected text after a block scalar's header"}
 	}
 	return chomp, nil
 }
@@ -730,7 +730,7 @@ func (p *parser) blockLines(indent int) ([]string, error) {
 	for p.pos < len(p.lines) {
 		next := p.lines[p.pos]
 		if next.indent < indent && strings.HasPrefix(next.text, "\t") {
-			return nil, &Error{Line: next.num, Problem: "a tab is not allowed as indentation"}
+			return nil, &syntaxError{Line: next.num, Problem: "a tab is not allowed as indentation"}
 		}
 		empty := strings.TrimLeft(next.text, " ") == ""
 		switch {
@@ -829,7 +829,7 @@ type flow struct {
 	num int
 }
 
-func (f *flow) fail(problem string) error { return &Error{Line: f.num, Problem: problem} }
+func (f *flow) fail(problem string) error { return &syntaxError{Line: f.num, Problem: problem} }
 
 func (f *flow) space() {
 	for f.i < len(f.s) && (f.s[f.i] == ' ' || f.s[f.i] == '\t') {
@@ -904,7 +904,7 @@ func (f *flow) plain() (*Node, error) {
 	if v == "" {
 		return nil, f.fail("a value is missing in a flow collection")
 	}
-	return &Node{Kind: Scalar, Value: v, Line: f.num, Plain: true}, nil
+	return &Node{kind: scalarNode, Value: v, Line: f.num, Plain: true}, nil
 }
 
 // plainEnd reports whether a flow plain scalar begun at start ends before
@@ -931,7 +931,7 @@ func (f *flow) plainEnd(start int) (bool, error) {
 }
 
 func (f *flow) mapping(depth int) (*Node, error) {
-	m := &Node{Kind: Mapping, Line: f.num}
+	m := &Node{kind: mappingNode, Line: f.num}
 	seen := map[string]bool{}
 	f.i++
 	for {
@@ -962,7 +962,7 @@ func (f *flow) key(depth int, seen map[string]bool) (*Node, error) {
 	switch {
 	case err != nil:
 		return nil, err
-	case key.Kind != Scalar:
+	case key.kind != scalarNode:
 		return nil, f.fail("a mapping key must be a scalar")
 	case key.Plain && key.Value == "<<":
 		return nil, f.fail("a merge key (<<) is not allowed")
@@ -977,7 +977,7 @@ func (f *flow) key(depth int, seen map[string]bool) (*Node, error) {
 // null when the entry has none.
 func (f *flow) value(depth int) (*Node, error) {
 	f.space()
-	null := &Node{Kind: Scalar, Line: f.num, Plain: true}
+	null := &Node{kind: scalarNode, Line: f.num, Plain: true}
 	if f.i >= len(f.s) || f.s[f.i] != ':' {
 		return null, nil
 	}
@@ -990,7 +990,7 @@ func (f *flow) value(depth int) (*Node, error) {
 }
 
 func (f *flow) sequence(depth int) (*Node, error) {
-	seq := &Node{Kind: Sequence, Line: f.num}
+	seq := &Node{kind: sequenceNode, Line: f.num}
 	f.i++
 	for {
 		f.space()

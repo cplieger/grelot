@@ -26,6 +26,6 @@ func TestSplitCommandLine_manyArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(args) != 9002 || args[0] != "prog" || args[9001] != "last one" {
-		t.Errorf("split into %d arguments ending %q, want 9002 ending \"last one\"", len(args), args[len(args)-1])
+		t.Errorf("split into %d arguments, want 9002 from prog to \"last one\"", len(args))
 	}
 }

@@ -79,6 +79,8 @@ func TestProxyFunc_refusals(t *testing.T) {
 		{"https_proxy", "http://10.0.0.256:1", "bad_host"},
 		{"https_proxy", "socks5://:" + secret + "@p.example:1", "bad_userinfo"},
 		{"no_proxy", "bücher.example", "non_ascii_host"},
+		{"no_proxy", "\u212a.example", "non_ascii_host"},
+		{"no_proxy", "*, bücher.example", "non_ascii_host"},
 	}
 	for _, c := range cases {
 		t.Run(c.reason+" "+c.key, func(t *testing.T) {

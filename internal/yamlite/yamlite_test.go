@@ -24,9 +24,9 @@ type shape struct {
 }
 
 func liteShape(n *Node) shape {
-	switch n.Kind {
-	case Mapping, Sequence:
-		s := shape{Kind: map[Kind]byte{Mapping: 'm', Sequence: 's'}[n.Kind]}
+	switch n.kind {
+	case mappingNode, sequenceNode:
+		s := shape{Kind: map[kind]byte{mappingNode: 'm', sequenceNode: 's'}[n.kind]}
 		for _, c := range n.Content {
 			s.Content = append(s.Content, liteShape(c))
 		}
@@ -149,6 +149,7 @@ func TestParse_readsTheSubset(t *testing.T) {
 		{"a document end", "a: 1\n...\n"},
 		{"quoted keys", "'a b': 1\n\"c: d\": 2\n"},
 		{"flow mapping with a null value", "a: {b, c: d}\n"},
+		{"an indented top-level mapping", "  a: 1\n  b: [x]\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -203,12 +204,12 @@ func TestParse_refuses(t *testing.T) {
 				t.Errorf("err = %q, want %q and no value", err, c.want)
 			}
 			if c.line == 0 {
-				if !errors.Is(err, ErrMultipleDocuments) {
-					t.Errorf("err = %v, want ErrMultipleDocuments", err)
+				if !errors.Is(err, errMultipleDocuments) {
+					t.Errorf("err = %v, want errMultipleDocuments", err)
 				}
 				return
 			}
-			if e, ok := errors.AsType[*Error](err); !ok || e.Line != c.line {
+			if e, ok := errors.AsType[*syntaxError](err); !ok || e.Line != c.line {
 				t.Errorf("err = %#v, want line %d", err, c.line)
 			}
 		})

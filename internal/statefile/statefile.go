@@ -13,10 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
-// ErrTooLarge is a file over the limit Read was given.
-var ErrTooLarge = errors.New("statefile: file exceeds its size limit")
+// errTooLarge is a file over the limit Read was given.
+var errTooLarge = errors.New("statefile: file exceeds its size limit")
 
 // errNotRegular is a target or a read that is not a regular file.
 var errNotRegular = errors.New("not a regular file")
@@ -89,10 +90,50 @@ func openFolder(dir string) (*os.Root, error) {
 		return nil, err
 	}
 	defer ancestor.Close()
-	if err := ancestor.MkdirAll(rel, 0o700); err != nil {
+	if mkErr := ancestor.MkdirAll(rel, 0o700); mkErr != nil {
+		return nil, mkErr
+	}
+	sub, err := ancestor.OpenRoot(rel)
+	if err != nil {
 		return nil, err
 	}
-	return ancestor.OpenRoot(rel)
+	if madeErr := madeFolder(ancestor, rel, sub); madeErr != nil {
+		_ = sub.Close()
+		return nil, madeErr
+	}
+	return sub, nil
+}
+
+// madeFolder checks that the folder opened as sub is the one made at rel
+// under ancestor: every level of rel a folder and no link, and the last
+// one the folder opened, so a level swapped for a link after it was made
+// is refused.
+func madeFolder(ancestor *os.Root, rel string, sub *os.Root) error {
+	var last fs.FileInfo
+	for prefix := ""; ; {
+		head, rest, more := strings.Cut(rel, string(filepath.Separator))
+		prefix = filepath.Join(prefix, head)
+		info, err := ancestor.Lstat(prefix)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return errors.New("statefile: a folder it made was replaced, so nothing is written")
+		}
+		last = info
+		if !more {
+			break
+		}
+		rel = rest
+	}
+	opened, err := sub.Stat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(last, opened) {
+		return errors.New("statefile: a folder it made was replaced, so nothing is written")
+	}
+	return nil
 }
 
 // nearestFolder opens the nearest folder above dir that exists, and
@@ -145,7 +186,7 @@ func syncDir(root *os.Root) error {
 }
 
 // Read returns the content of file, and nil with no error when it does not
-// exist. A link is followed. A file over limit bytes is ErrTooLarge, and
+// exist. A link is followed. A file over limit bytes is an error, and
 // one that is not a regular file an error; a FIFO is refused without
 // blocking.
 func Read(file string, limit int64) ([]byte, error) {
@@ -180,7 +221,7 @@ func ReadInfo(file string, limit int64) (data []byte, info fs.FileInfo, err erro
 		return nil, nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, nil, fmt.Errorf("%w of %d bytes", ErrTooLarge, limit)
+		return nil, nil, fmt.Errorf("%w of %d bytes", errTooLarge, limit)
 	}
 	return data, info, nil
 }

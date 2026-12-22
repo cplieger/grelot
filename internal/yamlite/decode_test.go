@@ -93,7 +93,7 @@ func TestDecode_errorsNameNoMapKey(t *testing.T) {
 }
 
 func TestDecode_refusesWhatGoYAMLRefuses(t *testing.T) {
-	for _, in := range []string{"n: 1.5\n", "n: x\n", "wait: 5\n", "on: maybe\n", "on: 'true'\n", "ints: [a]\n", "unknown: 1\n"} {
+	for _, in := range []string{"n: 1.5\n", "n: x\n", "wait: 5\n", "wait: 0.0\n", "wait: 0e3\n", "on: maybe\n", "on: 'true'\n", "ints: [a]\n", "unknown: 1\n"} {
 		root, err := Parse([]byte(in))
 		if err != nil {
 			t.Fatal(err)
@@ -105,6 +105,25 @@ func TestDecode_refusesWhatGoYAMLRefuses(t *testing.T) {
 		var doc yaml.Node
 		if yaml.Unmarshal([]byte(in), &doc) == nil && doc.Decode(&v4) == nil && !strings.HasPrefix(in, "unknown") {
 			t.Errorf("go-yaml decodes %q, so yamlite should too", in)
+		}
+	}
+}
+
+// An unknown key is named only when it reads as a field name; another, a
+// URL with a login for one, is refused without its text.
+func TestDecode_unknownKeyNamedOnlyWhenWordLike(t *testing.T) {
+	for in, want := range map[string]string{
+		"surprise: 1\n":                       `unknown configuration key "surprise"`,
+		"'https://me:sentinel-pw@h/o/r': 1\n": "an unknown configuration key",
+	} {
+		root, err := Parse([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s sample
+		err = root.Decode(&s)
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "sentinel") {
+			t.Errorf("Decode = %v, want %q and no login", err, want)
 		}
 	}
 }

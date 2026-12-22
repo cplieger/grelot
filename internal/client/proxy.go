@@ -191,13 +191,15 @@ type domainMatch struct {
 // matching did, is refused rather than sending a request through the
 // proxy it names.
 func parseNoProxy(v string) (np noProxy, reason string) {
+	// Every entry is checked before any is read, and before lowercasing,
+	// which maps some letters that are not ASCII (U+212A) onto ASCII ones.
+	if strings.ContainsFunc(v, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return noProxy{}, "non_ascii_host"
+	}
 	for p := range strings.SplitSeq(v, ",") {
 		p = strings.ToLower(strings.TrimSpace(p))
 		if p == "*" {
 			return noProxy{all: true}, ""
-		}
-		if strings.ContainsFunc(p, func(r rune) bool { return r >= utf8.RuneSelf }) {
-			return noProxy{}, "non_ascii_host"
 		}
 		np.add(p)
 	}

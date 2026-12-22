@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -36,7 +37,7 @@ func TestMain(m *testing.M) {
 	seen.Unlock()
 	for _, data := range files {
 		if d := providerDiffer(data); d != "" {
-			fmt.Fprintf(os.Stderr, "yamlite and go-yaml read a provider file a test loads apart: %s\n%s\n", d, data)
+			fmt.Fprintf(os.Stderr, "yamlite and go-yaml read a provider file a test loads apart: %s (%d bytes, %d lines)\n", d, len(data), bytes.Count(data, []byte("\n")))
 			code = 1
 		}
 	}
@@ -88,6 +89,10 @@ func providerDiffer(data []byte) string {
 		want.top["doors"] = true
 	}
 	for _, d := range keys.Doors {
+		if d == nil {
+			// A null door, which the typed decode leaves out.
+			continue
+		}
 		k := map[string]bool{}
 		for name := range d {
 			k[name] = true
@@ -104,7 +109,7 @@ func providerDiffer(data []byte) string {
 // on purpose, which go-yaml reads.
 var subsetRefusals = []string{
 	"anchor", "alias", "tag (!)", "merge key", "complex key", "keep chomping", "indentation indicator",
-	"must end on its line", "must be a mapping", "a tab", "control character", "carriage return", "plain value cannot start",
+	"must end on its line", "must be a mapping of keys", "a tab", "control character", "carriage return", "plain value cannot start",
 	"key cannot start", "directive",
 }
 

@@ -422,3 +422,15 @@ func TestLoad_guardOutput(t *testing.T) {
 		})
 	}
 }
+
+// A null door is left out, as go-yaml leaves it out, and the keys each door
+// spells stay with that door.
+func TestLoad_aNullDoorKeepsTheOthersKeysAligned(t *testing.T) {
+	p, err := Load("example", []byte("name: example\ndoors:\n  - ~\n  - {name: hh, layer: 1, transport: http, url: 'https://h/x', body: '{}'}\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(p.Doors) != 1 || p.Doors[0].Name != "hh" {
+		t.Errorf("doors %+v, want hh alone", p.Doors)
+	}
+}

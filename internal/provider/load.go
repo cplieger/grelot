@@ -151,6 +151,10 @@ func presence(root *yamlite.Node) rawKeys {
 	}
 	r.top["doors"] = true
 	for _, d := range doors.Content {
+		if d.IsNull() {
+			// The decoder leaves a null door out; its keys must line up.
+			continue
+		}
 		keys := map[string]bool{}
 		for _, k := range d.Keys() {
 			keys[k] = true

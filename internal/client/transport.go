@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -41,7 +42,7 @@ func newTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
 		ExpectContinueTimeout: 1 * time.Second,
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
-			if resp.StatusCode < 200 || resp.StatusCode > 299 {
+			if resp.StatusCode != http.StatusOK {
 				return &proxyAnswerError{status: resp.StatusCode}
 			}
 			return nil
@@ -306,8 +307,10 @@ func failureOf(err error) failure { //nolint:gocyclo // one flat switch over the
 		return failDNS
 	case errors.As(err, &proxyAnswer):
 		return proxyAnswerClass(proxyAnswer.status)
-	case errors.As(err, &opErr) && (opErr.Op == "proxyconnect" || opErr.Op == "socks connect"):
+	case errors.As(err, &opErr) && opErr.Op == "proxyconnect":
 		return failProxy
+	case errors.As(err, &opErr) && opErr.Op == "socks connect":
+		return socksClass(opErr.Err)
 	case errnoIn(err, refusedErrnos):
 		return failRefused
 	case errnoIn(err, resetErrnos):
@@ -323,11 +326,28 @@ func failureOf(err error) failure { //nolint:gocyclo // one flat switch over the
 }
 
 // proxyAnswerClass is the class of a proxy's CONNECT refusal: a proxy that
-// failed on its side (502, 503, 504) is worth a retry; one that refused the
-// tunnel, its login for one, is not.
+// failed on its side, a status retryStatus accepts, is worth a retry; one
+// that refused the tunnel, its login for one, is not.
 func proxyAnswerClass(status int) failure {
-	switch status {
-	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+	if retryStatus(status) {
+		return failProxy
+	}
+	return failProxyRefused
+}
+
+// socksTransient are the SOCKS5 replies (RFC 1928 section 6) of a proxy or
+// a path that failed for now; a refused login, a ruleset's denial and an
+// unsupported command are answers a retry repeats. net/http's SOCKS
+// errors are unexported, so their text is matched, never printed.
+var socksTransient = []string{
+	"general SOCKS server failure", "network unreachable", "host unreachable", "connection refused", "TTL expired",
+}
+
+func socksClass(err error) failure {
+	if err != nil && slices.ContainsFunc(socksTransient, func(s string) bool { return strings.Contains(err.Error(), s) }) {
+		return failProxy
+	}
+	if errnoIn(err, refusedErrnos) || errnoIn(err, resetErrnos) || errors.Is(err, io.EOF) {
 		return failProxy
 	}
 	return failProxyRefused

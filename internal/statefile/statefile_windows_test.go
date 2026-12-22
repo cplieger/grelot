@@ -47,11 +47,12 @@ func TestLongPath(t *testing.T) {
 	long := `C:\` + strings.Repeat(`folder\`, 40) + "file"
 	unc := `\\server\share\` + strings.Repeat(`folder\`, 40) + "file"
 	for in, want := range map[string]string{
-		`C:\short\file`: `C:\short\file`,
-		long:            `\\?\` + long,
-		unc:             `\\?\UNC\server\share\` + strings.Repeat(`folder\`, 40) + "file",
-		`\\?\` + long:   `\\?\` + long,
-		`relative\file`: `relative\file`,
+		`C:\short\file`:   `C:\short\file`,
+		long:              `\\?\` + long,
+		unc:               `\\?\UNC\server\share\` + strings.Repeat(`folder\`, 40) + "file",
+		`\\?\` + long:     `\\?\` + long,
+		`relative\file`:   `relative\file`,
+		`\\.\` + long[3:]: `\\.\` + long[3:],
 	} {
 		if got := longPath(in); got != want {
 			t.Errorf("longPath(%.30q...) = %.40q..., want %.40q...", in, got, want)

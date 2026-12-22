@@ -35,7 +35,7 @@ func openRead(file string) (*os.File, error) {
 // package os does for its own calls.
 func longPath(p string) string {
 	const maxPath = 248
-	if len(p) < maxPath || !filepath.IsAbs(p) || strings.HasPrefix(p, `\\?\`) {
+	if len(p) < maxPath || !filepath.IsAbs(p) || strings.HasPrefix(p, `\\?\`) || strings.HasPrefix(p, `\\.\`) {
 		return p
 	}
 	p = filepath.Clean(p)
