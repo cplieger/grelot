@@ -388,10 +388,11 @@ func TestServe_listenError(t *testing.T) {
 }
 
 func TestRun_serveRefusesAMissingToken(t *testing.T) {
-	t.Setenv("GRELOT_TOKEN", "")
-	t.Setenv("GRELOT_TOKEN_FILE", "")
-	if err := os.Unsetenv("GRELOT_TOKEN_FILE"); err != nil {
-		t.Fatal(err)
+	for _, k := range []string{"GRELOT_TOKEN", "GRELOT_TOKEN_FILE"} {
+		t.Setenv(k, "")
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatal(err)
+		}
 	}
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })

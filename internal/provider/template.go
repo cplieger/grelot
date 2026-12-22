@@ -56,8 +56,10 @@ const (
 var (
 	dataFields = []string{"Line", "Seq", "Session", "Identity", "DedupeKey", "Reason", "Context"}
 	globFields = []string{"HookSession"}
-	secretRE   = regexp.MustCompile(`^[a-z0-9_]+$`)
-	lineNoRE   = regexp.MustCompile(`^template: t:(\d+)`)
+	// 32 is the longest name the server's envx.KeyOf completes into
+	// SECRET_<NAME>.
+	secretRE = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+	lineNoRE = regexp.MustCompile(`^template: t:(\d+)`)
 
 	errNotLoaded = errors.New("provider: no such template; load the file through Load, and render only what the door's transport has")
 )
@@ -286,7 +288,7 @@ func (w *walker) secret(c *parse.CommandNode, first bool) {
 		name, _ = c.Args[1].(*parse.StringNode)
 	}
 	if !first || name == nil || !secretRE.MatchString(name.Text) {
-		w.fail(`secret takes one string literal matching [a-z0-9_]+, as {{secret "<name>"}}`)
+		w.fail(`secret takes one string literal of 1 to 32 characters from [a-z0-9_], as {{secret "<name>"}}`)
 		return
 	}
 	if !slices.Contains(w.secrets, name.Text) {

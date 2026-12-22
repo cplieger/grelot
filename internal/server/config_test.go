@@ -163,6 +163,29 @@ func TestLoadConfig_aMissingTokenNamesBothChannels(t *testing.T) {
 	}
 }
 
+func TestLoadConfig_aBlankTokenIsNotAMissingOne(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("GRELOT_TOKEN", "")
+	_, err := LoadConfig()
+	if err == nil || !strings.Contains(err.Error(), "secret GRELOT_TOKEN: secret is blank") || strings.Contains(err.Error(), "is not set") {
+		t.Errorf("err %v, want envx's blank-secret refusal naming GRELOT_TOKEN", err)
+	}
+}
+
+func TestLoadConfig_theTokenFileDecidesBesideABlankToken(t *testing.T) {
+	clearConfigEnv(t)
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte("file-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRELOT_TOKEN", "")
+	t.Setenv("GRELOT_TOKEN_FILE", tokenFile)
+	c, err := LoadConfig()
+	if err != nil || c.Token.Reveal() != "file-token" {
+		t.Errorf("LoadConfig = %v; want the file's token", err)
+	}
+}
+
 func TestLoadConfig_readsEachKey(t *testing.T) {
 	clearConfigEnv(t)
 	tokenFile := filepath.Join(t.TempDir(), "token")
@@ -219,9 +242,6 @@ func proxyFor(t *testing.T, c Config, target string) string {
 	return u.String()
 }
 
-// TestLoadConfig_aMalformedProxyNamesTheKey proves a proxy value
-// httpclient refuses stops the start naming the variable and the rule,
-// never the value, which can carry a password.
 func TestLoadConfig_takesASOCKSProxy(t *testing.T) {
 	for _, proxy := range []string{"socks5://proxy.example:1080", "socks5h://proxy.example:1080"} {
 		t.Run(proxy, func(t *testing.T) {
@@ -245,8 +265,8 @@ func TestLoadConfig_aMalformedProxyNamesTheKey(t *testing.T) {
 	const password = "proxy-pass-91c"
 	t.Setenv("https_proxy", "http://user:"+password+"@proxy.example:99999")
 	_, err := LoadConfig()
-	if err == nil || !strings.Contains(err.Error(), "environment variable https_proxy: bad_port") {
-		t.Fatalf("err %v, want https_proxy named with bad_port", err)
+	if err == nil || err.Error() != "environment variable https_proxy: not a valid proxy setting" {
+		t.Fatalf("err %v, want https_proxy named as not a valid proxy setting", err)
 	}
 	if msg := err.Error(); strings.Contains(msg, password) || strings.Contains(msg, "proxy.example") {
 		t.Errorf("err %q carries the value", msg)

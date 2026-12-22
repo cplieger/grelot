@@ -270,7 +270,7 @@ Read fields one at a time, as `.Line`. Reading the whole data, as `{{.}}` or `$`
 | --- | --- |
 | `json` | Writes a value as a JSON string or number, quotes included: `{"text":{{json .Line}}}`. Put every value placed in JSON through it |
 | `path` | Escapes a value for one URL path segment: `/sessions/{{path .Session}}` |
-| `secret` | `{{secret "<name>"}}`, in an `http` header value only, first in its pipeline, with a name of lowercase letters, digits and `_` |
+| `secret` | `{{secret "<name>"}}`, in an `http` header value only, first in its pipeline, with a name of 1 to 32 lowercase letters, digits and `_` |
 
 ## Extending a file
 

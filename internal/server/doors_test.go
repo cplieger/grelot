@@ -17,19 +17,27 @@ import (
 
 const doorSecret = "door-secret-value-42"
 
-// setSecret sets key to value, unset for "", and unsets key_FILE, which
-// envx reads in key's place: an inherited one would swap in its credential.
+// setSecret sets key to value, a blank one included, and unsets key_FILE,
+// which envx reads in key's place: an inherited one would swap in its
+// credential.
 func setSecret(t *testing.T, key, value string) {
 	t.Helper()
-	t.Setenv(key+"_FILE", "")
-	if err := os.Unsetenv(key + "_FILE"); err != nil {
-		t.Fatal(err)
-	}
+	unsetEnv(t, key+"_FILE")
 	t.Setenv(key, value)
-	if value == "" {
-		if err := os.Unsetenv(key); err != nil {
-			t.Fatal(err)
-		}
+}
+
+// unsetSecret unsets key and key_FILE.
+func unsetSecret(t *testing.T, key string) {
+	t.Helper()
+	unsetEnv(t, key+"_FILE")
+	unsetEnv(t, key)
+}
+
+func unsetEnv(t *testing.T, name string) {
+	t.Helper()
+	t.Setenv(name, "")
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -118,13 +126,19 @@ func TestDoors_twoDoorsThatCanMatchOneIdentitySkipTheLaterFile(t *testing.T) {
 func TestDoors_aBadOrUnsetSecretMakesTheFileInvalid(t *testing.T) {
 	for _, tc := range []struct {
 		name, secretName, value, wantProblem string
+		unset                                bool
 	}{
-		{"a name outside the secret alphabet", "Door-Token", doorSecret, "secret"},
-		{"an unset secret", "door_token", "", "SECRET_DOOR_TOKEN is not set"},
-		{"a value no header can carry", "door_token", doorSecret + "\r\nX-Injected: 1", "SECRET_DOOR_TOKEN"},
+		{name: "a name outside the secret alphabet", secretName: "Door-Token", value: doorSecret, wantProblem: "secret"},
+		{name: "an unset secret", secretName: "door_token", unset: true, wantProblem: "SECRET_DOOR_TOKEN is not set"},
+		{name: "a blank secret", secretName: "door_token", wantProblem: "SECRET_DOOR_TOKEN: secret is blank"},
+		{name: "a value no header can carry", secretName: "door_token", value: doorSecret + "\r\nX-Injected: 1", wantProblem: "SECRET_DOOR_TOKEN"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			setSecret(t, doorTokenEnv, tc.value)
+			if tc.unset {
+				unsetSecret(t, doorTokenEnv)
+			} else {
+				setSecret(t, doorTokenEnv, tc.value)
+			}
 			h := newHarnessWith(t, store.Options{}, withProviders(providers(
 				"testhost", doorFile("testhost", tc.secretName, ""),
 			)))
@@ -153,6 +167,14 @@ func TestDoors_anUnreadableFolderIsOneLineAndNoDoor(t *testing.T) {
 	lines := h.invalidLines()
 	if len(lines) != 1 || lines[0]["key"] != "PROVIDERS_DIR" {
 		t.Errorf("provider invalid lines = %v, want one naming PROVIDERS_DIR", lines)
+	}
+	for _, r := range h.logs.lines(slog.LevelError, msgProviderInvalid) {
+		r.Attrs(func(a slog.Attr) bool {
+			if a.Key == "key" && a.Value.Kind() != slog.KindString {
+				t.Errorf("key attribute is a %v, want a string a JSON handler writes as the name", a.Value.Kind())
+			}
+			return true
+		})
 	}
 }
 
