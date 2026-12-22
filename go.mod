@@ -23,7 +23,7 @@ require (
 require (
 	github.com/cplieger/go/filesafe v1.3.0-dev.16 // indirect
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.15 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.16 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.2 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
