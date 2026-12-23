@@ -70,7 +70,7 @@ func (s *Server) publicVersion() http.Handler {
 		panic(err) // publicVersionRate is a constant inside the limiter's ranges.
 	}
 	peer := func(r *http.Request) (string, bool) { return httpserver.ClientIP(r), true }
-	return limit.Middleware(peer, s.publicRefusal)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	return limit.Middleware(peer, publicRefusal)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set(headerVersion, s.version)
 		httpserver.WriteJSONStatus(w, http.StatusOK, versionResponse{Version: s.version})
 	}))
@@ -78,6 +78,6 @@ func (s *Server) publicVersion() http.Handler {
 
 // publicRefusal writes the public route's refusal in grelot's error body
 // with no path_root: a caller with no token learns only the version.
-func (s *Server) publicRefusal(w http.ResponseWriter, r *http.Request, status int, code errcode.Code, msg string) {
+func publicRefusal(w http.ResponseWriter, r *http.Request, status int, code errcode.Code, msg string) {
 	httpserver.WriteJSONStatus(w, status, errorBody{Error: msg, Code: code, RequestID: httpserver.RequestIDFromContext(r.Context())})
 }

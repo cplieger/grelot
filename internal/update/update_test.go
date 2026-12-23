@@ -544,6 +544,13 @@ func TestReplaceAside(t *testing.T) {
 			t.Errorf("error %v; want a stale lock taken over", err)
 		}
 	})
+	t.Run("a lock that cannot be written names no other update", func(t *testing.T) {
+		u, _ := newUpdater(t, ts, "windows")
+		_, err := u.lock(filepath.Join(t.TempDir(), "absent", ".grelot.update.lock"))
+		if err == nil || !strings.Contains(err.Error(), "could not take its lock") || strings.Contains(err.Error(), "another grelot update") {
+			t.Errorf("error %v, want the lock's own failure", err)
+		}
+	})
 }
 
 func TestPSQuote(t *testing.T) {

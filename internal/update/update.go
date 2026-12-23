@@ -354,7 +354,7 @@ func (n netReader) Read(p []byte) (int, error) {
 // netError is a body's read error, which get names by its class alone.
 type netError struct{ err error }
 
-func (e *netError) Error() string { return "the download failed" }
+func (*netError) Error() string { return "the download failed" }
 
 // sumLine is a checksum file's one line, as sha256sum writes it.
 var sumLine = regexp.MustCompile(`^([0-9a-f]{64}) {2}(\S+)\n?$`)
@@ -444,7 +444,7 @@ func (u *Updater) replaceAside(staged string) error {
 		return err
 	}
 	defer release()
-	u.removeAsides(dir, name)
+	removeAsides(dir, name)
 	aside := filepath.Join(dir, name+".old-"+strconv.Itoa(u.PID)+"-"+strconv.FormatInt(u.Now().UnixNano(), 10))
 	if aerr := u.Rename(u.Exe, aside); aerr != nil {
 		_ = os.Remove(staged)
@@ -477,15 +477,23 @@ func psQuote(s string) string {
 }
 
 // lock takes the update lock file, removing one older than staleLock.
+// Only a file that exists names another update; any other failure is its
+// own.
 func (u *Updater) lock(file string) (release func(), err error) {
 	for range 2 {
-		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err == nil {
-			f.Close()
+		f, oerr := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if oerr == nil {
+			if cerr := f.Close(); cerr != nil {
+				_ = os.Remove(file)
+				return nil, fmt.Errorf("grelot update could not take its lock %s: %w", file, cerr)
+			}
 			return func() { _ = os.Remove(file) }, nil
 		}
+		if !errors.Is(oerr, os.ErrExist) {
+			return nil, fmt.Errorf("grelot update could not take its lock %s: %w", file, oerr)
+		}
 		info, serr := os.Stat(file)
-		if !errors.Is(err, os.ErrExist) || serr != nil || u.Now().Sub(info.ModTime()) < staleLock {
+		if serr != nil || u.Now().Sub(info.ModTime()) < staleLock {
 			break
 		}
 		_ = os.Remove(file)
@@ -495,7 +503,7 @@ func (u *Updater) lock(file string) (release func(), err error) {
 
 // removeAsides removes the files earlier updates moved aside; one still
 // running stays until a later update.
-func (u *Updater) removeAsides(dir, name string) {
+func removeAsides(dir, name string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
