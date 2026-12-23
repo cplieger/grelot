@@ -53,38 +53,69 @@ var loaded func(data []byte)
 // to hostname's answer. Every error is one line naming the file and the fix,
 // and none names EnvTokenFile's value.
 func LoadConfig(configDir string, lookup func(string) (string, bool), hostname func() (string, error)) (*Config, error) {
-	file := ConfigFile(configDir)
-	// The mode checked is the one of the file read, from the open file.
-	data, info, err := statefile.ReadInfo(file, maxConfigFile)
+	cfg, file, err := readConfig(configDir)
 	if err != nil {
-		return nil, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
-	}
-	if info == nil {
-		return nil, fmt.Errorf("grelot has no client config: write %s with server: <url> and token: <token>; run grelot help for the keys", file)
-	}
-	if loaded != nil {
-		loaded(data)
-	}
-	cfg := &Config{}
-	root, err := yamlite.Parse(data)
-	if err == nil {
-		err = root.Decode(cfg)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
-	}
-	unresolved := root.Refs()
-	if len(unresolved) > 0 {
-		return nil, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
-			file, strings.Join(unresolved, "}, ${"), EnvTokenFile)
-	}
-	if err := checkMode(info, cfg.Token != ""); err != nil {
-		return nil, fmt.Errorf("client config %s %w; run chmod 600 %s", file, err, file)
+		return nil, err
 	}
 	if err := cfg.finish(lookup, hostname); err != nil {
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
 	return cfg, nil
+}
+
+// Settings is what the client config names that sends no token: the
+// server, with no trailing slash, and its provider: setting.
+type Settings struct {
+	Server, Provider string
+}
+
+// LoadSettings reads only the client config's Settings, for grelot update
+// and the hook-file notes, which send no token: a config whose token would
+// not load still names them. It refuses the file on every rule LoadConfig
+// reads it by, so update never runs on a config other commands refuse.
+func LoadSettings(configDir string) (Settings, error) {
+	cfg, file, err := readConfig(configDir)
+	if err != nil {
+		return Settings{}, err
+	}
+	server, err := checkServer(cfg.Server)
+	if err != nil {
+		return Settings{}, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
+	}
+	return Settings{Server: server, Provider: strings.TrimSpace(cfg.Provider)}, nil
+}
+
+// readConfig reads and decodes the client config file under configDir. It
+// refuses an environment reference, which grelot never reads, and a file
+// others can read that holds a token, by the open file's mode.
+func readConfig(configDir string) (cfg *Config, file string, err error) {
+	file = ConfigFile(configDir)
+	data, info, err := statefile.ReadInfo(file, maxConfigFile)
+	if err != nil {
+		return nil, file, fmt.Errorf("grelot cannot read its client config %s: %w", file, err)
+	}
+	if info == nil {
+		return nil, file, fmt.Errorf("grelot has no client config: write %s with server: <url> and token: <token>; run grelot help for the keys", file)
+	}
+	if loaded != nil {
+		loaded(data)
+	}
+	cfg = &Config{}
+	root, err := yamlite.Parse(data)
+	if err == nil {
+		err = root.Decode(cfg)
+	}
+	if err != nil {
+		return nil, file, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
+	}
+	if unresolved := root.Refs(); len(unresolved) > 0 {
+		return nil, file, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
+			file, strings.Join(unresolved, "}, ${"), EnvTokenFile)
+	}
+	if err := checkMode(info, cfg.Token != ""); err != nil {
+		return nil, file, fmt.Errorf("client config %s %w; run chmod 600 %s", file, err, file)
+	}
+	return cfg, file, nil
 }
 
 func (c *Config) finish(lookup func(string) (string, bool), hostname func() (string, error)) error {
@@ -149,7 +180,7 @@ func checkServer(raw string) (string, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS) || u.Host == "" ||
-		u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		u.User != nil || strings.ContainsAny(raw, "?#") || u.Opaque != "" {
 		// The raw URL is never quoted: its user or query can hold a credential.
 		return "", errors.New("server is not an http or https URL with a host and no user, query or fragment: set server: https://<host>[:<port>]")
 	}

@@ -1,7 +1,6 @@
 package client
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/cplieger/grelot/internal/provider"
@@ -24,7 +23,7 @@ type Status struct {
 	// Start is the start line of the provider's first layer-2 door,
 	// appended when the server says the wake is down.
 	Start string
-	// Client and ServerVersion are compared by release base.
+	// Client and ServerVersion are compared by version.SkewOf.
 	Client        string
 	ServerVersion string
 	// HooksLost is the provider's fix for hooks that did not run in this
@@ -58,34 +57,15 @@ func (s *Status) Line() string {
 	return strings.Join(append([]string{safetext.Line(s.Server)}, extra...), " · ")
 }
 
-// upgradeLine is the line naming the client to install for a server of
-// version server, "" when either is unknown or client is server's release:
-// a promoted stable image keeps its dev build's version while the
-// release's clients carry the base, so only another base, or an earlier
-// dev build of the same base, names one. The server's exact version is
-// always a tag, so the line names it.
+// upgradeLine is the line naming the server's exact version for a client
+// version.SkewOf puts behind or ahead of it, with --downgrade when the
+// server is older, and "" otherwise.
 func upgradeLine(client, server string) string {
-	c, ok := version.Parse(client)
-	s, sok := version.Parse(server)
-	if !ok || !sok || (c.Release == s.Release && (c.Dev < 0 || s.Dev <= c.Dev)) {
+	skew := version.SkewOf(client, server)
+	if skew != version.Behind && skew != version.Ahead {
 		return ""
 	}
-	return "this client is " + client + " and the server " + server + ": " + version.Install(server)
-}
-
-// older reports whether client is an earlier build than server: an earlier
-// release base, or the same base at an earlier dev build. A release and
-// its own dev builds are neither, for the reason upgradeLine gives.
-func older(client, server string) bool {
-	c, ok := version.Parse(client)
-	s, sok := version.Parse(server)
-	if !ok || !sok {
-		return false
-	}
-	if order := slices.Compare(c.Release[:], s.Release[:]); order != 0 {
-		return order < 0
-	}
-	return c.Dev >= 0 && s.Dev > c.Dev
+	return "this client is " + client + " and the server " + server + ": " + version.Install(server, skew == version.Ahead)
 }
 
 // FirstStart is the start line of p's first layer-2 door, "" when it has

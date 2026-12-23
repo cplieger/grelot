@@ -273,10 +273,18 @@ Get-Content body.md | grelot as subflux-dev/review post '@subflux-dev' "Done: se
 
 ### grelot version
 
-`grelot version`, also `grelot --version` or `grelot -v`, prints this client's version: the release it was built as, else its module version as `go version -m` shows it (a tag or a pseudo-version), else `dev`; then the version the server answers, or why it is unknown. When both are releases or dev builds, and this client is of another release than the server, or an earlier dev build of the server's, a third line names the client to install; a pseudo-version or `dev` client gets none, since the server cannot compare it. Every line that tells you to upgrade names this command, so you can check both sides after installing.
+`grelot version`, also `grelot --version` or `grelot -v`, prints this client's version: the release it was built as, else its module version as `go version -m` shows it (a tag or a pseudo-version), else `dev`; then the hook-file notes of this host, as `grelot update` prints them; then the version the server answers, or why it is unknown. When this client is behind or ahead of the server, a further line names the server's version to install, with `grelot update --downgrade` when the server's is older. A release client is in step with a dev build of its release, and a pseudo-version or `dev` client gets no such line, since it cannot be compared. Every line that tells you to upgrade names this command, so you can check both sides after installing.
 
 ```
 grelot version
+```
+
+### grelot update
+
+`grelot update [--check] [--downgrade]` installs, in place of this binary, the client of the version the server names; it is the user's command, so run it only when the user asks. It downloads the release's binary for this system and checks it against the release's checksum. A version with no binary for this system, such as a dev build, is built with `go install` when Go is on `PATH`; otherwise update prints the `go install` line to run. It then runs the new client's `grelot version` to confirm the version and prints that client's hook-file notes. `--check` only says what update would do. A version older than this client installs only with `--downgrade`, and a release client is current against a dev build of its release. When a hook file of this host is older than its provider file asks for, update prints that note; it never changes a hook file.
+
+```
+grelot update --check
 ```
 
 ### grelot help
@@ -289,7 +297,7 @@ grelot help post
 
 ### grelot hook
 
-`grelot hook <provider> <role>` is the command a host's hook file runs; you never run it yourself. It reads the hook's input on stdin and prints what the provider file says the host takes. A role it cannot act on prints nothing and exits 0.
+`grelot hook <provider> <role> [--hooks=<n>]` is the command a host's hook file runs; you never run it yourself. It reads the hook's input on stdin and prints what the provider file says the host takes; `--hooks` is the hook file's version. A role it cannot act on prints nothing and exits 0.
 
 ```
 grelot hook myhost session_start
@@ -316,7 +324,7 @@ repos:
   gitlab.example.com/team/docs: team-docs
 ```
 
-- `server` and `token` are required. `GRELOT_TOKEN_FILE` names a file holding the token instead, and wins; once set, a blank value, an unclean path, an unreadable or blank file, or a file holding a second line ending stops every command. On Unix a config file holding `token:` must be mode 0600.
+- `server` and `token` are required. `GRELOT_TOKEN_FILE` names a file holding the token instead, and wins; once set, a blank value, an unclean path, an unreadable or blank file, or a file holding a second line ending stops every command that sends the token. `grelot update` needs only `server`, unless the server's `GET /api/version` does not answer it. On Unix a config file holding `token:` must be mode 0600.
 - `repos:` maps a remote, in any spelling, to the repo name its paths use, one path component.
 - `${...}` references are refused: write the value.
 - The `environment` file beside it is this environment's random key; it never leaves the machine.

@@ -90,4 +90,13 @@ func TestCannotAck(t *testing.T) {
 	if got := CannotAck(dir, "v1.1.0-dev.24"); got != "" {
 		t.Errorf("after an ack: %q, want nothing", got)
 	}
+	// A dev client is behind its base's release; a release client is in
+	// step with a dev build of its base.
+	for client, server := range map[string]string{"v1.1.0-dev.25": "v1.1.0", "v1.1.0": "v1.1.0-dev.25"} {
+		d := t.TempDir()
+		SaveFacts(d, Facts{PathRoot: "/workspace", Version: server, AckRefused: client})
+		if got := CannotAck(d, client); (got != "") != (server == "v1.1.0") {
+			t.Errorf("client %s against %s: %q", client, server, got)
+		}
+	}
 }

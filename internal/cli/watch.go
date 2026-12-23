@@ -129,7 +129,7 @@ func (r *run) stopWatch(ctx context.Context, ws *watcher, data *provider.Data, e
 		step, stopErr = ws.w.End(ctx, data)
 	}
 	if stopErr != nil {
-		return errors.Join(err, stopErr)
+		return joinedError{err, stopErr}
 	}
 	if !cancelled {
 		r.fail(err)

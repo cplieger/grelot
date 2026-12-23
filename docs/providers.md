@@ -251,6 +251,18 @@ grelot's hooks did not run in this session; ask the user to re-trust grelot's ho
 
 The segment shows only under a registered identity, and never for `grelot as` or in a one-shot run. A hook records its run before it prints, so its own output never carries it, and an install that never ran the hooks never sees it. A running session whose hooks the tool turns off part way through keeps its record and gets no segment.
 
+#### Hook-file versions
+
+A tool's hook file runs `grelot hook <provider> <role>`, and a newer hook file adds `--hooks=<n>`, the version of the hook file, from 0 to 99. A hook file without the flag is version 0. `hooks.version` in the provider file says which version its current hook file passes, from 0 to 99, `0` by default.
+
+When a hook file older than `hooks.version` runs, the turn line of a registered identity starts with one note, once on each machine for each host and hook-file version:
+
+```text
+grelot: the example hook file on this machine is version 0 and its provider file asks for version 1; ask the user to update the hook file as the provider's setup page shows (docs/hosts/example.md in the grelot repository for a provider grelot ships)
+```
+
+The client remembers that note for about 30 days, so while the old hook file keeps running, the note comes back after that. Each hook run also records its hook file's version on the machine for about 30 days, whatever version the provider file asks for. `grelot update` and `grelot version` print the same note for each recorded version older than `hooks.version`. After an install, update prints the notes of the client it leaves installed, when that client knows hook-file versions. A provider file that raises `hooks.version` ships the new hook file and its setup page together.
+
 ## Templates
 
 Door keys and hook outputs are Go [`text/template`](https://pkg.go.dev/text/template) templates. Each is parsed and rendered once against sample values when the file loads, so a misspelled field fails the load rather than the first notice.

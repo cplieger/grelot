@@ -24,11 +24,11 @@ var osReasons = [...]error{fs.ErrNotExist, fs.ErrPermission, fs.ErrExist, fs.Err
 
 // tokenFromFile reads the token from the file EnvTokenFile names: the
 // path must be clean as written and hold no ".." component, the file must
-// be a regular file of at most 1 MiB with a visible character, and one
-// trailing line ending is dropped. A link is followed. Every error names
+// be a regular file of at most 1 MiB that is not blank by isBlank, and
+// one trailing line ending is dropped. A link is followed. Every error names
 // EnvTokenFile and its fix, never the path or a byte of the file; an unset
 // EnvTokenFile is errNoTokenFile. The rules and texts are go/envx's for a
-// FileOnly secret, which the client read it with before.
+// FileOnly secret.
 func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 	path, set := lookup(EnvTokenFile)
 	switch {
@@ -45,8 +45,8 @@ func tokenFromFile(lookup func(string) (string, bool)) (string, error) {
 		return "", err
 	}
 	content := string(data)
-	if invisible(content) {
-		return "", tokenFileError("secret file is blank (no visible character)", pointFile("a file holding the secret"))
+	if isBlank(content) {
+		return "", tokenFileError("secret file is blank (empty or only white space and default-ignorable characters)", pointFile("a file holding the secret"))
 	}
 	if trimmed, ok := strings.CutSuffix(content, "\n"); ok {
 		content = strings.TrimSuffix(trimmed, "\r")
@@ -115,15 +115,32 @@ func unreadable(step string, err error) error {
 	return tokenFileError("secret file could not be read: "+step+": "+text, pointFile("a readable regular file"))
 }
 
-// invisible reports whether s holds no visible character: only spaces,
-// format characters and variation selectors.
-func invisible(s string) bool {
+// isBlank reports whether s is empty or holds only characters for which
+// blank is true.
+func isBlank(s string) bool {
 	for _, c := range s {
-		if !unicode.IsSpace(c) && !unicode.Is(unicode.Cf, c) && !unicode.Is(unicode.Variation_Selector, c) {
+		if !blank(c) {
 			return false
 		}
 	}
 	return true
+}
+
+// blank reports whether c is White_Space or Default_Ignorable_Code_Point,
+// the rule go/envx v3.0.0-dev.20 gives a blank secret. Go has no table for
+// the second, so blank derives it as Unicode's DerivedCoreProperties.txt
+// does: Other_Default_Ignorable_Code_Point, the format characters (Cf) and
+// the variation selectors, less White_Space, less
+// Prepended_Concatenation_Mark, less U+FFF9 to U+FFFB and U+13430 to
+// U+1343F.
+func blank(c rune) bool {
+	switch {
+	case unicode.In(c, unicode.White_Space, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+		return true
+	case !unicode.Is(unicode.Cf, c), unicode.Is(unicode.Prepended_Concatenation_Mark, c):
+		return false
+	}
+	return (c < 0xFFF9 || c > 0xFFFB) && (c < 0x13430 || c > 0x1343F)
 }
 
 // hasDotDot reports whether p, past its volume name, has a ".." component.

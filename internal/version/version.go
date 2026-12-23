@@ -3,6 +3,8 @@
 package version
 
 import (
+	"cmp"
+	"math"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -51,22 +53,80 @@ func Parse(s string) (V, bool) {
 	return out, true
 }
 
-// Install is the instruction that gets the client of version v: go install
-// at its tag, and for a release also its release page, which carries the
-// client binaries. A dev build's tag has no release, so the page is left out.
-// A tag from before the client and the server became two programs has its
-// client at the module root.
-func Install(v string) string {
-	pkg := "github.com/cplieger/grelot/cmd/grelot@"
-	p, ok := Parse(v)
-	if ok && beforeSplit(p) {
-		pkg = "github.com/cplieger/grelot@"
+// compare orders v and w as tags do: by release base, then by dev build,
+// a release after every dev build of its base.
+func (v V) compare(w V) int {
+	if order := slices.Compare(v.Release[:], w.Release[:]); order != 0 {
+		return order
 	}
-	line := "install grelot " + v + " with go install " + pkg + v
-	if ok && p.Dev < 0 {
+	rank := func(p V) int {
+		if p.Dev < 0 {
+			return math.MaxInt
+		}
+		return p.Dev
+	}
+	return cmp.Compare(rank(v), rank(w))
+}
+
+// Skew is how a client's version stands to its server's.
+type Skew int
+
+const (
+	// Unordered is a client or a server whose version Parse does not read.
+	Unordered Skew = iota
+	// InStep is the same version, or a release client against a dev build
+	// of its base: a promoted stable image keeps its dev build's version,
+	// while the release's clients carry the base.
+	InStep
+	// Behind is a client before its server in tag order.
+	Behind
+	// Ahead is a client after its server in tag order.
+	Ahead
+)
+
+// SkewOf is how a client of version client stands to a server of version
+// server.
+func SkewOf(client, server string) Skew {
+	c, ok := Parse(client)
+	s, sok := Parse(server)
+	if !ok || !sok {
+		return Unordered
+	}
+	order := c.compare(s)
+	switch {
+	case order == 0 || (c.Dev < 0 && c.Release == s.Release):
+		return InStep
+	case order < 0:
+		return Behind
+	}
+	return Ahead
+}
+
+// Install is the instruction that gets the client of version v: grelot
+// update, with --downgrade when v is older than the client, else go
+// install of Package(v), and for a release also its release page, which
+// carries the client binaries. A dev build's tag has no release, so the
+// page is left out.
+func Install(v string, downgrade bool) string {
+	update := "grelot update"
+	if downgrade {
+		update += " --downgrade"
+	}
+	line := "run " + update + ", or install grelot " + v + " with go install " + Package(v)
+	if p, ok := Parse(v); ok && p.Dev < 0 {
 		line += " or from https://github.com/cplieger/grelot/releases/tag/" + v
 	}
 	return line + ", then check both with grelot version"
+}
+
+// Package is the go install argument of the client of version v. A tag
+// from before the client and the server became two programs has its
+// client at the module root.
+func Package(v string) string {
+	if p, ok := Parse(v); ok && beforeSplit(p) {
+		return "github.com/cplieger/grelot@" + v
+	}
+	return "github.com/cplieger/grelot/cmd/grelot@" + v
 }
 
 // lastBeforeSplit is the newest tag whose client is the module root
@@ -75,14 +135,8 @@ func Install(v string) string {
 // before it.
 var lastBeforeSplit = V{Release: [3]int{1, 2, 0}, Dev: 194}
 
-// beforeSplit reports whether p is lastBeforeSplit or older: an earlier
-// release base, or a dev build of its base up to its own.
-func beforeSplit(p V) bool {
-	if order := slices.Compare(p.Release[:], lastBeforeSplit.Release[:]); order != 0 {
-		return order < 0
-	}
-	return p.Dev >= 0 && p.Dev <= lastBeforeSplit.Dev
-}
+// beforeSplit reports whether p is lastBeforeSplit or older.
+func beforeSplit(p V) bool { return p.compare(lastBeforeSplit) <= 0 }
 
 func isNumber(s string) bool {
 	if s == "" || len(s) > 9 || (len(s) > 1 && s[0] == '0') {

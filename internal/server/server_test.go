@@ -171,7 +171,7 @@ func TestAuthorize_version(t *testing.T) {
 				t.Errorf("answer names server version %q, want %q", got, testVersion)
 			}
 			if tc.want == http.StatusUpgradeRequired && !strings.Contains(r.str("error"),
-				"install grelot v1.1.0-dev.4 with go install github.com/cplieger/grelot@v1.1.0-dev.4") {
+				"; run grelot update, or install grelot v1.1.0-dev.4 with go install github.com/cplieger/grelot@v1.1.0-dev.4") {
 				t.Errorf("426 %q does not name the server's go install", r.str("error"))
 			}
 		})

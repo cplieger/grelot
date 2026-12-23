@@ -6,6 +6,7 @@ import (
 
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/internal/version"
 )
 
 // Facts is what the client keeps from the server's last answer that named
@@ -24,7 +25,7 @@ type Facts struct {
 // or a server no longer newer, clears it.
 func CannotAck(configDir, client string) string {
 	f := LoadFacts(configDir)
-	if f.AckRefused != client || !older(client, f.Version) {
+	if f.AckRefused != client || version.SkewOf(client, f.Version) != version.Behind {
 		return ""
 	}
 	return upgradeLine(client, f.Version)

@@ -30,7 +30,7 @@ func TestChoose(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			p, err := Choose(set, c.flag, &Config{Provider: c.config}, Shell{Lookup: c.lookup})
+			p, err := Choose(set, c.flag, c.config, Shell{Lookup: c.lookup})
 			if err != nil {
 				t.Fatalf("Choose: %v", err)
 			}
@@ -42,7 +42,7 @@ func TestChoose(t *testing.T) {
 }
 
 func TestChoose_noMatchIsTheDetectLine(t *testing.T) {
-	_, err := Choose(chooseSet(t), "", &Config{}, Shell{Lookup: env("ALPHA_ID", "a", "BETA_ID", "b")})
+	_, err := Choose(chooseSet(t), "", "", Shell{Lookup: env("ALPHA_ID", "a", "BETA_ID", "b")})
 	if _, ok := errors.AsType[*provider.DetectError](err); !ok {
 		t.Fatalf("err = %v, want a *provider.DetectError", err)
 	}

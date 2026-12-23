@@ -86,22 +86,60 @@ func TestWire(t *testing.T) {
 
 func TestInstall(t *testing.T) {
 	// A release's page carries the client binaries; a dev build's tag has
-	// no release, so its line names go install only.
+	// no release, so its line names grelot update and go install only.
 	for _, tc := range []struct{ in, want string }{
-		{"v1.2.0", "install grelot v1.2.0 with go install github.com/cplieger/grelot/cmd/grelot@v1.2.0 or from https://github.com/cplieger/grelot/releases/tag/v1.2.0, then check both with grelot version"},
-		{"v1.2.0-dev.3", "install grelot v1.2.0-dev.3 with go install github.com/cplieger/grelot@v1.2.0-dev.3, then check both with grelot version"},
+		{"v1.2.0", "run grelot update, or install grelot v1.2.0 with go install github.com/cplieger/grelot/cmd/grelot@v1.2.0 or from https://github.com/cplieger/grelot/releases/tag/v1.2.0, then check both with grelot version"},
+		{"v1.2.0-dev.3", "run grelot update, or install grelot v1.2.0-dev.3 with go install github.com/cplieger/grelot@v1.2.0-dev.3, then check both with grelot version"},
 		// The split's own dev line and every later tag name cmd/grelot; the
 		// tags up to v1.2.0-dev.194, and every earlier base, the module root.
-		{"v1.2.0-dev.194", "install grelot v1.2.0-dev.194 with go install github.com/cplieger/grelot@v1.2.0-dev.194, then check both with grelot version"},
-		{"v1.2.0-dev.195", "install grelot v1.2.0-dev.195 with go install github.com/cplieger/grelot/cmd/grelot@v1.2.0-dev.195, then check both with grelot version"},
-		{"v1.1.9", "install grelot v1.1.9 with go install github.com/cplieger/grelot@v1.1.9 or from https://github.com/cplieger/grelot/releases/tag/v1.1.9, then check both with grelot version"},
-		{"v1.3.0-dev.1", "install grelot v1.3.0-dev.1 with go install github.com/cplieger/grelot/cmd/grelot@v1.3.0-dev.1, then check both with grelot version"},
-		{"v2.0.0", "install grelot v2.0.0 with go install github.com/cplieger/grelot/cmd/grelot@v2.0.0 or from https://github.com/cplieger/grelot/releases/tag/v2.0.0, then check both with grelot version"},
-		{"dev", "install grelot dev with go install github.com/cplieger/grelot/cmd/grelot@dev, then check both with grelot version"},
+		{"v1.2.0-dev.194", "run grelot update, or install grelot v1.2.0-dev.194 with go install github.com/cplieger/grelot@v1.2.0-dev.194, then check both with grelot version"},
+		{"v1.2.0-dev.195", "run grelot update, or install grelot v1.2.0-dev.195 with go install github.com/cplieger/grelot/cmd/grelot@v1.2.0-dev.195, then check both with grelot version"},
+		{"v1.1.9", "run grelot update, or install grelot v1.1.9 with go install github.com/cplieger/grelot@v1.1.9 or from https://github.com/cplieger/grelot/releases/tag/v1.1.9, then check both with grelot version"},
+		{"v1.3.0-dev.1", "run grelot update, or install grelot v1.3.0-dev.1 with go install github.com/cplieger/grelot/cmd/grelot@v1.3.0-dev.1, then check both with grelot version"},
+		{"v2.0.0", "run grelot update, or install grelot v2.0.0 with go install github.com/cplieger/grelot/cmd/grelot@v2.0.0 or from https://github.com/cplieger/grelot/releases/tag/v2.0.0, then check both with grelot version"},
+		{"dev", "run grelot update, or install grelot dev with go install github.com/cplieger/grelot/cmd/grelot@dev, then check both with grelot version"},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
-			if got := Install(tc.in); got != tc.want {
-				t.Errorf("Install(%q)\n got %q\nwant %q", tc.in, got, tc.want)
+			if got := Install(tc.in, false); got != tc.want {
+				t.Errorf("Install(%q, false)\n got %q\nwant %q", tc.in, got, tc.want)
+			}
+		})
+	}
+	const older = "run grelot update --downgrade, or install grelot v1.2.0-dev.3 with go install github.com/cplieger/grelot@v1.2.0-dev.3, then check both with grelot version"
+	if got := Install("v1.2.0-dev.3", true); got != older {
+		t.Errorf("Install(v1.2.0-dev.3, true)\n got %q\nwant %q", got, older)
+	}
+}
+
+// SkewOf orders by tag, a release after its own dev builds, but for a
+// release client against a dev build of its base, which a promoted stable
+// image reports: that pair is in step, in that direction only.
+func TestSkewOf(t *testing.T) {
+	for _, tc := range []struct {
+		client, server string
+		want           Skew
+	}{
+		{"v1.2.0", "v1.2.0", InStep},
+		{"v1.2.0-dev.204", "v1.2.0-dev.204", InStep},
+		{"v1.2.0", "v1.2.0-dev.204", InStep},
+		{"v1.2.0-dev.204", "v1.2.0", Behind},
+		{"v1.1.0", "v1.2.0", Behind},
+		{"v1.9.0", "v1.10.0", Behind},
+		{"v1.1.0-dev.9", "v1.1.0-dev.10", Behind},
+		{"v1.1.0-dev.30", "v1.2.0-dev.1", Behind},
+		{"v1.2.0", "v1.3.0-dev.1", Behind},
+		{"v1.2.0", "v1.1.9", Ahead},
+		{"v1.1.0-dev.26", "v1.1.0-dev.25", Ahead},
+		{"v1.3.0-dev.1", "v1.2.0", Ahead},
+		{"v1.3.0", "v1.2.0-dev.204", Ahead},
+		{Dev, "v1.2.0", Unordered},
+		{"v1.2.0", Dev, Unordered},
+		{"v1.2.0", "", Unordered},
+		{"v1.2.0-dev.31.0.20261105101010-0123456789ab", "v1.2.0", Unordered},
+	} {
+		t.Run(tc.client+" against "+tc.server, func(t *testing.T) {
+			if got := SkewOf(tc.client, tc.server); got != tc.want {
+				t.Errorf("SkewOf(%q, %q) = %d, want %d", tc.client, tc.server, got, tc.want)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,6 +53,9 @@ type hookCall struct {
 	printed [][2]string
 	// unconfigured is a client config that does not load.
 	unconfigured bool
+	// hookFile is the version of the hook file that ran this hook, its
+	// --hooks=<n>; 0 when it passes none.
+	hookFile int
 }
 
 // oneShot reports a one-shot run of the host (hook.OneShot), which the
@@ -71,8 +75,9 @@ func (h *hookCall) onPrint(kind, key string) {
 // not load, a role it does not spell, a shell with no session or input it
 // cannot read prints nothing and exits 0.
 func (r *run) hook(ctx context.Context, args []string) error {
-	if len(args) != 2 {
-		fmt.Fprintln(r.Stderr, "grelot hook: run it as grelot hook <provider> <role>, as the provider's hook file says")
+	hookFile, ok := hookFileVersion(args)
+	if !ok {
+		fmt.Fprintln(r.Stderr, "grelot hook: run it as grelot hook <provider> <role> [--hooks=<n>], as the provider's hook file says")
 		return nil
 	}
 	p, err := r.Providers.Get(args[0])
@@ -101,7 +106,7 @@ func (r *run) hook(ctx context.Context, args []string) error {
 	}
 	r.prov = p
 	r.hookSession = p.Name + ":" + own
-	h := &hookCall{run: r, in: in, session: session, own: own, marks: hook.NewMarks(r.ConfigDir, r.now)}
+	h := &hookCall{run: r, in: in, session: session, own: own, marks: hook.NewMarks(r.ConfigDir, r.now), hookFile: hookFile}
 	// A client with no usable config writes no state, and its roles print
 	// only the could-not-check line that names the config's fault.
 	if _, err := r.config(); err != nil {
@@ -109,7 +114,60 @@ func (r *run) hook(ctx context.Context, args []string) error {
 		h.marks = hook.ReadMarks(r.ConfigDir, r.now)
 	}
 	h.touchHooked()
+	h.touchHookFile()
 	return h.role(ctx, args[1])
+}
+
+// hookFileVersion reads grelot hook's arguments, <provider> <role> and an
+// optional --hooks=<n>: n, 0 to provider.MaxHooksVersion written as
+// strconv.Itoa writes it, is the version of the hook file that runs the
+// hook, 0 when it passes none.
+func hookFileVersion(args []string) (int, bool) {
+	switch len(args) {
+	case 2:
+		return 0, true
+	case 3:
+		text, found := strings.CutPrefix(args[2], "--hooks=")
+		n, err := strconv.Atoi(text)
+		return n, found && err == nil && n >= 0 && n <= provider.MaxHooksVersion && strconv.Itoa(n) == text
+	}
+	return 0, false
+}
+
+// touchHookFile marks that a hook file of this run's version ran for the
+// host on this machine, whatever version the provider file asks for: a
+// later client whose provider file asks for more reads the mark, so
+// grelot update prints its note.
+func (h *hookCall) touchHookFile() {
+	h.marks.Touch(markHookFile, hookFileKey(h.prov.Name, h.hookFile), hookedRefresh)
+}
+
+// hookFileKey keys markHookFile and markHookFileNote by the host and the
+// hook file's version.
+func hookFileKey(host string, version int) string {
+	return host + "\x00" + strconv.Itoa(version)
+}
+
+// hookFileNote is the line saying the host's hook file is older than the
+// one its provider file asks for, printed once per host and hook-file
+// version on this machine.
+func (h *hookCall) hookFileNote() string {
+	if h.hookFile >= h.prov.Hooks.Version {
+		return ""
+	}
+	key := hookFileKey(h.prov.Name, h.hookFile)
+	if h.marks.Has(markHookFileNote, key) {
+		return ""
+	}
+	h.onPrint(markHookFileNote, key)
+	return hookFileLine(h.prov, h.hookFile)
+}
+
+// hookFileLine says that p's hook file of version have is older than the
+// one p's provider file asks for, and where its update is.
+func hookFileLine(p *provider.Provider, have int) string {
+	return fmt.Sprintf("grelot: the %s hook file on this machine is version %d and its provider file asks for version %d; ask the user to update the hook file as the provider's setup page shows (docs/hosts/%s.md in the grelot repository for a provider grelot ships)",
+		safe(p.Name), have, p.Hooks.Version, safe(p.Name))
 }
 
 // touchHooked marks that the host's hooks run, for run.hooksLost: on this

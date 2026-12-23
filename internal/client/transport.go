@@ -272,6 +272,10 @@ func (f failure) transient() bool {
 	return false
 }
 
+// Failure is what the client says of err, the error of a request under ctx
+// that no answer ended: its class, never its text.
+func Failure(ctx context.Context, err error) string { return failureOf(ctx, err).String() }
+
 // errTooLarge is a body over its cap.
 var errTooLarge = errors.New("grelot: the answer is over the client's limit")
 

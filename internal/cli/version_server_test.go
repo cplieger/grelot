@@ -54,7 +54,7 @@ func TestVersion(t *testing.T) {
 		a := newAgent(t, ts, "s-1", "")
 		a.env.Build, a.env.Version = "v0.0.1", "v0.0.1"
 		out := a.must("version")
-		if want := "grelot client v0.0.1\ngrelot server v1.1.0-dev.4\ngrelot: this client is v0.0.1 and the server v1.1.0-dev.4: install grelot v1.1.0-dev.4"; !strings.HasPrefix(out, want) {
+		if want := "grelot client v0.0.1\ngrelot server v1.1.0-dev.4\ngrelot: this client is v0.0.1 and the server v1.1.0-dev.4: run grelot update, or install grelot v1.1.0-dev.4"; !strings.HasPrefix(out, want) {
 			t.Errorf("stdout %q, want it to start %q", out, want)
 		}
 	})
