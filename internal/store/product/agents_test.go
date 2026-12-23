@@ -525,11 +525,66 @@ func TestADelegatesTwoBindingsDiffer(t *testing.T) {
 	if named != own {
 		t.Errorf("the delegate naming its own handle from its own session bound %+v; want its unprefixed binding %+v", named, own)
 	}
-	if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-sub", As: "ada/other", Key: true}); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("the delegate naming another handle bound %+v, %v; want store.ErrNotFound", b, err)
+	if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-sub", As: "ada/nobody", Key: true}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the delegate naming a handle nobody holds bound %+v, %v; want store.ErrNotFound", b, err)
 	}
 	if own.ID != sub.Identity.ID || via.ID != sub.Identity.ID || own.Through != sub.Identity.ID || via.Through != ada.ID {
 		t.Errorf("the delegate's own session bound %+v and its parent's Grelot-As %+v; want both acting as %d, through %d and %d", own, via, sub.Identity.ID, sub.Identity.ID, ada.ID)
+	}
+	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "other", TTL: 30 * time.Minute, Link: store.HashLink("s2"), Parent: ada.ID}); err != nil {
+		t.Fatal(err)
+	}
+	other, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s2")), KeyID: "k1", Session: "s-other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-ada", As: "ada/other", Key: true}); err != nil || b.ID != other.Identity.ID {
+		t.Errorf("the parent naming its second delegate bound %+v, %v; want %d", b, err, other.Identity.ID)
+	}
+	if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-sub", As: "ada/other", Key: true}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the delegate naming its live sibling on the same key bound %+v, %v; want store.ErrNotFound", b, err)
+	}
+}
+
+// A parent's Grelot-As takes a delegate only on the parent's own key. No
+// call leaves a live delegate on another key (a transfer moves or ends
+// each live one), so the row is moved by hand.
+func TestADelegateOnAnotherKeyIsNotActedAs(t *testing.T) {
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
+	}
+	tf := newFile(t, nil)
+	ada := register(t, tf, "k1", "s-ada", "ada")
+	if _, err := tf.Agents().Delegate(t.Context(), &store.Grant{Label: "review", TTL: 30 * time.Minute, Link: store.HashLink("s1"), Parent: ada.ID}); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("s1")), KeyID: "k1", Session: "s-sub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := store.ActQuery{KeyID: "k1", Session: "s-ada", As: "ada/review", Key: true}
+	if b, err := tf.Identities().Act(t.Context(), q); err != nil || b.ID != sub.Identity.ID {
+		t.Fatalf("on the parent's key the parent's Grelot-As bound %+v, %v; want %d", b, err, sub.Identity.ID)
+	}
+	err = tf.live.Update(t.Context(), func(tx *bolttable.Tx) error {
+		if err := tx.SetOp(bolttable.Op{Now: tf.now()}); err != nil {
+			return err
+		}
+		row, found, err := identities.Get(tx.Read(), int64(sub.Identity.ID))
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("no row for the delegate %d", sub.Identity.ID)
+		}
+		row.KeyID = "k2"
+		return identities.Put(tx, int64(sub.Identity.ID), &row)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := tf.Identities().Act(t.Context(), q); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("with the delegate on another key the parent's Grelot-As bound %+v, %v; want store.ErrNotFound", b, err)
 	}
 }
 

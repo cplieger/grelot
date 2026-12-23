@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
 	"github.com/cplieger/grelot/v2/internal/store"
+	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
 func TestEventsStreamWithNoFeed(t *testing.T) {
@@ -177,12 +178,12 @@ func answered(t *testing.T, done <-chan *httptest.ResponseRecorder) *httptest.Re
 }
 
 // atDeadline is the answer of a wait of waitMS that started at the
-// bubble's current instant: held 1 ms before its deadline, answered at it.
+// bubble's current instant: held 1 ns before its deadline, answered at it.
 func atDeadline(t *testing.T, done <-chan *httptest.ResponseRecorder, waitMS int64) *httptest.ResponseRecorder {
 	t.Helper()
-	time.Sleep(time.Duration(waitMS-1) * time.Millisecond)
+	time.Sleep(time.Duration(waitMS)*time.Millisecond - time.Nanosecond)
 	pending(t, done)
-	time.Sleep(time.Millisecond)
+	time.Sleep(time.Nanosecond)
 	return answered(t, done)
 }
 
@@ -204,8 +205,6 @@ func heldTo(t *testing.T, done <-chan *httptest.ResponseRecorder, waitMS int64) 
 	return answerOf(t, atDeadline(t, done, waitMS))
 }
 
-// TestEventsWaitWithNoWakes runs events.wait as a store with no change
-// feed serves it: only the unread wake deliveries the wait reads wake it.
 func TestEventsWaitWithNoWakes(t *testing.T) {
 	serve := func(t *testing.T) *harness {
 		s, h := newServer(nil, fakeNow)
@@ -247,7 +246,7 @@ func TestEventsWait(t *testing.T) {
 			t.Errorf("answer %+v, want a wake with 1 wake and 2 quiet unread", got)
 		}
 	})
-	for _, waitMS := range []int64{1_000, 2_500} {
+	for _, waitMS := range []int64{1_000, 2_500, wire.MaxWaitMS} {
 		inBubble(t, fmt.Sprintf("only quiet deliveries hold for %d ms", waitMS), func(t *testing.T) {
 			h := newHarness(t)
 			if got := heldTo(t, waitFor(t, h, t.Context(), waitMS), waitMS); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
@@ -271,9 +270,11 @@ func TestEventsWait(t *testing.T) {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
 		done := waitFor(t, h, t.Context(), 1_000)
+		pending(t, done)
+		time.Sleep(400 * time.Millisecond)
 		deliver(h)
-		if got := heldTo(t, done, 1_000); got.Wake || got.Counts.Wake != 2 {
-			t.Errorf("a wait before the ack answered %+v, want no wake with 2 wake unread", got)
+		if got := heldTo(t, done, 600); got.Wake || got.Counts.Wake != 2 {
+			t.Errorf("a wait before the ack, woken 400 ms in, answered %+v, want no wake with 2 wake unread at its own deadline", got)
 		}
 		if got := heldTo(t, waitFor(t, h, t.Context(), 1_500), 1_500); got.Wake {
 			t.Errorf("a reread with no ack answered %+v, want no wake", got)
@@ -296,27 +297,31 @@ func TestEventsWait(t *testing.T) {
 			t.Errorf("after the ack the wait answered %+v, want a wake with 1 wake unread", got)
 		}
 	})
-	inBubble(t, "an ack reading every wake leaves the wait held", func(t *testing.T) {
-		h := newHarness(t)
-		deliver(h)
-		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
-			t.Fatalf("first wait %+v, want a wake", got)
-		}
-		done := waitFor(t, h, t.Context(), 1_000)
-		in := readInbox(t, h, "/api/inbox")
-		if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
-			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
-		}
-		if got := heldTo(t, done, 1_000); got.Wake || got.Counts != (UnreadCounts{}) {
-			t.Errorf("the wait answered %+v, want no wake and nothing unread", got)
-		}
-		done = waitFor(t, h, t.Context(), 30_000)
-		pending(t, done)
-		deliver(h)
-		if got := woken(t, done); !got.Wake {
-			t.Errorf("a delivery after the ack answered %+v, want a wake", got)
-		}
-	})
+	for _, waitMS := range []int64{1_000, 2_500} {
+		inBubble(t, fmt.Sprintf("an ack reading every wake leaves a %d ms wait held", waitMS), func(t *testing.T) {
+			h := newHarness(t)
+			deliver(h)
+			if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
+				t.Fatalf("first wait %+v, want a wake", got)
+			}
+			done := waitFor(t, h, t.Context(), waitMS)
+			pending(t, done)
+			time.Sleep(400 * time.Millisecond)
+			in := readInbox(t, h, "/api/inbox")
+			if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
+				t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
+			}
+			if got := heldTo(t, done, waitMS-400); got.Wake || got.Counts != (UnreadCounts{}) {
+				t.Errorf("the wait, acked 400 ms in, answered %+v, want no wake and nothing unread at its own deadline", got)
+			}
+			done = waitFor(t, h, t.Context(), 30_000)
+			pending(t, done)
+			deliver(h)
+			if got := woken(t, done); !got.Wake {
+				t.Errorf("a delivery after the ack answered %+v, want a wake", got)
+			}
+		})
+	}
 	inBubble(t, "a restart answers the first wait at once", func(t *testing.T) {
 		s, h := newServer(nil, fakeNow)
 		h.serving(t, s)

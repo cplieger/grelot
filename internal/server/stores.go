@@ -110,8 +110,8 @@ type Tasks interface {
 
 // Agents is the identity and delegate store, built on bolttable.
 type Agents interface {
-	// Delegate mints a delegate link; store.ErrDelegateLinksUnserved on a build
-	// that serves no delegate links.
+	// Delegate mints a delegate link, or answers
+	// store.ErrDelegateLinksUnserved.
 	Delegate(ctx context.Context, g *store.Grant) (store.Link, error)
 	// Register spends r.Link, if any, in the write that registers; an
 	// unknown or spent link, or one presented by a key other than its

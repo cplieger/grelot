@@ -160,12 +160,12 @@ type chainOp struct {
 }
 
 // chainOps are the operations a sequence picks from. A transfer to the
-// key P is on (a re-key) advances its binding revision like any transfer,
-// and P's transfer off D's key ends D; a delegate is never transferred on
-// its own, since its key moves with P's. A take-over (P only: a delegate is
-// never taken over) advances its generation; a rename is P's only, since a
-// delegate's name is its handle; the claim registers another identity on
-// P's admitted pair once P has left it.
+// key P is on (a re-key) advances its binding revision like any transfer.
+// D has a session of its own on key A, so P's transfer off A ends D
+// rather than moving it, and the model covers that end. A take-over (P
+// only: a delegate is never taken over) advances its generation; a rename
+// is P's only, since a delegate's name is its handle; the claim registers
+// another identity on P's admitted pair once P has left it.
 func chainOps() []chainOp {
 	all := []chainOp{
 		{name: "transfer P to A", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.p, chainKeyA) }},

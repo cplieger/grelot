@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -181,20 +182,34 @@ func hold(ctx context.Context, t *testing.T, a *API, bell heldWakes, principal s
 	return done
 }
 
-// stopped fails t unless every wait on dones has answered 200 with no
-// wake, with no time passing.
+// stopped fails t unless every wait on dones answered 200 with wake
+// false before the bubble's clock moved.
 func stopped(t *testing.T, dones ...<-chan answer) {
 	t.Helper()
 	synctest.Wait()
 	for i, done := range dones {
 		select {
 		case got := <-done:
-			if got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
+			if got.status != http.StatusOK || !noWake(got.body) {
 				t.Errorf("wait %d answered %d %s, want 200 wake false", i+1, got.status, got.body)
 			}
 		default:
 			t.Errorf("wait %d is still held, want its answer now", i+1)
 		}
+	}
+}
+
+func noWake(body string) bool {
+	var a map[string]json.RawMessage
+	return json.Unmarshal([]byte(body), &a) == nil && string(a["wake"]) == "false"
+}
+
+func idle(t *testing.T, a *API) {
+	t.Helper()
+	a.holds.mu.Lock()
+	defer a.holds.mu.Unlock()
+	if a.holds.total != 0 || len(a.holds.per) != 0 || len(a.holds.cancels) != 0 {
+		t.Errorf("the holds keep %d held, %d credentials and %d cancel funcs, want none", a.holds.total, len(a.holds.per), len(a.holds.cancels))
 	}
 }
 
@@ -222,6 +237,7 @@ func TestHeldCaps(t *testing.T) {
 			other := hold(t.Context(), t, a, bell, "session k1")
 			a.holds.stop(t.Context())
 			stopped(t, first, other)
+			idle(t, a)
 		})
 	})
 	t.Run("per server", func(t *testing.T) {
@@ -234,6 +250,7 @@ func TestHeldCaps(t *testing.T) {
 			}
 			a.holds.stop(t.Context())
 			stopped(t, first, second)
+			idle(t, a)
 		})
 	})
 	t.Run("a freed slot", func(t *testing.T) {
@@ -243,9 +260,11 @@ func TestHeldCaps(t *testing.T) {
 			first := hold(ctx, t, a, bell, "key k1")
 			cancel()
 			stopped(t, first)
+			idle(t, a)
 			next := hold(t.Context(), t, a, bell, "key k1")
 			a.holds.stop(t.Context())
 			stopped(t, next)
+			idle(t, a)
 		})
 	})
 	t.Run("after a stop", func(t *testing.T) {
@@ -255,6 +274,7 @@ func TestHeldCaps(t *testing.T) {
 			done := make(chan answer, 1)
 			go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", "key k1")) }()
 			stopped(t, done)
+			idle(t, a)
 		})
 	})
 	t.Run("negative", func(t *testing.T) {
@@ -263,6 +283,26 @@ func TestHeldCaps(t *testing.T) {
 			t.Error("a negative cap built an API")
 		}
 	})
+}
+
+// hold ends the context it was handed when it refuses a request and when
+// it releases one it admitted, while that context's parent lives on.
+func TestHoldEndsTheContextOfARefusalAndARelease(t *testing.T) {
+	h := newHolds(1, 8)
+	ended := 0
+	ctx := context.WithValue(t.Context(), cancelKey{}, context.CancelFunc(func() { ended++ }))
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/events/wait", http.NoBody)
+	release, refusal := h.hold(r)
+	if refusal != nil || ended != 0 {
+		t.Fatalf("the first hold answered %v with %d ends, want it held", refusal, ended)
+	}
+	if _, refusal := h.hold(r); refusal == nil || refusal.Code != "held_limit" || ended != 1 {
+		t.Errorf("the second hold answered %v with %d ends, want held_limit with its context ended", refusal, ended)
+	}
+	release()
+	if ended != 2 {
+		t.Errorf("the release left %d ends, want the held context ended too", ended)
+	}
 }
 
 func TestKeyRate(t *testing.T) {
@@ -461,9 +501,22 @@ func TestServe(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		waited <- answer{status: res.StatusCode, body: string(b)}
 	}()
-	<-bell.held
+	// Real sockets stay outside a bubble, so a real-time watchdog bounds
+	// each wait here.
+	select {
+	case <-bell.held:
+		select {
+		case got := <-waited:
+			t.Fatalf("the wait answered %d %s before the stop", got.status, got.body)
+		default:
+		}
+	case got := <-waited:
+		t.Fatalf("the wait answered %d %s before it was held", got.status, got.body)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wait was not held within 10 s")
+	}
 	stop()
-	if got := answered(t, waited); got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
+	if got := answered(t, waited); got.status != http.StatusOK || !noWake(got.body) {
 		t.Errorf("the held wait at stop answered %d %s, want 200 wake false", got.status, got.body)
 	}
 	select {

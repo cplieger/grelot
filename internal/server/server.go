@@ -238,7 +238,7 @@ var bindingRows = map[string]bool{rowRegister: true, rowRevive: true}
 
 // unresolved reports whether a credential may call row with no identity
 // acting for it: register and revive bind one, and /api/me must answer a
-// session with no live binding.
+// key's agent session that binds no live identity.
 func unresolved(row string) bool { return bindingRows[row] || row == "me.get" }
 
 // keyRow reports whether a row with Access a takes a key, whose identity

@@ -212,8 +212,9 @@ func TestProductTakesItsLargestIdentityRequests(t *testing.T) {
 	}
 	asleepRow := decode[IdentityRow](t, rec)
 	dormant := asleepRow.ID
-	if largest.ID <= 0 || dormant <= 0 || dormant == largest.ID || string(asleepRow.Name) != asleep {
-		t.Fatalf("the register to revive answered identity %d %q, want a new id beside %d and the name sent", dormant, asleepRow.Name, largest.ID)
+	inRange := func(id wire.IdentityID) bool { return id >= 1 && id <= wire.MaxID }
+	if !inRange(largest.ID) || !inRange(dormant) || dormant == largest.ID || string(asleepRow.Name) != asleep {
+		t.Fatalf("the register to revive answered identity %d %q, want a new id 1 to %d beside %d and the name sent", dormant, asleepRow.Name, int64(wire.MaxID), largest.ID)
 	}
 	clock.Add(int64(2 * time.Hour))
 	revive := map[string]any{"name": asleep, "ttl_ms": wire.MaxTTLMS, "where": fullWhere()}

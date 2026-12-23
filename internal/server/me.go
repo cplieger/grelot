@@ -221,11 +221,11 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 	return out, nil
 }
 
-// meQuery is who a GET /api/me asks about: for a key with no Grelot-As,
-// the row bound to its credential and session, whatever its state; for a
-// key's Grelot-As, the delegate it resolves to as a call's would, with the
-// context carrying that binding, or 404 not_found when Identities.Act
-// answers store.ErrNotFound; for a session, @user.
+// meQuery is whom a GET /api/me reads: for a key with no Grelot-As, its
+// key and agent session; for a key's Grelot-As, the delegate a call's
+// Identities.Act resolves, with the context carrying that binding, and
+// 404 not_found when Act answers store.ErrNotFound; for a person's
+// credential, @user.
 func (s *Server) meQuery(ctx context.Context) (context.Context, store.MeQuery, error) {
 	p := principalOf(ctx)
 	a := callerOf(ctx).acting

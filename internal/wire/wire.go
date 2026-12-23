@@ -460,7 +460,7 @@ type Checkout struct {
 	Remote PlaceHash `json:"remote"`
 }
 
-// Checkouts lists the working trees a where reports.
+// Checkouts lists the working trees reported for a session.
 type Checkouts []Checkout
 
 // Count is the lengths the server takes: the work-path cap, room for a

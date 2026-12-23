@@ -32,11 +32,10 @@ type Agents struct{ f *File }
 func (f *File) Agents() *Agents { return &Agents{f: f} }
 
 // Delegate mints g's link, replacing g.Parent's unspent link of the same
-// label; store.ErrDelegateLinksUnserved on a build that serves no delegate links,
-// store.ErrNotFound for a parent that is a delegate itself, and a
-// *store.NameHeldError when the link's handle is held in any state at
-// the mint. The link stops being spendable after g.TTL or at its parent's
-// lease end, whichever is first.
+// label. It answers store.ErrDelegateLinksUnserved, store.ErrNotFound for
+// a parent that is a delegate itself, and a *store.NameHeldError when the
+// link's handle is held in any state at the mint. The link stops being
+// spendable after g.TTL or at its parent's lease end, whichever is first.
 func (s *Agents) Delegate(ctx context.Context, g *store.Grant) (store.Link, error) {
 	if !servesDelegateLinks {
 		return store.Link{}, store.ErrDelegateLinksUnserved
