@@ -5357,7 +5357,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -6137,7 +6137,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -7055,7 +7055,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -7845,7 +7845,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -8616,7 +8616,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -9358,7 +9358,7 @@
             "x-error-codes": {
               "leases_pending": {
                 "no_effect": true,
-                "remediation": "This build cannot end delegate links yet; register without a link.",
+                "remediation": "This build serves no delegate links; register without a link.",
                 "status": 503
               },
               "store_unavailable": {
@@ -9533,7 +9533,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -10264,7 +10264,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -10970,7 +10970,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -11872,7 +11872,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -12817,7 +12817,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -13572,7 +13572,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -14335,7 +14335,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -16035,7 +16035,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -16799,7 +16799,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -17712,7 +17712,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -18589,7 +18589,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -19342,7 +19342,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -20106,7 +20106,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -21426,7 +21426,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -22198,7 +22198,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -23790,7 +23790,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -24552,7 +24552,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -25477,7 +25477,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -26267,7 +26267,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -27036,7 +27036,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -27962,7 +27962,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "if_match_invalid": {
@@ -29381,7 +29381,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -30117,7 +30117,7 @@
             "x-error-codes": {
               "leases_pending": {
                 "no_effect": true,
-                "remediation": "This build cannot end delegate links yet; register without a link.",
+                "remediation": "This build serves no delegate links; register without a link.",
                 "status": 503
               },
               "store_unavailable": {
@@ -30309,7 +30309,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -31084,7 +31084,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -31977,7 +31977,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -32772,7 +32772,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -33686,7 +33686,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -34574,7 +34574,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -35331,7 +35331,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "root_elsewhere": {
@@ -36104,7 +36104,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -37140,7 +37140,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -37909,7 +37909,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -38822,7 +38822,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -39705,7 +39705,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -40467,7 +40467,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -41279,7 +41279,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -42214,7 +42214,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -43143,7 +43143,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -44084,7 +44084,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -45013,7 +45013,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -45930,7 +45930,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {
@@ -46742,7 +46742,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -47683,7 +47683,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "invalid_body": {
@@ -48615,7 +48615,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "if_match_invalid": {
@@ -49618,7 +49618,7 @@
               "identity_header_invalid": {
                 "no_effect": true,
                 "pre_lookup": true,
-                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle, one of the session's delegates or the session's own; Grelot-Self is true. Register and revive take no Grelot-As.",
+                "remediation": "Fix the identity headers the fields name. Send each at most once. Grelot-Session is <provider>:<host session id>, and register and revive need it. Grelot-As and Grelot-Self are optional: send neither, or one of them. Grelot-As names a handle: one of the session's delegates, or the session's own handle when its identity is a delegate. Grelot-Self is true. Register and revive take no Grelot-As.",
                 "status": 400
               },
               "upgrade_required": {

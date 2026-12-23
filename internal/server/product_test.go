@@ -260,9 +260,11 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 			t.Fatalf("first wait %+v, want a wake with 1 wake and 1 quiet unread", got)
 		}
 		loud(ps)
+		from := time.Now()
 		if got := woken(t, waitAs(t, ps.harness, t.Context(), 1_000)); got.Wake || got.Counts.Wake != 2 {
 			t.Errorf("a wait before the ack answered %+v, want no wake with 2 wake unread", got)
 		}
+		heldSince(t, from, 1_000)
 	})
 	t.Run("the first wait after a restart answers at once", func(t *testing.T) {
 		ps := newProductServer(t).people(t)
@@ -280,9 +282,11 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 		loud(ps)
 		ack(t, ps)
 		quiet(ps)
+		from := time.Now()
 		if got := woken(t, waitAs(t, ps.harness, t.Context(), 1_000)); got.Wake || got.Counts != (UnreadCounts{Quiet: 1}) {
 			t.Errorf("the wait answered %+v, want no wake with 1 quiet unread", got)
 		}
+		heldSince(t, from, 1_000)
 		in := readInbox(t, ps.harness, "/api/inbox")
 		if len(in.Items) != 1 || in.Items[0].Wake != rule.WakeNone {
 			t.Errorf("the inbox listed %+v, want the quiet post waiting for the pull", in.Items)
@@ -405,7 +409,7 @@ func TestProductALaterSelfWaitDoesNotWakeAgain(t *testing.T) {
 	}
 	self := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000})
 	self.Header.Set(wire.HeaderSelf, wire.SelfOn)
-	if rec := ps.serve(self); rec.Code != http.StatusOK || decode[WaitAnswer](t, rec).Wake {
+	if rec := held(t, ps.harness, self, 1_000); rec.Code != http.StatusOK || decode[WaitAnswer](t, rec).Wake {
 		t.Errorf("a wait naming Grelot-Self answered %d %s, want no second wake before an ack", rec.Code, rec.Body)
 	}
 }
@@ -420,6 +424,7 @@ func TestProductATakenOverWaitAnswersNotFoundAtItsDeadline(t *testing.T) {
 	ps.restart(t)
 	ps.people(t)
 	drain(read)
+	from := time.Now()
 	old := waitAs(t, ps.harness, t.Context(), 1_000)
 	within(t, read, "the wait's first unread read")
 	body := map[string]any{"name": "ada", "take_over": true}
@@ -429,6 +434,7 @@ func TestProductATakenOverWaitAnswersNotFoundAtItsDeadline(t *testing.T) {
 	if rec := within(t, old, "the taken-over wait's answer"); rec.Code != http.StatusNotFound {
 		t.Errorf("the taken-over wait answered %d %s at its deadline, want 404 not_found", rec.Code, rec.Body)
 	}
+	heldSince(t, from, 1_000)
 }
 
 // The statistics count a direct post for its two sides and @user, not
@@ -534,9 +540,9 @@ func TestProductClosedStoreIsUnavailable(t *testing.T) {
 func TestProductDelegateGate(t *testing.T) {
 	ps := newProductServer(t).people(t)
 	rec := ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
-	if !servedLeases {
-		// Until leases are served no retry can succeed, so the
-		// refusal names no Retry-After.
+	if !servesDelegateLinks {
+		// This build serves no delegate links, so no retry can
+		// succeed and the refusal names no Retry-After.
 		if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != "leases_pending" || rec.Header().Get("Retry-After") != "" {
 			t.Errorf("a grant answered %d %s Retry-After %q, want 503 leases_pending with none", rec.Code, env.Code, rec.Header().Get("Retry-After"))
 		}
@@ -563,8 +569,8 @@ func TestProductDelegateGate(t *testing.T) {
 
 // A delegate's rename is refused naming name: its name is its handle.
 func TestProductADelegateKeepsItsHandle(t *testing.T) {
-	if !servedLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestProductDelegateGate checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestProductDelegateGate checks the refusal")
 	}
 	ps := newProductServer(t).people(t)
 	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
@@ -585,8 +591,8 @@ func TestProductADelegateKeepsItsHandle(t *testing.T) {
 // Grelot-As holds two bindings, so a wake one wait takes leaves the other
 // wait's wake to it, both before any ack.
 func TestProductADelegatesTwoBindingsWakeApart(t *testing.T) {
-	if !servedLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestProductDelegateGate checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestProductDelegateGate checks the refusal")
 	}
 	ps := newProductServer(t).people(t)
 	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
@@ -614,13 +620,21 @@ func TestProductADelegatesTwoBindingsWakeApart(t *testing.T) {
 		if b.as != "" {
 			r.Header.Set(wire.HeaderAs, b.as)
 		}
-		rec := ps.serve(r)
+		rec := held(t, ps.harness, r, 1_000)
 		if got := decode[WaitAnswer](t, rec); rec.Code != http.StatusOK || got.Wake || got.Counts.Wake != 1 {
 			t.Errorf("a second wait of %s%s before the ack answered %d %+v, want 200 held with the one unread wake", b.session, b.as, rec.Code, got)
 		}
 	}
 	// A delegate in its own session may name itself with Grelot-As, so one
-	// instruction serves both kinds of delegate.
+	// instruction serves both kinds of delegate. A post to the parent on a
+	// path outside the delegate's reaches the parent only and leaves it two
+	// items, so one item is the delegate's inbox.
+	direct := postBody(rule.WakeNames, "ada")
+	direct["target"] = map[string]any{"kind": "path", "path": "/workspace/y"}
+	postAs(t, ps.harness, "k2", "test:s-bob", direct)
+	if page := decode[InboxPage](t, ps.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-ada", nil))); len(page.Items) != 2 {
+		t.Fatalf("the parent's inbox holds %d items, want the delegate's copy and its own post", len(page.Items))
+	}
 	self := req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-sub", nil)
 	self.Header.Set(wire.HeaderAs, "ada/review")
 	rec := ps.serve(self)

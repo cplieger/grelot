@@ -68,7 +68,7 @@ func NotAgent(name ids.Name) string {
 // Every one refuses before any write.
 func CodeSpecs() map[errcode.Code]httpwire.Spec {
 	return map[errcode.Code]httpwire.Spec{
-		CodeLeasesPending:   {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "This build cannot end delegate links yet; register without a link."},
+		CodeLeasesPending:   {Status: http.StatusServiceUnavailable, NoEffect: true, Remediation: "This build serves no delegate links; register without a link."},
 		CodeNameHeld:        {Status: http.StatusConflict, NoEffect: true, Remediation: "Pick another name; grelot who lists the names in use."},
 		CodeRetractClosed:   {Status: http.StatusConflict, NoEffect: true, Remediation: "A message is retracted within 1 hour of posting; ask the owner to delete it."},
 		CodeNotSender:       {Status: http.StatusForbidden, NoEffect: true, Remediation: "Only the message's sender, or its delegate's parent, retracts it; ask the owner to delete it."},

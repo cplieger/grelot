@@ -108,11 +108,11 @@ func (s *Identities) Act(ctx context.Context, q store.ActQuery) (store.Bound, er
 }
 
 // actingAs is what the live identity q's key acts as in r at now, with the
-// row bound to the pair (KeyID, Session): that row's own identity, also
-// when As names it (a delegate in its own session), or with As the live
-// delegate of it holding the name As and bound to the same key. The
-// answer carries the revision of every row in the call's authority chain.
-// Anything else is store.ErrNotFound; @user is never a key's.
+// row bound to the pair (KeyID, Session): that row's own identity when As
+// is empty or equals the row's name, else the live delegate of that row
+// holding the name As and bound to the same key. The answer carries the
+// revision of every row in the call's authority chain. Anything else is
+// store.ErrNotFound; @user is never a key's.
 func actingAs(r *bolttable.ReadTx, q store.ActQuery, now time.Time) (keyed, store.Bound, error) {
 	row, found, err := boundTo(r, q.KeyID, q.Session)
 	switch {

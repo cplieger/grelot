@@ -17,8 +17,8 @@ import (
 // delegate D on keys A and B runs on a fresh file, after three calls were
 // admitted: P's own session, D's, and P's session acting as D. Each call
 // then calls Unread and Me directly, and an independent model decides
-// whether it still acts. A build that serves no
-// leases runs P's operations and P's own call only.
+// whether it still acts. A build that serves no delegate links runs P's
+// operations and P's own call only.
 func TestAHeldCallEndsWhenItsAuthorityChainChanges(t *testing.T) {
 	ops := chainOps()
 	for _, seq := range sequences(len(ops), 3) {
@@ -73,8 +73,8 @@ func TestAHeldCallEndsAtALeaseEnd(t *testing.T) {
 // label is refused, so no later delegate takes the handle a Grelot-As call
 // was admitted under, and that call ends.
 func TestARevokedHandleIsNeverReissued(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	c := newChainCase(t)
 	calls := c.admit(t)
@@ -141,7 +141,7 @@ func newChainCase(t *testing.T) *chainCase {
 	tf := newFile(t, nil)
 	p := register(t, tf, chainKeyA, chainSession, "ada")
 	c := &chainCase{tf: tf, p: chainRow{id: p.ID, name: "ada", other: "ada2", key: chainKeyA, session: chainSession}}
-	if !servesLeases {
+	if !servesDelegateLinks {
 		c.d.ended = true
 		return c
 	}
@@ -168,8 +168,8 @@ type chainOp struct {
 // its own, since its key moves with P's. A take-over (P only: a delegate is
 // never taken over) advances its generation; a rename is P's only, since a
 // delegate's name is its handle; the claim registers another identity on
-// P's admitted pair once P has left it. A build that serves no leases runs only the
-// operations on P.
+// P's admitted pair once P has left it. A build that serves no delegate
+// links runs only the operations on P.
 func chainOps() []chainOp {
 	all := []chainOp{
 		{name: "transfer P to A", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.p, chainKeyA) }},
@@ -180,7 +180,7 @@ func chainOps() []chainOp {
 		{name: "retire P", run: (*chainCase).retire},
 		{name: "claim P's pair", run: (*chainCase).claim},
 	}
-	if servesLeases {
+	if servesDelegateLinks {
 		return all
 	}
 	return slices.DeleteFunc(all, func(o chainOp) bool { return o.delegate })
@@ -322,7 +322,7 @@ func (c *chainCase) admit(t *testing.T) []chainCall {
 			acts: func(c *chainCase) bool { return c.p.holds() && c.d.holds() && c.d.name == chainAs },
 		},
 	}
-	if !servesLeases {
+	if !servesDelegateLinks {
 		calls = slices.DeleteFunc(calls, func(call chainCall) bool { return call.delegate })
 	}
 	for i := range calls {

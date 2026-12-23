@@ -91,9 +91,9 @@ func TestDelegateLinkTTL(t *testing.T) {
 	}
 }
 
-func TestDelegateLinkWithNoLeases(t *testing.T) {
+func TestDelegateLinkUnserved(t *testing.T) {
 	h := newHarness(t)
-	h.agt.leases = false
+	h.agt.servesLinks = false
 	rec := h.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))
 	if env := envelope(t, rec); rec.Code != http.StatusServiceUnavailable || env.Code != store.CodeLeasesPending {
 		t.Errorf("answer %d %s, want 503 leases_pending", rec.Code, env.Code)

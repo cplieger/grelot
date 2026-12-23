@@ -185,9 +185,7 @@ func unreadOf(u store.Unread) UnreadCounts {
 	return UnreadCounts{Wake: wire.Count(u.Wake), Quiet: wire.Count(u.Quiet)}
 }
 
-// me runs unresolved: a key acting for no identity reads state none, a
-// key whose Grelot-As names a handle reads that identity, and a session
-// reads @user's row.
+// me runs unresolved; meQuery decides whom it reads.
 func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryParams, httpwire.None, httpwire.None]) (MeAnswer, error) {
 	ctx, q, err := s.meQuery(ctx)
 	if err != nil {
@@ -223,9 +221,11 @@ func (s *Server) me(ctx context.Context, c httpwire.Call[httpwire.None, MeQueryP
 	return out, nil
 }
 
-// meQuery is who a GET /api/me asks about: a key's credential and session,
-// the identity its Grelot-As names, or a session's @user. The context it
-// answers carries the binding its Grelot-As resolved under.
+// meQuery is who a GET /api/me asks about. A key with no Grelot-As asks
+// about the row bound to its credential and session, whatever its state.
+// A key's Grelot-As must resolve as a call's would, else 404 not_found,
+// and the context it answers carries the binding it resolved under. A
+// session asks about @user.
 func (s *Server) meQuery(ctx context.Context) (context.Context, store.MeQuery, error) {
 	p := principalOf(ctx)
 	a := callerOf(ctx).acting

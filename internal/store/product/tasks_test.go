@@ -969,8 +969,8 @@ func TestWaitOnATask(t *testing.T) {
 }
 
 func TestEndingADelegateFreesItsTasks(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	for _, c := range []struct {
 		end    func(t *testing.T, tf *testFile, parent ids.Identity) error

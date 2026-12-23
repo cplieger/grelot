@@ -3,9 +3,8 @@ package where
 import (
 	"context"
 
-	"golang.org/x/sys/windows/registry"
-
 	"github.com/cplieger/grelot/v2/internal/wire"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Machine is this machine's value for where.machine, or "" when no source

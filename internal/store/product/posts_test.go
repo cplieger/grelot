@@ -265,8 +265,8 @@ func viaOf(t *testing.T, tf *testFile, ref ids.MessageRef) map[int64]int64 {
 }
 
 func TestDelegateCopies(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := agent(t, tf, "ada", "/workspace/ada")

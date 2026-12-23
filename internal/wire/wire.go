@@ -461,11 +461,11 @@ type Checkout struct {
 	Remote PlaceHash `json:"remote"`
 }
 
-// Checkouts is a session's checkouts. A client names one per repo its
-// paths lie in, so a where carries at most maxWorkPaths of them.
+// Checkouts is a session's checkouts.
 type Checkouts []Checkout
 
-// Count is the lengths the server takes.
+// Count is the lengths the server takes: one checkout for each repo an
+// identity's work paths could span.
 func (Checkouts) Count() (lo, hi int) { return 0, maxWorkPaths }
 
 // Where is where a session runs, as keyed hashes only; an empty field is

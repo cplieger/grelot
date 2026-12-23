@@ -270,7 +270,7 @@ func TestDelegateLinks(t *testing.T) {
 	spend := func(key, session string) (store.Registered, error) {
 		return tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("secret")), KeyID: key, Session: session, Description: "sub"})
 	}
-	if !servesLeases {
+	if !servesDelegateLinks {
 		if _, err := tf.Agents().Delegate(t.Context(), grant); !errors.Is(err, store.ErrLeasesPending) {
 			t.Errorf("a grant answered %v, want ErrLeasesPending", err)
 		}
@@ -330,8 +330,8 @@ func TestDelegateLinks(t *testing.T) {
 // not; the spare link stays, spendable by the new key only. After it the
 // gate names only handles the new key can use.
 func TestATransferMovesOrEndsTheParentsDelegates(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -404,8 +404,8 @@ func TestATransferMovesOrEndsTheParentsDelegates(t *testing.T) {
 // named revive, is retired as session_ended, so no delegate is left
 // without a session it did not share with its parent.
 func TestADisplacedDelegateEnds(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	for _, c := range []struct {
 		take func(t *testing.T, tf *testFile) ids.Identity
@@ -452,8 +452,8 @@ func TestADisplacedDelegateEnds(t *testing.T) {
 // A transfer onto another live identity's pair retires the delegates that
 // shared that identity's session, which no session reaches any more.
 func TestATransferOntoAPairEndsItsSharedDelegates(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -496,10 +496,10 @@ func retiredCause(t *testing.T, tf *testFile, id ids.Identity) store.FreedReason
 
 // A delegate acting from its own session, with or without its own handle
 // as Grelot-As, and through its parent's Grelot-As resolves to two
-// bindings, so a wake one takes holds back no wait of the other.
+// bindings.
 func TestADelegatesTwoBindingsDiffer(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -533,8 +533,8 @@ func TestADelegatesTwoBindingsDiffer(t *testing.T) {
 // A delegate's name is its handle: a rename is refused, and a renewal
 // keeps the handle.
 func TestADelegateKeepsItsHandle(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -571,8 +571,8 @@ func TestNoRenameTakesAHandle(t *testing.T) {
 }
 
 func TestRevokeAndRetireEndDelegates(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -643,7 +643,7 @@ func TestDelegateGate(t *testing.T) {
 	if id, err := act("", false); err != nil || id != ada.ID {
 		t.Fatalf("with no delegate Act = %d, %v; want ada", id, err)
 	}
-	if !servesLeases {
+	if !servesDelegateLinks {
 		return
 	}
 	grant := func(label ids.Name, secret string) {

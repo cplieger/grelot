@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
 
@@ -204,15 +205,23 @@ func TestProductTakesItsLargestIdentityRequests(t *testing.T) {
 		t.Errorf("the largest identity update answered %d %.200s, want 200", rec.Code, rec.Body)
 	}
 	asleep := strings.Repeat("n", wire.MaxNameBytes)
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k3", "test:s-old", map[string]any{"name": asleep, "where": fullWhere()})); rec.Code != http.StatusCreated {
+	rec = ps.serve(req(t, http.MethodPost, "/api/register", "key k3", "test:s-old", map[string]any{"name": asleep, "where": fullWhere()}))
+	if rec.Code != http.StatusCreated {
 		t.Fatalf("the register to revive answered %d %.200s, want 201", rec.Code, rec.Body)
+	}
+	dormant := decode[IdentityRow](t, rec).ID
+	if dormant == 0 {
+		t.Fatalf("the register to revive answered no identity id: %.200s", rec.Body)
 	}
 	clock.Add(int64(2 * time.Hour))
 	revive := map[string]any{"name": asleep, "ttl_ms": wire.MaxTTLMS, "where": fullWhere()}
 	fits("identities.revive", revive)
 	rec = ps.serve(req(t, http.MethodPost, "/api/revive", "key k3", "test:s-next", revive))
-	if got := decode[ReviveAnswer](t, rec); rec.Code != http.StatusOK || string(got.Identity.Name) != asleep {
-		t.Errorf("the largest revive of a dormant identity answered %d %.200s, want 200 reviving it", rec.Code, rec.Body)
+	if got := decode[ReviveAnswer](t, rec); rec.Code != http.StatusOK || got.Identity.ID != dormant || string(got.Identity.Name) != asleep || !got.Moved {
+		t.Errorf("the largest revive of a dormant identity answered %d %.200s, want 200 moving identity %d to the new session", rec.Code, rec.Body, dormant)
+	}
+	if me := decode[MeAnswer](t, ps.serve(req(t, http.MethodGet, "/api/me", "key k3", "test:s-next", nil))); me.State != store.StateLive || me.Identity == nil || me.Identity.ID != dormant || string(me.Identity.Name) != asleep {
+		t.Errorf("after the revive the new session reads %+v, want identity %d live", me, dormant)
 	}
 	for field, body := range map[string]map[string]any{
 		"paths":           {"name": "seventeen", "paths": fullPaths(17, "q")},

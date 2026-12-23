@@ -238,8 +238,8 @@ func TestAReplaceCarriesItsSecretFlag(t *testing.T) {
 }
 
 func TestADelegatesPostIsReplacedByItsParent(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := agent(t, tf, "ada")

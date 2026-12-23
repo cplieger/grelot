@@ -133,13 +133,19 @@ func watchedAda(t *testing.T, who ids.Identity) {
 // TestEventsWaitWithNoWakes runs events.wait as a store with no change
 // feed serves it: only the unread wake deliveries the wait reads wake it.
 func TestEventsWaitWithNoWakes(t *testing.T) {
-	serve := func(t *testing.T) (*harness, func() WaitAnswer) {
+	serve := func(t *testing.T) (*harness, func(hold bool) WaitAnswer) {
 		s, h := newServer(nil, fakeNow)
 		st := s.stores
 		st.Wakes = noWakes{}
 		h.serving(t, New(&Config{Stores: st, Now: s.now, Version: testVersion}))
-		return h, func() WaitAnswer {
-			rec := h.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000}))
+		return h, func(hold bool) WaitAnswer {
+			r := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000})
+			var rec *httptest.ResponseRecorder
+			if hold {
+				rec = held(t, h, r, 1_000)
+			} else {
+				rec = h.serve(r)
+			}
 			if rec.Code != http.StatusOK {
 				t.Fatalf("the wait answered %d %s", rec.Code, rec.Body)
 			}
@@ -148,17 +154,36 @@ func TestEventsWaitWithNoWakes(t *testing.T) {
 	}
 	t.Run("only quiet deliveries hold to the deadline", func(t *testing.T) {
 		_, wait := serve(t)
-		if got := wait(); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
+		if got := wait(true); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
 			t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
 		}
 	})
 	t.Run("an unread wake answers", func(t *testing.T) {
 		h, wait := serve(t)
 		deliver(h)
-		if got := wait(); !got.Wake || got.Counts != (UnreadCounts{Wake: 1, Quiet: 2}) {
+		if got := wait(false); !got.Wake || got.Counts != (UnreadCounts{Wake: 1, Quiet: 2}) {
 			t.Errorf("answer %+v, want a wake with 1 wake and 2 quiet unread", got)
 		}
 	})
+}
+
+// heldSince fails t when less than waitMS has passed since from, taken
+// before a wait was sent: a held wait answers at its deadline.
+func heldSince(t *testing.T, from time.Time, waitMS int64) {
+	t.Helper()
+	if took := time.Since(from); took < time.Duration(waitMS)*time.Millisecond {
+		t.Errorf("the wait answered after %v, before its %d ms deadline", took, waitMS)
+	}
+}
+
+// held serves r, a wait of waitMS, and fails t when it answers before
+// that deadline.
+func held(t *testing.T, h *harness, r *http.Request, waitMS int64) *httptest.ResponseRecorder {
+	t.Helper()
+	from := time.Now()
+	rec := h.serve(r)
+	heldSince(t, from, waitMS)
+	return rec
 }
 
 // woken decodes a wait's answer, failing when none arrives within 10 s.
@@ -195,9 +220,11 @@ func TestEventsWait(t *testing.T) {
 	})
 	t.Run("only quiet deliveries hold to the deadline", func(t *testing.T) {
 		h := newHarness(t)
+		from := time.Now()
 		if got := woken(t, waitFor(t, h, t.Context(), 1_000)); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
 			t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
 		}
+		heldSince(t, from, 1_000)
 	})
 	t.Run("a held wait wakes on a delivery", func(t *testing.T) {
 		h := newHarness(t)
@@ -213,14 +240,18 @@ func TestEventsWait(t *testing.T) {
 		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
+		from := time.Now()
 		done := waitFor(t, h, t.Context(), 1_000)
 		deliver(h)
 		if got := woken(t, done); got.Wake || got.Counts.Wake != 2 {
 			t.Errorf("a wait before the ack answered %+v, want no wake with 2 wake unread", got)
 		}
+		heldSince(t, from, 1_000)
+		from = time.Now()
 		if got := woken(t, waitFor(t, h, t.Context(), 1_000)); got.Wake {
 			t.Errorf("a reread with no ack answered %+v, want no wake", got)
 		}
+		heldSince(t, from, 1_000)
 	})
 	t.Run("an ack leaving a wake unread wakes a held wait", func(t *testing.T) {
 		h := newHarness(t)
@@ -244,6 +275,7 @@ func TestEventsWait(t *testing.T) {
 		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
+		from := time.Now()
 		done := waitFor(t, h, t.Context(), 1_000)
 		in := readInbox(t, h, "/api/inbox")
 		if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
@@ -252,6 +284,7 @@ func TestEventsWait(t *testing.T) {
 		if got := woken(t, done); got.Wake || got.Counts != (UnreadCounts{}) {
 			t.Errorf("the wait answered %+v, want no wake and nothing unread", got)
 		}
+		heldSince(t, from, 1_000)
 		done = waitFor(t, h, t.Context(), 30_000)
 		deliver(h)
 		if got := woken(t, done); !got.Wake {

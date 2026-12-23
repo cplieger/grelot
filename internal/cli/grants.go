@@ -236,8 +236,7 @@ func (r *run) revoke(ctx context.Context, args []string) error {
 	return nil
 }
 
-// as runs a verb as the delegate holding the handle it names: one of this
-// session's delegates, or the session's own identity when it is a delegate.
+// as runs a verb with Grelot-As set to the handle it names.
 func (r *run) as(ctx context.Context, args []string) error {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
 		return errHelp

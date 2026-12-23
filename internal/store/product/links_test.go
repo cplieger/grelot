@@ -39,8 +39,8 @@ func heldReason(err error) string {
 // re-mint is refused while the delegate lives and after it ends, and the
 // gate and me name only the spare link.
 func TestNoLinkNamesAHeldHandle(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	for _, c := range []struct {
 		before  func(t *testing.T, tf *testFile)
@@ -147,8 +147,8 @@ func TestNoLinkNamesAHeldHandle(t *testing.T) {
 // its new name; its transfer to a new key ends that delegate and leaves
 // the new link for the new key to spend.
 func TestARenamedParentsLinkOutlivesItsOldDelegate(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -179,8 +179,8 @@ func TestARenamedParentsLinkOutlivesItsOldDelegate(t *testing.T) {
 // live or dormant, is neither listed nor spent, and the gate does not
 // name it; the refused spend keeps the link, so a rename away frees it.
 func TestALinkWhoseHandleIsHeldIsNeitherListedNorSpent(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	for _, c := range []struct {
 		hold   func(t *testing.T, tf *testFile, sub ids.Identity)
@@ -240,8 +240,8 @@ func TestALinkWhoseHandleIsHeldIsNeitherListedNorSpent(t *testing.T) {
 // a session of its own; from a session another live identity holds it is
 // refused and stays unspent.
 func TestALinkIsSharedOnlyThroughItsParentsSession(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")
@@ -263,8 +263,8 @@ func TestALinkIsSharedOnlyThroughItsParentsSession(t *testing.T) {
 // A delegate's key moves only with its parent's: its own transfer is
 // refused and moves nothing.
 func TestADelegateIsNotTransferredAlone(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")

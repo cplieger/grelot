@@ -2,4 +2,4 @@
 
 package server
 
-const servedLeases = true
+const servesDelegateLinks = true

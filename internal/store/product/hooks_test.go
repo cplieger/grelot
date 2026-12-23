@@ -58,8 +58,8 @@ func TestTurnEventsWriteNothing(t *testing.T) {
 }
 
 func TestDelegateEndsAtItsSessionsEnd(t *testing.T) {
-	if !servesLeases {
-		t.Skip("this build serves no leases, so no delegate exists: TestDelegateLinks checks the refusal")
+	if !servesDelegateLinks {
+		t.Skip("this build serves no delegate links, so no delegate exists: TestDelegateLinks checks the refusal")
 	}
 	tf := newFile(t, nil)
 	ada := register(t, tf, "k1", "s-ada", "ada")

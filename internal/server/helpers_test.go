@@ -877,22 +877,22 @@ func nextTag(tag string) string {
 // s-ada is registered as ada (2); a link is spent once, by its parent's
 // bound key.
 type fakeAgents struct {
-	mu     sync.Mutex
-	ids    *fakeIdentities
-	links  map[store.LinkHash]ids.Identity
-	grants []store.Grant
-	regs   []store.Registration
-	rows   []store.Identity
-	held   map[ids.Name]string
-	leases bool
-	me     meFake
+	mu          sync.Mutex
+	ids         *fakeIdentities
+	links       map[store.LinkHash]ids.Identity
+	grants      []store.Grant
+	regs        []store.Registration
+	rows        []store.Identity
+	held        map[ids.Name]string
+	servesLinks bool
+	me          meFake
 	// msg answers each identity's last read.
 	msg *fakeMessages
 }
 
 func newAgents() *fakeAgents {
 	return &fakeAgents{
-		links: map[store.LinkHash]ids.Identity{}, leases: true, me: newMeFake(),
+		links: map[store.LinkHash]ids.Identity{}, servesLinks: true, me: newMeFake(),
 		held: map[ids.Name]string{"bob": reasonLive, "cyd": reasonDormant, "dee": reasonOldName, "eve": reasonRetired},
 		rows: []store.Identity{{ID: 2, Name: "ada", KeyID: "k1", Generation: 1, Tag: testTag(1), Created: time.Unix(0, 0).UTC()}},
 	}
@@ -901,7 +901,7 @@ func newAgents() *fakeAgents {
 func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !f.leases {
+	if !f.servesLinks {
 		return store.Link{}, store.ErrLeasesPending
 	}
 	if g.Label == "taken" {

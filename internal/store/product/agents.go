@@ -32,13 +32,13 @@ type Agents struct{ f *File }
 func (f *File) Agents() *Agents { return &Agents{f: f} }
 
 // Delegate mints g's link, replacing g.Parent's unspent link of the same
-// label; store.ErrLeasesPending on a build that serves no leases,
+// label; store.ErrLeasesPending on a build that serves no delegate links,
 // store.ErrNotFound for a parent that is a delegate itself, and a
 // *store.NameHeldError when the link's handle is held in any state at
 // the mint. The link stops being spendable after g.TTL or at its parent's
 // lease end, whichever is first.
 func (s *Agents) Delegate(ctx context.Context, g *store.Grant) (store.Link, error) {
-	if !servesLeases {
+	if !servesDelegateLinks {
 		return store.Link{}, store.ErrLeasesPending
 	}
 	var out store.Link
@@ -97,7 +97,7 @@ func dropLink(tx *bolttable.Tx, parent int64, label string) (bool, error) {
 // r.KeyID, or writes a new identity, after emptying the pair from any
 // identity that held it.
 func (s *Agents) Register(ctx context.Context, r *store.Registration) (store.Registered, error) {
-	if r.Link != nil && !servesLeases {
+	if r.Link != nil && !servesDelegateLinks {
 		return store.Registered{}, store.ErrLeasesPending
 	}
 	var out store.Registered
@@ -454,8 +454,9 @@ func sameEnvironment(w *whereRow, sent *store.Where) bool {
 	return w != nil && sent != nil && w.Environment != "" && w.Environment == sent.Environment
 }
 
-// Me answers who acts for q, in one read: q.ID's row, or the identity
-// bound to (q.KeyID, q.Session) with its state.
+// Me answers who acts for q, in one read: q.ID's row, or else the
+// identity bound to (q.KeyID, q.Session), with its state; state none when
+// there is no such row.
 func (s *Agents) Me(ctx context.Context, q store.MeQuery) (store.Me, error) {
 	var out store.Me
 	now := s.f.now()

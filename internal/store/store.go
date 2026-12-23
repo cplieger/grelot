@@ -707,9 +707,9 @@ type ProjectUpdate struct {
 	ClearOutcome bool
 }
 
-// ErrLeasesPending is a delegate link asked of a build that serves no
-// leases, since a link's deadline is a lease.
-var ErrLeasesPending = errors.New("store: leases are not served by this build")
+// ErrLeasesPending refuses minting or spending a delegate link on a
+// build that serves no delegate links.
+var ErrLeasesPending = errors.New("store: this build serves no delegate links")
 
 // NameHeldError is a name another identity holds. Reason, the name_held
 // answer's reason, is live, dormant, old_name or retired.
@@ -926,12 +926,10 @@ type Revision struct {
 	Binding    uint64
 }
 
-// Bound is what a call resolves to: the identity ID it acts as and, for a
-// key, the identity Through its key and session are bound to, with each
-// row's revision as it was admitted, Acts and Session. ID differs from
-// Through only when Grelot-As names a live delegate of Through; Grelot-As
-// naming Through itself acts as Through. The chain has no third link: a
-// delegate mints no delegate.
+// Bound is what a call resolves to. ID is the identity the call acts as;
+// a person's session acts as @user with a zero Through. For a key,
+// Through is the identity its key and session are bound to, and Acts and
+// Session are ID's and Through's row revisions as the call was admitted.
 type Bound struct {
 	ID      ids.Identity
 	Through ids.Identity
