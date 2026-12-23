@@ -13,12 +13,9 @@ import (
 	"github.com/cplieger/grelot/v2/internal/store"
 )
 
-// Every sequence of up to three identity changes over a parent P and its
-// delegate D on keys A and B runs on a fresh file, after three calls were
-// admitted: P's own session, D's, and P's session acting as D. Each call
-// then calls Unread and Me directly, and an independent model decides
-// whether it still acts. A build that serves no delegate links runs P's
-// operations and P's own call only.
+// Every sequence of identity changes runs on a fresh file after its calls
+// were admitted; each call then calls Unread and Me directly, and an
+// independent model decides whether it still acts.
 func TestAHeldCallEndsWhenItsAuthorityChainChanges(t *testing.T) {
 	ops := chainOps()
 	for _, seq := range sequences(len(ops), 3) {
@@ -168,8 +165,7 @@ type chainOp struct {
 // its own, since its key moves with P's. A take-over (P only: a delegate is
 // never taken over) advances its generation; a rename is P's only, since a
 // delegate's name is its handle; the claim registers another identity on
-// P's admitted pair once P has left it. A build that serves no delegate
-// links runs only the operations on P.
+// P's admitted pair once P has left it.
 func chainOps() []chainOp {
 	all := []chainOp{
 		{name: "transfer P to A", run: func(c *chainCase, t *testing.T) { c.transfer(t, &c.p, chainKeyA) }},

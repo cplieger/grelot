@@ -237,15 +237,14 @@ type Text string
 // Bytes is the lengths the server takes.
 func (Text) Bytes() (lo, hi int) { return 0, MaxTextBytes }
 
-// The bounds of a reservation's or a delegate link's time to live. The
-// upper one is an identity's longest lease: a reservation ends with its
-// holder's, and a link's deadline is a lease.
+// The bounds of a TTLMS.
 const (
 	MinTTLMS = 60 * 1000
 	MaxTTLMS = 24 * 60 * 60 * 1000
 )
 
-// TTLMS is a reservation's or a delegate link's time to live in milliseconds.
+// TTLMS is a time to live in milliseconds: an identity's lease, a
+// reservation's or an unspent delegate link's.
 type TTLMS int64
 
 // Range is the times to live the server takes.
@@ -461,11 +460,11 @@ type Checkout struct {
 	Remote PlaceHash `json:"remote"`
 }
 
-// Checkouts is a session's checkouts.
+// Checkouts lists the working trees a where reports.
 type Checkouts []Checkout
 
-// Count is the lengths the server takes: one checkout for each repo an
-// identity's work paths could span.
+// Count is the lengths the server takes: the work-path cap, room for a
+// checkout per work path when each path is in a repo of its own.
 func (Checkouts) Count() (lo, hi int) { return 0, maxWorkPaths }
 
 // Where is where a session runs, as keyed hashes only; an empty field is

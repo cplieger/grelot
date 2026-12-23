@@ -707,9 +707,9 @@ type ProjectUpdate struct {
 	ClearOutcome bool
 }
 
-// ErrLeasesPending refuses minting or spending a delegate link on a
-// build that serves no delegate links.
-var ErrLeasesPending = errors.New("store: this build serves no delegate links")
+// ErrDelegateLinksUnserved refuses minting or spending a delegate link on
+// a build that serves none.
+var ErrDelegateLinksUnserved = errors.New("store: this build serves no delegate links")
 
 // NameHeldError is a name another identity holds. Reason, the name_held
 // answer's reason, is live, dormant, old_name or retired.
@@ -897,8 +897,9 @@ const (
 	StateNone    = "none"
 )
 
-// MeQuery asks who acts for KeyID and Session, or, with ID set, reads that
-// identity, as for a session acting as @user. Proc names the caller's CLI
+// MeQuery asks for the row bound to KeyID and Session, which may be
+// dormant, or, with ID set, for that identity, as for a session acting as
+// @user. Proc names the caller's CLI
 // process, for the take-over hint of a key acting for no identity.
 type MeQuery struct {
 	KeyID   string

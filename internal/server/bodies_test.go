@@ -196,8 +196,9 @@ func TestProductTakesItsLargestIdentityRequests(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("the largest register answered %d %.200s, want 201", rec.Code, rec.Body)
 	}
-	if row := decode[IdentityRow](t, rec); row.Description != desc || len(row.Paths) != len(paths) {
-		t.Errorf("the register stored a %d-byte description and %d paths, want %d and %d", len(row.Description), len(row.Paths), len(desc), len(paths))
+	largest := decode[IdentityRow](t, rec)
+	if largest.Description != desc || len(largest.Paths) != len(paths) {
+		t.Errorf("the register stored a %d-byte description and %d paths, want %d and %d", len(largest.Description), len(largest.Paths), len(desc), len(paths))
 	}
 	update := map[string]any{"name": name, "description": desc, "paths": paths, "ttl_ms": wire.MaxTTLMS, "where": fullWhere()}
 	fits("me.update", update)
@@ -209,9 +210,10 @@ func TestProductTakesItsLargestIdentityRequests(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("the register to revive answered %d %.200s, want 201", rec.Code, rec.Body)
 	}
-	dormant := decode[IdentityRow](t, rec).ID
-	if dormant == 0 {
-		t.Fatalf("the register to revive answered no identity id: %.200s", rec.Body)
+	asleepRow := decode[IdentityRow](t, rec)
+	dormant := asleepRow.ID
+	if largest.ID <= 0 || dormant <= 0 || dormant == largest.ID || string(asleepRow.Name) != asleep {
+		t.Fatalf("the register to revive answered identity %d %q, want a new id beside %d and the name sent", dormant, asleepRow.Name, largest.ID)
 	}
 	clock.Add(int64(2 * time.Hour))
 	revive := map[string]any{"name": asleep, "ttl_ms": wire.MaxTTLMS, "where": fullWhere()}
@@ -220,8 +222,15 @@ func TestProductTakesItsLargestIdentityRequests(t *testing.T) {
 	if got := decode[ReviveAnswer](t, rec); rec.Code != http.StatusOK || got.Identity.ID != dormant || string(got.Identity.Name) != asleep || !got.Moved {
 		t.Errorf("the largest revive of a dormant identity answered %d %.200s, want 200 moving identity %d to the new session", rec.Code, rec.Body, dormant)
 	}
-	if me := decode[MeAnswer](t, ps.serve(req(t, http.MethodGet, "/api/me", "key k3", "test:s-next", nil))); me.State != store.StateLive || me.Identity == nil || me.Identity.ID != dormant || string(me.Identity.Name) != asleep {
-		t.Errorf("after the revive the new session reads %+v, want identity %d live", me, dormant)
+	leaseEnd := time.Unix(0, clock.Load()).Add(wire.MaxTTLMS * time.Millisecond)
+	read := ps.serve(req(t, http.MethodGet, "/api/me", "key k3", "test:s-next", nil))
+	me := decode[MeAnswer](t, read)
+	if read.Code != http.StatusOK || me.State != store.StateLive || me.Identity == nil || me.Identity.ID != dormant || string(me.Identity.Name) != asleep || me.LeaseEnd == nil || !me.LeaseEnd.Equal(leaseEnd) {
+		t.Errorf("after the revive the new session reads %+v, want identity %d live to %v", me, dormant, leaseEnd)
+	}
+	read = ps.serve(req(t, http.MethodGet, "/api/me", "key k3", "test:s-old", nil))
+	if me := decode[MeAnswer](t, read); read.Code != http.StatusOK || me.State != store.StateNone || me.Identity != nil {
+		t.Errorf("after the revive the old session reads %d %+v, want 200 with state none", read.Code, me)
 	}
 	for field, body := range map[string]map[string]any{
 		"paths":           {"name": "seventeen", "paths": fullPaths(17, "q")},

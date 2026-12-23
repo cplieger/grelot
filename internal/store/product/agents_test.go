@@ -271,11 +271,11 @@ func TestDelegateLinks(t *testing.T) {
 		return tf.Agents().Register(t.Context(), &store.Registration{Link: new(store.HashLink("secret")), KeyID: key, Session: session, Description: "sub"})
 	}
 	if !servesDelegateLinks {
-		if _, err := tf.Agents().Delegate(t.Context(), grant); !errors.Is(err, store.ErrLeasesPending) {
-			t.Errorf("a grant answered %v, want ErrLeasesPending", err)
+		if _, err := tf.Agents().Delegate(t.Context(), grant); !errors.Is(err, store.ErrDelegateLinksUnserved) {
+			t.Errorf("a grant answered %v, want ErrDelegateLinksUnserved", err)
 		}
-		if _, err := spend("k1", "s-sub"); !errors.Is(err, store.ErrLeasesPending) {
-			t.Errorf("a link's spend answered %v, want ErrLeasesPending", err)
+		if _, err := spend("k1", "s-sub"); !errors.Is(err, store.ErrDelegateLinksUnserved) {
+			t.Errorf("a link's spend answered %v, want ErrDelegateLinksUnserved", err)
 		}
 		register(t, tf, "k1", "s-plain", "plain")
 		return
@@ -524,6 +524,9 @@ func TestADelegatesTwoBindingsDiffer(t *testing.T) {
 	}
 	if named != own {
 		t.Errorf("the delegate naming its own handle from its own session bound %+v; want its unprefixed binding %+v", named, own)
+	}
+	if b, err := tf.Identities().Act(t.Context(), store.ActQuery{KeyID: "k1", Session: "s-sub", As: "ada/other", Key: true}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the delegate naming another handle bound %+v, %v; want store.ErrNotFound", b, err)
 	}
 	if own.ID != sub.Identity.ID || via.ID != sub.Identity.ID || own.Through != sub.Identity.ID || via.Through != ada.ID {
 		t.Errorf("the delegate's own session bound %+v and its parent's Grelot-As %+v; want both acting as %d, through %d and %d", own, via, sub.Identity.ID, sub.Identity.ID, ada.ID)

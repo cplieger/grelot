@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -162,18 +163,39 @@ func refused(t *testing.T, a *API, principal string) answer {
 	return record(a.Handler(), waitRequest(ctx, t, "", principal))
 }
 
-// hold starts a wait as principal and returns once it is held, with the
-// channel its answer arrives on.
-func hold(t *testing.T, a *API, bell heldWakes, principal string) <-chan answer {
+func hold(ctx context.Context, t *testing.T, a *API, bell heldWakes, principal string) <-chan answer {
 	t.Helper()
 	done := make(chan answer, 1)
-	go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", principal)) }()
+	go func() { done <- record(a.Handler(), waitRequest(ctx, t, "", principal)) }()
+	synctest.Wait()
 	select {
 	case <-bell.held:
+	default:
+		t.Fatalf("the wait as %s watched nothing", principal)
+	}
+	select {
 	case got := <-done:
 		t.Fatalf("the wait as %s answered %d %s, want it held", principal, got.status, got.body)
+	default:
 	}
 	return done
+}
+
+// stopped fails t unless every wait on dones has answered 200 with no
+// wake, with no time passing.
+func stopped(t *testing.T, dones ...<-chan answer) {
+	t.Helper()
+	synctest.Wait()
+	for i, done := range dones {
+		select {
+		case got := <-done:
+			if got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
+				t.Errorf("wait %d answered %d %s, want 200 wake false", i+1, got.status, got.body)
+			}
+		default:
+			t.Errorf("wait %d is still held, want its answer now", i+1)
+		}
+	}
 }
 
 // answered is a held wait's answer, failing the test when none arrives
@@ -191,48 +213,49 @@ func answered(t *testing.T, done <-chan answer) answer {
 
 func TestHeldCaps(t *testing.T) {
 	t.Run("per credential", func(t *testing.T) {
-		a, bell := newAPI(t, Limits{HeldPerCredential: 1, HeldTotal: 8})
-		first := hold(t, a, bell, "key k1")
-		if got := refused(t, a, "key k1"); got.status != http.StatusTooManyRequests || got.code != "held_limit" {
-			t.Errorf("a second wait on k1 answered %d %q, want 429 held_limit", got.status, got.code)
-		}
-		other := hold(t, a, bell, "session k1")
-		a.holds.stop(t.Context())
-		for _, done := range []<-chan answer{first, other} {
-			if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
-				t.Errorf("a held wait at stop answered %d %s, want 200 wake false", got.status, got.body)
+		synctest.Test(t, func(t *testing.T) {
+			a, bell := newAPI(t, Limits{HeldPerCredential: 1, HeldTotal: 8})
+			first := hold(t.Context(), t, a, bell, "key k1")
+			if got := refused(t, a, "key k1"); got.status != http.StatusTooManyRequests || got.code != "held_limit" {
+				t.Errorf("a second wait on k1 answered %d %q, want 429 held_limit", got.status, got.code)
 			}
-		}
+			other := hold(t.Context(), t, a, bell, "session k1")
+			a.holds.stop(t.Context())
+			stopped(t, first, other)
+		})
 	})
 	t.Run("per server", func(t *testing.T) {
-		a, bell := newAPI(t, Limits{HeldPerCredential: 4, HeldTotal: 2})
-		hold(t, a, bell, "key k1")
-		hold(t, a, bell, "key k2")
-		if got := refused(t, a, "key k3"); got.status != http.StatusTooManyRequests || got.code != "held_limit" {
-			t.Errorf("a third wait answered %d %q, want 429 held_limit", got.status, got.code)
-		}
-		a.holds.stop(t.Context())
+		synctest.Test(t, func(t *testing.T) {
+			a, bell := newAPI(t, Limits{HeldPerCredential: 4, HeldTotal: 2})
+			first := hold(t.Context(), t, a, bell, "key k1")
+			second := hold(t.Context(), t, a, bell, "key k2")
+			if got := refused(t, a, "key k3"); got.status != http.StatusTooManyRequests || got.code != "held_limit" {
+				t.Errorf("a third wait answered %d %q, want 429 held_limit", got.status, got.code)
+			}
+			a.holds.stop(t.Context())
+			stopped(t, first, second)
+		})
 	})
 	t.Run("a freed slot", func(t *testing.T) {
-		a, bell := newAPI(t, Limits{HeldPerCredential: 1, HeldTotal: 1})
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan answer, 1)
-		go func() { done <- record(a.Handler(), waitRequest(ctx, t, "", "key k1")) }()
-		<-bell.held
-		cancel()
-		<-done
-		next := hold(t, a, bell, "key k1")
-		a.holds.stop(t.Context())
-		answered(t, next)
+		synctest.Test(t, func(t *testing.T) {
+			a, bell := newAPI(t, Limits{HeldPerCredential: 1, HeldTotal: 1})
+			ctx, cancel := context.WithCancel(t.Context())
+			first := hold(ctx, t, a, bell, "key k1")
+			cancel()
+			stopped(t, first)
+			next := hold(t.Context(), t, a, bell, "key k1")
+			a.holds.stop(t.Context())
+			stopped(t, next)
+		})
 	})
 	t.Run("after a stop", func(t *testing.T) {
-		a, _ := newAPI(t, Limits{})
-		a.holds.stop(t.Context())
-		done := make(chan answer, 1)
-		go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", "key k1")) }()
-		if got := answered(t, done); got.status != http.StatusOK || !strings.Contains(got.body, `"wake":false`) {
-			t.Errorf("a wait after stop answered %d %s, want 200 wake false", got.status, got.body)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			a, _ := newAPI(t, Limits{})
+			a.holds.stop(t.Context())
+			done := make(chan answer, 1)
+			go func() { done <- record(a.Handler(), waitRequest(t.Context(), t, "", "key k1")) }()
+			stopped(t, done)
+		})
 	})
 	t.Run("negative", func(t *testing.T) {
 		s := server.New(&server.Config{})

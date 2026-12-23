@@ -253,6 +253,6 @@ var DelegatesOwner = &httpwire.Owner{
 // AgentsOwner answers the identity store's delegate-link refusal.
 var AgentsOwner = &httpwire.Owner{
 	Name:      "agents",
-	Sentinels: map[string]error{"ErrLeasesPending": ErrLeasesPending},
-	Codes:     []httpwire.OwnerCode{{Err: ErrLeasesPending, Code: CodeLeasesPending}},
+	Sentinels: map[string]error{"ErrDelegateLinksUnserved": ErrDelegateLinksUnserved},
+	Codes:     []httpwire.OwnerCode{{Err: ErrDelegateLinksUnserved, Code: CodeLeasesPending}},
 }

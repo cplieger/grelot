@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -20,7 +21,6 @@ import (
 	"github.com/cplieger/grelot/v2/docs"
 	"github.com/cplieger/grelot/v2/internal/ids"
 	"github.com/cplieger/grelot/v2/internal/rule"
-	"github.com/cplieger/grelot/v2/internal/store"
 	"github.com/cplieger/grelot/v2/internal/store/product"
 	"github.com/cplieger/grelot/v2/internal/wire"
 )
@@ -198,53 +198,19 @@ func directTo(name wire.Name, wake rule.Wake) map[string]any {
 // waitAs is ada's events.wait over ctx, answered on the channel.
 func waitAs(t *testing.T, h *harness, ctx context.Context, waitMS int64) <-chan *httptest.ResponseRecorder {
 	t.Helper()
-	r := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx)
-	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- h.serve(r) }()
-	return done
-}
-
-// unreadSignal is a Messages whose every Unread read signals read once it
-// has answered, so a test knows a wait is past its read and held.
-type unreadSignal struct {
-	Messages
-	read chan struct{}
-}
-
-func (u unreadSignal) Unread(ctx context.Context, who ids.Identity) (store.Unread, error) {
-	got, err := u.Messages.Unread(ctx, who)
-	select {
-	case u.read <- struct{}{}:
-	default:
-	}
-	return got, err
-}
-
-func drain(ch chan struct{}) {
-	select {
-	case <-ch:
-	default:
-	}
-}
-
-func within[T any](t *testing.T, ch <-chan T, what string) T {
-	t.Helper()
-	select {
-	case v := <-ch:
-		return v
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s did not happen within 10 s", what)
-	}
-	var zero T
-	return zero
+	return waiting(h, req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx))
 }
 
 // Waits one after another over the product file with no change feed: an
 // unread wake answers the first at once, a later one only after an ack
 // or a restart.
 func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
-	quiet := func(ps *productServer) { postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNone)) }
-	loud := func(ps *productServer) { postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada")) }
+	quiet := func(t *testing.T, ps *productServer) {
+		postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNone))
+	}
+	loud := func(t *testing.T, ps *productServer) {
+		postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
+	}
 	ack := func(t *testing.T, ps *productServer) {
 		t.Helper()
 		in := readInbox(t, ps.harness, "/api/inbox")
@@ -252,23 +218,21 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 			t.Fatalf("ack: %d %s", rec.Code, rec.Body)
 		}
 	}
-	t.Run("an unread wake answers at once, once until the next ack", func(t *testing.T) {
+	inBubble(t, "an unread wake answers at once, once until the next ack", func(t *testing.T) {
 		ps := newProductServer(t).people(t)
-		quiet(ps)
-		loud(ps)
+		quiet(t, ps)
+		loud(t, ps)
 		if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake || got.Counts != (UnreadCounts{Wake: 1, Quiet: 1}) {
 			t.Fatalf("first wait %+v, want a wake with 1 wake and 1 quiet unread", got)
 		}
-		loud(ps)
-		from := time.Now()
-		if got := woken(t, waitAs(t, ps.harness, t.Context(), 1_000)); got.Wake || got.Counts.Wake != 2 {
+		loud(t, ps)
+		if got := heldTo(t, waitAs(t, ps.harness, t.Context(), 1_000), 1_000); got.Wake || got.Counts.Wake != 2 {
 			t.Errorf("a wait before the ack answered %+v, want no wake with 2 wake unread", got)
 		}
-		heldSince(t, from, 1_000)
 	})
-	t.Run("the first wait after a restart answers at once", func(t *testing.T) {
+	inBubble(t, "the first wait after a restart answers at once", func(t *testing.T) {
 		ps := newProductServer(t).people(t)
-		loud(ps)
+		loud(t, ps)
 		if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
@@ -277,25 +241,23 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 			t.Errorf("the first wait after a restart answered %+v, want a wake", got)
 		}
 	})
-	t.Run("a read covering every wake leaves the next wait held, a quiet delivery waking nothing", func(t *testing.T) {
+	inBubble(t, "a read covering every wake leaves the next wait held, a quiet delivery waking nothing", func(t *testing.T) {
 		ps := newProductServer(t).people(t)
-		loud(ps)
+		loud(t, ps)
 		ack(t, ps)
-		quiet(ps)
-		from := time.Now()
-		if got := woken(t, waitAs(t, ps.harness, t.Context(), 1_000)); got.Wake || got.Counts != (UnreadCounts{Quiet: 1}) {
+		quiet(t, ps)
+		if got := heldTo(t, waitAs(t, ps.harness, t.Context(), 2_500), 2_500); got.Wake || got.Counts != (UnreadCounts{Quiet: 1}) {
 			t.Errorf("the wait answered %+v, want no wake with 1 quiet unread", got)
 		}
-		heldSince(t, from, 1_000)
 		in := readInbox(t, ps.harness, "/api/inbox")
 		if len(in.Items) != 1 || in.Items[0].Wake != rule.WakeNone {
 			t.Errorf("the inbox listed %+v, want the quiet post waiting for the pull", in.Items)
 		}
 	})
-	t.Run("an ack leaving a wake unread wakes the next wait", func(t *testing.T) {
+	inBubble(t, "an ack leaving a wake unread wakes the next wait", func(t *testing.T) {
 		ps := newProductServer(t).people(t)
-		loud(ps)
-		loud(ps)
+		loud(t, ps)
+		loud(t, ps)
 		if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
@@ -309,32 +271,25 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 	})
 	t.Run("an agent not waiting reads everything at its next inbox call", func(t *testing.T) {
 		ps := newProductServer(t).people(t)
-		quiet(ps)
-		loud(ps)
+		quiet(t, ps)
+		loud(t, ps)
 		if in := readInbox(t, ps.harness, "/api/inbox"); len(in.Items) != 2 || in.Total != 2 {
 			t.Errorf("the inbox listed %d of %d, want both posts", len(in.Items), in.Total)
 		}
 	})
-	t.Run("a stop answers the held wait", func(t *testing.T) {
+	inBubble(t, "a stop answers the held wait", func(t *testing.T) {
 		ps := newProductServer(t)
 		wakes := newWakes()
-		read := make(chan struct{}, 1)
-		ps.stores.Wakes, ps.stores.Messages = wakes, unreadSignal{Messages: ps.stores.Messages, read: read}
+		ps.stores.Wakes = wakes
 		ps.restart(t)
 		ps.people(t)
-		drain(read)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := waitAs(t, ps.harness, ctx, 30_000)
-		ada := within(t, wakes.watched, "the wait's watch")
-		within(t, read, "the wait's first unread read")
+		pending(t, done)
+		ada := watchOf(t, wakes.watched)
 		cancel()
-		select {
-		case rec := <-done:
-			if rec.Code != http.StatusOK || decode[WaitAnswer](t, rec).Wake {
-				t.Errorf("a stopped wait answered %d %s, want 200 with no wake", rec.Code, rec.Body)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("the stopped wait was not answered within 10 s")
+		if got := woken(t, done); got.Wake {
+			t.Errorf("a stopped wait answered %+v, want no wake", got)
 		}
 		wakes.mu.Lock()
 		open := len(wakes.watches[ada])
@@ -345,96 +300,97 @@ func TestProductSequentialWaitsWakeOncePerAck(t *testing.T) {
 	})
 }
 
+func takenOver(t *testing.T, rec *httptest.ResponseRecorder) bool {
+	t.Helper()
+	return rec.Code == http.StatusNotFound && envelope(t, rec).Code == codeNotFound
+}
+
 // A take-over ends the old session's held wait at its next read, so the
 // wake it would have taken is the new session's: the old wait
 // answers not_found and the new session's wait wakes at once.
 func TestProductATakeOverEndsTheOldSessionsWait(t *testing.T) {
-	ps := newProductServer(t)
-	wakes := newWakes()
-	read := make(chan struct{}, 1)
-	ps.stores.Wakes, ps.stores.Messages = wakes, unreadSignal{Messages: ps.stores.Messages, read: read}
-	ps.restart(t)
-	ps.people(t)
-	drain(read)
-	old := waitAs(t, ps.harness, t.Context(), 30_000)
-	ada := within(t, wakes.watched, "the old session's watch")
-	// The take-over comes after the wait's first read, so the wake's
-	// read is the one that meets the ended binding.
-	within(t, read, "the old session's first unread read")
-	body := map[string]any{"name": "ada", "take_over": true}
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
-		t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
-	}
-	postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
-	wakes.wake(ada)
-	select {
-	case rec := <-old:
-		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "not_found") {
+	synctest.Test(t, func(t *testing.T) {
+		ps := newProductServer(t)
+		wakes := newWakes()
+		ps.stores.Wakes = wakes
+		ps.restart(t)
+		ps.people(t)
+		old := waitAs(t, ps.harness, t.Context(), 30_000)
+		// The take-over comes after the wait's first read, so the wake's
+		// read is the one that meets the ended binding.
+		pending(t, old)
+		ada := watchOf(t, wakes.watched)
+		body := map[string]any{"name": "ada", "take_over": true}
+		if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
+			t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
+		}
+		postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
+		wakes.wake(ada)
+		if rec := answered(t, old); !takenOver(t, rec) {
 			t.Errorf("the taken-over session's wait answered %d %s, want 404 not_found", rec.Code, rec.Body)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the taken-over session's wait was not answered within 10 s")
-	}
-	rec := ps.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada2", map[string]any{"wait_ms": 30_000}))
-	if rec.Code != http.StatusOK || !decode[WaitAnswer](t, rec).Wake {
-		t.Errorf("the new session's wait answered %d %s, want a wake at once", rec.Code, rec.Body)
-	}
+		next := waiting(ps.harness, req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada2", map[string]any{"wait_ms": 30_000}))
+		if got := woken(t, next); !got.Wake {
+			t.Errorf("the new session's wait answered %+v, want a wake at once", got)
+		}
+	})
 }
 
 // A wake the old session's wait took and never acked does not hold back
 // the session that takes the identity over.
 func TestProductATakeOverIsWokenByAWakeTheOldSessionTook(t *testing.T) {
-	ps := newProductServer(t).people(t)
-	postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
-	if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
-		t.Fatalf("the old session's wait answered %+v, want a wake", got)
-	}
-	body := map[string]any{"name": "ada", "take_over": true}
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
-		t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
-	}
-	rec := ps.serve(req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada2", map[string]any{"wait_ms": 2_000}))
-	if rec.Code != http.StatusOK || !decode[WaitAnswer](t, rec).Wake {
-		t.Errorf("the new session's wait answered %d %s, want a wake at once", rec.Code, rec.Body)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ps := newProductServer(t).people(t)
+		postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
+		if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
+			t.Fatalf("the old session's wait answered %+v, want a wake", got)
+		}
+		body := map[string]any{"name": "ada", "take_over": true}
+		if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
+			t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
+		}
+		next := waiting(ps.harness, req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada2", map[string]any{"wait_ms": 2_000}))
+		if got := woken(t, next); !got.Wake {
+			t.Errorf("the new session's wait answered %+v, want a wake at once", got)
+		}
+	})
 }
 
 // After a plain wait took the wake, a later wait of the same binding
 // naming Grelot-Self does not wake again before an ack.
 func TestProductALaterSelfWaitDoesNotWakeAgain(t *testing.T) {
-	ps := newProductServer(t).people(t)
-	postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
-	if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
-		t.Fatalf("the first wait answered %+v, want a wake", got)
-	}
-	self := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000})
-	self.Header.Set(wire.HeaderSelf, wire.SelfOn)
-	if rec := held(t, ps.harness, self, 1_000); rec.Code != http.StatusOK || decode[WaitAnswer](t, rec).Wake {
-		t.Errorf("a wait naming Grelot-Self answered %d %s, want no second wake before an ack", rec.Code, rec.Body)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ps := newProductServer(t).people(t)
+		postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada"))
+		if got := woken(t, waitAs(t, ps.harness, t.Context(), 30_000)); !got.Wake {
+			t.Fatalf("the first wait answered %+v, want a wake", got)
+		}
+		for _, waitMS := range []int64{1_000, 2_500} {
+			self := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS})
+			self.Header.Set(wire.HeaderSelf, wire.SelfOn)
+			if got := heldTo(t, waiting(ps.harness, self), waitMS); got.Wake {
+				t.Errorf("a %d ms wait naming Grelot-Self answered %+v, want no second wake before an ack", waitMS, got)
+			}
+		}
+	})
 }
 
 // A held wait whose session is taken over, with no wake to read again
 // on, answers not_found at its deadline, never the counts it read under
 // the ended binding.
 func TestProductATakenOverWaitAnswersNotFoundAtItsDeadline(t *testing.T) {
-	ps := newProductServer(t)
-	read := make(chan struct{}, 1)
-	ps.stores.Messages = unreadSignal{Messages: ps.stores.Messages, read: read}
-	ps.restart(t)
-	ps.people(t)
-	drain(read)
-	from := time.Now()
-	old := waitAs(t, ps.harness, t.Context(), 1_000)
-	within(t, read, "the wait's first unread read")
-	body := map[string]any{"name": "ada", "take_over": true}
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
-		t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
-	}
-	if rec := within(t, old, "the taken-over wait's answer"); rec.Code != http.StatusNotFound {
-		t.Errorf("the taken-over wait answered %d %s at its deadline, want 404 not_found", rec.Code, rec.Body)
-	}
-	heldSince(t, from, 1_000)
+	synctest.Test(t, func(t *testing.T) {
+		ps := newProductServer(t).people(t)
+		old := waitAs(t, ps.harness, t.Context(), 1_500)
+		pending(t, old)
+		body := map[string]any{"name": "ada", "take_over": true}
+		if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-ada2", body)); rec.Code >= 300 {
+			t.Fatalf("take-over: %d %s", rec.Code, rec.Body)
+		}
+		if rec := atDeadline(t, old, 1_500); !takenOver(t, rec) {
+			t.Errorf("the taken-over wait answered %d %s at its deadline, want 404 not_found", rec.Code, rec.Body)
+		}
+	})
 }
 
 // The statistics count a direct post for its two sides and @user, not
@@ -594,53 +550,64 @@ func TestProductADelegatesTwoBindingsWakeApart(t *testing.T) {
 	if !servesDelegateLinks {
 		t.Skip("this build serves no delegate links, so no delegate exists: TestProductDelegateGate checks the refusal")
 	}
-	ps := newProductServer(t).people(t)
-	link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
-	if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-sub", map[string]any{"delegate": link})); rec.Code != http.StatusCreated {
-		t.Fatalf("the link's spend answered %d %s, want 201", rec.Code, rec.Body)
-	}
-	sent := postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada/review"))
-	wait := func(session, as string) <-chan *httptest.ResponseRecorder {
-		r := req(t, http.MethodPost, "/api/events/wait", "key k1", session, map[string]any{"wait_ms": 30_000})
-		if as != "" {
-			r.Header.Set(wire.HeaderAs, as)
+	synctest.Test(t, func(t *testing.T) {
+		ps := newProductServer(t).people(t)
+		link := decode[DelegateAnswer](t, ps.serve(req(t, http.MethodPost, "/api/delegates", "key k1", "test:s-ada", map[string]any{"label": "review", "ttl_ms": 600_000}))).Link
+		if rec := ps.serve(req(t, http.MethodPost, "/api/register", "key k1", "test:s-sub", map[string]any{"delegate": link})); rec.Code != http.StatusCreated {
+			t.Fatalf("the link's spend answered %d %s, want 201", rec.Code, rec.Body)
 		}
-		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { done <- ps.serve(r) }()
-		return done
-	}
-	if got := woken(t, wait("test:s-sub", "")); !got.Wake {
-		t.Fatalf("the delegate's own wait answered %+v, want a wake", got)
-	}
-	if got := woken(t, wait("test:s-ada", "ada/review")); !got.Wake {
-		t.Errorf("the parent's Grelot-As wait answered %+v after the own wait's wake, want its own wake", got)
-	}
-	for _, b := range []struct{ session, as string }{{"test:s-sub", ""}, {"test:s-ada", "ada/review"}} {
-		r := req(t, http.MethodPost, "/api/events/wait", "key k1", b.session, map[string]any{"wait_ms": 1_000})
-		if b.as != "" {
-			r.Header.Set(wire.HeaderAs, b.as)
+		sent := postAs(t, ps.harness, "k2", "test:s-bob", postBody(rule.WakeNames, "ada/review"))
+		as := func(r *http.Request, as string) *http.Request {
+			if as != "" {
+				r.Header.Set(wire.HeaderAs, as)
+			}
+			return r
 		}
-		rec := held(t, ps.harness, r, 1_000)
-		if got := decode[WaitAnswer](t, rec); rec.Code != http.StatusOK || got.Wake || got.Counts.Wake != 1 {
-			t.Errorf("a second wait of %s%s before the ack answered %d %+v, want 200 held with the one unread wake", b.session, b.as, rec.Code, got)
+		wait := func(session, handle string, waitMS int64) <-chan *httptest.ResponseRecorder {
+			return waiting(ps.harness, as(req(t, http.MethodPost, "/api/events/wait", "key k1", session, map[string]any{"wait_ms": waitMS}), handle))
 		}
-	}
-	// A delegate in its own session may name itself with Grelot-As, so one
-	// instruction serves both kinds of delegate. A post to the parent on a
-	// path outside the delegate's reaches the parent only and leaves it two
-	// items, so one item is the delegate's inbox.
-	direct := postBody(rule.WakeNames, "ada")
-	direct["target"] = map[string]any{"kind": "path", "path": "/workspace/y"}
-	postAs(t, ps.harness, "k2", "test:s-bob", direct)
-	if page := decode[InboxPage](t, ps.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-ada", nil))); len(page.Items) != 2 {
-		t.Fatalf("the parent's inbox holds %d items, want the delegate's copy and its own post", len(page.Items))
-	}
-	self := req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-sub", nil)
-	self.Header.Set(wire.HeaderAs, "ada/review")
-	rec := ps.serve(self)
-	if page := decode[InboxPage](t, rec); rec.Code != http.StatusOK || len(page.Items) != 1 || page.Items[0].Ref != sent.Ref {
-		t.Errorf("the delegate naming itself answered %d %s, want 200 with its delivery %v", rec.Code, rec.Body, sent.Ref)
-	}
+		if got := woken(t, wait("test:s-sub", "", 30_000)); !got.Wake {
+			t.Fatalf("the delegate's own wait answered %+v, want a wake", got)
+		}
+		if got := woken(t, wait("test:s-ada", "ada/review", 30_000)); !got.Wake {
+			t.Errorf("the parent's Grelot-As wait answered %+v after the own wait's wake, want its own wake", got)
+		}
+		for _, b := range []struct{ session, as string }{{"test:s-sub", ""}, {"test:s-ada", "ada/review"}} {
+			for _, waitMS := range []int64{1_000, 2_500} {
+				if got := heldTo(t, wait(b.session, b.as, waitMS), waitMS); got.Wake || got.Counts.Wake != 1 {
+					t.Errorf("a later %d ms wait of %s%s before the ack answered %+v, want it held with the one unread wake", waitMS, b.session, b.as, got)
+				}
+			}
+		}
+		// The post's path is outside the delegate's paths, so it reaches the
+		// parent only.
+		direct := postBody(rule.WakeNames, "ada")
+		direct["target"] = map[string]any{"kind": "path", "path": "/workspace/y"}
+		own := postAs(t, ps.harness, "k2", "test:s-bob", direct)
+		if sent.Ref.ID == 0 || own.Ref.ID == 0 || sent.Ref == own.Ref {
+			t.Fatalf("the two posts answered refs %v and %v, want two distinct refs", sent.Ref, own.Ref)
+		}
+		parent := ps.serve(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-ada", nil))
+		if parent.Code != http.StatusOK {
+			t.Fatalf("the parent's inbox answered %d %s", parent.Code, parent.Body)
+		}
+		page := decode[InboxPage](t, parent)
+		refs := make([]ids.MessageRef, len(page.Items))
+		for i := range page.Items {
+			refs[i] = page.Items[i].Ref
+		}
+		if !slices.Contains(refs, sent.Ref) || !slices.Contains(refs, own.Ref) || len(refs) != 2 {
+			t.Fatalf("the parent's inbox holds %v, want the delegate's post %v and its own %v", refs, sent.Ref, own.Ref)
+		}
+		rec := ps.serve(as(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-sub", nil), "ada/review"))
+		if page := decode[InboxPage](t, rec); rec.Code != http.StatusOK || len(page.Items) != 1 || page.Items[0].Ref != sent.Ref {
+			t.Errorf("the delegate naming itself answered %d %s, want 200 with its delivery %v", rec.Code, rec.Body, sent.Ref)
+		}
+		rec = ps.serve(as(req(t, http.MethodGet, "/api/inbox", "key k1", "test:s-sub", nil), "ada/other"))
+		if rec.Code != http.StatusNotFound || envelope(t, rec).Code != codeNotFound {
+			t.Errorf("the delegate naming another handle answered %d %s, want 404 not_found", rec.Code, rec.Body)
+		}
+	})
 }
 
 // A handle is a delegate's own name: a rename onto one is refused naming

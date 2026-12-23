@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/go/httpwire"
@@ -99,13 +101,22 @@ func TestEventsWaitBounds(t *testing.T) {
 	}
 }
 
+func inBubble(t *testing.T, name string, f func(t *testing.T)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) { synctest.Test(t, f) })
+}
+
+func waiting(h *harness, r *http.Request) chan *httptest.ResponseRecorder {
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- h.serve(r) }()
+	return done
+}
+
 // waitFor starts a wait as ada and returns once its watch is registered,
 // with the channel its answer arrives on.
 func waitFor(t *testing.T, h *harness, ctx context.Context, waitMS int64) <-chan *httptest.ResponseRecorder {
 	t.Helper()
-	r := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx)
-	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- h.serve(r) }()
+	done := waiting(h, req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": waitMS}).WithContext(ctx))
 	select {
 	case who := <-h.wakes.watched:
 		watchedAda(t, who)
@@ -123,6 +134,17 @@ func waitFor(t *testing.T, h *harness, ctx context.Context, waitMS int64) <-chan
 	return done
 }
 
+func watchOf(t *testing.T, watched <-chan ids.Identity) ids.Identity {
+	t.Helper()
+	select {
+	case who := <-watched:
+		return who
+	default:
+		t.Fatal("the wait watched no identity")
+		return 0
+	}
+}
+
 func watchedAda(t *testing.T, who ids.Identity) {
 	t.Helper()
 	if who != 2 {
@@ -130,75 +152,82 @@ func watchedAda(t *testing.T, who ids.Identity) {
 	}
 }
 
+func pending(t *testing.T, done <-chan *httptest.ResponseRecorder) {
+	t.Helper()
+	synctest.Wait()
+	select {
+	case rec := <-done:
+		t.Fatalf("the wait answered %d %s, want it held", rec.Code, rec.Body)
+	default:
+	}
+}
+
+// answered is the wait's answer with no time passing, failing t when the
+// wait is still held.
+func answered(t *testing.T, done <-chan *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	t.Helper()
+	synctest.Wait()
+	select {
+	case rec := <-done:
+		return rec
+	default:
+		t.Fatal("the wait is still held, want its answer now")
+		return nil
+	}
+}
+
+// atDeadline is the answer of a wait of waitMS that started at the
+// bubble's current instant: held 1 ms before its deadline, answered at it.
+func atDeadline(t *testing.T, done <-chan *httptest.ResponseRecorder, waitMS int64) *httptest.ResponseRecorder {
+	t.Helper()
+	time.Sleep(time.Duration(waitMS-1) * time.Millisecond)
+	pending(t, done)
+	time.Sleep(time.Millisecond)
+	return answered(t, done)
+}
+
+func answerOf(t *testing.T, rec *httptest.ResponseRecorder) WaitAnswer {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the wait answered %d %s", rec.Code, rec.Body)
+	}
+	return decode[WaitAnswer](t, rec)
+}
+
+func woken(t *testing.T, done <-chan *httptest.ResponseRecorder) WaitAnswer {
+	t.Helper()
+	return answerOf(t, answered(t, done))
+}
+
+func heldTo(t *testing.T, done <-chan *httptest.ResponseRecorder, waitMS int64) WaitAnswer {
+	t.Helper()
+	return answerOf(t, atDeadline(t, done, waitMS))
+}
+
 // TestEventsWaitWithNoWakes runs events.wait as a store with no change
 // feed serves it: only the unread wake deliveries the wait reads wake it.
 func TestEventsWaitWithNoWakes(t *testing.T) {
-	serve := func(t *testing.T) (*harness, func(hold bool) WaitAnswer) {
+	serve := func(t *testing.T) *harness {
 		s, h := newServer(nil, fakeNow)
 		st := s.stores
 		st.Wakes = noWakes{}
-		h.serving(t, New(&Config{Stores: st, Now: s.now, Version: testVersion}))
-		return h, func(hold bool) WaitAnswer {
-			r := req(t, http.MethodPost, "/api/events/wait", "key k1", "test:s-ada", map[string]any{"wait_ms": 1_000})
-			var rec *httptest.ResponseRecorder
-			if hold {
-				rec = held(t, h, r, 1_000)
-			} else {
-				rec = h.serve(r)
-			}
-			if rec.Code != http.StatusOK {
-				t.Fatalf("the wait answered %d %s", rec.Code, rec.Body)
-			}
-			return decode[WaitAnswer](t, rec)
-		}
+		return h.serving(t, New(&Config{Stores: st, Now: s.now, Version: testVersion}))
 	}
-	t.Run("only quiet deliveries hold to the deadline", func(t *testing.T) {
-		_, wait := serve(t)
-		if got := wait(true); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
-			t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
-		}
-	})
-	t.Run("an unread wake answers", func(t *testing.T) {
-		h, wait := serve(t)
+	for _, waitMS := range []int64{1_000, 2_500} {
+		inBubble(t, fmt.Sprintf("only quiet deliveries hold for %d ms", waitMS), func(t *testing.T) {
+			h := serve(t)
+			if got := heldTo(t, waitAs(t, h, t.Context(), waitMS), waitMS); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
+				t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
+			}
+		})
+	}
+	inBubble(t, "an unread wake answers", func(t *testing.T) {
+		h := serve(t)
 		deliver(h)
-		if got := wait(false); !got.Wake || got.Counts != (UnreadCounts{Wake: 1, Quiet: 2}) {
+		if got := woken(t, waitAs(t, h, t.Context(), 30_000)); !got.Wake || got.Counts != (UnreadCounts{Wake: 1, Quiet: 2}) {
 			t.Errorf("answer %+v, want a wake with 1 wake and 2 quiet unread", got)
 		}
 	})
-}
-
-// heldSince fails t when less than waitMS has passed since from, taken
-// before a wait was sent: a held wait answers at its deadline.
-func heldSince(t *testing.T, from time.Time, waitMS int64) {
-	t.Helper()
-	if took := time.Since(from); took < time.Duration(waitMS)*time.Millisecond {
-		t.Errorf("the wait answered after %v, before its %d ms deadline", took, waitMS)
-	}
-}
-
-// held serves r, a wait of waitMS, and fails t when it answers before
-// that deadline.
-func held(t *testing.T, h *harness, r *http.Request, waitMS int64) *httptest.ResponseRecorder {
-	t.Helper()
-	from := time.Now()
-	rec := h.serve(r)
-	heldSince(t, from, waitMS)
-	return rec
-}
-
-// woken decodes a wait's answer, failing when none arrives within 10 s.
-func woken(t *testing.T, done <-chan *httptest.ResponseRecorder) WaitAnswer {
-	t.Helper()
-	select {
-	case rec := <-done:
-		if rec.Code != http.StatusOK {
-			t.Fatalf("the wait answered %d %s", rec.Code, rec.Body)
-		}
-		return decode[WaitAnswer](t, rec)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the wait was not answered within 10 s")
-		return WaitAnswer{}
-	}
 }
 
 // deliver commits a wake-eligible post to ada and wakes her watches.
@@ -210,7 +239,7 @@ func deliver(h *harness) {
 }
 
 func TestEventsWait(t *testing.T) {
-	t.Run("an unread wake answers at once", func(t *testing.T) {
+	inBubble(t, "an unread wake answers at once", func(t *testing.T) {
 		h := newHarness(t)
 		deliver(h)
 		got := woken(t, waitFor(t, h, t.Context(), 30_000))
@@ -218,42 +247,39 @@ func TestEventsWait(t *testing.T) {
 			t.Errorf("answer %+v, want a wake with 1 wake and 2 quiet unread", got)
 		}
 	})
-	t.Run("only quiet deliveries hold to the deadline", func(t *testing.T) {
-		h := newHarness(t)
-		from := time.Now()
-		if got := woken(t, waitFor(t, h, t.Context(), 1_000)); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
-			t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
-		}
-		heldSince(t, from, 1_000)
-	})
-	t.Run("a held wait wakes on a delivery", func(t *testing.T) {
+	for _, waitMS := range []int64{1_000, 2_500} {
+		inBubble(t, fmt.Sprintf("only quiet deliveries hold for %d ms", waitMS), func(t *testing.T) {
+			h := newHarness(t)
+			if got := heldTo(t, waitFor(t, h, t.Context(), waitMS), waitMS); got.Wake || got.Counts != (UnreadCounts{Quiet: 2}) {
+				t.Errorf("answer %+v, want no wake with 2 quiet unread", got)
+			}
+		})
+	}
+	inBubble(t, "a held wait wakes on a delivery", func(t *testing.T) {
 		h := newHarness(t)
 		done := waitFor(t, h, t.Context(), 30_000)
+		pending(t, done)
 		deliver(h)
 		if got := woken(t, done); !got.Wake || got.Counts.Wake != 1 {
 			t.Errorf("answer %+v, want a wake", got)
 		}
 	})
-	t.Run("one wake until the next ack", func(t *testing.T) {
+	inBubble(t, "one wake until the next ack", func(t *testing.T) {
 		h := newHarness(t)
 		deliver(h)
 		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
-		from := time.Now()
 		done := waitFor(t, h, t.Context(), 1_000)
 		deliver(h)
-		if got := woken(t, done); got.Wake || got.Counts.Wake != 2 {
+		if got := heldTo(t, done, 1_000); got.Wake || got.Counts.Wake != 2 {
 			t.Errorf("a wait before the ack answered %+v, want no wake with 2 wake unread", got)
 		}
-		heldSince(t, from, 1_000)
-		from = time.Now()
-		if got := woken(t, waitFor(t, h, t.Context(), 1_000)); got.Wake {
+		if got := heldTo(t, waitFor(t, h, t.Context(), 1_500), 1_500); got.Wake {
 			t.Errorf("a reread with no ack answered %+v, want no wake", got)
 		}
-		heldSince(t, from, 1_000)
 	})
-	t.Run("an ack leaving a wake unread wakes a held wait", func(t *testing.T) {
+	inBubble(t, "an ack leaving a wake unread wakes a held wait", func(t *testing.T) {
 		h := newHarness(t)
 		deliver(h)
 		deliver(h)
@@ -261,6 +287,7 @@ func TestEventsWait(t *testing.T) {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
 		done := waitFor(t, h, t.Context(), 30_000)
+		pending(t, done)
 		in := readInbox(t, h, "/api/inbox?limit=3")
 		if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
@@ -269,29 +296,28 @@ func TestEventsWait(t *testing.T) {
 			t.Errorf("after the ack the wait answered %+v, want a wake with 1 wake unread", got)
 		}
 	})
-	t.Run("an ack reading every wake leaves the wait held", func(t *testing.T) {
+	inBubble(t, "an ack reading every wake leaves the wait held", func(t *testing.T) {
 		h := newHarness(t)
 		deliver(h)
 		if got := woken(t, waitFor(t, h, t.Context(), 30_000)); !got.Wake {
 			t.Fatalf("first wait %+v, want a wake", got)
 		}
-		from := time.Now()
 		done := waitFor(t, h, t.Context(), 1_000)
 		in := readInbox(t, h, "/api/inbox")
 		if rec := ackAs(t, h, "key k1", "test:s-ada", in.Token); rec.Code != http.StatusNoContent {
 			t.Fatalf("ack answered %d %s", rec.Code, rec.Body)
 		}
-		if got := woken(t, done); got.Wake || got.Counts != (UnreadCounts{}) {
+		if got := heldTo(t, done, 1_000); got.Wake || got.Counts != (UnreadCounts{}) {
 			t.Errorf("the wait answered %+v, want no wake and nothing unread", got)
 		}
-		heldSince(t, from, 1_000)
 		done = waitFor(t, h, t.Context(), 30_000)
+		pending(t, done)
 		deliver(h)
 		if got := woken(t, done); !got.Wake {
 			t.Errorf("a delivery after the ack answered %+v, want a wake", got)
 		}
 	})
-	t.Run("a restart answers the first wait at once", func(t *testing.T) {
+	inBubble(t, "a restart answers the first wait at once", func(t *testing.T) {
 		s, h := newServer(nil, fakeNow)
 		h.serving(t, s)
 		deliver(h)
@@ -303,10 +329,12 @@ func TestEventsWait(t *testing.T) {
 			t.Errorf("the first wait after a restart answered %+v, want a wake", got)
 		}
 	})
-	t.Run("two held waits both answer one wake", func(t *testing.T) {
+	inBubble(t, "two held waits both answer one wake", func(t *testing.T) {
 		h := newHarness(t)
 		first := waitFor(t, h, t.Context(), 30_000)
 		second := waitFor(t, h, t.Context(), 30_000)
+		pending(t, first)
+		pending(t, second)
 		deliver(h)
 		for i, done := range []<-chan *httptest.ResponseRecorder{first, second} {
 			if got := woken(t, done); !got.Wake {
@@ -314,18 +342,14 @@ func TestEventsWait(t *testing.T) {
 			}
 		}
 	})
-	t.Run("a stop answers the held wait", func(t *testing.T) {
+	inBubble(t, "a stop answers the held wait", func(t *testing.T) {
 		h := newHarness(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := waitFor(t, h, ctx, 30_000)
+		pending(t, done)
 		cancel()
-		select {
-		case rec := <-done:
-			if rec.Code == http.StatusOK && decode[WaitAnswer](t, rec).Wake {
-				t.Errorf("a stopped wait answered %s, want no wake", rec.Body)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("the stopped wait was not answered within 10 s")
+		if got := woken(t, done); got.Wake {
+			t.Errorf("a stopped wait answered %+v, want no wake", got)
 		}
 		h.wakes.mu.Lock()
 		defer h.wakes.mu.Unlock()

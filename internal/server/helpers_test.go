@@ -902,7 +902,7 @@ func (f *fakeAgents) Delegate(_ context.Context, g *store.Grant) (store.Link, er
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.servesLinks {
-		return store.Link{}, store.ErrLeasesPending
+		return store.Link{}, store.ErrDelegateLinksUnserved
 	}
 	if g.Label == "taken" {
 		return store.Link{}, &store.NameHeldError{Name: "ada/taken", Reason: reasonRetired}
