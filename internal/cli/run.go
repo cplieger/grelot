@@ -78,7 +78,7 @@ func (r *run) provider() (*provider.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := client.Choose(r.Providers, r.providerFlag, cfg, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
+	p, err := client.Choose(r.Providers, r.providerFlag, cfg.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
 	if err != nil {
 		return nil, err
 	}

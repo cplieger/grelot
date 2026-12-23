@@ -28,6 +28,11 @@ const (
 	markReminder = "reminder"
 	// markNote is a same-agent fork's note, printed once.
 	markNote = "note"
+	// markHookFile is a hook run from a hook file older than its provider
+	// file asks for, and markHookFileNote the turn line's one note of it;
+	// both are keyed by hookFileKey.
+	markHookFile     = "hookfile"
+	markHookFileNote = "hookfilenote"
 	// markTurn is the last turn start the prompt role saw.
 	markTurn = "turn"
 	// markHeld is the last stop the stop role held.
@@ -138,13 +143,25 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 	if isSignal && role.Outputs.Block != nil && me.State == client.StateLive && me.SignalRead {
 		return h.emit(role.Outputs.Block, fmt.Sprintf(lineStale, seq))
 	}
-	text := h.promptLine(me)
-	if c.Kind == hook.SameAgent {
-		if note := h.sameAgentNote(c); note != "" {
-			text = note + "\n" + text
+	return h.emit(out, h.withNotes(c, me, h.promptLine(me)))
+}
+
+// withNotes is the prompt's text after the notes due before it, each
+// printed once: an older hook file's, for a live identity's turn line,
+// and a same-agent fork's.
+func (h *hookCall) withNotes(c hook.Class, me *client.Me, text string) string {
+	var notes []string
+	if me.State == client.StateLive && text != "" {
+		if note := h.hookFileNote(); note != "" {
+			notes = append(notes, note)
 		}
 	}
-	return h.emit(out, text)
+	if c.Kind == hook.SameAgent {
+		if note := h.sameAgentNote(c); note != "" {
+			notes = append(notes, note)
+		}
+	}
+	return strings.Join(append(notes, text), "\n")
 }
 
 // sameAgentNote is the provider's note for a same-agent fork, the first

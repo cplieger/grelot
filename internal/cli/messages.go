@@ -313,11 +313,11 @@ func (r *run) ackPage(ctx context.Context, page *client.Inbox, upto uint64) erro
 // its reason, the upgrade it names, then a fresh read. A retried attempt
 // may follow one that committed, so it never says nothing was marked read.
 func (r *run) refusedAck(ae *client.APIError) error {
-	msg := "grelot: " + ae.Msg + "\n"
+	lines := joinedError{errors.New("grelot: " + ae.Msg)}
 	if ae.Upgrade != "" {
-		msg += "grelot: if that refusal names something you did not send, this client may be out of date: " + ae.Upgrade + "\n"
+		lines = append(lines, errors.New("grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade))
 	}
-	return errors.New(msg + "grelot: the server refused this attempt. Read a fresh page to see what remains: run " + r.again)
+	return append(lines, errors.New("grelot: the server refused this attempt. Read a fresh page to see what remains: run "+r.again))
 }
 
 // firstErr passes writes to w until one fails, then keeps that error and

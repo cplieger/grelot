@@ -15,12 +15,12 @@ type Shell struct {
 }
 
 // Choose picks the provider a command runs under: flag (--provider), then
-// the config's provider:, then detection. Its errors are the provider
-// package's one-line refusals, printed as they are.
-func Choose(set *provider.Set, flag string, cfg *Config, sh Shell) (*provider.Provider, error) {
+// configured, the client config's provider:, then detection. Its errors
+// are the provider package's one-line refusals, printed as they are.
+func Choose(set *provider.Set, flag, configured string, sh Shell) (*provider.Provider, error) {
 	override := flag
 	if override == "" {
-		override = cfg.Provider
+		override = configured
 	}
 	return set.Detect(override, sh.Lookup, sh.Ancestors)
 }

@@ -373,7 +373,7 @@ func TestDo_noRedirectFollowed(t *testing.T) {
 // missing-key 400, names the client to install; a refusal from a server
 // of the client's own build, or one an old client still reads, does not.
 func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
-	const upgrade = "this client is v1.1.0-dev.24 and the server v1.1.0-dev.25: install grelot v1.1.0-dev.25 with go install github.com/cplieger/grelot@v1.1.0-dev.25, then check both with grelot version"
+	const upgrade = "this client is v1.1.0-dev.24 and the server v1.1.0-dev.25: run grelot update, or install grelot v1.1.0-dev.25 with go install github.com/cplieger/grelot@v1.1.0-dev.25, then check both with grelot version"
 	for _, tc := range []struct {
 		name, server string
 		status       int
@@ -386,6 +386,7 @@ func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
 		{"a newer server's 410", "v1.1.0-dev.25", http.StatusGone, ""},
 		{"the same server's 400", "v1.1.0-dev.24", http.StatusBadRequest, ""},
 		{"an older server's 400", "v1.1.0-dev.23", http.StatusBadRequest, ""},
+		{"its release's 400", "v1.1.0", http.StatusBadRequest, "this client is v1.1.0-dev.24 and the server v1.1.0: run grelot update, or install grelot v1.1.0 with go install github.com/cplieger/grelot@v1.1.0 or from https://github.com/cplieger/grelot/releases/tag/v1.1.0, then check both with grelot version"},
 		{"a server naming no version", "", http.StatusBadRequest, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

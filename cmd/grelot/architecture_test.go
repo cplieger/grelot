@@ -423,6 +423,7 @@ var clientPackages = []string{
 	modPath + "/internal/safetext",
 	modPath + "/internal/statefile",
 	modPath + "/internal/transport",
+	modPath + "/internal/update",
 	modPath + "/internal/version",
 	modPath + "/internal/where",
 	modPath + "/internal/yamlite",

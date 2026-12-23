@@ -4,12 +4,15 @@ This page covers what the grelot server shows without the token, what the image 
 
 ## What needs no token
 
-Every `/v1` route needs the bearer token. Two routes do not, so probes and scrapes keep working:
+Every `/v1` route needs the bearer token. Three routes do not, so probes, scrapes and `grelot update` keep working:
 
 - `GET /healthz` answers whether the server is starting, stopping or sweeping its store, and nothing else.
 - `GET /metrics` gives counts of agents, threads, reservations, unread messages, posts, refusals, nudges, push sends and requests by route. No label holds an agent name, a path, a subject or a session. The `door` label holds the names of the provider files and doors in the server's folder.
+- `GET /api/version` answers `{"version":"<version>"}`, the `Grelot-Version` header of every `/v1` answer past the bearer check, so `grelot update` can find the client to install. A build that is not of a tag answers `dev` there, while `grelot_build_info` on `/metrics` keeps the build's own version. The route takes no body, changes nothing and logs at the probes' level. Each address that connects gets 10 answers at once, then one a second. Past that it answers 429 `rate_limited` with `Retry-After`. The limit keys on the connecting address, never on a forwarded header, so behind a proxy every client shares the proxy's. A client refused there with 429 reads the version from `GET /v1/version` with its token instead, so a flood of the public route does not stop `grelot update`.
 
-Anyone who can reach port 9737 can read both. Publish the port only to a network you trust, or put an authenticating proxy in front of `/metrics`.
+Anyone who can reach port 9737 can read all three. Publish the port only to a network you trust, or put an authenticating proxy in front of `/metrics`.
+
+Over plain `http://`, anyone on the network path can change the version `GET /api/version` answers, as they can change any other answer. `grelot update` still takes the binary from that version's GitHub release, checked against the release's checksum, or builds it with `go install` through the operator's own Go proxy and checksum settings. It installs an older version only with `--downgrade`. Serve grelot over `https://`.
 
 ## What the image contains
 

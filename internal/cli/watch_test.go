@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -9,6 +11,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/transport"
 )
 
 // alphaDoors is alpha with four watcher doors: tray prints a line per
@@ -141,6 +146,23 @@ func TestWatch_aRunEndingErrorDeliversTheEnd(t *testing.T) {
 				t.Errorf("stderr %q, want the error naming %q", errOut, c.wantErr)
 			}
 		})
+	}
+}
+
+// A run error whose end output fails too returns both, which fail prints
+// each on its own line, the run's first, and exits 1. The door was never
+// loaded, so its end output cannot render.
+func TestWatch_aRunAndItsEndThatBothFail(t *testing.T) {
+	door := &provider.Door{Name: "tray", Transport: provider.TransportStdout}
+	w, err := transport.NewWatch(door, io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errOut strings.Builder
+	r := &run{Env: &Env{Stdout: io.Discard, Stderr: &errOut}}
+	err = r.stopWatch(t.Context(), &watcher{door: door, w: w}, &provider.Data{}, errors.New("the run failed"))
+	if code := r.fail(err); code != exitFailed || errOut.String() != "grelot: the run failed\ngrelot: provider: no such template; load the file through Load, and render only what the door's transport has\n" {
+		t.Errorf("exit %d, stderr %q; want 1 and the two errors on two lines", code, errOut.String())
 	}
 }
 

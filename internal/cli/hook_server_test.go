@@ -379,7 +379,7 @@ func TestHookSessionStart_anOldClientGetsThe426(t *testing.T) {
 	a := hooked(t, newAgent(t, ts, "s-1", ""))
 	a.env.Version = "v0.0.1"
 	code, out, _ := a.hook("session_start", `{"session_id":"s-1"}`)
-	if code != 0 || !strings.HasPrefix(out, "grelot: this grelot server (v1.1.0-dev.4) does not speak client v0.0.1; install grelot") {
+	if code != 0 || !strings.HasPrefix(out, "grelot: this grelot server (v1.1.0-dev.4) does not speak client v0.0.1; run grelot update, or install grelot") {
 		t.Errorf("exit %d, stdout %q; want 0 and the 426's line", code, out)
 	}
 }

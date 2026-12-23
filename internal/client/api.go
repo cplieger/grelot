@@ -77,12 +77,10 @@ func NewOnceAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, 
 }
 
 func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string, attempts int) (*API, error) {
-	proxy, err := proxyFunc(lookup)
+	base, err := Transport(lookup)
 	if err != nil {
 		return nil, err
 	}
-	base := newTransport(proxy)
-	tuneTransport(base)
 	c := &http.Client{
 		Transport:     &retryTransport{next: base, retry: retryAnswer, attempts: attempts, delay: retryDelay},
 		CheckRedirect: refuseRedirects,
@@ -91,7 +89,20 @@ func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, conf
 	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
 }
 
-// tuneTransport changes the transport newAPI builds; it does nothing
+// Transport is the transport of every call the client sends, with the
+// proxy the variables lookup supplies, as NewAPI says; grelot update's
+// calls, which carry no token, use it too.
+func Transport(lookup func(string) (string, bool)) (*http.Transport, error) {
+	proxy, err := proxyFunc(lookup)
+	if err != nil {
+		return nil, err
+	}
+	t := newTransport(proxy)
+	tuneTransport(t)
+	return t, nil
+}
+
+// tuneTransport changes the transport Transport builds; it does nothing
 // outside tests, which point it at a test server.
 var tuneTransport = func(*http.Transport) {}
 
@@ -308,7 +319,7 @@ func (a *API) refusal(r *Response, server string) error {
 		Msg:  a.oneLine(eb.Error),
 		Code: a.oneLine(eb.Code),
 	}
-	if skewStatus[r.Code] && older(a.version, server) {
+	if skewStatus[r.Code] && version.SkewOf(a.version, server) == version.Behind {
 		ae.Upgrade = upgradeLine(a.version, server)
 	}
 	return ae

@@ -123,6 +123,42 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 	})
 }
 
+// A token file is blank by go/envx v3.0.0-dev.20's rule: White_Space and
+// Default_Ignorable_Code_Point characters only. A Hangul filler and a
+// grapheme joiner are blank; a NUL and U+0600, a format character Unicode
+// leaves out of Default_Ignorable_Code_Point, are not.
+func TestTokenFileBlankRule(t *testing.T) {
+	tmp := t.TempDir()
+	for _, tc := range []struct {
+		name, content string
+		blank         bool
+	}{
+		{"empty", "", true},
+		{"a byte-order mark and a tab", "\ufeff\t\n", true},
+		{"a Hangul filler", "\u3164", true},
+		{"a combining grapheme joiner", "\u034f", true},
+		{"a variation selector", "\ufe0f", true},
+		{"an interlinear annotation anchor", "\ufff9", false},
+		{"an Arabic number sign", "\u0600", false},
+		{"a NUL", "\x00", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(tmp, strings.ReplaceAll(tc.name, " ", "-"))
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := tokenFromFile(func(name string) (string, bool) { return path, name == EnvTokenFile })
+			const want = "secret file is blank (empty or only white space and default-ignorable characters)"
+			switch {
+			case tc.blank && (err == nil || !strings.Contains(err.Error(), want)):
+				t.Errorf("answered %q, %v; want the blank refusal %q", got, err, want)
+			case !tc.blank && (err != nil || got != tc.content):
+				t.Errorf("answered %q, %v; want the file's content", got, err)
+			}
+		})
+	}
+}
+
 // A GRELOT_TOKEN_FILE that is set but unusable is refused, whatever the
 // config's token: the error names the variable and why, never its value. It
 // offers unsetting the variable only when the config holds a token that
@@ -230,6 +266,8 @@ func TestLoadConfig_refusals(t *testing.T) {
 		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
 		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
 		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
+		{"an empty query", "server: https://g.example/?\ntoken: t\n", "not an http or https URL"},
+		{"an empty fragment", "server: https://g.example/#\ntoken: t\n", "not an http or https URL"},
 		{"a host that is not ASCII", "server: https://bücher.example\ntoken: t\n", "not ASCII"},
 		{"no token", "server: https://g.example\n", "token is missing"},
 		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
@@ -275,5 +313,19 @@ func TestLoadConfig_twoSpellingsWithOneNameAccepted(t *testing.T) {
 	}
 	if !maps.Equal(cfg.Repos, map[string]string{"github.com/o/docs": "d"}) {
 		t.Errorf("Repos = %v, want one entry", cfg.Repos)
+	}
+}
+
+// LoadSettings reads the server and the provider with no token: a config
+// with none, or one whose token file would not load, still names both,
+// and a server LoadConfig refuses is refused the same way.
+func TestLoadSettings(t *testing.T) {
+	dir := writeConfig(t, "server: https://g.example/\nprovider: ' alpha '\n", 0o600)
+	if got, err := LoadSettings(dir); err != nil || got != (Settings{Server: "https://g.example", Provider: "alpha"}) {
+		t.Errorf("LoadSettings = %+v, %v; want the server with no trailing slash and the provider trimmed", got, err)
+	}
+	dir = writeConfig(t, "server: https://g.example/?q\ntoken: t\n", 0o600)
+	if _, err := LoadSettings(dir); err == nil || !strings.Contains(err.Error(), "no user, query or fragment") {
+		t.Errorf("err = %v, want the server refusal", err)
 	}
 }

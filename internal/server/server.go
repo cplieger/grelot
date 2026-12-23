@@ -164,10 +164,11 @@ func (s *Server) HTTPServer() *http.Server {
 	return srv
 }
 
-// Handler is the whole API: /healthz and /metrics with no headers, and
-// every /v1 route behind the bearer and the version check.
+// Handler is the whole API: /healthz, /metrics and /api/version with no
+// headers, and every /v1 route behind the bearer and the version check.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/version", s.publicVersion())
 	mux.Handle("GET /healthz", health.CheckHandler(
 		health.Check{Signal: s.health, Reason: reasonStopping},
 		health.Check{Signal: s.health.Fresh(healthyFor), Reason: reasonStale},
@@ -180,7 +181,7 @@ func (s *Server) Handler() http.Handler {
 // middleware wraps h in the access log and the panic recoverer.
 func (s *Server) middleware(h http.Handler) http.Handler {
 	return httpserver.Chain(h,
-		httpserver.Logging(httpserver.WithLogger(s.log), httpserver.WithProbeLogLevel("/healthz", "/metrics"),
+		httpserver.Logging(httpserver.WithLogger(s.log), httpserver.WithProbeLogLevel("/healthz", "/metrics", "/api/version"),
 			httpserver.WithRecordRouteMetric(s.metrics.RecordHTTP)),
 		httpserver.Recoverer(httpserver.WithRecoverLogger(s.log), httpserver.WithRecoverResponder(s.panicked)))
 }

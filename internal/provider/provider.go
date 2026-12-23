@@ -150,7 +150,15 @@ type Hooks struct {
 	// hooks the host stops running with no sign to the agent; "" for a
 	// host that never loses them that way.
 	LostFix string `yaml:"lost_fix"`
+	// Version is the hook-file version the host's current hook file passes
+	// as grelot hook --hooks=<n>, 0 to MaxHooksVersion; 0, the default,
+	// asks for none.
+	Version int `yaml:"version"`
 }
+
+// MaxHooksVersion is the highest hook-file version: a small count, so the
+// notes grelot update prints read at most that many marks.
+const MaxHooksVersion = 99
 
 // DefaultBudget is how long a hook role waits on the server when its role
 // sets no budget. A slow Windows host spends up to about 10 s starting the

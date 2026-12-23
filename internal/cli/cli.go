@@ -83,6 +83,7 @@ var verbs = map[string]func(*run, context.Context, []string) error{
 	"reservations": (*run).reservations,
 	"delegate":     (*run).delegate,
 	"version":      (*run).version,
+	"update":       (*run).update,
 	"watch":        (*run).watch,
 	"wait":         (*run).wait,
 	verbHook:       (*run).hook,
@@ -173,11 +174,33 @@ type exitError struct{ code int }
 
 func (e *exitError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
+// joinedError is errors fail prints one after another, each by its own
+// rule, the first giving the exit code.
+type joinedError []error
+
+func (e joinedError) Error() string {
+	if err := errors.Join(e...); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+func (e joinedError) Unwrap() []error { return e }
+
 // fail prints err and answers its exit code. A refusal leads with the
-// status line it carried, unless that line already says the same.
+// status line it carried, unless that line already says the same. Any
+// error can quote a server, a file or the network, so every line goes out
+// through safe().
 func (r *run) fail(err error) int {
+	if joined, ok := errors.AsType[joinedError](err); ok && len(joined) > 0 {
+		code := r.fail(joined[0])
+		for _, e := range joined[1:] {
+			r.fail(e)
+		}
+		return code
+	}
 	if ue, ok := errors.AsType[*usageError](err); ok {
-		fmt.Fprintln(r.Stderr, ue.Error())
+		fmt.Fprintln(r.Stderr, safe(ue.Error()))
 		return exitUsage
 	}
 	if ae, ok := errors.AsType[*client.APIError](err); ok {
@@ -195,7 +218,7 @@ func (r *run) fail(err error) int {
 		}
 		return exitFailed
 	}
-	msg := err.Error()
+	msg := safe(err.Error())
 	if !strings.HasPrefix(msg, "grelot") {
 		msg = "grelot: " + msg
 	}

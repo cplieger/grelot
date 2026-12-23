@@ -62,6 +62,7 @@ doors:
     argv: [example, queue, --thread, '{{.Session}}', --message, '{{.Line}}']
 hooks:
   lost_fix: re-trust the hooks in /hooks
+  version: 2
   session_start:
     event: SessionStart
     stdin: {agent_id: agent_id}
@@ -155,8 +156,8 @@ func TestLoadFull(t *testing.T) {
 		if h.TurnEnd == nil || h.SubagentStop == nil || h.SubagentStop.Stdin.Session != "agent_id" {
 			t.Errorf("turn_end %v, subagent_stop %+v", h.TurnEnd, h.SubagentStop)
 		}
-		if h.LostFix != "re-trust the hooks in /hooks" {
-			t.Errorf("lost_fix = %q", h.LostFix)
+		if h.LostFix != "re-trust the hooks in /hooks" || h.Version != 2 {
+			t.Errorf("lost_fix = %q, version = %d", h.LostFix, h.Version)
 		}
 	})
 	t.Run("one_shot", func(t *testing.T) {
@@ -270,6 +271,8 @@ func TestLoadRefuses(t *testing.T) {
 		{"process_shared without process", "name: example\nsession: {process_shared: [app-server]}\n", []string{"session.process_shared", "needs session.process"}},
 		{"lost_fix of blanks", "name: example\nhooks: {lost_fix: '  '}\n", []string{"hooks.lost_fix", "one line"}},
 		{"lost_fix of two lines", "name: example\nhooks: {lost_fix: \"open /hooks\\nthen trust\"}\n", []string{"hooks.lost_fix", "one line"}},
+		{"a negative hook-file version", "name: example\nhooks: {version: -1}\n", []string{"hooks.version", "0 to 99"}},
+		{"a hook-file version past the cap", "name: example\nhooks: {version: 100}\n", []string{"hooks.version", "0 to 99"}},
 		{"lost_fix with an escape", "name: example\nhooks: {lost_fix: \"open \\e[31m/hooks\"}\n", []string{"hooks.lost_fix", "one line"}},
 		{"one_shot unknown key", "name: example\none_shot: {argv: [x]}\n", []string{`"argv"`}},
 		{"one_shot env name", "name: example\none_shot: {env: {BAD-NAME: [x]}}\n", []string{"one_shot.env", `"BAD-NAME"`, "not an environment variable name"}},

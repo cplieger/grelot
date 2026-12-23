@@ -432,6 +432,9 @@ func (h *Hooks) check() error {
 	if h.LostFix != "" && (strings.TrimSpace(h.LostFix) == "" || strings.ContainsFunc(h.LostFix, unicode.IsControl)) {
 		return &LoadError{Key: "hooks.lost_fix", Problem: "must be one line of text"}
 	}
+	if h.Version < 0 || h.Version > MaxHooksVersion {
+		return &LoadError{Key: "hooks.version", Problem: fmt.Sprintf("must be 0 to %d", MaxHooksVersion)}
+	}
 	for _, r := range roles {
 		if err := r.check.check(); err != nil {
 			if le, ok := errors.AsType[*LoadError](err); ok {
