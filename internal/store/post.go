@@ -202,9 +202,11 @@ func (w *wtx) fanOut(me *identityRow, rt *route, msg *messageRow, out *Posted, w
 // route is where a post goes: its thread, each recipient with the path
 // that matched it ("" outside path threads), and lines for the sender.
 // woken holds the recipients a path post wakes, the others getting it
-// quietly; it is nil for a post that wakes every recipient.
+// quietly; it is nil for a post that wakes every recipient. followers
+// holds the recipients whose follow matched a path post.
 type route struct {
 	recipients map[uint64]string
+	followers  map[uint64]bool
 	woken      map[uint64]bool
 	notices    []string
 	thread     threadRow
@@ -259,7 +261,7 @@ func (w *wtx) pathRoute(me *identityRow, p string) (route, error) {
 		return route{}, err
 	}
 	th.Kind, th.Path = kindPath, p
-	rt := route{thread: th, recipients: map[uint64]string{}}
+	rt := route{thread: th, recipients: map[uint64]string{}, followers: map[uint64]bool{}}
 	for _, a := range ancestors(p) {
 		if err := w.matchAt(&rt, a, p); err != nil {
 			return route{}, err
@@ -290,7 +292,10 @@ func (w *wtx) matchAt(rt *route, a, p string) error {
 	if err := scanExact(w.r, w.s.t.byPath, a, label); err != nil {
 		return err
 	}
-	if err := scanExact(w.r, w.s.t.byFollow, a, label); err != nil {
+	if err := scanExact(w.r, w.s.t.byFollow, a, func(id uint64) (bool, error) {
+		rt.followers[id] = true
+		return label(id)
+	}); err != nil {
 		return err
 	}
 	if err := scanExact(w.r, w.s.t.resvPath, a, func(id uint64) (bool, error) {
@@ -317,6 +322,11 @@ func reachedBy(me *identityRow, p string) string {
 	if i := slices.IndexFunc(me.Paths, func(q string) bool { return under(p, q) }); i >= 0 {
 		return "your work path " + me.Paths[i]
 	}
+	return followedBy(me, p)
+}
+
+// followedBy names me's follow at or above p, or is "" when it has none.
+func followedBy(me *identityRow, p string) string {
 	if i := slices.IndexFunc(me.Follows, func(f string) bool { return under(p, f) }); i >= 0 {
 		return "your follow of " + me.Follows[i]
 	}

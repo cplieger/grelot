@@ -184,6 +184,32 @@ func TestPost_aPathPostNamingNobodyWakesNobody(t *testing.T) {
 
 const wokeNobody = "this woke nobody: its readers see it at their next turn; open a post with '@name' to wake that agent, or with '@all' to wake every reader"
 
+func TestPost_aPathPostNamingNobodyWakesTheFollowersOfItsPath(t *testing.T) {
+	s, _, _ := openIdentityStore(t)
+	regAt(t, s, "alpha", repoGrelot)
+	b := regAt(t, s, "bravo", repoGrelot)
+	c := regAt(t, s, "charlie", repoSubflux)
+	d := regAt(t, s, "delta", repoSubflux)
+	mustFollow(t, s, sess("alpha"), repoSubflux)
+	mustFollow(t, s, sess("bravo"), repoSubflux)
+	mustFollow(t, s, sess("charlie"), repoSubflux)
+	ids := map[string]uint64{"bravo": b.ID, "charlie": c.ID, "delta": d.ID}
+
+	news := mustPost(t, s, addressed("alpha", repoSubflux+"/internal", "1.2 is out"))
+	if !slices.Equal(news.Woken, []string{"bravo", "charlie"}) || news.Quiet != 1 || len(news.Notices) != 0 {
+		t.Errorf("woken %q quiet %d notices %q, want both followers, the work path alone quiet, and no notice", news.Woken, news.Quiet, news.Notices)
+	}
+	wantQuiet(t, quietOf(t, s, news.Message, ids), map[string]bool{"bravo": false, "charlie": false, "delta": true})
+
+	named := mustPost(t, s, addressed("alpha", repoSubflux, "@delta: your call"))
+	wantQuiet(t, quietOf(t, s, named.Message, ids), map[string]bool{"bravo": true, "charlie": true, "delta": false})
+
+	typo := mustPost(t, s, addressed("alpha", repoSubflux, "@dleta: your call"))
+	if len(typo.Woken) != 0 || typo.Quiet != 3 {
+		t.Errorf("woken %q quiet %d for a misspelled name, want nobody and 3", typo.Woken, typo.Quiet)
+	}
+}
+
 func TestPost_allWakesEveryRecipient(t *testing.T) {
 	for _, body := range []string{"@all: freeze", "@bravo, @all: freeze", "@all @nobody-here: freeze"} {
 		t.Run(body, func(t *testing.T) {
