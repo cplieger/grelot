@@ -54,6 +54,9 @@ doors:
       deadline (5 minutes unless timeout_ms says up to 30), and the session
       starts it again when its grelot line names this start line.
 hooks:
+  # 1: the program in command and its arguments in args, so a hook that times
+  # out never blocks a write on Windows without Git Bash.
+  version: 1
   session_start:
     event: SessionStart
     # /clear starts a new session in the same TUI process, which may be the

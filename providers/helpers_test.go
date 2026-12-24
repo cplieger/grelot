@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -200,7 +201,11 @@ func (s *shell) hook(role string, in []byte) outcome {
 	s.t.Helper()
 	s.inHook = true
 	defer func() { s.inHook = false }()
-	return s.run(string(in), "hook", s.provider, role)
+	args := []string{"hook", s.provider, role}
+	if v := hookVersion(s.t, s.provider); v != "" {
+		args = append(args, v)
+	}
+	return s.run(string(in), args...)
 }
 
 // fixture reads a recorded hook input, testdata/golden/<provider>/<name>.json.
@@ -286,6 +291,20 @@ type flatHook struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
 	Timeout int    `json:"timeout"`
+}
+
+// hookVersion is the --hooks argument the named provider's hook file passes,
+// "" for a provider file that asks for no version.
+func hookVersion(t *testing.T, name string) string {
+	t.Helper()
+	p, err := shippedSet(t).Get(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Hooks.Version == 0 {
+		return ""
+	}
+	return "--hooks=" + strconv.Itoa(p.Hooks.Version)
 }
 
 // hookWiring reads a provider's hook file, <provider>/hooks.json, as the
@@ -429,7 +448,7 @@ func wantWiring(t *testing.T, name string, timeouts map[string]int) []wire {
 	}
 	var want []wire
 	add := func(role, event string) {
-		want = append(want, wire{Event: event, Command: "grelot hook " + name + " " + role, Timeout: cmp.Or(timeouts[event], 30)})
+		want = append(want, wire{Event: event, Command: strings.TrimSpace("grelot hook " + name + " " + role + " " + hookVersion(t, name)), Timeout: cmp.Or(timeouts[event], 30)})
 	}
 	hs := &p.Hooks
 	if hs.SessionStart != nil {
