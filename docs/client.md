@@ -115,7 +115,7 @@ server: https://grelot.example.com
 token: <the server's GRELOT_TOKEN>
 ```
 
-Then, on Linux and macOS, `chmod 600` the file, because the client refuses a config file that holds a token and that other users can read.
+Then, on Linux and macOS, `chmod 600` the file. While it holds a token, commands warn when everybody on the machine can read it, and refuse it when another user can change it.
 
 | Key | Required | What it does |
 | --- | --- | --- |

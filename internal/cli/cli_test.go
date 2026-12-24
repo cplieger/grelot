@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -66,6 +67,23 @@ func TestRun_helpNeedsNoConfig(t *testing.T) {
 	code, _, errOut := a.run("help", "bogus")
 	if code != 2 || !strings.Contains(errOut, "grelot help lists every command") {
 		t.Errorf("exit %d, stderr %q; want 2 pointing at grelot help", code, errOut)
+	}
+}
+
+// A config whose token everybody can read warns once per command on stderr,
+// and not in a hook, whose output the agent reads.
+func TestRun_warnsOfAConfigEverybodyCanRead(t *testing.T) {
+	a := hooked(t, newAgent(t, newServer(t), "s-1", ""), "alpha", hookAlphaFile)
+	file := client.ConfigFile(a.env.ConfigDir)
+	if err := os.Chmod(file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "grelot: client config " + file + " holds the token and everybody on this machine can read it; run chmod 600 " + strconv.Quote(file) + "\n"
+	if _, _, errOut := a.run("who"); errOut != want {
+		t.Errorf("grelot who: stderr %q, want %q", errOut, want)
+	}
+	if _, _, errOut := a.hook("session_start", `{"session_id":"s-1"}`); errOut != "" {
+		t.Errorf("grelot hook: stderr %q, want none", errOut)
 	}
 }
 

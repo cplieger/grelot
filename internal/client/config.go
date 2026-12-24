@@ -6,11 +6,9 @@ package client
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/textproto"
 	"net/url"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -36,7 +34,12 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
+	warning  string
 }
+
+// Warning says that everybody can read the config file's token, and the
+// fix, or "".
+func (c *Config) Warning() string { return c.warning }
 
 // Dir is grelot's folder under the user config dir.
 func Dir(configDir string) string { return filepath.Join(configDir, "grelot") }
@@ -87,7 +90,7 @@ func LoadSettings(configDir string) (Settings, error) {
 
 // readConfig reads and decodes the client config file under configDir. It
 // refuses an environment reference, which grelot never reads, and a file
-// others can read that holds a token, by the open file's mode.
+// others can change that holds a token, by the open file's mode.
 func readConfig(configDir string) (cfg *Config, file string, err error) {
 	file = ConfigFile(configDir)
 	data, info, err := statefile.ReadInfo(file, maxConfigFile)
@@ -112,8 +115,8 @@ func readConfig(configDir string) (cfg *Config, file string, err error) {
 		return nil, file, fmt.Errorf("client config %s: environment references are not read: ${%s}; write the value, or the token's file in %s; grelot help lists the keys",
 			file, strings.Join(unresolved, "}, ${"), EnvTokenFile)
 	}
-	if err := checkMode(info, cfg.Token != ""); err != nil {
-		return nil, file, fmt.Errorf("client config %s %w; run chmod 600 %s", file, err, file)
+	if err := cfg.checkMode(file, info); err != nil {
+		return nil, file, err
 	}
 	return cfg, file, nil
 }
@@ -221,14 +224,4 @@ func (c *Config) normalizeRepos() error {
 	}
 	c.Repos = out
 	return nil
-}
-
-// checkMode refuses a config file others can read when it holds a token.
-// Go ignores the mode bits on Windows, where the user's AppData ACL guards
-// the file (https://pkg.go.dev/os#Chmod).
-func checkMode(info fs.FileInfo, holdsToken bool) error {
-	if runtime.GOOS == "windows" || !holdsToken || info.Mode().Perm()&0o077 == 0 {
-		return nil
-	}
-	return fmt.Errorf("holds the token and is mode %o, readable by others", info.Mode().Perm())
 }
