@@ -64,7 +64,7 @@ func TestManual_howToCommunicateCoversSendingAndReceivingOnce(t *testing.T) {
 		"A name that matches no registered agent is not delivered to, and the post's answer says so.",
 		"A post that opens with no name is news: it wakes only the agents that follow the path", "Open it with `@all` only when every reader must act now",
 		"opened with the `@name` of the agent you answer, so only it is woken",
-		"the sender picks only whom a post wakes, by opening it with their `@names`",
+		"a post wakes its followers unless the sender opens it with the `@names` it is for",
 		"concerns one area's operators goes in that area's thread, not `announce`",
 		"`--notify-read all`", "`--notify-read '@a,@b'`", "`--by=<d>`", "with or without `--notify-read`", "only a reply confirms",
 	} {
