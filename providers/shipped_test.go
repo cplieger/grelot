@@ -159,7 +159,7 @@ func TestShipped_aMiswiredHookFileFails(t *testing.T) {
 	data := mustRead(t, "claude-code/hooks.json")
 	want := wantWiring(t, "claude-code", nil)
 	for name, edit := range map[string][2]string{
-		"another role at Stop":   {"grelot hook claude-code stop", "grelot hook claude-code session_end"},
+		"another role at Stop":   {`"claude-code", "stop"]`, `"claude-code", "session_end"]`},
 		"another timeout":        {`"timeout": 30`, `"timeout": 60`},
 		"a guard for reads too":  {`"matcher": "Edit|Write|NotebookEdit"`, `"matcher": "Edit|Write|NotebookEdit|Read"`},
 		"a guard for every tool": {`"matcher": "Edit|Write|NotebookEdit",`, ``},

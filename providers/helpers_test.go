@@ -270,9 +270,10 @@ type settingsHookFile struct {
 	Hooks map[string][]struct {
 		Matcher *string `json:"matcher"`
 		Hooks   []struct {
-			Type    string `json:"type"`
-			Command string `json:"command"`
-			Timeout int    `json:"timeout"`
+			Type    string   `json:"type"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+			Timeout int      `json:"timeout"`
 		} `json:"hooks"`
 	} `json:"hooks"`
 }
@@ -344,7 +345,13 @@ func parseWiring(t *testing.T, name string, data []byte) []wire {
 				if h.Type != "command" {
 					t.Errorf("%s/hooks.json: a %s hook has type %q, want command", name, event, h.Type)
 				}
-				got = append(got, wire{Event: event, Command: h.Command, Matcher: matcher, Timeout: h.Timeout})
+				// Claude Code on Windows without Git Bash stops a file write
+				// when a hook with no args times out.
+				if name == "claude-code" && len(h.Args) == 0 {
+					t.Errorf("%s/hooks.json: a %s hook has no args, want the program in command and its arguments in args", name, event)
+				}
+				command := strings.Join(append([]string{h.Command}, h.Args...), " ")
+				got = append(got, wire{Event: event, Command: command, Matcher: matcher, Timeout: h.Timeout})
 			}
 		}
 	}
