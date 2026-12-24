@@ -76,7 +76,8 @@ func TestOneShot_attachedValue(t *testing.T) {
 // A word is a subcommand, the first operand, and counts only when every
 // option before it carries its value: an option written alone may take
 // the next argument (-p review) or none (--search resume review), and a
-// later operand belongs to the subcommand before it.
+// later operand belongs to the subcommand before it. An option named
+// --no-<something> takes no value.
 func TestOneShot_subcommandPlace(t *testing.T) {
 	p := &provider.Provider{
 		Session: provider.Session{Process: []string{"host"}},
@@ -91,6 +92,8 @@ func TestOneShot_subcommandPlace(t *testing.T) {
 		{"after options carrying their values", []string{"host", "-c=a=b", "--profile=work", "review"}, true},
 		{"after an option written alone and its value", []string{"host", "-c", "a=b", "exec"}, false},
 		{"after a flag that takes no value", []string{"host", "--search", "exec"}, false},
+		{"after an option named --no-", []string{"host", "--no-daemon", "exec", "-"}, true},
+		{"as another subcommand's operand after --no-", []string{"host", "--no-daemon", "resume", "review"}, false},
 		{"as another subcommand's operand after a flag", []string{"host", "--search", "resume", "review"}, false},
 		{"after a flag and another subcommand", []string{"host", "--flag", "fork", "exec"}, false},
 		{"after the stdin operand", []string{"host", "-", "exec"}, false},
