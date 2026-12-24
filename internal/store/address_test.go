@@ -201,6 +201,13 @@ func TestPost_allWakesEveryRecipient(t *testing.T) {
 	}
 }
 
+func TestRegister_refusesTheNameAll(t *testing.T) {
+	s, _, _ := openIdentityStore(t)
+	r := registration(sessB, "all", envA(), repoSubflux)
+	_, _, err := s.Register(t.Context(), Keyed{}, &r)
+	wantRefusal(t, err, KindInvalid, "", "@all")
+}
+
 func TestPost_anUnknownNameBesideAKnownOneIsReported(t *testing.T) {
 	s, _, _ := openIdentityStore(t)
 	regAt(t, s, "alpha", repoSubflux)

@@ -98,7 +98,7 @@ func TestManual_postSaysWhoAnAddressedPostWoke(t *testing.T) {
 	s := section("post")
 	for _, want := range []string{
 		"for a thread post, who it woke and how many got it quietly (`1 woken (@a), 4 quiet`)",
-		"With no split, every recipient was woken", "A misspelled name, or one you cannot reach, wakes nobody.",
+		"With no split, every recipient was woken", "A post that opens with neither a name you can reach nor `@all` wakes nobody.",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the post section does not say %q:\n%s", want, s)

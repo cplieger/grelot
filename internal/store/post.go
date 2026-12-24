@@ -268,7 +268,7 @@ func (w *wtx) pathRoute(me *identityRow, p string) (route, error) {
 	if me.Parent == 0 {
 		me.Threaded = true
 	}
-	if _, reached := rt.recipients[me.ID]; reached || me.Parent != 0 {
+	if me.Parent != 0 || reachedBy(me, p) != "" {
 		return rt, nil
 	}
 	follow := ""
