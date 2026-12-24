@@ -5,7 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook claude-code session_start",
+            "command": "grelot",
+            "args": ["hook", "claude-code", "session_start"],
             "timeout": 30
           }
         ]
@@ -16,7 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook claude-code prompt",
+            "command": "grelot",
+            "args": ["hook", "claude-code", "prompt"],
             "timeout": 30
           }
         ]
@@ -28,7 +30,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook claude-code guard",
+            "command": "grelot",
+            "args": ["hook", "claude-code", "guard"],
             "timeout": 30
           }
         ]
@@ -39,7 +42,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook claude-code stop",
+            "command": "grelot",
+            "args": ["hook", "claude-code", "stop"],
             "timeout": 30
           }
         ]
@@ -50,7 +54,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "grelot hook claude-code session_end",
+            "command": "grelot",
+            "args": ["hook", "claude-code", "session_end"],
             "timeout": 30
           }
         ]
