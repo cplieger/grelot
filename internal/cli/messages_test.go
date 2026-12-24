@@ -316,6 +316,10 @@ func TestPost_anAddressedPathPostSaysWhoItWoke(t *testing.T) {
 		t.Errorf("output = %q, want the split: bee-dev woken, 1 quiet", out)
 	}
 	_, out, _ = a.postIn("the build is green", append([]string{dir, "Status"}, keep...)...)
+	if !regexp.MustCompile(`(?m): delivered to 2: 0 same environment, 2 other; 0 woken, 2 quiet$`).MatchString(out) {
+		t.Errorf("output = %q, want 2 quiet for a post that names nobody", out)
+	}
+	_, out, _ = a.postIn("@all: the build is red", append([]string{dir, "Freeze"}, keep...)...)
 	if !regexp.MustCompile(`(?m): delivered to 2: 0 same environment, 2 other$`).MatchString(out) {
 		t.Errorf("output = %q, want no split for a post that wakes every recipient", out)
 	}
@@ -333,9 +337,9 @@ func TestPost_anAddressedPathPostNamesItsUnknownNames(t *testing.T) {
 		t.Errorf("output = %q, want it to end with %q", out, want)
 	}
 	_, out, _ = a.postIn("@gone-dev: the build is green", append([]string{dir, "Status"}, keep...)...)
-	want = ": delivered to 1: 0 same environment, 1 other\n" +
+	want = ": delivered to 1: 0 same environment, 1 other; 0 woken, 1 quiet\n" +
 		"grelot: @gone-dev is not registered; nobody of that name gets this\n" +
-		"grelot: no name it opens with is registered, so it woke every follower\n"
+		"grelot: this woke nobody: its readers see it at their next turn; open a post with '@name' to wake that agent, or with '@all' to wake every reader\n"
 	if !strings.HasSuffix(out, want) {
 		t.Errorf("output = %q, want it to end with %q", out, want)
 	}
@@ -374,8 +378,8 @@ func TestPost_aPathThreadNobodyHearsKeepsItForLaterFollowers(t *testing.T) {
 		hint := "grelot: no other agent works in or follows " + lone + " yet, so nobody got this post now: " +
 			"it stays in the thread's history while the thread lives, for anyone who follows later (grelot history --path '" + lone + "'); " +
 			"if one agent must act on it, send that agent a direct message naming message " + m[1] + " and that command (grelot post '@<name>')\n"
-		if !strings.HasSuffix(out, hint) {
-			t.Errorf("output = %q, want it to end with %q", out, hint)
+		if !strings.Contains(out, hint) {
+			t.Errorf("output = %q, want %q in it", out, hint)
 		}
 		for _, cmd := range regexp.MustCompile(`\((grelot [^)]*)\)`).FindAllStringSubmatch(hint, -1) {
 			for _, w := range shellWords(cmd[1]) {

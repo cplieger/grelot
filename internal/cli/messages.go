@@ -144,11 +144,14 @@ func (r *run) posted(got *client.Posted, to, thread string, finding canon.Findin
 	}
 }
 
-// wokenSplit is the "; 1 woken (@a), 4 quiet" tail of an addressed post's
-// line, empty when every recipient was woken.
+// wokenSplit is the "; 1 woken (@a), 4 quiet" tail of a path post's line,
+// empty when every recipient was woken.
 func wokenSplit(n *client.Recipients) string {
 	if len(n.Woken) == 0 {
-		return ""
+		if n.Quiet == 0 {
+			return ""
+		}
+		return fmt.Sprintf("; 0 woken, %d quiet", n.Quiet)
 	}
 	names := make([]string, len(n.Woken))
 	for i, name := range n.Woken {

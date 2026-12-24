@@ -62,7 +62,7 @@ func TestManual_howToCommunicateCoversSendingAndReceivingOnce(t *testing.T) {
 		"never in several direct messages", "a reply to a thread post goes in that thread",
 		"Open a thread post with the `@names` it is for", "Only they are woken", "gets it quietly",
 		"A name that matches no registered agent is not delivered to, and the post's answer says so.",
-		"Leave the names out when the post is news for every follower",
+		"A post that opens with no name wakes nobody", "Open it with `@all` only when every reader must act now",
 		"opened with the `@name` of the agent you answer, so only it is woken",
 		"the sender picks only whom a post wakes, by opening it with their `@names`",
 		"concerns one area's operators goes in that area's thread, not `announce`",
@@ -97,8 +97,8 @@ func TestManual_howToCommunicateCoversSendingAndReceivingOnce(t *testing.T) {
 func TestManual_postSaysWhoAnAddressedPostWoke(t *testing.T) {
 	s := section("post")
 	for _, want := range []string{
-		"whose opening `@names` matched an agent, who it woke and how many got it quietly (`1 woken (@a), 4 quiet`)",
-		"With no split, every recipient was woken",
+		"for a thread post, who it woke and how many got it quietly (`1 woken (@a), 4 quiet`)",
+		"With no split, every recipient was woken", "A post that opens with neither a name you can reach nor `@all` wakes nobody.",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the post section does not say %q:\n%s", want, s)

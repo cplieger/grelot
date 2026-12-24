@@ -756,6 +756,9 @@ func missingField(mode fieldMode, field, flag string) *Error {
 }
 
 func checkName(n string) error {
+	if n == everyone {
+		return refuse(KindInvalid, "the name all is taken: '@all' wakes every reader of a thread")
+	}
 	if !namePattern.MatchString(n) {
 		return refuse(KindInvalid, fmt.Sprintf("name %q must be 2 to 48 lowercase letters, digits and hyphens, starting with a letter or digit", n))
 	}

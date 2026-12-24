@@ -35,7 +35,7 @@ func censusFixture(t *testing.T) (s *Store, clk *clock, firstWake time.Time) {
 	firstWake = clk.now()
 	mustPost(t, s, posting(sess("alpha"), Target{Agent: "bravo"}))
 	clk.advance(2 * time.Minute)
-	mustPost(t, s, posting(sess("alpha"), Target{Path: "/workspace/bravo/README.md"}))
+	mustPost(t, s, addressed("alpha", "/workspace/bravo/README.md", "@bravo: read this"))
 	mustPost(t, s, posting(sess("bravo"), Target{Agent: "alpha"}))
 	mustReserve(t, s, reserving("alpha", "/workspace/alpha/x", time.Hour))
 	mustQueue(t, s, reserving("bravo", "/workspace/alpha/x", time.Hour))

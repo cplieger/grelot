@@ -43,10 +43,10 @@ type Posting struct {
 // Posted is what a post answers.
 type Posted struct {
 	// Notices are lines for the sender, such as a dormant recipient or a
-	// follow the post added that reaches more than its thread.
+	// path post that woke nobody.
 	Notices []string
-	// Woken names, for a path post that opens with @names, the recipients
-	// it woke; Quiet counts those that got it without a wake.
+	// Woken names the recipients a path post woke, and Quiet counts those
+	// that got it without a wake; both are zero when it woke everyone.
 	Woken    []string
 	Identity Identity
 	Message  uint64
@@ -201,8 +201,8 @@ func (w *wtx) fanOut(me *identityRow, rt *route, msg *messageRow, out *Posted, w
 
 // route is where a post goes: its thread, each recipient with the path
 // that matched it ("" outside path threads), and lines for the sender.
-// woken, set only for an addressed path post, holds the recipients it
-// wakes; the others get it quietly.
+// woken holds the recipients a path post wakes, the others getting it
+// quietly; it is nil for a post that wakes every recipient.
 type route struct {
 	recipients map[uint64]string
 	woken      map[uint64]bool
@@ -251,10 +251,8 @@ func (w *wtx) announceRoute() (route, error) {
 // or a follow at p or above it, and the delegates whose scope allows p.
 // Posts go down the tree only, so a work path under p does not match.
 // Walking p's ancestors shortest first leaves each recipient labelled with
-// its most specific match. The sender follows p unless its work path or
-// a follow already reaches p, or it is a delegate, whose scope already
-// delivers p. Unlike grelot follow, this follow keeps
-// the sender's follows under p, so a post never removes one it chose.
+// its most specific match. A post follows nothing: a sender p's posts do
+// not reach is told how to hear the replies.
 func (w *wtx) pathRoute(me *identityRow, p string) (route, error) {
 	th, _, err := w.thread(p)
 	if err != nil {
@@ -273,45 +271,12 @@ func (w *wtx) pathRoute(me *identityRow, p string) (route, error) {
 	if me.Parent != 0 || reachedBy(me, p) != "" {
 		return rt, nil
 	}
-	me.Follows = append(me.Follows, p)
-	n, werr := w.wideFollow(me, p)
-	if n != "" {
-		rt.notices = append(rt.notices, n)
-	}
-	return rt, werr
-}
-
-// wideFollow is the notice for a post's new follow of p when it reaches
-// more than p's own thread, a live path thread or a follow of me's under
-// p; "" otherwise.
-func (w *wtx) wideFollow(me *identityRow, p string) (string, error) {
-	inside := slices.DeleteFunc(slices.Clone(me.Follows), func(f string) bool { return f == p || !under(f, p) })
-	if len(inside) == 0 {
-		live, err := w.liveThreadUnder(p)
-		if err != nil || !live {
-			return "", err
-		}
-	}
-	stop := "unfollow it"
+	follow := ""
 	if word, ok := protopath.Word(p); ok {
-		stop = "grelot unfollow " + word
+		follow = "; to get every post there, run grelot follow " + word
 	}
-	n := fmt.Sprintf("this post follows %s so its replies reach you, and that follow also reaches every thread under it: %s to stop hearing them", p, stop)
-	if len(inside) > 0 {
-		n += "; your follows under it stay: " + strings.Join(inside, ", ")
-	}
-	return n, nil
-}
-
-// liveThreadUnder reports whether a live path thread lives strictly under p.
-func (w *wtx) liveThreadUnder(p string) (bool, error) {
-	found := false
-	err := w.s.t.threadKey.Scan(w.r, bolttable.Range{Prefix: []byte(strings.TrimSuffix(p, "/") + "/")}, func(_ []byte, id uint64, _ []byte) (bool, error) {
-		th, ok, err := w.s.t.threads.table.Get(w.r, id)
-		found = err == nil && ok && th.Kind == kindPath && !th.Lease.due(w.now)
-		return err == nil && !found, err
-	})
-	return found, err
+	rt.notices = append(rt.notices, fmt.Sprintf("you do not follow %s: a reply reaches you only when it opens with '@%s'%s", p, me.Name, follow))
+	return rt, nil
 }
 
 // matchAt labels with a the recipients of a post at p that a matches: a

@@ -61,6 +61,9 @@ func whoHarness(t *testing.T) *harness {
 	}); err != nil {
 		t.Fatalf("Post: %v", err)
 	}
+	if _, err := h.store.Follow(ctx, store.Keyed{}, store.Caller{Session: sessOf("docs-writer")}, repoWTK); err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
 	g, _, err := h.store.Delegate(ctx, store.Keyed{}, &store.Grant{Caller: store.Caller{Session: sessOf("toolbelt-dev")}, Label: "review", TTL: time.Hour})
 	if err != nil {
 		t.Fatalf("Delegate: %v", err)

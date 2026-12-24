@@ -290,7 +290,7 @@ func TestUnfollow_underAWorkPath(t *testing.T) {
 // followThreadsFixture posts a thread at /workspace/shared/x that expires
 // first, a subpath thread and a later unrelated thread that outlive it,
 // and has bravo follow x, charlie the subpath and delta the later thread.
-// alpha's posts follow x and y; its follow of x covers the subpath.
+// alpha follows x and y; its follow of x covers the subpath.
 func followThreadsFixture(t *testing.T) (s *Store, ids map[string]uint64) {
 	t.Helper()
 	s, clk := openShortThreadStore(t)
@@ -299,11 +299,13 @@ func followThreadsFixture(t *testing.T) (s *Store, ids map[string]uint64) {
 		ids[n] = regAt(t, s, n, "/workspace/"+n).ID
 	}
 	mustPost(t, s, posting(sess("alpha"), Target{Path: sharedX}))
+	mustFollow(t, s, sess("alpha"), sharedX)
 	mustFollow(t, s, sess("bravo"), sharedX)
 	clk.advance(30 * time.Minute)
 	mustPost(t, s, posting(sess("alpha"), Target{Path: sharedX + "/sub"}))
 	mustFollow(t, s, sess("charlie"), sharedX+"/sub")
 	mustPost(t, s, posting(sess("alpha"), Target{Path: "/workspace/shared/y"}))
+	mustFollow(t, s, sess("alpha"), "/workspace/shared/y")
 	mustFollow(t, s, sess("delta"), "/workspace/shared/y")
 	// x expires at its last post plus the thread TTL, half an hour before
 	// the others.
