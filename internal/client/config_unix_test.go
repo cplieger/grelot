@@ -5,56 +5,63 @@ package client
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
 
-// Both loaders refuse a config file others can read that holds the token:
+// Both loaders refuse a config file others can change that holds the token,
 // LoadSettings too, though it sends none, so update never runs on a config
-// every other command refuses.
+// every other command refuses. One everybody can read loads with a warning.
 func TestLoad_modeWithToken(t *testing.T) {
-	for name, load := range map[string]func(dir string, lookup func(string) (string, bool)) error{
-		"LoadConfig": func(dir string, lookup func(string) (string, bool)) error {
-			_, err := LoadConfig(dir, lookup, noHostname)
-			return err
-		},
-		"LoadSettings": func(dir string, _ func(string) (string, bool)) error {
-			_, err := LoadSettings(dir)
-			return err
-		},
+	const token = "server: https://g.example\ntoken: test-token\n"
+	for _, tc := range []struct {
+		name, content string
+		mode          os.FileMode
+		refused, warn bool
+	}{
+		{name: "0600", content: token, mode: 0o600},
+		{name: "readable by the group", content: token, mode: 0o640},
+		{name: "readable by everybody", content: token, mode: 0o644, warn: true},
+		{name: "writable by the group", content: token, mode: 0o660, refused: true},
+		{name: "writable by everybody", content: token, mode: 0o602, refused: true},
+		{name: "no token in the file", content: "server: https://g.example\n", mode: 0o666},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Run("readable by others refused", func(t *testing.T) {
-				dir := writeConfig(t, "server: https://g.example\ntoken: test-token\n", 0o644)
-				if err := load(dir, env()); err == nil || !strings.Contains(err.Error(), "chmod 600 "+ConfigFile(dir)) {
-					t.Errorf("err = %v, want the chmod 600 fix", err)
+		t.Run(tc.name, func(t *testing.T) {
+			tokenFile := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(tokenFile, []byte("file-token"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dir := writeConfig(t, tc.content, tc.mode)
+			fix := "chmod 600 " + strconv.Quote(ConfigFile(dir))
+			cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), noHostname)
+			_, settingsErr := LoadSettings(dir)
+			for loader, err := range map[string]error{"LoadConfig": err, "LoadSettings": settingsErr} {
+				if (err != nil) != tc.refused || (err != nil && !strings.Contains(err.Error(), fix)) {
+					t.Errorf("%s err = %v, want refused %v with the fix", loader, err, tc.refused)
 				}
-			})
-			t.Run("readable by the group refused", func(t *testing.T) {
-				dir := writeConfig(t, "server: https://g.example\ntoken: test-token\n", 0o640)
-				if err := load(dir, env()); err == nil {
-					t.Error("a 0640 file holding the token loaded")
-				}
-			})
-			t.Run("0600 accepted", func(t *testing.T) {
-				dir := writeConfig(t, "server: https://g.example\ntoken: test-token\n", 0o600)
-				if err := load(dir, env()); err != nil {
-					t.Error(err)
-				}
-			})
-			t.Run("no token in the file accepted", func(t *testing.T) {
-				tokenFile := filepath.Join(t.TempDir(), "token")
-				if err := os.WriteFile(tokenFile, []byte("file-token"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				dir := writeConfig(t, "server: https://g.example\n", 0o644)
-				if err := load(dir, env(EnvTokenFile, tokenFile)); err != nil {
-					t.Error(err)
-				}
-			})
+			}
+			if cfg != nil && ((cfg.Warning() != "") != tc.warn || (tc.warn && !strings.Contains(cfg.Warning(), fix))) {
+				t.Errorf("Warning() = %q, want one %v with the fix", cfg.Warning(), tc.warn)
+			}
 		})
+	}
+}
+
+// A config another user owns is theirs to change, so any mode wider than 0600
+// refuses it. Only root can make one and still read it.
+func TestLoad_anotherUsersConfigIsRefused(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("giving a file away needs root")
+	}
+	dir := writeConfig(t, "server: https://g.example\ntoken: test-token\n", 0o640)
+	if err := os.Chown(ConfigFile(dir), 65534, -1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadConfig(dir, env(), noHostname); err == nil || !strings.Contains(err.Error(), "another user can change it") {
+		t.Errorf("err = %v, want a refusal of another user's file", err)
 	}
 }
 

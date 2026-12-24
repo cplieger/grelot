@@ -50,6 +50,10 @@ func (r *run) config() (*client.Config, error) {
 		return nil, err
 	}
 	r.cfg = cfg
+	// A hook runs at every turn, and its output is the agent's to read.
+	if w := cfg.Warning(); w != "" && r.verb != verbHook {
+		fmt.Fprintln(r.Stderr, "grelot: "+safe(w))
+	}
 	return cfg, nil
 }
 
