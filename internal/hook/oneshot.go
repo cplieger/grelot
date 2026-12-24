@@ -67,11 +67,14 @@ func optionAt(argv []string, i int, want string) bool {
 // own grammar says whether an option written alone takes the next
 // argument (-p review names a profile, --search resume takes none), so
 // after one the first operand is not known and the run stays interactive.
+// An option named --no-<something> switches that off and takes no value, so
+// it is passed over.
 func subcommand(argv []string) int {
 	for i := 1; i < len(argv) && argv[i] != "--"; i++ {
 		switch a := argv[i]; {
 		case !isOption(a):
 			return i
+		case strings.HasPrefix(a, "--no-"):
 		case !strings.Contains(a, "="):
 			return 0
 		}
