@@ -17,6 +17,17 @@ COPY scripts/collect-licenses.sh scripts/
 RUN --mount=type=cache,target=/go/pkg/mod \
     sh scripts/collect-licenses.sh --name grelot ./cmd/grelotd
 
+# The CA bundle below is Mozilla's certificate list, whose license (MPL-2.0)
+# wants its text and the address of its source beside it.
+RUN apk add --no-cache spdx-licenses-text \
+    && version=$(apk info -ev ca-certificates-bundle | sed -n 's/^ca-certificates-bundle-\([0-9]*\)-r.*/\1/p') \
+    && [ -n "$version" ] \
+    && dir=/out/usr/share/licenses/ca-certificates \
+    && mkdir "$dir" \
+    && cp /usr/share/spdx/text/MPL-2.0.txt "$dir/LICENSE" \
+    && printf '/etc/ssl/certs/ca-certificates.crt is under the Mozilla Public License 2.0.\nSource: https://gitlab.alpinelinux.org/alpine/ca-certificates/-/tree/%s\n' \
+      "$version" >"$dir/SOURCE"
+
 # The store's directory for the scratch stage, owned by the runtime user.
 RUN mkdir -p /outfs/data
 
