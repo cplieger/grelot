@@ -108,12 +108,17 @@ func TestPost_anAddressedPathPostAnswersWhoItWoke(t *testing.T) {
 		t.Errorf("the re-sent post's recipients = %v, want the first answer's split: named woken, 1 quiet", again)
 	}
 
-	plain := h.as(sessA, http.MethodPost, "/v1/posts", postBody(map[string]any{"path": repoGrelot}, "Status", "the routes are ready"))
-	all, _ := plain.body["recipients"].(map[string]any)
+	unaddressed := h.as(sessA, http.MethodPost, "/v1/posts", postBody(map[string]any{"path": repoGrelot}, "Status", "the routes are ready"))
+	none, _ := unaddressed.body["recipients"].(map[string]any)
+	if _, hasWoken := none["woken"]; none["total"] != 2.0 || hasWoken || none["quiet"] != 2.0 {
+		t.Errorf("an unaddressed post's recipients = %v, want 2, all quiet, and no woken field", none)
+	}
+	everyone := h.as(sessA, http.MethodPost, "/v1/posts", postBody(map[string]any{"path": repoGrelot}, "Freeze", "@all: the routes are frozen"))
+	all, _ := everyone.body["recipients"].(map[string]any)
 	_, hasWoken := all["woken"]
 	_, hasQuiet := all["quiet"]
 	if all["total"] != 2.0 || hasWoken || hasQuiet {
-		t.Errorf("an unaddressed post's recipients = %v, want 2 and no woken or quiet field", all)
+		t.Errorf("an @all post's recipients = %v, want 2 and no woken or quiet field", all)
 	}
 
 	var woken []string
@@ -125,8 +130,8 @@ func TestPost_anAddressedPathPostAnswersWhoItWoke(t *testing.T) {
 			return true
 		})
 	}
-	if !slices.Equal(woken, []string{"1", "2"}) {
-		t.Errorf("message posted woken = %v, want 1 for the addressed post and 2 for the other", woken)
+	if !slices.Equal(woken, []string{"1", "0", "2"}) {
+		t.Errorf("message posted woken = %v, want 1 for the addressed post, 0 for the unaddressed and 2 for @all", woken)
 	}
 }
 

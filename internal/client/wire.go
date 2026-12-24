@@ -256,8 +256,8 @@ type Posted struct {
 
 // Recipients counts a post's recipients: SameEnvironment share the
 // sender's environment, Other do not. Woken names the recipients a path
-// post woke when its opening @names matched an identity, and Quiet counts
-// the others; otherwise both are empty and every recipient was woken.
+// post woke and Quiet counts the others; both are empty when every
+// recipient was woken.
 type Recipients struct {
 	Woken           []string `json:"woken"`
 	Total           int      `json:"total"`

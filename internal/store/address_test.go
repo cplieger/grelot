@@ -160,7 +160,7 @@ func TestPost_aNamedIdentityOutsideTheThreadIsWoken(t *testing.T) {
 	}
 }
 
-func TestPost_aPathPostNamingNoIdentityWakesEveryRecipient(t *testing.T) {
+func TestPost_aPathPostNamingNobodyWakesNobody(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"no mention", "the fix is on dev"},
 		{"a mention later in the body", "the fix is on dev, thanks @bravo"},
@@ -172,9 +172,28 @@ func TestPost_aPathPostNamingNoIdentityWakesEveryRecipient(t *testing.T) {
 			b := regAt(t, s, "bravo", repoSubflux)
 			c := regAt(t, s, "charlie", repoSubflux)
 			got := mustPost(t, s, addressed("alpha", repoSubflux, tc.body))
-			if got.Delivered != 2 || got.Woken != nil || got.Quiet != 0 || len(got.Notices) != 0 {
-				t.Errorf("delivered %d woken %q quiet %d notices %q, want 2, none named, 0 and no notice",
-					got.Delivered, got.Woken, got.Quiet, got.Notices)
+			if got.Delivered != 2 || got.Woken != nil || got.Quiet != 2 || !slices.Equal(got.Notices, []string{wokeNobody}) {
+				t.Errorf("delivered %d woken %q quiet %d notices %q, want 2, none, 2 and %q",
+					got.Delivered, got.Woken, got.Quiet, got.Notices, wokeNobody)
+			}
+			wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"bravo": b.ID, "charlie": c.ID}),
+				map[string]bool{"bravo": true, "charlie": true})
+		})
+	}
+}
+
+const wokeNobody = "this woke nobody: its readers see it at their next turn; open a post with '@name' to wake that agent, or with '@all' to wake every reader"
+
+func TestPost_allWakesEveryRecipient(t *testing.T) {
+	for _, body := range []string{"@all: freeze", "@bravo, @all: freeze", "@all @nobody-here: freeze"} {
+		t.Run(body, func(t *testing.T) {
+			s, _, _ := openIdentityStore(t)
+			regAt(t, s, "alpha", repoSubflux)
+			b := regAt(t, s, "bravo", repoSubflux)
+			c := regAt(t, s, "charlie", repoSubflux)
+			got := mustPost(t, s, addressed("alpha", repoSubflux, body))
+			if got.Delivered != 2 || got.Woken != nil || got.Quiet != 0 {
+				t.Errorf("delivered %d woken %q quiet %d, want 2, no split, 0", got.Delivered, got.Woken, got.Quiet)
 			}
 			wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"bravo": b.ID, "charlie": c.ID}),
 				map[string]bool{"bravo": false, "charlie": false})
@@ -196,7 +215,7 @@ func TestPost_anUnknownNameBesideAKnownOneIsReported(t *testing.T) {
 		map[string]bool{"bravo": false, "charlie": true})
 }
 
-func TestPost_onlyUnknownNamesAreReportedAndWakeEveryRecipient(t *testing.T) {
+func TestPost_onlyUnknownNamesAreReportedAndWakeNobody(t *testing.T) {
 	s, _, _ := openIdentityStore(t)
 	regAt(t, s, "alpha", repoSubflux)
 	b := regAt(t, s, "bravo", repoSubflux)
@@ -205,16 +224,16 @@ func TestPost_onlyUnknownNamesAreReportedAndWakeEveryRecipient(t *testing.T) {
 	want := []string{
 		"@nobody-here is not registered; nobody of that name gets this",
 		"@gone-dev is not registered; nobody of that name gets this",
-		"no name it opens with is registered, so it woke every follower",
+		wokeNobody,
 	}
 	if !slices.Equal(got.Notices, want) {
 		t.Errorf("notices %q, want %q", got.Notices, want)
 	}
-	if got.Delivered != 2 || got.Woken != nil || got.Quiet != 0 {
-		t.Errorf("delivered %d woken %q quiet %d, want 2, none named, 0", got.Delivered, got.Woken, got.Quiet)
+	if got.Delivered != 2 || got.Woken != nil || got.Quiet != 2 {
+		t.Errorf("delivered %d woken %q quiet %d, want 2, none, 2", got.Delivered, got.Woken, got.Quiet)
 	}
 	wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"bravo": b.ID, "charlie": c.ID}),
-		map[string]bool{"bravo": false, "charlie": false})
+		map[string]bool{"bravo": true, "charlie": true})
 }
 
 func TestPost_onlyUnknownNamesAtAPathNobodyElseHearsAddNoFallbackNotice(t *testing.T) {
@@ -300,19 +319,19 @@ func TestPost_aDelegateHandleIsNamedAsADirectPostReachesIt(t *testing.T) {
 			t.Errorf("the sending parent got %+v, want no copy of its own post", ds)
 		}
 	})
-	t.Run("an identity its scope leaves out reaches it not and wakes everyone", func(t *testing.T) {
+	t.Run("an identity its scope leaves out is not reached and nobody is woken", func(t *testing.T) {
 		s, _, _ := openIdentityStore(t)
 		_, d := delegateOf(t, s, "bravo", "rev")
 		regAt(t, s, "alpha", repoSubflux)
 		c := regAt(t, s, "charlie", repoSubflux)
 		got := mustPost(t, s, addressed("alpha", repoSubflux, "@bravo/rev: check the diff"))
-		if got.Woken != nil || got.Quiet != 0 || len(got.Notices) != 0 {
-			t.Errorf("woken %q quiet %d notices %q, want none named, 0 quiet and no notice", got.Woken, got.Quiet, got.Notices)
+		if got.Woken != nil || got.Quiet != 2 || !slices.Equal(got.Notices, []string{wokeNobody}) {
+			t.Errorf("woken %q quiet %d notices %q, want none, 1 quiet and %q", got.Woken, got.Quiet, got.Notices, wokeNobody)
 		}
 		if ds := deliveriesTo(t, s, d.ID); len(ds) != 0 {
 			t.Errorf("the delegate got %+v outside its scope", ds)
 		}
-		wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"charlie": c.ID}), map[string]bool{"charlie": false})
+		wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"charlie": c.ID}), map[string]bool{"charlie": true})
 	})
 }
 
@@ -328,15 +347,15 @@ func TestPost_aDelegateSenderWakesOnlyTheNamesItsScopeReaches(t *testing.T) {
 		return mustPost(t, s, p)
 	}
 
-	t.Run("a name outside its scope reaches it not and wakes everyone", func(t *testing.T) {
+	t.Run("a name outside its scope is not reached and nobody is woken", func(t *testing.T) {
 		got := post("@echo: check this")
-		if got.Woken != nil || got.Quiet != 0 || len(got.Notices) != 0 {
-			t.Errorf("woken %q quiet %d notices %q, want none named, 0 quiet and no notice", got.Woken, got.Quiet, got.Notices)
+		if got.Woken != nil || got.Quiet != 1 || !slices.Equal(got.Notices, []string{wokeNobody}) {
+			t.Errorf("woken %q quiet %d notices %q, want none, 1 quiet and %q", got.Woken, got.Quiet, got.Notices, wokeNobody)
 		}
 		if ds := deliveriesTo(t, s, e.ID); len(ds) != 0 {
 			t.Errorf("echo got %+v outside the delegate's scope", ds)
 		}
-		wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"charlie": c.ID}), map[string]bool{"charlie": false})
+		wantQuiet(t, quietOf(t, s, got.Message, map[string]uint64{"charlie": c.ID}), map[string]bool{"charlie": true})
 	})
 	t.Run("its parent, which its scope always reaches, is woken", func(t *testing.T) {
 		got := post("@subflux-dev: done")

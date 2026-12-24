@@ -36,6 +36,7 @@ func whoFixture(t *testing.T) *Store {
 	mustReserve(t, s, reserving("docs-writer", guideMD, time.Hour))
 	mustQueue(t, s, reserving("docs-writer", engineGo, time.Hour))
 	mustPost(t, s, posting(sess("docs-writer"), Target{Path: repoWTK}))
+	mustFollow(t, s, sess("docs-writer"), repoWTK)
 	return s
 }
 

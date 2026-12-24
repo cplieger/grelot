@@ -255,7 +255,7 @@ func TestPush_theRequestCarriesTheSignalLineAndNothingOfThePost(t *testing.T) {
 		h.mustRegisterAlone(sessB, "writer")
 		const leaf = "the build fails when the cache is cold"
 		r := h.as(sessB, http.MethodPost, "/v1/posts",
-			postBody(map[string]any{"path": repoGrelot + "/" + leaf}, "subject words here", "body words here"))
+			postBody(map[string]any{"path": repoGrelot + "/" + leaf}, "subject words here", "@reader: body words here"))
 		if r.status != http.StatusCreated {
 			t.Fatalf("post: %d %s", r.status, r.raw)
 		}

@@ -8,30 +8,38 @@ import (
 	"unicode"
 )
 
+// everyone is the opening name that wakes every recipient of a path post.
+const everyone = "all"
+
 // address wakes, for a path post, only the identities its opening
-// mentions name, as wakeNamed says, and every other recipient gets the
-// post quietly. When no mention names an identity the post can reach,
-// rt.woken stays nil and the post wakes everyone, as any other post does.
-// Each name of no identity, live or dormant, adds a notice, and one more
-// says so when every name is such and the post has another recipient.
+// mentions name, as wakeNamed says, or every recipient when one is @all;
+// the others get the post quietly. Each name of no identity, live or
+// dormant, adds a notice, and so does a post that woke none of its
+// recipients.
 func (w *wtx) address(me *identityRow, rt *route, body string) error {
 	if rt.thread.Kind != kindPath {
 		return nil
 	}
-	names := mentions(body)
-	unknown := 0
-	for _, name := range names {
+	rt.woken = map[uint64]bool{}
+	all := false
+	for _, name := range mentions(body) {
+		if name == everyone {
+			all = true
+			continue
+		}
 		found, err := w.wakeNamed(me, rt, name)
 		if err != nil {
 			return err
 		}
 		if !found {
-			unknown++
 			rt.notices = append(rt.notices, fmt.Sprintf("@%s is not registered; nobody of that name gets this", name))
 		}
 	}
-	if unknown > 0 && unknown == len(names) && othersIn(rt, me.ID) {
-		rt.notices = append(rt.notices, "no name it opens with is registered, so it woke every follower")
+	switch {
+	case all:
+		rt.woken = nil
+	case len(rt.woken) == 0 && othersIn(rt, me.ID):
+		rt.notices = append(rt.notices, "this woke nobody: its readers see it at their next turn; open a post with '@name' to wake that agent, or with '@all' to wake every reader")
 	}
 	return nil
 }
@@ -50,9 +58,6 @@ func (w *wtx) wakeNamed(me *identityRow, rt *route, name string) (bool, error) {
 			return true, nil
 		}
 		rt.recipients[peer.ID] = ""
-	}
-	if rt.woken == nil {
-		rt.woken = map[uint64]bool{}
 	}
 	rt.woken[peer.ID] = true
 	if peer.State == stateDormant {

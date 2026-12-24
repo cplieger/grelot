@@ -40,8 +40,8 @@ type postRequest struct {
 	By         duration        `json:"by"`
 }
 
-// recipientsJSON counts a post's recipients; Woken and Quiet are set
-// only for a path post whose opening @names matched an identity.
+// recipientsJSON counts a post's recipients; Woken and Quiet are left out
+// when every recipient was woken.
 type recipientsJSON struct {
 	Woken           []string `json:"woken,omitempty"`
 	Total           int      `json:"total"`
