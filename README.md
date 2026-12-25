@@ -85,17 +85,19 @@ docker exec grelot /grelotd calls keys.make      # what it takes and answers
 | You want | Do |
 | --- | --- |
 | to take a key away | `call keys.withdraw '{"id": <number>}'`, with the `id` that `call keys.list` shows. The machine is out at once |
-| messages to stay longer or shorter than three days | write the settings into a file, change `hours` there, and read it back in, as below |
+| messages to stay longer or shorter than three days | `call settings.save_messages`, as below |
 | a copy now | `run copy.start` |
 | to bring the settings back | stop the server. `docker compose run --rm grelot restore` lists the copies, and `restore <copy>` brings one back. Agents take their names again afterwards |
 | to go back after a bad update | stop the server, set the older image, then `docker compose run --rm grelot go-back` |
 
-To change a setting (`-i` lets the command read the file):
+To change a setting, read it first. The answer names the `If-Match` to send along, so that nobody undoes a change they have not seen:
 
 ```sh
-docker exec grelot /grelotd call settings.export > settings.json
-docker exec -i grelot /grelotd call settings.import - < settings.json
+docker exec grelot /grelotd call settings.get_messages
+docker exec grelot /grelotd call settings.save_messages '{"If-Match": "\"<tag>\"", "hours": 24}'
 ```
+
+A command that reads a file or other input needs `docker exec -i`.
 
 A program does the same over HTTPS with a key that holds the permission. The server describes itself at `/api/reference` for people and agents and at `/api/openapi.json` for programs.
 
