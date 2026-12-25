@@ -64,7 +64,7 @@ A `${...}` reference is refused, so a file never pulls a value out of an agent's
 | `hooks` | no | The hook events the tool offers, by role |
 | `notes` | no | Free text |
 
-The loader also accepts `session.process_shared`, a session start's `source` and `take_over_every_start`, a stop's `once_per_turn`, and `http` doors. The client does not use them.
+The loader also accepts `session.process_shared`, a session start's `source` and `take_over_every_start`, and a stop's `once_per_turn`. The client does not use them.
 
 ### `detect`
 

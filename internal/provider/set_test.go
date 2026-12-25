@@ -147,7 +147,7 @@ extends: base
 evidence: unverified
 doors:
   - {name: watch, layer: 2, transport: stdout}
-  - {name: push, layer: 1, transport: http, url: 'http://receiver/x', body: '{}'}
+  - {name: push, layer: 2, transport: exec, argv: [push]}
   - {name: tail, layer: 2, transport: exit}
 hooks:
   stop: {event: Halt}
@@ -157,12 +157,12 @@ hooks:
 	if err != nil {
 		t.Fatalf("Get(child): %v", err)
 	}
-	t.Run("doors merge by name, by layer then inherited first", func(t *testing.T) {
-		if got, want := doorNames(p), []string{"push", "queue", "watch", "out", "tail"}; !slices.Equal(got, want) {
+	t.Run("doors merge by name, inherited first", func(t *testing.T) {
+		if got, want := doorNames(p), []string{"queue", "watch", "out", "push", "tail"}; !slices.Equal(got, want) {
 			t.Errorf("doors = %v, want %v", got, want)
 		}
-		if p.Doors[2].Transport != TransportStdout {
-			t.Errorf("door watch transport = %q, want the child's stdout", p.Doors[2].Transport)
+		if p.Doors[1].Transport != TransportStdout {
+			t.Errorf("door watch transport = %q, want the child's stdout", p.Doors[1].Transport)
 		}
 	})
 	t.Run("a key the child sets replaces the parent's whole", func(t *testing.T) {
@@ -201,7 +201,7 @@ hooks:
 		}
 	})
 	t.Run("an inherited door renders", func(t *testing.T) {
-		argv, err := p.Doors[1].RenderArgv(&Data{})
+		argv, err := p.Doors[0].RenderArgv(&Data{})
 		if err != nil || !slices.Equal(argv, []string{"base", "queue"}) {
 			t.Errorf("RenderArgv = %v, %v", argv, err)
 		}

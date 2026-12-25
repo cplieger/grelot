@@ -30,16 +30,14 @@ import (
 
 // The bounds of one update.
 const (
-	discoverTimeout = 10 * time.Second
 	downloadTimeout = 5 * time.Minute
 	verifyTimeout   = 30 * time.Second
 	// waitDelay bounds the wait for a child's output once it has exited.
-	waitDelay      = time.Second
-	maxSum         = 1 << 10
-	maxBinary      = 64 << 20
-	maxRedirects   = 5
-	maxVersionBody = 4 << 10
-	maxReport      = 16 << 10
+	waitDelay    = time.Second
+	maxSum       = 1 << 10
+	maxBinary    = 64 << 20
+	maxRedirects = 5
+	maxReport    = 16 << 10
 	// staleLock is when a Windows update lock is taken as left behind by
 	// an update that died.
 	staleLock = 10 * time.Minute

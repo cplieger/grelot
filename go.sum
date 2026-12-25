@@ -22,6 +22,8 @@ github.com/cplieger/go/process v1.0.0-dev.2 h1:txoYSkGclhVNR3QAm2Q690KndCdH3S7Id
 github.com/cplieger/go/process v1.0.0-dev.2/go.mod h1:ouh4aH8NgU/4JU6mEzOk5rrpeZqrqeSOGlPsYbcsIJQ=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1 h1:VsgdcQcKz3y28RJoSp77vD5WgRCnSl1OTl+AcAc3u+Y=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1/go.mod h1:gEb62MDwqpedBLboiK6S7UCM/NiyYUuYABbIolKywSQ=
+github.com/cplieger/go/secretscan v1.0.0-dev.2 h1:p3juFAjRWRGGut+bSSDDmDulmsPmeZzqWa6FW1UNxpE=
+github.com/cplieger/go/secretscan v1.0.0-dev.2/go.mod h1:prVQ6jYFcXAP9Iafkos70hlipIlHuaasdLgLX0wMY3I=
 github.com/cplieger/go/slogx v1.2.0-dev.6 h1:jFf+qUR2DMFA66+a6NdW0Rk8CHffNWJOAHZeeC7K25M=
 github.com/cplieger/go/slogx v1.2.0-dev.6/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18 h1:LvH5t3JWweItYiv2B6WlGOFOOw6t5TEO6CYh0LCNFg4=

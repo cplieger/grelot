@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 func TestPath_oneFileFromThreeClones(t *testing.T) {
@@ -312,7 +310,7 @@ func TestPath_brokenRepositoryIsAnError(t *testing.T) {
 	}
 }
 
-func TestPath_checkoutPerWorktreeAndCopy(t *testing.T) {
+func TestPath_worktreeHasItsOwnGitDir(t *testing.T) {
 	isolateGit(t)
 	base := tempDir(t)
 	primary := filepath.Join(base, "toolbelt")
@@ -322,33 +320,17 @@ func TestPath_checkoutPerWorktreeAndCopy(t *testing.T) {
 	git(t, primary, "worktree", "add", "-q", linked)
 
 	r := New("/workspace", nil, nil)
-	ids := map[string]string{}
+	gitDirs := map[string]bool{}
 	for _, dir := range []string{primary, linked} {
 		loc, err := r.Path(t.Context(), filepath.Join(dir, "f.go"))
 		if err != nil || loc.Canonical != "/workspace/toolbelt/f.go" || loc.Clone == nil {
 			t.Fatalf("%s: got %+v, %v", dir, loc, err)
 		}
-		id := where.Checkout(t.Context(), loc.Clone.GitDir, loc.Clone.Toplevel)
-		if _, err := os.Stat(where.CheckoutFile(loc.Clone.GitDir)); id == "" || err != nil {
-			t.Errorf("%s: id %q, key file in its git dir: %v", dir, id, err)
-		}
-		ids[loc.Clone.GitDir] = id
+		gitDirs[loc.Clone.GitDir] = true
 	}
 	primaryGit := filepath.ToSlash(filepath.Join(primary, ".git"))
-	if len(ids) != 2 || ids[primaryGit] == ids[primaryGit+"/worktrees/toolbelt-wt"] {
-		t.Errorf("worktrees share a git dir or an id: %v", ids)
-	}
-
-	copied := filepath.Join(base, "copy")
-	if err := os.CopyFS(copied, os.DirFS(primary)); err != nil {
-		t.Fatal(err)
-	}
-	loc, err := r.Path(t.Context(), filepath.Join(copied, "f.go"))
-	if err != nil || loc.Clone == nil {
-		t.Fatalf("copy: got %+v, %v", loc, err)
-	}
-	if got := where.Checkout(t.Context(), loc.Clone.GitDir, loc.Clone.Toplevel); got == "" || got == ids[primaryGit] {
-		t.Errorf("copy: id %q, original %q", got, ids[primaryGit])
+	if len(gitDirs) != 2 || !gitDirs[primaryGit] || !gitDirs[primaryGit+"/worktrees/toolbelt-wt"] {
+		t.Errorf("git dirs = %v, want the clone's and the worktree's own", gitDirs)
 	}
 }
 

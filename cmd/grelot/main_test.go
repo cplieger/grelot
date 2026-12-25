@@ -113,15 +113,6 @@ func TestRun_clientLoadsTheShippedProvidersUnderTheUsersOwn(t *testing.T) {
 	})
 }
 
-// stamp sets main.version as -ldflags -X would, for one test that runs
-// before the parallel ones.
-func stamp(t *testing.T, v string) {
-	t.Helper()
-	old := version
-	version = v
-	t.Cleanup(func() { version = old })
-}
-
 func TestRun_clientVerbs(t *testing.T) {
 	isolateConfig(t)
 	cases := []struct {

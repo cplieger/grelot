@@ -85,8 +85,8 @@ func corpus(t *testing.T) map[string][]byte {
 	t.Helper()
 	out := map[string][]byte{}
 	files, err := filepath.Glob("../../providers/*.yaml")
-	if err != nil || len(files) < 8 {
-		t.Fatalf("found %d shipped provider files (%v), want 8", len(files), err)
+	if err != nil || len(files) < 7 {
+		t.Fatalf("found %d shipped provider files (%v), want 7", len(files), err)
 	}
 	docs, err := filepath.Glob("../../docs/*.md")
 	if err != nil {

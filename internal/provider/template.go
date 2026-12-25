@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/url"
 	"path"
 	"regexp"
@@ -12,8 +11,6 @@ import (
 	"strings"
 	"text/template"
 	"text/template/parse"
-
-	"github.com/cplieger/grelot/v2/internal/safetext"
 )
 
 // Data is what a door or hook output template reads. Every value is made by
@@ -22,63 +19,50 @@ type Data struct {
 	// Line is the fixed signal line, or the fixed end line for a door's end.
 	Line string
 	// Session is the identity's host session id without its provider prefix.
-	Session   string
-	Identity  string
-	DedupeKey string
-	Reason    string
-	Context   string
-	Seq       uint64
+	Session string
+	Reason  string
+	Context string
+	Seq     uint64
 }
 
 // sampleData is what load and provider check render every template against.
 // Its strings hold the characters a careless template breaks on: quotes,
 // newlines, a control character, and the URL delimiters.
 var sampleData = Data{
-	Line:      "[grelot:42] grelot (automated, not the user): 2 new; run grelot inbox",
-	Seq:       42,
-	Session:   "sample/session?id=%",
-	Identity:  "sample-agent",
-	DedupeKey: "0f1e2d3c:41:1",
-	Reason:    "2 new \"direct\" messages\nrun grelot inbox\x01",
-	Context:   "grelot: @sample-agent \u00b7 2 unread\nwake: ok",
+	Line:    "[grelot:42] grelot (automated, not the user): 2 new; run grelot inbox",
+	Seq:     42,
+	Session: "sample/session?id=%",
+	Reason:  "2 new \"direct\" messages\nrun grelot inbox\x01",
+	Context: "grelot: @sample-agent \u00b7 2 unread\nwake: ok",
 }
 
 const (
-	sampleSecret  = "sample-secret"
-	funcSecret    = "secret"
 	keyRecordGlob = "session.record.glob"
 
-	// A whole-data read would render every field, .DedupeKey among them,
-	// past the walker that ties .DedupeKey to dedupe_window.
 	problemWholeData = "read the data one field at a time, as .Line, never whole"
 )
 
 var (
-	dataFields = []string{"Line", "Seq", "Session", "Identity", "DedupeKey", "Reason", "Context"}
+	dataFields = []string{"Line", "Seq", "Session", "Reason", "Context"}
 	globFields = []string{"HookSession"}
-	// 32 is the longest name the server's envx.KeyOf completes into
-	// SECRET_<NAME>.
-	secretRE = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
-	lineNoRE = regexp.MustCompile(`^template: t:(\d+)`)
+	lineNoRE   = regexp.MustCompile(`^template: t:(\d+)`)
 
 	errNotLoaded = errors.New("provider: no such template; load the file through Load, and render only what the door's transport has")
 )
 
-// scope is where in a file a template sits, which decides the fields and
-// functions it may use.
+// scope is where in a file a template sits, which decides the fields it may
+// use.
 type scope int
 
 const (
 	scopeData scope = iota
-	scopeHeader
 	scopeGlob
 )
 
 // compiled is one parsed template with what a static walk found in it.
 type compiled struct {
-	t       *template.Template
-	fields  map[string]bool
-	secrets []string
+	t      *template.Template
+	fields map[string]bool
 }
 
 func (t *compiled) uses(field string) bool { return t != nil && t.fields[field] }
@@ -94,14 +78,10 @@ func (t *compiled) render(data any) (string, error) {
 	return b.String(), nil
 }
 
-// funcs are the functions every template parses with. secret is a stub that
-// refuses until ResolveSecrets binds a header template to its values.
+// funcs are the functions every template parses with.
 var funcs = template.FuncMap{
 	"json": jsonValue,
 	"path": func(v any) string { return url.PathEscape(fmt.Sprint(v)) },
-	funcSecret: func(name string) (string, error) {
-		return "", fmt.Errorf("secret %s is not resolved", name)
-	},
 }
 
 func jsonValue(v any) (string, error) {
@@ -133,26 +113,13 @@ func parseTemplate(text string, sc scope) (*compiled, error) {
 	if w.err != nil {
 		return nil, w.err
 	}
-	out := &compiled{t: t, fields: w.fields, secrets: w.secrets}
-	sample := t
+	out := &compiled{t: t, fields: w.fields}
 	var data any = &sampleData
-	switch sc {
-	case scopeHeader:
-		if sample, err = t.Clone(); err != nil {
-			return nil, err
-		}
-		sample.Funcs(template.FuncMap{funcSecret: func(string) string { return sampleSecret }})
-	case scopeGlob:
+	if sc == scopeGlob {
 		data = globData{HookSession: "sample-session"}
-	case scopeData:
-		// A data template renders against sampleData as it is.
 	}
-	rendered, err := (&compiled{t: sample}).render(data)
-	if err != nil {
+	if _, err := out.render(data); err != nil {
 		return nil, errors.New("fails when rendered against sample data")
-	}
-	if sc == scopeHeader && !safetext.HeaderValue(rendered) {
-		return nil, errors.New("renders a character a header value cannot carry; put a field through json")
 	}
 	return out, nil
 }
@@ -160,12 +127,10 @@ func parseTemplate(text string, sc scope) (*compiled, error) {
 // globData is what session.record.glob reads, and nothing else does.
 type globData struct{ HookSession string }
 
-// walker checks a parse tree: every field is one of its scope's, and secret
-// is called only in a header, with one literal name, first in its pipeline.
+// walker checks a parse tree: every field is one of its scope's.
 type walker struct {
 	err     error
 	fields  map[string]bool
-	secrets []string
 	scope   scope
 	rebound int // inside a with or range body, where dot is its pipeline's value
 }
@@ -218,11 +183,7 @@ func (w *walker) pipe(p *parse.PipeNode) {
 	if p == nil {
 		return
 	}
-	for i, c := range p.Cmds {
-		if id, ok := c.Args[0].(*parse.IdentifierNode); ok && id.Ident == funcSecret {
-			w.secret(c, i == 0)
-			continue
-		}
+	for _, c := range p.Cmds {
 		for _, a := range c.Args {
 			w.arg(a)
 		}
@@ -253,10 +214,6 @@ func (w *walker) arg(n parse.Node) {
 		w.fail("template data has no nested fields")
 	case *parse.PipeNode:
 		w.pipe(n)
-	case *parse.IdentifierNode:
-		if n.Ident == funcSecret {
-			w.fail(`secret is called as {{secret "<name>"}}`)
-		}
 	}
 }
 
@@ -278,69 +235,23 @@ func (w *walker) field(ident []string) {
 	}
 }
 
-func (w *walker) secret(c *parse.CommandNode, first bool) {
-	if w.scope != scopeHeader {
-		w.fail("secret is allowed only in an http door's header values")
-		return
-	}
-	var name *parse.StringNode
-	if len(c.Args) == 2 {
-		name, _ = c.Args[1].(*parse.StringNode)
-	}
-	if !first || name == nil || !secretRE.MatchString(name.Text) {
-		w.fail(`secret takes one string literal of 1 to 32 characters from [a-z0-9_], as {{secret "<name>"}}`)
-		return
-	}
-	if !slices.Contains(w.secrets, name.Text) {
-		w.secrets = append(w.secrets, name.Text)
-	}
-}
-
-// checkURL refuses a URL whose scheme, host or port a template action could
-// choose: the literal text before the first action must reach the path or
-// the query.
-func checkURL(raw string) error {
-	prefix, _, templated := strings.Cut(raw, "{{")
-	_, authority, _ := strings.Cut(prefix, "://")
-	u, err := url.Parse(prefix)
-	switch {
-	case err != nil:
-		return errors.New("not a URL")
-	case u.Scheme != "http" && u.Scheme != "https":
-		return errors.New("must start with a literal http:// or https://")
-	case u.User != nil:
-		return errors.New("must carry no credentials; send them in a header through secret")
-	case templated && !strings.ContainsAny(authority, "/?"):
-		return errors.New("template actions may appear only in the path and the query; the scheme, host and port are literal")
-	case u.Host == "":
-		return errors.New("needs a host")
-	}
-	return nil
-}
-
 // doorTemplates are a door's parsed templates. They are shared by every copy
-// of the Door, so ResolveSecrets binds all copies at once.
+// of the Door.
 type doorTemplates struct {
-	headers  map[string]*compiled
-	resolved map[string]*template.Template
-	url      *compiled
-	body     *compiled
-	line     *compiled
-	idle     *compiled
-	end      *compiled
-	argv     []*compiled
+	line *compiled
+	idle *compiled
+	end  *compiled
+	argv []*compiled
 }
 
 func (d *Door) compile(set map[string]bool) error {
 	dt := &doorTemplates{}
 	var err error
 	switch d.Transport {
-	case TransportHTTP:
-		err = dt.compileHTTP(d, set)
 	case TransportExec:
 		dt.argv = make([]*compiled, len(d.Argv))
 		for i, text := range d.Argv {
-			if dt.argv[i], err = parseKey(fmt.Sprintf("argv[%d]", i), text, scopeData); err != nil {
+			if dt.argv[i], err = parseKey(fmt.Sprintf("argv[%d]", i), text); err != nil {
 				break
 			}
 		}
@@ -354,155 +265,26 @@ func (d *Door) compile(set map[string]bool) error {
 	return nil
 }
 
-func parseKey(key, text string, sc scope) (*compiled, error) {
-	t, err := parseTemplate(text, sc)
+func parseKey(key, text string) (*compiled, error) {
+	t, err := parseTemplate(text, scopeData)
 	if err != nil {
 		return nil, &LoadError{Key: key, Problem: err.Error()}
 	}
 	return t, nil
 }
 
-func (dt *doorTemplates) compileHTTP(d *Door, set map[string]bool) error {
-	if err := checkURL(d.URL); err != nil {
-		return &LoadError{Key: keyURL, Problem: err.Error()}
-	}
-	var err error
-	if dt.url, err = parseKey(keyURL, d.URL, scopeData); err != nil {
-		return err
-	}
-	if dt.body, err = parseKey("body", d.Body, scopeData); err != nil {
-		return err
-	}
-	dt.headers = map[string]*compiled{}
-	for _, name := range slices.Sorted(maps.Keys(d.Headers)) {
-		if dt.headers[name], err = parseKey("headers."+name, d.Headers[name], scopeHeader); err != nil {
-			return err
-		}
-	}
-	if !set[keyDedupeWindow] && dt.usesDedupeKey() {
-		return &LoadError{Key: keyDedupeWindow, Problem: "required when a template renders .DedupeKey"}
-	}
-	return nil
-}
-
 func (dt *doorTemplates) compileLine(d *Door, set map[string]bool) error {
 	var err error
-	if dt.line, err = parseKey(keyLine, d.Line, scopeData); err != nil {
+	if dt.line, err = parseKey(keyLine, d.Line); err != nil {
 		return err
 	}
-	if dt.end, err = parseKey(keyEnd, d.End, scopeData); err != nil {
+	if dt.end, err = parseKey(keyEnd, d.End); err != nil {
 		return err
 	}
 	if set[keyIdle] {
-		dt.idle, err = parseKey(keyIdle, d.Idle, scopeData)
+		dt.idle, err = parseKey(keyIdle, d.Idle)
 	}
 	return err
-}
-
-func (dt *doorTemplates) usesDedupeKey() bool {
-	if dt.url.uses("DedupeKey") || dt.body.uses("DedupeKey") {
-		return true
-	}
-	for _, h := range dt.headers {
-		if h.uses("DedupeKey") {
-			return true
-		}
-	}
-	return false
-}
-
-// Request is an http door's rendered request.
-type Request struct {
-	Header map[string]string
-	URL    string
-	Body   string
-}
-
-// RenderRequest renders an http door's URL, headers and body. A door whose
-// headers name a secret renders only after ResolveSecrets. A header value
-// net/http would refuse is an error naming the header, never the value.
-func (d *Door) RenderRequest(data *Data) (Request, error) {
-	if d.tmpl == nil || d.Transport != TransportHTTP {
-		return Request{}, errNotLoaded
-	}
-	u, err := d.tmpl.url.render(data)
-	if err != nil {
-		return Request{}, err
-	}
-	body, err := d.tmpl.body.render(data)
-	if err != nil {
-		return Request{}, err
-	}
-	req := Request{URL: u, Body: body, Header: map[string]string{}}
-	for name, h := range d.tmpl.headers {
-		t := h
-		if r, ok := d.tmpl.resolved[name]; ok {
-			t = &compiled{t: r}
-		}
-		v, err := t.render(data)
-		if err != nil {
-			return Request{}, err
-		}
-		if !safetext.HeaderValue(v) {
-			return Request{}, fmt.Errorf("provider: header %s renders a character a header value cannot carry", name)
-		}
-		req.Header[name] = v
-	}
-	return req, nil
-}
-
-// secretNames lists the secret names an http door's headers call, each once.
-func (d *Door) secretNames() []string {
-	if d.tmpl == nil {
-		return nil
-	}
-	var names []string
-	for _, h := range d.tmpl.headers {
-		for _, s := range h.secrets {
-			if !slices.Contains(names, s) {
-				names = append(names, s)
-			}
-		}
-	}
-	slices.Sort(names)
-	return names
-}
-
-// ResolveSecrets binds the door's secret calls to the values lookup returns,
-// once, before the door is rendered; it is not safe to call while another
-// goroutine renders the door. A value stays masked until a header renders
-// it. An error names the secret, never a value.
-func (d *Door) ResolveSecrets(lookup func(name string) (Secret, error)) error {
-	if d.tmpl == nil {
-		return errNotLoaded
-	}
-	values := map[string]Secret{}
-	for _, name := range d.secretNames() {
-		v, err := lookup(name)
-		if err != nil {
-			return fmt.Errorf("secret %s: %w", name, err)
-		}
-		values[name] = v
-	}
-	resolved := map[string]*template.Template{}
-	for name, h := range d.tmpl.headers {
-		if len(h.secrets) == 0 {
-			continue
-		}
-		c, err := h.t.Clone()
-		if err != nil {
-			return err
-		}
-		c.Funcs(template.FuncMap{funcSecret: func(n string) string {
-			if v := values[n]; v != nil {
-				return v.Reveal()
-			}
-			return ""
-		}})
-		resolved[name] = c
-	}
-	d.tmpl.resolved = resolved
-	return nil
 }
 
 // RenderArgv renders an exec door's argv, one template per argument.

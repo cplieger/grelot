@@ -258,6 +258,9 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 		return Delivery{}, err
 	}
 	out := Delivery{ID: asInt(sent.ID), Woken: []Reached{}, Quiet: sent.Quiet, Notes: some(sent.Notes)}
+	if w := secretWarning(sent.ID, d.Subject, d.Body); w != "" {
+		out.Notes = append(out.Notes, w)
+	}
 	for i := range sent.Woken {
 		w := &sent.Woken[i]
 		r := Reached{Name: w.Name, SameMachine: sent.Me.Machine != "" && w.Machine == sent.Me.Machine}

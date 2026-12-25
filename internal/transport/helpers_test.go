@@ -57,19 +57,8 @@ func (o Outcome) String() string {
 		return "retry later"
 	case GiveUp:
 		return "give up"
-	case Gone:
-		return "gone"
 	}
 	return "unknown"
-}
-
-// httpFile is a provider file with one http door posting to base; extra is
-// spliced into the door.
-func httpFile(base, extra string) string {
-	return "name: testhost\ndoors:\n  - name: notify\n    layer: 1\n    transport: http\n" +
-		"    url: '" + base + "/notify/{{path .Session}}'\n" +
-		"    body: '{\"line\":{{json .Line}},\"key\":{{json .DedupeKey}}}'\n" +
-		"    dedupe_window: 2m\n" + extra
 }
 
 func loadDoor(t *testing.T, file string) *provider.Door {

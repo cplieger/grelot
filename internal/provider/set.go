@@ -175,6 +175,5 @@ func merge(parent, child *Provider) *Provider {
 			m.Doors = append(m.Doors, child.Doors[i])
 		}
 	}
-	slices.SortStableFunc(m.Doors, func(a, b Door) int { return a.Layer - b.Layer })
 	return &m
 }

@@ -132,8 +132,8 @@ func refusedOnlyBySubset(data []byte, err error) string {
 // The shipped files decode the same under both, keys included.
 func TestYAML_shippedFilesMatchGoYAML(t *testing.T) {
 	files, err := filepath.Glob("../../providers/*.yaml")
-	if err != nil || len(files) < 8 {
-		t.Fatalf("found %d shipped files (%v), want 8", len(files), err)
+	if err != nil || len(files) < 7 {
+		t.Fatalf("found %d shipped files (%v), want 7", len(files), err)
 	}
 	for _, f := range files {
 		data, err := os.ReadFile(f)

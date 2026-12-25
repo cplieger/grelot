@@ -50,7 +50,7 @@ func TestByHandRefuses(t *testing.T) {
 		tr   Transport
 		argv []string
 	}{
-		{"http", TransportHTTP, nil},
+		{"http", "http", nil},
 		{"unknown transport", "socket", nil},
 		{"exec with no argv", TransportExec, nil},
 		{"exec with an empty program", TransportExec, []string{"", "x"}},

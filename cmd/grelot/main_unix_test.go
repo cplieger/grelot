@@ -9,12 +9,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
-
-	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // clientArgsEnv makes the test binary run clientCommand with the JSON
@@ -46,26 +43,6 @@ func runChild(t *testing.T, env []string, stdin io.Reader, stdout io.Writer, arg
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, &stderr
 	err = cmd.Run()
 	return stderr.String(), err
-}
-
-// writePipeConfig writes the isolated config dir's config.yaml for server
-// and a test provider, pipetest, whose session PIPETEST_ID names.
-func writePipeConfig(t *testing.T, server string) {
-	t.Helper()
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := client.Dir(configDir)
-	if err := os.MkdirAll(filepath.Join(dir, "providers"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("server: "+server+"\ntoken: test-token\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "providers", "pipetest.yaml"), []byte("name: pipetest\ndetect: {env: [PIPETEST_ID]}\nsession: {env: PIPETEST_ID}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // closedPipe answers the write end of a pipe whose reader is already

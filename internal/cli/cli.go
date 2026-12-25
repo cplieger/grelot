@@ -33,9 +33,8 @@ type Env struct {
 	// Now is the clock of the hooks' marks, time.Now when nil.
 	Now func() time.Time
 	// Machine is the machine id, <kind>:<hex>, or "" when unknown.
-	Machine     func(context.Context) string
-	InContainer func() bool
-	Providers   *provider.Set
+	Machine   func(context.Context) string
+	Providers *provider.Set
 	// Processes is read for this process's ancestors; nil reads none.
 	Processes proctree.Table
 	// CatchPipe makes a write to a closed pipe fail instead of killing the

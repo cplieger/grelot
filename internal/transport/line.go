@@ -1,6 +1,6 @@
-// Package transport runs a provider's doors: the server's http push and the
-// watcher's exec, stdout and exit doors. A transport reports an outcome and
-// reads no response body; the agent's read is the proof of delivery.
+// Package transport runs a provider's doors for a watcher: exec, stdout and
+// exit. A transport reports an outcome; the agent's read is the proof of
+// delivery.
 package transport
 
 import (

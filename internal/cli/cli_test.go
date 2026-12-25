@@ -90,7 +90,7 @@ func at(t *testing.T, server, machine, session string) *agent {
 	a.env = Env{
 		Lookup:   func(n string) (string, bool) { v, ok := a.vars[n]; return v, ok },
 		Hostname: func() (string, error) { return machine, nil }, Getwd: func() (string, error) { return dir, nil }, Home: func() (string, error) { return dir, nil },
-		Machine: func(context.Context) string { return "m-" + machine }, InContainer: func() bool { return false },
+		Machine:   func(context.Context) string { return "m-" + machine },
 		Providers: set, ConfigDir: dir, Version: "v2.0.0-dev.1", Build: "v2.0.0-dev.1", PID: 300, Timeout: 10 * time.Second,
 	}
 	return a
@@ -155,14 +155,17 @@ func TestTalk(t *testing.T) {
 	has(t, "a direct message", bob.post("@ann", "For you", "one"), "message 3 is out; it wakes @ann")
 	has(t, "history", ann.must("", "history", "--grep", "repaired"), "message 2 · answers 1")
 	has(t, "taking it back", bob.must("", "retract", "3"), "message 3 is taken back")
+	key := "ghp_" + "0123456789abcdefghijABCDEFGHIJ012345" // gitleaks:allow
+	has(t, "a key in a message", bob.must("import { a } from 'b'\ntoken "+key, "reply", "2"), "message 4 is out", "looks as if it held a secret (github-pat)", "grelot retract 4 now")
+	bob.must("", "retract", "4")
 	if out := ann.must("", "inbox"); strings.Contains(out, "For you") {
 		t.Errorf("ann reads a message that was taken back: %q", out)
 	}
 
 	has(t, "a vote", ann.must("Reasons.", append([]string{"vote", "/workspace/shop", "Which?", "--option", "red, dark", "--option", "blue", "--wanted=1"}, same...)...), "it wakes @bob")
-	has(t, "its answer", bob.must("", "reply", "4", "--choice", "red, dark"), "it wakes nobody")
-	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 4 has its 1 answers: red, dark 1, blue 0")
-	has(t, "how it stands", ann.must("", "show", "4"), "    1  red, dark (@bob)\n    0  blue\n")
+	has(t, "its answer", bob.must("", "reply", "5", "--choice", "red, dark"), "it wakes nobody")
+	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 5 has its 1 answers: red, dark 1, blue 0")
+	has(t, "how it stands", ann.must("", "show", "5"), "    1  red, dark (@bob)\n    0  blue\n")
 
 	has(t, "holding", ann.must("", "hold", "/workspace/shop/a", "--why", "rewrites it"), "you hold /workspace/shop/a until")
 	_, _, errOut := bob.run("", "hold", "/workspace/shop", "--why", "too")

@@ -100,7 +100,7 @@ func newWatch(t *testing.T, door *provider.Door, out *bytes.Buffer, logs *logLin
 }
 
 func watchData(line string) *provider.Data {
-	return &provider.Data{Line: line, Seq: 7, Session: "sess 1; echo hi", Identity: "test-agent"}
+	return &provider.Data{Line: line, Seq: 7, Session: "sess 1; echo hi"}
 }
 
 // ok fails the test on a delivery's error and passes its Step through.
@@ -393,9 +393,9 @@ func TestStdoutWriteFails(t *testing.T) {
 	}
 }
 
-func TestNewWatchRefusesHTTP(t *testing.T) {
-	door := loadDoor(t, httpFile("https://receiver.example", ""))
+func TestNewWatchRefusesAnotherTransport(t *testing.T) {
+	door := &provider.Door{Name: "push", Transport: "http"}
 	if w, err := NewWatch(door, &bytes.Buffer{}, nil); err == nil {
-		t.Errorf("NewWatch = %+v, want a refusal for an http door", w)
+		t.Errorf("NewWatch = %+v, want a refusal for a transport no watcher runs", w)
 	}
 }

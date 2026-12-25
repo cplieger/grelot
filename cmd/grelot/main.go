@@ -72,7 +72,7 @@ func clientCommand(args []string, stdout, stderr io.Writer) int {
 	return cli.Run(ctx, &cli.Env{
 		Stdin: os.Stdin, StdinPiped: piped(os.Stdin), Stdout: stdout, Stderr: stderr,
 		Lookup: os.LookupEnv, Hostname: os.Hostname, Getwd: os.Getwd, Home: os.UserHomeDir,
-		Machine: where.Machine, InContainer: where.InContainer,
+		Machine:   where.Machine,
 		Providers: set, Processes: proctree.System(),
 		ConfigDir: configDir, Version: buildver.Wire(reported), Build: reported, PID: os.Getpid(),
 		CatchPipe: catchPipe,

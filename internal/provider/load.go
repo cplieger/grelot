@@ -5,20 +5,19 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/cplieger/grelot/v2/internal/yamlite"
 )
 
 const (
-	minDedupeWindow = 60 * time.Second
-	defaultLine     = "{{.Line}}"
-	defaultEndExit  = 1
+	defaultLine    = "{{.Line}}"
+	defaultEndExit = 1
+	// watcherLayer is the layer of every door: each runs in a watcher.
+	watcherLayer = 2
 
 	keyName    = "name"
 	keyExtends = "extends"
@@ -28,23 +27,19 @@ const (
 	keyEndExit = "end_exit"
 	keyHold    = "hold"
 	keyIdle    = "idle"
-	keyURL     = "url"
-	keyHeaders = "headers"
 	keyOneShot = "one_shot"
-
-	keyDedupeWindow = "dedupe_window"
 
 	problemRequired  = "required"
 	problemEnvName   = "not an environment variable name"
 	problemNotEmpty  = "must not be empty"
 	problemStdinPath = "not a stdin field path"
+	problemTransport = "must be exec, stdout or exit"
 )
 
 var (
 	nameRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
 	envNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	stdinPathRE = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
-	headerRE    = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
 // LoadError is a provider file refused at load. Key is where in the file the
@@ -74,14 +69,9 @@ var commonDoorKeys = []string{keyName, "layer", "transport", "start", "asset", "
 // doorKeys is the one list of transport keys; a key of another transport is
 // refused like an unknown one.
 var doorKeys = map[Transport]doorKey{
-	TransportHTTP:   {required: []string{keyURL, "body"}, optional: []string{"match", keyHeaders, keyDedupeWindow, "gone"}},
 	TransportExec:   {required: []string{"argv"}},
 	TransportStdout: {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
 	TransportExit:   {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
-}
-
-var doorLayer = map[Transport]int{
-	TransportHTTP: 1, TransportExec: 2, TransportStdout: 2, TransportExit: 2,
 }
 
 // loaded, when set, sees every file Load reads; the tests compare each
@@ -99,7 +89,12 @@ func Load(name string, data []byte) (*Provider, error) {
 	p := &Provider{}
 	root, err := yamlite.Parse(data)
 	if err == nil {
-		err = root.Decode(p)
+		if err = root.Decode(p); err != nil {
+			if le := unknownTransport(root); le != nil {
+				le.Provider = name
+				return nil, le
+			}
+		}
 	}
 	if err != nil {
 		return nil, fail("", err.Error())
@@ -122,11 +117,30 @@ func Load(name string, data []byte) (*Provider, error) {
 		}
 		return nil, err
 	}
-	for i := range p.Doors {
-		p.Doors[i].index = i
-	}
-	slices.SortStableFunc(p.Doors, func(a, b Door) int { return a.Layer - b.Layer })
 	return p, nil
+}
+
+// unknownTransport refuses the first door whose transport is none of the
+// three. It is asked when a file does not decode: such a door often carries
+// keys of its own, and its transport is what to say.
+func unknownTransport(root *yamlite.Node) *LoadError {
+	doors := root.Get("doors")
+	if doors.IsNull() {
+		return nil
+	}
+	i := 0
+	for _, d := range doors.Content {
+		if d.IsNull() {
+			continue
+		}
+		if t := d.Get("transport"); !t.IsNull() {
+			if _, ok := doorKeys[Transport(t.Value)]; !ok {
+				return &LoadError{Key: fmt.Sprintf("doors[%d].transport", i), Problem: problemTransport}
+			}
+		}
+		i++
+	}
+	return nil
 }
 
 // rawKeys records which keys the file spelled, top level and per door, since
@@ -330,10 +344,10 @@ func (d *Door) check(set map[string]bool) error {
 	}
 	keys, ok := doorKeys[d.Transport]
 	if !ok {
-		return &LoadError{Key: "transport", Problem: "must be http, exec, stdout or exit"}
+		return &LoadError{Key: "transport", Problem: problemTransport}
 	}
-	if want := doorLayer[d.Transport]; d.Layer != want {
-		return &LoadError{Key: "layer", Problem: fmt.Sprintf("a %s door is layer %d", d.Transport, want)}
+	if d.Layer != watcherLayer {
+		return &LoadError{Key: "layer", Problem: fmt.Sprintf("a %s door is layer %d", d.Transport, watcherLayer)}
 	}
 	for k := range set {
 		if !slices.Contains(commonDoorKeys, k) && !slices.Contains(keys.required, k) && !slices.Contains(keys.optional, k) {
@@ -349,47 +363,11 @@ func (d *Door) check(set map[string]bool) error {
 		return &LoadError{Key: "asset", Problem: "must be a relative path inside the providers folder"}
 	}
 	switch d.Transport {
-	case TransportHTTP:
-		return d.checkHTTP(set)
 	case TransportExec:
 		return d.checkExec()
 	default:
 		return d.checkLine(set)
 	}
-}
-
-func (d *Door) checkHTTP(set map[string]bool) error {
-	if d.URL == "" {
-		return &LoadError{Key: keyURL, Problem: problemNotEmpty}
-	}
-	if d.Body == "" {
-		return &LoadError{Key: "body", Problem: problemNotEmpty}
-	}
-	if d.Match.Provider != "" && !nameRE.MatchString(d.Match.Provider) {
-		return &LoadError{Key: "match.provider", Problem: "must match " + nameRE.String()}
-	}
-	seen := map[string]string{}
-	for _, h := range slices.Sorted(maps.Keys(d.Headers)) {
-		if !headerRE.MatchString(h) {
-			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q is not a header name", h)}
-		}
-		// RFC 9110 section 5.1: names are case-insensitive, so two spellings
-		// are one header whose value would depend on map order.
-		canon := http.CanonicalHeaderKey(h)
-		if other, ok := seen[canon]; ok {
-			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q and %q differ only in case and name one header", other, h)}
-		}
-		seen[canon] = h
-	}
-	if set[keyDedupeWindow] && d.DedupeWindow < minDedupeWindow {
-		return &LoadError{Key: keyDedupeWindow, Problem: "must be at least 60s, the longest gap between two tries of one key"}
-	}
-	for i, status := range d.Gone {
-		if status < 400 || status > 499 || status == 401 || status == 403 {
-			return &LoadError{Key: fmt.Sprintf("gone[%d]", i), Problem: "must be a 4xx other than 401 and 403, which mean the door's credential"}
-		}
-	}
-	return nil
 }
 
 func (d *Door) checkExec() error {
@@ -612,7 +590,7 @@ func firstErr(errs ...error) error {
 
 func (p *Provider) applyDefaults(doorSets []map[string]bool) {
 	for i := range p.Doors {
-		p.Doors[i].applyDefaults(p.Name, doorSets[i])
+		p.Doors[i].applyDefaults(doorSets[i])
 	}
 	for _, o := range p.Hooks.outputs() {
 		if o.Stream == "" {
@@ -627,12 +605,8 @@ type roleOutput struct {
 	key string
 }
 
-func (d *Door) applyDefaults(provider string, set map[string]bool) {
+func (d *Door) applyDefaults(set map[string]bool) {
 	switch d.Transport {
-	case TransportHTTP:
-		if d.Match.Provider == "" {
-			d.Match.Provider = provider
-		}
 	case TransportStdout, TransportExit:
 		if !set[keyLine] {
 			d.Line = defaultLine

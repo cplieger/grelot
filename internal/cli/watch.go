@@ -181,9 +181,6 @@ func watchDoor(p *provider.Provider, name, byHand string, argv []string) (*provi
 	var names []string
 	for i := range p.Doors {
 		d := &p.Doors[i]
-		if d.Layer != 2 {
-			continue
-		}
 		if name == "" || d.Name == name {
 			return d, nil
 		}

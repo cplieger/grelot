@@ -12,10 +12,8 @@ import (
 // Transport is how a door delivers a nudge.
 type Transport string
 
-// The four transports. An http door runs in the server; the others run in the
-// client's watcher.
+// The three transports. Every door runs in the client's watcher.
 const (
-	TransportHTTP   Transport = "http"
 	TransportExec   Transport = "exec"
 	TransportStdout Transport = "stdout"
 	TransportExit   Transport = "exit"
@@ -103,38 +101,22 @@ type Record struct {
 	SameAgent     []string `yaml:"same_agent"`
 }
 
-// Door is one layer 1 or layer 2 wake. Which keys beyond the common ones a
+// Door is one way to wake a session. Which keys beyond the common ones a
 // door may carry depends on its transport (doorKeys).
 type Door struct {
-	tmpl         *doorTemplates
-	Headers      map[string]string `yaml:"headers"`
-	Match        Match             `yaml:"match"`
-	Name         string            `yaml:"name"`
-	Transport    Transport         `yaml:"transport"`
-	Start        string            `yaml:"start"`
-	Asset        string            `yaml:"asset"`
-	Notes        string            `yaml:"notes"`
-	URL          string            `yaml:"url"`
-	Body         string            `yaml:"body"`
-	Line         string            `yaml:"line"`
-	Idle         string            `yaml:"idle"`
-	End          string            `yaml:"end"`
-	Gone         []int             `yaml:"gone"`
-	Argv         []string          `yaml:"argv"`
-	Layer        int               `yaml:"layer"`
-	DedupeWindow time.Duration     `yaml:"dedupe_window"`
-	Hold         time.Duration     `yaml:"hold"`
-	EndExit      int               `yaml:"end_exit"`
-	// index is the door's place in its file, for problems found after the
-	// doors are sorted by layer.
-	index int
-}
-
-// Match picks the identities an http door serves: those of Provider (the
-// file's own name when left out) and, when Host is set, that host label.
-type Match struct {
-	Provider string `yaml:"provider"`
-	Host     string `yaml:"host"`
+	tmpl      *doorTemplates
+	Name      string        `yaml:"name"`
+	Transport Transport     `yaml:"transport"`
+	Start     string        `yaml:"start"`
+	Asset     string        `yaml:"asset"`
+	Notes     string        `yaml:"notes"`
+	Line      string        `yaml:"line"`
+	Idle      string        `yaml:"idle"`
+	End       string        `yaml:"end"`
+	Argv      []string      `yaml:"argv"`
+	Layer     int           `yaml:"layer"`
+	Hold      time.Duration `yaml:"hold"`
+	EndExit   int           `yaml:"end_exit"`
 }
 
 // Hooks holds the hook roles a host offers. A role the file leaves out is nil.
