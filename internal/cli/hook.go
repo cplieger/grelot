@@ -338,7 +338,7 @@ func (h *hookCall) earlier(ctx context.Context, budget time.Duration) string {
 		return ""
 	}
 	mine := slices.DeleteFunc(all.Agents, func(a client.Agent) bool {
-		quoted := strings.Contains(strings.Join(a.Paths, ""), "'") // would end the quotes of the command
+		quoted := strings.ContainsAny(strings.Join(a.Paths, ""), "'\u2018\u2019\u201a\u201b") // ends the quotes of the command, in PowerShell each of them
 		return !a.SameMachine || a.Tool != h.prov.Name || a.Watched || quoted || !near(a.Paths, here)
 	})
 	slices.SortStableFunc(mine, func(a, b client.Agent) int { return lastSeen(&b).Compare(lastSeen(&a)) })
