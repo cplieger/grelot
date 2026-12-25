@@ -435,7 +435,6 @@ var clientPackages = []string{
 	modPath + "/internal/transport",
 	modPath + "/internal/update",
 	modPath + "/internal/version",
-	modPath + "/internal/where",
 	modPath + "/internal/yamlite",
 }
 

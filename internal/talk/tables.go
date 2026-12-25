@@ -64,7 +64,6 @@ type agent struct {
 	Session string        `json:"session"`         // "<tool>:<session>"
 	Host    string        `json:"host"`
 	OS      string        `json:"os"`
-	Machine string        `json:"machine,omitempty"` // a hash, to tell who shares one
 	Since   time.Time     `json:"since"`
 	Until   time.Time     `json:"until"`
 	Lease   time.Duration `json:"lease"`

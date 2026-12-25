@@ -31,9 +31,7 @@ type Env struct {
 	// Home is the user's home directory, for a ~ in a provider's paths.
 	Home func() (string, error)
 	// Now is the clock of the hooks' marks, time.Now when nil.
-	Now func() time.Time
-	// Machine is the machine id, <kind>:<hex>, or "" when unknown.
-	Machine   func(context.Context) string
+	Now       func() time.Time
 	Providers *provider.Set
 	// Processes is read for this process's ancestors; nil reads none.
 	Processes proctree.Table

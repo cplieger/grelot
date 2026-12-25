@@ -78,7 +78,15 @@ The loader also accepts `session.process_shared`, a session start's `source` and
 | `stdin` | The path of the session id in the JSON a hook reads on stdin, such as `session_id` |
 | `hooks_without_env` | `true` for a tool that leaves `env` out of its hook processes, so a hook acts for the `stdin` session and ignores an inherited value. Without it, a hook that finds no `env` does nothing. Needs `env` and `stdin` |
 | `process` | Names of the tool's process, such as `[mytool, mytool.exe]`. A watcher on an `exit` or `stdout` door ends when that process is gone. It also breaks a detection tie, and `one_shot.args` reads the arguments of these processes |
+| `stay_alive` | For a tool that ends sessions nobody looks at, also while they wait for messages |
 | `record` | For a tool whose subagents, workflow steps or forks run hooks under their own session id while their shells carry the parent's |
+
+`stay_alive` keys, both required:
+
+| Key | What it holds |
+| --- | --- |
+| `env` | A variable that only such a session has |
+| `text` | What the session does so that it is not ended. Printed at a session's start and when it registers |
 
 `record` keys:
 

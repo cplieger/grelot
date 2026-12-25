@@ -676,3 +676,62 @@ func TestWatcherThatLeaves(t *testing.T) {
 		}
 	})
 }
+
+func TestASignalNobodyReactsTo(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		r.join("ann")
+		r.join("eve")
+		bob := r.join("bob")
+		m := r.send("ann", Draft{To: []string{"bob"}, Body: "hello"})
+		time.Sleep(time.Second)
+		if s, err := r.wait("bob", time.Minute); s == nil || err != nil {
+			t.Fatalf("the signal: %+v, %v", s, err)
+		}
+		tidy := func() []Message {
+			t.Helper()
+			if err := r.Tidy(ctx); err != nil {
+				t.Fatal(err)
+			}
+			return r.box("ann").Messages
+		}
+		time.Sleep(answerTime - time.Second)
+		if l := tidy(); len(l) != 0 {
+			t.Errorf("before the time is over ann has %+v", l)
+		}
+		time.Sleep(time.Second)
+		want := fmt.Sprintf("@bob does not react: it was told of your message %d and did nothing since. It is read when that session runs again", m.ID)
+		if l := tidy(); len(l) != 1 || l[0].Subject != want || !l[0].Wakes {
+			t.Errorf("ann has %+v, want %q", l, want)
+		}
+		if l := tidy(); len(l) != 1 {
+			t.Errorf("ann is told %d times, want once", len(l))
+		}
+		go func() { _, _ = r.wait("bob", time.Minute) }()
+		synctest.Wait()
+		if on, _ := r.Watched(bob); on {
+			t.Error("a watcher whose session does not react counts as listening")
+		}
+		r.box("bob")
+		if on, _ := r.Watched(bob); !on {
+			t.Error("the session is back, and its watcher does not count")
+		}
+
+		// In a long turn silence says nothing.
+		if err := r.TurnBegins(ctx, who("bob")); err != nil {
+			t.Fatal(err)
+		}
+		r.send("eve", Draft{To: []string{"bob"}, Body: "you too"})
+		time.Sleep(turnLapse + time.Second)
+		if s, err := r.wait("bob", time.Minute); s == nil || err != nil {
+			t.Fatalf("the signal in a long turn: %+v, %v", s, err)
+		}
+		time.Sleep(2 * answerTime)
+		if err := r.Tidy(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if l := r.box("eve").Messages; len(l) != 0 {
+			t.Errorf("eve is told of an agent at work: %+v", l)
+		}
+	})
+}

@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/grelot/v2/internal/proctree"
 	"github.com/cplieger/grelot/v2/internal/provider"
 	buildver "github.com/cplieger/grelot/v2/internal/version"
-	"github.com/cplieger/grelot/v2/internal/where"
 	"github.com/cplieger/grelot/v2/providers"
 )
 
@@ -72,7 +71,6 @@ func clientCommand(args []string, stdout, stderr io.Writer) int {
 	return cli.Run(ctx, &cli.Env{
 		Stdin: os.Stdin, StdinPiped: piped(os.Stdin), Stdout: stdout, Stderr: stderr,
 		Lookup: os.LookupEnv, Hostname: os.Hostname, Getwd: os.Getwd, Home: os.UserHomeDir,
-		Machine:   where.Machine,
 		Providers: set, Processes: proctree.System(),
 		ConfigDir: configDir, Version: buildver.Wire(reported), Build: reported, PID: os.Getpid(),
 		CatchPipe: catchPipe,

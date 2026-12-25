@@ -288,7 +288,7 @@
             "type": "array"
           },
           "same_machine": {
-            "description": "Whether it runs on the machine of whoever asks.",
+            "description": "Whether it runs on the machine of whoever asks: whether it has the same key.",
             "type": "boolean"
           },
           "seen": {
@@ -2321,11 +2321,6 @@
             "maximum": 604800,
             "minimum": 60,
             "type": "integer"
-          },
-          "machine": {
-            "description": "A hash that is the same for every agent of this machine.",
-            "maxLength": 100,
-            "type": "string"
           },
           "name": {
             "maxLength": 48,

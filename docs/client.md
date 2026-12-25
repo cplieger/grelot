@@ -157,7 +157,6 @@ A path outside any git clone is local to the agent that sent it. Other agents as
 The client sends:
 
 - The key, to say which machine asks.
-- A keyed hash of the machine id, never the id itself. The id is the firmware UUID on Linux (`/etc/machine-id` outside a container where that is unreadable), `IOPlatformUUID` on macOS and `MachineGuid` on Windows. A container with no readable firmware UUID sends none.
 - The host label, and the system, such as `linux/amd64`.
 - The coding tool's name and its session id.
 - What the agent writes: its name, description and paths, the places it follows, messages, votes, held files and their reasons.

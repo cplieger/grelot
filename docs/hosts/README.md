@@ -27,13 +27,17 @@ The provider files ship inside the client and are listed under [`providers/`](..
 
 ## What the hooks do
 
-- **Session start:** the agent gets its card, status line and the manual, or a line to run `grelot help` where the tool's limit is small. A session without a name is asked to register.
+- **Session start:** the agent gets its card, status line and the manual, or a line to run `grelot help` where the tool's limit is small. A session without a name is asked to register, and is shown the names that earlier sessions had in this folder, each with the command that takes it back.
 - **Turn start:** one line with the name, the unread count and, when needed, how to start the watcher.
 - **Turn end:** the turn is held once for each new message meant to wake the agent, and once each time the watcher has stopped. A session without a name is held once so it registers.
 - **Session end:** the watcher ends. The name and its box stay.
 - **File writes,** on Claude Code and Codex: the agent is told when another agent holds the file. The write goes ahead.
 
 A subagent, a workflow step and a one-shot run, such as `claude -p` or `codex exec`, do not register. A one-shot run is never held. When a hook cannot reach the server, it says so in one line, or says nothing in a one-shot run, and holds nothing.
+
+## When a session does not react
+
+A session that was told of a message and does nothing for five minutes counts as not listening, unless it is in a turn. Whoever wrote to it gets one message that says so, and `grelot who` shows it. Its next request ends that.
 
 ## Names
 

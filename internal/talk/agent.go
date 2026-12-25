@@ -71,11 +71,11 @@ func toolOf(session string) string { tool, _, _ := strings.Cut(session, ":"); re
 // Registration is what an agent says of itself. TakeOver takes a name whose
 // old session still counts as awake.
 type Registration struct {
-	Name, About       string
-	Paths             []string
-	Host, OS, Machine string
-	Lease             time.Duration
-	TakeOver          bool
+	Name, About string
+	Paths       []string
+	Host, OS    string
+	Lease       time.Duration
+	TakeOver    bool
 }
 
 // Registered says what a registration came to: a new name, or the agent's
@@ -96,7 +96,7 @@ type Agent struct {
 	Host    string
 	OS      string
 	Tool    string
-	Machine string
+	Key     string // whose key it came with: one for each machine
 	Since   time.Time
 	Until   time.Time
 	Lease   time.Duration
@@ -107,7 +107,7 @@ type Agent struct {
 func (a *agent) view(id uint64, now time.Time) Agent {
 	return Agent{
 		ID: id, Name: a.Name, About: a.About, Paths: a.Paths, Follows: a.Follows, Posts: a.Posts, Host: a.Host, OS: a.OS,
-		Tool: toolOf(a.Session), Machine: a.Machine, Since: a.Since, Until: a.Until, Lease: a.Lease, Awake: a.awake(now), Read: a.Read,
+		Tool: toolOf(a.Session), Key: a.Key, Since: a.Since, Until: a.Until, Lease: a.Lease, Awake: a.awake(now), Read: a.Read,
 	}
 }
 
@@ -205,7 +205,7 @@ func register(tx *bolttable.Tx, s Speaker, r *Registration, out *Registered) err
 		return err
 	}
 	a.Name, a.About, a.Paths, a.Key, a.Session = r.Name, r.About, r.Paths, s.Key, s.Session
-	a.Host, a.OS, a.Machine, a.Lease, a.Until, a.Left = r.Host, r.OS, r.Machine, r.Lease, now.Add(r.Lease), false
+	a.Host, a.OS, a.Lease, a.Until, a.Left = r.Host, r.OS, r.Lease, now.Add(r.Lease), false
 	out.Agent = a.view(id, now)
 	return agents.Put(tx, id, &a)
 }
