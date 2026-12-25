@@ -9487,6 +9487,16 @@
             }
           },
           {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "id",
             "required": true,
@@ -9549,7 +9559,12 @@
           "asleep",
           "other_caller",
           "too_large",
-          "wrong_content_type"
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
         ],
         "x-max-bytes": 65536,
         "x-permission": "agents.speak"
@@ -9568,6 +9583,16 @@
             "schema": {
               "maxLength": 200,
               "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -9634,7 +9659,12 @@
           "asleep",
           "other_caller",
           "too_large",
-          "wrong_content_type"
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
         ],
         "x-max-bytes": 65536,
         "x-permission": "agents.speak"
@@ -9653,6 +9683,16 @@
             "schema": {
               "maxLength": 200,
               "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -9707,7 +9747,12 @@
           "too_late",
           "not_registered",
           "asleep",
-          "other_caller"
+          "other_caller",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
         ],
         "x-permission": "agents.speak"
       }
@@ -9725,6 +9770,16 @@
             "schema": {
               "maxLength": 200,
               "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -9792,7 +9847,12 @@
           "asleep",
           "other_caller",
           "too_large",
-          "wrong_content_type"
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
         ],
         "x-max-bytes": 65536,
         "x-permission": "agents.speak"
@@ -9916,6 +9976,16 @@
             }
           },
           {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "id",
             "required": true,
@@ -9966,7 +10036,12 @@
           "task_taken",
           "not_registered",
           "asleep",
-          "other_caller"
+          "other_caller",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
         ],
         "x-permission": "agents.speak"
       }

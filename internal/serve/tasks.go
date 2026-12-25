@@ -218,12 +218,18 @@ type (
 	}
 	taskEditing struct {
 		asAgent
-		ID   int `path:"id" min:"1"`
-		Body TaskEdit
+		Repeat api.Once
+		ID     int `path:"id" min:"1"`
+		Body   TaskEdit
 	}
 	oneTask struct {
 		asAgent
 		ID int `path:"id" min:"1"`
+	}
+	taskClaim struct {
+		asAgent
+		Repeat api.Once
+		ID     int `path:"id" min:"1"`
 	}
 	taskNext struct {
 		asAgent
@@ -232,13 +238,15 @@ type (
 	}
 	taskGiving struct {
 		asAgent
-		ID   int `path:"id" min:"1"`
-		Body TaskHand
+		Repeat api.Once
+		ID     int `path:"id" min:"1"`
+		Body   TaskHand
 	}
 	taskEnding struct {
 		asAgent
-		ID   int `path:"id" min:"1"`
-		Body TaskEnd
+		Repeat api.Once
+		ID     int `path:"id" min:"1"`
+		Body   TaskEnd
 	}
 	taskListing struct {
 		asAgent
@@ -280,8 +288,11 @@ func (s *Server) taskDone(ctx context.Context, by talk.Speaker, t *talk.Task, se
 			break
 		}
 	}
-	out.You, err = s.you(ctx, by)
-	return out, err
+	if out.You, err = s.you(ctx, by); err != nil {
+		// It is saved, whatever happened to the session since.
+		out.You = You{Name: sent.Me.Name, Until: sent.Me.Until}
+	}
+	return out, nil
 }
 
 func (s *Server) taskOpen(ctx context.Context, in taskOpening) (TaskDone, error) {
@@ -311,7 +322,7 @@ func (s *Server) taskChange(ctx context.Context, in taskEditing) (TaskDone, erro
 	return s.taskDone(ctx, by, &t, &sent, err, texts...)
 }
 
-func (s *Server) taskTake(ctx context.Context, in oneTask) (TaskDone, error) {
+func (s *Server) taskTake(ctx context.Context, in taskClaim) (TaskDone, error) {
 	by := in.speaker(ctx)
 	t, sent, err := s.Talk.Take(ctx, by, number(in.ID), "")
 	return s.taskDone(ctx, by, &t, &sent, err)
@@ -329,7 +340,7 @@ func (s *Server) taskGive(ctx context.Context, in taskGiving) (TaskDone, error) 
 	return s.taskDone(ctx, by, &t, &sent, err)
 }
 
-func (s *Server) taskFree(ctx context.Context, in oneTask) (TaskDone, error) {
+func (s *Server) taskFree(ctx context.Context, in taskClaim) (TaskDone, error) {
 	by := in.speaker(ctx)
 	t, sent, err := s.Talk.FreeTask(ctx, by, number(in.ID))
 	return s.taskDone(ctx, by, &t, &sent, err)

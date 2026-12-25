@@ -122,8 +122,13 @@ type board struct {
 	needed map[uint64][]uint64
 }
 
+// fewTasks is a board that only knows the tasks somebody puts on it.
+func fewTasks(r *bolttable.ReadTx, now time.Time) *board {
+	return &board{reader: reader{r, 0, map[uint64]agent{}}, now: now, all: map[uint64]*task{}, needed: map[uint64][]uint64{}}
+}
+
 func readBoard(r *bolttable.ReadTx, now time.Time) (*board, error) {
-	b := &board{reader: reader{r, 0, map[uint64]agent{}}, now: now, all: map[uint64]*task{}, needed: map[uint64][]uint64{}}
+	b := fewTasks(r, now)
 	err := tasks.Scan(r, bolttable.Range{}, func(id uint64, t *task) (bool, error) {
 		row := *t
 		b.all[id] = &row
@@ -144,14 +149,14 @@ func (b *board) known(p party) (agent, bool, error) {
 	return a, err == nil && a.Name != "" && a.here(b.now) && !a.Since.After(p.At), err
 }
 
-// owner is the name of who owns t now: an agent whose name fell asleep owns
-// nothing any more.
+// owner is the name of who owns t now: an agent whose name fell asleep since
+// it took t owns it no more.
 func (b *board) owner(t *task) (string, error) {
 	if t.Owner.user() {
 		return person, nil
 	}
 	a, known, err := b.known(t.Owner)
-	if err != nil || !known || !a.awake(b.now) {
+	if err != nil || !known || !a.awake(b.now) || a.Woke.After(t.Owner.At) {
 		return "", err
 	}
 	return a.Name, nil
@@ -417,6 +422,7 @@ func (t *Talk) Work(ctx context.Context, s Speaker) (Work, error) {
 			here := slices.ContainsFunc(me.Paths, func(p string) bool { return under(t.Path, p) })
 			switch {
 			case t.State == stateOpen && t.Owner == me.Name:
+				t.Text = ""
 				out.Mine = append(out.Mine, t)
 			case t.Ready && here:
 				out.Ready++
@@ -430,10 +436,19 @@ func (t *Talk) Work(ctx context.Context, s Speaker) (Work, error) {
 }
 
 // owned lists the open tasks agent id owns by their numbers.
-func owned(r *bolttable.ReadTx, id uint64) (list []string, err error) {
-	err = byOwner.Scan(r, bolttable.Range{Prefix: ordkey.AppendUint64(nil, id)}, func(h bolttable.IndexHit[uint64]) (bool, error) {
-		list = append(list, fmt.Sprintf("T%d", h.RowKey))
-		return true, nil
+func owned(r *bolttable.ReadTx, id uint64) ([]string, error) {
+	var list []string
+	b := fewTasks(r, time.Now())
+	err := byOwner.Scan(r, bolttable.Range{Prefix: ordkey.AppendUint64(nil, id)}, func(h bolttable.IndexHit[uint64]) (bool, error) {
+		t, found, err := byOwner.Row(r, h)
+		if err != nil || !found {
+			return err == nil, err
+		}
+		owner, err := b.owner(&t)
+		if owner != "" {
+			list = append(list, fmt.Sprintf("T%d", h.RowKey))
+		}
+		return err == nil, err
 	})
 	return list, err
 }

@@ -26,7 +26,7 @@ type desk struct {
 
 // work changes tasks as the speaker, in one save, and answers the task fn
 // names with whom that woke.
-func (t *Talk) work(ctx context.Context, s Speaker, fn func(*desk, *agent) (uint64, error)) (Task, Sent, error) {
+func (t *Talk) work(ctx context.Context, s Speaker, fn func(*desk) (uint64, error)) (Task, Sent, error) {
 	var out Task
 	var sent Sent
 	var life time.Duration
@@ -36,10 +36,11 @@ func (t *Talk) work(ctx context.Context, s Speaker, fn func(*desk, *agent) (uint
 			return err
 		}
 		d := &desk{board: b, tx: tx, me: me, name: a.Name, life: life, woken: map[uint64]bool{}}
-		id, err := fn(d, a)
+		id, err := fn(d)
 		if err != nil {
 			return err
 		}
+		a.Wrote = later(a.Wrote, d.now.Add(life))
 		if sent.Woken, err = d.reached(); err != nil {
 			return err
 		}
@@ -89,12 +90,13 @@ func (d *desk) save(id uint64) error {
 
 func (d *desk) mine() party { return party{Agent: d.me, Name: d.name, At: d.now} }
 
-// step writes a line of grelot about task id into its conversation, and wakes
-// who is in to. It is from whoever did that, who is told when somebody does
+// step writes a line of grelot about task id into its conversation, with said,
+// an agent's own words, under it, and wakes who is in to. It is from whoever
+// did that, who is told when somebody does
 // not react. With nobody to wake and no conversation left it is not said.
-func (d *desk) step(id uint64, to []uint64, format string, a ...any) error {
+func (d *desk) step(id uint64, to []uint64, said, format string, a ...any) error {
 	t := d.all[id]
-	m := message{Kind: kindNote, From: d.me, Path: t.Path, Task: id, Subject: fmt.Sprintf(format, a...), At: d.now, Ends: d.now.Add(d.life)}
+	m := message{Kind: kindNote, From: d.me, Path: t.Path, Task: id, Subject: fmt.Sprintf(format, a...), Body: said, At: d.now, Ends: d.now.Add(d.life)}
 	first, there, err := rootOf(d.tx.Read(), id, t)
 	if err != nil {
 		return err
@@ -173,7 +175,7 @@ func (t *Talk) OpenTask(ctx context.Context, s Speaker, n *NewTask) (Task, Sent,
 	if err := n.check(); err != nil {
 		return Task{}, post, err
 	}
-	out, sent, err := t.work(ctx, s, func(d *desk, a *agent) (uint64, error) {
+	out, sent, err := t.work(ctx, s, func(d *desk) (uint64, error) {
 		if err := t.mayStore(d.tx.Read(), d.me); err != nil {
 			return 0, err
 		}
@@ -181,7 +183,7 @@ func (t *Talk) OpenTask(ctx context.Context, s Speaker, n *NewTask) (Task, Sent,
 		if err != nil {
 			return 0, err
 		}
-		return id, d.announce(id, a, n, &post)
+		return id, d.announce(id, &post)
 	})
 	post.Me = sent.Me
 	return out, post, err
@@ -207,23 +209,29 @@ func (d *desk) add(n *NewTask) (uint64, error) {
 	return id, cmpErr(err, d.need(id, n.Needs))
 }
 
-// announce posts the new task id on its path: the first message of its
-// conversation.
-func (d *desk) announce(id uint64, a *agent, n *NewTask, out *Sent) error {
+// announce posts task id on its path: the first message of its conversation
+// from now on. A draft reaches nobody that way.
+func (d *desk) announce(id uint64, out *Sent) error {
+	t := d.all[id]
 	p := parcel{tx: d.tx, now: d.now, me: d.me, out: out, to: map[uint64]slot{}}
-	p.m = &message{Kind: kindPost, From: d.me, Path: n.Path, Task: id, Subject: n.Title, Body: n.Text, At: d.now, Ends: d.now.Add(d.life)}
-	if !n.Draft {
-		if err := p.address(&Draft{Path: n.Path, Subject: n.Title, Body: n.Text}); err != nil {
+	p.m = &message{Kind: kindPost, From: d.me, Path: t.Path, Task: id, Subject: t.Title, Body: t.Text, At: d.now, Ends: d.now.Add(d.life)}
+	if t.State == stateOpen {
+		if err := p.address(&Draft{Path: t.Path, Subject: t.Title, Body: t.Text}); err != nil {
 			return err
 		}
+		to, err := d.people(id)
+		if err != nil {
+			return err
+		}
+		for _, who := range to {
+			p.give(who, whyTask, true)
+		}
 	}
-	p.give(d.all[id].Owner.Agent, whyTask, true)
-	a.Wrote = later(a.Wrote, p.m.Ends)
 	post, err := p.number()
 	if err != nil {
 		return err
 	}
-	d.all[id].Post = post
+	t.Post = post
 	return cmpErr(d.save(id), p.deliver())
 }
 
@@ -261,7 +269,7 @@ func (t *Talk) Take(ctx context.Context, s Speaker, id uint64, path string) (Tas
 			return Task{}, Sent{}, err
 		}
 	}
-	return t.work(ctx, s, func(d *desk, _ *agent) (uint64, error) {
+	return t.work(ctx, s, func(d *desk) (uint64, error) {
 		if id != 0 {
 			return id, d.take(id)
 		}
@@ -304,7 +312,7 @@ func (d *desk) take(id uint64) error {
 		return refuse(TaskTaken, "@%s owns T%d since %s: write to them with grelot reply T%d, or take another", owner, id, stamp(row.Owner.At), id)
 	}
 	row.Owner, row.Last = d.mine(), party{}
-	return cmpErr(d.save(id), d.step(id, nil, "@%s takes T%d", d.name, id))
+	return cmpErr(d.save(id), d.step(id, nil, "", "@%s takes T%d", d.name, id))
 }
 
 // inHand is the task id when the speaker may hand it on: its own, or one no
@@ -327,7 +335,7 @@ func (d *desk) inHand(id uint64) (*task, error) {
 // Give makes task id the agent's called to, or the person's. Only its owner
 // can, or anybody while no agent owns it.
 func (t *Talk) Give(ctx context.Context, s Speaker, id uint64, to string) (Task, Sent, error) {
-	return t.work(ctx, s, func(d *desk, _ *agent) (uint64, error) {
+	return t.work(ctx, s, func(d *desk) (uint64, error) {
 		row, err := d.inHand(id)
 		if err != nil {
 			return 0, err
@@ -337,7 +345,7 @@ func (t *Talk) Give(ctx context.Context, s Speaker, id uint64, to string) (Task,
 		}
 		row.Last = party{}
 		wakes, err := d.reach(row.Owner)
-		return id, cmpErr(err, d.save(id), d.step(id, wakes, "@%s gives T%d to @%s: %s", d.name, id, row.Owner.Name, row.Title))
+		return id, cmpErr(err, d.save(id), d.step(id, wakes, row.Title, "@%s gives T%d to @%s", d.name, id, row.Owner.Name))
 	})
 }
 
@@ -355,7 +363,7 @@ func (d *desk) receiver(name string) (party, error) {
 
 // FreeTask ends the speaker's ownership of task id.
 func (t *Talk) FreeTask(ctx context.Context, s Speaker, id uint64) (Task, Sent, error) {
-	return t.work(ctx, s, func(d *desk, _ *agent) (uint64, error) {
+	return t.work(ctx, s, func(d *desk) (uint64, error) {
 		row, err := d.inHand(id)
 		if err != nil {
 			return 0, err
@@ -376,7 +384,7 @@ func (d *desk) free(id uint64, why string) error {
 	}
 	row.Last, row.Owner = last, party{}
 	to, err := d.people(id)
-	return cmpErr(err, d.save(id), d.step(id, to, "T%d is free: %s. %s", id, why, row.Title))
+	return cmpErr(err, d.save(id), d.step(id, to, row.Title, "T%d is free: %s", id, why))
 }
 
 // EndTask closes task id as done, or drops it, and tells its people, and
@@ -387,7 +395,7 @@ func (t *Talk) EndTask(ctx context.Context, s Speaker, id uint64, dropped bool, 
 			return Task{}, Sent{}, err
 		}
 	}
-	return t.work(ctx, s, func(d *desk, _ *agent) (uint64, error) {
+	return t.work(ctx, s, func(d *desk) (uint64, error) {
 		row, err := d.live(id)
 		if err != nil {
 			return 0, err
@@ -412,10 +420,7 @@ func (d *desk) end(id uint64, end State, note string) error {
 		failed = cmpErr(failed, err)
 	}
 	row.State, row.Note, row.Ended, row.Owner, row.Again = end, note, d.mine(), party{}, time.Time{}
-	if note != "" {
-		note = ": " + note
-	}
-	return cmpErr(failed, d.save(id), d.step(id, append(to, opener...), "T%d is %s, says @%s%s", id, end, d.name, note), d.tellWaiting(id, end))
+	return cmpErr(failed, d.save(id), d.step(id, append(to, opener...), note, "T%d is %s, says @%s", id, end, d.name), d.tellWaiting(id, end))
 }
 
 // tellWaiting tells the people of every open task that needs id that it is
@@ -430,11 +435,11 @@ func (d *desk) tellWaiting(id uint64, end State) error {
 		if err != nil {
 			return err
 		}
-		text := fmt.Sprintf("T%d can go on, T%d is done. %s", n, id, row.Title)
+		text := fmt.Sprintf("T%d can go on, T%d is done", n, id)
 		if end == stateDropped {
-			text = fmt.Sprintf("T%d waits for T%d, which was dropped: change what it needs with grelot task change T%d --needs, or drop it too. %s", n, id, n, row.Title)
+			text = fmt.Sprintf("T%d waits for T%d, which was dropped: change what it needs with grelot task change T%d --needs, or drop it too", n, id, n)
 		}
-		if failed := d.step(n, to, "%s", text); failed != nil {
+		if failed := d.step(n, to, row.Title, "%s", text); failed != nil {
 			return failed
 		}
 	}
@@ -449,10 +454,11 @@ type TaskChange struct {
 	Open        bool
 }
 
-// ChangeTask changes task id. Making a draft real wakes who follows its path;
-// everything else wakes nobody.
+// ChangeTask changes task id. Making a draft real posts it on its path, as
+// opening a task does; everything else wakes nobody.
 func (t *Talk) ChangeTask(ctx context.Context, s Speaker, id uint64, c *TaskChange) (Task, Sent, error) {
-	return t.work(ctx, s, func(d *desk, _ *agent) (uint64, error) {
+	var post Sent
+	out, sent, err := t.work(ctx, s, func(d *desk) (uint64, error) {
 		row, err := d.live(id)
 		if err != nil {
 			return 0, err
@@ -462,14 +468,13 @@ func (t *Talk) ChangeTask(ctx context.Context, s Speaker, id uint64, c *TaskChan
 			return 0, err
 		}
 		if !c.Open || row.State == stateOpen {
-			return id, cmpErr(d.save(id), d.step(id, nil, "@%s changed %s", d.name, what))
+			return id, cmpErr(d.save(id), d.step(id, nil, "", "@%s changed %s", d.name, what))
 		}
 		row.State, row.Again = stateOpen, time.Time{}
-		to, err := d.following(func(a *agent) bool {
-			return slices.Contains(a.Tasks, id) || slices.ContainsFunc(a.Follows, func(f string) bool { return under(row.Path, f) })
-		})
-		return id, cmpErr(err, d.save(id), d.step(id, to, "T%d is work now, no draft any more, says @%s: %s", id, d.name, row.Title))
+		return id, d.announce(id, &post)
 	})
+	post.Me = sent.Me
+	return out, post, err
 }
 
 // change applies the parts of c to row and says which.
@@ -530,7 +535,7 @@ func (b *board) ownerless() ([]uint64, error) {
 func (t *Talk) freeAsleep(ctx context.Context) error {
 	var ids []uint64
 	err := t.DB.View(ctx, func(r *bolttable.ReadTx) (err error) {
-		ids, err = (&board{reader: reader{r, 0, map[uint64]agent{}}, now: time.Now()}).ownerless()
+		ids, err = fewTasks(r, time.Now()).ownerless()
 		return err
 	})
 	if err != nil || len(ids) == 0 {

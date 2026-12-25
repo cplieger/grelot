@@ -171,11 +171,6 @@ func (t *Talk) Register(ctx context.Context, s Speaker, r *Registration) (Regist
 	if err := r.check(); err != nil {
 		return out, err
 	}
-	// A name that slept comes back without its tasks: others may have counted
-	// on them being free.
-	if err := t.freeAsleep(ctx); err != nil {
-		return out, err
-	}
 	err := t.DB.Update(ctx, func(tx *bolttable.Tx) error {
 		return register(tx, s, r, &out)
 	})
@@ -197,7 +192,7 @@ func register(tx *bolttable.Tx, s Speaker, r *Registration, out *Registered) err
 	if err != nil {
 		return err
 	}
-	a := agent{Since: now}
+	a := agent{Since: now, Woke: now}
 	if !found {
 		id, err = newName(tx, s.Key)
 	} else {
@@ -249,10 +244,14 @@ func mayTake(s Speaker, r *Registration, old *agent, now time.Time) error {
 // while it has one, and else a new one. back says that the name was asleep or
 // in another session.
 func goOn(tx *bolttable.Tx, id uint64, old *agent, current bool, now time.Time) (a agent, back bool, err error) {
-	if old.here(now) {
-		return *old, !current || !old.awake(now), nil
+	if !old.here(now) {
+		return agent{Since: now, Woke: now, Wrote: old.Wrote}, false, emptyBox(tx, id)
 	}
-	return agent{Since: now, Wrote: old.Wrote}, false, emptyBox(tx, id)
+	a = *old
+	if !old.awake(now) {
+		a.Woke = now // its tasks are free since it slept
+	}
+	return a, !current || !old.awake(now), nil
 }
 
 // newName takes the number for a new name of key, when the key has room.

@@ -68,6 +68,7 @@ type agent struct {
 	OS      string        `json:"os"`
 	Since   time.Time     `json:"since"`
 	Until   time.Time     `json:"until"`
+	Woke    time.Time     `json:"woke,omitzero"` // awake without a break since then
 	Lease   time.Duration `json:"lease"`
 	Read    uint64        `json:"read"`           // the newest message read
 	Wrote   time.Time     `json:"wrote,omitzero"` // when its last message ends

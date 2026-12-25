@@ -66,6 +66,7 @@ func TestWhomATaskWakes(t *testing.T) {
 		r.wakes("a word while nobody owns it: who opened it, and who follows it", word, "ann eve")
 		_, sent, err := r.Take(ctx, who("bob"), one.ID, "")
 		r.did("a take", sent, err, "")
+		r.wakes("an answer to the first message by its number", r.send("fan", Draft{Answers: r.task(one.ID).Post, Body: "why?"}), "ann bob eve")
 		word = r.send("ann", Draft{Task: one.ID, Body: "good"})
 		r.wakes("a word to its owner", word, "bob eve")
 		r.wakes("an answer to that word", r.send("fan", Draft{Answers: word.ID, Body: "me too"}), "ann bob eve")
@@ -76,8 +77,11 @@ func TestWhomATaskWakes(t *testing.T) {
 		_, sent, err = r.EndTask(ctx, who("bob"), one.ID, false, "in 1.2")
 		r.did("done: who opened it, who follows it, and the people of what waited", sent, err, "ann eve")
 		box := r.box("ann").Messages
-		last := []string{box[len(box)-2].Subject, box[len(box)-1].Subject}
-		if want := []string{fmt.Sprintf("T%d is done, says @bob: in 1.2", one.ID), fmt.Sprintf("T%d can go on, T%d is done. two", two.ID, one.ID)}; !slices.Equal(last, want) {
+		var last []string
+		for _, m := range box[len(box)-2:] {
+			last = append(last, m.Subject, m.Body)
+		}
+		if want := []string{fmt.Sprintf("T%d is done, says @bob", one.ID), "in 1.2", fmt.Sprintf("T%d can go on, T%d is done", two.ID, one.ID), "two"}; !slices.Equal(last, want) {
 			t.Errorf("ann reads %q, want %q", last, want)
 		}
 		if got := r.task(two.ID); !got.Ready || len(got.Waits) != 0 {
@@ -182,7 +186,7 @@ func TestATaskOutlivesItsOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 		box := r.box("ann").Messages
-		if want := fmt.Sprintf("T%d is free: the name of @bob, who had it, is asleep or gone. one", one.ID); len(box) == 0 || box[len(box)-1].Subject != want {
+		if want := fmt.Sprintf("T%d is free: the name of @bob, who had it, is asleep or gone", one.ID); len(box) == 0 || box[len(box)-1].Subject != want {
 			t.Errorf("ann reads %+v, want %q", box, want)
 		}
 		if _, err := r.Register(ctx, who("bob"), &Registration{Name: "bob", About: "x", Lease: 24 * time.Hour}); err != nil {
@@ -245,6 +249,41 @@ func TestGivingATaskToADeafSession(t *testing.T) {
 		}
 		if m := r.box("ann").Messages; len(m) != 1 || !strings.HasPrefix(m[0].Subject, "@bob does not react") {
 			t.Errorf("ann reads %+v, want that bob does not react", m)
+		}
+	})
+}
+
+// A name that slept, however shortly, comes back without its tasks.
+func TestSleepEndsOwnership(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		bob := &Registration{Name: "bob", About: "x", Lease: time.Hour}
+		r.join("ann")
+		one, _ := r.open("ann", "one", NewTask{})
+		for range 2 {
+			if _, err := r.Register(ctx, who("bob"), bob); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.task(one.ID); got.Owner != "" || !got.Ready {
+				t.Errorf("before bob takes it: %+v", got)
+			}
+			if _, _, err := r.Take(ctx, who("bob"), one.ID, ""); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Minute)
+			if _, err := r.Register(ctx, who("bob"), bob); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.task(one.ID); got.Owner != "bob" {
+				t.Errorf("after bob registered again while awake: %+v, want it to stay with bob", got)
+			}
+			time.Sleep(time.Hour)
+		}
+		if _, err := r.Register(ctx, who("bob"), bob); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Leave(ctx, who("bob")); err != nil {
+			t.Errorf("leaving after a sleep: %v", err)
 		}
 	})
 }
@@ -323,7 +362,10 @@ func TestListingTasks(t *testing.T) {
 			t.Errorf("a draft to look at again: %+v, %v", w, err)
 		}
 		_, sent, err := r.ChangeTask(ctx, who("bob"), later.ID, &TaskChange{Open: true})
-		r.did("a draft made real, with nobody on the path", sent, err, "")
+		r.did("a draft made real", sent, err, "ann")
+		if m := r.box("ann").Messages; m[len(m)-1].Kind != kindPost || m[len(m)-1].Task != later.ID || m[len(m)-1].From != "bob" {
+			t.Errorf("ann reads %+v, want bob's post that opens it", m[len(m)-1])
+		}
 		if got := r.task(later.ID); got.State != stateOpen || !got.Again.IsZero() || !got.Ready {
 			t.Errorf("a draft made real is %+v", got)
 		}

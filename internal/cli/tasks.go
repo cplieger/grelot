@@ -295,12 +295,12 @@ func (r *run) taskCall(ctx context.Context, method, path string, body any, done 
 
 // oneTask reads the task a command names.
 func (r *run) oneTask(rest []string, usage string) (int, error) {
-	if len(rest) > 0 {
+	if len(rest) == 1 {
 		if id, ok := taskID(rest[0]); ok {
 			return id, nil
 		}
 	}
-	return 0, usagef(r.verb, "name the task: grelot task %s", usage)
+	return 0, usagef(r.verb, "name one task: grelot task %s", usage)
 }
 
 func (r *run) taskAct(ctx context.Context, args []string, verb string, body any) error {
@@ -327,7 +327,10 @@ func (r *run) taskTake(ctx context.Context, args []string) error {
 		return r.taskAct(ctx, rest, "take", nil)
 	}
 	body := map[string]string{}
-	if len(rest) > 0 {
+	switch {
+	case len(rest) > 1:
+		return usagef(r.verb, "name one path at most: grelot task take --next [<path>]")
+	case len(rest) == 1:
 		if body[pathParam], err = r.place(ctx, rest[0]); err != nil {
 			return err
 		}
@@ -340,12 +343,12 @@ func (r *run) taskGive(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	id, err := r.oneTask(rest, "give T31 '@name', or '@user' for the person")
+	if len(rest) != 2 {
+		return usagef(r.verb, "name the task and who gets it: grelot task give T31 '@name', or '@user' for the person")
+	}
+	id, err := r.oneTask(rest[:1], "give T31 '@name'")
 	if err != nil {
 		return err
-	}
-	if len(rest) != 2 {
-		return usagef(r.verb, "name who gets it: grelot task give %s '@name', or '@user' for the person", tid(id))
 	}
 	to := strings.TrimPrefix(rest[1], "@")
 	return r.taskCall(ctx, http.MethodPost, fmt.Sprintf("%s/%d/give", tasksPath, id), map[string]string{"to": to}, "is @"+safe(to)+"'s now")

@@ -342,13 +342,10 @@ func (p *parcel) reply(d *Draft) error {
 	if d.Choice != "" {
 		return p.choose(&first, d)
 	}
+	p.give(answered.From, whyAnswered, true)
 	if first.Task != 0 {
-		if d.Answers != p.m.First {
-			p.give(answered.From, whyAnswered, true)
-		}
 		return p.people(first.Task)
 	}
-	p.give(answered.From, whyAnswered, true)
 	p.give(first.From, whyStarted, true)
 	return p.each(func(id uint64, a *agent) {
 		if slices.Contains(a.Posts, p.m.First) && (first.Kind != kindDirect || first.From == id || slices.Contains(first.To, id)) {
@@ -417,10 +414,12 @@ func (p *parcel) about(id uint64) error {
 
 // people gives the message to those a word about task id is for.
 func (p *parcel) people(id uint64) error {
-	b, err := readBoard(p.tx.Read(), p.now)
-	if err != nil || b.all[id] == nil {
+	t, found, err := tasks.Get(p.tx.Read(), id)
+	if err != nil || !found {
 		return err
 	}
+	b := fewTasks(p.tx.Read(), p.now)
+	b.all[id] = &t
 	to, err := b.people(id)
 	for _, who := range to {
 		p.give(who, whyTask, true)

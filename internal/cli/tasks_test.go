@@ -42,7 +42,7 @@ func TestTasks(t *testing.T) {
 
 	ann.must("", "inbox")
 	has(t, "done", bob.must("", "task", "done", "t1", "--note", "in 1.2"), "T1 is done", "it wakes @ann")
-	has(t, "ann reads it", ann.must("", "inbox"), "from grelot", "subject: T1 is done, says @bob: in 1.2")
+	has(t, "ann reads it", ann.must("", "inbox"), "from grelot", "subject: T1 is done, says @bob\n  | in 1.2")
 	has(t, "one task", ann.must("", "task", "show", "T2"), "T2 · waits for the person · on /workspace/shop · opened by @ann", "title: release it", "  needs:\n    T1 done · repair the build", "write about it: grelot reply T2 · what was said: grelot show ")
 	has(t, "a closed one", ann.must("", "task", "T1"), "done by @bob", ": in 1.2", "  needed by:\n    T2 waits for the person · release it", "  | It fails since noon.")
 	has(t, "the closed ones", ann.must("", "tasks", "--closed"), "T1 done")
@@ -71,8 +71,10 @@ func TestTasks(t *testing.T) {
 	for _, tc := range []struct{ args, want string }{
 		{"task", "say what to do: open, draft"},
 		{"task open /workspace/shop", "name the path and the title"},
-		{"task take", "name the task: grelot task take T31"},
-		{"task give T2", "name who gets it"},
+		{"task take", "name one task: grelot task take T31"},
+		{"task free T1 T2", "name one task"},
+		{"task take --next a b", "one path at most"},
+		{"task give T2", "who gets it"},
 		{"task draft /workspace/shop x --again tomorrow", "is no day"},
 		{"task open /workspace/shop x --needs 1", "is no task"},
 		{"tasks a b", "one path at most"},

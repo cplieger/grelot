@@ -336,7 +336,7 @@ func writeMessage(w io.Writer, m *client.Message, indent string) {
 	}
 	head = append(head, stamp(m.At))
 	label := dataLabel
-	if m.Kind == kindNote {
+	if m.Kind == kindNote && m.Text == "" {
 		label = ""
 	}
 	fmt.Fprintf(w, "%s%s%s\n", indent, strings.Join(head, " · "), label)
