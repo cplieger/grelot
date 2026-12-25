@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cplieger/grelot/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/canon"
 )
 
 func (r *run) path(ctx context.Context, args []string) error {
@@ -19,7 +19,7 @@ func (r *run) path(ctx context.Context, args []string) error {
 		return usagef(r.verb, "name one path: grelot path <local path>, or grelot path --local <grelot path>")
 	}
 	if !*local {
-		canonical, _, cerr := r.canonical(ctx, rest)
+		canonical, cerr := r.canonical(ctx, rest)
 		if cerr != nil {
 			return cerr
 		}

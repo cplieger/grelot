@@ -3,9 +3,9 @@ package client
 import (
 	"strings"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/safetext"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // wakeShown is in the server's status line only when it names an
@@ -70,15 +70,10 @@ func upgradeLine(client, server string) string {
 
 // FirstWatcher is p's first layer-2 door, nil when it has none.
 func FirstWatcher(p *provider.Provider) *provider.Door {
-	if p == nil {
+	if p == nil || len(p.Doors) == 0 {
 		return nil
 	}
-	for i := range p.Doors {
-		if p.Doors[i].Layer == 2 {
-			return &p.Doors[i]
-		}
-	}
-	return nil
+	return &p.Doors[0]
 }
 
 // FirstStart is the start line of p's first layer-2 door, "" when it has

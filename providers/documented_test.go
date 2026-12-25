@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/grelot/internal/hook"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/hook"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // documentedHost is what a host's own hook docs say, the source of every

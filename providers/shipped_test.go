@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/providers"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/providers"
 )
 
 // hookTimeouts are the hook-file timeouts, in seconds, that differ from

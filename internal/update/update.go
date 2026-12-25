@@ -10,7 +10,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,23 +23,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/safetext"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // The bounds of one update.
 const (
-	discoverTimeout = 10 * time.Second
 	downloadTimeout = 5 * time.Minute
 	verifyTimeout   = 30 * time.Second
 	// waitDelay bounds the wait for a child's output once it has exited.
-	waitDelay      = time.Second
-	maxSum         = 1 << 10
-	maxBinary      = 64 << 20
-	maxRedirects   = 5
-	maxVersionBody = 4 << 10
-	maxReport      = 16 << 10
+	waitDelay    = time.Second
+	maxSum       = 1 << 10
+	maxBinary    = 64 << 20
+	maxRedirects = 5
+	maxReport    = 16 << 10
 	// staleLock is when a Windows update lock is taken as left behind by
 	// an update that died.
 	staleLock = 10 * time.Minute
@@ -53,52 +50,9 @@ const Release = "https://github.com/cplieger/grelot/releases/download/"
 // releaseHosts are the hosts GitHub redirects a release download to.
 var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
-// ErrNotPublic is a server whose GET /api/version answers this caller no
-// version: one from before the route answers 404, and one whose limit this
-// caller's address has spent answers 429, which every client behind one
-// proxy shares. Its GET /v1/version, sent with the token, names it.
-var ErrNotPublic = errors.New("the server's GET /api/version named no version to this client")
-
 // errNoAsset is a version whose release has no client binary for this
 // system: every dev tag.
 var errNoAsset = errors.New("no client binary")
-
-// Discover asks server's GET /api/version, which takes no token, through
-// rt, following no redirect: the version the server names.
-func Discover(ctx context.Context, rt http.RoundTripper, server string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, discoverTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server+"/api/version", http.NoBody)
-	if err != nil {
-		return "", err
-	}
-	c := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := c.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("grelot update could not reach the server %s: %s", server, client.Failure(ctx, err))
-	}
-	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound, http.StatusTooManyRequests:
-		return "", ErrNotPublic
-	default:
-		return "", fmt.Errorf("the server answered %d to GET /api/version", resp.StatusCode)
-	}
-	var body struct {
-		Version string `json:"version"`
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionBody+1))
-	switch {
-	case err != nil:
-		return "", fmt.Errorf("grelot update could not read the answer to GET /api/version: %s", client.Failure(ctx, err))
-	case len(data) > maxVersionBody:
-		return "", fmt.Errorf("the server's answer to GET /api/version is over %d bytes", maxVersionBody)
-	case json.Unmarshal(data, &body) != nil || body.Version == "":
-		return "", errors.New("the server's answer to GET /api/version names no version")
-	}
-	return body.Version, nil
-}
 
 // Plan is what update does for a client of version Current against the
 // server's version, Target. Only Decide makes one that installs.

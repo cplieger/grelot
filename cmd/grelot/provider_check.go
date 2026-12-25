@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // providerCommand runs grelot provider check <file>: exit 0 when the file is

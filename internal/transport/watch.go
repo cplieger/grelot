@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // maxExecFailures is how many non-zero exits in a row, with no exit 0 between,
@@ -53,8 +53,8 @@ func NewWatch(door *provider.Door, out io.Writer, log *slog.Logger) (*Watch, err
 // Nudge delivers one nudge; data.Line is the signal line. A stdout door goes
 // on and an exit door exits 0. An exec door's exit 0 is Accepted, and a
 // non-zero exit or a timeout is RetryLater with one WARN line, except the
-// third non-zero exit in a row, which is GiveUp with one ERROR line. A write
-// that fails means the host has gone: GiveUp, exit 1. The error is for a
+// third non-zero exit in a row, which is giveUp with one ERROR line. A write
+// that fails means the host has gone: giveUp, exit 1. The error is for a
 // door that does not render, or ctx ended.
 func (w *Watch) Nudge(ctx context.Context, data *provider.Data) (Step, error) {
 	if w.door.Transport == provider.TransportExec {
@@ -67,7 +67,7 @@ func (w *Watch) Nudge(ctx context.Context, data *provider.Data) (Step, error) {
 	if s, failed := w.print(text); failed {
 		return s, nil
 	}
-	return Step{Outcome: Accepted, Exit: w.door.Transport == provider.TransportExit}, nil
+	return Step{Outcome: accepted, Exit: w.door.Transport == provider.TransportExit}, nil
 }
 
 // Idle prints a stdout or exit door's idle output, when its hold lapsed with
@@ -84,7 +84,7 @@ func (w *Watch) Idle(_ context.Context, data *provider.Data) (Step, error) {
 	if s, failed := w.print(text); failed {
 		return s, nil
 	}
-	return Step{Outcome: Accepted, Exit: w.door.Transport == provider.TransportExit}, nil
+	return Step{Outcome: accepted, Exit: w.door.Transport == provider.TransportExit}, nil
 }
 
 // End delivers the end line, data.Line, and always exits: a stdout or exit
@@ -105,13 +105,13 @@ func (w *Watch) End(ctx context.Context, data *provider.Data) (Step, error) {
 	if s, failed := w.print(text); failed {
 		return s, nil
 	}
-	return Step{Outcome: Accepted, Exit: true, Code: w.door.EndExit}, nil
+	return Step{Outcome: accepted, Exit: true, Code: w.door.EndExit}, nil
 }
 
 func (w *Watch) print(text string) (Step, bool) {
 	if _, err := io.WriteString(w.out, text+"\n"); err != nil {
 		w.log.Error("door write failed; this watcher stops", "door", w.door.Name, "error", err)
-		return Step{Outcome: GiveUp, Exit: true, Code: 1}, true
+		return Step{Outcome: giveUp, Exit: true, Code: 1}, true
 	}
 	return Step{}, false
 }
@@ -131,12 +131,12 @@ func (w *Watch) runExec(ctx context.Context, data *provider.Data) (Step, error) 
 	switch {
 	case err == nil:
 		w.failures = 0
-		return Step{Outcome: Accepted}, nil
+		return Step{Outcome: accepted}, nil
 	case ctx.Err() != nil:
 		return Step{}, ctx.Err()
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
 		w.log.Warn("door command timed out", "door", w.door.Name, "timeout", execTimeout.String())
-		return Step{Outcome: RetryLater}, nil
+		return Step{Outcome: retryLater}, nil
 	}
 	w.failures++
 	attrs := []any{"door", w.door.Name}
@@ -147,8 +147,8 @@ func (w *Watch) runExec(ctx context.Context, data *provider.Data) (Step, error) 
 	}
 	if w.failures >= maxExecFailures {
 		w.log.Error("door command failed three times in a row; this watcher stops", attrs...)
-		return Step{Outcome: GiveUp, Exit: true, Code: 1}, nil
+		return Step{Outcome: giveUp, Exit: true, Code: 1}, nil
 	}
 	w.log.Warn("door command failed", append(attrs, "failures", w.failures)...)
-	return Step{Outcome: RetryLater}, nil
+	return Step{Outcome: retryLater}, nil
 }

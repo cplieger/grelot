@@ -12,10 +12,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/safetext"
-	"github.com/cplieger/grelot/internal/statefile"
-	"github.com/cplieger/grelot/internal/yamlite"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/yamlite"
 )
 
 // EnvTokenFile names a file holding the bearer token, which wins over the
@@ -64,28 +64,6 @@ func LoadConfig(configDir string, lookup func(string) (string, bool), hostname f
 		return nil, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
 	}
 	return cfg, nil
-}
-
-// Settings is what the client config names that sends no token: the
-// server, with no trailing slash, and its provider: setting.
-type Settings struct {
-	Server, Provider string
-}
-
-// LoadSettings reads only the client config's Settings, for grelot update
-// and the hook-file notes, which send no token: a config whose token would
-// not load still names them. It refuses the file on every rule LoadConfig
-// reads it by, so update never runs on a config other commands refuse.
-func LoadSettings(configDir string) (Settings, error) {
-	cfg, file, err := readConfig(configDir)
-	if err != nil {
-		return Settings{}, err
-	}
-	server, err := checkServer(cfg.Server)
-	if err != nil {
-		return Settings{}, fmt.Errorf("client config %s: %w; grelot help lists its keys", file, err)
-	}
-	return Settings{Server: server, Provider: strings.TrimSpace(cfg.Provider)}, nil
 }
 
 // readConfig reads and decodes the client config file under configDir. It

@@ -45,17 +45,6 @@ doors:
     idle: '{"outcome":"idle"}'
     end: '{"end":{{json .Line}}}'
     end_exit: 0
-  - name: notify
-    layer: 1
-    transport: http
-    match: {provider: other, host: lab/example}
-    url: 'http://example:9847/api/sessions/{{path .Session}}/notify'
-    headers:
-      Authorization: 'Bearer {{secret "example_token"}}'
-      Content-Type: application/json
-    body: '{"text":{{json .Line}},"dedupe_key":{{json .DedupeKey}}}'
-    dedupe_window: 10m
-    gone: [404, 410]
   - name: queue
     layer: 2
     transport: exec
@@ -100,32 +89,17 @@ func TestLoadFull(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	t.Run("doors ordered by layer then as listed", func(t *testing.T) {
+	t.Run("doors as listed", func(t *testing.T) {
 		var names []string
 		for _, d := range p.Doors {
 			names = append(names, d.Name)
 		}
-		if want := []string{"notify", "watcher", "queue"}; !slices.Equal(names, want) {
+		if want := []string{"watcher", "queue"}; !slices.Equal(names, want) {
 			t.Errorf("door order = %v, want %v", names, want)
 		}
 	})
-	t.Run("http door", func(t *testing.T) {
-		d := p.Doors[0]
-		if d.Match != (Match{Provider: "other", Host: "lab/example"}) {
-			t.Errorf("match = %+v", d.Match)
-		}
-		if d.DedupeWindow != 10*time.Minute {
-			t.Errorf("dedupe_window = %v, want 10m", d.DedupeWindow)
-		}
-		if !slices.Equal(d.Gone, []int{404, 410}) {
-			t.Errorf("gone = %v", d.Gone)
-		}
-		if d.Headers["Content-Type"] != "application/json" {
-			t.Errorf("headers = %v", d.Headers)
-		}
-	})
 	t.Run("line door keys", func(t *testing.T) {
-		d := p.Doors[1]
+		d := p.Doors[0]
 		if d.Hold != 45*time.Second || d.EndExit != 0 || d.Idle != `{"outcome":"idle"}` {
 			t.Errorf("hold %v, end_exit %d, idle %q", d.Hold, d.EndExit, d.Idle)
 		}
@@ -182,7 +156,6 @@ func TestLoadDefaults(t *testing.T) {
 	p, err := Load("plain", []byte(`name: plain
 doors:
   - {name: out, layer: 2, transport: stdout}
-  - {name: push, layer: 1, transport: http, url: 'http://receiver/x', body: '{}'}
 hooks:
   stop:
     event: Stop
@@ -192,13 +165,8 @@ hooks:
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	t.Run("match provider is the file's name", func(t *testing.T) {
-		if got := p.Doors[0].Match.Provider; got != "plain" {
-			t.Errorf("match.provider = %q, want plain", got)
-		}
-	})
 	t.Run("line, end and end_exit", func(t *testing.T) {
-		d := p.Doors[1]
+		d := p.Doors[0]
 		if d.Line != "{{.Line}}" || d.End != "{{.Line}}" || d.EndExit != 1 {
 			t.Errorf("line %q, end %q, end_exit %d", d.Line, d.End, d.EndExit)
 		}
@@ -288,26 +256,16 @@ func TestLoadRefuses(t *testing.T) {
 		{"record without glob", "name: example\nsession: {record: {dir_default: d, parent: p, reason: r}}\n", []string{"session.record.glob"}},
 		{"record without parent", "name: example\nsession: {record: {dir_default: d, glob: g, reason: r}}\n", []string{"session.record.parent"}},
 		{"socket transport", door("{name: ss, layer: 2, transport: socket}"), []string{"doors[0].transport"}},
-		{"http on layer 2", door("{name: hh, layer: 2, transport: http, url: u, body: b}"), []string{"doors[0].layer", "layer 1"}},
+		{"an http door with its keys", door("{name: hh, layer: 1, transport: http, url: u, body: b}"), []string{"doors[0].transport", "must be exec, stdout or exit"}},
+		{"an http door without them", door("{name: hh, layer: 2, transport: http}"), []string{"doors[0].transport", "must be exec, stdout or exit"}},
 		{"exit on layer 1", door("{name: ee, layer: 1, transport: exit}"), []string{"doors[0].layer", "layer 2"}},
-		{"argv on http", door("{name: hh, layer: 1, transport: http, url: u, body: b, argv: [x]}"), []string{"doors[0].argv", "http transport"}},
-		{"url on exec", door("{name: ee, layer: 2, transport: exec, argv: [x], url: u}"), []string{"doors[0].url", "exec transport"}},
 		{"line on exec", door("{name: ee, layer: 2, transport: exec, argv: [x], line: l}"), []string{"doors[0].line"}},
-		{"match on stdout", door("{name: oo, layer: 2, transport: stdout, match: {}}"), []string{"doors[0].match"}},
-		{"hold on http", door("{name: hh, layer: 1, transport: http, url: u, body: b, hold: 45s}"), []string{"doors[0].hold"}},
 		{"end_exit on exec", door("{name: ee, layer: 2, transport: exec, argv: [x], end_exit: 0}"), []string{"doors[0].end_exit"}},
-		{"url missing", door("{name: hh, layer: 1, transport: http, body: b}"), []string{"doors[0].url", "required"}},
-		{"body missing", door("{name: hh, layer: 1, transport: http, url: u}"), []string{"doors[0].body", "required"}},
 		{"argv missing", door("{name: ee, layer: 2, transport: exec}"), []string{"doors[0].argv", "required"}},
 		{"argv empty", door("{name: ee, layer: 2, transport: exec, argv: []}"), []string{"doors[0].argv"}},
 		{"hold without idle", door("{name: oo, layer: 2, transport: exit, hold: 45s}"), []string{"doors[0].hold", "needs idle"}},
 		{"idle without hold", door("{name: oo, layer: 2, transport: exit, idle: i}"), []string{"doors[0].idle", "needs hold"}},
 		{"end_exit range", door("{name: oo, layer: 2, transport: exit, end_exit: 256}"), []string{"doors[0].end_exit"}},
-		{"dedupe_window under 60s", door("{name: hh, layer: 1, transport: http, url: u, body: b, dedupe_window: 59s}"), []string{"doors[0].dedupe_window", "60s"}},
-		{"gone 401", door("{name: hh, layer: 1, transport: http, url: u, body: b, gone: [401]}"), []string{"doors[0].gone[0]"}},
-		{"gone 500", door("{name: hh, layer: 1, transport: http, url: u, body: b, gone: [404, 500]}"), []string{"doors[0].gone[1]"}},
-		{"header name", door("{name: hh, layer: 1, transport: http, url: u, body: b, headers: {'Bad Header': x}}"), []string{"doors[0].headers"}},
-		{"header names differing in case", door("{name: hh, layer: 1, transport: http, url: u, body: b, headers: {Content-Type: application/json, content-type: text/plain}}"), []string{"doors[0].headers", `"Content-Type"`, `"content-type"`, "differ only in case"}},
 		{"door name", door("{name: Bad, layer: 2, transport: stdout}"), []string{"doors[0].name"}},
 		{"duplicate door", "name: example\ndoors:\n  - {name: aa, layer: 2, transport: stdout}\n  - {name: aa, layer: 2, transport: exit}\n", []string{"doors[1].name", "twice"}},
 		{"asset outside folder", door("{name: oo, layer: 2, transport: stdout, asset: ../x}"), []string{"doors[0].asset"}},
@@ -329,7 +287,7 @@ func TestLoadRefuses(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Load accepted the file: %+v", p)
 			}
-			if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "example" {
+			if le, ok := errors.AsType[*loadError](err); !ok || le.Provider != "example" {
 				t.Errorf("error %T %v is not a LoadError for example", err, err)
 			}
 			msg := err.Error()
@@ -429,7 +387,7 @@ func TestLoad_guardOutput(t *testing.T) {
 // A null door is left out, as go-yaml leaves it out, and the keys each door
 // spells stay with that door.
 func TestLoad_aNullDoorKeepsTheOthersKeysAligned(t *testing.T) {
-	p, err := Load("example", []byte("name: example\ndoors:\n  - ~\n  - {name: hh, layer: 1, transport: http, url: 'https://h/x', body: '{}'}\n"))
+	p, err := Load("example", []byte("name: example\ndoors:\n  - ~\n  - {name: hh, layer: 2, transport: exec, argv: [x]}\n"))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}

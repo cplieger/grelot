@@ -60,6 +60,3 @@ func regString(kind uint32, buf []uint16) (string, bool) {
 	}
 	return syscall.UTF16ToString(buf), true
 }
-
-// InContainer is false: the container check reads Linux marker files.
-func InContainer() bool { return false }

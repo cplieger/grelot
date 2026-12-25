@@ -117,7 +117,7 @@ func (p *connectProxy) authorities() []string {
 func proxyTestAPI(t *testing.T, srv *httptest.Server, lookup func(string) (string, bool)) (a *API, authority string) {
 	t.Helper()
 	authority = net.JoinHostPort(serverHost, strconv.Itoa(srv.Listener.Addr().(*net.TCPAddr).Port))
-	a, err := NewAPI(&Config{Server: "https://" + authority, Token: "test-token"}, lookup, "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: "https://" + authority, Token: "test-token"}, lookup, t.TempDir())
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}

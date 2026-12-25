@@ -1,11 +1,10 @@
 // Package proctree reads the process's ancestors, which name the host CLI a
-// hook runs under for provider detection and the take-over hint's proc, and
-// whose arguments tell a one-shot run.
+// hook runs under for provider detection, and whose arguments tell a one-shot
+// run.
 package proctree
 
 import (
 	"slices"
-	"strconv"
 )
 
 // maxDepth bounds the walk; a host CLI sits a few levels above its hooks.
@@ -85,22 +84,4 @@ func Host(ancestors []Process, names []string) []Process {
 		n = len(ancestors) - i
 	}
 	return ancestors[i : i+n]
-}
-
-// Proc answers the take-over hint's proc, "<pid>:<start>" of the nearest
-// ancestor whose name is in names (a provider's session.process), or "".
-// It answers "" without looking further up when that ancestor's arguments
-// hold one of shared (session.process_shared), or cannot be read, since a
-// process serving several sessions must never offer one session's identity
-// to another.
-func Proc(ancestors []Process, names, shared []string) string {
-	host := Host(ancestors, names)
-	if len(host) == 0 {
-		return ""
-	}
-	p := host[0]
-	if len(p.Args) == 0 || slices.ContainsFunc(p.Args[1:], func(a string) bool { return slices.Contains(shared, a) }) {
-		return ""
-	}
-	return strconv.Itoa(p.PID) + ":" + strconv.FormatUint(p.Start, 10)
 }

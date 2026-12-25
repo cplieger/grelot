@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 const fakeDoorArg = "fake-door"
@@ -51,25 +51,14 @@ func fakeDoor(ctl, record string, args []string) int {
 // String names an Outcome in test failure messages.
 func (o Outcome) String() string {
 	switch o {
-	case Accepted:
+	case accepted:
 		return "accepted"
-	case RetryLater:
+	case retryLater:
 		return "retry later"
-	case GiveUp:
+	case giveUp:
 		return "give up"
-	case Gone:
-		return "gone"
 	}
 	return "unknown"
-}
-
-// httpFile is a provider file with one http door posting to base; extra is
-// spliced into the door.
-func httpFile(base, extra string) string {
-	return "name: testhost\ndoors:\n  - name: notify\n    layer: 1\n    transport: http\n" +
-		"    url: '" + base + "/notify/{{path .Session}}'\n" +
-		"    body: '{\"line\":{{json .Line}},\"key\":{{json .DedupeKey}}}'\n" +
-		"    dedupe_window: 2m\n" + extra
 }
 
 func loadDoor(t *testing.T, file string) *provider.Door {

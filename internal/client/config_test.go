@@ -315,17 +315,3 @@ func TestLoadConfig_twoSpellingsWithOneNameAccepted(t *testing.T) {
 		t.Errorf("Repos = %v, want one entry", cfg.Repos)
 	}
 }
-
-// LoadSettings reads the server and the provider with no token: a config
-// with none, or one whose token file would not load, still names both,
-// and a server LoadConfig refuses is refused the same way.
-func TestLoadSettings(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example/\nprovider: ' alpha '\n", 0o600)
-	if got, err := LoadSettings(dir); err != nil || got != (Settings{Server: "https://g.example", Provider: "alpha"}) {
-		t.Errorf("LoadSettings = %+v, %v; want the server with no trailing slash and the provider trimmed", got, err)
-	}
-	dir = writeConfig(t, "server: https://g.example/?q\ntoken: t\n", 0o600)
-	if _, err := LoadSettings(dir); err == nil || !strings.Contains(err.Error(), "no user, query or fragment") {
-		t.Errorf("err = %v, want the server refusal", err)
-	}
-}

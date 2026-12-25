@@ -123,7 +123,6 @@ func TestFirstStart(t *testing.T) {
 detect: {env: [ALPHA_ID]}
 session: {env: ALPHA_ID}
 doors:
-  - {name: push, layer: 1, transport: http, url: "https://alpha.example/n", body: "{}", start: push start}
   - {name: watch, layer: 2, transport: stdout, start: watch start}
   - {name: queue, layer: 2, transport: exit, start: queue start}
 `, "bare", "name: bare\ndetect: {env: [BARE_ID]}\nsession: {env: BARE_ID}\n")

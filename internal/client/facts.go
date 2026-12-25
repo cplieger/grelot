@@ -4,41 +4,16 @@ import (
 	"encoding/json"
 	"path/filepath"
 
-	"github.com/cplieger/grelot/internal/protopath"
-	"github.com/cplieger/grelot/internal/statefile"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 )
 
 // Facts is what the client keeps from the server's last answer that named
 // them: the path root every canonical path starts with, and the server's
-// version, which the status line compares with the client's. AckRefused is
-// the client version whose inbox ack that server refused as too old, so the
-// watcher and the stop hold stop waking for messages it cannot mark read.
+// version, which the status line compares with the client's.
 type Facts struct {
-	PathRoot   string `json:"path_root"`
-	Version    string `json:"version,omitempty"`
-	AckRefused string `json:"ack_refused,omitempty"`
-}
-
-// CannotAck is the upgrade line when the cached facts say this client of
-// version client cannot ack on the server, "" otherwise. A newer client,
-// or a server no longer newer, clears it.
-func CannotAck(configDir, client string) string {
-	f := LoadFacts(configDir)
-	if f.AckRefused != client || version.SkewOf(client, f.Version) != version.Behind {
-		return ""
-	}
-	return upgradeLine(client, f.Version)
-}
-
-// NoteAck records whether the server refused this client's ack as too old.
-func NoteAck(configDir, client string, refused bool) {
-	f := LoadFacts(configDir)
-	f.AckRefused = ""
-	if refused {
-		f.AckRefused = client
-	}
-	SaveFacts(configDir, f)
+	PathRoot string `json:"path_root"`
+	Version  string `json:"version,omitempty"`
 }
 
 // maxFactsFile bounds the facts file read.
@@ -65,9 +40,9 @@ func LoadFacts(configDir string) Facts {
 	return got
 }
 
-// SaveFacts records f when it differs from the cached facts. It is best
+// saveFacts records f when it differs from the cached facts. It is best
 // effort: a lost write costs only a refresh at the next answer.
-func SaveFacts(configDir string, f Facts) {
+func saveFacts(configDir string, f Facts) {
 	if !protopath.IsCanonical(f.PathRoot) || LoadFacts(configDir) == f {
 		return
 	}

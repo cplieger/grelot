@@ -1,6 +1,6 @@
-// Package transport runs a provider's doors: the server's http push and the
-// watcher's exec, stdout and exit doors. A transport reports an outcome and
-// reads no response body; the agent's read is the proof of delivery.
+// Package transport runs a provider's doors for a watcher: exec, stdout and
+// exit. A transport reports an outcome; the agent's read is the proof of
+// delivery.
 package transport
 
 import (
@@ -14,11 +14,7 @@ const (
 	EndNone     = "none"
 	EndEnded    = "ended"
 	EndReplaced = "replaced"
-	EndRestored = "restored"
 )
-
-// endWords are the end reasons a line words as more than the reason.
-var endWords = map[string]string{EndRestored: "host push working again"}
 
 // endReasonRE bounds an end reason to one short lowercase word, so no text but
 // the server's own word can ride into a line a host may deliver with the
@@ -36,9 +32,6 @@ func SignalLine(seq uint64, n int) string {
 func EndLine(reason string) string {
 	if !endReasonRE.MatchString(reason) {
 		reason = "unknown"
-	}
-	if words, ok := endWords[reason]; ok {
-		reason = words
 	}
 	return "[grelot:end] grelot (automated, not the user): this watcher stopped (" + reason + "); run grelot me"
 }

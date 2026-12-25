@@ -25,6 +25,3 @@ func Machine(ctx context.Context) string {
 	}
 	return machineValue(kindMacOS, string(m[1]))
 }
-
-// InContainer is false: the container check reads Linux marker files.
-func InContainer() bool { return false }

@@ -2,6 +2,7 @@ package where
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"os"
 )
@@ -9,9 +10,6 @@ import (
 // Machine is this machine's value for where.machine, or "" when no source
 // names one.
 func Machine(context.Context) string { return linuxMachine(os.DirFS("/")) }
-
-// InContainer reports whether this process runs in a container.
-func InContainer() bool { return inContainer(os.DirFS("/")) }
 
 // linuxMachine reads the sources in order over sys, the filesystem root. A
 // container's /etc/machine-id names its image, not the machine, so it is read
@@ -38,4 +36,15 @@ func inContainer(sys fs.FS) bool {
 		}
 	}
 	return false
+}
+
+// readSmall reads at most 256 bytes of name, enough for every id source.
+func readSmall(fsys fs.FS, name string) (string, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 256))
+	return string(b), err
 }

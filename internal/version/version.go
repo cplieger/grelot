@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-// Dev is the version of a build that carries no release version. Every
+// dev is the version of a build that carries no release version. Every
 // server speaks it, and no skew line compares it.
-const Dev = "dev"
+const dev = "dev"
 
 // devel is debug.BuildInfo's main module version for a build that is not
 // of a module version and has no VCS stamp.
@@ -126,7 +126,7 @@ func Package(v string) string {
 	if p, ok := Parse(v); ok && beforeSplit(p) {
 		return "github.com/cplieger/grelot@" + v
 	}
-	return "github.com/cplieger/grelot/cmd/grelot@" + v
+	return "github.com/cplieger/grelot/v2/cmd/grelot@" + v
 }
 
 // lastBeforeSplit is the newest tag whose client is the module root
@@ -150,13 +150,13 @@ func isNumber(s string) bool {
 // version from read, as go version -m shows it (a tag, a -dev.N tag, a
 // pseudo-version, a +dirty checkout); else Dev.
 func Build(stamp string, read func() (*debug.BuildInfo, bool)) string {
-	if stamp != "" && stamp != Dev {
+	if stamp != "" && stamp != dev {
 		return stamp
 	}
 	if info, ok := read(); ok && info.Main.Version != "" && info.Main.Version != devel {
 		return info.Main.Version
 	}
-	return Dev
+	return dev
 }
 
 // Wire is the Grelot-Version of a build of version build: build when Parse
@@ -166,5 +166,5 @@ func Wire(build string) string {
 	if _, ok := Parse(build); ok {
 		return build
 	}
-	return Dev
+	return dev
 }
