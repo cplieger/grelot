@@ -683,44 +683,68 @@ func TestASignalNobodyReactsTo(t *testing.T) {
 		r.join("ann")
 		r.join("eve")
 		bob := r.join("bob")
-		m := r.send("ann", Draft{To: []string{"bob"}, Body: "hello"})
-		time.Sleep(time.Second)
-		if s, err := r.wait("bob", time.Minute); s == nil || err != nil {
-			t.Fatalf("the signal: %+v, %v", s, err)
-		}
-		tidy := func() []Message {
+		notes := func(name string) []Message {
 			t.Helper()
 			if err := r.Tidy(ctx); err != nil {
 				t.Fatal(err)
 			}
-			return r.box("ann").Messages
+			return r.box(name).Messages
 		}
+		signal := func() {
+			t.Helper()
+			time.Sleep(time.Second)
+			if s, err := r.wait("bob", 20*time.Minute); s == nil || err != nil {
+				t.Fatalf("the signal: %+v, %v", s, err)
+			}
+		}
+		if err := r.TurnBegins(ctx, who("bob")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.TurnEnds(ctx, who("bob"), false); err != nil {
+			t.Fatal(err)
+		}
+		m := r.send("ann", Draft{To: []string{"bob"}, Body: "hello"})
+		r.send("eve", Draft{To: []string{"bob"}, Body: "between us"})
+		signal()
 		time.Sleep(answerTime - time.Second)
-		if l := tidy(); len(l) != 0 {
+		if l := notes("ann"); len(l) != 0 {
 			t.Errorf("before the time is over ann has %+v", l)
 		}
 		time.Sleep(time.Second)
 		want := fmt.Sprintf("@bob does not react: it was told of your message %d and did nothing since. It is read when that session runs again", m.ID)
-		if l := tidy(); len(l) != 1 || l[0].Subject != want || !l[0].Wakes {
-			t.Errorf("ann has %+v, want %q", l, want)
+		if l := notes("ann"); len(l) != 1 || l[0].Subject != want || !l[0].Wakes || l[0].Answers != m.ID {
+			t.Errorf("ann has %+v, want %q about her own message alone", l, want)
 		}
-		if l := tidy(); len(l) != 1 {
+		if l := notes("ann"); len(l) != 1 {
 			t.Errorf("ann is told %d times, want once", len(l))
 		}
-		go func() { _, _ = r.wait("bob", time.Minute) }()
+		stop, end := context.WithCancel(ctx)
+		go func() { _, _ = r.Wait(stop, who("bob"), false) }()
 		synctest.Wait()
 		if on, _ := r.Watched(bob); on {
 			t.Error("a watcher whose session does not react counts as listening")
 		}
-		r.box("bob")
+		if _, err := r.Me(ctx, who("bob")); err != nil {
+			t.Fatal(err)
+		}
 		if on, _ := r.Watched(bob); !on {
 			t.Error("the session is back, and its watcher does not count")
 		}
+		end()
+
+		// It did not read, is told again and does nothing again.
+		signal()
+		time.Sleep(answerTime)
+		if l := notes("ann"); len(l) != 1 {
+			t.Errorf("ann is told %d times of the same message, want once", len(l))
+		}
+		r.box("bob")
 
 		// In a long turn silence says nothing.
 		if err := r.TurnBegins(ctx, who("bob")); err != nil {
 			t.Fatal(err)
 		}
+		had := len(r.box("eve").Messages)
 		r.send("eve", Draft{To: []string{"bob"}, Body: "you too"})
 		time.Sleep(turnLapse + time.Second)
 		if s, err := r.wait("bob", time.Minute); s == nil || err != nil {
@@ -730,8 +754,24 @@ func TestASignalNobodyReactsTo(t *testing.T) {
 		if err := r.Tidy(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if l := r.box("eve").Messages; len(l) != 0 {
-			t.Errorf("eve is told of an agent at work: %+v", l)
+		if l := r.box("eve").Messages; len(l) != had {
+			t.Errorf("eve is told of an agent at work: %+v", l[had:])
+		}
+
+		// Of a tool that reports no turns, silence says little.
+		r.join("cat")
+		r.send("ann", Draft{To: []string{"cat"}, Body: "hello"})
+		time.Sleep(time.Second)
+		if s, err := r.wait("cat", time.Minute); s == nil || err != nil {
+			t.Fatalf("cat's signal: %+v, %v", s, err)
+		}
+		time.Sleep(longTurn - time.Second)
+		if l := notes("ann"); len(l) != 1 {
+			t.Errorf("ann is told of cat too early: %+v", l)
+		}
+		time.Sleep(time.Second)
+		if l := notes("ann"); len(l) != 2 {
+			t.Errorf("ann has %d notes, want one of cat too", len(l))
 		}
 	})
 }

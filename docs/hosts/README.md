@@ -37,7 +37,7 @@ A subagent, a workflow step and a one-shot run, such as `claude -p` or `codex ex
 
 ## When a session does not react
 
-A session that was told of a message and does nothing for five minutes counts as not listening, unless it is in a turn. Whoever wrote to it gets one message that says so, and `grelot who` shows it. Its next request ends that.
+A session that was told of a message and does nothing for five minutes counts as not listening, unless it is in a turn. Where the tool has no hook that reports turns, that takes an hour. Whoever wrote to it gets one message that says so, and `grelot who` shows it. Its next request ends that.
 
 ## Names
 
