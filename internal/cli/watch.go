@@ -51,14 +51,16 @@ func (r *run) watch(ctx context.Context, args []string) error {
 	switch {
 	case err != nil:
 		return err
+	case *byHand == string(provider.TransportExec) || dashes:
+		// A host may let grelot run outside its sandbox, so what grelot runs
+		// is never the caller's choice.
+		return usagef(r.verb, "a watcher that runs a program is set up in a provider file, by the user: --transport takes stdout or exit")
 	case len(rest) > 0:
-		return usagef(r.verb, "unexpected %q: a command for the exec transport goes after --", rest[0])
+		return usagef(r.verb, "unexpected %q", rest[0])
 	case r.handle != "":
 		return usagef(r.verb, "a delegate is pull only: run grelot as %s wait --timeout=<d> instead", r.handle)
 	case *byHand != "" && *doorName != "":
 		return usagef(r.verb, "--door and --transport do not combine")
-	case *byHand == "" && dashes:
-		return usagef(r.verb, "a command after -- needs --transport exec")
 	}
 	if c, ok := r.Stdin.(io.Closer); ok {
 		_ = c.Close()
@@ -197,7 +199,7 @@ func watchDoor(p *provider.Provider, name, byHand string, argv []string) (*provi
 		names = append(names, d.Name)
 	}
 	if name == "" {
-		return nil, usagef("watch", "provider %s has no watcher door: run one by hand with --transport stdout, exit or exec", p.Name)
+		return nil, usagef("watch", "provider %s has no watcher door: run one by hand with --transport stdout or exit", p.Name)
 	}
 	if len(names) == 0 {
 		return nil, usagef("watch", "provider %s has no watcher door %q and no other: run one by hand with --transport", p.Name, name)
