@@ -15,6 +15,8 @@ const (
 	// holdFor is how long a wait is held: under the minute after which a
 	// proxy may cut a silent line.
 	holdFor = 55 * time.Second
+	// mostSeconds is the longest wait a caller gets, answered in time.
+	mostSeconds = int(holdFor/time.Second) - 1
 	// maxSend is the largest message with its frame, all of it escaped.
 	maxSend = 512 << 10
 )
@@ -182,9 +184,13 @@ type (
 		asAgent
 		Body ReadUpTo
 	}
-	waiting  struct{ asAgent }
-	ending   struct{ asAgent }
-	pathsOf  struct {
+	waiting struct {
+		asAgent
+		// How long to wait; 54 when left out.
+		Seconds int `query:"seconds,optional" min:"1" max:"54"`
+	}
+	ending  struct{ asAgent }
+	pathsOf struct {
 		asAgent
 		// Only what others hold at, above or in one of these.
 		Path []string `query:"path,optional" max:"256"`
@@ -333,7 +339,7 @@ type Signal struct {
 
 func (s *Server) wait(ctx context.Context, in waiting) (Signal, error) {
 	by := in.speaker(ctx)
-	ctx, cancel := context.WithTimeout(ctx, holdFor-time.Second)
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(orElse(in.Seconds, mostSeconds))*time.Second)
 	defer cancel()
 	sig, err := s.Talk.Wait(ctx, by)
 	if err != nil || sig == nil {

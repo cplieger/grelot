@@ -261,7 +261,7 @@ func TestRegister_aNameComesBackToItsOwner(t *testing.T) {
 
 		time.Sleep(2 * time.Hour)
 		_, err = r.Me(ctx, Speaker{"key:1", "claude:x"})
-		r.refused("asleep", err, NotRegistered)
+		r.refused("asleep", err, Asleep)
 		r.wakes("a sleeping agent still gets its messages", r.send("bob", Draft{To: []string{"ann"}, Body: "more"}), "ann")
 		if back, err = reg(Speaker{"key:1", "claude:y"}, false); err != nil || !back.Back {
 			t.Errorf("waking up in a new session = %+v, %v", back, err)

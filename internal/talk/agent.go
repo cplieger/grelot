@@ -26,6 +26,7 @@ func (r *Refusal) Error() string { return r.Text }
 // The reasons for a refusal.
 const (
 	NotRegistered = "not_registered"
+	Asleep        = "asleep"
 	NameTaken     = "agent_name_taken"
 	Invalid       = "not_as_needed"
 	NotFound      = "not_there"
@@ -95,12 +96,13 @@ type Agent struct {
 	Until   time.Time
 	Lease   time.Duration
 	Awake   bool
+	Read    uint64 // the newest message it has read
 }
 
 func (a *agent) view(id uint64, now time.Time) Agent {
 	return Agent{
 		ID: id, Name: a.Name, About: a.About, Paths: a.Paths, Follows: a.Follows, Posts: a.Posts, Host: a.Host, OS: a.OS,
-		Tool: toolOf(a.Session), Machine: a.Machine, Since: a.Since, Until: a.Until, Lease: a.Lease, Awake: a.awake(now),
+		Tool: toolOf(a.Session), Machine: a.Machine, Since: a.Since, Until: a.Until, Lease: a.Lease, Awake: a.awake(now), Read: a.Read,
 	}
 }
 
@@ -245,7 +247,7 @@ func self(r *bolttable.ReadTx, s Speaker) (uint64, agent, error) {
 	case !found:
 		return 0, a, refuse(NotRegistered, "this session has no name: run grelot help, then grelot register")
 	case !a.awake(time.Now()):
-		return 0, a, refuse(NotRegistered, "@%s fell asleep at %s: run grelot register %s again, and its messages are there", a.Name, a.Until.UTC().Format("2006-01-02 15:04 UTC"), a.Name)
+		return 0, a, refuse(Asleep, "@%s fell asleep at %s: run grelot register %s again, and its messages are there", a.Name, a.Until.UTC().Format("2006-01-02 15:04 UTC"), a.Name)
 	}
 	return id, a, nil
 }

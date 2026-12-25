@@ -2,9 +2,7 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +30,7 @@ func (r *run) update(ctx context.Context, args []string) error {
 	if len(rest) > 0 {
 		return usagef(r.verb, "grelot update takes no arguments")
 	}
-	target, err := r.updateTarget(ctx)
+	target, err := r.serverVersion(ctx)
 	if err != nil {
 		return err
 	}
@@ -55,34 +53,6 @@ func (r *run) update(ctx context.Context, args []string) error {
 	}
 	r.printHookFileNotes()
 	return nil
-}
-
-// updateTarget is the version the server names on GET /api/version, which
-// needs only the config's server, or, when that route names none to this
-// client, on GET /v1/version with the config's token: on its answer, or on
-// the 426 refusing this client, which names the server's version too. Any
-// other answer is named by its status alone.
-func (r *run) updateTarget(ctx context.Context) (string, error) {
-	settings, err := client.LoadSettings(r.ConfigDir)
-	if err != nil {
-		return "", err
-	}
-	rt, err := client.Transport(r.Lookup)
-	if err != nil {
-		return "", err
-	}
-	target, err := update.Discover(ctx, rt, settings.Server)
-	if !errors.Is(err, update.ErrNotPublic) {
-		return target, err
-	}
-	resp, err := r.serverVersion(ctx)
-	switch {
-	case resp.Version != "" && (resp.Code == http.StatusOK || resp.Code == http.StatusUpgradeRequired):
-		return resp.Version, nil
-	case resp.Code != 0:
-		return "", fmt.Errorf("the server answered %d to GET /v1/version, so grelot update cannot tell its version", resp.Code)
-	}
-	return "", err
 }
 
 // install replaces this binary with plan's target client, through an

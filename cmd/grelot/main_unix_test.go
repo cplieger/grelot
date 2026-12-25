@@ -7,16 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/cplieger/grelot/v2/internal/client"
 )
@@ -104,47 +100,5 @@ func TestClientCommand_anotherVerbIntoAClosedPipeIsKilledBySIGPIPE(t *testing.T)
 	_, err := runChild(t, nil, strings.NewReader(""), closedPipe(t), "help")
 	if sig := killedBy(err); sig != syscall.SIGPIPE {
 		t.Errorf("grelot help into a closed pipe ended with %v (signal %v), want killed by SIGPIPE", err, sig)
-	}
-}
-
-// The inbox's closed-pipe answer on every Unix system, macOS included,
-// against a stand-in for the inbox routes; main_server_test.go runs the
-// whole exchange against the real server on Linux.
-func TestClientCommand_anInboxIntoAClosedPipeExitsAndSendsNoAck(t *testing.T) {
-	isolateConfig(t)
-	var acks atomic.Int32
-	page, err := json.Marshal(client.Inbox{Entries: []client.Entry{{
-		Seq: 1, Message: 1, Kind: "direct", From: "bee-dev", Subject: "Long",
-		Body: strings.Repeat("a line of a long message\n", 80), PostedAt: time.Now(),
-	}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/inbox":
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write(page)
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/inbox/ack":
-			acks.Add(1)
-			_, _ = io.WriteString(w, "{}")
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(srv.Close)
-	writePipeConfig(t, srv.URL)
-	errOut, err := runChild(t, []string{"PIPETEST_ID=s-1"}, strings.NewReader(""), closedPipe(t), "--provider", "pipetest", "inbox")
-	if sig := killedBy(err); sig != nil {
-		t.Fatalf("grelot inbox into a closed pipe was killed by %v, want the write to fail and the process to exit", sig)
-	}
-	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
-		t.Errorf("grelot inbox into a closed pipe ended with %v, want exit 1", err)
-	}
-	if !strings.Contains(errOut, "nothing was marked read: run grelot --provider pipetest inbox") {
-		t.Errorf("stderr %q, want it to say nothing was marked read and the command to run again", errOut)
-	}
-	if got := acks.Load(); got != 0 {
-		t.Errorf("%d acks sent for a page cut off by a closed pipe, want none", got)
 	}
 }

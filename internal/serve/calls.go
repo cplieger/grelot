@@ -22,7 +22,8 @@ const SpeakAbout = "Take part: have a name, read, write, be woken and hold files
 
 // The refusals. The message of each says the way out.
 var (
-	notRegistered = api.Code{Name: talk.NotRegistered, Status: http.StatusConflict, About: "This session has no name here, or its name fell asleep. Register."}
+	notRegistered = api.Code{Name: talk.NotRegistered, Status: http.StatusConflict, About: "This session has no name here. Register."}
+	asleep        = api.Code{Name: talk.Asleep, Status: http.StatusConflict, About: "The name of this session fell asleep. Register it again: its box is there."}
 	nameTaken     = api.Code{Name: talk.NameTaken, Status: http.StatusConflict, About: "Another agent has this name."}
 	notAsNeeded   = api.Code{Name: talk.Invalid, Status: http.StatusBadRequest, About: "A part does not fit; the message says which and how."}
 	notFound      = api.Code{Name: talk.NotFound, Status: http.StatusNotFound, About: "There is no such agent, message or held file, or it is not for this agent."}
@@ -36,7 +37,7 @@ var (
 var refusals = map[string]api.Code{}
 
 func init() {
-	for _, c := range []api.Code{notRegistered, nameTaken, notAsNeeded, notFound, fileHeld, stillHolds, notYours, tooLate, replaced} {
+	for _, c := range []api.Code{notRegistered, asleep, nameTaken, notAsNeeded, notFound, fileHeld, stillHolds, notYours, tooLate, replaced} {
 		refusals[c.Name] = c
 	}
 }
@@ -57,7 +58,7 @@ type Server struct {
 
 // asAgent says which agent speaks: the key's machine and this session.
 type asAgent struct {
-	// The tool and its own session, such as claude-code:7b1c. With the key it
+	// The tool and its own session, as <tool>:<session>. With the key it
 	// says which agent speaks.
 	Session string `header:"Grelot-Session" min:"3" max:"200"`
 }
@@ -185,6 +186,8 @@ type Myself struct {
 	LeaseSeconds int `json:"lease_seconds"`
 	// True when a name came back with its box.
 	Back bool `json:"back,omitempty"`
+	// True when the signal that was asked about is read already.
+	Stale bool `json:"stale,omitempty"`
 	// The version of this server.
 	Server string `json:"server"`
 }
@@ -222,6 +225,9 @@ type (
 		// begins says that the agent works on a prompt now: until it says that
 		// the turn ends, no first signal goes out.
 		Turn string `query:"turn,optional" max:"10"`
+		// The number of the signal the prompt carries. When it is read already,
+		// no turn begins and the answer says stale.
+		Signal int `query:"signal,optional" min:"1"`
 	}
 	changing struct {
 		asAgent
@@ -268,12 +274,20 @@ func (s *Server) register(ctx context.Context, in registering) (Myself, error) {
 }
 
 func (s *Server) me(ctx context.Context, in meIn) (Myself, error) {
-	if in.Turn == "begins" {
-		if err := s.Talk.TurnBegins(ctx, in.speaker(ctx)); err != nil {
+	by := in.speaker(ctx)
+	me, err := s.Talk.Me(ctx, by)
+	if err != nil {
+		return Myself{}, err
+	}
+	stale := in.Signal > 0 && number(in.Signal) <= me.Read
+	if in.Turn == "begins" && !stale {
+		if err := s.Talk.TurnBegins(ctx, by); err != nil {
 			return Myself{}, err
 		}
 	}
-	return s.myself(ctx, in.speaker(ctx))
+	out, err := s.myself(ctx, by)
+	out.Stale = stale
+	return out, err
 }
 
 func (s *Server) change(ctx context.Context, in changing) (Myself, error) {
@@ -325,10 +339,19 @@ func (s *Server) list(ctx context.Context, in listing) (Everybody, error) {
 	return out, err
 }
 
+// ServerVersion names the version of this server.
+type ServerVersion struct {
+	Version string `json:"version"`
+}
+
+func (s *Server) version(context.Context, struct{}) (ServerVersion, error) {
+	return ServerVersion{Version: s.Version}, nil
+}
+
 // Calls lists the calls of the talk.
 func (s *Server) Calls() []api.Call {
 	agentCall := func(name, method, path, about string, h api.Handler, codes ...api.Code) api.Call {
-		return api.Call{Name: name, Method: method, Path: path, Needs: Speak, About: about, Handle: h, Codes: append(codes, notRegistered, notAsNeeded)}
+		return api.Call{Name: name, Method: method, Path: path, Needs: Speak, About: about, Handle: h, Codes: append(codes, notRegistered, asleep, notAsNeeded)}
 	}
 	wait := agentCall("box.wait", http.MethodPost, "/api/box/wait", "Waits until something new is meant to wake this agent, and says so. After the time it answers without a signal: ask again.", api.Do(s.wait), replaced)
 	wait.Hold = holdFor
@@ -337,6 +360,7 @@ func (s *Server) Calls() []api.Call {
 	reply := agentCall("messages.reply", http.MethodPost, "/api/messages/{id}/replies", "Answers a message, or a vote. It wakes who wrote that message, who wrote the first one and who follows it; the answer to a vote wakes nobody.", api.Do(s.reply), notFound, notYours, tooLate)
 	reply.MaxBody, reply.Status = maxSend, http.StatusCreated
 	return []api.Call{
+		{Name: "server.version", Method: http.MethodGet, Path: "/api/version", Needs: api.SignedIn, About: "Names the version of this server.", Handle: api.Do(s.version)},
 		agentCall("agent.register", http.MethodPost, "/api/agent", "Gives this session a name, or its own old name back with its box.", api.Do(s.register), nameTaken),
 		agentCall("agent.me", http.MethodGet, "/api/agent", "Reads this agent.", api.Do(s.me)),
 		agentCall("agent.change", http.MethodPut, "/api/agent", "Changes what this agent says of itself, or renews its name.", api.Do(s.change), nameTaken),

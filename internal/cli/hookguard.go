@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -19,11 +21,10 @@ import (
 // rest went unchecked. A host may show them after the write's result, so
 // they read true before and after it.
 const (
-	lineGuardHeld   = "grelot: @%s holds %s until %s (%s); your write goes ahead. Coordinate with grelot post '@%s' or reserve it after them."
-	lineGuardQueued = "grelot: @%s holds %s until %s (%s); your write goes ahead. You are queued for %s (reservation %d): coordinate with grelot post '@%s' or wait for the grant, which reaches you as a message."
-	lineGuardMore   = "grelot: other agents hold more reservations over files in this write, %d not shown; grelot reservations lists them."
-	lineGuardCount  = "grelot: other agents hold reservations over files in this write, %d not shown; grelot reservations lists them."
-	lineGuardCapped = "grelot: files after the first %d in this write were not checked for other agents' reservations."
+	lineGuardHeld   = "grelot: @%s holds %s until %s (%s); your write goes ahead. Settle it with them: grelot post '@%s'."
+	lineGuardMore   = "grelot: other agents hold more of what this write touches, %d not shown; grelot held lists them."
+	lineGuardCount  = "grelot: other agents hold what this write touches, %d not shown; grelot held lists them."
+	lineGuardCapped = "grelot: files after the first %d in this write were not checked."
 )
 
 // guard runs before a file-write tool: it names each other agent holding a
@@ -48,16 +49,15 @@ func (h *hookCall) guard(ctx context.Context, role *provider.GuardRole) {
 	if len(paths) == 0 {
 		return
 	}
-	h.self = true
-	api, err := h.client(true)
+	api, err := h.client()
 	if err != nil {
 		return
 	}
-	held, err := api.Holders(ctx, paths)
-	if err != nil {
+	var held client.HeldFiles
+	if _, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: filesPath, Query: url.Values{pathParam: paths}}, &held); err != nil {
 		return
 	}
-	_ = h.emit(role.Outputs.Context, guardText(held, capped, role.ContextLimit, role.Outputs.Context))
+	_ = h.emit(role.Outputs.Context, guardText(held.Files, capped, role.ContextLimit, role.Outputs.Context))
 }
 
 // written is one file the hook input names, as given, and the folder a
@@ -116,7 +116,7 @@ func (h *hookCall) repoPaths(ctx context.Context, files []written) (out []string
 // most lines whose rendered text through out fits limit (0 for none) with
 // a line counting the grants left out, then the capped line when capped,
 // which is always kept.
-func guardText(held []client.Holding, capped bool, limit int, out *provider.Output) string {
+func guardText(held []client.Held, capped bool, limit int, out *provider.Output) string {
 	lines := make([]string, 0, len(held))
 	for i := range held {
 		lines = append(lines, guardLine(&held[i]))
@@ -139,11 +139,6 @@ func guardText(held []client.Holding, capped bool, limit int, out *provider.Outp
 	return join(fmt.Sprintf(lineGuardCount, len(lines)))
 }
 
-func guardLine(e *client.Holding) string {
-	g := e.Held
-	holder, path, until, reason := safe(g.Holder), safe(g.Path), stamp(g.Expires), safe(g.Reason)
-	if q := e.Queued; q != nil {
-		return fmt.Sprintf(lineGuardQueued, holder, path, until, reason, safe(q.Path), q.ID, holder)
-	}
-	return fmt.Sprintf(lineGuardHeld, holder, path, until, reason, holder)
+func guardLine(f *client.Held) string {
+	return fmt.Sprintf(lineGuardHeld, safe(f.By), safe(f.Path), stamp(f.Until), safe(f.Why), safe(f.By))
 }

@@ -19,9 +19,11 @@ import (
 
 // Env is what a command reads of the process it runs in.
 type Env struct {
-	Stdin  io.Reader
-	Stdout io.Writer
-	Stderr io.Writer
+	Stdin io.Reader
+	// StdinPiped says that Stdin is a pipe or a file, not a terminal.
+	StdinPiped bool
+	Stdout     io.Writer
+	Stderr     io.Writer
 	// Lookup reads an environment variable.
 	Lookup   func(name string) (string, bool)
 	Hostname func() (string, error)
@@ -59,39 +61,36 @@ const (
 	exitUsage  = 2
 )
 
-// verbs are the commands Run knows, by name. as is added in init, since
-// it dispatches through this map.
+// verbs are the commands Run knows, by name.
 var verbs = map[string]func(*run, context.Context, []string) error{
-	"register":     (*run).register,
-	"revive":       (*run).revive,
-	"me":           (*run).me,
-	"set":          (*run).set,
-	"renew":        (*run).renew,
-	"bye":          (*run).bye,
-	"who":          (*run).who,
-	"path":         (*run).path,
-	"help":         (*run).help,
-	"post":         (*run).post,
-	"inbox":        (*run).inbox,
-	"history":      (*run).history,
-	"receipts":     (*run).receipts,
-	"threads":      (*run).threads,
-	"follow":       (*run).follow,
-	"unfollow":     (*run).unfollow,
-	"reserve":      (*run).reserve,
-	"release":      (*run).release,
-	"reservations": (*run).reservations,
-	"delegate":     (*run).delegate,
-	"version":      (*run).version,
-	"update":       (*run).update,
-	"watch":        (*run).watch,
-	"wait":         (*run).wait,
-	verbHook:       (*run).hook,
+	"register": (*run).register,
+	"me":       (*run).me,
+	"set":      (*run).set,
+	"renew":    (*run).renew,
+	"bye":      (*run).bye,
+	"who":      (*run).who,
+	"follow":   (*run).follow,
+	"unfollow": (*run).unfollow,
+	"post":     (*run).post,
+	"reply":    (*run).reply,
+	"vote":     (*run).vote,
+	"inbox":    (*run).inbox,
+	"show":     (*run).show,
+	"history":  (*run).history,
+	"retract":  (*run).retract,
+	"hold":     (*run).hold,
+	"release":  (*run).release,
+	"held":     (*run).held,
+	"watch":    (*run).watch,
+	"wait":     (*run).wait,
+	"path":     (*run).path,
+	"help":     (*run).help,
+	"version":  (*run).version,
+	"update":   (*run).update,
+	verbHook:   (*run).hook,
 }
 
-func init() { verbs["as"] = (*run).as }
-
-// Run runs the command args names, after the global flags --self and
+// Run runs the command args names, after the global flag
 // --provider <name>, and returns the process exit code.
 func Run(ctx context.Context, env *Env, args []string) int {
 	r := &run{Env: env}
@@ -132,9 +131,6 @@ func (r *run) globals(args []string) ([]string, error) {
 	for len(args) > 0 {
 		a := args[0]
 		switch {
-		case a == "--self":
-			r.self = true
-			args = args[1:]
 		case a == "--provider":
 			if len(args) < 2 || args[1] == "" {
 				return nil, usagef("", "--provider needs a provider name")
@@ -187,8 +183,7 @@ func (e joinedError) Error() string {
 
 func (e joinedError) Unwrap() []error { return e }
 
-// fail prints err and answers its exit code. A refusal leads with the
-// status line it carried, unless that line already says the same. Any
+// fail prints err and answers its exit code. Any
 // error can quote a server, a file or the network, so every line goes out
 // through safe().
 func (r *run) fail(err error) int {
@@ -204,18 +199,11 @@ func (r *run) fail(err error) int {
 		return exitUsage
 	}
 	if ae, ok := errors.AsType[*client.APIError](err); ok {
-		line := r.statusLine(ae.Status)
 		msg := "grelot: " + ae.Msg
 		if ae.HTTP == http.StatusUnauthorized {
 			msg += fmt.Sprintf(" (%s, or the file %s names), then run grelot me", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
 		}
-		if line != "" && line != "grelot: "+ae.Msg && !r.statusShown {
-			fmt.Fprintln(r.Stdout, line)
-		}
 		fmt.Fprintln(r.Stderr, msg)
-		if ae.Upgrade != "" {
-			fmt.Fprintln(r.Stderr, "grelot: if that refusal names something you did not send, this client may be out of date: "+ae.Upgrade)
-		}
 		return exitFailed
 	}
 	msg := safe(err.Error())

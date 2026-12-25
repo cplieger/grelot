@@ -2,12 +2,10 @@ package client
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -66,50 +64,6 @@ func answerJSON(status int, body string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, body)
-	}
-}
-
-func TestDo_sendsTheHeaders(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusOK, `{"ok":true}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	a.Session, a.As, a.Self = "alpha:s-1", "tool-dev/review", true
-	var out struct{ OK bool }
-	_, err := a.Do(t.Context(), &Request{
-		Method: http.MethodPost, Path: "/v1/posts",
-		Query:  url.Values{"path": {"/workspace/a b"}},
-		Header: http.Header{HeaderEnvironment: {"env-id"}},
-		Body:   map[string]string{"subject": "hello"},
-	}, &out)
-	if err != nil {
-		t.Fatalf("Do: %v", err)
-	}
-	if !out.OK {
-		t.Error("the 200 body was not decoded into out")
-	}
-	got := f.requests()
-	if len(got) != 1 {
-		t.Fatalf("server saw %d requests, want 1", len(got))
-	}
-	r := got[0]
-	want := map[string]string{
-		"Authorization":      "Bearer test-token",
-		"Grelot-Version":     "v1.1.0",
-		"Grelot-Session":     "alpha:s-1",
-		"Grelot-As":          "tool-dev/review",
-		"Grelot-Self":        "1",
-		"Grelot-Environment": "env-id",
-		"Content-Type":       "application/json",
-	}
-	for k, v := range want {
-		if r.header.Get(k) != v {
-			t.Errorf("header %s = %q, want %q", k, r.header.Get(k), v)
-		}
-	}
-	if r.method != http.MethodPost || r.uri != "/v1/posts?path=%2Fworkspace%2Fa+b" {
-		t.Errorf("request = %s %s, want POST /v1/posts with the path query", r.method, r.uri)
-	}
-	if r.body != `{"subject":"hello"}` {
-		t.Errorf("body = %q, want the JSON of Body", r.body)
 	}
 }
 
@@ -233,28 +187,6 @@ func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
 	}
 }
 
-func TestDo_refusal(t *testing.T) {
-	f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Grelot-Status", "grelot: @a · 0 unread · wake: watcher")
-		answerJSON(http.StatusConflict, `{"error":"/workspace/docs is another repository for docs-dev; give one of them another name with repos: in your client config","code":"conflict","path_root":"/srv/work"}`)(w, nil)
-	})
-	a, dir := newTestAPI(t, f.srv.URL, "v1.1.0")
-	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/register"}, nil)
-	var ae *APIError
-	if !errors.As(err, &ae) {
-		t.Fatalf("err = %v, want an *APIError", err)
-	}
-	if ae.HTTP != http.StatusConflict || ae.Code != "conflict" || ae.Status != "grelot: @a · 0 unread · wake: watcher" {
-		t.Errorf("APIError = %+v, want the 409, its code and status line", ae)
-	}
-	if want := "grelot: /workspace/docs is another repository for docs-dev; give one of them another name with repos: in your client config"; ae.Error() != want {
-		t.Errorf("Error() = %q, want %q", ae.Error(), want)
-	}
-	if got := LoadFacts(dir).PathRoot; got != "/srv/work" {
-		t.Errorf("cached path root = %q, want the refusal's /srv/work", got)
-	}
-}
-
 func TestDo_refusalWithoutAnErrorBody(t *testing.T) {
 	for name, body := range map[string]string{"not JSON": "<html>bad gateway</html>", "no error field": `{"code":"x"}`} {
 		t.Run(name, func(t *testing.T) {
@@ -369,113 +301,31 @@ func TestDo_noRedirectFollowed(t *testing.T) {
 	}
 }
 
-// A refusal an older client cannot act on, such as a newer server's
-// missing-key 400, names the client to install; a refusal from a server
-// of the client's own build, or one an old client still reads, does not.
-func TestDo_aNewerServersRefusalNamesTheUpgrade(t *testing.T) {
-	const upgrade = "this client is v1.1.0-dev.24 and the server v1.1.0-dev.25: run grelot update, or install grelot v1.1.0-dev.25 with go install github.com/cplieger/grelot@v1.1.0-dev.25, then check both with grelot version"
-	for _, tc := range []struct {
-		name, server string
-		status       int
-		want         string
-	}{
-		{"a newer server's 400", "v1.1.0-dev.25", http.StatusBadRequest, upgrade},
-		{"a newer server's 404", "v1.1.0-dev.25", http.StatusNotFound, upgrade},
-		{"a newer server's 422", "v1.1.0-dev.25", http.StatusUnprocessableEntity, upgrade},
-		{"a newer server's conflict", "v1.1.0-dev.25", http.StatusConflict, ""},
-		{"a newer server's 410", "v1.1.0-dev.25", http.StatusGone, ""},
-		{"the same server's 400", "v1.1.0-dev.24", http.StatusBadRequest, ""},
-		{"an older server's 400", "v1.1.0-dev.23", http.StatusBadRequest, ""},
-		{"its release's 400", "v1.1.0", http.StatusBadRequest, "this client is v1.1.0-dev.24 and the server v1.1.0: run grelot update, or install grelot v1.1.0 with go install github.com/cplieger/grelot@v1.1.0 or from https://github.com/cplieger/grelot/releases/tag/v1.1.0, then check both with grelot version"},
-		{"a server naming no version", "", http.StatusBadRequest, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-				if tc.server != "" {
-					w.Header().Set("Grelot-Version", tc.server)
-				}
-				answerJSON(tc.status, `{"error":"this route requires an Idempotency-Key","code":"invalid"}`)(w, r)
-			})
-			a, dir := newTestAPI(t, f.srv.URL, "v1.1.0-dev.24")
-			_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/inbox/ack"}, nil)
-			ae, ok := errors.AsType[*APIError](err)
-			if !ok {
-				t.Fatalf("err = %v, want an *APIError", err)
-			}
-			if ae.Upgrade != tc.want {
-				t.Errorf("Upgrade = %q, want %q", ae.Upgrade, tc.want)
-			}
-			if got := LoadFacts(dir).Version; tc.server != "" && got != tc.server {
-				t.Errorf("cached server version %q, want %q", got, tc.server)
-			}
-		})
+func TestDo_saysWhoAsksAndReadsWhatIsSaidOfIt(t *testing.T) {
+	f := newFake(t, answerJSON(http.StatusOK, `{"you":{"name":"ann","unread":3,"wakes":1,"watched":true,"until":"2099-01-01T00:00:00Z"},"server":"v2.0.1"}`))
+	a, dir := newTestAPI(t, f.srv.URL, "v2.0.0")
+	a.Session = "claude-code:s1"
+	resp, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/agent"}, nil)
+	if err != nil || resp.Status != "grelot: @ann · 3 unread (1 wake) · wake: watcher" {
+		t.Errorf("Do = %q, %v; want the status line", resp.Status, err)
 	}
-}
-
-func TestHolders_sendsOneGetWithEveryPath(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusOK, `{"holders":[{`+
-		`"held":{"id":3,"holder":"other-dev","path":"/workspace/tool","state":"held","reason":"editing","expires_at":"2026-11-05T10:00:00Z"},`+
-		`"queued":{"id":4,"holder":"tool-dev","path":"/workspace/tool/a.go","state":"queued"}}]}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	a.Session, a.Self = "alpha:s-1", true
-	got, err := a.Holders(t.Context(), []string{"/workspace/tool/a.go", "/workspace/tool/b c.go"})
-	if err != nil {
-		t.Fatalf("Holders: %v", err)
-	}
-	seen := f.requests()
-	if len(seen) != 1 || seen[0].method != http.MethodGet || seen[0].uri != "/v1/holders?path=%2Fworkspace%2Ftool%2Fa.go&path=%2Fworkspace%2Ftool%2Fb+c.go" {
-		t.Fatalf("server saw %+v, want one GET /v1/holders with both paths in order", seen)
-	}
-	want := Holding{
-		Held: Reservation{
-			ID: 3, Holder: "other-dev", Path: "/workspace/tool", State: "held", Reason: "editing",
-			Expires: time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC),
-		},
-	}
-	if len(got) != 1 || got[0].Queued == nil || *got[0].Queued != (Reservation{ID: 4, Holder: "tool-dev", Path: "/workspace/tool/a.go", State: "queued"}) {
-		t.Fatalf("Holders = %+v, want one entry with the caller's queue entry 4", got)
-	}
-	if got[0].Queued = nil; got[0] != want {
-		t.Errorf("Holders[0] = %+v, want %+v", got[0], want)
-	}
-}
-
-func TestHolders_aRefusalIsAnAPIError(t *testing.T) {
-	f := newFake(t, answerJSON(http.StatusNotFound, `{"error":"no such route: GET /v1/holders","code":"not_found"}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
-	got, err := a.Holders(t.Context(), []string{"/workspace/tool/a.go"})
-	var ae *APIError
-	if !errors.As(err, &ae) || ae.HTTP != http.StatusNotFound || got != nil {
-		t.Errorf("Holders = %v, %v; want no entries and the 404 *APIError", got, err)
-	}
-}
-
-func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
-	const bearer = "sentinel bearer/91c+"
-	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		w.Header().Set("Grelot-Status", "grelot: sent "+got+" and "+url.QueryEscape(got))
-		w.Header().Set("Grelot-Version", got)
-		msg, _ := json.Marshal(map[string]string{"error": "refused " + got + " / " + url.PathEscape(got), "code": got})
-		answerJSON(http.StatusUnauthorized, string(msg))(w, r)
-	})
-	a, err := NewAPI(&Config{Server: f.srv.URL, Token: bearer}, env(), "v1.1.0", t.TempDir())
-	if err != nil {
-		t.Fatalf("NewAPI: %v", err)
-	}
-	resp, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, nil)
-	var ae *APIError
-	if !errors.As(err, &ae) {
-		t.Fatalf("err = %v, want an *APIError", err)
-	}
-	for _, field := range []string{ae.Msg, ae.Code, ae.Status, resp.Status, resp.Version} {
-		for _, form := range []string{bearer, url.QueryEscape(bearer), url.PathEscape(bearer)} {
-			if strings.Contains(field, form) {
-				t.Errorf("a response field carries the bearer: %d bytes, at %d", len(field), strings.Index(field, form))
-			}
+	h := f.requests()[0].header
+	for k, want := range map[string]string{"Authorization": "Bearer test-token", "Grelot-Session": "claude-code:s1", "Api-Version": Calls} {
+		if got := h.Get(k); got != want {
+			t.Errorf("header %s = %q, want %q", k, got, want)
 		}
 	}
-	if !strings.Contains(ae.Msg, "[redacted]") {
-		t.Errorf("Msg is %d bytes with no [redacted] mark", len(ae.Msg))
+	if got := LoadFacts(dir).Version; got != "v2.0.1" {
+		t.Errorf("the server's version is kept as %q", got)
+	}
+}
+
+func TestDo_aRefusalNamesEveryFaultyPartAndNeverTheKey(t *testing.T) {
+	f := newFake(t, answerJSON(http.StatusBadRequest, `{"code":"invalid_request","message":"Correct the parts named in fields. test-token","fields":[{"path":"name","code":"out_of_range","min":2,"max":48},{"path":"about","code":"missing"}]}`))
+	a, _ := newTestAPI(t, f.srv.URL, "v2.0.0")
+	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/agent", Once: true}, nil)
+	ae, ok := errors.AsType[*APIError](err)
+	if !ok || ae.Code != "invalid_request" || strings.Contains(ae.Msg, "test-token") || !strings.HasSuffix(ae.Msg, "; name out of range (2 to 48); about missing") {
+		t.Errorf("err = %+v, want both parts and no key", err)
 	}
 }

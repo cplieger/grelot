@@ -1346,6 +1346,10 @@
             "description": "The version of this server.",
             "type": "string"
           },
+          "stale": {
+            "description": "True when the signal that was asked about is read already.",
+            "type": "boolean"
+          },
           "you": {
             "$ref": "#/components/schemas/You"
           }
@@ -2009,6 +2013,18 @@
         "required": [],
         "type": "object"
       },
+      "ServerVersion": {
+        "description": "ServerVersion names the version of this server.",
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
       "ServiceBegin": {
         "description": "ServiceBegin begins a sign-in with the login service.",
         "properties": {
@@ -2602,7 +2618,7 @@
         "operationId": "agent.leave",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2643,6 +2659,7 @@
           "other_site",
           "still_holds",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -2652,7 +2669,7 @@
         "operationId": "agent.me",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2660,6 +2677,17 @@
               "maxLength": 200,
               "minLength": 3,
               "type": "string"
+            }
+          },
+          {
+            "description": "The number of the signal the prompt carries. When it is read already,\nno turn begins and the answer says stale.",
+            "in": "query",
+            "name": "signal",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -2708,6 +2736,7 @@
           "permission_needed",
           "fresh_sign_in_needed",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -2717,7 +2746,7 @@
         "operationId": "agent.register",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2776,6 +2805,7 @@
           "too_slow",
           "agent_name_taken",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -2788,7 +2818,7 @@
         "operationId": "agent.change",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2847,6 +2877,7 @@
           "too_slow",
           "agent_name_taken",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -2861,7 +2892,7 @@
         "operationId": "agent.follow",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2920,6 +2951,7 @@
           "not_there",
           "too_slow",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -2934,7 +2966,7 @@
         "operationId": "agent.unfollow",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2992,6 +3024,7 @@
           "other_site",
           "too_slow",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -3006,7 +3039,7 @@
         "operationId": "agents.list",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3061,6 +3094,7 @@
           "permission_needed",
           "fresh_sign_in_needed",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -3072,7 +3106,7 @@
         "operationId": "box.list",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3128,6 +3162,7 @@
           "permission_needed",
           "fresh_sign_in_needed",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -3139,7 +3174,7 @@
         "operationId": "box.read",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3197,6 +3232,7 @@
           "other_site",
           "too_slow",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -3211,7 +3247,7 @@
         "operationId": "box.turn_ends",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3258,6 +3294,7 @@
           "fresh_sign_in_needed",
           "other_site",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -3269,7 +3306,7 @@
         "operationId": "box.wait",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3277,6 +3314,17 @@
               "maxLength": 200,
               "minLength": 3,
               "type": "string"
+            }
+          },
+          {
+            "description": "How long to wait; 54 when left out.",
+            "in": "query",
+            "name": "seconds",
+            "required": false,
+            "schema": {
+              "maximum": 54,
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],
@@ -3317,6 +3365,7 @@
           "other_site",
           "replaced",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_many_waiting",
           "stopping",
@@ -3332,7 +3381,7 @@
         "operationId": "files.list",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3391,6 +3440,7 @@
           "permission_needed",
           "fresh_sign_in_needed",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -3400,7 +3450,7 @@
         "operationId": "files.hold",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3459,6 +3509,7 @@
           "too_slow",
           "file_held",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -3473,7 +3524,7 @@
         "operationId": "files.free",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3532,6 +3583,7 @@
           "not_there",
           "too_slow",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type"
@@ -4908,7 +4960,7 @@
         "operationId": "messages.list",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5006,6 +5058,7 @@
           "fresh_sign_in_needed",
           "not_there",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -5015,7 +5068,7 @@
         "operationId": "messages.send",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5087,6 +5140,7 @@
           "agent_name_taken",
           "too_late",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type",
@@ -5106,7 +5160,7 @@
         "operationId": "messages.retract",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5159,6 +5213,7 @@
           "not_there",
           "too_late",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -5168,7 +5223,7 @@
         "operationId": "messages.get",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5225,6 +5280,7 @@
           "fresh_sign_in_needed",
           "not_there",
           "not_registered",
+          "asleep",
           "other_caller"
         ],
         "x-permission": "agents.speak"
@@ -5236,7 +5292,7 @@
         "operationId": "messages.reply",
         "parameters": [
           {
-            "description": "The tool and its own session, such as claude-code:7b1c. With the key it\nsays which agent speaks.",
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5317,6 +5373,7 @@
           "too_slow",
           "too_late",
           "not_registered",
+          "asleep",
           "other_caller",
           "too_large",
           "wrong_content_type",
@@ -6533,6 +6590,47 @@
         ],
         "x-permission": "signed_in"
       }
+    },
+    "/api/version": {
+      "get": {
+        "description": "Names the version of this server.",
+        "operationId": "server.version",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerVersion"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "server"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "other_caller"
+        ],
+        "x-permission": "signed_in"
+      }
     }
   },
   "x-codes": [
@@ -6550,6 +6648,11 @@
       "code": "already_set_up",
       "status": 409,
       "about": "There are accounts already. people.add makes further ones, people.code lets somebody in who cannot sign in."
+    },
+    {
+      "code": "asleep",
+      "status": 409,
+      "about": "The name of this session fell asleep. Register it again: its box is there."
     },
     {
       "code": "busy",
@@ -6722,7 +6825,7 @@
     {
       "code": "not_registered",
       "status": 409,
-      "about": "This session has no name here, or its name fell asleep. Register."
+      "about": "This session has no name here. Register."
     },
     {
       "code": "not_set_up",

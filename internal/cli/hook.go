@@ -4,16 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/hook"
-	"github.com/cplieger/grelot/v2/internal/proctree"
 	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
@@ -25,8 +22,7 @@ const (
 	// lineRefused keeps a refused registration from costing the user's
 	// task: a model reads a bare register line as a precondition of it.
 	lineRefused = "If registering is refused, blocked or against the user's instructions (a sandbox, an approval reviewer, an instruction not to run commands), finish the user's task and tell the user"
-	lineFork    = "grelot: this chat is a fork of another chat; it shares that chat's identity and posts only as a delegate the parent grants"
-	lineHandle  = "grelot: you are @%s; prefix every grelot command with `grelot as %s`"
+	lineFork    = "grelot: this chat is a fork of another chat and has no name of its own; leave grelot to that chat"
 	lineNoCheck = "grelot: could not check this session's identity (%s); nothing is held"
 	// A host keeps only a preview of a text over its context limit and does
 	// not ask the model to read the rest, so these lines ask instead.
@@ -196,8 +192,6 @@ const (
 	rolePrompt       = "prompt"
 	roleStop         = "stop"
 	roleTurnEnd      = "turn_end"
-	roleSessionEnd   = "session_end"
-	roleSubagentStop = "subagent_stop"
 	roleGuard        = "guard"
 )
 
@@ -218,33 +212,16 @@ func (h *hookCall) role(ctx context.Context, name string) error {
 		if hs.Stop != nil && h.in.Matches(hs.Stop.When) {
 			return h.stop(ctx, hs.Stop)
 		}
-	case roleTurnEnd, roleSessionEnd, roleSubagentStop:
-		h.report(ctx, name)
+	case roleTurnEnd:
+		if hs.TurnEnd != nil && h.in.Matches(hs.TurnEnd.When) && h.in.String(hs.TurnEnd.Stdin.AgentID) == "" {
+			_, _ = h.turnEnds(ctx, hs.TurnEnd.Budget)
+		}
 	case roleGuard:
 		if hs.Guard != nil && h.in.Matches(hs.Guard.When) {
 			h.guard(ctx, hs.Guard)
 		}
 	}
 	return nil
-}
-
-// report runs a lifecycle role when the provider spells it and its when
-// filter passes.
-func (h *hookCall) report(ctx context.Context, name string) {
-	hs := &h.prov.Hooks
-	if name == roleSubagentStop {
-		if hs.SubagentStop != nil && h.in.Matches(hs.SubagentStop.When) {
-			h.subagentStop(ctx, hs.SubagentStop)
-		}
-		return
-	}
-	role := hs.SessionEnd
-	if name == roleTurnEnd {
-		role = hs.TurnEnd
-	}
-	if role != nil && h.in.Matches(role.When) {
-		h.lifecycle(ctx, name, role)
-	}
 }
 
 func (h *hookCall) classify(agentID string) hook.Class {
@@ -267,7 +244,10 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 	case hook.Replaced:
 		return nil
 	case hook.Child:
-		return h.emit(out, h.childStart(ctx, c, h.in.String(role.Stdin.AgentID) != "", role.Budget))
+		if c.Fork {
+			return h.emit(out, h.forkLine(c))
+		}
+		return nil
 	case hook.SameAgent:
 		// A same-agent session starts as its parent does, below.
 	}
@@ -275,7 +255,7 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 	if role.Once && h.marks.Has(hook.MarkOnce, key) {
 		return nil
 	}
-	text, err := h.parentStart(ctx, role)
+	text, err := h.startText(ctx, role)
 	if err != nil {
 		return h.emit(out, h.failText(err, role.Budget))
 	}
@@ -285,127 +265,49 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 	return h.emit(out, text)
 }
 
-// parentStart is the session start text of a session that acts for its
-// own identity: the card, the status line and the manual; the revive
-// offer; or the register line with the take-over hint a take-over start
-// may get. An error is a server that did not answer it.
-func (h *hookCall) parentStart(ctx context.Context, role *provider.SessionStartRole) (string, error) {
-	h.self = true
-	api, err := h.client(true)
-	if err != nil {
+// startText is the session start text: the agent's card, the status line and
+// the manual, or the line that asks to register. An error is a server that
+// did not answer.
+func (h *hookCall) startText(ctx context.Context, role *provider.SessionStartRole) (string, error) {
+	me, status, err := h.whoAmI(ctx, role.Budget, url.Values{})
+	refused := refusedAs(err)
+	switch {
+	case err != nil && refused == "":
 		return "", err
+	case refused != "" && h.oneShot():
+		return "", nil
+	case refused == client.Asleep:
+		return "grelot: " + safe(err.Error()) + "\n", nil
+	case refused != "":
+		return lineUnregistered + "\n", nil
 	}
-	q, header := h.startRequest(ctx, role)
-	me, resp, err := hookMe(ctx, api, role.Budget, q, header)
-	if err != nil {
-		return "", err
-	}
-	return h.startText(role, me, resp.Status), nil
-}
-
-// startRequest is session start's query and headers: proc only for a
-// take-over start, and the machine and environment in headers, never the
-// query, which access logs keep.
-func (h *hookCall) startRequest(ctx context.Context, role *provider.SessionStartRole) (url.Values, http.Header) {
-	q := url.Values{}
-	if h.takesOver(role) {
-		if proc := proctree.Proc(h.tree(), h.prov.Session.Process, h.prov.Session.ProcessShared); proc != "" {
-			q.Set("proc", proc)
-		}
-	}
-	header := http.Header{}
-	w := h.machineAndEnvironment(ctx)
-	if w.Environment != "" {
-		header.Set(client.HeaderEnvironment, w.Environment)
-	}
-	if w.Machine != "" {
-		header.Set(client.HeaderMachine, w.Machine)
-	}
-	return q, header
-}
-
-// takesOver says whether this start may get the take-over hint: one whose
-// source is not a fork, and is in take_over unless every start may.
-func (h *hookCall) takesOver(role *provider.SessionStartRole) bool {
-	s := role.Source
-	if s == nil {
-		return role.TakeOverEveryStart
-	}
-	source := h.in.String(s.Path)
-	if slices.Contains(s.Fork, source) {
-		return false
-	}
-	return role.TakeOverEveryStart || slices.Contains(s.TakeOver, source)
-}
-
-func (h *hookCall) startText(role *provider.SessionStartRole, me *client.Me, status string) string {
-	if me.State != client.StateLive && h.oneShot() {
-		return ""
-	}
-	switch me.State {
-	case client.StateLive, client.StateDormant:
-		return h.identityStart(role, me, status)
-	}
-	text := lineUnregistered + "\n"
-	if me.Hint != nil && me.Hint.Line != "" {
-		text += "grelot: " + safe(me.Hint.Line) + "\n"
-	}
-	return text
-}
-
-// identityStart is the card, the status line and the manual, or, when that
-// is over the host's context limit, the most of it that fits with a line
-// naming what was left out; the leanest form is printed whatever its size.
-func (h *hookCall) identityStart(role *provider.SessionStartRole, me *client.Me, status string) string {
 	var b strings.Builder
-	writeCard(&b, me.Identity)
-	card := b.String()
-	line := h.statusLine(status) + "\n"
-	join := func(card, tail string) string {
-		if me.State == client.StateDormant {
-			return line + card + tail
-		}
-		return card + line + tail
-	}
-	texts := []string{join(card, manual), join(card, lineManualLeftOut+"\n"), join("", lineCardLeftOut+"\n")}
-	for _, text := range texts[:len(texts)-1] {
+	writeCard(&b, me)
+	card, line := b.String(), h.statusLine(status)+"\n"
+	// The most that fits the host's limit; the leanest is printed whatever
+	// its size.
+	texts := []string{card + line + manual, card + line + lineManualLeftOut + "\n", line + lineCardLeftOut + "\n"}
+	for i, text := range texts[:len(texts)-1] {
 		if role.ContextLimit == 0 || len(rendered(role.Outputs.Context, text)) <= role.ContextLimit {
-			return text
+			if i == 0 {
+				h.onPrint(markManual, h.hookSession)
+			}
+			return text, nil
 		}
 	}
-	return texts[len(texts)-1]
+	return texts[len(texts)-1], nil
 }
 
-// childStart is a child's session start text: the fork's one line once,
-// or the handle line of a delegate a subagent's own session holds, or the
-// could-not-check line when that session's check got no answer. A
-// subagent sharing its parent's session asks nothing, since the answer
-// would be the parent's, and a step's session never holds an identity.
-func (h *hookCall) childStart(ctx context.Context, c hook.Class, subagent bool, budget time.Duration) string {
-	if c.Fork {
-		return h.forkLine(c)
-	}
-	if !subagent || c.Stdin == "" || c.Stdin == h.session {
-		return ""
-	}
-	cfg, err := h.config()
+// whoAmI reads this session's agent within the role's budget.
+func (h *hookCall) whoAmI(ctx context.Context, budget time.Duration, q url.Values) (*client.Myself, string, error) {
+	api, err := h.client()
 	if err != nil {
-		return failLine(err, budget)
+		return nil, "", err
 	}
-	api, err := client.NewOnceAPI(cfg, h.Lookup, h.Version, h.ConfigDir)
-	if err != nil {
-		return failLine(err, budget)
-	}
-	api.Session = h.prov.Name + ":" + c.Stdin
-	me, _, err := hookMe(ctx, api, budget, url.Values{}, http.Header{})
-	if err != nil {
-		return failLine(err, budget)
-	}
-	if me.State != client.StateLive || me.Identity == nil || !strings.Contains(me.Identity.Name, "/") {
-		return ""
-	}
-	name := safe(me.Identity.Name)
-	return fmt.Sprintf(lineHandle, name, name) + "\n"
+	ctx, cancel := budgetCtx(ctx, budget)
+	defer cancel()
+	me, resp, err := api.Me(ctx, q)
+	return me, resp.Status, err
 }
 
 // forkLine is the fork's one line the first time a role of the fork asks,
@@ -417,16 +319,6 @@ func (h *hookCall) forkLine(c hook.Class) string {
 	}
 	h.onPrint(markFork, key)
 	return lineFork + "\n"
-}
-
-// hookMe sends GET /v1/me within the role's budget.
-func hookMe(ctx context.Context, api *client.API, budget time.Duration, q url.Values, header http.Header) (*client.Me, client.Response, error) {
-	if budget == 0 {
-		budget = provider.DefaultBudget
-	}
-	ctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
-	return api.Me(ctx, q, header)
 }
 
 // failText is failLine outside a one-shot run, whose output stays its
@@ -449,7 +341,7 @@ func failLine(err error, budget time.Duration) string {
 	ae, isAPI := errors.AsType[*client.APIError](err)
 	_, unreachable := errors.AsType[*client.UnreachableError](err)
 	switch {
-	case isAPI && ae.HTTP == http.StatusUpgradeRequired:
+	case isAPI && ae.Code == client.OtherVersion:
 		return "grelot: " + ae.Msg + "\n"
 	case isAPI:
 		why = fmt.Sprintf("the server answered %d: %s", ae.HTTP, ae.Msg)

@@ -70,7 +70,7 @@ func clientCommand(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	reported := buildVersion()
 	return cli.Run(ctx, &cli.Env{
-		Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
+		Stdin: os.Stdin, StdinPiped: piped(os.Stdin), Stdout: stdout, Stderr: stderr,
 		Lookup: os.LookupEnv, Hostname: os.Hostname, Getwd: os.Getwd, Home: os.UserHomeDir,
 		Machine: where.Machine, InContainer: where.InContainer,
 		Providers: set, Processes: proctree.System(),
@@ -87,4 +87,10 @@ func catchPipe() (release func()) {
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, syscall.SIGPIPE)
 	return func() { signal.Stop(c) }
+}
+
+// piped reports that f is not a terminal, so that a command may read it.
+func piped(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice == 0
 }

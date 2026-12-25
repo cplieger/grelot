@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -367,65 +366,6 @@ func TestDecide(t *testing.T) {
 	// A version that is not a tag is refused without its text.
 	if _, err := Decide("v1.2.0", "v1.3.0\x1b]0;forged\x07", false); err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") || strings.Contains(err.Error(), "forged") {
 		t.Errorf("error %v, want a refusal naming no part of the version", err)
-	}
-}
-
-func TestDiscover(t *testing.T) {
-	for _, tc := range []struct {
-		name, want string
-		answer     http.HandlerFunc
-		err        error
-		text       string
-	}{
-		{"the version", target, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"version":"` + target + `"}`)) }, nil, ""},
-		{"a server before the route", "", http.NotFound, ErrNotPublic, ""},
-		{"a spent limit", "", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }, ErrNotPublic, ""},
-		{"a redirect, never followed", "", func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, "/elsewhere", http.StatusFound)
-		}, nil, "answered 302"},
-		{"no version", "", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) }, nil, "names no version"},
-		{"an answer over its cap", "", func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(`{"version":"` + target + `"}` + strings.Repeat(" ", maxVersionBody)))
-		}, nil, "is over 4096 bytes"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var mu sync.Mutex
-			var asked []string
-			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				mu.Lock()
-				asked = append(asked, r.URL.Path+" "+r.Header.Get("Authorization"))
-				mu.Unlock()
-				tc.answer(w, r)
-			}))
-			t.Cleanup(ts.Close)
-			got, err := Discover(t.Context(), ts.Client().Transport, ts.URL+"/prefix")
-			switch {
-			case tc.err != nil && !errors.Is(err, tc.err), tc.text != "" && (err == nil || !strings.Contains(err.Error(), tc.text)):
-				t.Errorf("error %v, want %v %q", err, tc.err, tc.text)
-			case got != tc.want:
-				t.Errorf("version %q, want %q", got, tc.want)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if len(asked) != 1 || asked[0] != "/prefix/api/version " {
-				t.Errorf("asked %q, want one GET of /prefix/api/version with no Authorization", asked)
-			}
-		})
-	}
-}
-
-// A failure no answer ended is named by its class: the names a
-// certificate holds, which a server chooses, never reach the terminal.
-func TestDiscoverNamesAFailureByItsClass(t *testing.T) {
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"version":"` + target + `"}`))
-	}))
-	t.Cleanup(ts.Close)
-	rt := ts.Client().Transport.(*http.Transport).Clone()
-	rt.TLSClientConfig.ServerName = "grelot.test"
-	_, err := Discover(t.Context(), rt, ts.URL)
-	if err == nil || err.Error() != "grelot update could not reach the server "+ts.URL+": TLS handshake failed" {
-		t.Errorf("error %v, want the server and the TLS class alone", err)
 	}
 }
 

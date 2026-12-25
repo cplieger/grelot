@@ -3,251 +3,458 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/cplieger/go/api"
 
 	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/where"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/serve"
+	"github.com/cplieger/grelot/v2/internal/talk"
+	"github.com/cplieger/grelot/v2/providers"
 )
 
-func TestRun_unknownCommand(t *testing.T) {
-	a := newAgent(t, newServer(t), "s-1", "")
-	code, _, errOut := a.run("bogus")
-	if code != 2 || !strings.Contains(errOut, `unknown command "bogus"`) || !strings.Contains(errOut, "grelot help") {
-		t.Errorf("exit %d, stderr %q; want 2 naming the command and grelot help", code, errOut)
-	}
-}
-
-func TestRun_helpFlagsPrintTheManual(t *testing.T) {
-	a := newAgent(t, newServer(t), "s-1", "")
-	want := a.must("help")
-	for _, flag := range []string{"--help", "-h"} {
-		t.Run(flag, func(t *testing.T) {
-			code, out, errOut := a.run(flag)
-			if code != 0 || out != want || errOut != "" {
-				t.Errorf("grelot %s: exit %d, stdout %d bytes, stderr %q; want 0 and grelot help's text", flag, code, len(out), errOut)
-			}
-		})
-	}
-}
-
-func TestRun_usageErrorsNameTheCommandsHelp(t *testing.T) {
-	a := newAgent(t, newServer(t), "s-1", "")
-	for _, args := range [][]string{{"register"}, {"register", "a", "b"}, {"me", "--bogus"}, {"renew", "--ttl"}} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			code, _, errOut := a.run(args...)
-			if code != 2 || !strings.Contains(errOut, "run grelot "+args[0]+" --help") {
-				t.Errorf("exit %d, stderr %q; want 2 naming grelot %s --help", code, errOut, args[0])
-			}
-		})
-	}
-}
-
-func TestRun_commandHelpPrintsItsSection(t *testing.T) {
-	a := newAgent(t, newServer(t), "s-1", "")
-	for _, args := range [][]string{{"register", "--help"}, {"help", "register"}} {
-		out := a.must(args...)
-		if !strings.HasPrefix(out, "### grelot register\n") || strings.Contains(out, "### grelot revive") ||
-			!strings.Contains(out, "--take-over") {
-			t.Errorf("grelot %s = %q, want register's section alone", strings.Join(args, " "), out)
-		}
-	}
-}
-
-func TestRun_helpNeedsNoConfig(t *testing.T) {
-	a := newAgent(t, newServer(t), "s-1", "")
-	a.env.ConfigDir = t.TempDir()
-	if out := a.must("help"); out != manual {
-		t.Errorf("grelot help printed %d bytes, want the manual's %d", len(out), len(manual))
-	}
-	code, _, errOut := a.run("help", "bogus")
-	if code != 2 || !strings.Contains(errOut, "grelot help lists every command") {
-		t.Errorf("exit %d, stderr %q; want 2 pointing at grelot help", code, errOut)
-	}
-}
-
-// A config whose token everybody can read warns once per command on stderr,
-// and not in a hook, whose output the agent reads.
-func TestRun_warnsOfAConfigEverybodyCanRead(t *testing.T) {
-	a := hooked(t, newAgent(t, newServer(t), "s-1", ""), "alpha", hookAlphaFile)
-	file := client.ConfigFile(a.env.ConfigDir)
-	if err := os.Chmod(file, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	want := "grelot: client config " + file + " holds the token and everybody on this machine can read it; run chmod 600 " + strconv.Quote(file) + "\n"
-	if _, _, errOut := a.run("who"); errOut != want {
-		t.Errorf("grelot who: stderr %q, want %q", errOut, want)
-	}
-	if _, _, errOut := a.hook("session_start", `{"session_id":"s-1"}`); errOut != "" {
-		t.Errorf("grelot hook: stderr %q, want none", errOut)
-	}
-}
-
-func TestRun_noConfigNamesTheFile(t *testing.T) {
-	a := newAgent(t, newServer(t), "s-1", "")
-	a.env.ConfigDir = t.TempDir()
-	code, _, errOut := a.run("me")
-	if code != 1 || !strings.Contains(errOut, filepath.Join(a.env.ConfigDir, "grelot", "config.yaml")) {
-		t.Errorf("exit %d, stderr %q; want 1 naming the config file to write", code, errOut)
-	}
-}
-
-// grelot me in a shell that holds no host session, a plain terminal, checks
-// the server and the token, then says why it has no identity to show.
-func TestRun_noSession(t *testing.T) {
-	ts := newServer(t)
-	a := newAgent(t, ts, "s-1", "")
-	delete(a.vars, "ALPHA_ID")
-	reached := "grelot: the server at " + ts.URL + " answers and accepts this token\n"
-	inAgent := "grelot: run grelot me in your agent's shell for its status line and the register command\n"
-	t.Run("no provider detected", func(t *testing.T) {
-		code, out, errOut := a.run("me")
-		want := reached + "grelot: this shell is not an agent's session: no host's session variable is set here\n" + inAgent
-		if code != 0 || errOut != "" || out != want {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
-		}
-	})
-	t.Run("two hosts detected", func(t *testing.T) {
-		b := newAgent(t, ts, "s-1", "")
-		b.vars["BETA_ID"] = "s-2"
-		code, out, errOut := b.run("me")
-		want := reached + "grelot cannot tell which host this shell runs in (matched alpha, beta); run with --provider <name>, or set provider: <name> in the client config\n" + inAgent
-		if code != 0 || errOut != "" || out != want {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
-		}
-	})
-	t.Run("a provider whose variable is unset", func(t *testing.T) {
-		code, out, errOut := a.run("--provider", "alpha", "me")
-		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set; run with --provider <name> for the host this shell runs in\n" + inAgent
-		if code != 0 || errOut != "" || out != want {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
-		}
-	})
-	t.Run("a token the server refuses", func(t *testing.T) {
-		b := newAgent(t, ts, "s-1", "")
-		delete(b.vars, "ALPHA_ID")
-		writeClientConfig(t, b.env.ConfigDir, "server: "+ts.URL+"\ntoken: wrong-token\n")
-		code, out, errOut := b.run("me")
-		if code != 1 || strings.Contains(out, "accepts this token") || !strings.Contains(errOut, client.ConfigFile(b.env.ConfigDir)) {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 1 and the refusal naming the config file", code, out, errOut)
-		}
-	})
-	t.Run("an unreachable server", func(t *testing.T) {
-		b := newAgent(t, &testServer{URL: unreachableURL(t)}, "s-1", "")
-		delete(b.vars, "ALPHA_ID")
-		code, out, errOut := b.run("me")
-		if code != 1 || out != "" || errOut == "" {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 1 and the unreachable line", code, out, errOut)
-		}
-	})
-}
-
-func TestRun_providerFlag(t *testing.T) {
-	ts := newServer(t)
-	a := newAgent(t, ts, "s-1", "")
-	a.vars["BETA_ID"] = "b-1"
-	out := a.must("--provider", "beta", "register", "tool-dev", "--paths", "/workspace/tool", "--desc", "x", "--ttl", "1h")
-	if got := ts.last(t, http.MethodPost, "/v1/register").Header.Get("Grelot-Session"); got != "beta:b-1" {
-		t.Errorf("Grelot-Session = %q, want beta:b-1", got)
-	}
-	if !strings.Contains(out, "grelot: this shell gives no single provider, not beta; add provider: beta to the client config") {
-		t.Errorf("output = %q, want the provider note", out)
-	}
-	if code, _, errOut := a.run("--provider"); code != 2 || !strings.Contains(errOut, "--provider needs a provider name") {
-		t.Errorf("exit %d, stderr %q; want 2 for --provider with no name", code, errOut)
-	}
-}
-
-func TestRun_selfSendsTheHeader(t *testing.T) {
-	ts := newServer(t)
-	a := newAgent(t, ts, "s-1", "")
-	a.must("--self", "me")
-	if got := ts.last(t, http.MethodGet, "/v1/me").Header.Get("Grelot-Self"); got != "1" {
-		t.Errorf("Grelot-Self = %q, want 1", got)
-	}
-	a.must("me")
-	if got := ts.last(t, http.MethodGet, "/v1/me").Header.Get("Grelot-Self"); got != "" {
-		t.Errorf("Grelot-Self = %q without --self, want none", got)
-	}
-}
-
-func TestRequests_carryNoKeyOrRawValue(t *testing.T) {
-	ts := newServer(t)
-	a, clone := registerAgent(t, ts, "s-1")
-	a.must("set", "--paths", clone+"/internal")
-	a.must("renew", "--ttl", "3h")
-	a.must("me")
-	a.must("who")
-	envKey, err := os.ReadFile(where.EnvironmentFile(a.env.ConfigDir))
+// startServer runs the server's own calls over a fresh store. A token is a
+// machine's key: "one" speaks for key:one.
+func startServer(t *testing.T) string {
+	t.Helper()
+	store, err := talk.Open(t.Context(), filepath.Join(t.TempDir(), "grelot.db"), func() time.Duration { return 72 * time.Hour })
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkoutKey, err := os.ReadFile(where.CheckoutFile(filepath.Join(clone, ".git")))
+	s := &serve.Server{Talk: store, Version: "v2.0.0-dev.1"}
+	a, err := api.New(api.Config{
+		Title: "grelot", Version: client.Calls, Calls: s.Calls(), Permissions: []api.Permission{{Name: serve.Speak, About: serve.SpeakAbout}},
+		Translate: []func(error) *api.Error{serve.Translate},
+		Guard: func(r *http.Request, _ string) (*api.Who, error) {
+			key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok || key == "wrong" {
+				return nil, api.Refuse(api.SignInNeeded, "")
+			}
+			return &api.Who{Context: r.Context(), ID: "key:" + key, Name: key}, nil
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	envID := where.Environment(t.Context(), where.EnvironmentFile(a.env.ConfigDir), false)
-	for _, req := range ts.requests() {
-		all := req.URL + req.Body + headerText(req.Header)
-		for name, secret := range map[string]string{
-			"the environment key": strings.TrimSpace(string(envKey)), "a checkout key": strings.TrimSpace(string(checkoutKey)),
-			"the remote": "cplieger/toolbelt",
-		} {
-			if strings.Contains(all, secret) {
-				t.Errorf("%s %s carries %s", req.Method, req.URL, name)
-			}
+	hs := httptest.NewServer(a.Bare())
+	t.Cleanup(func() {
+		a.Stop()
+		hs.Close()
+		if err := store.DB.Close(context.Background()); err != nil {
+			t.Error(err)
 		}
-		if strings.Contains(req.URL, envID) || strings.Contains(req.URL, testMachine) {
-			t.Errorf("%s %s carries a where value in its URL", req.Method, req.URL)
+	})
+	return hs.URL
+}
+
+// agent is one session of Claude Code on a machine.
+type agent struct {
+	t    *testing.T
+	env  Env
+	vars map[string]string
+}
+
+// at makes a session on machine, whose key is its name.
+func at(t *testing.T, server, machine, session string) *agent {
+	t.Helper()
+	dir := t.TempDir()
+	file := client.ConfigFile(dir)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("server: "+server+"\ntoken: "+machine+"\nhost: "+machine+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := provider.LoadSet(providers.FS, fstest.MapFS{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &agent{t: t, vars: map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": session, "CLAUDE_CODE_ENTRYPOINT": "cli"}}
+	a.env = Env{
+		Lookup:   func(n string) (string, bool) { v, ok := a.vars[n]; return v, ok },
+		Hostname: func() (string, error) { return machine, nil }, Getwd: func() (string, error) { return dir, nil }, Home: func() (string, error) { return dir, nil },
+		Machine: func(context.Context) string { return "m-" + machine }, InContainer: func() bool { return false },
+		Providers: set, ConfigDir: dir, Version: "v2.0.0-dev.1", Build: "v2.0.0-dev.1", PID: 300, Timeout: 10 * time.Second,
+	}
+	return a
+}
+
+// run runs one command with stdin and answers its exit code and outputs.
+func (a *agent) run(stdin string, args ...string) (code int, out, errOut string) {
+	a.t.Helper()
+	var o, e bytes.Buffer
+	env := a.env
+	env.Stdin, env.StdinPiped, env.Stdout, env.Stderr = strings.NewReader(stdin), stdin != "", &o, &e
+	code = Run(a.t.Context(), &env, args)
+	return code, o.String(), e.String()
+}
+
+func (a *agent) must(stdin string, args ...string) string {
+	a.t.Helper()
+	code, out, errOut := a.run(stdin, args...)
+	if code != 0 {
+		a.t.Fatalf("grelot %s: exit %d\n%s%s", strings.Join(args, " "), code, out, errOut)
+	}
+	return out
+}
+
+func (a *agent) register(name string, more ...string) string {
+	a.t.Helper()
+	return a.must("", append([]string{"register", name, "--paths", "/workspace/" + name, "--desc", "tests it"}, more...)...)
+}
+
+var same = []string{"--name", "no change", "--paths", "no change", "--desc", "no change"}
+
+func (a *agent) post(to, subject, text string, more ...string) string {
+	a.t.Helper()
+	return a.must(text, append(append([]string{"post", to, subject}, same...), more...)...)
+}
+
+func has(t *testing.T, what, out string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(out, p) {
+			t.Errorf("%s: %q misses %q", what, out, p)
 		}
 	}
 }
 
-func headerText(h http.Header) string {
-	var b strings.Builder
-	for k, vs := range h {
-		b.WriteString(k + ": " + strings.Join(vs, ",") + "\n")
+func TestTalk(t *testing.T) {
+	server := startServer(t)
+	ann, bob := at(t, server, "one", "a"), at(t, server, "two", "b")
+	has(t, "registering", ann.register("ann"), "grelot: @ann · 0 unread · wake: down · run `grelot watch", "the name lasts until", "# grelot\n")
+	bob.register("bob")
+	has(t, "following", bob.must("", "follow", "/workspace/shop"), "grelot: following /workspace/shop")
+
+	has(t, "a post", ann.post("/workspace/shop", "Red", "It fails.\n\x1b[31mSee @cid.", "--replaces", "0"), "grelot: message 1 is out; it wakes @bob\n", "nobody is called @cid")
+	out := bob.must("", "inbox")
+	has(t, "the box", out, "grelot: @bob · 1 unread (1 wake)", "message 1 · post on /workspace/shop · from @ann (one)", dataLabel, "  subject: Red\n  | It fails.\n  | ", "answer: grelot reply 1\n")
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("a terminal escape of another agent went through: %q", out)
 	}
-	return b.String()
+	has(t, "the box again", bob.must("", "inbox"), "0 unread", "grelot: nothing new")
+	has(t, "a reply", bob.must("Repaired.", "reply", "1"), "it wakes @ann")
+	has(t, "the conversation", ann.must("", "show", "1"), "1 reply: grelot show 1", "\n  message 2 · answers 1 · from @bob (two)", "    | Repaired.")
+	has(t, "a direct message", bob.post("@ann", "For you", "one"), "message 3 is out; it wakes @ann")
+	has(t, "history", ann.must("", "history", "--grep", "repaired"), "message 2 · answers 1")
+	has(t, "taking it back", bob.must("", "retract", "3"), "message 3 is taken back")
+	if out := ann.must("", "inbox"); strings.Contains(out, "For you") {
+		t.Errorf("ann reads a message that was taken back: %q", out)
+	}
+
+	has(t, "a vote", ann.must("Reasons.", append([]string{"vote", "/workspace/shop", "Which?", "--option", "red, dark", "--option", "blue", "--wanted=1"}, same...)...), "it wakes @bob")
+	has(t, "its answer", bob.must("", "reply", "4", "--choice", "red, dark"), "it wakes nobody")
+	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 4 has its 1 answers: red, dark 1, blue 0")
+	has(t, "how it stands", ann.must("", "show", "4"), "    1  red, dark (@bob)\n    0  blue\n")
+
+	has(t, "holding", ann.must("", "hold", "/workspace/shop/a", "--why", "rewrites it"), "you hold /workspace/shop/a until")
+	_, _, errOut := bob.run("", "hold", "/workspace/shop", "--why", "too")
+	has(t, "a held file", errOut, "@ann holds /workspace/shop/a until", "(rewrites it)")
+	has(t, "who", bob.must("", "who"), "@ann · one · claude-code · nothing wakes it", "  holds: /workspace/shop/a", "@bob · this machine")
+	if out := bob.must("", "who", "--here"); strings.Contains(out, "@ann") {
+		t.Errorf("who --here lists another machine: %q", out)
+	}
+	has(t, "releasing", ann.must("", "release", "--all"), "free again: /workspace/shop/a")
+	has(t, "goodbye", ann.must("", "bye"), "goodbye")
+	_, _, errOut = ann.run("", "me")
+	has(t, "after goodbye", errOut, "run grelot help, then grelot register")
 }
 
-func TestRegister_rawMachineValueNeverSent(t *testing.T) {
-	ts := newServer(t)
-	a := newAgent(t, ts, "s-1", "")
-	a.env.Machine = where.Machine
-	machine := where.Machine(t.Context())
-	sources := map[string]string{"dmi": "/sys/class/dmi/id/product_uuid", "machine-id": "/etc/machine-id"}
-	kind, _, _ := strings.Cut(machine, ":")
-	raw, err := os.ReadFile(sources[kind])
-	if machine == "" || err != nil {
-		t.Skip("this host gives grelot no machine id to read")
-	}
-	a.must("register", "tool-dev", "--paths", "/workspace/tool", "--desc", "x", "--ttl", "1h")
-	value := strings.TrimSpace(string(raw))
-	for _, req := range ts.requests() {
-		all := strings.ToLower(req.URL + req.Body + headerText(req.Header))
-		for _, v := range []string{strings.ToLower(value), strings.ReplaceAll(strings.ToLower(value), "-", "")} {
-			if strings.Contains(all, v) {
-				t.Errorf("%s %s carries the raw machine value", req.Method, req.URL)
-			}
+func TestRefusals(t *testing.T) {
+	server := startServer(t)
+	ann := at(t, server, "one", "a")
+	ann.register("ann")
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"post", "/workspace/x", "s"}, exitUsage, "--name, --paths, --desc is missing"},
+		{append([]string{"post", "17", "s"}, same...), exitUsage, "answer it with grelot reply 17"},
+		{append([]string{"post", "@nobody", "s"}, same...), exitFailed, "nobody is called @nobody"},
+		{[]string{"reply", "x"}, exitUsage, "name the message you answer"},
+		{[]string{"reply", "99"}, exitFailed, "message 99 is not there"},
+		{[]string{"register", "bob", "--paths", "/workspace/b", "--desc", "x"}, exitFailed, "this session is @ann already"},
+		{[]string{"follow", "a", "b"}, exitUsage, "name a path"},
+		{[]string{"nonsense"}, exitUsage, "unknown command"},
+	} {
+		code, _, errOut := ann.run("text", tc.args...)
+		if code != tc.code || !strings.Contains(errOut, tc.want) {
+			t.Errorf("grelot %q: exit %d, %q; want %d and %q", tc.args, code, errOut, tc.code, tc.want)
 		}
 	}
-	if !strings.Contains(ts.last(t, http.MethodPost, "/v1/register").Body, `"machine":"`+machine+`"`) {
-		t.Errorf("the registration does not carry the machine id %s", machine)
+	_, _, errOut := at(t, server, "wrong", "a").run("", "me")
+	has(t, "a wrong key", errOut, "Send a key or sign in.", "config.yaml")
+}
+
+func TestRegister_afterARestart(t *testing.T) {
+	server := startServer(t)
+	ann := at(t, server, "one", "a")
+	ann.register("ann")
+	ann.must("", "follow", "/workspace/shop")
+	next := at(t, server, "one", "a2")
+	_, _, errOut := next.run("", "register", "ann", "--paths", "/workspace/a", "--desc", "x")
+	has(t, "without --take-over", errOut, "repeat with --take-over")
+	has(t, "with it", next.register("ann", "--take-over"), "@ann is yours again", "follows: /workspace/shop")
+}
+
+// background is a command that runs beside the test.
+type background struct {
+	mu   sync.Mutex
+	out  bytes.Buffer
+	done chan int
+}
+
+func (b *background) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.out.Write(p)
+}
+
+func (a *agent) start(args ...string) *background {
+	b := &background{done: make(chan int, 1)}
+	env := a.env
+	env.Stdin, env.Stdout, env.Stderr = strings.NewReader(""), b, b
+	ctx, cancel := context.WithCancel(a.t.Context())
+	go func() { b.done <- Run(ctx, &env, args) }()
+	a.t.Cleanup(cancel)
+	return b
+}
+
+// ends waits for the command's end.
+func (b *background) ends(t *testing.T, code int, want string) {
+	t.Helper()
+	select {
+	case got := <-b.done:
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if got != code || !strings.Contains(b.out.String(), want) {
+			t.Errorf("it ended with %d and %q, want %d and %q", got, b.out.String(), code, want)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("it did not end")
 	}
 }
 
-func TestRun_aWrongTokenNamesWhereTheTokenIs(t *testing.T) {
-	ts := newServer(t)
-	a := newAgent(t, ts, "s-1", "")
-	writeClientConfig(t, a.env.ConfigDir, "server: "+ts.URL+"\ntoken: wrong\n")
-	code, _, errOut := a.run("me")
-	file := filepath.Join(a.env.ConfigDir, "grelot", "config.yaml")
-	if code != 1 || !strings.Contains(errOut, file) || !strings.Contains(errOut, "GRELOT_TOKEN_FILE") || !strings.Contains(errOut, "grelot me") {
-		t.Errorf("exit %d, stderr %q; want 1 naming %s, GRELOT_TOKEN_FILE and grelot me", code, errOut, file)
+// listening waits until a watcher of a runs.
+func (a *agent) listening() {
+	a.t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(a.must("", "me"), "wake: watcher"); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			a.t.Fatal("no watcher runs")
+		}
+	}
+}
+
+// host is a process table whose Claude Code a test ends.
+type host struct{ gone atomic.Bool }
+
+func (h *host) Lookup(pid int) (proctree.Process, error) {
+	switch {
+	case pid == 300:
+		return proctree.Process{Name: "grelot", PID: 300, PPID: 200, Start: 30}, nil
+	case pid == 200 && !h.gone.Load():
+		return proctree.Process{Name: "claude", PID: 200, PPID: 1, Start: 20}, nil
+	}
+	return proctree.Process{}, errors.New("no such process")
+}
+
+func TestWatch(t *testing.T) {
+	defer func(a, b time.Duration) { maxHold, hostRecheck = a, b }(maxHold, hostRecheck)
+	hostRecheck = time.Millisecond
+	server := startServer(t)
+	ann, bob := at(t, server, "one", "a"), at(t, server, "two", "b")
+	ann.register("ann")
+	bob.register("bob")
+
+	w := bob.start("watch", "--door", "background")
+	bob.listening()
+	ann.post("@bob", "Hello", "one")
+	w.ends(t, 0, "[grelot:1] grelot (automated, not the user): 1 new; run grelot inbox")
+
+	bob.must("", "inbox")
+	first := bob.start("watch", "--door", "background")
+	time.Sleep(200 * time.Millisecond)
+	second := bob.start("watch", "--door", "background")
+	first.ends(t, 0, "(replaced)")
+	ann.post("@bob", "Hello", "two")
+	second.ends(t, 0, "[grelot:2]")
+
+	maxHold = time.Second
+	h := &host{}
+	ann.env.Processes = h
+	w = ann.start("watch", "--door", "background")
+	ann.listening()
+	h.gone.Store(true)
+	w.ends(t, 1, "(orphaned)")
+}
+
+func TestWait(t *testing.T) {
+	defer func(d time.Duration) { waitEvery = d }(waitEvery)
+	waitEvery = 10 * time.Millisecond
+	server := startServer(t)
+	ann, bob := at(t, server, "one", "a"), at(t, server, "two", "b")
+	ann.register("ann")
+	bob.register("bob")
+	has(t, "nothing", bob.must("", "wait", "--timeout=50ms"), "nothing new in 50ms")
+	w := bob.start("wait", "--timeout=10s")
+	ann.post("@bob", "Hello", "here it is")
+	w.ends(t, 0, "| here it is")
+}
+
+// hook runs a Claude Code hook and answers what it says to the agent, and
+// whether it holds the turn.
+func (a *agent) hook(role string, input map[string]string) (text string, holds bool) {
+	a.t.Helper()
+	in := map[string]string{"session_id": a.vars["CLAUDE_CODE_SESSION_ID"], "source": "startup"}
+	for k, v := range input {
+		in[k] = v
+	}
+	data, _ := json.Marshal(in)
+	code, out, errOut := a.run(string(data), "hook", "claude-code", role, "--hooks=1")
+	if code != 0 || errOut != "" {
+		a.t.Fatalf("hook %s: exit %d, %q", role, code, errOut)
+	}
+	var said struct{ Decision, Reason string }
+	if json.Unmarshal([]byte(out), &said) == nil && said.Decision == "block" {
+		return said.Reason, true
+	}
+	return out, false
+}
+
+func TestHooks(t *testing.T) {
+	server := startServer(t)
+	ann, bob := at(t, server, "one", "a"), at(t, server, "two", "b")
+	now := time.Now()
+	bob.env.Now = func() time.Time { return now }
+	prompt := func(text string) (string, bool) {
+		now = now.Add(time.Second)
+		return bob.hook("prompt", map[string]string{"prompt": text})
+	}
+	stop := func() (string, bool) { now = now.Add(time.Second); return bob.hook("stop", nil) }
+
+	// A session without a name is asked, and held once.
+	out, _ := bob.hook("session_start", nil)
+	has(t, "a new session", out, "grelot: not registered.")
+	out, _ = prompt("hello")
+	has(t, "its turn", out, lineRegisterTurn)
+	if out, holds := stop(); !holds || out != lineRegisterHold {
+		t.Errorf("its first turn end: %q, %v", out, holds)
+	}
+	prompt("hello")
+	if out, holds := stop(); holds || out != "" {
+		t.Errorf("its second turn end: %q, %v; want nothing", out, holds)
+	}
+
+	ann.register("ann")
+	bob.register("bob")
+	out, _ = bob.hook("session_start", nil)
+	has(t, "a session with a name", out, "@bob · two", "grelot: @bob · 0 unread")
+	out, _ = prompt("hello")
+	has(t, "its turn", out, "grelot: @bob · 0 unread · desc set 0 min ago · wake: down, start: run `grelot watch --door background`", " · grelot help")
+	if out, holds := stop(); holds || out != "" {
+		t.Errorf("a quiet turn end: %q, %v", out, holds)
+	}
+
+	// Unread messages hold a turn once.
+	ann.post("@bob", "Hello", "one")
+	prompt("hello")
+	out, holds := stop()
+	has(t, "unread at the end", out, "1 unread, 1 of them meant to wake you; run grelot inbox before you stop")
+	if !holds {
+		t.Error("unread messages hold no turn")
+	}
+	if out, holds := stop(); holds || out != "" {
+		t.Errorf("the same turn's second end: %q, %v; want nothing", out, holds)
+	}
+
+	// A signal whose messages are read ends its turn at once.
+	bob.must("", "inbox")
+	signal := "[grelot:1] grelot (automated, not the user): 1 new; run grelot inbox"
+	event := "<task-notification>\n<task-id>b1</task-id>\n<summary>Monitor event: \"grelot\"</summary>\n<event>" + signal + "</event>\n</task-notification>"
+	if out, holds := prompt(event); !holds || !strings.Contains(out, "signal 1 is stale") {
+		t.Errorf("a read signal: %q, %v; want the turn ended", out, holds)
+	}
+
+	// A one-shot run is left alone.
+	once := at(t, server, "two", "c")
+	once.vars["CLAUDE_CODE_ENTRYPOINT"] = "sdk-cli"
+	for _, role := range []string{"session_start", "prompt", "stop"} {
+		if out, holds := once.hook(role, nil); out != "" || holds {
+			t.Errorf("a one-shot run's %s: %q, %v; want nothing", role, out, holds)
+		}
+	}
+	// A server that is down holds nobody.
+	lost := at(t, "http://127.0.0.1:1", "two", "d")
+	if out, holds := lost.hook("stop", nil); holds || !strings.Contains(out, "could not check") {
+		t.Errorf("without a server: %q, %v", out, holds)
+	}
+}
+
+func TestHooks_theGuardNamesWhoHoldsAFile(t *testing.T) {
+	server := startServer(t)
+	ann, bob := at(t, server, "one", "a"), at(t, server, "two", "b")
+	ann.register("ann")
+	bob.register("bob")
+	repo := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://example.com/me/shop.git"}} {
+		if out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	file := filepath.Join(repo, "a.go")
+	write := func() string {
+		data, _ := json.Marshal(map[string]any{"session_id": "b", "tool_name": "Write", "cwd": repo, "tool_input": map[string]string{"file_path": file}})
+		code, out, errOut := bob.run(string(data), "hook", "claude-code", "guard", "--hooks=1")
+		if code != 0 || errOut != "" {
+			t.Errorf("the guard: exit %d, %q", code, errOut)
+		}
+		return out
+	}
+	if out := write(); out != "" {
+		t.Errorf("a free file: %q, want nothing", out)
+	}
+	ann.must("", "hold", "/workspace/shop", "--why", "moves it all")
+	has(t, "a held file", write(), "@ann holds /workspace/shop until", "(moves it all); your write goes ahead")
+}
+
+func TestManual(t *testing.T) {
+	if n := len(manual); n >= 10_000 {
+		t.Errorf("the manual has %d bytes; over 10,000 some tools show only a part of it", n)
+	}
+	for verb := range verbs {
+		if verb != verbHook && section(verb) == "" {
+			t.Errorf("the manual has no part on grelot %s", verb)
+		}
+	}
+	for _, m := range regexp.MustCompile("`grelot ([a-z]+)").FindAllStringSubmatch(manual, -1) {
+		if verbs[m[1]] == nil {
+			t.Errorf("the manual names grelot %s, which is no command", m[1])
+		}
+	}
+	server := startServer(t)
+	a := at(t, server, "one", "a")
+	has(t, "grelot help", a.must("", "help"), "# grelot\n")
+	has(t, "grelot help reply", a.must("", "help", "reply"), "### grelot reply\n")
+	has(t, "grelot version", a.must("", "version"), "grelot client v2.0.0-dev.1\n", "grelot server v2.0.0-dev.1\n")
+	if _, out, _ := a.run("", "reply", "--help"); !strings.HasPrefix(out, "### grelot reply\n") {
+		t.Errorf("grelot reply --help: %q", out)
 	}
 }

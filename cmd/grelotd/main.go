@@ -104,8 +104,9 @@ type app struct {
 	api  *api.API
 }
 
-// open opens the files in data and puts the calls together.
-func open(ctx context.Context, data string, seal *sealed.Sealer, site string) (a *app, err error) {
+// open opens the files in data and puts the calls together. text describes
+// them.
+func open(ctx context.Context, data string, seal *sealed.Sealer, site string, text []byte) (a *app, err error) {
 	a = &app{}
 	defer func() {
 		if err != nil {
@@ -123,7 +124,7 @@ func open(ctx context.Context, data string, seal *sealed.Sealer, site string) (a
 	}
 	s := &serve.Server{Talk: a.talk, Version: version}
 	a.api, err = api.New(api.Config{
-		Title: "grelot", Version: apiVersion, Description: description,
+		Title: "grelot", Version: apiVersion, Description: text,
 		Permissions: a.door.Permissions(), Calls: append(a.door.Calls(), s.Calls()...),
 		Guard: a.door.Guard, GuardCodes: door.GuardCodes(), FieldCodes: door.FieldCodes(),
 		Translate: []func(error) *api.Error{serve.Translate}, Log: slog.Default(),
@@ -166,7 +167,7 @@ func run(ctx context.Context) (err error) {
 	if len(s.public) > 0 {
 		site = s.public[0]
 	}
-	a, err := open(ctx, s.data, key.Sealer(), site)
+	a, err := open(ctx, s.data, key.Sealer(), site, description)
 	if err != nil {
 		return err
 	}
@@ -219,7 +220,7 @@ func generate(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	a, err := open(ctx, dir, sealed.NewEphemeral(), "")
+	a, err := open(ctx, dir, sealed.NewEphemeral(), "", nil)
 	if err != nil {
 		return err
 	}
