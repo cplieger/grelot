@@ -88,6 +88,15 @@ func watchPair(t *testing.T) (ts *testServer, reader, writer *agent) {
 	return ts, reader, writer
 }
 
+// execDoor gives a a door that appends each line to the file it answers.
+func (a *agent) execDoor() (file string) {
+	a.t.Helper()
+	file = filepath.Join(a.t.TempDir(), "lines")
+	door := `  - {name: run, layer: 2, transport: exec, argv: [sh, -c, 'printf "%s\n" "$1" >> "$2"', sh, '{{.Line}}', '` + file + `']}` + "\n"
+	a.env.Providers = providerSet(a.t, "alpha", alphaDoors+door, "beta", betaFile)
+	return file
+}
+
 func (a *agent) postTo(target, body string) {
 	a.t.Helper()
 	a.mustPost(body, target, "Question: shape", "--name", "no change", "--paths", "no change", "--desc", "no change")
@@ -179,11 +188,11 @@ func TestWatch_aCancelMidPoll(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			args, file := c.args, ""
-			if c.exec {
-				file = filepath.Join(t.TempDir(), "lines")
-				args = []string{"--transport", "exec", "--", "sh", "-c", `printf '%s\n' "$1" >> "$2"`, "sh", "{{.Line}}", file}
-			}
 			ts, reader, _ := watchPair(t)
+			if c.exec {
+				file = reader.execDoor()
+				args = []string{"--door", "run"}
+			}
 			w := reader.start(append([]string{"watch"}, args...)...)
 			awaitRequest(t, ts, "/v1/events/wait")
 			w.cancel()
@@ -213,8 +222,8 @@ func TestWatch_aRunEndingErrorRunsAnExecDoorWithTheEndLine(t *testing.T) {
 	}))
 	defer fake.Close()
 	a := newAgent(t, &testServer{URL: fake.URL}, "s-1", "")
-	file := filepath.Join(t.TempDir(), "lines")
-	code, out, errOut := a.run("watch", "--transport", "exec", "--", "sh", "-c", `printf '%s\n' "$1" >> "$2"`, "sh", "{{.Line}}", file)
+	file := a.execDoor()
+	code, out, errOut := a.run("watch", "--door", "run")
 	if code != exitFailed || out != "" || !strings.Contains(errOut, "refused") {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing and the refusal", code, out, errOut)
 	}
@@ -282,10 +291,25 @@ func TestWatch_byHand(t *testing.T) {
 			t.Errorf("stdout %q, want the signal line", got)
 		}
 	})
-	t.Run("exec", func(t *testing.T) {
+	t.Run("exec is refused", func(t *testing.T) {
+		_, reader, _ := watchPair(t)
+		file := filepath.Join(t.TempDir(), "made")
+		for _, args := range [][]string{
+			{"--transport", "exec", "--", "touch", file},
+			{"--transport", "exec"},
+			{"--transport", "exit", "--", "touch", file},
+			{"--", "touch", file},
+		} {
+			code, _, errOut := reader.run(append([]string{"watch"}, args...)...)
+			if _, err := os.Stat(file); code != exitUsage || err == nil || !strings.Contains(errOut, "set up in a provider file") {
+				t.Errorf("watch %q: exit %d, %q, file %v; want a usage error and nothing run", args, code, errOut, err)
+			}
+		}
+	})
+	t.Run("a door that runs a program", func(t *testing.T) {
 		_, reader, writer := watchPair(t)
-		file := filepath.Join(t.TempDir(), "lines")
-		w := reader.start("watch", "--transport", "exec", "--", "sh", "-c", `printf '%s\n' "$1" >> "$2"`, "sh", "{{.Line}}", file)
+		file := reader.execDoor()
+		w := reader.start("watch", "--door", "run")
 		writer.postTo("@reader-dev", "hello")
 		deadline := time.Now().Add(10 * time.Second)
 		for {

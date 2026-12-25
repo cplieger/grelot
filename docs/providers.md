@@ -187,7 +187,7 @@ The end line says why the watcher stopped: `ended` after the session's end repor
 [grelot:end] grelot (automated, not the user): this watcher stopped (ended); run grelot me
 ```
 
-A watcher can also run with no door from a file: `grelot watch --transport stdout`, `--transport exit`, or `--transport exec -- <command> <args>`.
+A watcher can also run with no door from a file: `grelot watch --transport stdout` or `--transport exit`. A program to run needs a door in a provider file: a tool may let `grelot` run outside its sandbox, so grelot takes no program from its command line.
 
 ### `hooks`
 
