@@ -3,7 +3,7 @@ module github.com/cplieger/grelot/v2
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.41
+	github.com/cplieger/access v1.0.0-dev.42
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.34
 	github.com/cplieger/go/api v1.0.0-dev.4
 	github.com/cplieger/go/core v1.0.0-dev.1
