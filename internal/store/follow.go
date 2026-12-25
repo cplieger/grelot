@@ -17,9 +17,10 @@ type Followed struct {
 }
 
 // Follow adds path to c's identity's follows, so every post in a thread
-// at or under path reaches it, the first post included when no thread
-// lives there yet; a path its work paths or follows already reach is not
-// added, and the follow replaces those under it. It lasts until an
+// at or under path reaches it, waking it when the post opens with no
+// mention, the first post included when no thread lives there yet; a path
+// its follows already reach is not added, and the follow replaces those
+// under it. It lasts until an
 // unfollow or the identity's end, across the threads' expiries.
 // Refusals: KindInvalid for a bad path; KindGone for a session with no
 // live identity; KindForbidden for a delegate; KindFull for a follow it
@@ -118,7 +119,7 @@ func (w *wtx) followPath(me *identityRow, path string) ([]string, error) {
 	if slices.Contains(me.Follows, path) {
 		return nil, nil
 	}
-	if by := reachedBy(me, path); by != "" {
+	if by := followedBy(me, path); by != "" {
 		return []string{fmt.Sprintf("%s already reaches %s, so nothing was added", by, path)}, nil
 	}
 	if err := w.grow(); err != nil {

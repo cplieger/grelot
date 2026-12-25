@@ -4,6 +4,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"unicode"
 )
@@ -12,17 +13,22 @@ import (
 const everyone = "all"
 
 // address wakes, for a path post, only the identities its opening
-// mentions name, as wakeNamed says, or every recipient when one is @all;
-// the others get the post quietly. Each name of no identity, live or
-// dormant, adds a notice, and so does a post that woke none of its
-// recipients.
+// mentions name, as wakeNamed says, or every recipient when one is @all,
+// or, when it opens with no mention, the followers of its path; the others
+// get the post quietly. Each name of no identity, live or dormant, adds a
+// notice, and so does a post that woke none of its recipients.
 func (w *wtx) address(me *identityRow, rt *route, body string) error {
 	if rt.thread.Kind != kindPath {
 		return nil
 	}
 	rt.woken = map[uint64]bool{}
+	names := mentions(body)
+	if len(names) == 0 {
+		maps.Copy(rt.woken, rt.followers)
+		delete(rt.woken, me.ID)
+	}
 	all := false
-	for _, name := range mentions(body) {
+	for _, name := range names {
 		if name == everyone {
 			all = true
 			continue

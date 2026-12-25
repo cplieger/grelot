@@ -111,7 +111,7 @@ func TestThreaded_setForGoodByAFollowOrAPathPost(t *testing.T) {
 		"a path poster":                 {poster.ID, true},
 		"an announce and direct poster": {other.ID, false},
 		"a delegate's path post":        {d.ID, false},
-		"a follow of its own work path": {own.ID, false},
+		"a follow of its own work path": {own.ID, true},
 	} {
 		if got := getIdentity(t, s, tc.id).Threaded; got != tc.want {
 			t.Errorf("%s: threaded %v, want %v", name, got, tc.want)
@@ -146,21 +146,18 @@ func TestFollow_aPathItsFollowsCoverIsNotAdded(t *testing.T) {
 	}
 }
 
-func TestFollow_aPathItsWorkPathReachesIsNotAdded(t *testing.T) {
+func TestFollow_aPathItsWorkPathReachesIsAdded(t *testing.T) {
 	s, _, _ := openIdentityStore(t)
 	b := regAt(t, s, "bravo", repoGrelot)
-	got := mustFollowed(t, s, sess("bravo"), repoGrelot+"/internal")
-	if len(got.Identity.Follows) != 0 {
-		t.Errorf("follows %v, want none", got.Identity.Follows)
-	}
-	if !slices.ContainsFunc(got.Notices, func(n string) bool { return strings.Contains(n, "your work path "+repoGrelot) }) {
-		t.Errorf("notices %q, want one naming the work path %s that reaches it", got.Notices, repoGrelot)
+	followed := []string{repoGrelot + "/internal"}
+	if got := mustFollowed(t, s, sess("bravo"), followed[0]); !slices.Equal(got.Identity.Follows, followed) {
+		t.Errorf("follows %v, want %v: the work path delivers quietly and the follow wakes", got.Identity.Follows, followed)
 	}
 	for i := range 3 {
 		mustPost(t, s, posting(sess("bravo"), Target{Path: fmt.Sprintf("%s/pkg%d", repoGrelot, i)}))
 	}
-	if row := getIdentity(t, s, b.ID); len(row.Follows) != 0 || !row.Threaded {
-		t.Errorf("after posts under its own work path: follows %v, threaded %v; want none and threaded", row.Follows, row.Threaded)
+	if row := getIdentity(t, s, b.ID); !slices.Equal(row.Follows, followed) || !row.Threaded {
+		t.Errorf("after posts under its own work path: follows %v, threaded %v; want %v and threaded", row.Follows, row.Threaded, followed)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,6 +136,7 @@ func TestFollow_onANearlyFullStoreIsRefusedWithThePostsText(t *testing.T) {
 	s, _, _ := openIdentityStore(t)
 	regAt(t, s, "alpha", repoGrelot)
 	b := regAt(t, s, "bravo", repoSubflux)
+	mustFollow(t, s, sess("bravo"), repoSubflux)
 	s.space = inUse(DefaultMaxBytes)
 	_, _, perr := s.Post(t.Context(), Keyed{}, new(posting(sess("alpha"), Target{Agent: "bravo"})))
 	_, ferr := s.Follow(t.Context(), Keyed{}, Caller{Session: sess("bravo")}, "/workspace/marotte")
@@ -142,11 +144,11 @@ func TestFollow_onANearlyFullStoreIsRefusedWithThePostsText(t *testing.T) {
 	if perr == nil || ferr.Error() != perr.Error() {
 		t.Errorf("follow refused with %q, want the post's %v", ferr, perr)
 	}
-	if f := getIdentity(t, s, b.ID).Follows; len(f) != 0 {
-		t.Errorf("follows %v after a refused follow, want none", f)
+	if f := getIdentity(t, s, b.ID).Follows; !slices.Equal(f, []string{repoSubflux}) {
+		t.Errorf("follows %v after a refused follow, want only the earlier %s", f, repoSubflux)
 	}
-	if got := mustFollowed(t, s, sess("bravo"), repoSubflux+"/internal"); len(got.Identity.Follows) != 0 {
-		t.Errorf("a follow its work path reaches: follows %v, want none added", got.Identity.Follows)
+	if got := mustFollowed(t, s, sess("bravo"), repoSubflux+"/internal"); !slices.Equal(got.Identity.Follows, []string{repoSubflux}) {
+		t.Errorf("a follow its follow reaches: follows %v, want none added", got.Identity.Follows)
 	}
 }
 
@@ -237,8 +239,8 @@ func TestStoreFull_takesEveryWriteThatAddsNothing(t *testing.T) {
 		name  string
 	}{
 		{name: "an ack", write: func() error { _, _, err := s.Ack(ctx, Keyed{}, bravo, seq, ""); return err }},
+		{name: "a follow already reached", write: func() error { _, err := s.Follow(ctx, Keyed{}, bravo, "/workspace/bolttable/docs"); return err }},
 		{name: "an unfollow", write: func() error { _, err := s.Unfollow(ctx, Keyed{}, bravo, "/workspace/bolttable"); return err }},
-		{name: "a follow already reached", write: func() error { _, err := s.Follow(ctx, Keyed{}, bravo, repoSubflux+"/internal"); return err }},
 		{name: "a repeated register", write: func() error {
 			r := registration(sess("alpha"), "alpha", envA(), repoGrelot)
 			r.Self = true

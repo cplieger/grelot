@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -257,8 +258,11 @@ func TestFollows_followAndUnfollowALiveThread(t *testing.T) {
 	if r := h.as(sessA, http.MethodDelete, "/v1/follows?path=/workspace/other", nil); r.status != http.StatusOK || !strings.Contains(fmt.Sprint(r.body["notices"]), "your reservation") {
 		t.Errorf("unfollow under a held reservation: %d %s, want 200 naming the reservation that still delivers it", r.status, r.raw)
 	}
-	if r := h.as(sessA, http.MethodPut, "/v1/follows?path="+repoGrelot, nil); r.status != http.StatusOK || !strings.Contains(fmt.Sprint(r.body["notices"]), "your work path "+repoGrelot) {
-		t.Errorf("follow of the work path: %d %s, want 200 saying the work path already reaches it", r.status, r.raw)
+	if r := h.as(sessA, http.MethodPut, "/v1/follows?path="+repoGrelot, nil); r.status != http.StatusOK || !slices.Contains(follows(r), any(repoGrelot)) {
+		t.Errorf("follow of the work path: %d %s, want 200 and the follow added", r.status, r.raw)
+	}
+	if r := h.as(sessA, http.MethodDelete, "/v1/follows?path="+repoGrelot, nil); r.status != http.StatusOK || !strings.Contains(fmt.Sprint(r.body["notices"]), "your work path "+repoGrelot) {
+		t.Errorf("unfollow of the followed work path: %d %s, want 200 naming the work path that still delivers it", r.status, r.raw)
 	}
 	if r := h.as(sessA, http.MethodDelete, "/v1/follows?path="+repoGrelot, nil); r.status != http.StatusConflict {
 		t.Errorf("unfollow under a work path: %d %s, want 409", r.status, r.raw)

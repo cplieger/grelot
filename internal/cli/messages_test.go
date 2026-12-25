@@ -316,8 +316,8 @@ func TestPost_anAddressedPathPostSaysWhoItWoke(t *testing.T) {
 		t.Errorf("output = %q, want the split: bee-dev woken, 1 quiet", out)
 	}
 	_, out, _ = a.postIn("the build is green", append([]string{dir, "Status"}, keep...)...)
-	if !regexp.MustCompile(`(?m): delivered to 2: 0 same environment, 2 other; 0 woken, 2 quiet$`).MatchString(out) {
-		t.Errorf("output = %q, want 2 quiet for a post that names nobody", out)
+	if !regexp.MustCompile(`(?m): delivered to 2: 0 same environment, 2 other; 2 woken \(@bee-dev, @cat-dev\), 0 quiet$`).MatchString(out) {
+		t.Errorf("output = %q, want both followers woken by a post that names nobody", out)
 	}
 	_, out, _ = a.postIn("@all: the build is red", append([]string{dir, "Freeze"}, keep...)...)
 	if !regexp.MustCompile(`(?m): delivered to 2: 0 same environment, 2 other$`).MatchString(out) {
