@@ -65,6 +65,9 @@ func TestNoPrivateNetworkAddresses(t *testing.T) {
 		if path.Base(name) == "openapi.json" { // written from the libraries' own texts too
 			continue
 		}
+		if path.Base(name) == "openapi.json" { // written from the libraries' own texts too
+			continue
+		}
 		path := filepath.Join(root, filepath.FromSlash(name))
 		info, err := os.Lstat(path)
 		if errors.Is(err, fs.ErrNotExist) {

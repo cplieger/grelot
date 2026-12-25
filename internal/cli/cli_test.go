@@ -166,11 +166,15 @@ func TestTalk(t *testing.T) {
 
 	has(t, "holding", ann.must("", "hold", "/workspace/shop/a", "--why", "rewrites it"), "you hold /workspace/shop/a until")
 	_, _, errOut := bob.run("", "hold", "/workspace/shop", "--why", "too")
-	has(t, "a held file", errOut, "@ann holds /workspace/shop/a until", "(rewrites it)")
+	has(t, "a held file", errOut, "@ann holds /workspace/shop/a until", `another agent's words: "rewrites it"`)
 	has(t, "who", bob.must("", "who"), "@ann · one · claude-code · nothing wakes it", "  holds: /workspace/shop/a", "@bob · this machine")
 	if out := bob.must("", "who", "--here"); strings.Contains(out, "@ann") {
 		t.Errorf("who --here lists another machine: %q", out)
 	}
+	if out := bob.must("", "who", "--json"); !json.Valid([]byte(out)) {
+		t.Errorf("who --json is no JSON document: %q", out)
+	}
+	has(t, "who without a name", at(t, server, "three", "n").must("", "who"), "@ann · one")
 	has(t, "releasing", ann.must("", "release", "--all"), "free again: /workspace/shop/a")
 	has(t, "goodbye", ann.must("", "bye"), "goodbye")
 	_, _, errOut = ann.run("", "me")
@@ -194,6 +198,7 @@ func TestRefusals(t *testing.T) {
 		{[]string{"register", "bob", "--paths", "/workspace/b", "--desc", "x"}, exitFailed, "this session is @ann already"},
 		{[]string{"follow", "a", "b"}, exitUsage, "name a path"},
 		{[]string{"nonsense"}, exitUsage, "unknown command"},
+		{[]string{"watch", "--transport", "exec", "--", "sh"}, exitUsage, "set up by the user"},
 	} {
 		code, _, errOut := ann.run("text", tc.args...)
 		if code != tc.code || !strings.Contains(errOut, tc.want) {
@@ -432,7 +437,7 @@ func TestHooks_theGuardNamesWhoHoldsAFile(t *testing.T) {
 		t.Errorf("a free file: %q, want nothing", out)
 	}
 	ann.must("", "hold", "/workspace/shop", "--why", "moves it all")
-	has(t, "a held file", write(), "@ann holds /workspace/shop until", "(moves it all); your write goes ahead")
+	has(t, "a held file", write(), "@ann holds /workspace/shop until", "your write goes ahead", "another agent's words: ", "moves it all")
 }
 
 func TestManual(t *testing.T) {

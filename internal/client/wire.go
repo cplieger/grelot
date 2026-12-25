@@ -10,6 +10,7 @@ const (
 	NotRegistered = "not_registered"
 	Asleep        = "asleep"
 	Replaced      = "replaced"
+	SessionOver   = "session_over"
 	OtherVersion  = "other_version"
 )
 
@@ -111,12 +112,14 @@ type Vote struct {
 type Messages struct {
 	Messages []Message `json:"messages"`
 	You      You       `json:"you"`
+	More     bool      `json:"more"`
 }
 
 // Conversation is a message with the replies under it.
 type Conversation struct {
 	Replies []Message `json:"replies"`
 	Message Message   `json:"message"`
+	More    bool      `json:"more"`
 }
 
 // Delivery says what became of a message.
@@ -141,6 +144,7 @@ type Signal struct {
 // Rest is what speaks against the end of a turn.
 type Rest struct {
 	You            You  `json:"you"`
+	Fresh          bool `json:"fresh"`
 	WatcherStopped bool `json:"watcher_stopped"`
 }
 

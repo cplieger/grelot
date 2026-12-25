@@ -278,6 +278,7 @@ func (r *run) who(ctx context.Context, args []string) error {
 	if *all {
 		q.Set("asleep", "true")
 	}
+	r.statusShown = *asJSON // then the answer is one JSON document
 	var got client.Everybody
 	if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: "/api/agents", Query: q}, &got); err != nil {
 		return err

@@ -249,13 +249,18 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	return r.showBox(ctx, *limit)
 }
 
+// screen is about how many bytes of text one answer prints: a tool shows its
+// agent no more than some 30,000 characters of a command's output, and what
+// it cuts off would be marked as read.
+const screen = "20000"
+
 // showBox prints what is new, then marks what it printed as read. A page it
 // could not write whole stays unread.
 func (r *run) showBox(ctx context.Context, limit int) error {
 	r.catchPipe()
 	out := r.trackOutput()
 	var page client.Messages
-	if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: "/api/box", Query: url.Values{"limit": {strconv.Itoa(limit)}}}, &page); err != nil {
+	if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: "/api/box", Query: url.Values{"limit": {strconv.Itoa(limit)}, "bytes": {screen}}}, &page); err != nil {
 		return err
 	}
 	if len(page.Messages) == 0 {
@@ -315,14 +320,14 @@ func writeMessage(w io.Writer, m *client.Message, indent string) {
 		label = ""
 	}
 	fmt.Fprintf(w, "%s%s%s\n", indent, strings.Join(head, " · "), label)
-	if m.Kind != "reply" || indent == "" {
+	if (m.Kind != "reply" || indent == "") && m.Subject != "" {
 		fmt.Fprintf(w, "%s  subject: %s\n", indent, safe(m.Subject))
 	}
 	if m.Choice != "" {
 		fmt.Fprintf(w, "%s  chooses: %s\n", indent, safe(m.Choice))
 	}
 	if m.Newer != 0 {
-		fmt.Fprintf(w, "%s  replaced by message %d\n", indent, m.Newer)
+		fmt.Fprintf(w, "%s  its text is replaced by message %d\n", indent, m.Newer)
 	}
 	if text := strings.TrimRight(strings.ReplaceAll(m.Text, "\r\n", "\n"), "\n"); text != "" {
 		for l := range strings.SplitSeq(text, "\n") {
@@ -372,17 +377,30 @@ func writeVote(w io.Writer, m *client.Message, indent string) {
 }
 
 func (r *run) show(ctx context.Context, args []string) error {
-	id, err := r.oneID(args, "read it with its replies")
+	fs := flags(r.verb)
+	after := fs.Int("after", 0, "")
+	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
+	id, err := r.oneID(rest, "read it with its replies")
+	if err != nil {
+		return err
+	}
+	q := url.Values{"bytes": {screen}}
+	if *after > 0 {
+		q.Set("after", strconv.Itoa(*after))
+	}
 	var c client.Conversation
-	if err := r.call(ctx, http.MethodGet, fmt.Sprintf("%s/%d", messagesPath, id), nil, &c); err != nil {
+	if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: fmt.Sprintf("%s/%d", messagesPath, id), Query: q}, &c); err != nil {
 		return err
 	}
 	writeMessage(r.Stdout, &c.Message, "")
 	for i := range c.Replies {
 		writeMessage(r.Stdout, &c.Replies[i], "  ")
+	}
+	if c.More && len(c.Replies) > 0 {
+		fmt.Fprintf(r.Stdout, "grelot: later replies: grelot show %d --after=%d\n", id, c.Replies[len(c.Replies)-1].ID)
 	}
 	return nil
 }
@@ -426,7 +444,7 @@ func (r *run) history(ctx context.Context, args []string) error {
 	if len(rest) > 0 {
 		return usagef(r.verb, "unexpected %q: grelot history takes only flags", rest[0])
 	}
-	q := url.Values{"limit": {strconv.Itoa(*limit)}}
+	q := url.Values{"limit": {strconv.Itoa(*limit)}, "bytes": {screen}}
 	if *path != "" {
 		p, err := r.place(ctx, *path)
 		if err != nil {
@@ -454,7 +472,7 @@ func (r *run) history(ctx context.Context, args []string) error {
 	for i := range got.Messages {
 		writeMessage(r.Stdout, &got.Messages[i], "")
 	}
-	if len(got.Messages) == *limit {
+	if got.More {
 		fmt.Fprintf(r.Stdout, "grelot: older ones: add --before=%d\n", got.Messages[len(got.Messages)-1].ID)
 	}
 	return nil

@@ -21,7 +21,7 @@ import (
 // rest went unchecked. A host may show them after the write's result, so
 // they read true before and after it.
 const (
-	lineGuardHeld   = "grelot: @%s holds %s until %s (%s); your write goes ahead. Settle it with them: grelot post '@%s'."
+	lineGuardHeld   = "grelot: @%s holds %s until %s; your write goes ahead. Settle it with them: grelot post '@%s'. Their reason, another agent's words: %q"
 	lineGuardMore   = "grelot: other agents hold more of what this write touches, %d not shown; grelot held lists them."
 	lineGuardCount  = "grelot: other agents hold what this write touches, %d not shown; grelot held lists them."
 	lineGuardCapped = "grelot: files after the first %d in this write were not checked."
@@ -140,5 +140,5 @@ func guardText(held []client.Held, capped bool, limit int, out *provider.Output)
 }
 
 func guardLine(f *client.Held) string {
-	return fmt.Sprintf(lineGuardHeld, safe(f.By), safe(f.Path), stamp(f.Until), safe(f.Why), safe(f.By))
+	return fmt.Sprintf(lineGuardHeld, safe(f.By), safe(f.Path), stamp(f.Until), safe(f.By), safe(f.Why))
 }

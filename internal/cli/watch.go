@@ -50,10 +50,10 @@ func (r *run) watch(ctx context.Context, args []string) error {
 		return err
 	case len(rest) > 0:
 		return usagef(r.verb, "unexpected %q: a command for the exec transport goes after --", rest[0])
+	case *byHand == string(provider.TransportExec) || dashes:
+		return usagef(r.verb, "a watcher that runs a program is set up by the user, in a provider file: --transport takes stdout or exit")
 	case *byHand != "" && *doorName != "":
 		return usagef(r.verb, "--door and --transport do not combine")
-	case *byHand == "" && dashes:
-		return usagef(r.verb, "a command after -- needs --transport exec")
 	}
 	if c, ok := r.Stdin.(io.Closer); ok {
 		_ = c.Close()
@@ -190,7 +190,7 @@ func watchDoor(p *provider.Provider, name, byHand string, argv []string) (*provi
 		names = append(names, d.Name)
 	}
 	if name == "" {
-		return nil, usagef("watch", "provider %s has no watcher door: run one by hand with --transport stdout, exit or exec", p.Name)
+		return nil, usagef("watch", "provider %s has no watcher door: run one by hand with --transport stdout or exit", p.Name)
 	}
 	if len(names) == 0 {
 		return nil, usagef("watch", "provider %s has no watcher door %q and no other: run one by hand with --transport", p.Name, name)
@@ -301,16 +301,20 @@ func holdUntil(until time.Time) time.Duration {
 // ends are the refusals that end a watcher for good, with the reason its end
 // line names.
 var ends = map[string]string{
-	client.Replaced: transport.EndReplaced, client.NotRegistered: transport.EndNone, client.Asleep: transport.EndDormant, client.OtherVersion: endUpgrade,
+	client.Replaced: transport.EndReplaced, client.SessionOver: transport.EndEnded, client.NotRegistered: transport.EndNone, client.Asleep: transport.EndDormant, client.OtherVersion: endUpgrade,
 }
 
 // once sends one wait of at most hold. done is a signal or an end; neither,
 // with no error, is a wait that passed with none.
 func (ws *watcher) once(ctx context.Context, hold time.Duration) (got polled, done bool, err error) {
 	seconds := max(1, int(hold.Round(time.Second)/time.Second))
+	q := url.Values{"seconds": {strconv.Itoa(seconds)}}
+	if ws.door.Transport == provider.TransportExit && ws.door.Hold == 0 {
+		q.Set("leaves", "true") // a polled one comes back by itself
+	}
 	var n client.Signal
 	_, err = ws.api.Do(ctx, &client.Request{
-		Method: http.MethodPost, Path: "/api/box/wait", Query: url.Values{"seconds": {strconv.Itoa(seconds)}},
+		Method: http.MethodPost, Path: "/api/box/wait", Query: q,
 		Timeout: time.Duration(seconds)*time.Second + waitMargin, Once: true,
 	}, &n)
 	if ae, ok := errors.AsType[*client.APIError](err); ok && ends[ae.Code] != "" {
@@ -367,7 +371,7 @@ func (r *run) wait(ctx context.Context, args []string) error {
 			return err
 		}
 		if me.You.Wakes > 0 {
-			return r.showBox(ctx, 20)
+			return r.showBox(ctx, 50)
 		}
 		if err := sleep(ctx, waitEvery); err != nil {
 			break

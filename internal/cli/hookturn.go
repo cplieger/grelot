@@ -239,8 +239,9 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	if role.Once && h.marks.Has(hook.MarkOnce, key) {
 		return nil
 	}
-	rest, err := h.turnEnds(ctx, role.Budget)
-	if h.heldThisTurn(c) {
+	again := h.heldThisTurn(c)
+	rest, err := h.turnEnds(ctx, role.Budget, again)
+	if again {
 		return nil
 	}
 	text, block := "", false
@@ -267,7 +268,8 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	return h.emit(role.Outputs.Block, text)
 }
 
-func (h *hookCall) turnEnds(ctx context.Context, budget time.Duration) (*client.Rest, error) {
+// turnEnds reports the end of a turn; again says that it was held already.
+func (h *hookCall) turnEnds(ctx context.Context, budget time.Duration, again bool) (*client.Rest, error) {
 	api, err := h.client()
 	if err != nil {
 		return nil, err
@@ -275,8 +277,25 @@ func (h *hookCall) turnEnds(ctx context.Context, budget time.Duration) (*client.
 	ctx, cancel := budgetCtx(ctx, budget)
 	defer cancel()
 	var rest client.Rest
-	_, err = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/api/box/turn-ends", Once: true}, &rest)
+	_, err = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/api/box/turn-ends", Query: url.Values{"again": {strconv.FormatBool(again)}}, Once: true}, &rest)
 	return &rest, err
+}
+
+// sessionEnds has the session's watcher end with it. A session end reported
+// from another session than the hook's own, a rewind for example, ends
+// nothing.
+func (h *hookCall) sessionEnds(ctx context.Context, budget time.Duration) {
+	c := h.classify("")
+	if c.Kind == hook.Replaced || c.Kind == hook.Child || c.Stdin != "" && c.Stdin != h.own {
+		return
+	}
+	api, err := h.client()
+	if err != nil {
+		return
+	}
+	ctx, cancel := budgetCtx(ctx, budget)
+	defer cancel()
+	_, _ = api.Do(ctx, &client.Request{Method: http.MethodPost, Path: "/api/agent/session-ends", Once: true}, nil)
 }
 
 // restText is what speaks against the end of the turn, "" for nothing. A
@@ -286,13 +305,14 @@ func (h *hookCall) restText(rest *client.Rest) string {
 	d := client.FirstWatcher(h.prov)
 	stopped := d != nil && d.Start != "" && (!rest.You.Watched || rest.WatcherStopped && d.Hold == 0)
 	switch {
-	case rest.You.Wakes > 0:
+	case h.oneShot(): // its last words are its answer
+	case rest.You.Wakes > 0 && rest.Fresh:
 		text := fmt.Sprintf(lineHold, rest.You.Unread, rest.You.Wakes)
 		if stopped {
 			text += " · wake: down, start: " + safe(d.Start)
 		}
 		return text
-	case stopped && rest.WatcherStopped && !h.oneShot():
+	case stopped && rest.WatcherStopped:
 		return fmt.Sprintf(lineDownHold, safe(d.Start))
 	}
 	return ""

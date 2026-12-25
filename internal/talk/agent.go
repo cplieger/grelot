@@ -35,6 +35,9 @@ const (
 	NotYours      = "not_yours"
 	TooLate       = "too_late"
 	Replaced      = "replaced"
+	Full          = "full"
+	TooFast       = "too_fast"
+	Over          = "session_over"
 )
 
 func refuse(code, format string, a ...any) error {
@@ -45,12 +48,14 @@ const (
 	maxAbout   = 280
 	maxPaths   = 16
 	maxFollows = 64
-	minLease   = time.Minute
-	maxLease   = 7 * 24 * time.Hour
+	// maxAgents bounds the names of one key, the sleeping and gone ones too.
+	maxAgents = 200
+	minLease  = time.Minute
+	maxLease  = 7 * 24 * time.Hour
 )
 
 var (
-	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
+	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$`)
 	// reserved are names a text means something else by.
 	reserved = []string{"all", "user", "grelot", "announce"}
 )
@@ -122,7 +127,7 @@ func checkPath(p string) error {
 
 func (r *Registration) check() error {
 	if !namePattern.MatchString(r.Name) || slices.Contains(reserved, r.Name) {
-		return refuse(Invalid, "a name has 2 to 48 lowercase letters, digits and hyphens, begins with a letter or digit, and is none of %s", strings.Join(reserved, ", "))
+		return refuse(Invalid, "a name has 2 to 48 lowercase letters, digits and hyphens, begins and ends with a letter or digit, and is none of %s", strings.Join(reserved, ", "))
 	}
 	if err := checkLease(r.Lease); err != nil {
 		return err
@@ -197,8 +202,13 @@ func (t *Talk) Register(ctx context.Context, s Speaker, r *Registration) (out Re
 				return err
 			}
 			a.Wrote = old.Wrote
-		} else if id, err = agents.NextID(tx); err != nil {
-			return err
+		} else {
+			if err = roomFor(tx.Read(), s.Key); err != nil {
+				return err
+			}
+			if id, err = agents.NextID(tx); err != nil {
+				return err
+			}
 		}
 		a.Name, a.About, a.Paths, a.Key, a.Session = r.Name, r.About, r.Paths, s.Key, s.Session
 		a.Host, a.OS, a.Machine, a.Lease, a.Until, a.Left = r.Host, r.OS, r.Machine, r.Lease, now.Add(r.Lease), false
@@ -209,6 +219,21 @@ func (t *Talk) Register(ctx context.Context, s Speaker, r *Registration) (out Re
 		t.fresh(out.ID)
 	}
 	return out, err
+}
+
+// roomFor refuses a new name for a key that has too many.
+func roomFor(r *bolttable.ReadTx, key string) error {
+	n := 0
+	err := agents.Scan(r, bolttable.Range{}, func(_ uint64, a *agent) (bool, error) {
+		if a.Key == key {
+			n++
+		}
+		return true, nil
+	})
+	if err == nil && n >= maxAgents {
+		return refuse(Full, "this machine has %d names already: leave with grelot bye where one is no longer needed", n)
+	}
+	return err
 }
 
 // emptyBox removes what an agent that is gone left unread.
@@ -274,11 +299,6 @@ type Change struct {
 
 // Set changes the speaker's agent and answers it.
 func (t *Talk) Set(ctx context.Context, s Speaker, c *Change) (Agent, error) {
-	if c.Lease != nil {
-		if err := checkLease(*c.Lease); err != nil {
-			return Agent{}, err
-		}
-	}
 	return t.edit(ctx, s, func(tx *bolttable.Tx, id uint64, a *agent) error {
 		return a.apply(tx.Read(), id, c)
 	})
@@ -287,6 +307,11 @@ func (t *Talk) Set(ctx context.Context, s Speaker, c *Change) (Agent, error) {
 func (a *agent) apply(r *bolttable.ReadTx, id uint64, c *Change) error {
 	if err := checkSelf(c.About, c.Paths); err != nil {
 		return err
+	}
+	if c.Lease != nil {
+		if err := checkLease(*c.Lease); err != nil {
+			return err
+		}
 	}
 	if c.Name != nil && *c.Name != a.Name {
 		if err := (&Registration{Name: *c.Name, About: "x", Lease: minLease}).check(); err != nil {
@@ -341,16 +366,17 @@ func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on 
 			return Agent{}, err
 		}
 	}
-	return t.edit(ctx, s, func(tx *bolttable.Tx, _ uint64, a *agent) error {
-		if post != 0 && on {
-			m, found, err := messages.Get(tx.Read(), post)
-			switch {
-			case err != nil:
+	return t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
+		if post != 0 {
+			m, err := readable(tx.Read(), me, post)
+			if err != nil && on {
 				return err
-			case !found:
-				return refuse(NotFound, "message %d is not there", post)
-			case m.First != 0:
+			}
+			if m.First != 0 {
 				post = m.First
+				if _, err := readable(tx.Read(), me, post); err != nil && on {
+					return err
+				}
 			}
 		}
 		if p != "" {

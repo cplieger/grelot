@@ -428,6 +428,10 @@
           "message": {
             "$ref": "#/components/schemas/Message"
           },
+          "more": {
+            "description": "Whether there are later replies that did not fit: ask with after.",
+            "type": "boolean"
+          },
           "replies": {
             "items": {
               "$ref": "#/components/schemas/Message"
@@ -441,7 +445,8 @@
         "required": [
           "you",
           "message",
-          "replies"
+          "replies",
+          "more"
         ],
         "type": "object"
       },
@@ -711,11 +716,18 @@
             "type": "array"
           },
           "you": {
-            "$ref": "#/components/schemas/You"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/You"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out for a session without a name."
           }
         },
         "required": [
-          "you",
           "agents"
         ],
         "type": "object"
@@ -1608,13 +1620,18 @@
             },
             "type": "array"
           },
+          "more": {
+            "description": "Whether there are more that did not fit.",
+            "type": "boolean"
+          },
           "you": {
             "$ref": "#/components/schemas/You"
           }
         },
         "required": [
           "you",
-          "messages"
+          "messages",
+          "more"
         ],
         "type": "object"
       },
@@ -2430,6 +2447,10 @@
       "Rest": {
         "description": "Rest is what speaks against resting now.",
         "properties": {
+          "fresh": {
+            "description": "True when something meant to wake it came since a turn was last held.",
+            "type": "boolean"
+          },
           "watcher_stopped": {
             "description": "True once each time the watcher has stopped: nothing would wake it.",
             "type": "boolean"
@@ -2440,6 +2461,7 @@
         },
         "required": [
           "you",
+          "fresh",
           "watcher_stopped"
         ],
         "type": "object"
@@ -3600,7 +3622,8 @@
           "asleep",
           "other_caller",
           "too_large",
-          "wrong_content_type"
+          "wrong_content_type",
+          "full"
         ],
         "x-max-bytes": 65536,
         "x-permission": "agents.speak"
@@ -3749,6 +3772,67 @@
           "wrong_content_type"
         ],
         "x-max-bytes": 65536,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/agent/session-ends": {
+      "post": {
+        "description": "Says that this session has ended: its watcher ends too, the name and its box stay.",
+        "operationId": "agent.session_ends",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "This turn was held already and only ends now.",
+            "in": "query",
+            "name": "again",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "agent"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_registered",
+          "asleep",
+          "other_caller"
+        ],
         "x-permission": "agents.speak"
       }
     },
@@ -3909,6 +3993,18 @@
             }
           },
           {
+            "description": "About so many bytes of text, 524288 at most; the last message may pass it.",
+            "in": "query",
+            "name": "bytes",
+            "required": false,
+            "schema": {
+              "maximum": 524288,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At most so many messages.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -4048,6 +4144,15 @@
               "minLength": 3,
               "type": "string"
             }
+          },
+          {
+            "description": "This turn was held already and only ends now.",
+            "in": "query",
+            "name": "again",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4109,6 +4214,15 @@
             }
           },
           {
+            "description": "The watcher ends with a signal, so that none runs until it is started\nagain.",
+            "in": "query",
+            "name": "leaves",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "How long to wait; 54 when left out.",
             "in": "query",
             "name": "seconds",
@@ -4156,6 +4270,7 @@
           "fresh_sign_in_needed",
           "other_site",
           "replaced",
+          "session_over",
           "not_registered",
           "asleep",
           "other_caller",
@@ -4606,7 +4721,8 @@
           "asleep",
           "other_caller",
           "too_large",
-          "wrong_content_type"
+          "wrong_content_type",
+          "full"
         ],
         "x-max-bytes": 65536,
         "x-permission": "agents.speak"
@@ -6351,6 +6467,17 @@
             }
           },
           {
+            "description": "About so many bytes of text, 524288 at most; the last message may pass it.",
+            "in": "query",
+            "name": "bytes",
+            "required": false,
+            "schema": {
+              "maximum": 524288,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
             "description": "The name of who wrote it.",
             "in": "query",
             "name": "from",
@@ -6361,6 +6488,7 @@
             }
           },
           {
+            "description": "At most so many messages.",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -6514,10 +6642,12 @@
           "too_large",
           "wrong_content_type",
           "repeat_differs",
+          "too_fast",
           "too_many_repeatable",
           "too_many_waiting",
           "stopping",
-          "took_too_long"
+          "took_too_long",
+          "full"
         ],
         "x-max-bytes": 524288,
         "x-permission": "agents.speak"
@@ -6608,6 +6738,39 @@
             "required": true,
             "schema": {
               "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the replies after this one.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "About so many bytes of text, 524288 at most; the last message may pass it.",
+            "in": "query",
+            "name": "bytes",
+            "required": false,
+            "schema": {
+              "maximum": 524288,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "At most so many messages.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
               "minimum": 1,
               "type": "integer"
             }
@@ -6740,6 +6903,7 @@
           "other_site",
           "not_there",
           "too_slow",
+          "agent_name_taken",
           "too_late",
           "not_registered",
           "asleep",
@@ -6747,10 +6911,12 @@
           "too_large",
           "wrong_content_type",
           "repeat_differs",
+          "too_fast",
           "too_many_repeatable",
           "too_many_waiting",
           "stopping",
-          "took_too_long"
+          "took_too_long",
+          "full"
         ],
         "x-max-bytes": 524288,
         "x-permission": "agents.speak"
@@ -8600,6 +8766,11 @@
       "about": "Sign in again, then repeat."
     },
     {
+      "code": "full",
+      "status": 507,
+      "about": "There is no room for more: too many names or held files, or the store is full."
+    },
+    {
       "code": "has_keys",
       "status": 409,
       "about": "This person has keys, named in detail.keys, with their numbers in detail.ids in the same order. Say for each number in keys what becomes of it: ends, goes_on, or goes_on_with_new_secret. Keys that came from one of them follow it.",
@@ -8847,6 +9018,11 @@
       "about": "A newer watcher of the same session waits now. This one ends."
     },
     {
+      "code": "session_over",
+      "status": 409,
+      "about": "This session has ended, and its watcher with it."
+    },
+    {
       "code": "sign_in_needed",
       "status": 401,
       "about": "Send a key or sign in."
@@ -8865,6 +9041,11 @@
       "code": "tag_needed",
       "status": 428,
       "about": "Send If-Match with the ETag of your last read."
+    },
+    {
+      "code": "too_fast",
+      "status": 429,
+      "about": "This agent sent too many messages in the last minute."
     },
     {
       "code": "too_large",

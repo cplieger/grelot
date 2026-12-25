@@ -86,7 +86,7 @@ func (r *room) wakes(what string, s Sent, want string) {
 
 func (r *room) box(name string) Box {
 	r.t.Helper()
-	b, err := r.Box(r.t.Context(), who(name), 50)
+	b, err := r.Box(r.t.Context(), who(name), Page{Messages: 50})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 			t.Errorf("after one agent's two answers the asker has %+v, want nothing yet", b.Messages)
 		}
 		r.send("cid", Draft{Answers: vote.ID, Choice: "blue"})
-		r.send("dan", Draft{Answers: vote.ID, Choice: "red"})
+		last := r.send("dan", Draft{Answers: vote.ID, Choice: "red"})
 		b := r.box("ann")
 		if len(b.Messages) != 1 || !b.Messages[0].Wakes || b.Messages[0].Subject != fmt.Sprintf("The vote %d has its 2 answers: red 0, blue 2", vote.ID) {
 			t.Errorf("at the wanted number the asker has %+v, want one message that says so", b.Messages)
@@ -178,7 +178,8 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 		}
 		_, err = r.Send(t.Context(), who("dan"), nil, &Draft{Answers: vote.ID, Choice: "blue"})
 		r.refused("an answer after the end", err, TooLate)
-		c, err := r.Message(t.Context(), who("dan"), vote.ID)
+		r.refused("taking an answer back after the end", r.Retract(t.Context(), who("dan"), last.ID), TooLate)
+		c, err := r.Message(t.Context(), who("dan"), vote.ID, 0, Page{Messages: 50})
 		if err != nil || !c.Message.Vote.Closed || !slices.Equal(c.Message.Vote.Options[1].By, []string{"bob", "cid"}) {
 			t.Errorf("the vote reads %+v, %v; want it closed, blue by bob and cid", c.Message.Vote, err)
 		}
@@ -196,6 +197,7 @@ func TestMentions(t *testing.T) {
 		"```\n@ann\n```\n@bob":                 "bob",
 		"~~~\n@ann\n```\n@cid\n~~~\n@bob":      "bob",
 		"@ann @ann @ann-":                      "ann",
+		"@ann-bob-, @a1":                       "ann-bob a1",
 		"//@ann x@bob @@cid":                   "",
 	} {
 		if got := strings.Join(mentions(text), " "); got != want {
@@ -227,7 +229,7 @@ func TestReplaceAndRetract(t *testing.T) {
 		if err := r.Retract(t.Context(), who("ann"), old.ID); err != nil {
 			t.Fatal(err)
 		}
-		c, err := r.Message(t.Context(), who("bob"), old.ID)
+		c, err := r.Message(t.Context(), who("bob"), old.ID, 0, Page{Messages: 50})
 		if err != nil || c.Message.Body != "" || !c.Message.Taken {
 			t.Errorf("a message taken back reads %+v, %v; want no text", c.Message, err)
 		}
@@ -255,7 +257,7 @@ func TestRegister_aNameComesBackToItsOwner(t *testing.T) {
 		if err != nil || !back.Back || len(back.Follows) != 1 {
 			t.Fatalf("taking one's name over = %+v, %v; want it back with its follows", back, err)
 		}
-		if b, err := r.Box(ctx, Speaker{"key:1", "claude:x"}, 9); err != nil || len(b.Messages) != 1 {
+		if b, err := r.Box(ctx, Speaker{"key:1", "claude:x"}, Page{Messages: 9}); err != nil || len(b.Messages) != 1 {
 			t.Errorf("its box = %+v, %v; want bob's message", b, err)
 		}
 		_, err = r.Me(ctx, who("ann"))
@@ -274,7 +276,7 @@ func TestRegister_aNameComesBackToItsOwner(t *testing.T) {
 		if back, err = reg(Speaker{"key:1", "claude:z"}, false); err != nil || back.Back || len(back.Follows) != 0 {
 			t.Errorf("the name after a goodbye = %+v, %v; want it new", back, err)
 		}
-		if b, err := r.Box(ctx, Speaker{"key:1", "claude:z"}, 9); err != nil || len(b.Messages) != 0 {
+		if b, err := r.Box(ctx, Speaker{"key:1", "claude:z"}, Page{Messages: 9}); err != nil || len(b.Messages) != 0 {
 			t.Errorf("its box = %+v, %v; want it empty", b, err)
 		}
 	})
@@ -289,12 +291,12 @@ func TestEverythingEndsByItself(t *testing.T) {
 		post := r.send("ann", Draft{Path: "/workspace/lib", Body: "one"})
 		r.send("ann", Draft{To: []string{"bob"}, Body: "two"})
 		time.Sleep(71 * time.Hour)
-		if l, err := r.History(t.Context(), who("bob"), &Question{Limit: 9}); err != nil || len(l) != 2 || l[0].From != "ann" {
+		if l, _, err := r.History(t.Context(), who("bob"), &Question{Page: Page{Messages: 9}}); err != nil || len(l) != 2 || l[0].From != "ann" {
 			t.Errorf("after 71 hours = %+v, %v; want both with ann's name", l, err)
 		}
 		r.send("bob", Draft{Answers: post.ID, Body: "late"}) // keeps the first message as long as the reply
 		time.Sleep(2 * time.Hour)
-		if l, err := r.History(t.Context(), who("bob"), &Question{Limit: 9}); err != nil || len(l) != 1 || l[0].ID != post.ID || l[0].Replies != 1 {
+		if l, _, err := r.History(t.Context(), who("bob"), &Question{Page: Page{Messages: 9}}); err != nil || len(l) != 1 || l[0].ID != post.ID || l[0].Replies != 1 {
 			t.Errorf("after 73 hours = %+v, %v; want the one that was answered", l, err)
 		}
 		if b := r.box("bob"); len(b.Messages) != 0 {
@@ -305,23 +307,159 @@ func TestEverythingEndsByItself(t *testing.T) {
 
 func TestADirectMessageIsForItsOwnAlone(t *testing.T) {
 	inRoom(t, func(t *testing.T, r *room) {
-		for _, n := range []string{"ann", "bob", "cid", "dan"} {
+		ctx := t.Context()
+		for _, n := range []string{"ann", "bob", "cid", "dan", "eve"} {
 			r.join(n)
 		}
-		d := r.send("ann", Draft{To: []string{"bob"}, Body: "between us"})
+		d := r.send("ann", Draft{To: []string{"bob"}, Subject: "Our secret", Body: "between us"})
 		reply := r.send("bob", Draft{Answers: d.ID, Body: "@cid should know"})
-		for name, want := range map[string]string{"ann": "", "bob": "", "cid": NotFound, "dan": NotFound} {
-			_, err := r.Message(t.Context(), who(name), d.ID)
-			if got := code(err); want != "" && got != want || want == "" && err != nil {
-				t.Errorf("%s reads it: %v, want %q", name, err, want)
+		reads := func(name string, id uint64, want string) {
+			t.Helper()
+			_, err := r.Message(ctx, who(name), id, 0, Page{Messages: 9})
+			if want == "" && err != nil || want != "" && code(err) != want {
+				t.Errorf("%s reads %d: %v, want %q", name, id, err, want)
 			}
 		}
-		if _, err := r.Message(t.Context(), who("cid"), reply.ID); err != nil {
-			t.Errorf("cid reads the reply that names it: %v", err)
+		reads("ann", d.ID, "")
+		reads("bob", d.ID, "")
+		reads("cid", d.ID, NotFound)
+		reads("dan", d.ID, NotFound)
+		reads("dan", reply.ID, NotFound)
+		if b := r.box("cid"); len(b.Messages) != 1 || b.Messages[0].ID != reply.ID || b.Messages[0].Subject != "" {
+			t.Errorf("cid, whom the reply names, has %+v; want that reply alone, without the subject", b.Messages)
 		}
-		if l, err := r.History(t.Context(), who("dan"), &Question{Text: "between", Limit: 9}); err != nil || len(l) != 0 {
+		if l, _, err := r.History(ctx, who("dan"), &Question{Text: "between", Page: Page{Messages: 9}}); err != nil || len(l) != 0 {
 			t.Errorf("dan finds %+v, %v; want nothing", l, err)
 		}
+
+		// Nobody gets in by answering, following, taking back or replacing.
+		_, err := r.Send(ctx, who("dan"), nil, &Draft{Answers: d.ID, Body: "and me?"})
+		r.refused("answering what one may not read", err, NotFound)
+		_, err = r.Follow(ctx, who("dan"), "", d.ID, true)
+		r.refused("following what one may not read", err, NotFound)
+		_, err = r.Follow(ctx, who("cid"), "", reply.ID, true)
+		r.refused("following it by the one reply one may read", err, NotFound)
+		r.refused("taking back what one may not read", r.Retract(ctx, who("dan"), d.ID), NotFound)
+
+		// Whom the first message names is a receiver, and everybody sees it.
+		open := r.send("ann", Draft{To: []string{"bob"}, Body: "ask @eve too"})
+		r.wakes("a name in a direct message", open, "bob eve")
+		c, err := r.Message(ctx, who("bob"), open.ID, 0, Page{Messages: 9})
+		if err != nil || !slices.Equal(c.Message.To, []string{"bob", "eve"}) {
+			t.Errorf("bob sees it sent to %v, %v; want eve named", c.Message.To, err)
+		}
+	})
+}
+
+func TestReplace_goesToTheSameAgents(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		for _, n := range []string{"ann", "bob", "cid"} {
+			r.join(n)
+		}
+		d := r.send("ann", Draft{To: []string{"bob"}, Body: "the key is hunter2"})
+		_, err := r.Send(ctx, who("ann"), nil, &Draft{To: []string{"cid"}, Subject: "s", Body: "x", Replaces: d.ID})
+		r.refused("another receiver", err, Invalid)
+		b := r.send("ann", Draft{To: []string{"bob"}, Body: "no key", Replaces: d.ID})
+		c, err := r.Message(ctx, who("bob"), d.ID, 0, Page{Messages: 9})
+		if err != nil || c.Message.Body != "" || c.Message.Newer != b.ID {
+			t.Errorf("the replaced message reads %+v, %v; want no text", c.Message, err)
+		}
+	})
+}
+
+func TestVote_answersStayAsLongAsTheVote(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		for _, n := range []string{"ann", "bob"} {
+			if _, err := r.Register(ctx, who(n), &Registration{Name: n, About: "x", Lease: 7 * 24 * time.Hour}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		vote := r.send("ann", Draft{Path: "/workspace/lib", Body: "?", Options: []string{"red", "blue"}, Open: 6 * 24 * time.Hour})
+		r.send("bob", Draft{Answers: vote.ID, Choice: "blue"})
+		second := r.send("bob", Draft{Answers: vote.ID, Choice: "red"})
+		tally := func(want ...int) {
+			t.Helper()
+			c, err := r.Message(ctx, who("ann"), vote.ID, 0, Page{Messages: 9})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, n := range want {
+				if got := c.Message.Vote.Options[i]; len(got.By) != n {
+					t.Errorf("%s has %v, want %d", got.Text, got.By, n)
+				}
+			}
+		}
+		tally(1, 0)
+		if err := r.Retract(ctx, who("bob"), second.ID); err != nil {
+			t.Fatal(err)
+		}
+		tally(0, 0) // the first answer does not come back
+		r.send("bob", Draft{Answers: vote.ID, Choice: "blue"})
+		time.Sleep(6*24*time.Hour - time.Minute)
+		tally(0, 1)
+	})
+}
+
+func TestReply_keepsTheNameOfWhoItAnswers(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		r.join("ann")
+		if _, err := r.Register(ctx, who("bob"), &Registration{Name: "bob", About: "x", Lease: 7 * 24 * time.Hour}); err != nil {
+			t.Fatal(err)
+		}
+		post := r.send("ann", Draft{Path: "/workspace/lib", Body: "one"})
+		time.Sleep(71 * time.Hour)
+		r.send("bob", Draft{Answers: post.ID, Body: "late"})
+		time.Sleep(30 * time.Hour) // ann is gone for five hours now
+		_, err := r.Register(ctx, Speaker{"key:2", "claude:x"}, &Registration{Name: "ann", About: "another", Lease: time.Hour})
+		r.refused("her name while her post stands", err, NameTaken)
+		c, err := r.Message(ctx, who("bob"), post.ID, 0, Page{Messages: 9})
+		if err != nil || c.Message.From != "ann" {
+			t.Errorf("her post is from %q, %v", c.Message.From, err)
+		}
+	})
+}
+
+func TestPages(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		r.join("ann")
+		r.join("bob")
+		text := strings.Repeat("x", 1000)
+		for range 5 {
+			r.send("ann", Draft{To: []string{"bob"}, Body: text})
+		}
+		b, err := r.Box(ctx, who("bob"), Page{Messages: 50, Bytes: 2500})
+		if err != nil || len(b.Messages) != 3 || b.Unread.Total != 5 {
+			t.Errorf("a box of 2,500 bytes has %d messages of %d, %v; want 3 of 5", len(b.Messages), b.Unread.Total, err)
+		}
+		l, more, err := r.History(ctx, who("bob"), &Question{Page: Page{Messages: 2}})
+		if err != nil || len(l) != 2 || !more {
+			t.Errorf("two of the history: %d, more %v, %v", len(l), more, err)
+		}
+	})
+}
+
+func TestTooMuch(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		r.join("ann")
+		for range perMinute {
+			r.send("ann", Draft{Path: "/workspace/lib", Body: "x"})
+		}
+		_, err := r.Send(ctx, who("ann"), nil, &Draft{Path: "/workspace/lib", Subject: "s", Body: "x"})
+		r.refused("one more in the same minute", err, TooFast)
+		time.Sleep(time.Minute)
+		r.send("ann", Draft{Path: "/workspace/lib", Body: "x"})
+		for i := range maxHolds {
+			if _, err := r.Hold(ctx, who("ann"), fmt.Sprintf("/workspace/f%d", i), "x", time.Hour); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err = r.Hold(ctx, who("ann"), "/workspace/more", "x", time.Hour)
+		r.refused("one more file", err, Full)
 	})
 }
 
@@ -350,6 +488,14 @@ func TestFiles(t *testing.T) {
 		if err := r.Leave(ctx, who("ann")); err != nil {
 			t.Error(err)
 		}
+		h, err := r.Hold(ctx, who("bob"), "/workspace/long", "longer than the name", 48*time.Hour)
+		if me, merr := r.Me(ctx, who("bob")); err != nil || merr != nil || !h.Until.Equal(me.Until) {
+			t.Errorf("held until %v, %v; want the end of the lease", h.Until, err)
+		}
+		r.join("dan")
+		if s := r.send("dan", Draft{Path: "/workspace/lib/ab/c", Body: "about bob's file"}); s.Quiet != 1 {
+			t.Errorf("a post on a held file reaches %d quietly, want its holder", s.Quiet)
+		}
 		time.Sleep(25 * time.Hour)
 		r.join("cid")
 		if _, err := r.Hold(ctx, who("cid"), "/workspace/lib/ab", "bob sleeps", time.Hour); err != nil {
@@ -361,7 +507,7 @@ func TestFiles(t *testing.T) {
 func (r *room) wait(name string, d time.Duration) (*Signal, error) {
 	ctx, cancel := context.WithTimeout(r.t.Context(), d)
 	defer cancel()
-	return r.Wait(ctx, who(name))
+	return r.Wait(ctx, who(name), false)
 }
 
 func TestWait_signalsAndReminders(t *testing.T) {
@@ -422,7 +568,7 @@ func TestTurn(t *testing.T) {
 		r.join("bob")
 		end := func() Rest {
 			t.Helper()
-			rest, err := r.TurnEnds(ctx, who("bob"))
+			rest, err := r.TurnEnds(ctx, who("bob"), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -438,8 +584,11 @@ func TestTurn(t *testing.T) {
 		if s, _ := r.wait("bob", 4*time.Minute); s != nil {
 			t.Errorf("a signal in an open turn: %+v", s)
 		}
-		if rest := end(); rest.Unread.Wakes != 1 || rest.Stopped {
+		if rest := end(); rest.Unread.Wakes != 1 || !rest.Fresh || rest.Stopped {
 			t.Errorf("the turn's end = %+v, want the message, and a watcher that may start again", rest)
+		}
+		if rest := end(); rest.Fresh {
+			t.Errorf("the next turn's end = %+v, want nothing said twice of one message", rest)
 		}
 		if _, err := r.Read(ctx, who("bob"), m.ID); err != nil {
 			t.Fatal(err)
@@ -466,10 +615,44 @@ func TestTheLifeOfAMessageIsASetting(t *testing.T) {
 		}
 		r.send("ann", Draft{Path: "/workspace/lib", Body: "short"})
 		for _, want := range []int{1, 0} {
-			if l, err := r.History(t.Context(), who("ann"), &Question{Limit: 9}); err != nil || len(l) != want {
+			if l, _, err := r.History(t.Context(), who("ann"), &Question{Page: Page{Messages: 9}}); err != nil || len(l) != want {
 				t.Errorf("after %d hours: %+v, %v; want %d", 1-want, l, err, want)
 			}
 			time.Sleep(time.Hour)
+		}
+	})
+}
+
+func TestWatcherThatLeaves(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		ctx := t.Context()
+		r.join("ann")
+		r.join("bob")
+		m := r.send("ann", Draft{To: []string{"bob"}, Body: "hello"})
+		if s, err := r.Wait(ctx, who("bob"), true); err != nil || s == nil {
+			t.Fatalf("Wait = %+v, %v", s, err)
+		}
+		if on, _ := r.Watched(r.number("bob")); on {
+			t.Error("a watcher that left with its signal counts as running")
+		}
+		if _, err := r.Read(ctx, who("bob"), m.ID); err != nil {
+			t.Fatal(err)
+		}
+		// Started again in the same moment, it is given time to arrive.
+		done := make(chan Rest, 1)
+		go func() { rest, _ := r.TurnEnds(ctx, who("bob"), false); done <- rest }()
+		time.Sleep(startTime / 2)
+		go func() { _, _ = r.wait("bob", time.Minute) }()
+		if rest := <-done; rest.Stopped {
+			t.Error("a turn was held for a watcher that had just been started")
+		}
+		if err := r.SessionEnds(ctx, who("bob")); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if on, _ := r.Watched(r.number("bob")); on {
+			// number asked as bob, so the session goes on; its old watcher is gone all the same.
+			t.Error("the watcher outlived its session")
 		}
 	})
 }

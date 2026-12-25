@@ -70,9 +70,16 @@ func NewOnceAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, 
 }
 
 func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string, attempts int) (*API, error) {
-	base, err := Transport(lookup)
-	if err != nil {
-		return nil, err
+	base := newTransport(nil)
+	if strings.HasPrefix(cfg.Server, "https://") {
+		var err error
+		if base, err = Transport(lookup); err != nil {
+			return nil, err
+		}
+	} else {
+		// Unencrypted, a proxy would read the key, and the server takes none
+		// that comes through one.
+		tuneTransport(base)
 	}
 	c := &http.Client{
 		Transport:     &retryTransport{next: base, retry: retryAnswer, attempts: attempts, delay: retryDelay},

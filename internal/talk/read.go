@@ -3,7 +3,9 @@
 package talk
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -58,9 +60,26 @@ type Box struct {
 	Unread   Unread
 }
 
+// Page bounds a list: so many messages, and so many bytes of text, which the
+// last one may pass.
+type Page struct{ Messages, Bytes int }
+
+// maxPage is the most text of one answer, however it is asked for.
+const maxPage = 512 << 10
+
+// full reports whether nothing more fits after list.
+func (p Page) full(list []Message) bool {
+	bytes := 0
+	for i := range list {
+		bytes += len(list[i].Body)
+	}
+	return len(list) >= p.Messages || len(list) > 0 && bytes >= min(cmp.Or(p.Bytes, maxPage), maxPage)
+}
+
 // reader turns stored messages into Messages, each agent looked up once.
 type reader struct {
 	r    *bolttable.ReadTx
+	me   uint64
 	seen map[uint64]agent
 }
 
@@ -89,7 +108,17 @@ func (v *reader) message(id uint64, m *message) (Message, error) {
 		}
 		out.To = append(out.To, a.Name)
 	}
-	if m.First != 0 || m.Kind == Note {
+	if m.First != 0 {
+		first, err := readable(v.r, v.me, m.First)
+		if _, hidden := errors.AsType[*Refusal](err); err != nil && !hidden {
+			return out, err
+		}
+		if !m.Taken {
+			out.Subject = first.Subject // "" where only the reply is for this agent
+		}
+		return out, nil
+	}
+	if m.Kind == Note {
 		return out, nil
 	}
 	if err := replies(v.r, id, func(uint64, *message) { out.Replies++ }); err != nil || m.Question == nil {
@@ -150,8 +179,8 @@ func (t *Talk) Unread(ctx context.Context, s Speaker) (u Unread, err error) {
 	return u, err
 }
 
-// Box answers up to limit unread messages of the speaker.
-func (t *Talk) Box(ctx context.Context, s Speaker, limit int) (b Box, err error) {
+// Box answers a page of the speaker's unread messages.
+func (t *Talk) Box(ctx context.Context, s Speaker, page Page) (b Box, err error) {
 	b.Messages = []Message{}
 	var me uint64
 	err = t.DB.View(ctx, func(r *bolttable.ReadTx) error {
@@ -163,9 +192,9 @@ func (t *Talk) Box(ctx context.Context, s Speaker, limit int) (b Box, err error)
 		if b.Unread, _, err = count(r, id, &a); err != nil {
 			return err
 		}
-		v := reader{r, map[uint64]agent{}}
+		v := reader{r, id, map[uint64]agent{}}
 		return waiting(r, id, &a, func(n uint64, in *slot) error {
-			if len(b.Messages) == limit {
+			if page.full(b.Messages) {
 				return nil
 			}
 			m, found, err := messages.Get(r, n)
@@ -207,6 +236,19 @@ func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) (u Unread, err 
 	return u, err
 }
 
+// readable reads message id if agent me may; what it may not read is not
+// there.
+func readable(r *bolttable.ReadTx, me, id uint64) (message, error) {
+	m, found, err := messages.Get(r, id)
+	if err == nil && found {
+		found, err = mayRead(r, me, id, &m)
+	}
+	if err == nil && !found {
+		return message{}, refuse(NotFound, "message %d is not there", id)
+	}
+	return m, err
+}
+
 // mayRead reports whether agent me may read message id: a direct message and
 // what stands under it are for its sender, its receivers and whom it names.
 func mayRead(r *bolttable.ReadTx, me, id uint64, m *message) (bool, error) {
@@ -216,13 +258,16 @@ func mayRead(r *bolttable.ReadTx, me, id uint64, m *message) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if found {
+		switch {
+		case found:
 			first = &f
-		} else if m.Path != "" {
+		case m.Path != "":
 			return true, nil
+		default: // nobody can say any more for whom it was
+			first = &message{Kind: Direct}
 		}
 	}
-	if first.Kind != Direct && first.Kind != Note || first.From == me || m.From == me || slices.Contains(first.To, me) {
+	if first.Kind != Direct && first.Kind != Note || first.From == me && me != 0 || m.From == me || slices.Contains(first.To, me) {
 		return true, nil
 	}
 	_, in, err := boxes.Get(r, slotKey{me, id})
@@ -233,31 +278,30 @@ func mayRead(r *bolttable.ReadTx, me, id uint64, m *message) (bool, error) {
 type Conversation struct {
 	Message Message
 	Replies []Message
+	More    bool // later replies did not fit
 }
 
-// Message answers message id with its replies; of a reply, itself alone.
-func (t *Talk) Message(ctx context.Context, s Speaker, id uint64) (c Conversation, err error) {
+// Message answers message id with a page of the replies after number after;
+// of a reply, itself alone.
+func (t *Talk) Message(ctx context.Context, s Speaker, id, after uint64, page Page) (c Conversation, err error) {
 	c.Replies = []Message{}
 	err = t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
-		m, found, err := messages.Get(r, id)
+		m, err := readable(r, me, id)
 		if err != nil {
 			return err
 		}
-		if found {
-			found, err = mayRead(r, me, id, &m)
-		}
-		if err != nil {
-			return err
-		}
-		if !found {
-			return refuse(NotFound, "message %d is not there", id)
-		}
-		v := reader{r, map[uint64]agent{}}
+		v := reader{r, me, map[uint64]agent{}}
 		if c.Message, err = v.message(id, &m); err != nil {
 			return err
 		}
 		var inner error
 		err = replies(r, id, func(n uint64, m *message) {
+			if n <= after || m.Newer != 0 {
+				return
+			}
+			if c.More = c.More || page.full(c.Replies); c.More {
+				return
+			}
 			may, err := mayRead(r, me, n, m)
 			if err == nil && may {
 				var out Message
@@ -300,16 +344,17 @@ type Question struct {
 	From   string // a name
 	Text   string // in subject or text, in any case
 	Before uint64 // older than this one
-	Limit  int
+	Page
 }
 
 // History lists messages the speaker may read, the newest first. Without a
-// text to look for, replies are only counted under their message.
-func (t *Talk) History(ctx context.Context, s Speaker, q *Question) (list []Message, err error) {
+// text to look for, replies are only counted under their message. more says
+// that older ones did not fit.
+func (t *Talk) History(ctx context.Context, s Speaker, q *Question) (list []Message, more bool, err error) {
 	list = []Message{}
 	text := strings.ToLower(q.Text)
 	err = t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
-		v := reader{r, map[uint64]agent{}}
+		v := reader{r, me, map[uint64]agent{}}
 		from := uint64(0)
 		if q.From != "" {
 			id, _, found, err := named(r, q.From)
@@ -327,7 +372,7 @@ func (t *Talk) History(ctx context.Context, s Speaker, q *Question) (list []Mess
 		}
 		return messages.Scan(r, rg, func(id uint64, m *message) (bool, error) {
 			switch {
-			case m.Kind == Note, m.Choice != "",
+			case m.Kind == Note, m.Choice != "", m.Newer != 0,
 				m.First != 0 && text == "" && from == 0,
 				from != 0 && m.From != from,
 				q.Path != "" && (m.Path == "" || !under(m.Path, q.Path)),
@@ -338,10 +383,13 @@ func (t *Talk) History(ctx context.Context, s Speaker, q *Question) (list []Mess
 			if err != nil || !may {
 				return err == nil, err
 			}
+			if more = q.full(list); more {
+				return false, nil
+			}
 			out, err := v.message(id, m)
 			list = append(list, out)
-			return err == nil && len(list) < q.Limit, err
+			return err == nil, err
 		})
 	})
-	return list, err
+	return list, more, err
 }

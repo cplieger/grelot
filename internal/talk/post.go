@@ -19,6 +19,10 @@ const (
 	maxSubject = 120
 	maxBody    = 64 << 10
 	maxOptions = 20
+	// perMinute is how many messages one agent may send in a minute.
+	perMinute = 30
+	// maxStored is how many bytes of text the store keeps in all.
+	maxStored = 256 << 20
 	// takeBack is how long its sender can take a message back or replace it.
 	takeBack = time.Hour
 )
@@ -43,6 +47,7 @@ type Draft struct {
 // Sent says what became of a message.
 type Sent struct {
 	ID    uint64
+	Me    Agent
 	Woken []Agent // by name
 	Quiet int
 	// Notes are lines for the sender, such as a name nobody has.
@@ -59,7 +64,10 @@ func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (out Se
 	if err != nil {
 		return out, err
 	}
-	_, err = t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
+	out.Me, err = t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
+		if err := t.mayStore(tx.Read(), me); err != nil {
+			return err
+		}
 		if c != nil {
 			if err := a.apply(tx.Read(), me, c); err != nil {
 				return err
@@ -85,6 +93,21 @@ func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (out Se
 		return p.deliver()
 	})
 	return out, err
+}
+
+// mayStore refuses a message of an agent that sends too many, and every one
+// while the store is full.
+func (t *Talk) mayStore(r *bolttable.ReadTx, me uint64) error {
+	stored, err := textBytes.Total(r)
+	switch {
+	case err != nil:
+		return err
+	case stored > maxStored:
+		return refuse(Full, "the server keeps no more text now: old messages end by themselves, try again later")
+	case !t.pace(me):
+		return refuse(TooFast, "more than %d messages in a minute: wait a little, and put what belongs together into one", perMinute)
+	}
+	return nil
 }
 
 func later(a, b time.Time) time.Time {
@@ -190,6 +213,9 @@ func (p *parcel) address(d *Draft) error {
 		case !found || !a.here(p.now):
 			p.note("nobody is called @%s", name)
 		default:
+			if p.m.Kind == Direct && id != p.me && !slices.Contains(p.m.To, id) {
+				p.m.To = append(p.m.To, id)
+			}
 			p.give(id, Named, true)
 		}
 	}
@@ -219,6 +245,16 @@ func (p *parcel) place(d *Draft) error {
 	case d.Everybody:
 		p.m.Kind = Announcement
 	}
+	if d.Path != "" {
+		if err := files.Scan(p.tx.Read(), bolttable.Range{}, func(path string, h *held) (bool, error) {
+			if under(d.Path, path) {
+				p.give(h.By, WorksHere, false)
+			}
+			return true, nil
+		}); err != nil {
+			return err
+		}
+	}
 	return p.each(func(id uint64, a *agent) {
 		switch {
 		case p.m.Kind == Announcement:
@@ -245,28 +281,26 @@ func (p *parcel) each(fn func(uint64, *agent)) error {
 // message, and to who follows that one. Nobody else gets it: they see the
 // number of replies.
 func (p *parcel) reply(d *Draft) error {
-	answered, found, err := messages.Get(p.tx.Read(), d.Answers)
-	switch {
-	case err != nil:
+	answered, err := readable(p.tx.Read(), p.me, d.Answers)
+	if err != nil {
 		return err
-	case !found:
-		return refuse(NotFound, "message %d is not there any more", d.Answers)
-	case answered.Kind == Note:
+	}
+	if answered.Kind == Note {
 		return refuse(Invalid, "message %d is grelot's own word: nobody would read an answer", d.Answers)
 	}
 	p.m.Kind, p.m.Answers, p.m.First = Reply, d.Answers, d.Answers
 	first := answered
 	if answered.First != 0 {
 		p.m.First = answered.First
+		var found bool
 		if first, found, err = messages.Get(p.tx.Read(), answered.First); err != nil {
 			return err
 		} else if !found {
 			return refuse(NotFound, "message %d is not there any more", answered.First)
 		}
 	}
-	p.m.Path, p.m.Subject = first.Path, first.Subject
-	first.Ends = later(first.Ends, p.m.Ends) // it stays as long as what stands under it
-	if err := messages.Put(p.tx, p.m.First, &first); err != nil {
+	p.m.Path = first.Path
+	if err := p.prolong(&first); err != nil {
 		return err
 	}
 	if d.Choice != "" {
@@ -275,10 +309,31 @@ func (p *parcel) reply(d *Draft) error {
 	p.give(answered.From, Answered, true)
 	p.give(first.From, Started, true)
 	return p.each(func(id uint64, a *agent) {
-		if slices.Contains(a.Posts, p.m.First) {
+		if slices.Contains(a.Posts, p.m.First) && (first.Kind != Direct || first.From == id || slices.Contains(first.To, id)) {
 			p.give(id, Follows, true)
 		}
 	})
+}
+
+// prolong lets the first message stay as long as what stands under it, with
+// its author's name; and the answer to a vote as long as the vote (16, 17).
+func (p *parcel) prolong(first *message) error {
+	if p.m.Choice != "" {
+		p.m.Ends = later(p.m.Ends, first.Ends)
+	}
+	if !p.m.Ends.After(first.Ends) {
+		return nil
+	}
+	first.Ends = p.m.Ends
+	if err := messages.Put(p.tx, p.m.First, first); err != nil || first.From == p.me {
+		return err
+	}
+	a, found, err := agents.Get(p.tx.Read(), first.From)
+	if err != nil || !found || !first.Ends.After(a.Wrote) {
+		return err
+	}
+	a.Wrote = first.Ends
+	return agents.Put(p.tx, first.From, &a)
 }
 
 // choose checks an answer to a vote and tells the asker when the wanted
@@ -293,8 +348,8 @@ func (p *parcel) choose(first *message, d *Draft) error {
 	case !slices.Contains(q.Options, d.Choice):
 		return refuse(Invalid, "choose one of: %s", strings.Join(q.Options, " / "))
 	}
-	if q.Reached || q.Wanted == 0 {
-		return nil
+	if err := p.revote(); err != nil || q.Reached || q.Wanted == 0 {
+		return err
 	}
 	votes, err := choices(p.tx.Read(), p.m.First)
 	if err != nil {
@@ -311,11 +366,39 @@ func (p *parcel) choose(first *message, d *Draft) error {
 	return tell(p.tx, p.now, first.From, p.m.First, fmt.Sprintf("The vote %d has its %d answers: %s", p.m.First, q.Wanted, tally(q, votes)))
 }
 
-// choices is the last choice of each agent in the vote first.
+// revote puts the new answer in the place of the agent's earlier one, so that
+// taking the new one back does not bring the old one to life.
+func (p *parcel) revote() error {
+	var old []uint64
+	if err := replies(p.tx.Read(), p.m.First, func(id uint64, m *message) {
+		if m.From == p.me && m.Choice != "" && m.Newer == 0 {
+			old = append(old, id)
+		}
+	}); err != nil || len(old) == 0 {
+		return err
+	}
+	id, err := p.number()
+	if err != nil {
+		return err
+	}
+	for _, o := range old {
+		m, _, err := messages.Get(p.tx.Read(), o)
+		if err != nil {
+			return err
+		}
+		m.Newer = id
+		if err := messages.Put(p.tx, o, &m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// choices is the current choice of each agent in the vote first.
 func choices(r *bolttable.ReadTx, first uint64) (map[uint64]string, error) {
 	votes := map[uint64]string{}
 	err := replies(r, first, func(_ uint64, m *message) {
-		if m.Choice != "" && !m.Taken {
+		if m.Choice != "" && !m.Taken && m.Newer == 0 {
 			votes[m.From] = m.Choice
 		}
 	})
@@ -372,8 +455,10 @@ func (p *parcel) replace(old uint64) error {
 	if err != nil {
 		return err
 	}
-	if m.Kind != p.m.Kind || m.Path != p.m.Path || m.First != p.m.First {
-		return refuse(Invalid, "message %d stands elsewhere: a new text goes to the same place as the old one", old)
+	slices.Sort(m.To)
+	to := slices.Sorted(slices.Values(p.m.To))
+	if m.Kind != p.m.Kind || m.Path != p.m.Path || m.Answers != p.m.Answers || !slices.Equal(m.To, to) {
+		return refuse(Invalid, "message %d stands elsewhere: a new text goes to the same place and the same agents as the old one", old)
 	}
 	if p.m.Question != nil {
 		return refuse(Invalid, "a vote is not replaced: take it back and open a new one")
@@ -382,7 +467,7 @@ func (p *parcel) replace(old uint64) error {
 	if err != nil {
 		return err
 	}
-	m.Newer = id
+	m.Newer, m.Body = id, ""
 	if err := messages.Put(p.tx, old, &m); err != nil {
 		return err
 	}
@@ -401,12 +486,10 @@ func (p *parcel) number() (uint64, error) {
 
 // own reads a message its sender may still change.
 func own(r *bolttable.ReadTx, me, id uint64, now time.Time) (message, error) {
-	m, found, err := messages.Get(r, id)
+	m, err := readable(r, me, id)
 	switch {
 	case err != nil:
 		return m, err
-	case !found:
-		return m, refuse(NotFound, "message %d is not there any more", id)
 	case m.From != me:
 		return m, refuse(NotYours, "message %d is not yours", id)
 	case m.Taken || m.Newer != 0:
@@ -445,6 +528,11 @@ func (t *Talk) Retract(ctx context.Context, s Speaker, id uint64) error {
 		if err != nil {
 			return err
 		}
+		if m.Choice != "" {
+			if v, found, err := messages.Get(tx.Read(), m.First); err != nil || found && v.Question != nil && v.Question.Closed {
+				return cmpErr(err, refuse(TooLate, "the vote %d has ended", m.First))
+			}
+		}
 		m.Taken, m.Subject, m.Body, m.Question = true, "(taken back)", "", nil
 		if err := messages.Put(tx, id, &m); err != nil {
 			return err
@@ -452,6 +540,16 @@ func (t *Talk) Retract(ctx context.Context, s Speaker, id uint64) error {
 		return unread(tx, id)
 	})
 	return err
+}
+
+// cmpErr is the first that is one.
+func cmpErr(errs ...error) error {
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // deliver stores the message and its place in every box.

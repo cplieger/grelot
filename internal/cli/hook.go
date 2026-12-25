@@ -192,6 +192,7 @@ const (
 	rolePrompt       = "prompt"
 	roleStop         = "stop"
 	roleTurnEnd      = "turn_end"
+	roleSessionEnd   = "session_end"
 	roleGuard        = "guard"
 )
 
@@ -214,7 +215,11 @@ func (h *hookCall) role(ctx context.Context, name string) error {
 		}
 	case roleTurnEnd:
 		if hs.TurnEnd != nil && h.in.Matches(hs.TurnEnd.When) && h.in.String(hs.TurnEnd.Stdin.AgentID) == "" {
-			_, _ = h.turnEnds(ctx, hs.TurnEnd.Budget)
+			_, _ = h.turnEnds(ctx, hs.TurnEnd.Budget, true)
+		}
+	case roleSessionEnd:
+		if hs.SessionEnd != nil && h.in.Matches(hs.SessionEnd.When) && h.in.String(hs.SessionEnd.Stdin.AgentID) == "" {
+			h.sessionEnds(ctx, hs.SessionEnd.Budget)
 		}
 	case roleGuard:
 		if hs.Guard != nil && h.in.Matches(hs.Guard.When) {

@@ -156,7 +156,11 @@ var (
 	}))
 
 	messages = bolttable.Must(bolttable.DefineTable(space, "messages", bolttable.Uint64Key{}, bolttable.JSON[message](), bolttable.TableOptions{ID: "grelot.messages"}))
-	byFirst  = bolttable.Must(bolttable.DefineIndex(messages, "first", bolttable.IndexOptions{}, func(id uint64, m *message) ([]bolttable.Entry, error) {
+	// textBytes counts the text the store keeps.
+	textBytes = bolttable.Must(bolttable.DefineCounter(messages, "text", bolttable.CounterOptions{}, func(_ uint64, m *message) (int64, error) {
+		return int64(len(m.Subject) + len(m.Body)), nil
+	}))
+	byFirst = bolttable.Must(bolttable.DefineIndex(messages, "first", bolttable.IndexOptions{}, func(id uint64, m *message) ([]bolttable.Entry, error) {
 		if m.First == 0 {
 			return nil, nil
 		}

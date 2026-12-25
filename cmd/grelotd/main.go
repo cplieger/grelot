@@ -5,6 +5,7 @@
 //	grelotd                      serves until it is told to stop
 //	grelotd calls                lists the calls, and what works while it is stopped
 //	grelotd call keys.make '...' runs one as the server itself
+//	grelotd health               asks the running server whether it works, for Docker
 //	grelotd -generate            writes openapi.json, when it is built
 package main
 
@@ -40,6 +41,7 @@ import (
 	settingcalls "github.com/cplieger/go/parts/settings"
 	"github.com/cplieger/go/parts/stopped"
 	"github.com/cplieger/go/process/command"
+	"github.com/cplieger/go/process/health"
 	"github.com/cplieger/go/process/job"
 	"github.com/cplieger/go/process/measure"
 	"github.com/cplieger/go/process/problem"
@@ -64,6 +66,9 @@ const (
 	apiVersion = "2.0"
 	// copyJob makes the daily copy.
 	copyJob = "copy"
+	// opsAddr serves health and metrics; to scrape them from elsewhere, set
+	// OPS_ADDR.
+	opsAddr = "127.0.0.1:9790"
 )
 
 func main() { os.Exit(start(os.Args[1:])) }
@@ -77,6 +82,8 @@ func start(args []string) int {
 			slog.Error("grelot ends", "error", err)
 			return 1
 		}
+	case args[0] == "health":
+		return health.Command(ctx, os.Stderr, envx.New(os.LookupEnv).String("OPS_ADDR", opsAddr))
 	case args[0] == "-generate":
 		if err := generate(ctx); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -142,7 +149,7 @@ func readSettings() (settings, error) {
 	}
 	s := settings{
 		data: folder(env.String("DATA_DIR", "/data")), https: env.String("HTTPS_ADDR", ":9743"), plain: env.String("HTTP_ADDR", ":9737"),
-		ops: env.String("OPS_ADDR", "127.0.0.1:9790"), public: list("PUBLIC_URLS"), proxies: list("PROXIES"), home: list("HOME_NETWORKS"),
+		ops: env.String("OPS_ADDR", opsAddr), public: list("PUBLIC_URLS"), proxies: list("PROXIES"), home: list("HOME_NETWORKS"),
 		level: env.String("LOG_LEVEL", "info"), log: env.String("LOG_FORMAT", "text"),
 	}
 	if os.Getenv("PROXY_SECRET") != "" || os.Getenv("PROXY_SECRET_FILE") != "" {
@@ -276,7 +283,7 @@ func run(ctx context.Context, again func()) (err error) {
 	var side sync.WaitGroup
 	defer func() { stop(); side.Wait() }()
 	side.Go(func() { s.runner.Run(ctx) })
-	side.Go(func() { closeVotes(ctx, s.talk) })
+	side.Go(func() { tidy(ctx, s.talk) })
 	side.Go(func() {
 		if err := command.Serve(ctx, set.data.socket(), s.api.For(s.door.ServerGuard), slog.Default()); err != nil {
 			slog.Error("the server's own commands do not work", "error", err)
@@ -297,12 +304,12 @@ func readKey(data folder) (*sealed.KeyFile, error) {
 	return key, err
 }
 
-// closeVotes ends the votes whose time is over, within half a minute.
-func closeVotes(ctx context.Context, t *talk.Talk) {
+// tidy looks twice a minute for votes that end.
+func tidy(ctx context.Context, t *talk.Talk) {
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
-		if _, err := t.CloseVotes(ctx); err != nil && ctx.Err() == nil {
+		if err := t.Tidy(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("ending votes", "error", err)
 		}
 		select {

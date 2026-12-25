@@ -22,7 +22,10 @@ type File struct {
 	Until time.Time
 }
 
-const maxHeld = 7 * 24 * time.Hour
+const (
+	maxHeld  = 7 * 24 * time.Hour
+	maxHolds = 64
+)
 
 // Hold holds path for the speaker. It is refused when somebody else who is
 // awake holds it, a folder above it or something in it.
@@ -44,19 +47,36 @@ func (t *Talk) Hold(ctx context.Context, s Speaker, path, why string, d time.Dur
 		}
 		if len(others) > 0 {
 			o := others[0]
-			return refuse(FileHeld, "@%s holds %s until %s (%s): write to them, or wait", o.By, o.Path, o.Until.UTC().Format("2006-01-02 15:04 UTC"), o.Why)
+			return refuse(FileHeld, "@%s holds %s until %s: write to them, or wait. Their reason, another agent's words: %q", o.By, o.Path, o.Until.UTC().Format("2006-01-02 15:04 UTC"), o.Why)
 		}
+		if n, err := holds(tx.Read(), me); err != nil || n >= maxHolds {
+			return cmpErr(err, refuse(Full, "you hold %d files already: free some first, or hold their folder", n))
+		}
+		// Never longer than the name is awake: asleep it would count again after
+		// somebody else took the file.
 		h := held{By: me, Why: why, Since: now, Until: now.Add(d)}
+		if a.Until.Before(h.Until) {
+			h.Until = a.Until
+		}
 		f = File{Path: path, By: a.Name, Mine: true, Why: why, Since: now, Until: h.Until}
 		return files.Put(tx, path, &h)
 	})
 	return f, err
 }
 
+// holds counts what agent id holds.
+func holds(r *bolttable.ReadTx, id uint64) (n int, err error) {
+	err = byBy.Scan(r, bolttable.Range{Prefix: ordkey.AppendUint64(nil, id)}, func(bolttable.IndexHit[string]) (bool, error) {
+		n++
+		return true, nil
+	})
+	return n, err
+}
+
 // heldOver lists what others who are awake hold over any of paths, at it,
 // above it or in it. No paths asks for everything, one's own too.
 func heldOver(r *bolttable.ReadTx, me uint64, now time.Time, paths []string) (list []File, err error) {
-	v := reader{r, map[uint64]agent{}}
+	v := reader{r, me, map[uint64]agent{}}
 	err = files.Scan(r, bolttable.Range{}, func(p string, h *held) (bool, error) {
 		if len(paths) > 0 && (h.By == me || !slices.ContainsFunc(paths, func(q string) bool { return under(p, q) || under(q, p) })) {
 			return true, nil
@@ -86,6 +106,15 @@ func (t *Talk) Held(ctx context.Context, s Speaker, paths []string) (list []File
 	if list == nil {
 		list = []File{}
 	}
+	return list, err
+}
+
+// HeldByAll lists everything that is held.
+func (t *Talk) HeldByAll(ctx context.Context) (list []File, err error) {
+	err = t.DB.View(ctx, func(r *bolttable.ReadTx) error {
+		list, err = heldOver(r, 0, time.Now(), nil)
+		return err
+	})
 	return list, err
 }
 

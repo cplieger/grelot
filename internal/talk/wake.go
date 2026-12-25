@@ -4,6 +4,8 @@ package talk
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -41,7 +43,10 @@ type pulse struct {
 	missed  bool      // the turn was held once for the stopped watcher
 	sign    time.Time // the last request of the agent itself
 	turn    time.Time // when the open turn was last heard of
-	told    uint64    // the newest message a signal told of
+	over    bool      // the session ended; its next request takes that back
+	held    uint64    // the newest message a turn was held for
+	sent    []time.Time
+	told    uint64 // the newest message a signal told of
 	toldAt  time.Time
 	times   int
 }
@@ -69,13 +74,32 @@ func (w *wakes) look(id uint64) {
 }
 
 // sign records that id's session did something itself.
-func (w *wakes) sign(id uint64) { w.with(id, func(p *pulse) { p.sign = time.Now() }) }
+func (w *wakes) sign(id uint64) { w.with(id, func(p *pulse) { p.sign, p.over = time.Now(), false }) }
+
+// pace reports whether id may send one more message now, and counts it.
+func (w *wakes) pace(id uint64) (ok bool) {
+	w.with(id, func(p *pulse) {
+		minute := time.Now().Add(-time.Minute)
+		p.sent = slices.DeleteFunc(p.sent, func(t time.Time) bool { return !t.After(minute) })
+		if ok = len(p.sent) < perMinute; ok {
+			p.sent = append(p.sent, time.Now())
+		}
+	})
+	return ok
+}
+
+// forget drops what is known of agents that are gone.
+func (w *wakes) forget(gone func(id uint64) bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	maps.DeleteFunc(w.m, func(id uint64, p *pulse) bool { return p.waits == 0 && gone(id) })
+}
 
 // fresh forgets what was known of id's session, for a new one.
 func (w *wakes) fresh(id uint64) {
 	w.with(id, func(p *pulse) {
 		close(p.look)
-		*p = pulse{look: make(chan struct{}), waits: p.waits, newest: p.newest, sign: time.Now()}
+		*p = pulse{look: make(chan struct{}), waits: p.waits, newest: p.newest, sent: p.sent, sign: time.Now()}
 	})
 }
 
@@ -99,7 +123,9 @@ type Signal struct {
 
 // Wait holds until there is a signal for the speaker, and answers none when
 // ctx ends first. A newer wait of the same agent ends this one: Replaced.
-func (t *Talk) Wait(ctx context.Context, s Speaker) (*Signal, error) {
+// leaves says that the watcher ends with a signal, so that from then on none
+// runs until it is started again.
+func (t *Talk) Wait(ctx context.Context, s Speaker, leaves bool) (sig *Signal, err error) {
 	id, err := t.id(ctx, s)
 	if err != nil {
 		return nil, err
@@ -114,13 +140,19 @@ func (t *Talk) Wait(ctx context.Context, s Speaker) (*Signal, error) {
 	defer t.with(id, func(p *pulse) {
 		p.waits--
 		p.closed = time.Now()
+		if leaves && sig != nil || p.over {
+			p.closed = time.Time{}
+		}
 	})
 	for {
 		var look chan struct{}
-		replaced := false
-		t.with(id, func(p *pulse) { look, replaced = p.look, p.newest != mine })
-		if replaced {
+		replaced, over := false, false
+		t.with(id, func(p *pulse) { look, replaced, over = p.look, p.newest != mine, p.over })
+		switch {
+		case replaced:
 			return nil, refuse(Replaced, "another watcher of this session runs")
+		case over:
+			return nil, refuse(Over, "this session has ended")
 		}
 		now, err := t.id(ctx, s)
 		if err != nil || now != id {
@@ -129,9 +161,9 @@ func (t *Talk) Wait(ctx context.Context, s Speaker) (*Signal, error) {
 			}
 			return nil, err
 		}
-		sig, next, err := t.due(ctx, id)
+		next, err := t.due(ctx, id, mine, &sig)
 		if err != nil || sig != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil && sig == nil {
 				return nil, nil
 			}
 			return sig, err
@@ -156,8 +188,9 @@ func (t *Talk) id(ctx context.Context, s Speaker) (id uint64, err error) {
 	return id, err
 }
 
-// due answers the signal id is owed now, or how long until it may be.
-func (t *Talk) due(ctx context.Context, id uint64) (sig *Signal, next time.Duration, err error) {
+// due puts the signal id is owed now into sig, for the wait mine alone, or
+// answers how long until there may be one.
+func (t *Talk) due(ctx context.Context, id uint64, mine *int, sig **Signal) (next time.Duration, err error) {
 	var u Unread
 	var newest uint64
 	if err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
@@ -167,14 +200,18 @@ func (t *Talk) due(ctx context.Context, id uint64) (sig *Signal, next time.Durat
 		}
 		return err
 	}); err != nil {
-		return nil, 0, err
+		return 0, err
 	}
 	next = time.Hour
 	if u.Wakes == 0 {
-		return nil, next, nil
+		return next, nil
 	}
 	t.with(id, func(p *pulse) {
 		now := time.Now()
+		if p.newest != mine {
+			next = 0 // the newer wait takes it
+			return
+		}
 		if newest > p.told {
 			if open := p.turn.Add(turnLapse).Sub(now); !p.turn.IsZero() && open > 0 {
 				next = open // the end of the turn shows it
@@ -192,9 +229,9 @@ func (t *Talk) due(ctx context.Context, id uint64) (sig *Signal, next time.Durat
 		}
 		p.told, p.toldAt = newest, now
 		p.times++
-		sig = &Signal{Newest: newest, Count: u.Wakes}
+		*sig = &Signal{Newest: newest, Count: u.Wakes}
 	})
-	return sig, next, nil
+	return next, nil
 }
 
 // TurnBegins says that the speaker works on a prompt: until the turn ends
@@ -202,7 +239,7 @@ func (t *Talk) due(ctx context.Context, id uint64) (sig *Signal, next time.Durat
 func (t *Talk) TurnBegins(ctx context.Context, s Speaker) error {
 	id, err := t.id(ctx, s)
 	if err == nil {
-		t.with(id, func(p *pulse) { p.turn, p.sign = time.Now(), time.Now() })
+		t.with(id, func(p *pulse) { p.turn, p.sign, p.over = time.Now(), time.Now(), false })
 	}
 	return err
 }
@@ -210,12 +247,19 @@ func (t *Talk) TurnBegins(ctx context.Context, s Speaker) error {
 // Rest is what stands in the way of the end of a turn.
 type Rest struct {
 	Unread Unread
+	// Fresh says that something that wakes came since a turn was last held.
+	Fresh bool
 	// Stopped says, once each time, that the watcher has stopped.
 	Stopped bool
 }
 
-// TurnEnds answers what the speaker should do before it rests.
-func (t *Talk) TurnEnds(ctx context.Context, s Speaker) (rest Rest, err error) {
+// startTime is how long the end of a turn waits for a watcher that was just
+// started.
+const startTime = 2 * time.Second
+
+// TurnEnds answers what the speaker should do before it rests. again says that
+// this turn was held already: then nothing is asked for, it only ends.
+func (t *Talk) TurnEnds(ctx context.Context, s Speaker, again bool) (rest Rest, err error) {
 	var id, newest uint64
 	if err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
 		me, a, err := self(r, s)
@@ -227,11 +271,18 @@ func (t *Talk) TurnEnds(ctx context.Context, s Speaker) (rest Rest, err error) {
 	}); err != nil {
 		return rest, err
 	}
+	if !again {
+		t.settle(ctx, id)
+	}
 	t.with(id, func(p *pulse) {
 		now := time.Now()
-		p.sign, p.turn = now, time.Time{}
-		if rest.Unread.Wakes > 0 { // shown now, so the next signal is a reminder
-			p.told, p.toldAt, p.times = newest, now, 1
+		p.sign, p.over, p.turn = now, false, time.Time{}
+		if again {
+			return
+		}
+		if rest.Unread.Wakes > 0 && newest > p.held { // shown now, so the next signal is a reminder
+			rest.Fresh = true
+			p.held, p.told, p.toldAt, p.times = newest, newest, now, 1
 		}
 		if p.watched && !p.missed && !p.runs(now, restart) {
 			p.missed, rest.Stopped = true, true
@@ -239,4 +290,49 @@ func (t *Talk) TurnEnds(ctx context.Context, s Speaker) (rest Rest, err error) {
 	})
 	t.look(id)
 	return rest, nil
+}
+
+// settle gives a watcher that ended with a signal, and was started again in
+// this turn, a moment to arrive.
+func (t *Talk) settle(ctx context.Context, id uint64) {
+	ctx, cancel := context.WithTimeout(ctx, startTime)
+	defer cancel()
+	for {
+		var look chan struct{}
+		waits := false
+		t.with(id, func(p *pulse) { look, waits = p.look, p.watched && !p.missed && !p.runs(time.Now(), restart) })
+		if !waits {
+			return
+		}
+		select {
+		case <-look:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// SessionEnds says that the speaker's session has ended: its watcher ends too.
+// The name and its box stay.
+func (t *Talk) SessionEnds(ctx context.Context, s Speaker) error {
+	id, err := t.id(ctx, s)
+	if err == nil {
+		t.with(id, func(p *pulse) { p.over, p.closed, p.turn = true, time.Time{}, time.Time{} })
+		t.look(id)
+	}
+	return err
+}
+
+// Tidy ends the votes whose time is over and forgets agents that are gone.
+func (t *Talk) Tidy(ctx context.Context) error {
+	if _, err := t.CloseVotes(ctx); err != nil {
+		return err
+	}
+	return t.DB.View(ctx, func(r *bolttable.ReadTx) error {
+		t.forget(func(id uint64) bool {
+			_, found, err := agents.Get(r, id)
+			return err == nil && !found
+		})
+		return nil
+	})
 }

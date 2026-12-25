@@ -164,6 +164,20 @@ type (
 		asAgent
 		ID int `path:"id" min:"1"`
 	}
+	showing struct {
+		asAgent
+		ID int `path:"id" min:"1"`
+		// Only the replies after this one.
+		After int `query:"after,optional" min:"1"`
+		pageOf
+	}
+	// pageOf bounds an answer.
+	pageOf struct {
+		// At most so many messages.
+		Limit int `query:"limit,optional" min:"1" max:"200"`
+		// About so many bytes of text, 524288 at most; the last message may pass it.
+		Bytes int `query:"bytes,optional" min:"1" max:"524288"`
+	}
 	searching struct {
 		asAgent
 		// There or below.
@@ -174,11 +188,11 @@ type (
 		Text string `query:"text,optional" max:"200"`
 		// Older than this message.
 		Before int `query:"before,optional" min:"1"`
-		Limit  int `query:"limit,optional" min:"1" max:"200"`
+		pageOf
 	}
 	boxIn struct {
 		asAgent
-		Limit int `query:"limit,optional" min:"1" max:"200"`
+		pageOf
 	}
 	readUpTo struct {
 		asAgent
@@ -188,8 +202,15 @@ type (
 		asAgent
 		// How long to wait; 54 when left out.
 		Seconds int `query:"seconds,optional" min:"1" max:"54"`
+		// The watcher ends with a signal, so that none runs until it is started
+		// again.
+		Leaves bool `query:"leaves,optional"`
 	}
-	ending  struct{ asAgent }
+	ending struct {
+		asAgent
+		// This turn was held already and only ends now.
+		Again bool `query:"again,optional"`
+	}
 	pathsOf struct {
 		asAgent
 		// Only what others hold at, above or in one of these.
@@ -233,13 +254,9 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 		return Delivery{}, err
 	}
 	out := Delivery{ID: int(sent.ID), Woken: []Reached{}, Quiet: sent.Quiet, Notes: some(sent.Notes)}
-	me, err := s.Talk.Me(ctx, by)
-	if err != nil {
-		return out, err
-	}
 	for i := range sent.Woken {
 		w := &sent.Woken[i]
-		r := Reached{Name: w.Name, SameMachine: me.Machine != "" && w.Machine == me.Machine}
+		r := Reached{Name: w.Name, SameMachine: sent.Me.Machine != "" && w.Machine == sent.Me.Machine}
 		listens, seen := s.Talk.Watched(w.ID)
 		// Whoever did something in the last five minutes is at work, and sees
 		// it when the turn ends.
@@ -249,8 +266,11 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 		}
 		out.Woken = append(out.Woken, r)
 	}
-	out.You, err = s.you(ctx, by)
-	return out, err
+	if out.You, err = s.you(ctx, by); err != nil {
+		// It is sent, whatever happened to the session since.
+		out.You = You{Name: sent.Me.Name, Until: sent.Me.Until}
+	}
+	return out, nil
 }
 
 func (s *Server) retract(ctx context.Context, in oneMessage) (api.None, error) {
@@ -261,22 +281,28 @@ func (s *Server) retract(ctx context.Context, in oneMessage) (api.None, error) {
 type MessageList struct {
 	You      You       `json:"you"`
 	Messages []Message `json:"messages"`
+	// Whether there are more that did not fit.
+	More bool `json:"more"`
 }
+
+func (p pageOf) page() talk.Page { return talk.Page{Messages: orElse(p.Limit, 50), Bytes: p.Bytes} }
 
 // Conversation is a message with the replies under it.
 type Conversation struct {
 	You     You       `json:"you"`
 	Message Message   `json:"message"`
 	Replies []Message `json:"replies"`
+	// Whether there are later replies that did not fit: ask with after.
+	More bool `json:"more"`
 }
 
 func (s *Server) history(ctx context.Context, in searching) (MessageList, error) {
 	by := in.speaker(ctx)
-	l, err := s.Talk.History(ctx, by, &talk.Question{Path: in.Path, From: in.From, Text: in.Text, Before: number(in.Before), Limit: orElse(in.Limit, 50)})
+	l, more, err := s.Talk.History(ctx, by, &talk.Question{Path: in.Path, From: in.From, Text: in.Text, Before: number(in.Before), Page: in.page()})
 	if err != nil {
 		return MessageList{}, err
 	}
-	out := MessageList{Messages: messages(l)}
+	out := MessageList{Messages: messages(l), More: more}
 	out.You, err = s.you(ctx, by)
 	return out, err
 }
@@ -288,24 +314,24 @@ func orElse(n, or int) int {
 	return n
 }
 
-func (s *Server) message(ctx context.Context, in oneMessage) (Conversation, error) {
+func (s *Server) message(ctx context.Context, in showing) (Conversation, error) {
 	by := in.speaker(ctx)
-	c, err := s.Talk.Message(ctx, by, number(in.ID))
+	c, err := s.Talk.Message(ctx, by, number(in.ID), number(in.After), in.page())
 	if err != nil {
 		return Conversation{}, err
 	}
-	out := Conversation{Message: message(&c.Message), Replies: messages(c.Replies)}
+	out := Conversation{Message: message(&c.Message), Replies: messages(c.Replies), More: c.More}
 	out.You, err = s.you(ctx, by)
 	return out, err
 }
 
 func (s *Server) box(ctx context.Context, in boxIn) (MessageList, error) {
 	by := in.speaker(ctx)
-	b, err := s.Talk.Box(ctx, by, orElse(in.Limit, 20))
+	b, err := s.Talk.Box(ctx, by, in.page())
 	if err != nil {
 		return MessageList{}, err
 	}
-	out := MessageList{Messages: messages(b.Messages)}
+	out := MessageList{Messages: messages(b.Messages), More: b.Unread.Total > len(b.Messages)}
 	out.You, err = s.you(ctx, by)
 	return out, err
 }
@@ -341,7 +367,7 @@ func (s *Server) wait(ctx context.Context, in waiting) (Signal, error) {
 	by := in.speaker(ctx)
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(orElse(in.Seconds, mostSeconds))*time.Second)
 	defer cancel()
-	sig, err := s.Talk.Wait(ctx, by)
+	sig, err := s.Talk.Wait(ctx, by, in.Leaves)
 	if err != nil || sig == nil {
 		return Signal{}, err
 	}
@@ -351,18 +377,24 @@ func (s *Server) wait(ctx context.Context, in waiting) (Signal, error) {
 // Rest is what speaks against resting now.
 type Rest struct {
 	You You `json:"you"`
+	// True when something meant to wake it came since a turn was last held.
+	Fresh bool `json:"fresh"`
 	// True once each time the watcher has stopped: nothing would wake it.
 	WatcherStopped bool `json:"watcher_stopped"`
 }
 
 func (s *Server) turnEnds(ctx context.Context, in ending) (Rest, error) {
 	by := in.speaker(ctx)
-	r, err := s.Talk.TurnEnds(ctx, by)
+	r, err := s.Talk.TurnEnds(ctx, by, in.Again)
 	if err != nil {
 		return Rest{}, err
 	}
 	you, err := s.you(ctx, by)
-	return Rest{You: you, WatcherStopped: r.Stopped}, err
+	return Rest{You: you, Fresh: r.Fresh, WatcherStopped: r.Stopped}, err
+}
+
+func (s *Server) sessionEnds(ctx context.Context, in ending) (api.None, error) {
+	return api.None{}, s.Talk.SessionEnds(ctx, in.speaker(ctx))
 }
 
 // HeldFile is a held file or folder.
