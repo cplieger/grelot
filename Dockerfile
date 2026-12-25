@@ -35,7 +35,7 @@ RUN mkdir -p /outfs/data
 
 FROM scratch
 
-# CA bundle for a login service of your own.
+# CA bundle for a provider door that pushes over https.
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder --chown=65532:65532 --chmod=700 /outfs/data /data
 COPY --from=builder --chmod=755 /grelotd /grelotd
@@ -43,9 +43,10 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 
 USER 65532:65532
 VOLUME /data
-# HTTPS for everybody, HTTP for keys from the home network.
-EXPOSE 9743 9737
-# `grelotd health` asks the server at OPS_ADDR inside the container.
+EXPOSE 9737
+# `grelotd health` GETs /healthz at LISTEN_ADDR and gives up at 5 s with its
+# reason, so the timeout sits above that budget and Docker never cuts it first.
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=15s \
     CMD ["/grelotd", "health"]
 ENTRYPOINT ["/grelotd"]
+CMD ["serve"]

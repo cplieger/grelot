@@ -18,6 +18,7 @@ import (
 // workTree is what git reports for a directory inside a working tree.
 type workTree struct {
 	Toplevel string // in git's slash form
+	GitDir   string // this working tree's own git dir
 	Prefix   string // the directory relative to Toplevel: "" or ending in "/"
 	Remote   string // origin's URL, else the only remote's, else ""
 }
@@ -32,6 +33,7 @@ type gitReader interface {
 // Clone is the working tree a path lies in.
 type Clone struct {
 	Toplevel string
+	GitDir   string
 	Remote   string // normalized; "" when the clone has no usable remote
 	Repo     string // the canonical <repo>; "" when Remote is
 }
@@ -177,7 +179,7 @@ func (g *onceGit) WorkTree(ctx context.Context, dir string) (workTree, bool, err
 }
 
 func (r *Resolver) clone(wt workTree) Clone {
-	c := Clone{Toplevel: wt.Toplevel}
+	c := Clone{Toplevel: wt.Toplevel, GitDir: wt.GitDir}
 	if norm, ok := NormalizeRemote(wt.Remote); ok {
 		c.Remote, c.Repo = norm, repoName(norm, r.repos)
 	}

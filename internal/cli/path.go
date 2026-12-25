@@ -19,7 +19,7 @@ func (r *run) path(ctx context.Context, args []string) error {
 		return usagef(r.verb, "name one path: grelot path <local path>, or grelot path --local <grelot path>")
 	}
 	if !*local {
-		canonical, cerr := r.canonical(ctx, rest)
+		canonical, _, cerr := r.canonical(ctx, rest)
 		if cerr != nil {
 			return cerr
 		}

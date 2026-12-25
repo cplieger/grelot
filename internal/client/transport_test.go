@@ -79,7 +79,7 @@ func TestFailureOf(t *testing.T) {
 		{name: "a cancel", ended: cancelled, err: context.Canceled, want: failCanceled},
 		{name: "no such host", err: &net.DNSError{Err: "no such host", Name: "x", IsNotFound: true}, want: failNoHost},
 		{name: "a DNS timeout", err: &net.DNSError{Err: "timeout", Name: "x", IsTimeout: true}, want: failDNS, transient: true},
-		{name: "an unknown authority", err: x509.UnknownAuthorityError{}, want: failUntrusted},
+		{name: "an unknown authority", err: x509.UnknownAuthorityError{}, want: failTLS},
 		{name: "a proxy that cannot be reached", err: &net.OpError{Op: "proxyconnect", Err: errors.New("x")}, want: failProxy, transient: true},
 		{name: "a SOCKS proxy's failure", err: &net.OpError{Op: "socks connect", Err: errors.New("unknown code: host unreachable")}, want: failProxy, transient: true},
 		{name: "a proxy answering 503 to CONNECT", err: &proxyAnswerError{status: 503}, want: failProxy, transient: true},
@@ -128,7 +128,7 @@ func TestDo_honoursRetryAfterWithinTheDeadline(t *testing.T) {
 		_, _ = io.WriteString(w, `{}`)
 	}))
 	t.Cleanup(srv.Close)
-	a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token"}, env(), t.TempDir())
+	a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestDo_honoursRetryAfterWithinTheDeadline(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(short.Close)
-	b, err := NewAPI(&Config{Server: short.URL, Token: "test-token"}, env(), t.TempDir())
+	b, err := NewAPI(&Config{Server: short.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +168,8 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 	}
 	proxyAddr := ln.Addr().String()
 	_ = ln.Close()
-	a, err := NewAPI(&Config{Server: "https://grelot.invalid:9737/base", Token: "test-token"},
-		env("https_proxy", "http://user:"+secret+"@"+proxyAddr), t.TempDir())
+	a, err := NewAPI(&Config{Server: "http://grelot.invalid:9737/base", Token: "test-token"},
+		env("http_proxy", "http://user:"+secret+"@"+proxyAddr), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,25 +178,9 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 		t.Fatal("Do succeeded through a closed proxy port")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "cannot reach the server https://grelot.invalid:9737/base: the proxy could not be reached") ||
+	if !strings.Contains(msg, "cannot reach the server http://grelot.invalid:9737/base: the proxy could not be reached") ||
 		strings.Contains(msg, secret) || strings.Contains(msg, proxyAddr) || strings.Contains(msg, "user") {
 		t.Errorf("err = %q, want the server's URL and a failure class, and no proxy detail", msg)
-	}
-}
-
-// Unencrypted, a proxy would read the key.
-func TestDo_aKeyWithoutEncryptionGoesThroughNoProxy(t *testing.T) {
-	proxy := newFake(t, answerJSON(http.StatusOK, `{}`))
-	server := newFake(t, answerJSON(http.StatusOK, `{}`))
-	a, err := NewAPI(&Config{Server: server.srv.URL, Token: "test-token"}, env("http_proxy", proxy.srv.URL, "HTTP_PROXY", proxy.srv.URL), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/agent"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if n, m := len(proxy.requests()), len(server.requests()); n != 0 || m != 1 {
-		t.Errorf("the proxy saw %d requests and the server %d, want 0 and 1", n, m)
 	}
 }
 
@@ -305,7 +289,7 @@ func TestDo_retriesAProxyThatIsUnavailable(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(proxy.Close)
-	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Token: "test-token"}, env("https_proxy", proxy.URL), t.TempDir())
+	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Token: "test-token"}, env("https_proxy", proxy.URL), "v1.1.0", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +32,7 @@ func (r *run) update(ctx context.Context, args []string) error {
 	if len(rest) > 0 {
 		return usagef(r.verb, "grelot update takes no arguments")
 	}
-	target, err := r.serverVersion(ctx)
+	target, err := r.updateTarget(ctx)
 	if err != nil {
 		return err
 	}
@@ -53,6 +55,34 @@ func (r *run) update(ctx context.Context, args []string) error {
 	}
 	r.printHookFileNotes()
 	return nil
+}
+
+// updateTarget is the version the server names on GET /api/version, which
+// needs only the config's server, or, when that route names none to this
+// client, on GET /v1/version with the config's token: on its answer, or on
+// the 426 refusing this client, which names the server's version too. Any
+// other answer is named by its status alone.
+func (r *run) updateTarget(ctx context.Context) (string, error) {
+	settings, err := client.LoadSettings(r.ConfigDir)
+	if err != nil {
+		return "", err
+	}
+	rt, err := client.Transport(r.Lookup)
+	if err != nil {
+		return "", err
+	}
+	target, err := update.Discover(ctx, rt, settings.Server)
+	if !errors.Is(err, update.ErrNotPublic) {
+		return target, err
+	}
+	resp, err := r.serverVersion(ctx)
+	switch {
+	case resp.Version != "" && (resp.Code == http.StatusOK || resp.Code == http.StatusUpgradeRequired):
+		return resp.Version, nil
+	case resp.Code != 0:
+		return "", fmt.Errorf("the server answered %d to GET /v1/version, so grelot update cannot tell its version", resp.Code)
+	}
+	return "", err
 }
 
 // install replaces this binary with plan's target client, through an
@@ -104,13 +134,14 @@ func (r *run) installWith(ctx context.Context, plan update.Plan, u *update.Updat
 // printHookFileNotes prints hookFileLine for each hook file of the
 // detected host, older than its provider file asks for, that ran on this
 // machine within the marks' life; with no host detected, or no client
-// config to read, it prints none.
+// config to read, it prints none. It chooses the host as every command
+// does but reads no token, so a token that would not load hides no note.
 func (r *run) printHookFileNotes() {
-	cfg, err := r.config()
+	settings, err := client.LoadSettings(r.ConfigDir)
 	if err != nil {
 		return
 	}
-	p, err := client.Choose(r.Providers, r.providerFlag, cfg.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
+	p, err := client.Choose(r.Providers, r.providerFlag, settings.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
 	if err != nil {
 		return
 	}

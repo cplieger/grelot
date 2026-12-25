@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/grelot/internal/where"
 )
 
 func TestPath_oneFileFromThreeClones(t *testing.T) {
@@ -18,6 +20,7 @@ func TestPath_oneFileFromThreeClones(t *testing.T) {
 	win := windowsResolver("/workspace", fakeGit{
 		"C:/whatever/workfolder/toolbelt": {
 			Toplevel: "C:/whatever/workfolder/toolbelt",
+			GitDir:   "C:/whatever/workfolder/toolbelt/.git",
 			Remote:   "git@github.com:cplieger/toolbelt.git",
 		},
 	}, []string{"C:/", "C:/whatever", "C:/whatever/workfolder", "C:/whatever/workfolder/toolbelt"}, nil)
@@ -181,6 +184,7 @@ func TestPath_windowsShareInAClone(t *testing.T) {
 	win := windowsResolver("/workspace", fakeGit{
 		"//server/share/work/toolbelt": {
 			Toplevel: "//server/share/work/toolbelt",
+			GitDir:   "//server/share/work/toolbelt/.git",
 			Remote:   "https://github.com/cplieger/toolbelt.git",
 		},
 	}, []string{"//server/share/", "//server/share/work", "//server/share/work/toolbelt"}, nil)
@@ -308,7 +312,7 @@ func TestPath_brokenRepositoryIsAnError(t *testing.T) {
 	}
 }
 
-func TestPath_worktreeIsNamedLikeItsClone(t *testing.T) {
+func TestPath_checkoutPerWorktreeAndCopy(t *testing.T) {
 	isolateGit(t)
 	base := tempDir(t)
 	primary := filepath.Join(base, "toolbelt")
@@ -318,11 +322,33 @@ func TestPath_worktreeIsNamedLikeItsClone(t *testing.T) {
 	git(t, primary, "worktree", "add", "-q", linked)
 
 	r := New("/workspace", nil, nil)
+	ids := map[string]string{}
 	for _, dir := range []string{primary, linked} {
 		loc, err := r.Path(t.Context(), filepath.Join(dir, "f.go"))
 		if err != nil || loc.Canonical != "/workspace/toolbelt/f.go" || loc.Clone == nil {
 			t.Fatalf("%s: got %+v, %v", dir, loc, err)
 		}
+		id := where.Checkout(t.Context(), loc.Clone.GitDir, loc.Clone.Toplevel)
+		if _, err := os.Stat(where.CheckoutFile(loc.Clone.GitDir)); id == "" || err != nil {
+			t.Errorf("%s: id %q, key file in its git dir: %v", dir, id, err)
+		}
+		ids[loc.Clone.GitDir] = id
+	}
+	primaryGit := filepath.ToSlash(filepath.Join(primary, ".git"))
+	if len(ids) != 2 || ids[primaryGit] == ids[primaryGit+"/worktrees/toolbelt-wt"] {
+		t.Errorf("worktrees share a git dir or an id: %v", ids)
+	}
+
+	copied := filepath.Join(base, "copy")
+	if err := os.CopyFS(copied, os.DirFS(primary)); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := r.Path(t.Context(), filepath.Join(copied, "f.go"))
+	if err != nil || loc.Clone == nil {
+		t.Fatalf("copy: got %+v, %v", loc, err)
+	}
+	if got := where.Checkout(t.Context(), loc.Clone.GitDir, loc.Clone.Toplevel); got == "" || got == ids[primaryGit] {
+		t.Errorf("copy: id %q, original %q", got, ids[primaryGit])
 	}
 }
 
@@ -343,7 +369,7 @@ func (g *countingGit) WorkTree(_ context.Context, dir string) (workTree, bool, e
 }
 
 func TestPaths_asksGitOncePerDirectory(t *testing.T) {
-	wt := workTree{Toplevel: "C:/src/toolbelt", Remote: "git@github.com:cplieger/toolbelt.git"}
+	wt := workTree{Toplevel: "C:/src/toolbelt", GitDir: "C:/src/toolbelt/.git", Remote: "git@github.com:cplieger/toolbelt.git"}
 	sub := wt
 	sub.Prefix = "internal/"
 	g := &countingGit{wts: fakeGit{"C:/src/toolbelt": wt, "C:/src/toolbelt/internal": sub}, calls: map[string]int{}}
