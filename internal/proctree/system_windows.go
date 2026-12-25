@@ -11,13 +11,18 @@ import (
 )
 
 // System is the running system's process table. Its first lookup takes one
-// snapshot, which every later lookup reads.
+// snapshot, which every later lookup reads the name and the parent from; the
+// process itself is read anew each time.
 func System() Table { return &windowsTable{} }
 
 type entry struct {
 	name string
 	ppid int
 }
+
+// stillActive is STILL_ACTIVE, the exit code of a process that has not
+// exited.
+const stillActive = 259
 
 type windowsTable struct {
 	entries map[int]entry
@@ -43,6 +48,14 @@ func (t *windowsTable) Lookup(pid int) (Process, error) {
 		return Process{}, fmt.Errorf("process %d: %w", pid, err)
 	}
 	defer func() { _ = syscall.CloseHandle(h) }()
+	// A process that exited opens as long as anyone holds a handle to it.
+	var code uint32
+	if err := syscall.GetExitCodeProcess(h, &code); err != nil {
+		return Process{}, fmt.Errorf("process %d: %w", pid, err)
+	}
+	if code != stillActive {
+		return Process{}, fmt.Errorf("process %d has exited", pid)
+	}
 	var created, exited, kernel, user syscall.Filetime
 	if err := syscall.GetProcessTimes(h, &created, &exited, &kernel, &user); err != nil {
 		return Process{}, fmt.Errorf("process %d: %w", pid, err)

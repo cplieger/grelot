@@ -73,6 +73,7 @@ const (
 	lineAskedOnce    = "grelot will not hold this session for it again."
 	lineStale        = "grelot (automated, not the user): signal %d is stale; its messages have been read, so this turn ends"
 	lineHold         = "grelot (automated, not the user): unread %s; run grelot inbox before you stop"
+	lineDownHold     = "grelot (automated, not the user): your watcher has stopped, so no message can wake you once this turn ends. Start it again before you stop: %s. If it cannot run or the user does not want it, just stop: grelot will not hold a turn for it again until it has run."
 )
 
 // segThread is the prompt line's ask to follow or start a thread. It
@@ -321,7 +322,7 @@ func ago(d time.Duration) string {
 }
 
 // stop runs at turn end: POST /v1/events/hold holds the turn once for
-// unread wake messages, and a session with no live identity once in the
+// unread wake messages or a stopped watcher, and a session with no live identity once in the
 // session's life, never a one-shot run. A second stop in one turn holds
 // nothing and reports the turn's end, so a first nudge the open turn
 // deferred goes out at once.
@@ -390,16 +391,21 @@ func (h *hookCall) heldThisTurn(c hook.Class) bool {
 }
 
 // stopText is the stop hold's reason, and whether it holds the turn; the
-// error is a hold the server did not answer. A hold with only a down wake
-// prints nothing: the prompt line names the start line every turn. The
+// error is a hold the server did not answer. A watcher that has stopped
+// holds the turn once until it runs again, never a one-shot run. The
 // register or revive hold is spent once printed, per chat and state.
 func (h *hookCall) stopText(held *client.Held, err error, chat string) (text string, block bool, _ error) {
 	if err == nil {
-		if !held.Block {
+		start := client.FirstStart(h.prov)
+		switch {
+		case held.Block:
+		case held.Down && start != "" && !h.oneShot():
+			return fmt.Sprintf(lineDownHold, safe(start)), true, nil
+		default:
 			return "", false, nil
 		}
 		text = fmt.Sprintf(lineHold, countsLine(&held.Counts))
-		if start := client.FirstStart(h.prov); held.Wake == wakeDown && start != "" {
+		if held.Wake == wakeDown && start != "" {
 			text += " · wake: down, start: " + safe(start)
 		}
 		return text, true, nil

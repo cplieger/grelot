@@ -22,7 +22,8 @@ type holdRequest struct {
 // holdResponse is a stop hold's answer. Counts are the deliveries past
 // read and the shown cursor as it stood; Block says the hook holds the
 // turn for the wake messages counted; Down is set once per down episode,
-// with no wake messages to show.
+// with no wake messages to show, and has the hook hold the turn for the
+// watcher.
 type holdResponse struct {
 	Wake   string     `json:"wake"`
 	Counts countsJSON `json:"counts"`
@@ -55,7 +56,12 @@ func (s *Server) eventHold(r *http.Request, c store.Caller) (status int, body an
 	if err != nil {
 		return 0, nil, err
 	}
-	out := holdResponse{Counts: countsOut(held.Counts), Shown: held.Shown, Wake: s.wakeState(&st, s.now())}
+	now := s.now()
+	out := holdResponse{Counts: countsOut(held.Counts), Shown: held.Shown, Wake: s.wakeState(&st, now)}
+	// The onlineFor bridge covers a turn's work, not its end.
+	if out.Wake == wakeWatcher && s.presence.unwatched(id, now) {
+		out.Wake = wakeDown
+	}
 	switch {
 	case held.Counts.Wake() > 0:
 		out.Block = true

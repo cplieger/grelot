@@ -4,15 +4,19 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/provider"
 )
 
 func (*closeRecorder) Read([]byte) (int, error) { return 0, os.ErrClosed }
@@ -435,5 +439,80 @@ func TestWait_aSessionHoldingADelegateWaitsAsItself(t *testing.T) {
 			t.Errorf("grelot %s sent Grelot-As %q and Grelot-Self %q, want %q and %q", strings.Join(c.args, " "),
 				req.Header.Get("Grelot-As"), req.Header.Get("Grelot-Self"), c.wantAs, c.wantSelf)
 		}
+	}
+}
+
+// hostTable is agentTable whose host CLI a test ends.
+type hostTable struct{ gone atomic.Bool }
+
+func (h *hostTable) Lookup(pid int) (proctree.Process, error) {
+	if pid == 200 && h.gone.Load() {
+		return proctree.Process{}, errors.New("process 200 not found")
+	}
+	return agentTable.Lookup(pid)
+}
+
+func TestWatch_endsOnceItsHostHasGone(t *testing.T) {
+	defer func(d time.Duration) { maxHold = d }(maxHold)
+	maxHold = 50 * time.Millisecond
+	ts, reader, _ := watchPair(t)
+	host := &hostTable{}
+	reader.env.Processes = host
+	w := reader.start("watch")
+	waits := func() int {
+		n := 0
+		for _, req := range ts.requests() {
+			if strings.HasPrefix(req.URL, "/v1/events/wait") {
+				n++
+			}
+		}
+		return n
+	}
+	for deadline := time.Now().Add(10 * time.Second); waits() < 2; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the watcher took no second wait while its host runs")
+		}
+	}
+	select {
+	case code := <-w.done:
+		w.done <- code
+		t.Fatalf("exit %d while its host runs, stdout %q", code, w.stdout.String())
+	default:
+	}
+	host.gone.Store(true)
+	w.waitFor(t, "tray s-reader [grelot:end] grelot (automated, not the user): this watcher stopped (orphaned); run grelot me\n")
+	if code := w.exit(t); code != 1 {
+		t.Errorf("exit %d, want 1, a stdout door's end_exit default", code)
+	}
+}
+
+func TestWatch_onlyADoorItsHostReadsNeedsTheHost(t *testing.T) {
+	p, err := providerSet(t, "alpha", alphaDoors).Get("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		transport provider.Transport
+		pid       int
+		want      bool
+	}{
+		{"a stdout door", provider.TransportStdout, 300, true},
+		{"an exit door", provider.TransportExit, 300, true},
+		{"an exec door", provider.TransportExec, 300, false},
+		{"a watcher under no host", provider.TransportExit, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := &hostTable{}
+			r := &run{Env: &Env{Processes: host, PID: tc.pid}}
+			orphaned := r.orphaned(&provider.Door{Transport: tc.transport}, p)
+			if orphaned() {
+				t.Error("orphaned while the host runs")
+			}
+			host.gone.Store(true)
+			if got := orphaned(); got != tc.want {
+				t.Errorf("orphaned = %v once the host has gone, want %v", got, tc.want)
+			}
+		})
 	}
 }

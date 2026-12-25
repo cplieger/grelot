@@ -16,6 +16,10 @@ const (
 	// still counts as online: it covers an exit watcher's restart between
 	// two wakes.
 	onlineFor = 90 * time.Second
+	// rewaitGap is how long after its last standing wait closed a watcher may
+	// still be starting again when a turn ends: a host that polls its watcher
+	// starts it every 10 seconds.
+	rewaitGap = 15 * time.Second
 	// turnLapse bounds an open turn whose end no hook reports.
 	turnLapse = 5 * time.Minute
 	// ackGrace is how long messages an in-turn wait returned wait for the
@@ -197,6 +201,13 @@ func (p *presence) online(id uint64, now time.Time) bool {
 
 func (m *mark) onlineAt(now time.Time) bool {
 	return m.open > 0 || (!m.closed.IsZero() && now.Sub(m.closed) < onlineFor)
+}
+
+// unwatched reports whether id has no standing wait open and none closed
+// under rewaitGap ago, so nothing would wake it once its turn ends.
+func (p *presence) unwatched(id uint64, now time.Time) bool {
+	m := p.get(id)
+	return m.open == 0 && now.Sub(m.closed) >= rewaitGap
 }
 
 // watched is when id's online stretch began, zero for none yet.

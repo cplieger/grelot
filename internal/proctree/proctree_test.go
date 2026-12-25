@@ -184,3 +184,23 @@ func TestProc_sharedNamesAnArgument(t *testing.T) {
 		t.Errorf("Proc = %q, want %q", got, "5:50")
 	}
 }
+
+func TestRunning(t *testing.T) {
+	host := Process{PID: 30, PPID: 20, Name: "claude", Start: 300}
+	tests := []struct {
+		name  string
+		table fakeTable
+		want  bool
+	}{
+		{"still there", table(host), true},
+		{"gone", table(), false},
+		{"its pid is another process now", table(Process{PID: 30, PPID: 1, Name: "claude", Start: 900}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Running(tt.table, &host); got != tt.want {
+				t.Errorf("Running = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

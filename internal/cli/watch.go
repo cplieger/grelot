@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/proctree"
 	"github.com/cplieger/grelot/internal/provider"
 	"github.com/cplieger/grelot/internal/transport"
 )
@@ -89,14 +90,29 @@ func (r *run) startWatch(ctx context.Context, p *provider.Provider, ws *watcher,
 		return err
 	}
 	ws.api, data.Session = api, sid
+	ws.orphaned = r.orphaned(ws.door, p)
 	return ws.run(ctx, data)
 }
 
+// orphaned reports whether the host process that started this watcher has
+// gone. Nobody then reads a stdout or exit door, and a watcher running on
+// would show its session as listening. It is always false for an exec door,
+// whose command needs no host, and where no host process is known.
+func (r *run) orphaned(door *provider.Door, p *provider.Provider) func() bool {
+	host := proctree.Host(r.tree(), p.Session.Process)
+	if door.Transport == provider.TransportExec || len(host) == 0 {
+		return func() bool { return false }
+	}
+	return func() bool { return !proctree.Running(r.Processes, &host[0]) }
+}
+
 // The end reasons this client gives a watcher's end line, beside the
-// server's: a client that cannot ack, a cancel such as a signal ending an
-// exit door with no hold, and an error ending the run.
+// server's: a client that cannot ack, a host process that has gone, a cancel
+// such as a signal ending an exit door with no hold, and an error ending the
+// run.
 const (
 	endUpgrade   = "upgrade"
+	endOrphaned  = "orphaned"
 	endCancelled = "cancelled"
 	endError     = "error"
 )
@@ -186,10 +202,12 @@ type watcher struct {
 	w         *transport.Watch
 	log       *slog.Logger
 	cannotAck func() string
+	// orphaned is run.orphaned, read before each wait.
+	orphaned func() bool
 }
 
 // polled is what one poll came to: a nudge, an end reason (a 410's code,
-// or upgrade), or neither when a door's hold lapsed.
+// upgrade or orphaned), or neither when a door's hold lapsed.
 type polled struct {
 	nudge *client.Nudge
 	end   string
@@ -249,6 +267,9 @@ func (ws *watcher) poll(ctx context.Context, until time.Time) (polled, error) {
 	for {
 		if ws.stopForUpgrade() {
 			return polled{end: endUpgrade}, nil
+		}
+		if ws.orphaned() {
+			return polled{end: endOrphaned}, nil
 		}
 		hold := holdUntil(until)
 		if hold <= 0 {

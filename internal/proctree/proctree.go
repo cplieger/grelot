@@ -52,6 +52,13 @@ func Ancestors(t Table, pid int) []Process {
 	return out
 }
 
+// Running reports whether p, read earlier, still runs: its pid is a process
+// that started when p did.
+func Running(t Table, p *Process) bool {
+	got, err := t.Lookup(p.PID)
+	return err == nil && got.Start == p.Start
+}
+
 // Names answers the ancestors' names, nearest first, as provider detection
 // takes them.
 func Names(ancestors []Process) []string {

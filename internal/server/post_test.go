@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/grelot/internal/store"
@@ -298,4 +299,72 @@ func TestPost_refusesABadTargetOrReceiptList(t *testing.T) {
 	if r := h.as(sessA, http.MethodPost, "/v1/posts", b); r.status != http.StatusCreated {
 		t.Errorf("notify_read all with by: %d %s", r.status, r.raw)
 	}
+}
+
+// deafNotice is the notice naming name among notices, "" for none.
+func deafNotice(notices []string, name string) string {
+	i := slices.IndexFunc(notices, func(n string) bool { return strings.HasPrefix(n, "nothing wakes @"+name+" now: ") })
+	if i < 0 {
+		return ""
+	}
+	return notices[i]
+}
+
+func TestPost_namesAWokenAgentNothingWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newBubbleHarness(t)
+		h.mustRegisterAlone(sessA, "writer")
+		h.mustRegisterAlone(sessB, "reader")
+		h.mustRegisterAlone(sessC, "other")
+		seen := time.Now().UTC().Format("2006-01-02 15:04 UTC")
+		named := func(body string) []string {
+			t.Helper()
+			r := h.as(sessA, http.MethodPost, "/v1/posts", postBody(map[string]any{"path": "/workspace/shared"}, "news", body))
+			if r.status != http.StatusCreated {
+				t.Fatalf("post: %d %s", r.status, r.raw)
+			}
+			return noticesOf(r)
+		}
+		time.Sleep(turnLapse - time.Second)
+		if n := h.postNotices(sessA, agent("reader"), "at work"); deafNotice(n, "reader") != "" {
+			t.Errorf("notices %q for an agent seen under 5 minutes ago, want none on its watcher", n)
+		}
+		time.Sleep(time.Second)
+		want := "nothing wakes @reader now: it has no watcher running and was last seen " + seen + "; it reads this when its session next runs a turn"
+		if got := deafNotice(h.postNotices(sessA, agent("reader"), "away"), "reader"); got != want {
+			t.Errorf("notice %q, want %q", got, want)
+		}
+		n := named("@reader look at this")
+		if deafNotice(n, "reader") != want || deafNotice(n, "other") != "" {
+			t.Errorf("notices %q for a path post naming @reader, want its notice alone", n)
+		}
+		if n := h.postNotices(sessA, "announce", "to everybody"); deafNotice(n, "reader") != "" {
+			t.Errorf("notices %q for an announcement, want none on a watcher", n)
+		}
+		h.watch(sessB, time.Second)
+		time.Sleep(turnLapse)
+		w := h.watchAsync(sessB, 55*time.Second)
+		synctest.Wait()
+		if n := h.postNotices(sessA, agent("reader"), "listening"); deafNotice(n, "reader") != "" {
+			t.Errorf("notices %q for an agent whose watcher waits, want none on it", n)
+		}
+		w.answer()
+	})
+}
+
+func TestPost_afterAStartWaitsForTheWatchersToComeBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newBubbleHarness(t)
+		h.mustRegisterAlone(sessA, "writer")
+		h.mustRegisterAlone(sessB, "reader")
+		time.Sleep(time.Hour)
+		h.restartAfter(time.Second)
+		if n := h.postNotices(sessA, agent("reader"), "just started"); deafNotice(n, "reader") != "" {
+			t.Errorf("notices %q right after a start, want none on a watcher", n)
+		}
+		time.Sleep(onlineFor)
+		if n := h.postNotices(sessA, agent("reader"), "later"); deafNotice(n, "reader") == "" {
+			t.Errorf("notices %q once the watchers had time to come back, want reader's", n)
+		}
+	})
 }

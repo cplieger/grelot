@@ -97,6 +97,25 @@ func TestPresence_aTurnLapses5MinutesAfterTheLastHookAndClosesAtItsEnd(t *testin
 	}
 }
 
+func TestPresence_unwatchedOnceNoWaitWasOpenForTheGap(t *testing.T) {
+	p := newPresence()
+	const id = 7
+	if !p.unwatched(id, testNow) {
+		t.Error("watched before any wait")
+	}
+	w := p.opened(id, sessA, testNow)
+	if p.unwatched(id, testNow.Add(time.Hour)) {
+		t.Error("unwatched while a wait is open")
+	}
+	p.closed(w, testNow, false)
+	if p.unwatched(id, testNow.Add(rewaitGap-time.Second)) {
+		t.Error("unwatched while the watcher may still be starting again")
+	}
+	if !p.unwatched(id, testNow.Add(rewaitGap)) {
+		t.Error("watched once the gap has passed")
+	}
+}
+
 func TestPresence_theDownNoticeIsOncePerEpisodeAfterAStandingWait(t *testing.T) {
 	p := newPresence()
 	const id = 7
