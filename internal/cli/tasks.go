@@ -54,21 +54,21 @@ func (r *run) tasks(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(rest) > 1 {
+		return usagef(r.verb, "name one path at most: grelot tasks [<path>] [--mine] [--ready] [--drafts] [--closed] [--of @name]")
+	}
+	r.statusShown = *asJSON // then the answer is one JSON document
 	q := url.Values{}
 	for name, on := range picks {
 		if *on {
 			q.Set(name, "true")
 		}
 	}
-	switch {
-	case len(rest) > 1:
-		return usagef(r.verb, "name one path at most: grelot tasks [<path>] [--mine] [--ready] [--drafts] [--closed] [--of @name]")
-	case len(rest) == 1:
-		p, err := r.place(ctx, rest[0])
-		if err != nil {
+	if len(rest) == 1 {
+		if rest[0], err = r.place(ctx, rest[0]); err != nil {
 			return err
 		}
-		q.Set(pathParam, p)
+		q.Set(pathParam, rest[0])
 	}
 	if *mine {
 		if *of, err = r.myName(ctx); err != nil {
@@ -78,12 +78,15 @@ func (r *run) tasks(ctx context.Context, args []string) error {
 	if *of != "" {
 		q.Set("of", strings.TrimPrefix(*of, "@"))
 	}
-	r.statusShown = r.statusShown || *asJSON
+	return r.showTasks(ctx, q, *asJSON)
+}
+
+func (r *run) showTasks(ctx context.Context, q url.Values, asJSON bool) error {
 	var got client.Tasks
 	if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: tasksPath, Query: q}, &got); err != nil {
 		return err
 	}
-	if *asJSON {
+	if asJSON {
 		return r.printJSON(&got)
 	}
 	fmt.Fprintf(r.Stdout, "grelot: %d open, %d ready, %d %s%s\n", got.Open, got.Ready, got.Drafts, plural(got.Drafts, "draft"), dataLabel)

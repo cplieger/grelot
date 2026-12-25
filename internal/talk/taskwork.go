@@ -177,30 +177,34 @@ func (t *Talk) OpenTask(ctx context.Context, s Speaker, n *NewTask) (Task, Sent,
 		if err := t.mayStore(d.tx.Read(), d.me); err != nil {
 			return 0, err
 		}
-		if len(d.all) >= maxTasks {
-			return 0, refuse(Full, "there are %d tasks already", len(d.all))
-		}
-		id, err := tasks.NextID(d.tx)
+		id, err := d.add(n)
 		if err != nil {
-			return 0, err
-		}
-		row := &task{Path: n.Path, Title: n.Title, Text: n.Text, State: stateOpen, Again: n.Again, Opener: d.mine()}
-		if n.Draft {
-			row.State = stateDraft
-		}
-		if n.For != "" {
-			if row.Owner, err = d.receiver(n.For); err != nil {
-				return 0, err
-			}
-		}
-		d.all[id] = row
-		if err := d.need(id, n.Needs); err != nil {
 			return 0, err
 		}
 		return id, d.announce(id, a, n, &post)
 	})
 	post.Me = sent.Me
 	return out, post, err
+}
+
+// add puts n on the board, and answers its number.
+func (d *desk) add(n *NewTask) (uint64, error) {
+	if len(d.all) >= maxTasks {
+		return 0, refuse(Full, "there are %d tasks already", len(d.all))
+	}
+	id, err := tasks.NextID(d.tx)
+	if err != nil {
+		return 0, err
+	}
+	row := &task{Path: n.Path, Title: n.Title, Text: n.Text, State: stateOpen, Again: n.Again, Opener: d.mine()}
+	if n.Draft {
+		row.State = stateDraft
+	}
+	if n.For != "" {
+		row.Owner, err = d.receiver(n.For)
+	}
+	d.all[id] = row
+	return id, cmpErr(err, d.need(id, n.Needs))
 }
 
 // announce posts the new task id on its path: the first message of its
