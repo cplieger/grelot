@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-// dev is the version of a build that carries no release version. Every
+// Dev is the version of a build that carries no release version. Every
 // server speaks it, and no skew line compares it.
-const dev = "dev"
+const Dev = "dev"
 
 // devel is debug.BuildInfo's main module version for a build that is not
 // of a module version and has no VCS stamp.
@@ -103,19 +103,40 @@ func SkewOf(client, server string) Skew {
 }
 
 // Install is the instruction that gets the client of version v: grelot
-// update, with --downgrade when v is older than the client, and for a release
-// also its page, which carries the client binaries. A dev build's tag has no
-// release, so grelot update builds that one.
+// update, with --downgrade when v is older than the client, else go
+// install of Package(v), and for a release also its release page, which
+// carries the client binaries. A dev build's tag has no release, so the
+// page is left out.
 func Install(v string, downgrade bool) string {
-	line := "run grelot update"
+	update := "grelot update"
 	if downgrade {
-		line += " --downgrade"
+		update += " --downgrade"
 	}
+	line := "run " + update + ", or install grelot " + v + " with go install " + Package(v)
 	if p, ok := Parse(v); ok && p.Dev < 0 {
-		line += ", or take it from https://github.com/cplieger/grelot/releases/tag/" + v
+		line += " or from https://github.com/cplieger/grelot/releases/tag/" + v
 	}
 	return line + ", then check both with grelot version"
 }
+
+// Package is the go install argument of the client of version v. A tag
+// from before the client and the server became two programs has its
+// client at the module root.
+func Package(v string) string {
+	if p, ok := Parse(v); ok && beforeSplit(p) {
+		return "github.com/cplieger/grelot@" + v
+	}
+	return "github.com/cplieger/grelot/cmd/grelot@" + v
+}
+
+// lastBeforeSplit is the newest tag whose client is the module root
+// package: v1.2.0-dev.194, the dev head the split branched from. Every tag
+// after it has the client at cmd/grelot, and no release of v1.2.0 came
+// before it.
+var lastBeforeSplit = V{Release: [3]int{1, 2, 0}, Dev: 194}
+
+// beforeSplit reports whether p is lastBeforeSplit or older.
+func beforeSplit(p V) bool { return p.compare(lastBeforeSplit) <= 0 }
 
 func isNumber(s string) bool {
 	if s == "" || len(s) > 9 || (len(s) > 1 && s[0] == '0') {
@@ -129,13 +150,13 @@ func isNumber(s string) bool {
 // version from read, as go version -m shows it (a tag, a -dev.N tag, a
 // pseudo-version, a +dirty checkout); else Dev.
 func Build(stamp string, read func() (*debug.BuildInfo, bool)) string {
-	if stamp != "" && stamp != dev {
+	if stamp != "" && stamp != Dev {
 		return stamp
 	}
 	if info, ok := read(); ok && info.Main.Version != "" && info.Main.Version != devel {
 		return info.Main.Version
 	}
-	return dev
+	return Dev
 }
 
 // Wire is the Grelot-Version of a build of version build: build when Parse
@@ -145,5 +166,5 @@ func Wire(build string) string {
 	if _, ok := Parse(build); ok {
 		return build
 	}
-	return dev
+	return Dev
 }

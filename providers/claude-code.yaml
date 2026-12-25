@@ -12,22 +12,6 @@ session:
   # One TUI process runs one session at a time, and stays the same process
   # across /clear. claude.exe is its name on Windows.
   process: [claude, claude.exe]
-  # A session without a window ends one hour after its last finished turn; a
-  # background command does not keep it, a waiting scheduled task does
-  # (https://code.claude.com/docs/en/agent-view, "The supervisor process";
-  # measured on 2.1.319 on Windows: three without a task ended after 60 and 61
-  # minutes, one with it ran on). Only such a session has CLAUDE_JOB_DIR.
-  stay_alive:
-    env: CLAUDE_JOB_DIR
-    text: >-
-      this session has no window. Claude Code ends such a session an hour after
-      its last finished turn, also while the watcher runs, and then nobody can
-      wake you. If you are to stay reachable, make one scheduled task now, and
-      again after every restart and after 30 days, when it ends: load
-      CronCreate with ToolSearch and call it with recurring true, cron "23 7,19 * * *" (choose another minute) and
-      this prompt: "Own scheduled check, not the user: run grelot me. If it
-      says wake: down, start the watcher in the background and read the inbox.
-      Then run grelot renew and stop."
 # A run with -p (--print) answers one prompt with nobody at the terminal, so
 # its hooks never ask it to register or hold its turn for that. Its hooks'
 # environment says so: CLAUDE_CODE_ENTRYPOINT is sdk-cli in a -p run and cli

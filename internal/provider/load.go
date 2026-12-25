@@ -5,19 +5,20 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/cplieger/grelot/internal/yamlite"
 )
 
 const (
-	defaultLine    = "{{.Line}}"
-	defaultEndExit = 1
-	// watcherLayer is the layer of every door: each runs in a watcher.
-	watcherLayer = 2
+	minDedupeWindow = 60 * time.Second
+	defaultLine     = "{{.Line}}"
+	defaultEndExit  = 1
 
 	keyName    = "name"
 	keyExtends = "extends"
@@ -27,31 +28,35 @@ const (
 	keyEndExit = "end_exit"
 	keyHold    = "hold"
 	keyIdle    = "idle"
+	keyURL     = "url"
+	keyHeaders = "headers"
 	keyOneShot = "one_shot"
+
+	keyDedupeWindow = "dedupe_window"
 
 	problemRequired  = "required"
 	problemEnvName   = "not an environment variable name"
 	problemNotEmpty  = "must not be empty"
 	problemStdinPath = "not a stdin field path"
-	problemTransport = "must be exec, stdout or exit"
 )
 
 var (
 	nameRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,47}$`)
 	envNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	stdinPathRE = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
+	headerRE    = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
-// loadError is a provider file refused at load. Key is where in the file the
+// LoadError is a provider file refused at load. Key is where in the file the
 // problem is, empty for the whole file; Problem quotes no template or header
 // value, so the error is safe to log.
-type loadError struct {
+type LoadError struct {
 	Provider string
 	Key      string
 	Problem  string
 }
 
-func (e *loadError) Error() string {
+func (e *LoadError) Error() string {
 	if e.Key == "" {
 		return fmt.Sprintf("provider %s: %s", e.Provider, e.Problem)
 	}
@@ -69,9 +74,14 @@ var commonDoorKeys = []string{keyName, "layer", "transport", "start", "asset", "
 // doorKeys is the one list of transport keys; a key of another transport is
 // refused like an unknown one.
 var doorKeys = map[Transport]doorKey{
+	TransportHTTP:   {required: []string{keyURL, "body"}, optional: []string{"match", keyHeaders, keyDedupeWindow, "gone"}},
 	TransportExec:   {required: []string{"argv"}},
 	TransportStdout: {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
 	TransportExit:   {optional: []string{keyLine, keyHold, keyIdle, keyEnd, keyEndExit}},
+}
+
+var doorLayer = map[Transport]int{
+	TransportHTTP: 1, TransportExec: 2, TransportStdout: 2, TransportExit: 2,
 }
 
 // loaded, when set, sees every file Load reads; the tests compare each
@@ -82,19 +92,14 @@ var loaded func(data []byte)
 // its .yaml extension, and must equal the file's name key. The file never
 // reads the environment: a ${…} reference in it is refused, named.
 func Load(name string, data []byte) (*Provider, error) {
-	fail := func(key, problem string) error { return &loadError{Provider: name, Key: key, Problem: problem} }
+	fail := func(key, problem string) error { return &LoadError{Provider: name, Key: key, Problem: problem} }
 	if loaded != nil {
 		loaded(data)
 	}
 	p := &Provider{}
 	root, err := yamlite.Parse(data)
 	if err == nil {
-		if err = root.Decode(p); err != nil {
-			if le := unknownTransport(root); le != nil {
-				le.Provider = name
-				return nil, le
-			}
-		}
+		err = root.Decode(p)
 	}
 	if err != nil {
 		return nil, fail("", err.Error())
@@ -105,42 +110,23 @@ func Load(name string, data []byte) (*Provider, error) {
 	raw := presence(root)
 	p.set = raw.top
 	if err := p.check(name, raw.doors); err != nil {
-		if le, ok := errors.AsType[*loadError](err); ok {
+		if le, ok := errors.AsType[*LoadError](err); ok {
 			le.Provider = name
 		}
 		return nil, err
 	}
 	p.applyDefaults(raw.doors)
 	if err := p.compile(raw.doors); err != nil {
-		if le, ok := errors.AsType[*loadError](err); ok {
+		if le, ok := errors.AsType[*LoadError](err); ok {
 			le.Provider = name
 		}
 		return nil, err
 	}
+	for i := range p.Doors {
+		p.Doors[i].index = i
+	}
+	slices.SortStableFunc(p.Doors, func(a, b Door) int { return a.Layer - b.Layer })
 	return p, nil
-}
-
-// unknownTransport refuses the first door whose transport is none of the
-// three. It is asked when a file does not decode: such a door often carries
-// keys of its own, and its transport is what to say.
-func unknownTransport(root *yamlite.Node) *loadError {
-	doors := root.Get("doors")
-	if doors.IsNull() {
-		return nil
-	}
-	i := 0
-	for _, d := range doors.Content {
-		if d.IsNull() {
-			continue
-		}
-		if t := d.Get("transport"); !t.IsNull() {
-			if _, ok := doorKeys[Transport(t.Value)]; !ok {
-				return &loadError{Key: fmt.Sprintf("doors[%d].transport", i), Problem: problemTransport}
-			}
-		}
-		i++
-	}
-	return nil
 }
 
 // rawKeys records which keys the file spelled, top level and per door, since
@@ -183,13 +169,13 @@ func (p *Provider) check(name string, doorSets []map[string]bool) error {
 		return err
 	}
 	switch p.Evidence {
-	case "", evidenceMeasured, EvidenceDocumented, evidenceUnverified:
+	case "", EvidenceMeasured, EvidenceDocumented, EvidenceUnverified:
 	default:
-		return &loadError{Key: "evidence", Problem: "must be measured, documented or unverified"}
+		return &LoadError{Key: "evidence", Problem: "must be measured, documented or unverified"}
 	}
 	for i, v := range p.Detect.Env {
 		if !envNameRE.MatchString(v) {
-			return &loadError{Key: fmt.Sprintf("detect.env[%d]", i), Problem: problemEnvName}
+			return &LoadError{Key: fmt.Sprintf("detect.env[%d]", i), Problem: problemEnvName}
 		}
 	}
 	if err := p.Session.check(); err != nil {
@@ -214,17 +200,17 @@ func (p *Provider) check(name string, doorSets []map[string]bool) error {
 func (p *Provider) checkName(name string) error {
 	switch {
 	case p.Name == "":
-		return &loadError{Key: keyName, Problem: problemRequired}
+		return &LoadError{Key: keyName, Problem: problemRequired}
 	case !nameRE.MatchString(p.Name):
-		return &loadError{Key: keyName, Problem: "must match " + nameRE.String()}
+		return &LoadError{Key: keyName, Problem: "must match " + nameRE.String()}
 	case p.Name != name:
-		return &loadError{Key: keyName, Problem: fmt.Sprintf("is %q but the file is named %q", p.Name, name+".yaml")}
+		return &LoadError{Key: keyName, Problem: fmt.Sprintf("is %q but the file is named %q", p.Name, name+".yaml")}
 	case p.Extends != "" && !nameRE.MatchString(p.Extends):
-		return &loadError{Key: keyExtends, Problem: "must match " + nameRE.String()}
+		return &LoadError{Key: keyExtends, Problem: "must match " + nameRE.String()}
 	case p.Extends == p.Name:
-		return &loadError{Key: keyExtends, Problem: "a provider cannot extend itself"}
+		return &LoadError{Key: keyExtends, Problem: "a provider cannot extend itself"}
 	case p.Extends != "" && p.set[keyDetect]:
-		return &loadError{Key: keyDetect, Problem: "a file that extends another is chosen only by name"}
+		return &LoadError{Key: keyDetect, Problem: "a file that extends another is chosen only by name"}
 	}
 	return nil
 }
@@ -234,11 +220,11 @@ func (o *OneShot) check() error {
 		key := keyOneShot + ".env." + name
 		switch values := o.Env[name]; {
 		case !envNameRE.MatchString(name):
-			return &loadError{Key: keyOneShot + ".env", Problem: fmt.Sprintf("%q is %s", name, problemEnvName)}
+			return &LoadError{Key: keyOneShot + ".env", Problem: fmt.Sprintf("%q is %s", name, problemEnvName)}
 		case len(values) == 0:
-			return &loadError{Key: key, Problem: "needs at least one value"}
+			return &LoadError{Key: key, Problem: "needs at least one value"}
 		case slices.Contains(values, ""):
-			return &loadError{Key: key, Problem: "a value must not be empty"}
+			return &LoadError{Key: key, Problem: "a value must not be empty"}
 		}
 	}
 	for i, arg := range o.Args {
@@ -246,13 +232,13 @@ func (o *OneShot) check() error {
 		name, _, valued := strings.Cut(arg, "=")
 		switch {
 		case arg == "":
-			return &loadError{Key: key, Problem: problemNotEmpty}
+			return &LoadError{Key: key, Problem: problemNotEmpty}
 		case valued && strings.Trim(name, "-") == "":
-			return &loadError{Key: key, Problem: "needs the option's name before ="}
+			return &LoadError{Key: key, Problem: "needs the option's name before ="}
 		case strings.Trim(arg, "-") == "":
-			return &loadError{Key: key, Problem: "needs the option's name"}
+			return &LoadError{Key: key, Problem: "needs the option's name"}
 		case valued && !strings.HasPrefix(arg, "-"):
-			return &loadError{Key: key, Problem: "holds =, so it names an option and starts with -"}
+			return &LoadError{Key: key, Problem: "holds =, so it names an option and starts with -"}
 		}
 	}
 	return nil
@@ -260,31 +246,23 @@ func (o *OneShot) check() error {
 
 func (p *Provider) checkOneShotProcess() error {
 	if len(p.OneShot.Args) > 0 && len(p.Session.Process) == 0 {
-		return &loadError{Provider: p.Name, Key: keyOneShot + ".args", Problem: "needs session.process, the ancestors it reads"}
+		return &LoadError{Provider: p.Name, Key: keyOneShot + ".args", Problem: "needs session.process, the ancestors it reads"}
 	}
 	return nil
 }
 
 func (s *Session) check() error {
 	if s.Env != "" && !envNameRE.MatchString(s.Env) {
-		return &loadError{Key: "session.env", Problem: problemEnvName}
+		return &LoadError{Key: "session.env", Problem: problemEnvName}
 	}
 	if s.Stdin != "" && !stdinPathRE.MatchString(s.Stdin) {
-		return &loadError{Key: "session.stdin", Problem: problemStdinPath}
+		return &LoadError{Key: "session.stdin", Problem: problemStdinPath}
 	}
 	if s.HooksWithoutEnv && (s.Env == "" || s.Stdin == "") {
-		return &loadError{Key: "session.hooks_without_env", Problem: "needs session.env and session.stdin"}
+		return &LoadError{Key: "session.hooks_without_env", Problem: "needs session.env and session.stdin"}
 	}
 	if err := s.checkProcesses(); err != nil {
 		return err
-	}
-	if a := s.StayAlive; a != nil {
-		if !envNameRE.MatchString(a.Env) {
-			return &loadError{Key: "session.stay_alive.env", Problem: problemEnvName}
-		}
-		if a.Text == "" {
-			return &loadError{Key: "session.stay_alive.text", Problem: problemRequired}
-		}
 	}
 	if s.Record != nil {
 		return s.Record.check()
@@ -295,15 +273,15 @@ func (s *Session) check() error {
 func (s *Session) checkProcesses() error {
 	for i, proc := range s.Process {
 		if proc == "" || strings.ContainsAny(proc, `/\`) {
-			return &loadError{Key: fmt.Sprintf("session.process[%d]", i), Problem: "must be a process name with no directory"}
+			return &LoadError{Key: fmt.Sprintf("session.process[%d]", i), Problem: "must be a process name with no directory"}
 		}
 	}
 	if len(s.ProcessShared) > 0 && len(s.Process) == 0 {
-		return &loadError{Key: "session.process_shared", Problem: "needs session.process"}
+		return &LoadError{Key: "session.process_shared", Problem: "needs session.process"}
 	}
 	for i, arg := range s.ProcessShared {
 		if arg == "" {
-			return &loadError{Key: fmt.Sprintf("session.process_shared[%d]", i), Problem: problemNotEmpty}
+			return &LoadError{Key: fmt.Sprintf("session.process_shared[%d]", i), Problem: problemNotEmpty}
 		}
 	}
 	return nil
@@ -311,17 +289,17 @@ func (s *Session) checkProcesses() error {
 
 func (r *Record) check() error {
 	if r.DirEnv == "" && r.DirDefault == "" {
-		return &loadError{Key: "session.record", Problem: "needs dir_env or dir_default"}
+		return &LoadError{Key: "session.record", Problem: "needs dir_env or dir_default"}
 	}
 	if r.DirEnv != "" && !envNameRE.MatchString(r.DirEnv) {
-		return &loadError{Key: "session.record.dir_env", Problem: problemEnvName}
+		return &LoadError{Key: "session.record.dir_env", Problem: problemEnvName}
 	}
 	if r.Glob == "" {
-		return &loadError{Key: keyRecordGlob, Problem: problemRequired}
+		return &LoadError{Key: keyRecordGlob, Problem: problemRequired}
 	}
 	for key, path := range map[string]string{"parent": r.Parent, "reason": r.Reason} {
 		if !stdinPathRE.MatchString(path) {
-			return &loadError{Key: "session.record." + key, Problem: "required, a JSON field path"}
+			return &LoadError{Key: "session.record." + key, Problem: "required, a JSON field path"}
 		}
 	}
 	return nil
@@ -333,13 +311,13 @@ func checkDoors(doors []Door, sets []map[string]bool) error {
 		d := &doors[i]
 		key := fmt.Sprintf("doors[%d]", i)
 		if err := d.check(sets[i]); err != nil {
-			if le, ok := errors.AsType[*loadError](err); ok {
+			if le, ok := errors.AsType[*LoadError](err); ok {
 				le.Key = key + "." + le.Key
 			}
 			return err
 		}
 		if seen[d.Name] {
-			return &loadError{Key: key + ".name", Problem: fmt.Sprintf("door %q appears twice", d.Name)}
+			return &LoadError{Key: key + ".name", Problem: fmt.Sprintf("door %q appears twice", d.Name)}
 		}
 		seen[d.Name] = true
 	}
@@ -348,29 +326,31 @@ func checkDoors(doors []Door, sets []map[string]bool) error {
 
 func (d *Door) check(set map[string]bool) error {
 	if !nameRE.MatchString(d.Name) {
-		return &loadError{Key: keyName, Problem: "required, must match " + nameRE.String()}
+		return &LoadError{Key: keyName, Problem: "required, must match " + nameRE.String()}
 	}
 	keys, ok := doorKeys[d.Transport]
 	if !ok {
-		return &loadError{Key: "transport", Problem: problemTransport}
+		return &LoadError{Key: "transport", Problem: "must be http, exec, stdout or exit"}
 	}
-	if d.Layer != watcherLayer {
-		return &loadError{Key: "layer", Problem: fmt.Sprintf("a %s door is layer %d", d.Transport, watcherLayer)}
+	if want := doorLayer[d.Transport]; d.Layer != want {
+		return &LoadError{Key: "layer", Problem: fmt.Sprintf("a %s door is layer %d", d.Transport, want)}
 	}
 	for k := range set {
 		if !slices.Contains(commonDoorKeys, k) && !slices.Contains(keys.required, k) && !slices.Contains(keys.optional, k) {
-			return &loadError{Key: k, Problem: fmt.Sprintf("not a key of the %s transport", d.Transport)}
+			return &LoadError{Key: k, Problem: fmt.Sprintf("not a key of the %s transport", d.Transport)}
 		}
 	}
 	for _, k := range keys.required {
 		if !set[k] {
-			return &loadError{Key: k, Problem: fmt.Sprintf("required for the %s transport", d.Transport)}
+			return &LoadError{Key: k, Problem: fmt.Sprintf("required for the %s transport", d.Transport)}
 		}
 	}
 	if d.Asset != "" && (!fs.ValidPath(d.Asset) || d.Asset == ".") {
-		return &loadError{Key: "asset", Problem: "must be a relative path inside the providers folder"}
+		return &LoadError{Key: "asset", Problem: "must be a relative path inside the providers folder"}
 	}
 	switch d.Transport {
+	case TransportHTTP:
+		return d.checkHTTP(set)
 	case TransportExec:
 		return d.checkExec()
 	default:
@@ -378,9 +358,43 @@ func (d *Door) check(set map[string]bool) error {
 	}
 }
 
+func (d *Door) checkHTTP(set map[string]bool) error {
+	if d.URL == "" {
+		return &LoadError{Key: keyURL, Problem: problemNotEmpty}
+	}
+	if d.Body == "" {
+		return &LoadError{Key: "body", Problem: problemNotEmpty}
+	}
+	if d.Match.Provider != "" && !nameRE.MatchString(d.Match.Provider) {
+		return &LoadError{Key: "match.provider", Problem: "must match " + nameRE.String()}
+	}
+	seen := map[string]string{}
+	for _, h := range slices.Sorted(maps.Keys(d.Headers)) {
+		if !headerRE.MatchString(h) {
+			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q is not a header name", h)}
+		}
+		// RFC 9110 section 5.1: names are case-insensitive, so two spellings
+		// are one header whose value would depend on map order.
+		canon := http.CanonicalHeaderKey(h)
+		if other, ok := seen[canon]; ok {
+			return &LoadError{Key: keyHeaders, Problem: fmt.Sprintf("%q and %q differ only in case and name one header", other, h)}
+		}
+		seen[canon] = h
+	}
+	if set[keyDedupeWindow] && d.DedupeWindow < minDedupeWindow {
+		return &LoadError{Key: keyDedupeWindow, Problem: "must be at least 60s, the longest gap between two tries of one key"}
+	}
+	for i, status := range d.Gone {
+		if status < 400 || status > 499 || status == 401 || status == 403 {
+			return &LoadError{Key: fmt.Sprintf("gone[%d]", i), Problem: "must be a 4xx other than 401 and 403, which mean the door's credential"}
+		}
+	}
+	return nil
+}
+
 func (d *Door) checkExec() error {
 	if len(d.Argv) == 0 || d.Argv[0] == "" {
-		return &loadError{Key: "argv", Problem: "needs a program as its first argument"}
+		return &LoadError{Key: "argv", Problem: "needs a program as its first argument"}
 	}
 	return nil
 }
@@ -388,16 +402,16 @@ func (d *Door) checkExec() error {
 func (d *Door) checkLine(set map[string]bool) error {
 	if set[keyHold] {
 		if d.Hold <= 0 {
-			return &loadError{Key: keyHold, Problem: "must be a positive duration"}
+			return &LoadError{Key: keyHold, Problem: "must be a positive duration"}
 		}
 		if !set[keyIdle] || d.Idle == "" {
-			return &loadError{Key: keyHold, Problem: "needs idle, the output printed when the hold lapses"}
+			return &LoadError{Key: keyHold, Problem: "needs idle, the output printed when the hold lapses"}
 		}
 	} else if set[keyIdle] {
-		return &loadError{Key: keyIdle, Problem: "needs hold"}
+		return &LoadError{Key: keyIdle, Problem: "needs hold"}
 	}
 	if d.EndExit < 0 || d.EndExit > 255 {
-		return &loadError{Key: keyEndExit, Problem: "must be an exit code from 0 to 255"}
+		return &LoadError{Key: keyEndExit, Problem: "must be an exit code from 0 to 255"}
 	}
 	return nil
 }
@@ -416,14 +430,14 @@ func (h *Hooks) check() error {
 		{key: "guard", check: h.Guard},
 	}
 	if h.LostFix != "" && (strings.TrimSpace(h.LostFix) == "" || strings.ContainsFunc(h.LostFix, unicode.IsControl)) {
-		return &loadError{Key: "hooks.lost_fix", Problem: "must be one line of text"}
+		return &LoadError{Key: "hooks.lost_fix", Problem: "must be one line of text"}
 	}
 	if h.Version < 0 || h.Version > MaxHooksVersion {
-		return &loadError{Key: "hooks.version", Problem: fmt.Sprintf("must be 0 to %d", MaxHooksVersion)}
+		return &LoadError{Key: "hooks.version", Problem: fmt.Sprintf("must be 0 to %d", MaxHooksVersion)}
 	}
 	for _, r := range roles {
 		if err := r.check.check(); err != nil {
-			if le, ok := errors.AsType[*loadError](err); ok {
+			if le, ok := errors.AsType[*LoadError](err); ok {
 				le.Key = "hooks." + r.key + "." + le.Key
 			}
 			return err
@@ -439,10 +453,10 @@ func (r *SessionStartRole) check() error {
 		return nil
 	}
 	if r.TakeOverEveryStart && r.Source != nil && len(r.Source.TakeOver) > 0 {
-		return &loadError{Key: "take_over_every_start", Problem: "already covers every source; leave out source.take_over"}
+		return &LoadError{Key: "take_over_every_start", Problem: "already covers every source; leave out source.take_over"}
 	}
 	if r.ContextLimit < 0 {
-		return &loadError{Key: "context_limit", Problem: "must be a byte count, or 0 for no limit"}
+		return &LoadError{Key: "context_limit", Problem: "must be a byte count, or 0 for no limit"}
 	}
 	return firstErr(r.checkRole(), r.Stdin.check(), checkOutput("outputs.context", r.Outputs.Context), r.Source.check())
 }
@@ -473,10 +487,10 @@ func (r *GuardRole) check() error {
 		return nil
 	}
 	if len(r.When) == 0 {
-		return &loadError{Key: "when", Problem: "required, the stdin values that mark the host's file-write tools"}
+		return &LoadError{Key: "when", Problem: "required, the stdin values that mark the host's file-write tools"}
 	}
 	if r.ContextLimit < 0 {
-		return &loadError{Key: "context_limit", Problem: "must be a byte count, or 0 for no limit"}
+		return &LoadError{Key: "context_limit", Problem: "must be a byte count, or 0 for no limit"}
 	}
 	if err := firstErr(r.checkRole(), r.Stdin.check(), checkOutput("outputs.context", r.Outputs.Context)); err != nil {
 		return err
@@ -486,26 +500,26 @@ func (r *GuardRole) check() error {
 	// some hosts and any on others.
 	switch o := r.Outputs.Context; {
 	case o == nil:
-		return &loadError{Key: "outputs.context", Problem: problemRequired}
+		return &LoadError{Key: "outputs.context", Problem: problemRequired}
 	case o.Exit != 0:
-		return &loadError{Key: "outputs.context.exit", Problem: "must be 0, since the guard never stops the write"}
+		return &LoadError{Key: "outputs.context.exit", Problem: "must be 0, since the guard never stops the write"}
 	case o.Stream == StreamStderr:
-		return &loadError{Key: "outputs.context.stream", Problem: "must be stdout, the stream a host reads context from"}
+		return &LoadError{Key: "outputs.context.stream", Problem: "must be stdout, the stream a host reads context from"}
 	}
 	return nil
 }
 
 func (s GuardStdin) check() error {
 	if len(s.Paths) == 0 && s.Patch == "" {
-		return &loadError{Key: "stdin", Problem: "needs paths or patch, where the written files are"}
+		return &LoadError{Key: "stdin", Problem: "needs paths or patch, where the written files are"}
 	}
 	for i, p := range s.Paths {
 		if !stdinPathRE.MatchString(p) {
-			return &loadError{Key: fmt.Sprintf("stdin.paths[%d]", i), Problem: problemStdinPath}
+			return &LoadError{Key: fmt.Sprintf("stdin.paths[%d]", i), Problem: problemStdinPath}
 		}
 	}
 	if (s.Patch == "") != (s.Cwd == "") {
-		return &loadError{Key: "stdin.cwd", Problem: "goes with patch, the directory its relative paths are under"}
+		return &LoadError{Key: "stdin.cwd", Problem: "goes with patch, the directory its relative paths are under"}
 	}
 	return firstErr(checkPath("stdin.agent_id", s.AgentID), checkPath("stdin.patch", s.Patch), checkPath("stdin.cwd", s.Cwd))
 }
@@ -523,10 +537,10 @@ func (r *PromptRole) check() error {
 	}
 	re, err := regexp.Compile(r.Signal)
 	if err != nil {
-		return &loadError{Key: "signal", Problem: "not an RE2 pattern"}
+		return &LoadError{Key: "signal", Problem: "not an RE2 pattern"}
 	}
 	if re.SubexpIndex("line") < 0 {
-		return &loadError{Key: "signal", Problem: "needs a named group (?P<line>...)"}
+		return &LoadError{Key: "signal", Problem: "needs a named group (?P<line>...)"}
 	}
 	r.signal = re
 	return nil
@@ -534,17 +548,17 @@ func (r *PromptRole) check() error {
 
 func (r *Role) checkRole() error {
 	if r.Event == "" {
-		return &loadError{Key: "event", Problem: "required, the host's event name"}
+		return &LoadError{Key: "event", Problem: "required, the host's event name"}
 	}
 	if r.Budget < 0 || r.Budget > DefaultBudget {
-		return &loadError{Key: "budget", Problem: "must be at most " + DefaultBudget.String() + ", the default budget"}
+		return &LoadError{Key: "budget", Problem: "must be at most " + DefaultBudget.String() + ", the default budget"}
 	}
 	for path, values := range r.When {
 		if !stdinPathRE.MatchString(path) {
-			return &loadError{Key: "when", Problem: fmt.Sprintf("%q is not a stdin field path", path)}
+			return &LoadError{Key: "when", Problem: fmt.Sprintf("%q is not a stdin field path", path)}
 		}
 		if len(values) == 0 {
-			return &loadError{Key: "when." + path, Problem: "needs at least one value"}
+			return &LoadError{Key: "when." + path, Problem: "needs at least one value"}
 		}
 	}
 	return nil
@@ -557,14 +571,14 @@ func (s *Source) check() error {
 		return nil
 	}
 	if !stdinPathRE.MatchString(s.Path) {
-		return &loadError{Key: "source.path", Problem: "required, a stdin field path"}
+		return &LoadError{Key: "source.path", Problem: "required, a stdin field path"}
 	}
 	return nil
 }
 
 func checkPath(key, path string) error {
 	if path != "" && !stdinPathRE.MatchString(path) {
-		return &loadError{Key: key, Problem: problemStdinPath}
+		return &LoadError{Key: key, Problem: problemStdinPath}
 	}
 	return nil
 }
@@ -574,15 +588,15 @@ func checkOutput(key string, o *Output) error {
 		return nil
 	}
 	if o.Text == "" {
-		return &loadError{Key: key + ".text", Problem: problemRequired}
+		return &LoadError{Key: key + ".text", Problem: problemRequired}
 	}
 	switch o.Stream {
 	case "", StreamStdout, StreamStderr:
 	default:
-		return &loadError{Key: key + ".stream", Problem: "must be stdout or stderr"}
+		return &LoadError{Key: key + ".stream", Problem: "must be stdout or stderr"}
 	}
 	if o.Exit < 0 || o.Exit > 255 {
-		return &loadError{Key: key + ".exit", Problem: "must be an exit code from 0 to 255"}
+		return &LoadError{Key: key + ".exit", Problem: "must be an exit code from 0 to 255"}
 	}
 	return nil
 }
@@ -598,7 +612,7 @@ func firstErr(errs ...error) error {
 
 func (p *Provider) applyDefaults(doorSets []map[string]bool) {
 	for i := range p.Doors {
-		p.Doors[i].applyDefaults(doorSets[i])
+		p.Doors[i].applyDefaults(p.Name, doorSets[i])
 	}
 	for _, o := range p.Hooks.outputs() {
 		if o.Stream == "" {
@@ -613,8 +627,12 @@ type roleOutput struct {
 	key string
 }
 
-func (d *Door) applyDefaults(set map[string]bool) {
+func (d *Door) applyDefaults(provider string, set map[string]bool) {
 	switch d.Transport {
+	case TransportHTTP:
+		if d.Match.Provider == "" {
+			d.Match.Provider = provider
+		}
 	case TransportStdout, TransportExit:
 		if !set[keyLine] {
 			d.Line = defaultLine

@@ -3,6 +3,7 @@ package provider
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"testing"
 )
 
@@ -10,7 +11,7 @@ var envRef = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
 
 // FuzzLoad_refusesOrValid checks that every input is either refused with a
 // LoadError or yields a file named as asked, with no environment reference
-// left in its notes.
+// left in its notes and its doors ordered by layer.
 func FuzzLoad_refusesOrValid(f *testing.F) {
 	f.Add([]byte(full))
 	f.Add([]byte("name: example\nnotes: ${HOME}\n"))
@@ -20,7 +21,7 @@ func FuzzLoad_refusesOrValid(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Load("example", data)
 		if err != nil {
-			if _, ok := errors.AsType[*loadError](err); !ok {
+			if _, ok := errors.AsType[*LoadError](err); !ok {
 				t.Fatalf("error %T is not a LoadError: %v", err, err)
 			}
 			return
@@ -30,6 +31,9 @@ func FuzzLoad_refusesOrValid(f *testing.F) {
 		}
 		if envRef.MatchString(p.Notes) || envRef.MatchString(p.Session.Env) {
 			t.Fatalf("accepted an environment reference: notes %q", p.Notes)
+		}
+		if !slices.IsSortedFunc(p.Doors, func(a, b Door) int { return a.Layer - b.Layer }) {
+			t.Fatalf("doors not ordered by layer: %+v", p.Doors)
 		}
 	})
 }

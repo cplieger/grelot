@@ -147,7 +147,7 @@ extends: base
 evidence: unverified
 doors:
   - {name: watch, layer: 2, transport: stdout}
-  - {name: push, layer: 2, transport: exec, argv: [push]}
+  - {name: push, layer: 1, transport: http, url: 'http://receiver/x', body: '{}'}
   - {name: tail, layer: 2, transport: exit}
 hooks:
   stop: {event: Halt}
@@ -157,19 +157,19 @@ hooks:
 	if err != nil {
 		t.Fatalf("Get(child): %v", err)
 	}
-	t.Run("doors merge by name, inherited first", func(t *testing.T) {
-		if got, want := doorNames(p), []string{"queue", "watch", "out", "push", "tail"}; !slices.Equal(got, want) {
+	t.Run("doors merge by name, by layer then inherited first", func(t *testing.T) {
+		if got, want := doorNames(p), []string{"push", "queue", "watch", "out", "tail"}; !slices.Equal(got, want) {
 			t.Errorf("doors = %v, want %v", got, want)
 		}
-		if p.Doors[1].Transport != TransportStdout {
-			t.Errorf("door watch transport = %q, want the child's stdout", p.Doors[1].Transport)
+		if p.Doors[2].Transport != TransportStdout {
+			t.Errorf("door watch transport = %q, want the child's stdout", p.Doors[2].Transport)
 		}
 	})
 	t.Run("a key the child sets replaces the parent's whole", func(t *testing.T) {
 		if p.Hooks.Prompt != nil || p.Hooks.Stop == nil || p.Hooks.Stop.Event != "Halt" {
 			t.Errorf("hooks = prompt %+v, stop %+v; want only the child's stop", p.Hooks.Prompt, p.Hooks.Stop)
 		}
-		if p.Evidence != evidenceUnverified {
+		if p.Evidence != EvidenceUnverified {
 			t.Errorf("evidence = %q", p.Evidence)
 		}
 	})
@@ -201,7 +201,7 @@ hooks:
 		}
 	})
 	t.Run("an inherited door renders", func(t *testing.T) {
-		argv, err := p.Doors[0].RenderArgv(&Data{})
+		argv, err := p.Doors[1].RenderArgv(&Data{})
 		if err != nil || !slices.Equal(argv, []string{"base", "queue"}) {
 			t.Errorf("RenderArgv = %v, %v", argv, err)
 		}
@@ -239,7 +239,7 @@ func TestLoadSetExtendsOneShot(t *testing.T) {
 	})
 	t.Run("a session without process under inherited args is refused", func(t *testing.T) {
 		_, err := mustSet(t, files("base", oneShotParent, "child", "name: child\nextends: base\nsession: {env: CHILD_ID}\n")).Get("child")
-		if le, ok := errors.AsType[*loadError](err); !ok || le.Provider != "child" || le.Key != "one_shot.args" {
+		if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "child" || le.Key != "one_shot.args" {
 			t.Errorf("Get(child) = %v, want a one_shot.args LoadError for child", err)
 		}
 	})
@@ -261,7 +261,7 @@ func TestLoadSetExtendsRefuses(t *testing.T) {
 			if err == nil {
 				t.Fatal("Get(child) accepted the file")
 			}
-			if le, ok := errors.AsType[*loadError](err); !ok || le.Provider != "child" {
+			if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "child" {
 				t.Errorf("error %T %v is not a LoadError for child", err, err)
 			}
 			if !strings.Contains(err.Error(), c.want) {

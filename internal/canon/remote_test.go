@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/cplieger/grelot/internal/where"
 )
 
 func TestNormalizeRemote(t *testing.T) {
@@ -149,7 +151,7 @@ func TestNormalizeRemote_spellingsShareOneHash(t *testing.T) {
 		"ssh://git@github.com/cplieger/toolbelt",
 	} {
 		norm, _ := NormalizeRemote(raw)
-		if got := remoteHash(norm); got != want {
+		if got := where.Remote(norm); got != want {
 			t.Errorf("%q: hash %q, want %q", raw, got, want)
 		}
 	}

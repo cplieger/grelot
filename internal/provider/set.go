@@ -106,7 +106,7 @@ func (s *Set) Get(name string) (*Provider, error) {
 	if err, ok := s.invalid[name]; ok {
 		return nil, err
 	}
-	return nil, &loadError{Provider: name, Problem: "no such provider"}
+	return nil, &LoadError{Provider: name, Problem: "no such provider"}
 }
 
 // Names lists every provider in the set, valid or not, sorted.
@@ -124,7 +124,7 @@ func resolve(p *Provider, loaded map[string]*Provider, invalid map[string]error)
 		return p, nil
 	}
 	fail := func(problem string) error {
-		return &loadError{Provider: p.Name, Key: keyExtends, Problem: problem}
+		return &LoadError{Provider: p.Name, Key: keyExtends, Problem: problem}
 	}
 	parent, ok := loaded[p.Extends]
 	switch {
@@ -175,5 +175,6 @@ func merge(parent, child *Provider) *Provider {
 			m.Doors = append(m.Doors, child.Doors[i])
 		}
 	}
+	slices.SortStableFunc(m.Doors, func(a, b Door) int { return a.Layer - b.Layer })
 	return &m
 }

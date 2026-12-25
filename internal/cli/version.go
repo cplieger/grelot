@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -30,40 +31,37 @@ func (r *run) version(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintln(r.Stdout, "grelot client "+safe(r.Build))
 	r.printHookFileNotes()
-	server, err := r.serverVersion(ctx)
-	if err != nil {
+	resp, err := r.serverVersion(ctx)
+	if resp.Version == "" {
+		if err == nil {
+			err = errors.New("the server's answer names no version")
+		}
 		fmt.Fprintln(r.Stdout, "grelot server unknown: "+strings.TrimPrefix(safe(err.Error()), "grelot: "))
-		return nil
-	}
-	fmt.Fprintln(r.Stdout, "grelot server "+safe(server))
-	if line := (&client.Status{Client: r.Version, ServerVersion: server}).Line(); line != "" {
-		fmt.Fprintln(r.Stdout, line)
+	} else {
+		fmt.Fprintln(r.Stdout, "grelot server "+resp.Version)
+		if line := (&client.Status{Client: r.Version, ServerVersion: resp.Version}).Line(); line != "" {
+			fmt.Fprintln(r.Stdout, line)
+		}
 	}
 	return nil
 }
 
-// serverVersion asks the server for its version, as nobody.
-func (r *run) serverVersion(ctx context.Context) (string, error) {
+// serverVersion is the answer to GET /v1/version, sent as no session. Its
+// Version names the server's version on any answer that carries it: a
+// server older than the route names it on its 404, and one that refuses
+// this client on its 426.
+func (r *run) serverVersion(ctx context.Context) (client.Response, error) {
 	cfg, err := r.config()
 	if err != nil {
-		return "", err
+		return client.Response{}, err
 	}
-	a, err := client.NewOnceAPI(cfg, r.Lookup, r.ConfigDir)
+	a, err := client.NewOnceAPI(cfg, r.Lookup, r.Version, r.ConfigDir)
 	if err != nil {
-		return "", err
+		return client.Response{}, err
 	}
 	timeout := r.Timeout
 	if timeout == 0 {
 		timeout = versionTimeout
 	}
-	var got struct {
-		Version string `json:"version"`
-	}
-	if _, err := a.Do(ctx, &client.Request{Method: http.MethodGet, Path: "/api/version", Timeout: timeout}, &got); err != nil {
-		return "", err
-	}
-	if got.Version == "" {
-		return "", errNoServer
-	}
-	return got.Version, nil
+	return a.Do(ctx, &client.Request{Method: http.MethodGet, Path: "/v1/version", Timeout: timeout}, nil)
 }

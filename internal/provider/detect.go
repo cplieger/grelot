@@ -17,6 +17,10 @@ type DetectError struct {
 }
 
 func (e *DetectError) Error() string {
+	matched := "none matched"
+	if len(e.Matched) > 0 {
+		matched = "matched " + strings.Join(e.Matched, ", ")
+	}
 	invalid := ""
 	switch len(e.Invalid) {
 	case 0:
@@ -25,11 +29,7 @@ func (e *DetectError) Error() string {
 	default:
 		invalid = "; providers " + strings.Join(e.Invalid, ", ") + " invalid: run grelot provider check on each file"
 	}
-	const name = "with --provider <name>, or provider: <name> in the client config"
-	if len(e.Matched) == 0 {
-		return "no coding tool that grelot knows runs this shell (none matched)" + invalid + "; let your agent run the command in its own shell, or name the tool " + name
-	}
-	return fmt.Sprintf("this shell looks like that of several coding tools (matched %s)%s; name the right one %s", strings.Join(e.Matched, ", "), invalid, name)
+	return fmt.Sprintf("grelot cannot tell which host this shell runs in (%s)%s; run with --provider <name>, or set provider: <name> in the client config", matched, invalid)
 }
 
 // NoSessionError is a provider whose file records no session variable, so
