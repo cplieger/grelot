@@ -170,9 +170,7 @@ var (
 	}))
 
 	boxes = bolttable.Must(bolttable.DefineTable(space, "boxes", bolttable.OrderedKey("grelot.slot",
-		func(dst []byte, k slotKey) []byte {
-			return ordkey.AppendUint64(ordkey.AppendUint64(dst, k.agent), k.message)
-		},
+		func(dst []byte, k slotKey) []byte { return ordkey.AppendUint64(ordkey.AppendUint64(dst, k.agent), k.message) },
 		func(r *ordkey.Reader) (k slotKey, err error) {
 			if k.agent, err = r.ReadUint64(); err == nil {
 				k.message, err = r.ReadUint64()

@@ -26,9 +26,9 @@ func (r *Refusal) Error() string { return r.Text }
 // The reasons for a refusal.
 const (
 	NotRegistered = "not_registered"
-	NameTaken     = "name_taken"
-	Invalid       = "invalid"
-	NotFound      = "not_found"
+	NameTaken     = "agent_name_taken"
+	Invalid       = "not_as_needed"
+	NotFound      = "not_there"
 	FileHeld      = "file_held"
 	StillHolds    = "still_holds"
 	NotYours      = "not_yours"

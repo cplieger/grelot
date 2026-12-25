@@ -158,9 +158,7 @@ func (p *parcel) give(id uint64, why Why, wakes bool) {
 	}
 }
 
-func (p *parcel) note(format string, a ...any) {
-	p.out.Notes = append(p.out.Notes, fmt.Sprintf(format, a...))
-}
+func (p *parcel) note(format string, a ...any) { p.out.Notes = append(p.out.Notes, fmt.Sprintf(format, a...)) }
 
 // address is the one rule: who follows the place, and whom the text names.
 func (p *parcel) address(d *Draft) error {
