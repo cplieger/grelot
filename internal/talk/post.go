@@ -27,13 +27,14 @@ const (
 	takeBack = time.Hour
 )
 
-// Draft is a message to send. Exactly one of Path, To, Everybody and Answers
-// says where it goes.
+// Draft is a message to send. Exactly one of Path, To, Everybody, Answers and
+// Task says where it goes.
 type Draft struct {
 	Path      string
 	To        []string // names
 	Everybody bool
 	Answers   uint64
+	Task      uint64 // into the conversation of this task
 
 	Subject  string // a reply has none
 	Body     string
@@ -134,20 +135,20 @@ func later(a, b time.Time) time.Time {
 
 func (d *Draft) check() error {
 	places := 0
-	for _, set := range []bool{d.Path != "", len(d.To) > 0, d.Everybody, d.Answers != 0} {
+	for _, set := range []bool{d.Path != "", len(d.To) > 0, d.Everybody, d.Answers != 0, d.Task != 0} {
 		if set {
 			places++
 		}
 	}
 	if places != 1 {
-		return refuse(Invalid, "a message goes to one place: a path, names, everybody, or as an answer to a message")
+		return refuse(Invalid, "a message goes to one place: a path, names, everybody, a task, or as an answer to a message")
 	}
 	if d.Path != "" {
 		if err := checkPath(d.Path); err != nil {
 			return err
 		}
 	}
-	if d.Answers == 0 {
+	if d.Answers == 0 && d.Task == 0 {
 		if err := line("the subject", d.Subject, maxSubject); err != nil {
 			return err
 		}
@@ -254,6 +255,8 @@ func (p *parcel) place(d *Draft) error {
 	switch {
 	case d.Answers != 0:
 		return p.reply(d)
+	case d.Task != 0:
+		return p.about(d.Task)
 	case len(d.To) > 0:
 		p.m.Kind = kindDirect
 		for _, name := range d.To {
@@ -272,9 +275,15 @@ func (p *parcel) place(d *Draft) error {
 	case d.Everybody:
 		p.m.Kind = kindAnnouncement
 	}
-	if d.Path != "" {
+	return p.around(d.Path)
+}
+
+// around gives the message to everybody it concerns by its path, "" for an
+// announcement.
+func (p *parcel) around(at string) error {
+	if at != "" {
 		if err := files.Scan(p.tx.Read(), bolttable.Range{}, func(path string, h *held) (bool, error) {
-			if under(d.Path, path) {
+			if under(at, path) {
 				p.give(h.By, whyWorksHere, false)
 			}
 			return true, nil
@@ -286,9 +295,9 @@ func (p *parcel) place(d *Draft) error {
 		switch {
 		case p.m.Kind == kindAnnouncement:
 			p.give(id, whyEverybody, true)
-		case slices.ContainsFunc(a.Follows, func(f string) bool { return under(d.Path, f) }):
+		case slices.ContainsFunc(a.Follows, func(f string) bool { return under(at, f) }):
 			p.give(id, whyFollows, true)
-		case slices.ContainsFunc(a.Paths, func(w string) bool { return under(d.Path, w) }):
+		case slices.ContainsFunc(a.Paths, func(w string) bool { return under(at, w) }):
 			p.give(id, whyWorksHere, false)
 		}
 	})
@@ -313,7 +322,7 @@ func (p *parcel) reply(d *Draft) error {
 		return err
 	}
 	if answered.Kind == kindNote {
-		return refuse(Invalid, "message %d is grelot's own word: nobody would read an answer", d.Answers)
+		return answered.noAnswer(d.Answers)
 	}
 	p.m.Kind, p.m.Answers, p.m.First = kindReply, d.Answers, d.Answers
 	first := answered
@@ -333,6 +342,12 @@ func (p *parcel) reply(d *Draft) error {
 	if d.Choice != "" {
 		return p.choose(&first, d)
 	}
+	if first.Task != 0 {
+		if d.Answers != p.m.First {
+			p.give(answered.From, whyAnswered, true)
+		}
+		return p.people(first.Task)
+	}
 	p.give(answered.From, whyAnswered, true)
 	p.give(first.From, whyStarted, true)
 	return p.each(func(id uint64, a *agent) {
@@ -342,25 +357,75 @@ func (p *parcel) reply(d *Draft) error {
 	})
 }
 
+// noAnswer refuses an answer to grelot's own word, which is message id.
+func (m *message) noAnswer(id uint64) error {
+	if m.Task != 0 {
+		return refuse(Invalid, "message %d is grelot's own word: write about the task with grelot reply T%d", id, m.Task)
+	}
+	return refuse(Invalid, "message %d is grelot's own word: nobody would read an answer", id)
+}
+
 // prolong lets the first message stay as long as what stands under it, with
 // its author's name; and the answer to a vote as long as the vote (16, 17).
 func (p *parcel) prolong(first *message) error {
 	if p.m.Choice != "" {
 		p.m.Ends = later(p.m.Ends, first.Ends)
 	}
-	if !p.m.Ends.After(first.Ends) {
+	return prolong(p.tx, p.me, p.m.First, first, p.m.Ends)
+}
+
+// prolong lets the message id stay until ends, and its author's name with it.
+// The row of me is saved by whoever asks.
+func prolong(tx *bolttable.Tx, me, id uint64, m *message, ends time.Time) error {
+	if !ends.After(m.Ends) {
 		return nil
 	}
-	first.Ends = p.m.Ends
-	if err := messages.Put(p.tx, p.m.First, first); err != nil || first.From == p.me {
+	m.Ends = ends
+	if err := messages.Put(tx, id, m); err != nil || m.From == me {
 		return err
 	}
-	a, found, err := agents.Get(p.tx.Read(), first.From)
-	if err != nil || !found || !first.Ends.After(a.Wrote) {
+	a, found, err := agents.Get(tx.Read(), m.From)
+	if err != nil || !found || !m.Ends.After(a.Wrote) {
 		return err
 	}
-	a.Wrote = first.Ends
-	return agents.Put(p.tx, first.From, &a)
+	a.Wrote = m.Ends
+	return agents.Put(tx, m.From, &a)
+}
+
+// about puts the message into the conversation of task id, for the task's
+// people. Once that conversation has ended the message begins a new one.
+func (p *parcel) about(id uint64) error {
+	t, found, err := tasks.Get(p.tx.Read(), id)
+	if err != nil || !found {
+		return cmpErr(err, refuse(NotFound, "there is no task T%d: grelot tasks lists them", id))
+	}
+	first, there, err := rootOf(p.tx.Read(), id, &t)
+	if err != nil {
+		return err
+	}
+	p.m.Path = t.Path
+	if there {
+		p.m.Kind, p.m.First, p.m.Answers = kindReply, t.Post, t.Post
+		return cmpErr(p.prolong(&first), p.people(id))
+	}
+	p.m.Task, p.m.Subject = id, t.Title
+	if t.Post, err = p.number(); err != nil {
+		return err
+	}
+	return cmpErr(tasks.Put(p.tx, id, &t), p.people(id))
+}
+
+// people gives the message to those a word about task id is for.
+func (p *parcel) people(id uint64) error {
+	b, err := readBoard(p.tx.Read(), p.now)
+	if err != nil || b.all[id] == nil {
+		return err
+	}
+	to, err := b.people(id)
+	for _, who := range to {
+		p.give(who, whyTask, true)
+	}
+	return err
 }
 
 // choose checks an answer to a vote and tells the asker when the wanted
@@ -482,6 +547,9 @@ func (p *parcel) replace(old uint64) error {
 	if err != nil {
 		return err
 	}
+	if m.Task != 0 {
+		return refuse(Invalid, "message %d opened T%d: change the task itself with grelot task change T%d", old, m.Task, m.Task)
+	}
 	slices.Sort(m.To)
 	to := slices.Sorted(slices.Values(p.m.To))
 	if m.Kind != p.m.Kind || m.Path != p.m.Path || m.Answers != p.m.Answers || !slices.Equal(m.To, to) {
@@ -517,7 +585,7 @@ func own(r *bolttable.ReadTx, me, id uint64, now time.Time) (message, error) {
 	switch {
 	case err != nil:
 		return m, err
-	case m.From != me:
+	case m.From != me || m.Kind == kindNote:
 		return m, refuse(NotYours, "message %d is not yours", id)
 	case m.Taken || m.Newer != 0:
 		return m, refuse(TooLate, "message %d was taken back or replaced already", id)

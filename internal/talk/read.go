@@ -21,6 +21,7 @@ type Message struct {
 	From    string // "" is grelot itself, or an agent that is long gone
 	Host    string
 	Path    string
+	Task    uint64 // it stands in this task's conversation
 	First   uint64
 	Answers uint64
 	To      []string
@@ -98,19 +99,19 @@ func (v *reader) message(id uint64, m *message) (Message, error) {
 		return Message{}, err
 	}
 	out := Message{
-		ID: id, Kind: m.Kind, From: from.Name, Host: from.Host, Path: m.Path, First: m.First, Answers: m.Answers,
+		ID: id, Kind: m.Kind, From: from.Name, Host: from.Host, Path: m.Path, Task: m.Task, First: m.First, Answers: m.Answers,
 		Subject: m.Subject, Body: m.Body, At: m.At, Newer: m.Newer, Taken: m.Taken, Choice: m.Choice,
 	}
 	out.To, err = v.names(m.To)
 	if err != nil {
 		return out, err
 	}
+	if m.Kind == kindNote {
+		return out, nil
+	}
 	if m.First != 0 {
 		err = v.underFirst(&out, m)
 		return out, err
-	}
-	if m.Kind == kindNote {
-		return out, nil
 	}
 	err = replies(v.r, id, func(uint64, *message) { out.Replies++ })
 	if err != nil || m.Question == nil {
@@ -140,6 +141,7 @@ func (v *reader) underFirst(out *Message, m *message) error {
 	if _, hidden := errors.AsType[*RefusalError](err); err != nil && !hidden {
 		return err
 	}
+	out.Task = first.Task
 	if !m.Taken {
 		out.Subject = first.Subject // "" where only the reply is for this agent
 	}

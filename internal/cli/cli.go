@@ -78,6 +78,8 @@ var verbs = map[string]func(*run, context.Context, []string) error{
 	"hold":     (*run).hold,
 	"release":  (*run).release,
 	"held":     (*run).held,
+	"tasks":    (*run).tasks,
+	"task":     (*run).task,
 	"watch":    (*run).watch,
 	"wait":     (*run).wait,
 	"path":     (*run).path,

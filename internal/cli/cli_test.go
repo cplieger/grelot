@@ -196,7 +196,7 @@ func TestRefusals(t *testing.T) {
 		{append([]string{"post", "17", "s"}, same...), exitUsage, "answer it with grelot reply 17"},
 		{append([]string{"post", "@nobody", "s"}, same...), exitFailed, "nobody is called @nobody"},
 		{[]string{"reply", "1", "--choice", "red"}, exitFailed, "over 64 KiB"},
-		{[]string{"reply", "x"}, exitUsage, "name the message you answer"},
+		{[]string{"reply", "x"}, exitUsage, "name the message or the task you answer"},
 		{[]string{"reply", "99"}, exitFailed, "message 99 is not there"},
 		{[]string{"register", "bob", "--paths", "/workspace/b", "--desc", "x"}, exitFailed, "this session is @ann already"},
 		{[]string{"follow", "a", "b"}, exitUsage, "name a path"},
@@ -420,7 +420,8 @@ func TestHooks(t *testing.T) {
 	}
 	bob.vars["CLAUDE_JOB_DIR"] = "/somewhere"
 	out, _ = bob.hook("session_start", nil)
-	has(t, "a session without a window", out, "this session has no window.", "CronCreate", "# grelot\n")
+	has(t, "a session without a window", out, "this session has no window, and", "grelot me says how", "# grelot\n")
+	has(t, "its card", bob.must("", "me"), "this session has no window.", "CronCreate")
 	delete(bob.vars, "CLAUDE_JOB_DIR")
 
 	// A one-shot run is left alone.

@@ -44,11 +44,12 @@ const (
 	whyFollows   Why = "follows"   // the agent follows the path or the post
 	whyEverybody Why = "everybody" // an announcement, or @all
 	whyWorksHere Why = "works"     // the agent works there or holds a file there: quiet
+	whyTask      Why = "task"      // it is about a task of this agent, or one it follows
 )
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{string(whyNamed), string(whyReceived), string(whyAnswered), string(whyStarted), string(whyFollows), string(whyEverybody), string(whyWorksHere)}
+	return []string{string(whyNamed), string(whyReceived), string(whyAnswered), string(whyStarted), string(whyFollows), string(whyEverybody), string(whyWorksHere), string(whyTask)}
 }
 
 // agent is one agent as stored. It is awake until Until, then asleep for
@@ -60,6 +61,7 @@ type agent struct {
 	Paths   []string      `json:"paths"`
 	Follows []string      `json:"follows,omitempty"`
 	Posts   []uint64      `json:"posts,omitempty"` // followed one by one
+	Tasks   []uint64      `json:"tasks,omitempty"` // followed one by one
 	Key     string        `json:"key"`             // whose key it came with
 	Session string        `json:"session"`         // "<tool>:<session>"
 	Host    string        `json:"host"`
@@ -78,6 +80,7 @@ type message struct {
 	Kind     Kind      `json:"kind"`
 	From     uint64    `json:"from,omitempty"` // 0 is grelot itself
 	Path     string    `json:"path,omitempty"`
+	Task     uint64    `json:"task,omitempty"`    // the task it opens, or grelot speaks of
 	First    uint64    `json:"first,omitempty"`   // of a reply: the message all of them stand under
 	Answers  uint64    `json:"answers,omitempty"` // of a reply: the one it answers
 	To       []uint64  `json:"to,omitempty"`

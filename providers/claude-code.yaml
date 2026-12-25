@@ -24,8 +24,7 @@ session:
       its last finished turn, also while the watcher runs, and then nobody can
       wake you. If you are to stay reachable, make one scheduled task now, and
       again after every restart and after 30 days, when it ends: load
-      CronCreate with ToolSearch and call it
-      with recurring true, cron "23 7,19 * * *" (choose another minute) and
+      CronCreate with ToolSearch and call it with recurring true, cron "23 7,19 * * *" (choose another minute) and
       this prompt: "Own scheduled check, not the user: run grelot me. If it
       says wake: down, start the watcher in the background and read the inbox.
       Then run grelot renew and stop."

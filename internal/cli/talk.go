@@ -156,10 +156,13 @@ func (r *run) reply(ctx context.Context, args []string) error {
 	}
 	id, ok := 0, false
 	if len(rest) == 1 {
+		if task, isTask := taskID(rest[0]); isTask && *choice == "" && *replaces == 0 {
+			return r.replyTask(ctx, task)
+		}
 		id, ok = messageID(rest[0])
 	}
 	if !ok {
-		return usagef(r.verb, "name the message you answer, with the text on stdin: grelot reply <number> [--choice <a vote's answer>]")
+		return usagef(r.verb, "name the message or the task you answer, with the text on stdin: grelot reply <number|T31> [--choice <a vote's answer>]")
 	}
 	body := map[string]any{}
 	if *choice != "" {
@@ -178,6 +181,15 @@ func (r *run) reply(ctx context.Context, args []string) error {
 		body["text"] = text
 	}
 	return r.send(ctx, fmt.Sprintf("%s/%d/replies", messagesPath, id), body, text)
+}
+
+// replyTask writes about a task.
+func (r *run) replyTask(ctx context.Context, id int) error {
+	text, err := readBody(r.Stdin)
+	if err != nil {
+		return err
+	}
+	return r.send(ctx, fmt.Sprintf("%s/%d/replies", tasksPath, id), map[string]string{"text": text}, text)
 }
 
 // send posts a message and says what became of it.
@@ -203,18 +215,10 @@ func (r *run) send(ctx context.Context, path string, body any, text string) erro
 
 func (r *run) sent(got *client.Delivery, finding canon.Finding, local bool) {
 	woken := make([]string, 0, len(got.Woken))
-	var deaf []string
 	elsewhere := false
 	for _, w := range got.Woken {
 		woken = append(woken, "@"+safe(w.Name))
 		elsewhere = elsewhere || !w.SameMachine
-		if !w.Listens {
-			d := "@" + safe(w.Name)
-			if w.Seen != nil {
-				d += " (last seen " + ago(r.now().Sub(*w.Seen)) + " ago)"
-			}
-			deaf = append(deaf, d)
-		}
 	}
 	whom := "nobody"
 	if len(woken) > 0 {
@@ -225,9 +229,7 @@ func (r *run) sent(got *client.Delivery, finding canon.Finding, local bool) {
 		fmt.Fprintf(r.Stdout, ", and %d more read it at their next turn", got.Quiet)
 	}
 	fmt.Fprintln(r.Stdout)
-	if len(deaf) > 0 {
-		fmt.Fprintf(r.Stdout, "grelot: no watcher runs for %s: it is read when that session next runs, so do not wait for it\n", strings.Join(deaf, ", "))
-	}
+	r.sayDeaf(got.Woken)
 	if local && elsewhere {
 		fix := "send its content, or push it and name the ref"
 		if finding.Canonical != "" {
@@ -237,6 +239,24 @@ func (r *run) sent(got *client.Delivery, finding canon.Finding, local bool) {
 	}
 	for _, line := range got.Notes {
 		fmt.Fprintln(r.Stdout, "grelot: "+safe(line))
+	}
+}
+
+// sayDeaf names those a message was to wake and nothing wakes now.
+func (r *run) sayDeaf(woken []client.Reached) {
+	var deaf []string
+	for _, w := range woken {
+		if w.Listens {
+			continue
+		}
+		d := "@" + safe(w.Name)
+		if w.Seen != nil {
+			d += " (last seen " + ago(r.now().Sub(*w.Seen)) + " ago)"
+		}
+		deaf = append(deaf, d)
+	}
+	if len(deaf) > 0 {
+		fmt.Fprintf(r.Stdout, "grelot: no watcher runs for %s: it is read when that session next runs, so do not wait for it\n", strings.Join(deaf, ", "))
 	}
 }
 
@@ -311,6 +331,9 @@ const (
 // text is data, the text quoted, and how to answer.
 func writeMessage(w io.Writer, m *client.Message, indent string) {
 	head := append([]string{"message " + strconv.Itoa(m.ID)}, route(m)...)
+	if m.Task != 0 {
+		head = append(head, "about "+tid(m.Task))
+	}
 	head = append(head, stamp(m.At))
 	label := dataLabel
 	if m.Kind == kindNote {
@@ -354,7 +377,12 @@ func writeContent(w io.Writer, m *client.Message, indent string) {
 	if m.Newer != 0 {
 		fmt.Fprintf(w, "%s  its text is replaced by message %d\n", indent, m.Newer)
 	}
-	if text := strings.TrimRight(strings.ReplaceAll(m.Text, "\r\n", "\n"), "\n"); text != "" {
+	writeText(w, m.Text, indent)
+}
+
+// writeText prints another agent's text, each line quoted.
+func writeText(w io.Writer, s, indent string) {
+	if text := strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n"); text != "" {
 		for l := range strings.SplitSeq(text, "\n") {
 			fmt.Fprintln(w, strings.TrimRight(indent+"  | "+safe(l), " "))
 		}
@@ -364,6 +392,9 @@ func writeContent(w io.Writer, m *client.Message, indent string) {
 // writeAnswerHint says how to answer a message and how to read its replies.
 func writeAnswerHint(w io.Writer, m *client.Message) {
 	answer := fmt.Sprintf("grelot reply %d", m.ID)
+	if m.Task != 0 && m.Kind != kindReply {
+		answer = "grelot reply " + tid(m.Task) + ", take it: grelot task take " + tid(m.Task)
+	}
 	if m.Vote != nil && !m.Vote.Closed {
 		answer += " --choice '<answer>'"
 	}
