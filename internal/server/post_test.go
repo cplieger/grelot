@@ -301,9 +301,11 @@ func TestPost_refusesABadTargetOrReceiptList(t *testing.T) {
 	}
 }
 
-// deafNotice is the notice naming name among notices, "" for none.
-func deafNotice(notices []string, name string) string {
-	i := slices.IndexFunc(notices, func(n string) bool { return strings.HasPrefix(n, "nothing wakes @"+name+" now: ") })
+// deafLine is the notice naming name as away among notices, "" for none.
+func deafLine(notices []string, name string) string {
+	i := slices.IndexFunc(notices, func(n string) bool {
+		return strings.HasPrefix(n, "no watcher runs for ") && strings.Contains(n, "@"+name+" (")
+	})
 	if i < 0 {
 		return ""
 	}
@@ -326,26 +328,33 @@ func TestPost_namesAWokenAgentNothingWakes(t *testing.T) {
 			return noticesOf(r)
 		}
 		time.Sleep(turnLapse - time.Second)
-		if n := h.postNotices(sessA, agent("reader"), "at work"); deafNotice(n, "reader") != "" {
+		if n := h.postNotices(sessA, agent("reader"), "at work"); deafLine(n, "reader") != "" {
 			t.Errorf("notices %q for an agent seen under 5 minutes ago, want none on its watcher", n)
 		}
 		time.Sleep(time.Second)
-		want := "nothing wakes @reader now: it has no watcher running and was last seen " + seen + "; it reads this when its session next runs a turn"
-		if got := deafNotice(h.postNotices(sessA, agent("reader"), "away"), "reader"); got != want {
+		line := func(agents string) string {
+			return "no watcher runs for " + agents + ", so this wakes nobody there; it is read when that session next runs a turn"
+		}
+		want := line("@reader (last seen " + seen + ")")
+		if got := deafLine(h.postNotices(sessA, agent("reader"), "away"), "reader"); got != want {
 			t.Errorf("notice %q, want %q", got, want)
 		}
 		n := named("@reader look at this")
-		if deafNotice(n, "reader") != want || deafNotice(n, "other") != "" {
+		if deafLine(n, "reader") != want || deafLine(n, "other") != "" {
 			t.Errorf("notices %q for a path post naming @reader, want its notice alone", n)
 		}
-		if n := h.postNotices(sessA, "announce", "to everybody"); deafNotice(n, "reader") != "" {
+		n = named("@reader @other look at this")
+		if both := line("@reader (last seen " + seen + "), @other (last seen " + seen + ")"); deafLine(n, "reader") != both {
+			t.Errorf("notices %q for a path post naming two, want the one line %q", n, both)
+		}
+		if n := h.postNotices(sessA, "announce", "to everybody"); deafLine(n, "reader") != "" {
 			t.Errorf("notices %q for an announcement, want none on a watcher", n)
 		}
 		h.watch(sessB, time.Second)
 		time.Sleep(turnLapse)
 		w := h.watchAsync(sessB, 55*time.Second)
 		synctest.Wait()
-		if n := h.postNotices(sessA, agent("reader"), "listening"); deafNotice(n, "reader") != "" {
+		if n := h.postNotices(sessA, agent("reader"), "listening"); deafLine(n, "reader") != "" {
 			t.Errorf("notices %q for an agent whose watcher waits, want none on it", n)
 		}
 		w.answer()
@@ -359,11 +368,11 @@ func TestPost_afterAStartWaitsForTheWatchersToComeBack(t *testing.T) {
 		h.mustRegisterAlone(sessB, "reader")
 		time.Sleep(time.Hour)
 		h.restartAfter(time.Second)
-		if n := h.postNotices(sessA, agent("reader"), "just started"); deafNotice(n, "reader") != "" {
+		if n := h.postNotices(sessA, agent("reader"), "just started"); deafLine(n, "reader") != "" {
 			t.Errorf("notices %q right after a start, want none on a watcher", n)
 		}
 		time.Sleep(onlineFor)
-		if n := h.postNotices(sessA, agent("reader"), "later"); deafNotice(n, "reader") == "" {
+		if n := h.postNotices(sessA, agent("reader"), "later"); deafLine(n, "reader") == "" {
 			t.Errorf("notices %q once the watchers had time to come back, want reader's", n)
 		}
 	})

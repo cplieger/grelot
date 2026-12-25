@@ -6,10 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -118,38 +118,40 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 			"message", got.Message, "recipients", got.Delivered, "woken", got.Delivered-got.Quiet, "same_environment", got.SameEnvironment,
 			"other", got.Other, "subject", s.redact(req.Subject), "body", s.redact(req.Body))
 	}
-	got.Notices = append(got.Notices, s.deafNotices(ctx, to.Agent, got.Woken)...)
+	got.Notices = append(got.Notices, s.deafNotice(ctx, to.Agent, got.Woken)...)
 	return http.StatusCreated, postOut(&got), nil
 }
 
-// deafNotices tells the sender which agents its post was to wake, the one it
-// went to or those it named, are away with nothing to wake them: no watcher,
-// no working host push and no request for turnLapse, which leaves out an
-// agent at work. For onlineFor after a start, while watchers come back, it
-// tells nothing. A failed read tells nothing either: the post is stored.
-func (s *Server) deafNotices(ctx context.Context, to string, woken []string) []string {
-	now := s.now()
-	if now.Sub(s.began) < onlineFor {
-		return nil
-	}
+// deafNotice is the line, if any, that tells the sender which agents its post
+// was to wake, the one it went to or a path post's woken ones, are away with
+// nothing to wake them: no watcher, no working host push and no request for
+// turnLapse, which leaves out an agent at work. For onlineFor after a start,
+// while watchers come back, it tells nothing. A failed read tells nothing
+// either: the post is stored.
+func (s *Server) deafNotice(ctx context.Context, to string, woken []string) []string {
 	if to != "" {
 		woken = []string{to}
 	}
-	agents, err := s.store.Agents(context.WithoutCancel(ctx), woken)
-	if err != nil {
-		s.log.Warn("a post's recipients could not be read", "error", err.Error())
+	now := s.now()
+	if len(woken) == 0 || now.Sub(s.began) < onlineFor {
 		return nil
 	}
-	var out []string
+	agents, err := s.store.Agents(ctx, woken)
+	if err != nil {
+		return nil
+	}
+	var deaf []string
 	for i := range agents {
 		a := &agents[i]
 		if s.wakeState(&store.Status{Identity: *a}, now) != wakeDown || now.Sub(a.LastSeen) < turnLapse {
 			continue
 		}
-		out = append(out, fmt.Sprintf("nothing wakes @%s now: it has no watcher running and was last seen %s; it reads this when its session next runs a turn",
-			a.Name, a.LastSeen.UTC().Format("2006-01-02 15:04 UTC")))
+		deaf = append(deaf, "@"+a.Name+" (last seen "+a.LastSeen.UTC().Format("2006-01-02 15:04 UTC")+")")
 	}
-	return out
+	if len(deaf) == 0 {
+		return nil
+	}
+	return []string{"no watcher runs for " + strings.Join(deaf, ", ") + ", so this wakes nobody there; it is read when that session next runs a turn"}
 }
 
 func postOut(got *store.Posted) postResponse {

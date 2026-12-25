@@ -29,6 +29,10 @@ const waitKey = "wait"
 // waitMargin is how long past its hold a wait request may take to answer.
 const waitMargin = 15 * time.Second
 
+// hostRecheck is how long after its host process reads as gone a watcher
+// looks again before it ends.
+var hostRecheck = time.Second
+
 // The watcher's backoff while the server cannot be reached or answers 5xx.
 var (
 	watchRetry    = time.Second
@@ -103,7 +107,15 @@ func (r *run) orphaned(door *provider.Door, p *provider.Provider) func() bool {
 	if door.Transport == provider.TransportExec || len(host) == 0 {
 		return func() bool { return false }
 	}
-	return func() bool { return !proctree.Running(r.Processes, &host[0]) }
+	gone := func() bool { return !proctree.Running(r.Processes, &host[0]) }
+	return func() bool {
+		if !gone() {
+			return false
+		}
+		// A look that failed for a moment is no proof.
+		time.Sleep(hostRecheck)
+		return gone()
+	}
 }
 
 // The end reasons this client gives a watcher's end line, beside the

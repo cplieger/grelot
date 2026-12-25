@@ -455,6 +455,8 @@ func (h *hostTable) Lookup(pid int) (proctree.Process, error) {
 func TestWatch_endsOnceItsHostHasGone(t *testing.T) {
 	defer func(d time.Duration) { maxHold = d }(maxHold)
 	maxHold = 50 * time.Millisecond
+	defer func(d time.Duration) { hostRecheck = d }(hostRecheck)
+	hostRecheck = time.Millisecond
 	ts, reader, _ := watchPair(t)
 	host := &hostTable{}
 	reader.env.Processes = host
@@ -486,7 +488,26 @@ func TestWatch_endsOnceItsHostHasGone(t *testing.T) {
 	}
 }
 
+func TestWatch_aHostThatReadsAsGoneOnceIsLookedAtAgain(t *testing.T) {
+	defer func(d time.Duration) { hostRecheck = d }(hostRecheck)
+	hostRecheck = 20 * time.Millisecond
+	p, err := providerSet(t, "alpha", alphaDoors).Get("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &hostTable{}
+	r := &run{Env: &Env{Processes: host, PID: 300}}
+	orphaned := r.orphaned(&provider.Door{Transport: provider.TransportExit}, p)
+	host.gone.Store(true)
+	time.AfterFunc(time.Millisecond, func() { host.gone.Store(false) })
+	if orphaned() {
+		t.Error("orphaned after one failed look at a host that runs")
+	}
+}
+
 func TestWatch_onlyADoorItsHostReadsNeedsTheHost(t *testing.T) {
+	defer func(d time.Duration) { hostRecheck = d }(hostRecheck)
+	hostRecheck = time.Millisecond
 	p, err := providerSet(t, "alpha", alphaDoors).Get("alpha")
 	if err != nil {
 		t.Fatal(err)

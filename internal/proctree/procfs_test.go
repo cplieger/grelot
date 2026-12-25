@@ -92,3 +92,14 @@ func TestParseStat_malformed(t *testing.T) {
 		})
 	}
 }
+
+// An exited process its parent has not reaped keeps its stat file.
+func TestParseStat_aZombieHasExited(t *testing.T) {
+	const rest = " 1 7 7 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5000"
+	if _, err := parseStat("7 (claude) S" + rest); err != nil {
+		t.Errorf("a sleeping process: %v", err)
+	}
+	if p, err := parseStat("7 (claude) Z" + rest); err == nil {
+		t.Errorf("a zombie reads as %+v, want an error", p)
+	}
+}

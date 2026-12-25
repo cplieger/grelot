@@ -390,6 +390,17 @@ func (h *hookCall) heldThisTurn(c hook.Class) bool {
 	return h.now().Sub(held) < turnLapse
 }
 
+// watcherDown reports whether held says the session's watcher has stopped.
+// A door with a hold is polled by its host, which may work between two polls
+// for longer than held.Down waits, so there only the wake state counts.
+func (h *hookCall) watcherDown(held *client.Held) bool {
+	if held.Wake == wakeDown {
+		return true
+	}
+	d := client.FirstWatcher(h.prov)
+	return held.Down && d != nil && d.Hold == 0
+}
+
 // stopText is the stop hold's reason, and whether it holds the turn; the
 // error is a hold the server did not answer. A watcher that has stopped
 // holds the turn once until it runs again, never a one-shot run. The
@@ -397,15 +408,16 @@ func (h *hookCall) heldThisTurn(c hook.Class) bool {
 func (h *hookCall) stopText(held *client.Held, err error, chat string) (text string, block bool, _ error) {
 	if err == nil {
 		start := client.FirstStart(h.prov)
+		down := start != "" && h.watcherDown(held)
 		switch {
 		case held.Block:
-		case held.Down && start != "" && !h.oneShot():
+		case down && held.Down && !h.oneShot():
 			return fmt.Sprintf(lineDownHold, safe(start)), true, nil
 		default:
 			return "", false, nil
 		}
 		text = fmt.Sprintf(lineHold, countsLine(&held.Counts))
-		if held.Wake == wakeDown && start != "" {
+		if down {
 			text += " · wake: down, start: " + safe(start)
 		}
 		return text, true, nil

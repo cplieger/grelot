@@ -186,8 +186,8 @@ func TestHold_theDownNoticeIsToldOncePerEpisodeWithoutBlocking(t *testing.T) {
 		if line := h.self(sessA, http.MethodGet, "/v1/me", nil).line(); !strings.Contains(line, "wake: watcher") {
 			t.Errorf("status line %q in the turn a watcher's exit began, want wake: watcher", line)
 		}
-		if r := h.stopHold(sessA, false); r.body["down"] != true || r.body["block"] != false || r.body["wake"] != wakeDown {
-			t.Errorf("the first hold once the watcher is gone = %s, want wake down, the down notice and no block", r.raw)
+		if r := h.stopHold(sessA, false); r.body["down"] != true || r.body["block"] != false {
+			t.Errorf("the first hold once the watcher is gone = %s, want the down notice and no block", r.raw)
 		}
 		if _, open := h.srv.presence.turnOpen(id, time.Now()); open {
 			t.Error("the turn is still open after the hold that told the down notice")

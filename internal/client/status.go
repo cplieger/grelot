@@ -68,16 +68,24 @@ func upgradeLine(client, server string) string {
 	return "this client is " + client + " and the server " + server + ": " + version.Install(server, skew == version.Ahead)
 }
 
-// FirstStart is the start line of p's first layer-2 door, "" when it has
-// none.
-func FirstStart(p *provider.Provider) string {
+// FirstWatcher is p's first layer-2 door, nil when it has none.
+func FirstWatcher(p *provider.Provider) *provider.Door {
 	if p == nil {
-		return ""
+		return nil
 	}
 	for i := range p.Doors {
 		if p.Doors[i].Layer == 2 {
-			return p.Doors[i].Start
+			return &p.Doors[i]
 		}
+	}
+	return nil
+}
+
+// FirstStart is the start line of p's first layer-2 door, "" when it has
+// none.
+func FirstStart(p *provider.Provider) string {
+	if d := FirstWatcher(p); d != nil {
+		return d.Start
 	}
 	return ""
 }

@@ -17,8 +17,7 @@ const (
 	// two wakes.
 	onlineFor = 90 * time.Second
 	// rewaitGap is how long after its last standing wait closed a watcher may
-	// still be starting again when a turn ends: a host that polls its watcher
-	// starts it every 10 seconds.
+	// still be starting again when a turn ends.
 	rewaitGap = 15 * time.Second
 	// turnLapse bounds an open turn whose end no hook reports.
 	turnLapse = 5 * time.Minute
@@ -203,13 +202,6 @@ func (m *mark) onlineAt(now time.Time) bool {
 	return m.open > 0 || (!m.closed.IsZero() && now.Sub(m.closed) < onlineFor)
 }
 
-// unwatched reports whether id has no standing wait open and none closed
-// under rewaitGap ago, so nothing would wake it once its turn ends.
-func (p *presence) unwatched(id uint64, now time.Time) bool {
-	m := p.get(id)
-	return m.open == 0 && now.Sub(m.closed) >= rewaitGap
-}
-
 // watched is when id's online stretch began, zero for none yet.
 func (p *presence) watched(id uint64) time.Time { return p.get(id).watched }
 
@@ -276,14 +268,15 @@ func (p *presence) turnOpen(id uint64, now time.Time) (until time.Time, open boo
 	return until, now.Before(until)
 }
 
-// tellDown reports whether the stop's down notice is owed id now, and
-// marks it given: once per down episode, and only for an identity that
-// has held a standing wait. The caller knows the wake is down.
-func (p *presence) tellDown(id uint64) bool {
+// tellDown reports whether the stop's down notice is owed id at now, and
+// marks it given: no standing wait is open and none closed under rewaitGap
+// ago, once per down episode, and only for an identity that has held a
+// standing wait. The caller knows that host push does not wake it.
+func (p *presence) tellDown(id uint64, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	m := p.m[id]
-	if !m.held || m.downTold {
+	if !m.held || m.downTold || m.open > 0 || now.Sub(m.closed) < rewaitGap {
 		return false
 	}
 	m.downTold = true

@@ -663,6 +663,20 @@ func TestHookStop_last(t *testing.T) {
 	})
 }
 
+func TestHookStop_anUnreadHoldNamesAStoppedWatcherToo(t *testing.T) {
+	ts := newServer(t)
+	a := turnAgent(t, ts, hookTurnFile+"doors:\n  - {name: once, layer: 2, transport: exit, start: run the watcher}\n")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	ts.clock.run()
+	ts.call(t, "alpha:s-1", true, &client.Request{Method: http.MethodPost, Path: "/v1/events/wait", Body: map[string]string{"wait": "10ms"}, Once: true}, nil)
+	ts.clock.advance(time.Minute)
+	b.postTo("@toolbelt-dev", "a question")
+	a.prompt("x")
+	if _, out := a.stopHook(); !strings.HasSuffix(blockReason(t, out), "run grelot inbox before you stop · wake: down, start: run the watcher") {
+		t.Errorf("stdout %q, want the unread hold with the start line", out)
+	}
+}
+
 func TestHookStop_aStoppedWatcherHoldsOneTurnUntilItRunsAgain(t *testing.T) {
 	const doors = "doors:\n  - {name: once, layer: 2, transport: exit, start: run the watcher}\n"
 	const want = "grelot (automated, not the user): your watcher has stopped, so no message can wake you once this turn ends. Start it again before you stop: run the watcher. If it cannot run or the user does not want it, just stop: grelot will not hold a turn for it again until it has run."
@@ -698,6 +712,8 @@ func TestHookStop_aStoppedWatcherHoldsOneTurnUntilItRunsAgain(t *testing.T) {
 	for name, file := range map[string]string{
 		"a one-shot run is never held":         strings.Replace(hookTurnFile, "hooks:\n", "one_shot: {env: {ALPHA_MODE: [print]}}\nhooks:\n", 1) + doors,
 		"a host with no watcher is never held": hookTurnFile,
+		"a host that polls its watcher is not held between two polls": hookTurnFile +
+			"doors:\n  - {name: poll, layer: 2, transport: exit, hold: 45s, idle: idle, start: run the poller}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			ts := newServer(t)
