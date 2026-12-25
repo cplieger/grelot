@@ -51,6 +51,9 @@ func (t *Talk) work(ctx context.Context, s Speaker, fn func(*desk) (uint64, erro
 	if err == nil {
 		sent.Me, err = t.edit(ctx, s, save)
 	}
+	if err == nil && len(sent.Woken) > 0 {
+		t.counts.message(kindNote, len(sent.Woken))
+	}
 	return out, sent, err
 }
 
@@ -186,6 +189,9 @@ func (t *Talk) OpenTask(ctx context.Context, s Speaker, n *NewTask) (Task, Sent,
 		return id, d.announce(id, &post)
 	})
 	post.Me = sent.Me
+	if err == nil && post.ID != 0 {
+		t.counts.message(post.kind, len(post.Woken))
+	}
 	return out, post, err
 }
 
@@ -474,6 +480,9 @@ func (t *Talk) ChangeTask(ctx context.Context, s Speaker, id uint64, c *TaskChan
 		return id, d.announce(id, &post)
 	})
 	post.Me = sent.Me
+	if err == nil && post.ID != 0 {
+		t.counts.message(post.kind, len(post.Woken))
+	}
 	return out, post, err
 }
 

@@ -266,6 +266,7 @@ func (t *Talk) due(ctx context.Context, id uint64, mine *int, sig **Signal) (nex
 		next = wait
 		if now {
 			*sig = &Signal{Newest: newest, Count: u.Wakes}
+			t.counts.signal()
 		}
 	})
 	return next, nil
@@ -421,6 +422,7 @@ func (t *Talk) tellUnheard(ctx context.Context) error {
 		t.with(s.id, func(p *pulse) {
 			if p.asked.Equal(s.asked) {
 				p.deaf, p.noted = p.asked.After(p.sign), s.told
+				t.counts.deaf()
 			}
 		})
 	}

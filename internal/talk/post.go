@@ -48,6 +48,7 @@ type Draft struct {
 // Sent says what became of a message.
 type Sent struct {
 	ID    uint64
+	kind  Kind
 	Me    Agent
 	Woken []Agent // by name
 	Quiet int
@@ -70,6 +71,9 @@ func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (Sent, 
 		p := parcel{tx: tx, now: time.Now(), me: me, out: &out, to: map[uint64]slot{}}
 		return t.put(&p, a, c, d, life)
 	})
+	if err == nil {
+		t.counts.message(out.kind, len(out.Woken))
+	}
 	return out, err
 }
 
@@ -652,6 +656,7 @@ func (p *parcel) deliver() error {
 	if err != nil {
 		return err
 	}
+	p.out.kind = p.m.Kind
 	if err := messages.Put(p.tx, id, p.m); err != nil {
 		return err
 	}
