@@ -17,11 +17,11 @@ import (
 	"github.com/cplieger/bolttable/v2/ordkey"
 )
 
-// Refusal is a refusal with its reason: Code is one of the constants below,
+// RefusalError is a refusal with its reason: Code is one of the constants below,
 // Text one sentence that names the way out.
-type Refusal struct{ Code, Text string }
+type RefusalError struct{ Code, Text string }
 
-func (r *Refusal) Error() string { return r.Text }
+func (r *RefusalError) Error() string { return r.Text }
 
 // The reasons for a refusal.
 const (
@@ -41,7 +41,7 @@ const (
 )
 
 func refuse(code, format string, a ...any) error {
-	return &Refusal{Code: code, Text: fmt.Sprintf(format, a...)}
+	return &RefusalError{Code: code, Text: fmt.Sprintf(format, a...)}
 }
 
 const (
@@ -161,64 +161,99 @@ func checkSelf(about *string, paths []string) error {
 
 // Register gives s a name. An own name that sleeps, or whose session is gone
 // or taken over, comes back with its box: own means the same key and tool.
-func (t *Talk) Register(ctx context.Context, s Speaker, r *Registration) (out Registered, err error) {
+func (t *Talk) Register(ctx context.Context, s Speaker, r *Registration) (Registered, error) {
+	var out Registered
 	if s.Session == "" || s.Tool() == "" {
 		return out, refuse(Invalid, "grelot cannot tell your session")
 	}
 	if err := r.check(); err != nil {
 		return out, err
 	}
-	err = t.DB.Update(ctx, func(tx *bolttable.Tx) error {
-		now := time.Now()
-		id, old, found, err := named(tx.Read(), r.Name)
-		if err != nil {
-			return err
-		}
-		mine, me, have, err := speaking(tx.Read(), s)
-		switch {
-		case err != nil:
-			return err
-		case have && mine != id && me.awake(now):
-			return refuse(NameTaken, "this session is @%s already: change it with grelot set --name, or leave with grelot bye", me.Name)
-		case have && mine != id: // its own sleeping name gives way
-			me.Session = ""
-			if err := agents.Put(tx, mine, &me); err != nil {
-				return err
-			}
-		}
-		a := agent{Since: now}
-		if found {
-			switch {
-			case mine == id && have:
-			case old.Key != s.Key || toolOf(old.Session) != s.Tool() && old.Session != "":
-				return refuse(NameTaken, "@%s is taken until %s: choose another name", r.Name, old.ends().UTC().Format("2006-01-02 15:04 UTC"))
-			case old.awake(now) && !r.TakeOver:
-				return refuse(NameTaken, "@%s is awake in another session of yours: if that session is gone, repeat with --take-over", r.Name)
-			}
-			if old.here(now) {
-				a = old
-				out.Back = mine != id || !old.awake(now)
-			} else if err := emptyBox(tx, id); err != nil {
-				return err
-			}
-			a.Wrote = old.Wrote
-		} else {
-			if err = roomFor(tx.Read(), s.Key); err != nil {
-				return err
-			}
-			if id, err = agents.NextID(tx); err != nil {
-				return err
-			}
-		}
-		a.Name, a.About, a.Paths, a.Key, a.Session = r.Name, r.About, r.Paths, s.Key, s.Session
-		a.Host, a.OS, a.Machine, a.Lease, a.Until, a.Left = r.Host, r.OS, r.Machine, r.Lease, now.Add(r.Lease), false
-		out.Agent = a.view(id, now)
-		return agents.Put(tx, id, &a)
+	err := t.DB.Update(ctx, func(tx *bolttable.Tx) error {
+		return register(tx, s, r, &out)
 	})
 	if err == nil {
 		t.fresh(out.ID)
 	}
 	return out, err
+}
+
+// register writes the row of the name r asks for, and says in out what became
+// of it.
+func register(tx *bolttable.Tx, s Speaker, r *Registration, out *Registered) error {
+	now := time.Now()
+	id, old, found, err := named(tx.Read(), r.Name)
+	if err != nil {
+		return err
+	}
+	current, err := giveWay(tx, s, id, now)
+	if err != nil {
+		return err
+	}
+	a := agent{Since: now}
+	if !found {
+		id, err = newName(tx, s.Key)
+	} else {
+		if !current {
+			err = mayTake(s, r, &old, now)
+		}
+		if err == nil {
+			a, out.Back, err = goOn(tx, id, &old, current, now)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	a.Name, a.About, a.Paths, a.Key, a.Session = r.Name, r.About, r.Paths, s.Key, s.Session
+	a.Host, a.OS, a.Machine, a.Lease, a.Until, a.Left = r.Host, r.OS, r.Machine, r.Lease, now.Add(r.Lease), false
+	out.Agent = a.view(id, now)
+	return agents.Put(tx, id, &a)
+}
+
+// giveWay reports whether s is the agent id already. A session that is awake
+// under another name is refused; its own sleeping name gives way.
+func giveWay(tx *bolttable.Tx, s Speaker, id uint64, now time.Time) (bool, error) {
+	mine, me, have, err := speaking(tx.Read(), s)
+	switch {
+	case err != nil || !have:
+		return false, err
+	case mine == id:
+		return true, nil
+	case me.awake(now):
+		return false, refuse(NameTaken, "this session is @%s already: change it with grelot set --name, or leave with grelot bye", me.Name)
+	}
+	me.Session = ""
+	return false, agents.Put(tx, mine, &me)
+}
+
+// mayTake decides whether s may have the name of old, which is not its own
+// now.
+func mayTake(s Speaker, r *Registration, old *agent, now time.Time) error {
+	switch {
+	case old.Key != s.Key || toolOf(old.Session) != s.Tool() && old.Session != "":
+		return refuse(NameTaken, "@%s is taken until %s: choose another name", r.Name, old.ends().UTC().Format("2006-01-02 15:04 UTC"))
+	case old.awake(now) && !r.TakeOver:
+		return refuse(NameTaken, "@%s is awake in another session of yours: if that session is gone, repeat with --take-over", r.Name)
+	}
+	return nil
+}
+
+// goOn is the row the name of old goes on with: old itself, with its box,
+// while it has one, and else a new one. back says that the name was asleep or
+// in another session.
+func goOn(tx *bolttable.Tx, id uint64, old *agent, current bool, now time.Time) (a agent, back bool, err error) {
+	if old.here(now) {
+		return *old, !current || !old.awake(now), nil
+	}
+	return agent{Since: now, Wrote: old.Wrote}, false, emptyBox(tx, id)
+}
+
+// newName takes the number for a new name of key, when the key has room.
+func newName(tx *bolttable.Tx, key string) (uint64, error) {
+	if err := roomFor(tx.Read(), key); err != nil {
+		return 0, err
+	}
+	return agents.NextID(tx)
 }
 
 // roomFor refuses a new name for a key that has too many.
@@ -278,8 +313,9 @@ func self(r *bolttable.ReadTx, s Speaker) (uint64, agent, error) {
 }
 
 // Me answers the speaker's own agent.
-func (t *Talk) Me(ctx context.Context, s Speaker) (me Agent, err error) {
-	err = t.DB.View(ctx, func(r *bolttable.ReadTx) error {
+func (t *Talk) Me(ctx context.Context, s Speaker) (Agent, error) {
+	var me Agent
+	err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
 		id, a, err := self(r, s)
 		me = a.view(id, time.Now())
 		return err
@@ -313,17 +349,10 @@ func (a *agent) apply(r *bolttable.ReadTx, id uint64, c *Change) error {
 			return err
 		}
 	}
-	if c.Name != nil && *c.Name != a.Name {
-		if err := (&Registration{Name: *c.Name, About: "x", Lease: minLease}).check(); err != nil {
+	if c.Name != nil {
+		if err := a.rename(r, id, *c.Name); err != nil {
 			return err
 		}
-		if other, _, found, err := named(r, *c.Name); err != nil || found && other != id {
-			if err != nil {
-				return err
-			}
-			return refuse(NameTaken, "@%s is taken: choose another name", *c.Name)
-		}
-		a.Name = *c.Name
 	}
 	if c.About != nil {
 		a.About = *c.About
@@ -337,9 +366,29 @@ func (a *agent) apply(r *bolttable.ReadTx, id uint64, c *Change) error {
 	return nil
 }
 
+// rename gives a the name, when it is one and no other agent has it.
+func (a *agent) rename(r *bolttable.ReadTx, id uint64, name string) error {
+	if name == a.Name {
+		return nil
+	}
+	if err := (&Registration{Name: name, About: "x", Lease: minLease}).check(); err != nil {
+		return err
+	}
+	other, _, found, err := named(r, name)
+	if err != nil {
+		return err
+	}
+	if found && other != id {
+		return refuse(NameTaken, "@%s is taken: choose another name", name)
+	}
+	a.Name = name
+	return nil
+}
+
 // edit changes the speaker's row in one save.
-func (t *Talk) edit(ctx context.Context, s Speaker, fn func(*bolttable.Tx, uint64, *agent) error) (me Agent, err error) {
-	err = t.DB.Update(ctx, func(tx *bolttable.Tx) error {
+func (t *Talk) edit(ctx context.Context, s Speaker, fn func(*bolttable.Tx, uint64, *agent) error) (Agent, error) {
+	var me Agent
+	err := t.DB.Update(ctx, func(tx *bolttable.Tx) error {
 		id, a, err := self(tx.Read(), s)
 		if err != nil {
 			return err
@@ -358,26 +407,16 @@ func (t *Talk) edit(ctx context.Context, s Speaker, fn func(*bolttable.Tx, uint6
 
 // Follow follows a path, or the post with that number; on=false ends it.
 func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on bool) (Agent, error) {
-	if (p == "") == (post == 0) {
-		return Agent{}, refuse(Invalid, "name a path or the number of a post")
-	}
-	if p != "" {
-		if err := checkPath(p); err != nil {
-			return Agent{}, err
-		}
+	if err := checkFollowed(p, post); err != nil {
+		return Agent{}, err
 	}
 	return t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
 		if post != 0 {
-			m, err := readable(tx.Read(), me, post)
-			if err != nil && on {
+			first, err := followedPost(tx.Read(), me, post, on)
+			if err != nil {
 				return err
 			}
-			if m.First != 0 {
-				post = m.First
-				if _, err := readable(tx.Read(), me, post); err != nil && on {
-					return err
-				}
-			}
+			post = first
 		}
 		if p != "" {
 			a.Follows = toggle(a.Follows, p, on)
@@ -389,6 +428,33 @@ func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on 
 		}
 		return nil
 	})
+}
+
+// checkFollowed refuses what names not exactly one of a path and a post.
+func checkFollowed(p string, post uint64) error {
+	if (p == "") == (post == 0) {
+		return refuse(Invalid, "name a path or the number of a post")
+	}
+	if p == "" {
+		return nil
+	}
+	return checkPath(p)
+}
+
+// followedPost is the number that following post means: of a reply, its first
+// message. Only a new follow asks that me may read them.
+func followedPost(r *bolttable.ReadTx, me, post uint64, on bool) (uint64, error) {
+	m, err := readable(r, me, post)
+	if err != nil && on {
+		return 0, err
+	}
+	if m.First == 0 {
+		return post, nil
+	}
+	if _, err := readable(r, me, m.First); err != nil && on {
+		return 0, err
+	}
+	return m.First, nil
 }
 
 func toggle[T comparable](list []T, v T, on bool) []T {

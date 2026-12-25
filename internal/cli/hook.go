@@ -213,6 +213,21 @@ func (h *hookCall) role(ctx context.Context, name string) error {
 		if hs.Stop != nil && h.in.Matches(hs.Stop.When) {
 			return h.stop(ctx, hs.Stop)
 		}
+	case roleTurnEnd, roleSessionEnd:
+		h.endRole(ctx, name)
+	case roleGuard:
+		if hs.Guard != nil && h.in.Matches(hs.Guard.When) {
+			h.guard(ctx, hs.Guard)
+		}
+	}
+	return nil
+}
+
+// endRole runs the two roles that only report an end. They print nothing, and
+// the end of a child is not reported.
+func (h *hookCall) endRole(ctx context.Context, name string) {
+	hs := &h.prov.Hooks
+	switch name {
 	case roleTurnEnd:
 		if hs.TurnEnd != nil && h.in.Matches(hs.TurnEnd.When) && h.in.String(hs.TurnEnd.Stdin.AgentID) == "" {
 			_, _ = h.turnEnds(ctx, hs.TurnEnd.Budget, true)
@@ -221,12 +236,7 @@ func (h *hookCall) role(ctx context.Context, name string) error {
 		if hs.SessionEnd != nil && h.in.Matches(hs.SessionEnd.When) && h.in.String(hs.SessionEnd.Stdin.AgentID) == "" {
 			h.sessionEnds(ctx, hs.SessionEnd.Budget)
 		}
-	case roleGuard:
-		if hs.Guard != nil && h.in.Matches(hs.Guard.When) {
-			h.guard(ctx, hs.Guard)
-		}
 	}
-	return nil
 }
 
 func (h *hookCall) classify(agentID string) hook.Class {

@@ -29,7 +29,8 @@ const (
 
 // Hold holds path for the speaker. It is refused when somebody else who is
 // awake holds it, a folder above it or something in it.
-func (t *Talk) Hold(ctx context.Context, s Speaker, path, why string, d time.Duration) (f File, err error) {
+func (t *Talk) Hold(ctx context.Context, s Speaker, path, why string, d time.Duration) (File, error) {
+	var f File
 	if err := checkPath(path); err != nil {
 		return f, err
 	}
@@ -39,7 +40,7 @@ func (t *Talk) Hold(ctx context.Context, s Speaker, path, why string, d time.Dur
 	if d < minLease || d > maxHeld {
 		return f, refuse(Invalid, "a file is held between %s and %s", minLease, maxHeld)
 	}
-	_, err = t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
+	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
 		now := time.Now()
 		others, err := heldOver(tx.Read(), me, now, []string{path})
 		if err != nil {
@@ -75,9 +76,10 @@ func holds(r *bolttable.ReadTx, id uint64) (n int, err error) {
 
 // heldOver lists what others who are awake hold over any of paths, at it,
 // above it or in it. No paths asks for everything, one's own too.
-func heldOver(r *bolttable.ReadTx, me uint64, now time.Time, paths []string) (list []File, err error) {
+func heldOver(r *bolttable.ReadTx, me uint64, now time.Time, paths []string) ([]File, error) {
+	var list []File
 	v := reader{r, me, map[uint64]agent{}}
-	err = files.Scan(r, bolttable.Range{}, func(p string, h *held) (bool, error) {
+	err := files.Scan(r, bolttable.Range{}, func(p string, h *held) (bool, error) {
 		if len(paths) > 0 && (h.By == me || !slices.ContainsFunc(paths, func(q string) bool { return under(p, q) || under(q, p) })) {
 			return true, nil
 		}
@@ -92,13 +94,14 @@ func heldOver(r *bolttable.ReadTx, me uint64, now time.Time, paths []string) (li
 
 // Held lists what others hold over paths, or everything held when there are
 // none.
-func (t *Talk) Held(ctx context.Context, s Speaker, paths []string) (list []File, err error) {
+func (t *Talk) Held(ctx context.Context, s Speaker, paths []string) ([]File, error) {
 	for _, p := range paths {
 		if err := checkPath(p); err != nil {
 			return nil, err
 		}
 	}
-	err = t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
+	var list []File
+	err := t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
 		var err error
 		list, err = heldOver(r, me, time.Now(), paths)
 		return err
@@ -119,9 +122,9 @@ func (t *Talk) HeldByAll(ctx context.Context) (list []File, err error) {
 }
 
 // Free ends the speaker's hold of path, or all of them when path is "".
-func (t *Talk) Free(ctx context.Context, s Speaker, path string) (freed []string, err error) {
-	freed = []string{}
-	_, err = t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, _ *agent) error {
+func (t *Talk) Free(ctx context.Context, s Speaker, path string) ([]string, error) {
+	freed := []string{}
+	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, _ *agent) error {
 		if err := byBy.Scan(tx.Read(), bolttable.Range{Prefix: ordkey.AppendUint64(nil, me)}, func(h bolttable.IndexHit[string]) (bool, error) {
 			if path == "" || h.RowKey == path {
 				freed = append(freed, h.RowKey)

@@ -56,7 +56,8 @@ type Sent struct {
 
 // Send stores d as s's message and puts it into the boxes the rule names. The
 // sender's own agent is changed first by c, in the same save.
-func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (out Sent, err error) {
+func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (Sent, error) {
+	var out Sent
 	if err := d.check(); err != nil {
 		return out, err
 	}
@@ -65,34 +66,46 @@ func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (out Se
 		return out, err
 	}
 	out.Me, err = t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
-		if err := t.mayStore(tx.Read(), me); err != nil {
-			return err
-		}
-		if c != nil {
-			if err := a.apply(tx.Read(), me, c); err != nil {
-				return err
-			}
-		}
-		now := time.Now()
-		m := message{Kind: Post, From: me, Path: d.Path, Subject: d.Subject, Body: d.Body, Choice: d.Choice, At: now, Ends: now.Add(life)}
-		if len(d.Options) > 0 {
-			m.Kind = Vote
-			m.Question = &question{Options: d.Options, Wanted: d.Wanted, Until: now.Add(d.Open)}
-			m.Ends = later(m.Ends, m.Question.Until.Add(24*time.Hour))
-		}
-		a.Wrote = later(a.Wrote, m.Ends)
-		p := parcel{tx: tx, now: now, me: me, m: &m, out: &out, to: map[uint64]slot{}}
-		if err := p.address(d); err != nil {
-			return err
-		}
-		if d.Replaces != 0 {
-			if err := p.replace(d.Replaces); err != nil {
-				return err
-			}
-		}
-		return p.deliver()
+		p := parcel{tx: tx, now: time.Now(), me: me, out: &out, to: map[uint64]slot{}}
+		return t.put(&p, a, c, d, life)
 	})
 	return out, err
+}
+
+// put is the save of Send: it changes the sender's agent a by c, makes the
+// message of d, which stays for life, and puts it into the boxes.
+func (t *Talk) put(p *parcel, a *agent, c *Change, d *Draft, life time.Duration) error {
+	if err := t.mayStore(p.tx.Read(), p.me); err != nil {
+		return err
+	}
+	if c != nil {
+		if err := a.apply(p.tx.Read(), p.me, c); err != nil {
+			return err
+		}
+	}
+	p.m = d.message(p.me, p.now, life)
+	a.Wrote = later(a.Wrote, p.m.Ends)
+	if err := p.address(d); err != nil {
+		return err
+	}
+	if d.Replaces != 0 {
+		if err := p.replace(d.Replaces); err != nil {
+			return err
+		}
+	}
+	return p.deliver()
+}
+
+// message is what d says, as a post or a vote: where it goes may change the
+// kind later.
+func (d *Draft) message(from uint64, now time.Time, life time.Duration) *message {
+	m := &message{Kind: Post, From: from, Path: d.Path, Subject: d.Subject, Body: d.Body, Choice: d.Choice, At: now, Ends: now.Add(life)}
+	if len(d.Options) > 0 {
+		m.Kind = Vote
+		m.Question = &question{Options: d.Options, Wanted: d.Wanted, Until: now.Add(d.Open)}
+		m.Ends = later(m.Ends, m.Question.Until.Add(24*time.Hour))
+	}
+	return m
 }
 
 // mayStore refuses a message of an agent that sends too many, and every one
@@ -199,25 +212,37 @@ func (p *parcel) address(d *Draft) error {
 	}
 	for _, name := range mentions(d.Subject + "\n\n" + d.Body) {
 		if name == "all" {
-			for id, s := range p.to {
-				if !s.Wakes {
-					p.to[id] = slot{Why: Everybody, Wakes: true}
-				}
-			}
-			continue
-		}
-		id, a, found, err := named(p.tx.Read(), name)
-		switch {
-		case err != nil:
+			p.wakeAll()
+		} else if err := p.speakTo(name); err != nil {
 			return err
-		case !found || !a.here(p.now):
-			p.note("nobody is called @%s", name)
-		default:
-			if p.m.Kind == Direct && id != p.me && !slices.Contains(p.m.To, id) {
-				p.m.To = append(p.m.To, id)
-			}
-			p.give(id, Named, true)
 		}
+	}
+	return nil
+}
+
+// wakeAll lets @all wake everybody who gets the message anyway.
+func (p *parcel) wakeAll() {
+	for id, s := range p.to {
+		if !s.Wakes {
+			p.to[id] = slot{Why: Everybody, Wakes: true}
+		}
+	}
+}
+
+// speakTo wakes the agent a text names, and makes it a receiver of a direct
+// message; a name nobody has is noted for the sender.
+func (p *parcel) speakTo(name string) error {
+	id, a, found, err := named(p.tx.Read(), name)
+	switch {
+	case err != nil:
+		return err
+	case !found || !a.here(p.now):
+		p.note("nobody is called @%s", name)
+	default:
+		if p.m.Kind == Direct && id != p.me && !slices.Contains(p.m.To, id) {
+			p.m.To = append(p.m.To, id)
+		}
+		p.give(id, Named, true)
 	}
 	return nil
 }
@@ -582,10 +607,28 @@ func (p *parcel) deliver() error {
 
 // CloseVotes ends every vote whose time is over and tells its asker. It
 // answers when the next one ends, the zero time for none.
-func (t *Talk) CloseVotes(ctx context.Context) (next time.Time, err error) {
-	var due []uint64
+func (t *Talk) CloseVotes(ctx context.Context) (time.Time, error) {
 	now := time.Now()
-	if err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
+	due, next, err := t.dueVotes(ctx, now)
+	if err != nil || len(due) == 0 {
+		return next, err
+	}
+	return next, t.DB.Update(ctx, func(tx *bolttable.Tx) error {
+		for _, id := range due {
+			if err := closeVote(tx, now, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// dueVotes lists the open votes whose time is over, and when the next of the
+// others ends.
+func (t *Talk) dueVotes(ctx context.Context, now time.Time) ([]uint64, time.Time, error) {
+	var due []uint64
+	var next time.Time
+	err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
 		return open.Scan(r, bolttable.Range{}, func(h bolttable.IndexHit[uint64]) (bool, error) {
 			m, found, err := open.Row(r, h)
 			if err != nil || !found {
@@ -598,30 +641,27 @@ func (t *Talk) CloseVotes(ctx context.Context) (next time.Time, err error) {
 			due = append(due, h.RowKey)
 			return true, nil
 		})
-	}); err != nil || len(due) == 0 {
-		return next, err
-	}
-	return next, t.DB.Update(ctx, func(tx *bolttable.Tx) error {
-		for _, id := range due {
-			m, found, err := messages.Get(tx.Read(), id)
-			if err != nil {
-				return err
-			}
-			if !found || m.Question == nil || m.Question.Closed {
-				continue
-			}
-			votes, err := choices(tx.Read(), id)
-			if err != nil {
-				return err
-			}
-			m.Question.Closed = true
-			if err := messages.Put(tx, id, &m); err != nil {
-				return err
-			}
-			if err := tell(tx, now, m.From, id, fmt.Sprintf("The vote %d has ended with %d answers: %s", id, len(votes), tally(m.Question, votes))); err != nil {
-				return err
-			}
-		}
-		return nil
 	})
+	return due, next, err
+}
+
+// closeVote ends the vote id and tells its asker, unless it is gone or closed
+// meanwhile.
+func closeVote(tx *bolttable.Tx, now time.Time, id uint64) error {
+	m, found, err := messages.Get(tx.Read(), id)
+	if err != nil {
+		return err
+	}
+	if !found || m.Question == nil || m.Question.Closed {
+		return nil
+	}
+	votes, err := choices(tx.Read(), id)
+	if err != nil {
+		return err
+	}
+	m.Question.Closed = true
+	if err := messages.Put(tx, id, &m); err != nil {
+		return err
+	}
+	return tell(tx, now, m.From, id, fmt.Sprintf("The vote %d has ended with %d answers: %s", id, len(votes), tally(m.Question, votes)))
 }

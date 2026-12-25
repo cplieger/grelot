@@ -363,19 +363,17 @@ func (r *run) wait(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	inTime, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
-	for ctx.Err() == nil {
-		me, _, err := api.Me(ctx, url.Values{})
-		if err != nil {
-			return err
-		}
-		if me.You.Wakes > 0 {
+	for inTime.Err() == nil {
+		me, _, err := api.Me(inTime, url.Values{})
+		switch {
+		case err != nil && inTime.Err() == nil, ctx.Err() != nil:
+			return errors.Join(err, ctx.Err())
+		case err == nil && me.You.Wakes > 0:
 			return r.showBox(ctx, 50)
 		}
-		if err := sleep(ctx, waitEvery); err != nil {
-			break
-		}
+		_ = sleep(inTime, waitEvery)
 	}
 	fmt.Fprintln(r.Stdout, "grelot: nothing new in "+timeout.String())
 	return nil

@@ -283,15 +283,34 @@ func (r *run) who(ctx context.Context, args []string) error {
 	if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: "/api/agents", Query: q}, &got); err != nil {
 		return err
 	}
-	near := func(l []string, p string) bool {
-		return p == "" || slices.ContainsFunc(l, func(have string) bool { return protopath.Under(p, have) || protopath.Under(have, p) })
-	}
-	text := strings.ToLower(strings.Join(rest, " "))
-	got.Agents = slices.DeleteFunc(got.Agents, func(a client.Agent) bool {
-		return *online && !a.Watched || *here && !a.SameMachine || !near(append(slices.Clip(a.Paths), a.Follows...), *path) || !near(a.Holds, *holds) ||
-			text != "" && !strings.Contains(strings.ToLower(a.Name+" "+a.About+" "+strings.Join(a.Paths, " ")), text)
-	})
-	if *asJSON {
+	p := picks{online: *online, here: *here, path: *path, holds: *holds, text: strings.ToLower(strings.Join(rest, " "))}
+	got.Agents = slices.DeleteFunc(got.Agents, p.drops)
+	return r.showAgents(&got, *asJSON)
+}
+
+// picks is what the filters of who ask of an agent; an empty part asks for
+// nothing.
+type picks struct {
+	online, here bool
+	path, holds  string
+	text         string // in small letters
+}
+
+// drops reports whether the agent a fails one of the filters.
+func (p *picks) drops(a client.Agent) bool {
+	return p.online && !a.Watched || p.here && !a.SameMachine || !near(append(slices.Clip(a.Paths), a.Follows...), p.path) || !near(a.Holds, p.holds) ||
+		p.text != "" && !strings.Contains(strings.ToLower(a.Name+" "+a.About+" "+strings.Join(a.Paths, " ")), p.text)
+}
+
+// near reports whether one of l is at, above or below p; every list is near
+// no path.
+func near(l []string, p string) bool {
+	return p == "" || slices.ContainsFunc(l, func(have string) bool { return protopath.Under(p, have) || protopath.Under(have, p) })
+}
+
+// showAgents prints the answer of who, as one JSON document or a card each.
+func (r *run) showAgents(got *client.Everybody, asJSON bool) error {
+	if asJSON {
 		data, err := json.Marshal(got)
 		if err == nil {
 			_, err = fmt.Fprintln(r.Stdout, string(data))

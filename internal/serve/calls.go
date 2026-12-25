@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-
 	"github.com/cplieger/grelot/v2/internal/talk"
 )
 
@@ -47,7 +46,7 @@ func init() {
 
 // Translate turns a refusal of the talk into one of the API.
 func Translate(err error) *api.Error {
-	if r, ok := errors.AsType[*talk.Refusal](err); ok {
+	if r, ok := errors.AsType[*talk.RefusalError](err); ok {
 		return api.Refuse(refusals[r.Code], r.Text)
 	}
 	return nil
@@ -213,7 +212,7 @@ func (s *Server) myself(ctx context.Context, by talk.Speaker) (Myself, error) {
 	you, err := s.you(ctx, by)
 	posts := make([]int, len(me.Posts))
 	for i, p := range me.Posts {
-		posts[i] = int(p)
+		posts[i] = asInt(p)
 	}
 	return Myself{You: you, Agent: s.info(&me, holds, me.Machine), Posts: posts, LeaseSeconds: int(me.Lease / time.Second), Server: s.Version}, err
 }
@@ -285,9 +284,10 @@ func (s *Server) me(ctx context.Context, in meIn) (Myself, error) {
 	}
 	stale := in.Signal > 0 && number(in.Signal) <= me.Read
 	if in.Turn == "begins" && !stale {
-		if err := s.Talk.TurnBegins(ctx, by); err != nil {
-			return Myself{}, err
-		}
+		err = s.Talk.TurnBegins(ctx, by)
+	}
+	if err != nil {
+		return Myself{}, err
 	}
 	out, err := s.myself(ctx, by)
 	out.Stale = stale
@@ -329,7 +329,7 @@ func (s *Server) list(ctx context.Context, in listing) (Everybody, error) {
 	}
 	// Whoever looks for a free name has none yet.
 	me, err := s.Talk.Me(ctx, by)
-	if _, unnamed := errors.AsType[*talk.Refusal](err); err != nil && !unnamed {
+	if _, unnamed := errors.AsType[*talk.RefusalError](err); err != nil && !unnamed {
 		return Everybody{}, err
 	}
 	holds := map[string][]string{}

@@ -45,7 +45,6 @@ import (
 	"github.com/cplieger/go/process/job"
 	"github.com/cplieger/go/process/measure"
 	"github.com/cplieger/go/process/problem"
-
 	"github.com/cplieger/grelot/v2/internal/serve"
 	"github.com/cplieger/grelot/v2/internal/talk"
 )
@@ -169,12 +168,15 @@ type server struct {
 
 // permissions are the server's own, beside those door brings.
 func permissions() []rights.Permission {
-	out := []rights.Permission{
+	more := []api.Permission{jobs.Read, jobs.Stop, problems.Read, copycalls.Read, copycalls.Make, copycalls.Restore}
+	own := []rights.Permission{
 		{Name: serve.Speak, About: serve.SpeakAbout},
 		{Name: talk.SettingsRead, About: "See the settings."},
 		{Name: talk.SettingsEdit, About: "Change the settings."},
 	}
-	for _, p := range []api.Permission{jobs.Read, jobs.Stop, problems.Read, copycalls.Read, copycalls.Make, copycalls.Restore} {
+	out := make([]rights.Permission, 0, len(own)+len(more))
+	out = append(out, own...)
+	for _, p := range more {
 		out = append(out, rights.Permission{Name: p.Name, About: p.About, Grave: p.Grave, Fresh: p.Fresh, PeopleOnly: p.PeopleOnly})
 	}
 	return out
@@ -202,8 +204,8 @@ func open(ctx context.Context, data folder, seal *sealed.Sealer, site string, te
 	var jobCalls []api.Call
 	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: talk.Jobs.In(s.talk.DB), Kinds: []job.Kind{
 		{Name: copyJob, Cadence: job.Daily(3, 40, time.Local).Retry(time.Hour), Work: func(ctx context.Context, _ *job.Run) error {
-			_, err := set.Make(ctx)
-			return err
+			_, failed := set.Make(ctx)
+			return failed
 		}},
 	}}, changes); err != nil {
 		return s, err
@@ -241,6 +243,16 @@ func (s *server) close() error {
 	return err
 }
 
+// makeFolders makes the folders in data that the server writes into.
+func makeFolders(data folder) error {
+	for _, dir := range []string{"key", "run"} {
+		if err := os.MkdirAll(data.in(dir), 0o700); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func run(ctx context.Context, again func()) (err error) {
 	set, err := readSettings()
 	if err != nil {
@@ -249,10 +261,9 @@ func run(ctx context.Context, again func()) (err error) {
 	if _, err = slogx.Setup(set.level, set.log); err != nil {
 		return err
 	}
-	for _, dir := range []string{"key", "run"} {
-		if err = os.MkdirAll(set.data.in(dir), 0o700); err != nil {
-			return err
-		}
+	err = makeFolders(set.data)
+	if err != nil {
+		return err
 	}
 	key, err := readKey(set.data)
 	if err != nil {

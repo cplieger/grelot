@@ -4,10 +4,10 @@ package serve
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/cplieger/go/api"
-
 	"github.com/cplieger/grelot/v2/internal/talk"
 )
 
@@ -70,10 +70,14 @@ type VoteOption struct {
 	By   []string `json:"by"`
 }
 
+// asInt is a message's number as the calls carry it. Numbers come from a
+// counter and never reach 2^63, so the cap changes none.
+func asInt(n uint64) int { return int(min(n, math.MaxInt)) }
+
 func message(m *talk.Message) Message {
 	out := Message{
-		ID: int(m.ID), Kind: m.Kind, From: m.From, Host: m.Host, Path: m.Path, First: int(m.First), Answers: int(m.Answers), To: m.To,
-		Subject: m.Subject, Text: m.Body, At: m.At, Newer: int(m.Newer), Taken: m.Taken, Choice: m.Choice, Replies: m.Replies, Why: m.Why, Wakes: m.Wakes,
+		ID: asInt(m.ID), Kind: m.Kind, From: m.From, Host: m.Host, Path: m.Path, First: asInt(m.First), Answers: asInt(m.Answers), To: m.To,
+		Subject: m.Subject, Text: m.Body, At: m.At, Newer: asInt(m.Newer), Taken: m.Taken, Choice: m.Choice, Replies: m.Replies, Why: m.Why, Wakes: m.Wakes,
 	}
 	if m.Vote != nil {
 		out.Vote = &VoteInfo{Wanted: m.Vote.Wanted, Until: m.Vote.Until, Closed: m.Vote.Closed, Options: []VoteOption{}}
@@ -253,7 +257,7 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 	if err != nil {
 		return Delivery{}, err
 	}
-	out := Delivery{ID: int(sent.ID), Woken: []Reached{}, Quiet: sent.Quiet, Notes: some(sent.Notes)}
+	out := Delivery{ID: asInt(sent.ID), Woken: []Reached{}, Quiet: sent.Quiet, Notes: some(sent.Notes)}
 	for i := range sent.Woken {
 		w := &sent.Woken[i]
 		r := Reached{Name: w.Name, SameMachine: sent.Me.Machine != "" && w.Machine == sent.Me.Machine}
@@ -371,7 +375,7 @@ func (s *Server) wait(ctx context.Context, in waiting) (Signal, error) {
 	if err != nil || sig == nil {
 		return Signal{}, err
 	}
-	return Signal{Newest: int(sig.Newest), Count: sig.Count}, nil
+	return Signal{Newest: asInt(sig.Newest), Count: sig.Count}, nil
 }
 
 // Rest is what speaks against resting now.

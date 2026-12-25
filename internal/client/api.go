@@ -194,7 +194,8 @@ func (a *API) Do(ctx context.Context, r *Request, out any) (Response, error) {
 	}
 	got := Response{Body: body, Code: resp.StatusCode}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return got, a.refusal(&got)
+		err := a.refusal(&got)
+		return got, err
 	}
 	var said struct {
 		You    *You   `json:"you"`
@@ -273,7 +274,8 @@ type errorBody struct {
 
 // text is the refusal in one line, with every faulty part.
 func (e *errorBody) text() string {
-	parts := []string{e.Message}
+	parts := make([]string, 1, 1+len(e.Fields))
+	parts[0] = e.Message
 	for _, f := range e.Fields {
 		p := f.Path + " " + strings.ReplaceAll(f.Code, "_", " ")
 		if f.Min != nil && f.Max != nil {

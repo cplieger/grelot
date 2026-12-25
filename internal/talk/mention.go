@@ -19,15 +19,9 @@ func mentions(text string) []string {
 	fence := ""
 	for l := range strings.Lines(text) {
 		trimmed := strings.TrimSpace(l)
-		if mark := fenceOf(trimmed); mark != "" && (fence == "" || strings.HasPrefix(mark, fence) && trimmed == mark) {
-			if fence == "" {
-				fence = mark
-			} else {
-				fence = ""
-			}
-			continue
-		}
-		if fence != "" || strings.HasPrefix(trimmed, ">") {
+		open, marks := turnFence(fence, trimmed)
+		fence = open
+		if marks || fence != "" || strings.HasPrefix(trimmed, ">") {
 			continue
 		}
 		for _, m := range mention.FindAllStringSubmatch(withoutCode(l), -1) {
@@ -38,6 +32,21 @@ func mentions(text string) []string {
 		}
 	}
 	return out
+}
+
+// turnFence reports whether line opens or ends a block of code, given the
+// fence that is open, "" for none, and which fence is open after the line.
+func turnFence(open, line string) (after string, marks bool) {
+	mark := fenceOf(line)
+	switch {
+	case mark == "":
+		return open, false
+	case open == "":
+		return mark, true
+	case strings.HasPrefix(mark, open) && line == mark:
+		return "", true
+	}
+	return open, false
 }
 
 // fenceOf is the run of three or more ` or ~ that begins l, "" for none.

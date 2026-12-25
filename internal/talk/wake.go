@@ -130,6 +130,32 @@ func (t *Talk) Wait(ctx context.Context, s Speaker, leaves bool) (sig *Signal, e
 	if err != nil {
 		return nil, err
 	}
+	mine := t.enter(id)
+	defer func() { t.leave(id, leaves && sig != nil) }()
+	for {
+		look, err := t.current(id, mine)
+		if err != nil {
+			return nil, err
+		}
+		now, err := t.id(ctx, s)
+		if err != nil || now != id {
+			return nil, unlessDone(ctx, err)
+		}
+		next, err := t.due(ctx, id, mine, &sig)
+		if err != nil {
+			return nil, unlessDone(ctx, err)
+		}
+		if sig != nil {
+			return sig, nil
+		}
+		if !pause(ctx, look, next) {
+			return nil, nil
+		}
+	}
+}
+
+// enter makes a new wait the one of id that counts, and answers its mark.
+func (t *Talk) enter(id uint64) *int {
 	mine := new(int)
 	t.with(id, func(p *pulse) {
 		p.waits++
@@ -137,47 +163,57 @@ func (t *Talk) Wait(ctx context.Context, s Speaker, leaves bool) (sig *Signal, e
 		close(p.look) // an older wait looks, and ends
 		p.look = make(chan struct{})
 	})
-	defer t.with(id, func(p *pulse) {
+	return mine
+}
+
+// leave ends a wait of id. After a signal that ends the watcher, or the end of
+// the session, no watcher counts as running.
+func (t *Talk) leave(id uint64, signalled bool) {
+	t.with(id, func(p *pulse) {
 		p.waits--
 		p.closed = time.Now()
-		if leaves && sig != nil || p.over {
+		if signalled || p.over {
 			p.closed = time.Time{}
 		}
 	})
-	for {
-		var look chan struct{}
-		replaced, over := false, false
-		t.with(id, func(p *pulse) { look, replaced, over = p.look, p.newest != mine, p.over })
-		switch {
-		case replaced:
-			return nil, refuse(Replaced, "another watcher of this session runs")
-		case over:
-			return nil, refuse(Over, "this session has ended")
-		}
-		now, err := t.id(ctx, s)
-		if err != nil || now != id {
-			if ctx.Err() != nil {
-				return nil, nil
-			}
-			return nil, err
-		}
-		next, err := t.due(ctx, id, mine, &sig)
-		if err != nil || sig != nil {
-			if ctx.Err() != nil && sig == nil {
-				return nil, nil
-			}
-			return sig, err
-		}
-		timer := time.NewTimer(next)
-		select {
-		case <-look:
-		case <-timer.C:
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, nil
-		}
-		timer.Stop()
+}
+
+// current refuses a wait that a newer one or the end of the session has
+// ended, and else answers what tells it to look again.
+func (t *Talk) current(id uint64, mine *int) (chan struct{}, error) {
+	var look chan struct{}
+	replaced, over := false, false
+	t.with(id, func(p *pulse) { look, replaced, over = p.look, p.newest != mine, p.over })
+	switch {
+	case replaced:
+		return nil, refuse(Replaced, "another watcher of this session runs")
+	case over:
+		return nil, refuse(Over, "this session has ended")
 	}
+	return look, nil
+}
+
+// unlessDone is err, or nil once ctx has ended: a wait that is given up has
+// not failed.
+func unlessDone(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// pause holds until look closes or next has passed, and reports false when ctx
+// ends first.
+func pause(ctx context.Context, look <-chan struct{}, next time.Duration) bool {
+	timer := time.NewTimer(next)
+	defer timer.Stop()
+	select {
+	case <-look:
+	case <-timer.C:
+	case <-ctx.Done():
+		return false
+	}
+	return true
 }
 
 func (t *Talk) id(ctx context.Context, s Speaker) (id uint64, err error) {
@@ -207,31 +243,38 @@ func (t *Talk) due(ctx context.Context, id uint64, mine *int, sig **Signal) (nex
 		return next, nil
 	}
 	t.with(id, func(p *pulse) {
-		now := time.Now()
 		if p.newest != mine {
 			next = 0 // the newer wait takes it
 			return
 		}
-		if newest > p.told {
-			if open := p.turn.Add(turnLapse).Sub(now); !p.turn.IsZero() && open > 0 {
-				next = open // the end of the turn shows it
-				return
-			}
-			p.times = 0
-		} else {
-			if p.times > len(again) {
-				return
-			}
-			if wait := p.toldAt.Add(again[p.times-1]).Sub(now); wait > 0 {
-				next = wait
-				return
-			}
+		wait, now := p.owes(time.Now(), newest)
+		next = wait
+		if now {
+			*sig = &Signal{Newest: newest, Count: u.Wakes}
 		}
-		p.told, p.toldAt = newest, now
-		p.times++
-		*sig = &Signal{Newest: newest, Count: u.Wakes}
 	})
 	return next, nil
+}
+
+// owes reports whether a signal for the message newest goes out now, and
+// counts it as sent. next is how long until one may go out.
+func (p *pulse) owes(now time.Time, newest uint64) (next time.Duration, send bool) {
+	switch {
+	case newest > p.told:
+		if open := p.turn.Add(turnLapse).Sub(now); !p.turn.IsZero() && open > 0 {
+			return open, false // the end of the turn shows it
+		}
+		p.times = 0
+	case p.times > len(again):
+		return time.Hour, false
+	default:
+		if wait := p.toldAt.Add(again[p.times-1]).Sub(now); wait > 0 {
+			return wait, false
+		}
+	}
+	p.told, p.toldAt = newest, now
+	p.times++
+	return time.Hour, true
 }
 
 // TurnBegins says that the speaker works on a prompt: until the turn ends

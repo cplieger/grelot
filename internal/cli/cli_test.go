@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,7 +22,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-
 	"github.com/cplieger/grelot/v2/internal/client"
 	"github.com/cplieger/grelot/v2/internal/proctree"
 	"github.com/cplieger/grelot/v2/internal/provider"
@@ -193,6 +193,7 @@ func TestRefusals(t *testing.T) {
 		{[]string{"post", "/workspace/x", "s"}, exitUsage, "--name, --paths, --desc is missing"},
 		{append([]string{"post", "17", "s"}, same...), exitUsage, "answer it with grelot reply 17"},
 		{append([]string{"post", "@nobody", "s"}, same...), exitFailed, "nobody is called @nobody"},
+		{[]string{"reply", "1", "--choice", "red"}, exitFailed, "over 64 KiB"},
 		{[]string{"reply", "x"}, exitUsage, "name the message you answer"},
 		{[]string{"reply", "99"}, exitFailed, "message 99 is not there"},
 		{[]string{"register", "bob", "--paths", "/workspace/b", "--desc", "x"}, exitFailed, "this session is @ann already"},
@@ -200,7 +201,11 @@ func TestRefusals(t *testing.T) {
 		{[]string{"nonsense"}, exitUsage, "unknown command"},
 		{[]string{"watch", "--transport", "exec", "--", "sh"}, exitUsage, "set up by the user"},
 	} {
-		code, _, errOut := ann.run("text", tc.args...)
+		text := "text"
+		if strings.Contains(tc.want, "64 KiB") {
+			text = strings.Repeat("x", maxBody+1)
+		}
+		code, _, errOut := ann.run(text, tc.args...)
 		if code != tc.code || !strings.Contains(errOut, tc.want) {
 			t.Errorf("grelot %q: exit %d, %q; want %d and %q", tc.args, code, errOut, tc.code, tc.want)
 		}
@@ -329,9 +334,7 @@ func TestWait(t *testing.T) {
 func (a *agent) hook(role string, input map[string]string) (text string, holds bool) {
 	a.t.Helper()
 	in := map[string]string{"session_id": a.vars["CLAUDE_CODE_SESSION_ID"], "source": "startup"}
-	for k, v := range input {
-		in[k] = v
-	}
+	maps.Copy(in, input)
 	data, _ := json.Marshal(in)
 	code, out, errOut := a.run(string(data), "hook", "claude-code", role, "--hooks=1")
 	if code != 0 || errOut != "" {

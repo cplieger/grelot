@@ -101,49 +101,84 @@ func (v *reader) message(id uint64, m *message) (Message, error) {
 		ID: id, Kind: m.Kind, From: from.Name, Host: from.Host, Path: m.Path, First: m.First, Answers: m.Answers,
 		Subject: m.Subject, Body: m.Body, At: m.At, Newer: m.Newer, Taken: m.Taken, Choice: m.Choice,
 	}
-	for _, to := range m.To {
-		a, err := v.agent(to)
-		if err != nil {
-			return out, err
-		}
-		out.To = append(out.To, a.Name)
+	out.To, err = v.names(m.To)
+	if err != nil {
+		return out, err
 	}
 	if m.First != 0 {
-		first, err := readable(v.r, v.me, m.First)
-		if _, hidden := errors.AsType[*Refusal](err); err != nil && !hidden {
-			return out, err
-		}
-		if !m.Taken {
-			out.Subject = first.Subject // "" where only the reply is for this agent
-		}
-		return out, nil
+		err = v.underFirst(&out, m)
+		return out, err
 	}
 	if m.Kind == Note {
 		return out, nil
 	}
-	if err := replies(v.r, id, func(uint64, *message) { out.Replies++ }); err != nil || m.Question == nil {
+	err = replies(v.r, id, func(uint64, *message) { out.Replies++ })
+	if err != nil || m.Question == nil {
 		return out, err
 	}
+	out.Vote, err = v.tally(id, m.Question)
+	return out, err
+}
+
+// names are the names of the agents ids, nil for none.
+func (v *reader) names(ids []uint64) ([]string, error) {
+	var names []string
+	for _, id := range ids {
+		a, err := v.agent(id)
+		if err != nil {
+			return names, err
+		}
+		names = append(names, a.Name)
+	}
+	return names, nil
+}
+
+// underFirst gives the reply out the subject of its first message, unless the
+// reply was taken back. A first message this agent may not read is no error.
+func (v *reader) underFirst(out *Message, m *message) error {
+	first, err := readable(v.r, v.me, m.First)
+	if _, hidden := errors.AsType[*RefusalError](err); err != nil && !hidden {
+		return err
+	}
+	if !m.Taken {
+		out.Subject = first.Subject // "" where only the reply is for this agent
+	}
+	return nil
+}
+
+// tally says how the vote id with the question q stands, nil when its answers
+// cannot be read.
+func (v *reader) tally(id uint64, q *question) (*Tally, error) {
 	votes, err := choices(v.r, id)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	out.Vote = &Tally{Wanted: m.Question.Wanted, Until: m.Question.Until, Closed: m.Question.Closed}
-	for _, o := range m.Question.Options {
-		opt := Option{Text: o, By: []string{}}
-		for who, choice := range votes {
-			if choice == o {
-				a, err := v.agent(who)
-				if err != nil {
-					return out, err
-				}
-				opt.By = append(opt.By, a.Name)
-			}
+	t := &Tally{Wanted: q.Wanted, Until: q.Until, Closed: q.Closed}
+	for _, o := range q.Options {
+		opt, err := v.option(o, votes)
+		if err != nil {
+			return t, err
 		}
-		slices.Sort(opt.By)
-		out.Vote.Options = append(out.Vote.Options, opt)
+		t.Options = append(t.Options, opt)
 	}
-	return out, nil
+	return t, nil
+}
+
+// option lists by name who chose text in votes.
+func (v *reader) option(text string, votes map[uint64]string) (Option, error) {
+	opt := Option{Text: text, By: []string{}}
+	for who, choice := range votes {
+		if choice != text {
+			continue
+		}
+		a, err := v.agent(who)
+		if err != nil {
+			return opt, err
+		}
+		opt.By = append(opt.By, a.Name)
+	}
+	slices.Sort(opt.By)
+	return opt, nil
 }
 
 // waiting runs fn for every unread message of agent id, the oldest first.
@@ -168,8 +203,9 @@ func count(r *bolttable.ReadTx, id uint64, a *agent) (u Unread, newest uint64, e
 }
 
 // Unread counts what the speaker has not read.
-func (t *Talk) Unread(ctx context.Context, s Speaker) (u Unread, err error) {
-	err = t.DB.View(ctx, func(r *bolttable.ReadTx) error {
+func (t *Talk) Unread(ctx context.Context, s Speaker) (Unread, error) {
+	var u Unread
+	err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
 		id, a, err := self(r, s)
 		if err == nil {
 			u, _, err = count(r, id, &a)
@@ -180,10 +216,10 @@ func (t *Talk) Unread(ctx context.Context, s Speaker) (u Unread, err error) {
 }
 
 // Box answers a page of the speaker's unread messages.
-func (t *Talk) Box(ctx context.Context, s Speaker, page Page) (b Box, err error) {
-	b.Messages = []Message{}
+func (t *Talk) Box(ctx context.Context, s Speaker, page Page) (Box, error) {
+	b := Box{Messages: []Message{}}
 	var me uint64
-	err = t.DB.View(ctx, func(r *bolttable.ReadTx) error {
+	err := t.DB.View(ctx, func(r *bolttable.ReadTx) error {
 		id, a, err := self(r, s)
 		if err != nil {
 			return err
@@ -214,8 +250,9 @@ func (t *Talk) Box(ctx context.Context, s Speaker, page Page) (b Box, err error)
 }
 
 // Read marks everything up to message upto as read.
-func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) (u Unread, err error) {
-	_, err = t.edit(ctx, s, func(tx *bolttable.Tx, id uint64, a *agent) error {
+func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) (Unread, error) {
+	var u Unread
+	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, id uint64, a *agent) error {
 		if upto > a.Read {
 			// Only what is in the box can be read, so that a number of the
 			// future hides nothing.
@@ -230,7 +267,8 @@ func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) (u Unread, err 
 			}
 			a.Read = newest
 		}
-		u, _, err = count(tx.Read(), id, a)
+		left, _, err := count(tx.Read(), id, a)
+		u = left
 		return err
 	})
 	return u, err
@@ -283,9 +321,9 @@ type Conversation struct {
 
 // Message answers message id with a page of the replies after number after;
 // of a reply, itself alone.
-func (t *Talk) Message(ctx context.Context, s Speaker, id, after uint64, page Page) (c Conversation, err error) {
-	c.Replies = []Message{}
-	err = t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
+func (t *Talk) Message(ctx context.Context, s Speaker, id, after uint64, page Page) (Conversation, error) {
+	c := Conversation{Replies: []Message{}}
+	err := t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
 		m, err := readable(r, me, id)
 		if err != nil {
 			return err
@@ -294,30 +332,38 @@ func (t *Talk) Message(ctx context.Context, s Speaker, id, after uint64, page Pa
 		if c.Message, err = v.message(id, &m); err != nil {
 			return err
 		}
-		var inner error
-		err = replies(r, id, func(n uint64, m *message) {
-			if n <= after || m.Newer != 0 {
-				return
-			}
-			if c.More = c.More || page.full(c.Replies); c.More {
-				return
-			}
-			may, err := mayRead(r, me, n, m)
-			if err == nil && may {
-				var out Message
-				out, err = v.message(n, m)
-				c.Replies = append(c.Replies, out)
-			}
-			if err != nil && inner == nil {
-				inner = err
-			}
-		})
-		if err == nil {
-			err = inner
-		}
-		return err
+		return v.addReplies(&c, id, after, page)
 	})
 	return c, err
+}
+
+// addReplies adds to c the replies under id after number after, as far as the
+// page takes them.
+func (v *reader) addReplies(c *Conversation, id, after uint64, page Page) error {
+	var failed error
+	err := replies(v.r, id, func(n uint64, m *message) {
+		if n <= after || m.Newer != 0 {
+			return
+		}
+		if c.More = c.More || page.full(c.Replies); c.More {
+			return
+		}
+		if err := v.addReply(c, n, m); failed == nil {
+			failed = err
+		}
+	})
+	return cmpErr(err, failed)
+}
+
+// addReply adds the reply n to c when this agent may read it.
+func (v *reader) addReply(c *Conversation, n uint64, m *message) error {
+	may, err := mayRead(v.r, v.me, n, m)
+	if err != nil || !may {
+		return err
+	}
+	out, err := v.message(n, m)
+	c.Replies = append(c.Replies, out)
+	return err
 }
 
 // reading is a read as the speaker's agent.
@@ -350,33 +396,21 @@ type Question struct {
 // History lists messages the speaker may read, the newest first. Without a
 // text to look for, replies are only counted under their message. more says
 // that older ones did not fit.
-func (t *Talk) History(ctx context.Context, s Speaker, q *Question) (list []Message, more bool, err error) {
-	list = []Message{}
+func (t *Talk) History(ctx context.Context, s Speaker, q *Question) ([]Message, bool, error) {
+	list, more := []Message{}, false
 	text := strings.ToLower(q.Text)
-	err = t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
+	err := t.reading(ctx, s, func(r *bolttable.ReadTx, me uint64) error {
 		v := reader{r, me, map[uint64]agent{}}
-		from := uint64(0)
-		if q.From != "" {
-			id, _, found, err := named(r, q.From)
-			if err != nil {
-				return err
-			}
-			if !found {
-				return refuse(NotFound, "nobody is called @%s", q.From)
-			}
-			from = id
+		from, err := sender(r, q.From)
+		if err != nil {
+			return err
 		}
 		rg := bolttable.Range{Reverse: true}
 		if q.Before != 0 {
 			rg.To = ordkey.AppendUint64(nil, q.Before)
 		}
 		return messages.Scan(r, rg, func(id uint64, m *message) (bool, error) {
-			switch {
-			case m.Kind == Note, m.Choice != "", m.Newer != 0,
-				m.First != 0 && text == "" && from == 0,
-				from != 0 && m.From != from,
-				q.Path != "" && (m.Path == "" || !under(m.Path, q.Path)),
-				text != "" && !strings.Contains(strings.ToLower(m.Subject), text) && !strings.Contains(strings.ToLower(m.Body), text):
+			if !q.asksFor(m, from, text) {
 				return true, nil
 			}
 			may, err := mayRead(r, me, id, m)
@@ -392,4 +426,34 @@ func (t *Talk) History(ctx context.Context, s Speaker, q *Question) (list []Mess
 		})
 	})
 	return list, more, err
+}
+
+// sender is the number of the agent called name, 0 when name is "" and any
+// sender will do.
+func sender(r *bolttable.ReadTx, name string) (uint64, error) {
+	if name == "" {
+		return 0, nil
+	}
+	id, _, found, err := named(r, name)
+	if err != nil {
+		return 0, err
+	}
+	if !found {
+		return 0, refuse(NotFound, "nobody is called @%s", name)
+	}
+	return id, nil
+}
+
+// asksFor reports whether m is one q looks for, whoever may read it: from is
+// q's sender and text its text in small letters.
+func (q *Question) asksFor(m *message, from uint64, text string) bool {
+	switch {
+	case m.Kind == Note, m.Choice != "", m.Newer != 0,
+		m.First != 0 && text == "" && from == 0,
+		from != 0 && m.From != from,
+		q.Path != "" && (m.Path == "" || !under(m.Path, q.Path)),
+		text != "" && !strings.Contains(strings.ToLower(m.Subject), text) && !strings.Contains(strings.ToLower(m.Body), text):
+		return false
+	}
+	return true
 }

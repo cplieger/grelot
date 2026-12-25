@@ -109,15 +109,28 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 		h.onPrint(hook.MarkOnce, key)
 	}
 	switch {
-	case refused != "" && h.oneShot():
-		return nil
-	case refused == client.Asleep:
-		return h.emit(out, "grelot: "+safe(err.Error()))
 	case refused != "":
-		return h.emit(out, lineRegisterTurn)
+		return h.refusedTurn(out, refused, err)
 	case me.Stale && role.Outputs.Block != nil:
 		return h.emit(role.Outputs.Block, fmt.Sprintf(lineStale, seq))
 	}
+	return h.emit(out, h.turnText(c, me))
+}
+
+// refusedTurn is what a turn says to a session that is no awake agent: a
+// one-shot session is told nothing.
+func (h *hookCall) refusedTurn(out *provider.Output, refused string, err error) error {
+	switch {
+	case h.oneShot():
+		return nil
+	case refused == client.Asleep:
+		return h.emit(out, "grelot: "+safe(err.Error()))
+	}
+	return h.emit(out, lineRegisterTurn)
+}
+
+// turnText is the turn's line, after the notes that are due.
+func (h *hookCall) turnText(c hook.Class, me *client.Myself) string {
 	var lines []string
 	if note := h.hookFileNote(); note != "" {
 		lines = append(lines, note)
@@ -127,7 +140,7 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 			lines = append(lines, note)
 		}
 	}
-	return h.emit(out, strings.Join(append(lines, h.turnLine(me)), "\n"))
+	return strings.Join(append(lines, h.turnLine(me)), "\n")
 }
 
 // refusedAs is the code of a refusal that means "not an awake agent", ""

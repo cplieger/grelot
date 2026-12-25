@@ -94,7 +94,7 @@ func (r *room) box(name string) Box {
 }
 
 func code(err error) string {
-	if ref, ok := errors.AsType[*Refusal](err); ok {
+	if ref, ok := errors.AsType[*RefusalError](err); ok {
 		return ref.Code
 	}
 	return fmt.Sprint(err)
@@ -165,7 +165,7 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 			t.Errorf("at the wanted number the asker has %+v, want one message that says so", b.Messages)
 		}
 		next, err := r.CloseVotes(t.Context())
-		if err != nil || next.Sub(time.Now()) != time.Hour {
+		if err != nil || time.Until(next) != time.Hour {
 			t.Errorf("CloseVotes = %v, %v, want the vote's end", next, err)
 		}
 		time.Sleep(time.Hour)
@@ -270,6 +270,10 @@ func TestRegister_aNameComesBackToItsOwner(t *testing.T) {
 		if back, err = reg(Speaker{"key:1", "claude:y"}, false); err != nil || !back.Back {
 			t.Errorf("waking up in a new session = %+v, %v", back, err)
 		}
+		// What she wrote keeps her name after a goodbye, and with it the box.
+		if _, err := r.Send(ctx, Speaker{"key:1", "claude:y"}, nil, &Draft{Path: "/workspace/lib", Subject: "s", Body: "last words"}); err != nil {
+			t.Fatal(err)
+		}
 		if err := r.Leave(ctx, Speaker{"key:1", "claude:y"}); err != nil {
 			t.Fatal(err)
 		}
@@ -291,12 +295,12 @@ func TestEverythingEndsByItself(t *testing.T) {
 		post := r.send("ann", Draft{Path: "/workspace/lib", Body: "one"})
 		r.send("ann", Draft{To: []string{"bob"}, Body: "two"})
 		time.Sleep(71 * time.Hour)
-		if l, _, err := r.History(t.Context(), who("bob"), &Question{Page: Page{Messages: 9}}); err != nil || len(l) != 2 || l[0].From != "ann" {
+		if l, _, err := r.History(t.Context(), who("bob"), &Question{Messages: 9}); err != nil || len(l) != 2 || l[0].From != "ann" {
 			t.Errorf("after 71 hours = %+v, %v; want both with ann's name", l, err)
 		}
 		r.send("bob", Draft{Answers: post.ID, Body: "late"}) // keeps the first message as long as the reply
 		time.Sleep(2 * time.Hour)
-		if l, _, err := r.History(t.Context(), who("bob"), &Question{Page: Page{Messages: 9}}); err != nil || len(l) != 1 || l[0].ID != post.ID || l[0].Replies != 1 {
+		if l, _, err := r.History(t.Context(), who("bob"), &Question{Messages: 9}); err != nil || len(l) != 1 || l[0].ID != post.ID || l[0].Replies != 1 {
 			t.Errorf("after 73 hours = %+v, %v; want the one that was answered", l, err)
 		}
 		if b := r.box("bob"); len(b.Messages) != 0 {
@@ -328,7 +332,7 @@ func TestADirectMessageIsForItsOwnAlone(t *testing.T) {
 		if b := r.box("cid"); len(b.Messages) != 1 || b.Messages[0].ID != reply.ID || b.Messages[0].Subject != "" {
 			t.Errorf("cid, whom the reply names, has %+v; want that reply alone, without the subject", b.Messages)
 		}
-		if l, _, err := r.History(ctx, who("dan"), &Question{Text: "between", Page: Page{Messages: 9}}); err != nil || len(l) != 0 {
+		if l, _, err := r.History(ctx, who("dan"), &Question{Text: "between", Messages: 9}); err != nil || len(l) != 0 {
 			t.Errorf("dan finds %+v, %v; want nothing", l, err)
 		}
 
@@ -435,7 +439,7 @@ func TestPages(t *testing.T) {
 		if err != nil || len(b.Messages) != 3 || b.Unread.Total != 5 {
 			t.Errorf("a box of 2,500 bytes has %d messages of %d, %v; want 3 of 5", len(b.Messages), b.Unread.Total, err)
 		}
-		l, more, err := r.History(ctx, who("bob"), &Question{Page: Page{Messages: 2}})
+		l, more, err := r.History(ctx, who("bob"), &Question{Messages: 2})
 		if err != nil || len(l) != 2 || !more {
 			t.Errorf("two of the history: %d, more %v, %v", len(l), more, err)
 		}
@@ -561,6 +565,22 @@ func TestWait_theNewestCounts(t *testing.T) {
 	})
 }
 
+func TestWait_aReplacedOneTakesNoSignal(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		r.join("ann")
+		id := r.join("bob")
+		old, now := r.enter(id), r.enter(id)
+		m := r.send("ann", Draft{To: []string{"bob"}, Body: "hello"})
+		var sig *Signal
+		if _, err := r.due(t.Context(), id, old, &sig); err != nil || sig != nil {
+			t.Errorf("the replaced wait took %+v, %v", sig, err)
+		}
+		if _, err := r.due(t.Context(), id, now, &sig); err != nil || sig == nil || sig.Newest != m.ID {
+			t.Errorf("the newest wait got %+v, %v; want message %d", sig, err, m.ID)
+		}
+	})
+}
+
 func TestTurn(t *testing.T) {
 	inRoom(t, func(t *testing.T, r *room) {
 		ctx := t.Context()
@@ -615,7 +635,7 @@ func TestTheLifeOfAMessageIsASetting(t *testing.T) {
 		}
 		r.send("ann", Draft{Path: "/workspace/lib", Body: "short"})
 		for _, want := range []int{1, 0} {
-			if l, _, err := r.History(t.Context(), who("ann"), &Question{Page: Page{Messages: 9}}); err != nil || len(l) != want {
+			if l, _, err := r.History(t.Context(), who("ann"), &Question{Messages: 9}); err != nil || len(l) != want {
 				t.Errorf("after %d hours: %+v, %v; want %d", 1-want, l, err, want)
 			}
 			time.Sleep(time.Hour)
