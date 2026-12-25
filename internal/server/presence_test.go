@@ -97,28 +97,45 @@ func TestPresence_aTurnLapses5MinutesAfterTheLastHookAndClosesAtItsEnd(t *testin
 	}
 }
 
+func TestPresence_theDownNoticeWaitsForTheGap(t *testing.T) {
+	p := newPresence()
+	const id = 7
+	w := p.opened(id, sessA, testNow)
+	if p.tellDown(id, testNow.Add(time.Hour)) {
+		t.Error("owed while a wait is open")
+	}
+	p.closed(w, testNow, false)
+	if p.tellDown(id, testNow.Add(rewaitGap-time.Second)) {
+		t.Error("owed while the watcher may still be starting again")
+	}
+	if !p.tellDown(id, testNow.Add(rewaitGap)) {
+		t.Error("not owed once the gap has passed")
+	}
+}
+
 func TestPresence_theDownNoticeIsOncePerEpisodeAfterAStandingWait(t *testing.T) {
 	p := newPresence()
 	const id = 7
-	if p.tellDown(id) {
+	later := testNow.Add(rewaitGap)
+	if p.tellDown(id, later) {
 		t.Error("owed to an identity that never held a standing wait")
 	}
 	p.closed(p.opened(id, sessA, testNow), testNow, false)
-	if !p.tellDown(id) {
+	if !p.tellDown(id, later) {
 		t.Fatal("not owed once its standing wait is gone")
 	}
-	if p.tellDown(id) {
+	if p.tellDown(id, later) {
 		t.Error("owed twice in one down episode")
 	}
 	p.closed(p.opened(id, sessA, testNow), testNow, false)
-	if !p.tellDown(id) {
+	if !p.tellDown(id, later) {
 		t.Error("not owed in the episode after the next standing wait")
 	}
-	if p.tellDown(id + 1) {
+	if p.tellDown(id+1, later) {
 		t.Error("owed to another identity")
 	}
 	p.registered(id)
-	if p.tellDown(id) {
+	if p.tellDown(id, later) {
 		t.Error("owed after a new registration that held no standing wait")
 	}
 }

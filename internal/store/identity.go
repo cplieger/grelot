@@ -573,6 +573,25 @@ func (w *wtx) identityBy(ix *bolttable.Index[uint64, identityRow], key string) (
 	return w.s.t.identities.settle(w, id)
 }
 
+// Agents returns the live identities of names, in their order, leaving out
+// delegates and names nobody holds.
+func (s *Store) Agents(ctx context.Context, names []string) ([]Identity, error) {
+	var out []Identity
+	err := s.read(ctx, func(r *bolttable.ReadTx) error {
+		for _, name := range names {
+			row, found, err := s.lookupIdentity(r, s.t.byName, name)
+			if err != nil {
+				return err
+			}
+			if found && row.State == stateLive && row.Parent == 0 {
+				out = append(out, s.view(&row))
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // lookupIdentity is identityBy for a read, which sees a due row as the
 // sweep will leave it.
 func (s *Store) lookupIdentity(r *bolttable.ReadTx, ix *bolttable.Index[uint64, identityRow], key string) (identityRow, bool, error) {

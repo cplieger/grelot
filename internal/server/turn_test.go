@@ -181,8 +181,11 @@ func TestHold_theDownNoticeIsToldOncePerEpisodeWithoutBlocking(t *testing.T) {
 			t.Errorf("a hold before any standing wait = %s, want wake down and no down notice", r.raw)
 		}
 		h.watch(sessA, time.Second)
-		time.Sleep(onlineFor)
+		time.Sleep(rewaitGap)
 		h.prompt(sessA, "turn=start")
+		if line := h.self(sessA, http.MethodGet, "/v1/me", nil).line(); !strings.Contains(line, "wake: watcher") {
+			t.Errorf("status line %q in the turn a watcher's exit began, want wake: watcher", line)
+		}
 		if r := h.stopHold(sessA, false); r.body["down"] != true || r.body["block"] != false {
 			t.Errorf("the first hold once the watcher is gone = %s, want the down notice and no block", r.raw)
 		}

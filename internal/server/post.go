@@ -3,11 +3,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,7 +118,40 @@ func (s *Server) post(r *http.Request, c store.Caller, k store.Keyed) (status in
 			"message", got.Message, "recipients", got.Delivered, "woken", got.Delivered-got.Quiet, "same_environment", got.SameEnvironment,
 			"other", got.Other, "subject", s.redact(req.Subject), "body", s.redact(req.Body))
 	}
+	got.Notices = append(got.Notices, s.deafNotice(ctx, to.Agent, got.Woken)...)
 	return http.StatusCreated, postOut(&got), nil
+}
+
+// deafNotice is the line, if any, that tells the sender which agents its post
+// was to wake, the one it went to or a path post's woken ones, are away with
+// nothing to wake them: no watcher, no working host push and no request for
+// turnLapse, which leaves out an agent at work. For onlineFor after a start,
+// while watchers come back, it tells nothing. A failed read tells nothing
+// either: the post is stored.
+func (s *Server) deafNotice(ctx context.Context, to string, woken []string) []string {
+	if to != "" {
+		woken = []string{to}
+	}
+	now := s.now()
+	if len(woken) == 0 || now.Sub(s.began) < onlineFor {
+		return nil
+	}
+	agents, err := s.store.Agents(ctx, woken)
+	if err != nil {
+		return nil
+	}
+	var deaf []string
+	for i := range agents {
+		a := &agents[i]
+		if s.wakeState(&store.Status{Identity: *a}, now) != wakeDown || now.Sub(a.LastSeen) < turnLapse {
+			continue
+		}
+		deaf = append(deaf, "@"+a.Name+" (last seen "+a.LastSeen.UTC().Format("2006-01-02 15:04 UTC")+")")
+	}
+	if len(deaf) == 0 {
+		return nil
+	}
+	return []string{"no watcher runs for " + strings.Join(deaf, ", ") + ", so this wakes nobody there; it is read when that session next runs a turn"}
 }
 
 func postOut(got *store.Posted) postResponse {

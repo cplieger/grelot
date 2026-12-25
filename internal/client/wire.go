@@ -64,6 +64,7 @@ type Held struct {
 	Wake   string `json:"wake"`
 	Counts Counts `json:"counts"`
 	Block  bool   `json:"block"`
+	Down   bool   `json:"down"`
 }
 
 // Counts is unread deliveries by kind.

@@ -47,6 +47,9 @@ func parseStat(stat string) (Process, error) {
 	if len(fields) < 20 {
 		return Process{}, errors.New("stat is short")
 	}
+	if fields[0] == "Z" {
+		return Process{}, errors.New("the process has exited")
+	}
 	ppid, err := strconv.Atoi(fields[1])
 	if err != nil {
 		return Process{}, fmt.Errorf("stat ppid: %w", err)

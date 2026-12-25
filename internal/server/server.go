@@ -53,6 +53,7 @@ type Server struct {
 	metrics  *obs.Metrics
 	health   *health.Status
 	stopping chan struct{}
+	began    time.Time
 	// needles are the bearer and every door secret, cut from logged text.
 	needles  []string
 	version  string
@@ -84,6 +85,7 @@ func New(o *Options) *Server {
 		needles:  append([]string{o.Config.Token.Reveal()}, doors.Secrets()...),
 		bearer:   httpserver.NewStaticTokenVerifier(o.Config.Token.Reveal()),
 		stopping: make(chan struct{}),
+		began:    now(),
 	}
 	m.ServeState(s.state, now)
 	switch {
