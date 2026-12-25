@@ -9,10 +9,10 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/hook"
-	"github.com/cplieger/grelot/v2/internal/proctree"
-	"github.com/cplieger/grelot/v2/internal/update"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/hook"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/update"
 )
 
 // update installs the client of the version the server names: grelot

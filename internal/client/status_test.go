@@ -37,22 +37,22 @@ func TestStatus_Line(t *testing.T) {
 		{
 			"another release base names the server's own tag",
 			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.1.0", ServerVersion: "v1.2.0-dev.3"},
-			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0 and the server v1.2.0-dev.3: run grelot update, or install grelot v1.2.0-dev.3 with go install github.com/cplieger/grelot@v1.2.0-dev.3, then check both with grelot version",
+			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0 and the server v1.2.0-dev.3: run grelot update, then check both with grelot version",
 		},
 		{
 			"an earlier dev build of the server's release",
 			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.1.0-dev.24", ServerVersion: "v1.1.0-dev.25"},
-			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.24 and the server v1.1.0-dev.25: run grelot update, or install grelot v1.1.0-dev.25 with go install github.com/cplieger/grelot@v1.1.0-dev.25, then check both with grelot version",
+			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.24 and the server v1.1.0-dev.25: run grelot update, then check both with grelot version",
 		},
 		{
-			"an older release base from before the split names the module root",
+			"an older release base is named with --downgrade",
 			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.3.0-dev.1", ServerVersion: "v1.2.0-dev.194"},
-			"grelot: @a · 0 unread · wake: watcher · this client is v1.3.0-dev.1 and the server v1.2.0-dev.194: run grelot update --downgrade, or install grelot v1.2.0-dev.194 with go install github.com/cplieger/grelot@v1.2.0-dev.194, then check both with grelot version",
+			"grelot: @a · 0 unread · wake: watcher · this client is v1.3.0-dev.1 and the server v1.2.0-dev.194: run grelot update --downgrade, then check both with grelot version",
 		},
 		{
 			"a later dev build than the server names the server's with --downgrade",
 			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.1.0-dev.26", ServerVersion: "v1.1.0-dev.25"},
-			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.26 and the server v1.1.0-dev.25: run grelot update --downgrade, or install grelot v1.1.0-dev.25 with go install github.com/cplieger/grelot@v1.1.0-dev.25, then check both with grelot version",
+			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.26 and the server v1.1.0-dev.25: run grelot update --downgrade, then check both with grelot version",
 		},
 		{
 			"a promoted dev build is the same release",
@@ -62,7 +62,7 @@ func TestStatus_Line(t *testing.T) {
 		{
 			"a dev build of the server's release names the release",
 			Status{Server: "grelot: @a · 0 unread · wake: watcher", Client: "v1.1.0-dev.5", ServerVersion: "v1.1.0"},
-			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.5 and the server v1.1.0: run grelot update, or install grelot v1.1.0 with go install github.com/cplieger/grelot@v1.1.0 or from https://github.com/cplieger/grelot/releases/tag/v1.1.0, then check both with grelot version",
+			"grelot: @a · 0 unread · wake: watcher · this client is v1.1.0-dev.5 and the server v1.1.0: run grelot update, or take it from https://github.com/cplieger/grelot/releases/tag/v1.1.0, then check both with grelot version",
 		},
 		{
 			"a dev client says nothing",

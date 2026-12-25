@@ -3,9 +3,9 @@ package client
 import (
 	"strings"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/safetext"
-	"github.com/cplieger/grelot/v2/internal/version"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/safetext"
+	"github.com/cplieger/grelot/internal/version"
 )
 
 // wakeShown is in the server's status line only when it names an

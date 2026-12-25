@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cplieger/grelot/v2/internal/yamlite"
+	"github.com/cplieger/grelot/internal/yamlite"
 )
 
 const (

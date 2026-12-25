@@ -1,7 +1,7 @@
 // Package update replaces the running grelot client with the client of
 // the version its server names, for grelot update: from the release's
 // binary and checksum, or, when the version has no binary for this
-// system, with go install. It prints only text it writes itself, naming a
+// system, built from its tag. It prints only text it writes itself, naming a
 // network failure by its class, and the installed client's local lines.
 package update
 
@@ -23,9 +23,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/safetext"
-	"github.com/cplieger/grelot/v2/internal/version"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/safetext"
+	"github.com/cplieger/grelot/internal/version"
 )
 
 // The bounds of one update.
@@ -46,6 +46,10 @@ const (
 // Release is where the client binaries of a release tag are published:
 // <Release><tag>/<asset>, and <asset>.sha256 beside each.
 const Release = "https://github.com/cplieger/grelot/releases/download/"
+
+// source is where the tags are cloned from. go install takes no tag from
+// version 2 on, since the module path of an app carries no major version.
+const source = "https://github.com/cplieger/grelot"
 
 // releaseHosts are the hosts GitHub redirects a release download to.
 var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
@@ -156,8 +160,8 @@ func (u *Updater) program(name string) string {
 }
 
 // Install puts plan's target client in place of Exe: the release's binary
-// when it has one for this system, else a go install of it when go is on
-// PATH. A failure leaves Exe as it was, but for the Windows restore
+// when it has one for this system, else a build of its tag when git and go
+// are on PATH. A failure leaves Exe as it was, but for the Windows restore
 // failure, which names the file to put back.
 func (u *Updater) Install(ctx context.Context, plan Plan) error {
 	if !plan.Installs() {
@@ -165,7 +169,7 @@ func (u *Updater) Install(ctx context.Context, plan Plan) error {
 	}
 	staged, err := u.download(ctx, plan.target)
 	if errors.Is(err, errNoAsset) {
-		staged, err = u.goInstall(ctx, plan.target)
+		staged, err = u.build(ctx, plan.target)
 	}
 	if err != nil {
 		return err
@@ -322,33 +326,38 @@ func parseSum(data []byte, asset string) (string, error) {
 	return string(m[1]), nil
 }
 
-// goInstall builds target's client with go install into a fresh folder
-// and stages it; with no go on PATH it answers the line to run instead.
-// go builds for its own system, as the user's own go install would, and
-// relays its module proxy's words, so its output is never printed.
-func (u *Updater) goInstall(ctx context.Context, target string) (string, error) {
-	pkg := version.Package(target)
+// build clones target's tag into a fresh folder, builds its client there and
+// stages it. go builds for its own system, and both programs relay a
+// server's words, so their output is never printed.
+func (u *Updater) build(ctx context.Context, target string) (string, error) {
 	what := fmt.Sprintf("grelot %s has no client binary for %s/%s", target, u.GOOS, u.GOARCH)
-	goPath, err := u.LookPath("go")
-	if err != nil {
-		return "", fmt.Errorf("%s and go is not on PATH; with Go installed, run: go install %s", what, pkg)
+	gitPath, gitErr := u.LookPath("git")
+	goPath, goErr := u.LookPath("go")
+	if gitErr != nil || goErr != nil {
+		return "", fmt.Errorf("%s, and to build it git and go must be on PATH", what)
 	}
-	fmt.Fprintf(u.Out, "%s; building it with go install %s\n", what, pkg)
-	bin, err := os.MkdirTemp("", "grelot-update-")
+	fmt.Fprintf(u.Out, "%s; building it from its tag\n", what)
+	dir, err := os.MkdirTemp("", "grelot-update-")
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(bin)
-	cmd := u.Command(ctx, goPath, "install", pkg)
-	cmd.Env = append(os.Environ(), "GOBIN="+bin)
-	cmd.WaitDelay = waitDelay
-	if rerr := cmd.Run(); rerr != nil {
-		return "", fmt.Errorf("go install %s failed (%w); nothing was changed: run go install %s yourself to see why", pkg, rerr, pkg)
+	defer os.RemoveAll(dir)
+	tree, built := filepath.Join(dir, "source"), filepath.Join(dir, u.program("grelot"))
+	clone := u.Command(ctx, gitPath, "clone", "--quiet", "--depth=1", "--branch="+target, source, tree)
+	clone.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	clone.WaitDelay = waitDelay
+	if rerr := clone.Run(); rerr != nil {
+		return "", fmt.Errorf("git clone --branch=%s %s failed (%w); nothing was changed: run it yourself to see why", target, source, rerr)
 	}
-	name := u.program("grelot")
-	src, err := os.Open(filepath.Join(bin, name))
+	compile := u.Command(ctx, goPath, "build", "-trimpath", "-ldflags=-s -w -X main.version="+target, "-o", built, "./cmd/grelot")
+	compile.Dir = tree
+	compile.WaitDelay = waitDelay
+	if rerr := compile.Run(); rerr != nil {
+		return "", fmt.Errorf("go build ./cmd/grelot of %s failed (%w); nothing was changed: run it yourself in a clone to see why", target, rerr)
+	}
+	src, err := os.Open(built)
 	if err != nil {
-		return "", fmt.Errorf("go install %s left no %s: %w", pkg, name, err)
+		return "", fmt.Errorf("the build of %s left no client: %w", target, err)
 	}
 	defer src.Close()
 	return u.stage(func(f io.Writer) error {

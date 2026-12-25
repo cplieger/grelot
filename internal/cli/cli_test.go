@@ -22,12 +22,12 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/proctree"
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/serve"
-	"github.com/cplieger/grelot/v2/internal/talk"
-	"github.com/cplieger/grelot/v2/providers"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/serve"
+	"github.com/cplieger/grelot/internal/talk"
+	"github.com/cplieger/grelot/providers"
 )
 
 // startServer runs the server's own calls over a fresh store. A token is a

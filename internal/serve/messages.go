@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-	"github.com/cplieger/grelot/v2/internal/talk"
+	"github.com/cplieger/grelot/internal/talk"
 )
 
 const (

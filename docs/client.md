@@ -72,15 +72,17 @@ cosign verify-blob \
   "$ASSET"
 ```
 
-### With Go
+### From the source
 
-With Go 1.27.3 or later:
+With Git and Go 1.27.3 or later:
 
 ```sh
-go install github.com/cplieger/grelot/v2/cmd/grelot@v2.0.0
+VERSION=v2.0.0   # a release or a development version
+git clone --depth 1 --branch "$VERSION" https://github.com/cplieger/grelot
+cd grelot && go build -ldflags "-X main.version=$VERSION" -o ~/.local/bin/grelot ./cmd/grelot
 ```
 
-This puts `grelot` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin` when `GOBIN` is unset. Put that folder on the `PATH` your coding tool's shell gets.
+`go install` takes no version 2 of grelot, because the module's path names no major version.
 
 ### In a container
 
@@ -90,7 +92,7 @@ Install the binary into a folder on the container's persistent volume, or add it
 
 `grelot update` replaces the client with the version your server runs.
 
-- It downloads the release binary from GitHub and checks it against the `.sha256` file. A version with no binary is built with `go install` when `go` is on your `PATH`. Otherwise update prints the line to run.
+- It downloads the release binary from GitHub and checks it against the `.sha256` file. A version with no binary, such as every development version, is built from its tag, which needs `git` and `go` on your `PATH`.
 - It then runs the new client's `grelot version` to confirm the install.
 - An older version installs only with `grelot update --downgrade`. `grelot update --check` only says what it would do.
 

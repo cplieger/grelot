@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/providers"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/providers"
 )
 
 // loadShipped loads the embedded provider set once for the test binary:

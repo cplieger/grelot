@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/internal/client"
 )
 
 const filesPath = "/api/files"

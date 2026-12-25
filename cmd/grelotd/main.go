@@ -45,8 +45,8 @@ import (
 	"github.com/cplieger/go/process/job"
 	"github.com/cplieger/go/process/measure"
 	"github.com/cplieger/go/process/problem"
-	"github.com/cplieger/grelot/v2/internal/serve"
-	"github.com/cplieger/grelot/v2/internal/talk"
+	"github.com/cplieger/grelot/internal/serve"
+	"github.com/cplieger/grelot/internal/talk"
 )
 
 //go:generate go run . -generate
@@ -288,6 +288,7 @@ func run(ctx context.Context, again func()) (err error) {
 		Name: app, Data: string(set.data), HTTPS: set.https, Plain: set.plain, Ops: set.ops, PublicURLs: set.public, Proxies: set.proxies,
 		ProxySecret: set.proxySecret, Home: set.home, Cookies: s.door.Cookies(), Count: numbers.Requests(), Metrics: numbers,
 		Ready: s.talk.DB.Err, Log: slog.Default(), Blind: func() { s.problems.Set(apiserve.CallersUnseen, "", nil) },
+		Help: map[string]string{"host_not_allowed": "Set PUBLIC_URLS to this address."},
 	})
 	if err != nil {
 		return err

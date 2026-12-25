@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/safetext"
-	"github.com/cplieger/grelot/v2/internal/statefile"
-	"github.com/cplieger/grelot/v2/internal/version"
+	"github.com/cplieger/grelot/internal/safetext"
+	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/internal/version"
 )
 
 // The headers the API reads and writes.

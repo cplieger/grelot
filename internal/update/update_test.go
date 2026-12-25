@@ -24,29 +24,34 @@ const target = "v1.3.0"
 // plan is the install Decide answers for a client behind target.
 var plan, _ = Decide("v1.2.0", target, false)
 
-// fakeGoEnv makes the test binary act as go: TestFakeGo prints a module
-// proxy's words on both streams, then fails when the variable is "fail",
-// or writes the client go install would build into GOBIN, its body naming
-// the package and the GOFLAGS, GOPROXY and GOARCH it was run with.
-const fakeGoEnv = "GRELOT_UPDATE_FAKE_GO"
+// fakeBuildEnv makes the test binary act as git and as go: TestFakeBuild
+// prints a server's words on both streams, then fails when the variable is
+// the program's name, or makes the folder git clone would, or writes the
+// client go build would, its body naming the folder it ran in, the version it
+// stamps and the user's GOFLAGS.
+const fakeBuildEnv = "GRELOT_UPDATE_FAKE_BUILD"
 
-func TestFakeGo(t *testing.T) {
-	mode := os.Getenv(fakeGoEnv)
+func TestFakeBuild(t *testing.T) {
+	mode := os.Getenv(fakeBuildEnv)
 	if mode == "" {
-		t.Skip("run only as the fake go")
+		t.Skip("run only as the fake git and go")
 	}
-	fmt.Println("grelot: proxy text on stdout")
-	fmt.Fprintln(os.Stderr, "go: proxy text on stderr")
-	if mode == "fail" {
+	fmt.Println("grelot: foreign text on stdout")
+	fmt.Fprintln(os.Stderr, "go: foreign text on stderr")
+	args := os.Args[slices.Index(os.Args, "--")+1:]
+	program := map[string]string{"clone": "git", "build": "go"}[args[0]]
+	if mode == program {
 		os.Exit(1)
 	}
-	args := os.Args[len(os.Args)-2:]
-	name := "grelot"
-	if os.Getenv("GOOS") == "windows" {
-		name += ".exe"
+	if program == "git" {
+		if err := os.Mkdir(args[len(args)-1], 0o755); err != nil {
+			t.Fatal(err)
+		}
+		os.Exit(0)
 	}
-	built := "built " + strings.Join(args, " ") + " GOFLAGS=" + os.Getenv("GOFLAGS") + " GOPROXY=" + os.Getenv("GOPROXY") + " GOARCH=" + os.Getenv("GOARCH")
-	if err := os.WriteFile(filepath.Join(os.Getenv("GOBIN"), name), []byte(built), 0o755); err != nil {
+	wd, _ := os.Getwd()
+	built := "built in " + filepath.Base(wd) + " with " + args[2] + " GOFLAGS=" + os.Getenv("GOFLAGS")
+	if err := os.WriteFile(args[slices.Index(args, "-o")+1], []byte(built), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	os.Exit(0)
@@ -224,54 +229,62 @@ func TestInstallRefusesABadBinary(t *testing.T) {
 	}
 }
 
-// With no binary for this system, update builds the server's version with
-// go install when go is on PATH, and otherwise names the line to run.
+// With no binary for this system, update builds the server's version from its
+// tag when git and go are on PATH, and otherwise says what it needs.
 func TestInstallWithNoReleaseBinary(t *testing.T) {
 	for _, files := range []map[string]string{
 		{},
 		{"grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")},
 	} {
-		t.Run(fmt.Sprintf("%d files", len(files)), func(t *testing.T) {
-			ts := release(t, files)
-			pkg := "github.com/cplieger/grelot/v2/cmd/grelot@" + target
-			t.Run("go on PATH", func(t *testing.T) {
-				t.Setenv(fakeGoEnv, "1")
-				t.Setenv("GOFLAGS", "-mod=mod")
-				t.Setenv("GOPROXY", "https://proxy.example")
-				t.Setenv("GOARCH", "arm64")
-				u, out := newUpdater(t, ts, "linux")
-				u.LookPath = func(string) (string, error) { return "/opt/go/bin/go", nil }
-				u.Command = fakeCommand(t, "TestFakeGo", "/opt/go/bin/go", "install", pkg)
-				if err := u.Install(t.Context(), plan); err != nil {
-					t.Fatalf("%v; output %s", err, out)
-				}
-				if got := body(t, u.Exe); got != "built install "+pkg+" GOFLAGS=-mod=mod GOPROXY=https://proxy.example GOARCH=arm64" {
-					t.Errorf("binary %q, want go install's of the server's version with the user's GOFLAGS, GOPROXY and GOARCH, not the running client's amd64", got)
-				}
-				if want := "grelot " + target + " has no client binary for linux/amd64; building it with go install " + pkg + "\n"; out.String() != want {
-					t.Errorf("output %q, want only %q: go's own words never print", out, want)
-				}
-				noStaged(t, u)
-			})
-			t.Run("go fails", func(t *testing.T) {
-				t.Setenv(fakeGoEnv, "fail")
-				u, out := newUpdater(t, ts, "linux")
-				u.LookPath = func(string) (string, error) { return "/opt/go/bin/go", nil }
-				u.Command = fakeCommand(t, "TestFakeGo", "/opt/go/bin/go", "install", pkg)
+		ts := release(t, files)
+		updater := func(t *testing.T, mode string) (*Updater, *bytes.Buffer, *[]string) {
+			t.Setenv(fakeBuildEnv, mode)
+			t.Setenv("GOFLAGS", "-mod=mod")
+			u, out := newUpdater(t, ts, "linux")
+			var ran []string
+			u.LookPath = func(name string) (string, error) { return "/opt/" + name, nil }
+			u.Command = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+				ran = append(ran, name+" "+strings.Join(args[:len(args)-1], " "))
+				return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestFakeBuild$", "--"}, args...)...)
+			}
+			return u, out, &ran
+		}
+		t.Run(fmt.Sprintf("%d files, git and go on PATH", len(files)), func(t *testing.T) {
+			u, out, ran := updater(t, "1")
+			if err := u.Install(t.Context(), plan); err != nil {
+				t.Fatalf("%v; output %s", err, out)
+			}
+			if got := body(t, u.Exe); got != "built in source with -ldflags=-s -w -X main.version="+target+" GOFLAGS=-mod=mod" {
+				t.Errorf("binary %q, want the build of the tag, stamped with its version, with the user's GOFLAGS", got)
+			}
+			if want := "/opt/git clone --quiet --depth=1 --branch=" + target + " https://github.com/cplieger/grelot"; len(*ran) != 2 || (*ran)[0] != want {
+				t.Errorf("ran %q, want %q first", *ran, want)
+			}
+			if want := "grelot " + target + " has no client binary for linux/amd64; building it from its tag\n"; out.String() != want {
+				t.Errorf("output %q, want only %q: the words of git and go never print", out, want)
+			}
+			noStaged(t, u)
+		})
+		for mode, want := range map[string]string{
+			"git": "git clone --branch=" + target + " https://github.com/cplieger/grelot failed (exit status 1); nothing was changed: run it yourself to see why",
+			"go":  "go build ./cmd/grelot of " + target + " failed (exit status 1); nothing was changed: run it yourself in a clone to see why",
+		} {
+			t.Run(fmt.Sprintf("%d files, %s fails", len(files), mode), func(t *testing.T) {
+				u, out, _ := updater(t, mode)
 				err := u.Install(t.Context(), plan)
-				if err == nil || err.Error() != "go install "+pkg+" failed (exit status 1); nothing was changed: run go install "+pkg+" yourself to see why" || strings.Contains(out.String(), "proxy text") {
-					t.Errorf("error %v, output %q; want the fixed refusal and none of go's words", err, out)
+				if err == nil || err.Error() != want || strings.Contains(out.String(), "foreign text") {
+					t.Errorf("error %v, output %q; want %q and no foreign words", err, out, want)
 				}
 				unchanged(t, u)
 			})
-			t.Run("no go", func(t *testing.T) {
-				u, _ := newUpdater(t, ts, "linux")
-				err := u.Install(t.Context(), plan)
-				if err == nil || !strings.HasSuffix(err.Error(), "go is not on PATH; with Go installed, run: go install github.com/cplieger/grelot/v2/cmd/grelot@"+target) {
-					t.Errorf("error %v, want it to end with the go install line", err)
-				}
-				unchanged(t, u)
-			})
+		}
+		t.Run(fmt.Sprintf("%d files, no go", len(files)), func(t *testing.T) {
+			u, _ := newUpdater(t, ts, "linux")
+			err := u.Install(t.Context(), plan)
+			if err == nil || !strings.HasSuffix(err.Error(), "to build it git and go must be on PATH") {
+				t.Errorf("error %v, want it to say what a build needs", err)
+			}
+			unchanged(t, u)
 		})
 	}
 }
