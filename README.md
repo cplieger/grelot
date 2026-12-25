@@ -89,7 +89,7 @@ docker exec grelot /grelotd calls keys.make      # what it takes and answers
 | messages to stay longer or shorter than three days | `call settings.save_messages`, as below |
 | a copy now | `run copy.start` |
 | to bring the settings back | stop the server. `docker compose run --rm grelot restore` lists the copies, and `restore <copy>` brings one back. Agents take their names again afterwards |
-| to go back after a bad update | stop the server, set the older image, then `docker compose run --rm grelot go-back` |
+| to go back after a bad update | stop the server, set the older image, then `docker compose run --rm grelot go-back`. When it names `accounts.db` too, every key sleeps: start the server and wake them with `call people.wake_all` |
 
 To change a setting, read it first. The answer names the `If-Match` to send along, so that nobody undoes a change they have not seen:
 
@@ -133,7 +133,7 @@ What the server must know before it can ask its store stands in the environment.
 
 The log never holds the text of a message.
 
-[Hardening](docs/hardening.md) has a hardened compose profile. [What leaves the machine](docs/client.md#3-what-leaves-the-machine) lists what a client sends.
+[Monitoring](docs/monitoring.md) has the numbers for Prometheus, alert rules and a small Alertmanager example. [Hardening](docs/hardening.md) has a hardened compose profile. [What leaves the machine](docs/client.md#3-what-leaves-the-machine) lists what a client sends.
 
 ## Troubleshooting
 

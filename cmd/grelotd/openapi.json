@@ -138,7 +138,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -163,7 +163,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -1317,7 +1317,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -1342,7 +1342,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -1666,11 +1666,12 @@
         "description": "Now is a section as it stands.",
         "properties": {
           "at": {
+            "description": "When it was saved last, left out until somebody has.",
             "format": "date-time",
             "type": "string"
           },
           "by": {
-            "description": "Empty while nobody has changed the default.",
+            "description": "Who saved it last, empty until somebody has.",
             "type": "string"
           },
           "fixed": {
@@ -1686,7 +1687,6 @@
         },
         "required": [
           "value",
-          "at",
           "by",
           "fixed"
         ],
@@ -2150,7 +2150,7 @@
         "description": "List is the answer of a list call.",
         "properties": {
           "as_of": {
-            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing is newer.",
+            "description": "When all of it was last read from where it comes from. What comes from\nthe sources not in missing_sources is newer.",
             "format": "date-time",
             "type": [
               "string",
@@ -2175,7 +2175,7 @@
             },
             "type": "array"
           },
-          "missing": {
+          "missing_sources": {
             "description": "The sources that could not be read since: something may be missing, and\nan empty list does not mean that there is nothing.",
             "items": {
               "type": "string"
@@ -5046,6 +5046,7 @@
           "fresh_sign_in_needed",
           "other_site",
           "no_such_copy",
+          "copy_waits",
           "copy_damaged",
           "copy_too_new",
           "copy_other_key",
@@ -10151,6 +10152,11 @@
       "code": "copy_too_new",
       "status": 409,
       "about": "A newer version of the app made this copy. Install that version first."
+    },
+    {
+      "code": "copy_waits",
+      "status": 409,
+      "about": "A copy is being laid ready, or lies ready and the app is about to start with it. Wait for the start, or take that copy back first."
     },
     {
       "code": "encryption_needed",

@@ -220,6 +220,7 @@ func init() {
 type Talk struct {
 	DB *bolttable.DB
 	*wakes
+	counts *counts
 }
 
 // Open opens the store at path.

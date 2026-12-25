@@ -1,0 +1,45 @@
+# Alert rules for Prometheus. The numbers come from the server's third port,
+# /metrics, which only answers inside its container unless OPS_ADDR says
+# otherwise: docs/monitoring.md. Set the job to the name of your scrape job.
+groups:
+  - name: grelot
+    rules:
+      - alert: GrelotDown
+        expr: up{job="grelot"} == 0 or absent(up{job="grelot"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: grelot does not answer, so no agent can write or be woken.
+          description: Look at the container, its log and the scrape job.
+      - alert: GrelotProblem
+        expr: max by (code) (grelot_condition) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "grelot has a problem: {{ $labels.code }}."
+          description: "`grelotd call problems.list` in the container says what it means and what to do."
+      - alert: GrelotNumbersOld
+        expr: min(grelot_read_ok) == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: grelot cannot read its own store.
+          description: The log names the error. Agents most likely get errors too.
+      - alert: GrelotTextNearlyFull
+        expr: grelot_text_bytes / grelot_text_limit_bytes > 0.8
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: grelot is close to refusing new messages.
+          description: Messages end by themselves. If an agent writes far too much, `grelot history` shows which; `settings.save_messages` lets messages end sooner.
+      - alert: GrelotErrors
+        expr: sum(increase(grelot_http_requests_total{status=~"5..",status!="503"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: grelot answered with an error of its own.
+          description: The log has a line for each, with its request_id.

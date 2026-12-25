@@ -127,7 +127,7 @@ func (f folder) stopped() []command.Stopped {
 			}
 			return door.RestoreFile(ctx, f.accounts(), from, key.Sealer(), slog.Default())
 		}}),
-		stopped.GoBack("go-back", "Goes back to the data from before the last update.", f.store()),
+		stopped.GoBack("go-back", "Goes back to the data from before the last update.", f.store(), f.accounts()),
 		stopped.NewKey("new-key", "Gives the server a new key for its stored secrets.", f.key(), stopped.Sealed{Path: f.accounts(), Change: func(ctx context.Context, both, fresh *sealed.Sealer) error {
 			return door.ChangeKey(ctx, f.accounts(), both, fresh, slog.Default())
 		}}),
@@ -286,6 +286,7 @@ func run(ctx context.Context, again func()) (err error) {
 
 	numbers := measure.New(app, version, slog.Default())
 	s.problems.Numbers(numbers)
+	s.talk.Numbers(numbers)
 	srv, err := apiserve.Open(ctx, s.api, apiserve.Config{
 		Name: app, Data: string(set.data), HTTPS: set.https, Plain: set.plain, Ops: set.ops, PublicURLs: set.public, Proxies: set.proxies,
 		ProxySecret: set.proxySecret, Home: set.home, Cookies: s.door.Cookies(), Count: numbers.Requests(), Metrics: numbers,
