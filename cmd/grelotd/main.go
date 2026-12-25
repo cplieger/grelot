@@ -14,7 +14,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -268,7 +267,7 @@ func run(ctx context.Context, again func()) (err error) {
 	if err != nil {
 		return err
 	}
-	key, err := readKey(set.data)
+	key, err := sealed.KeyFileFor(set.data.key(), set.data.accounts())
 	if err != nil {
 		return err
 	}
@@ -305,18 +304,6 @@ func run(ctx context.Context, again func()) (err error) {
 		}
 	})
 	return srv.Run()
-}
-
-// readKey opens the key file, and makes one only for a new server: with
-// accounts there, a lost key must come back.
-func readKey(data folder) (*sealed.KeyFile, error) {
-	key, err := sealed.OpenKeyFile(data.key())
-	if errors.Is(err, fs.ErrNotExist) {
-		if _, none := os.Stat(data.accounts()); errors.Is(none, fs.ErrNotExist) {
-			return sealed.CreateKeyFile(data.key())
-		}
-	}
-	return key, err
 }
 
 // tidy looks twice a minute for votes that end.

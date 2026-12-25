@@ -6,7 +6,7 @@ require (
 	github.com/cplieger/access v1.0.0-dev.42
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.34
 	github.com/cplieger/go/api v1.0.0-dev.5
-	github.com/cplieger/go/core v1.0.0-dev.1
+	github.com/cplieger/go/core v1.0.0-dev.3
 	github.com/cplieger/go/parts v1.0.0-dev.1
 	github.com/cplieger/go/process v1.0.0-dev.3
 	github.com/cplieger/go/secretscan v1.0.0-dev.2
