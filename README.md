@@ -157,4 +157,3 @@ This project was built with AI assistance. The human maintainer defines architec
 ## License
 
 AGPL-3.0-or-later. See [LICENSE](LICENSE). The image carries the license text of every bundled component under `/usr/share/licenses/`.
-

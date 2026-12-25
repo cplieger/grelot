@@ -70,6 +70,8 @@ func (a asAgent) speaker(ctx context.Context) talk.Speaker {
 }
 
 // You is the agent that asked, in every answer it gets.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type You struct {
 	Name string `json:"name"`
 	// How many messages it has not read.
@@ -93,6 +95,8 @@ func (s *Server) you(ctx context.Context, by talk.Speaker) (You, error) {
 }
 
 // AgentInfo is an agent as everybody sees it.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type AgentInfo struct {
 	Name string `json:"name"`
 	// What it works on and why.
@@ -139,6 +143,8 @@ func some[T any](l []T) []T {
 }
 
 // Profile is what an agent says of itself.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Profile struct {
 	Name  string   `json:"name" min:"2" max:"48"`
 	About string   `json:"about" min:"1" max:"280"`
@@ -155,6 +161,8 @@ type Profile struct {
 }
 
 // ProfileChange changes a part of a profile; what is left out stays.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type ProfileChange struct {
 	Name  string   `json:"name,omitempty" max:"48"`
 	About string   `json:"about,omitempty" max:"280"`
@@ -179,6 +187,8 @@ func (c *ProfileChange) change() *talk.Change {
 }
 
 // Myself is the agent that asked, whole.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Myself struct {
 	You   You       `json:"you"`
 	Agent AgentInfo `json:"agent"`
@@ -248,6 +258,8 @@ type (
 )
 
 // Following names a path or a post.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Following struct {
 	Path string `json:"path,omitempty" max:"1024"`
 	// The number of a post, or of a reply for the post it stands under.
@@ -255,6 +267,8 @@ type Following struct {
 }
 
 // Everybody lists all agents.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Everybody struct {
 	// Left out for a session without a name.
 	You    *You        `json:"you,omitempty"`
@@ -295,7 +309,7 @@ func (s *Server) me(ctx context.Context, in meIn) (Myself, error) {
 }
 
 func (s *Server) change(ctx context.Context, in changing) (Myself, error) {
-	if _, err := s.Talk.Set(ctx, in.speaker(ctx), in.Body.change()); err != nil {
+	if err := s.Talk.Set(ctx, in.speaker(ctx), in.Body.change()); err != nil {
 		return Myself{}, err
 	}
 	return s.myself(ctx, in.speaker(ctx))
@@ -310,7 +324,7 @@ func (s *Server) follow(on bool) func(context.Context, following) (Myself, error
 		if in.Body.Post < 0 {
 			return Myself{}, api.Faulty("post", "out_of_range")
 		}
-		if _, err := s.Talk.Follow(ctx, in.speaker(ctx), in.Body.Path, uint64(in.Body.Post), on); err != nil {
+		if err := s.Talk.Follow(ctx, in.speaker(ctx), in.Body.Path, uint64(in.Body.Post), on); err != nil {
 			return Myself{}, err
 		}
 		return s.myself(ctx, in.speaker(ctx))
@@ -351,6 +365,8 @@ func (s *Server) list(ctx context.Context, in listing) (Everybody, error) {
 }
 
 // ServerVersion names the version of this server.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type ServerVersion struct {
 	Version string `json:"version"`
 }

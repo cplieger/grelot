@@ -63,8 +63,8 @@ var (
 // Speaker is who asks: the key it came with and the session it says.
 type Speaker struct{ Key, Session string }
 
-// Tool is the program the session runs in.
-func (s Speaker) Tool() string { return toolOf(s.Session) }
+// tool is the program the session runs in.
+func (s Speaker) tool() string { return toolOf(s.Session) }
 
 func toolOf(session string) string { tool, _, _ := strings.Cut(session, ":"); return tool }
 
@@ -163,7 +163,7 @@ func checkSelf(about *string, paths []string) error {
 // or taken over, comes back with its box: own means the same key and tool.
 func (t *Talk) Register(ctx context.Context, s Speaker, r *Registration) (Registered, error) {
 	var out Registered
-	if s.Session == "" || s.Tool() == "" {
+	if s.Session == "" || s.tool() == "" {
 		return out, refuse(Invalid, "grelot cannot tell your session")
 	}
 	if err := r.check(); err != nil {
@@ -230,7 +230,7 @@ func giveWay(tx *bolttable.Tx, s Speaker, id uint64, now time.Time) (bool, error
 // now.
 func mayTake(s Speaker, r *Registration, old *agent, now time.Time) error {
 	switch {
-	case old.Key != s.Key || toolOf(old.Session) != s.Tool() && old.Session != "":
+	case old.Key != s.Key || toolOf(old.Session) != s.tool() && old.Session != "":
 		return refuse(NameTaken, "@%s is taken until %s: choose another name", r.Name, old.ends().UTC().Format("2006-01-02 15:04 UTC"))
 	case old.awake(now) && !r.TakeOver:
 		return refuse(NameTaken, "@%s is awake in another session of yours: if that session is gone, repeat with --take-over", r.Name)
@@ -333,11 +333,12 @@ type Change struct {
 	Lease       *time.Duration // also renews
 }
 
-// Set changes the speaker's agent and answers it.
-func (t *Talk) Set(ctx context.Context, s Speaker, c *Change) (Agent, error) {
-	return t.edit(ctx, s, func(tx *bolttable.Tx, id uint64, a *agent) error {
+// Set changes the speaker's agent.
+func (t *Talk) Set(ctx context.Context, s Speaker, c *Change) error {
+	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, id uint64, a *agent) error {
 		return a.apply(tx.Read(), id, c)
 	})
+	return err
 }
 
 func (a *agent) apply(r *bolttable.ReadTx, id uint64, c *Change) error {
@@ -406,11 +407,11 @@ func (t *Talk) edit(ctx context.Context, s Speaker, fn func(*bolttable.Tx, uint6
 }
 
 // Follow follows a path, or the post with that number; on=false ends it.
-func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on bool) (Agent, error) {
+func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on bool) error {
 	if err := checkFollowed(p, post); err != nil {
-		return Agent{}, err
+		return err
 	}
-	return t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
+	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
 		if post != 0 {
 			first, err := followedPost(tx.Read(), me, post, on)
 			if err != nil {
@@ -428,6 +429,7 @@ func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on 
 		}
 		return nil
 	})
+	return err
 }
 
 // checkFollowed refuses what names not exactly one of a path and a post.

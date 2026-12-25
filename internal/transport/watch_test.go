@@ -116,9 +116,9 @@ func ok(t *testing.T) func(Step, error) Step {
 }
 
 var (
-	keepGoing = Step{Outcome: Accepted}
-	retry     = Step{Outcome: RetryLater}
-	giveUp    = Step{Outcome: GiveUp, Exit: true, Code: 1}
+	keepGoing = Step{Outcome: accepted}
+	retry     = Step{Outcome: retryLater}
+	gaveUp    = Step{Outcome: giveUp, Exit: true, Code: 1}
 )
 
 func TestExecAccepted(t *testing.T) {
@@ -160,8 +160,8 @@ func TestExecFailures(t *testing.T) {
 			t.Fatalf("failure %d: WARN lines = %v, want %d, the last naming the door and exit 3", i, warns, i)
 		}
 	}
-	if got := ok(t)(w.Nudge(t.Context(), watchData(SignalLine(7, 1)))); got != giveUp {
-		t.Errorf("third failure: Nudge = %+v, want %+v", got, giveUp)
+	if got := ok(t)(w.Nudge(t.Context(), watchData(SignalLine(7, 1)))); got != gaveUp {
+		t.Errorf("third failure: Nudge = %+v, want %+v", got, gaveUp)
 	}
 	if errs := logs.records(t, "ERROR"); len(errs) != 1 || errs[0]["exit"] != float64(3) {
 		t.Errorf("ERROR lines = %v, want one with exit 3", errs)
@@ -185,8 +185,8 @@ func TestExecSuccessResetsFailures(t *testing.T) {
 			t.Fatalf("run %d (%s): Nudge = %+v, want the watcher to go on", i+1, mode, got)
 		}
 	}
-	if got := nudge("fail"); got != giveUp {
-		t.Errorf("third failure after the success: Nudge = %+v, want %+v", got, giveUp)
+	if got := nudge("fail"); got != gaveUp {
+		t.Errorf("third failure after the success: Nudge = %+v, want %+v", got, gaveUp)
 	}
 }
 
@@ -222,8 +222,8 @@ func TestExecTimeout(t *testing.T) {
 	if n := len(logs.records(t, "WARN")); n != 3 {
 		t.Errorf("WARN lines = %d, want 3 (two failures and the timeout)", n)
 	}
-	if got := nudge("fail"); got != giveUp {
-		t.Errorf("third failure: Nudge = %+v, want %+v", got, giveUp)
+	if got := nudge("fail"); got != gaveUp {
+		t.Errorf("third failure: Nudge = %+v, want %+v", got, gaveUp)
 	}
 }
 
@@ -232,7 +232,7 @@ func TestExecMissingProgram(t *testing.T) {
 	var out bytes.Buffer
 	var logs logLines
 	w := newWatch(t, door, &out, &logs)
-	want := []Step{retry, retry, giveUp}
+	want := []Step{retry, retry, gaveUp}
 	for i, w0 := range want {
 		if got := ok(t)(w.Nudge(t.Context(), watchData(SignalLine(7, 1)))); got != w0 {
 			t.Errorf("run %d: Nudge = %+v, want %+v", i+1, got, w0)
@@ -302,7 +302,7 @@ func TestExitNudge(t *testing.T) {
 	var out bytes.Buffer
 	var logs logLines
 	w := newWatch(t, loadDoor(t, lineFile("exit", "")), &out, &logs)
-	want := Step{Outcome: Accepted, Exit: true}
+	want := Step{Outcome: accepted, Exit: true}
 	if got := ok(t)(w.Nudge(t.Context(), watchData(SignalLine(7, 1)))); got != want {
 		t.Errorf("Nudge = %+v, want %+v", got, want)
 	}
@@ -327,7 +327,7 @@ func TestLineEnd(t *testing.T) {
 			var out bytes.Buffer
 			var logs logLines
 			w := newWatch(t, loadDoor(t, lineFile(c.transport, c.extra)), &out, &logs)
-			want := Step{Outcome: Accepted, Exit: true, Code: c.code}
+			want := Step{Outcome: accepted, Exit: true, Code: c.code}
 			if got := ok(t)(w.End(t.Context(), watchData(end))); got != want {
 				t.Errorf("End = %+v, want %+v", got, want)
 			}
@@ -344,8 +344,8 @@ func TestLineIdle(t *testing.T) {
 		transport string
 		want      Step
 	}{
-		{"exit", Step{Outcome: Accepted, Exit: true}},
-		{"stdout", Step{Outcome: Accepted}},
+		{"exit", Step{Outcome: accepted, Exit: true}},
+		{"stdout", Step{Outcome: accepted}},
 	}
 	for _, c := range cases {
 		t.Run(c.transport, func(t *testing.T) {
@@ -388,8 +388,8 @@ func TestStdoutWriteFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWatch: %v", err)
 	}
-	if got := ok(t)(w.Nudge(t.Context(), watchData(SignalLine(7, 1)))); got != giveUp {
-		t.Errorf("Nudge = %+v, want %+v", got, giveUp)
+	if got := ok(t)(w.Nudge(t.Context(), watchData(SignalLine(7, 1)))); got != gaveUp {
+		t.Errorf("Nudge = %+v, want %+v", got, gaveUp)
 	}
 }
 

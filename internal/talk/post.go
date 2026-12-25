@@ -99,9 +99,9 @@ func (t *Talk) put(p *parcel, a *agent, c *Change, d *Draft, life time.Duration)
 // message is what d says, as a post or a vote: where it goes may change the
 // kind later.
 func (d *Draft) message(from uint64, now time.Time, life time.Duration) *message {
-	m := &message{Kind: Post, From: from, Path: d.Path, Subject: d.Subject, Body: d.Body, Choice: d.Choice, At: now, Ends: now.Add(life)}
+	m := &message{Kind: kindPost, From: from, Path: d.Path, Subject: d.Subject, Body: d.Body, Choice: d.Choice, At: now, Ends: now.Add(life)}
 	if len(d.Options) > 0 {
-		m.Kind = Vote
+		m.Kind = kindVote
 		m.Question = &question{Options: d.Options, Wanted: d.Wanted, Until: now.Add(d.Open)}
 		m.Ends = later(m.Ends, m.Question.Until.Add(24*time.Hour))
 	}
@@ -224,7 +224,7 @@ func (p *parcel) address(d *Draft) error {
 func (p *parcel) wakeAll() {
 	for id, s := range p.to {
 		if !s.Wakes {
-			p.to[id] = slot{Why: Everybody, Wakes: true}
+			p.to[id] = slot{Why: whyEverybody, Wakes: true}
 		}
 	}
 }
@@ -239,10 +239,10 @@ func (p *parcel) speakTo(name string) error {
 	case !found || !a.here(p.now):
 		p.note("nobody is called @%s", name)
 	default:
-		if p.m.Kind == Direct && id != p.me && !slices.Contains(p.m.To, id) {
+		if p.m.Kind == kindDirect && id != p.me && !slices.Contains(p.m.To, id) {
 			p.m.To = append(p.m.To, id)
 		}
-		p.give(id, Named, true)
+		p.give(id, whyNamed, true)
 	}
 	return nil
 }
@@ -253,7 +253,7 @@ func (p *parcel) place(d *Draft) error {
 	case d.Answers != 0:
 		return p.reply(d)
 	case len(d.To) > 0:
-		p.m.Kind = Direct
+		p.m.Kind = kindDirect
 		for _, name := range d.To {
 			id, a, found, err := named(p.tx.Read(), strings.TrimPrefix(name, "@"))
 			switch {
@@ -264,16 +264,16 @@ func (p *parcel) place(d *Draft) error {
 			case !slices.Contains(p.m.To, id):
 				p.m.To = append(p.m.To, id)
 			}
-			p.give(id, Received, true)
+			p.give(id, whyReceived, true)
 		}
 		return nil
 	case d.Everybody:
-		p.m.Kind = Announcement
+		p.m.Kind = kindAnnouncement
 	}
 	if d.Path != "" {
 		if err := files.Scan(p.tx.Read(), bolttable.Range{}, func(path string, h *held) (bool, error) {
 			if under(d.Path, path) {
-				p.give(h.By, WorksHere, false)
+				p.give(h.By, whyWorksHere, false)
 			}
 			return true, nil
 		}); err != nil {
@@ -282,12 +282,12 @@ func (p *parcel) place(d *Draft) error {
 	}
 	return p.each(func(id uint64, a *agent) {
 		switch {
-		case p.m.Kind == Announcement:
-			p.give(id, Everybody, true)
+		case p.m.Kind == kindAnnouncement:
+			p.give(id, whyEverybody, true)
 		case slices.ContainsFunc(a.Follows, func(f string) bool { return under(d.Path, f) }):
-			p.give(id, Follows, true)
+			p.give(id, whyFollows, true)
 		case slices.ContainsFunc(a.Paths, func(w string) bool { return under(d.Path, w) }):
-			p.give(id, WorksHere, false)
+			p.give(id, whyWorksHere, false)
 		}
 	})
 }
@@ -310,10 +310,10 @@ func (p *parcel) reply(d *Draft) error {
 	if err != nil {
 		return err
 	}
-	if answered.Kind == Note {
+	if answered.Kind == kindNote {
 		return refuse(Invalid, "message %d is grelot's own word: nobody would read an answer", d.Answers)
 	}
-	p.m.Kind, p.m.Answers, p.m.First = Reply, d.Answers, d.Answers
+	p.m.Kind, p.m.Answers, p.m.First = kindReply, d.Answers, d.Answers
 	first := answered
 	if answered.First != 0 {
 		p.m.First = answered.First
@@ -331,11 +331,11 @@ func (p *parcel) reply(d *Draft) error {
 	if d.Choice != "" {
 		return p.choose(&first, d)
 	}
-	p.give(answered.From, Answered, true)
-	p.give(first.From, Started, true)
+	p.give(answered.From, whyAnswered, true)
+	p.give(first.From, whyStarted, true)
 	return p.each(func(id uint64, a *agent) {
-		if slices.Contains(a.Posts, p.m.First) && (first.Kind != Direct || first.From == id || slices.Contains(first.To, id)) {
-			p.give(id, Follows, true)
+		if slices.Contains(a.Posts, p.m.First) && (first.Kind != kindDirect || first.From == id || slices.Contains(first.To, id)) {
+			p.give(id, whyFollows, true)
 		}
 	})
 }
@@ -467,10 +467,10 @@ func tell(tx *bolttable.Tx, now time.Time, id, about uint64, text string) error 
 	if err != nil {
 		return err
 	}
-	if err := messages.Put(tx, n, &message{Kind: Note, To: []uint64{id}, Answers: about, Subject: text, At: now, Ends: now.Add(sleepFor)}); err != nil {
+	if err := messages.Put(tx, n, &message{Kind: kindNote, To: []uint64{id}, Answers: about, Subject: text, At: now, Ends: now.Add(sleepFor)}); err != nil {
 		return err
 	}
-	return boxes.Put(tx, slotKey{id, n}, &slot{Why: Received, Wakes: true})
+	return boxes.Put(tx, slotKey{id, n}, &slot{Why: whyReceived, Wakes: true})
 }
 
 // replace puts the message in the place of an own one: who has not read that
@@ -605,9 +605,9 @@ func (p *parcel) deliver() error {
 	return nil
 }
 
-// CloseVotes ends every vote whose time is over and tells its asker. It
+// closeVotes ends every vote whose time is over and tells its asker. It
 // answers when the next one ends, the zero time for none.
-func (t *Talk) CloseVotes(ctx context.Context) (time.Time, error) {
+func (t *Talk) closeVotes(ctx context.Context) (time.Time, error) {
 	now := time.Now()
 	due, next, err := t.dueVotes(ctx, now)
 	if err != nil || len(due) == 0 {

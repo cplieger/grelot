@@ -368,7 +368,7 @@ func (t *Talk) SessionEnds(ctx context.Context, s Speaker) error {
 
 // Tidy ends the votes whose time is over and forgets agents that are gone.
 func (t *Talk) Tidy(ctx context.Context) error {
-	if _, err := t.CloseVotes(ctx); err != nil {
+	if _, err := t.closeVotes(ctx); err != nil {
 		return err
 	}
 	return t.DB.View(ctx, func(r *bolttable.ReadTx) error {

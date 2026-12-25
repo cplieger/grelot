@@ -109,7 +109,7 @@ func (v *reader) message(id uint64, m *message) (Message, error) {
 		err = v.underFirst(&out, m)
 		return out, err
 	}
-	if m.Kind == Note {
+	if m.Kind == kindNote {
 		return out, nil
 	}
 	err = replies(v.r, id, func(uint64, *message) { out.Replies++ })
@@ -250,8 +250,7 @@ func (t *Talk) Box(ctx context.Context, s Speaker, page Page) (Box, error) {
 }
 
 // Read marks everything up to message upto as read.
-func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) (Unread, error) {
-	var u Unread
+func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) error {
 	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, id uint64, a *agent) error {
 		if upto > a.Read {
 			// Only what is in the box can be read, so that a number of the
@@ -267,11 +266,9 @@ func (t *Talk) Read(ctx context.Context, s Speaker, upto uint64) (Unread, error)
 			}
 			a.Read = newest
 		}
-		left, _, err := count(tx.Read(), id, a)
-		u = left
-		return err
+		return nil
 	})
-	return u, err
+	return err
 }
 
 // readable reads message id if agent me may; what it may not read is not
@@ -302,10 +299,10 @@ func mayRead(r *bolttable.ReadTx, me, id uint64, m *message) (bool, error) {
 		case m.Path != "":
 			return true, nil
 		default: // nobody can say any more for whom it was
-			first = &message{Kind: Direct}
+			first = &message{Kind: kindDirect}
 		}
 	}
-	if first.Kind != Direct && first.Kind != Note || first.From == me && me != 0 || m.From == me || slices.Contains(first.To, me) {
+	if first.Kind != kindDirect && first.Kind != kindNote || first.From == me && me != 0 || m.From == me || slices.Contains(first.To, me) {
 		return true, nil
 	}
 	_, in, err := boxes.Get(r, slotKey{me, id})
@@ -448,7 +445,7 @@ func sender(r *bolttable.ReadTx, name string) (uint64, error) {
 // q's sender and text its text in small letters.
 func (q *Question) asksFor(m *message, from uint64, text string) bool {
 	switch {
-	case m.Kind == Note, m.Choice != "", m.Newer != 0,
+	case m.Kind == kindNote, m.Choice != "", m.Newer != 0,
 		m.First != 0 && text == "" && from == 0,
 		from != 0 && m.From != from,
 		q.Path != "" && (m.Path == "" || !under(m.Path, q.Path)),

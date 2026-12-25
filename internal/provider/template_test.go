@@ -30,7 +30,7 @@ func refused(t *testing.T, file, key string, want ...string) {
 	if err == nil {
 		t.Fatalf("Load accepted the file: %+v", p)
 	}
-	le, ok := errors.AsType[*LoadError](err)
+	le, ok := errors.AsType[*loadError](err)
 	if !ok {
 		t.Fatalf("error %T %v is not a LoadError", err, err)
 	}

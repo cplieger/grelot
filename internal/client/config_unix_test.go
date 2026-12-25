@@ -12,9 +12,7 @@ import (
 	"time"
 )
 
-// Both loaders refuse a config file others can change that holds the token,
-// LoadSettings too, though it sends none, so update never runs on a config
-// every other command refuses. One everybody can read loads with a warning.
+// A config file that others can change and that holds the token is refused.
 func TestLoad_modeWithToken(t *testing.T) {
 	const token = "server: https://g.example\ntoken: test-token\n"
 	for _, tc := range []struct {
@@ -37,8 +35,7 @@ func TestLoad_modeWithToken(t *testing.T) {
 			dir := writeConfig(t, tc.content, tc.mode)
 			fix := "chmod 600 " + strconv.Quote(ConfigFile(dir))
 			cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), noHostname)
-			_, settingsErr := LoadSettings(dir)
-			for loader, err := range map[string]error{"LoadConfig": err, "LoadSettings": settingsErr} {
+			for loader, err := range map[string]error{"LoadConfig": err} {
 				if (err != nil) != tc.refused || (err != nil && !strings.Contains(err.Error(), fix)) {
 					t.Errorf("%s err = %v, want refused %v with the fix", loader, err, tc.refused)
 				}

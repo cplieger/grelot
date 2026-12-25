@@ -20,7 +20,7 @@ func FuzzLoad_refusesOrValid(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Load("example", data)
 		if err != nil {
-			if _, ok := errors.AsType[*LoadError](err); !ok {
+			if _, ok := errors.AsType[*loadError](err); !ok {
 				t.Fatalf("error %T is not a LoadError: %v", err, err)
 			}
 			return

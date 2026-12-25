@@ -128,7 +128,7 @@ func TestDo_honoursRetryAfterWithinTheDeadline(t *testing.T) {
 		_, _ = io.WriteString(w, `{}`)
 	}))
 	t.Cleanup(srv.Close)
-	a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: srv.URL, Token: "test-token"}, env(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestDo_honoursRetryAfterWithinTheDeadline(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(short.Close)
-	b, err := NewAPI(&Config{Server: short.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
+	b, err := NewAPI(&Config{Server: short.URL, Token: "test-token"}, env(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 	proxyAddr := ln.Addr().String()
 	_ = ln.Close()
 	a, err := NewAPI(&Config{Server: "https://grelot.invalid:9737/base", Token: "test-token"},
-		env("https_proxy", "http://user:"+secret+"@"+proxyAddr), "v1.1.0", t.TempDir())
+		env("https_proxy", "http://user:"+secret+"@"+proxyAddr), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestDo_unreachableNamesNoProxyCredential(t *testing.T) {
 func TestDo_aKeyWithoutEncryptionGoesThroughNoProxy(t *testing.T) {
 	proxy := newFake(t, answerJSON(http.StatusOK, `{}`))
 	server := newFake(t, answerJSON(http.StatusOK, `{}`))
-	a, err := NewAPI(&Config{Server: server.srv.URL, Token: "test-token"}, env("http_proxy", proxy.srv.URL, "HTTP_PROXY", proxy.srv.URL), "v2.0.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: server.srv.URL, Token: "test-token"}, env("http_proxy", proxy.srv.URL, "HTTP_PROXY", proxy.srv.URL), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestDo_retriesAProxyThatIsUnavailable(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	t.Cleanup(proxy.Close)
-	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Token: "test-token"}, env("https_proxy", proxy.URL), "v1.1.0", t.TempDir())
+	a, err := NewAPI(&Config{Server: "https://grelot.invalid", Token: "test-token"}, env("https_proxy", proxy.URL), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

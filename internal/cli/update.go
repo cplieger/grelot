@@ -104,14 +104,13 @@ func (r *run) installWith(ctx context.Context, plan update.Plan, u *update.Updat
 // printHookFileNotes prints hookFileLine for each hook file of the
 // detected host, older than its provider file asks for, that ran on this
 // machine within the marks' life; with no host detected, or no client
-// config to read, it prints none. It chooses the host as every command
-// does but reads no token, so a token that would not load hides no note.
+// config to read, it prints none.
 func (r *run) printHookFileNotes() {
-	settings, err := client.LoadSettings(r.ConfigDir)
+	cfg, err := r.config()
 	if err != nil {
 		return
 	}
-	p, err := client.Choose(r.Providers, r.providerFlag, settings.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
+	p, err := client.Choose(r.Providers, r.providerFlag, cfg.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
 	if err != nil {
 		return
 	}

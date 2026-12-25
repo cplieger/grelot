@@ -45,7 +45,6 @@ type API struct {
 	http      *http.Client
 	server    string
 	token     string
-	version   string
 	configDir string
 	Session   string
 }
@@ -58,18 +57,18 @@ type API struct {
 // one would carry the bearer and the key elsewhere. lookup supplies the
 // proxy variables proxyFunc reads, none meaning a direct dial; its refusal
 // is returned as given.
-func NewAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, lookup, clientVersion, configDir, maxAttempts)
+func NewAPI(cfg *Config, lookup func(string) (string, bool), configDir string) (*API, error) {
+	return newAPI(cfg, lookup, configDir, maxAttempts)
 }
 
 // NewOnceAPI is NewAPI sending every request once: a hook makes at most
 // one request within its budget, and a version check reports a server
 // that does not answer at once.
-func NewOnceAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string) (*API, error) {
-	return newAPI(cfg, lookup, clientVersion, configDir, 1)
+func NewOnceAPI(cfg *Config, lookup func(string) (string, bool), configDir string) (*API, error) {
+	return newAPI(cfg, lookup, configDir, 1)
 }
 
-func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, configDir string, attempts int) (*API, error) {
+func newAPI(cfg *Config, lookup func(string) (string, bool), configDir string, attempts int) (*API, error) {
 	base := newTransport(nil)
 	if strings.HasPrefix(cfg.Server, "https://") {
 		var err error
@@ -86,7 +85,7 @@ func newAPI(cfg *Config, lookup func(string) (string, bool), clientVersion, conf
 		CheckRedirect: refuseRedirects,
 		Timeout:       clientTimeout,
 	}
-	return &API{http: c, server: cfg.Server, token: cfg.Token, version: clientVersion, configDir: configDir}, nil
+	return &API{http: c, server: cfg.Server, token: cfg.Token, configDir: configDir}, nil
 }
 
 // Transport is the transport of every call the client sends, with the
@@ -299,7 +298,7 @@ func (a *API) noteVersion(v string) {
 		return
 	}
 	f.Version = v
-	SaveFacts(a.configDir, f)
+	saveFacts(a.configDir, f)
 }
 
 // refusal reads a non-2xx answer.

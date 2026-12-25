@@ -19,17 +19,17 @@ type Kind string
 
 // The kinds of message.
 const (
-	Post         Kind = "post"         // on a path
-	Reply        Kind = "reply"        // to any message
-	Direct       Kind = "direct"       // into the boxes of its receivers
-	Announcement Kind = "announcement" // to everybody
-	Vote         Kind = "vote"         // a question on a path, answered with replies
-	Note         Kind = "note"         // grelot's own word to one agent
+	kindPost         Kind = "post"         // on a path
+	kindReply        Kind = "reply"        // to any message
+	kindDirect       Kind = "direct"       // into the boxes of its receivers
+	kindAnnouncement Kind = "announcement" // to everybody
+	kindVote         Kind = "vote"         // a question on a path, answered with replies
+	kindNote         Kind = "note"         // grelot's own word to one agent
 )
 
 // Values lists the kinds.
 func (Kind) Values() []string {
-	return []string{string(Post), string(Reply), string(Direct), string(Announcement), string(Vote), string(Note)}
+	return []string{string(kindPost), string(kindReply), string(kindDirect), string(kindAnnouncement), string(kindVote), string(kindNote)}
 }
 
 // Why says why a message is in a box.
@@ -37,18 +37,18 @@ type Why string
 
 // The reasons, the first that holds counts.
 const (
-	Named     Why = "named"     // the text says @name
-	Received  Why = "received"  // it was sent to this agent
-	Answered  Why = "answered"  // it answers this agent's message
-	Started   Why = "started"   // it stands under this agent's post
-	Follows   Why = "follows"   // the agent follows the path or the post
-	Everybody Why = "everybody" // an announcement, or @all
-	WorksHere Why = "works"     // the agent works there or holds a file there: quiet
+	whyNamed     Why = "named"     // the text says @name
+	whyReceived  Why = "received"  // it was sent to this agent
+	whyAnswered  Why = "answered"  // it answers this agent's message
+	whyStarted   Why = "started"   // it stands under this agent's post
+	whyFollows   Why = "follows"   // the agent follows the path or the post
+	whyEverybody Why = "everybody" // an announcement, or @all
+	whyWorksHere Why = "works"     // the agent works there or holds a file there: quiet
 )
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{string(Named), string(Received), string(Answered), string(Started), string(Follows), string(Everybody), string(WorksHere)}
+	return []string{string(whyNamed), string(whyReceived), string(whyAnswered), string(whyStarted), string(whyFollows), string(whyEverybody), string(whyWorksHere)}
 }
 
 // agent is one agent as stored. It is awake until Until, then asleep for

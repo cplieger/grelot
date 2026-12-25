@@ -51,11 +51,11 @@ func fakeDoor(ctl, record string, args []string) int {
 // String names an Outcome in test failure messages.
 func (o Outcome) String() string {
 	switch o {
-	case Accepted:
+	case accepted:
 		return "accepted"
-	case RetryLater:
+	case retryLater:
 		return "retry later"
-	case GiveUp:
+	case giveUp:
 		return "give up"
 	}
 	return "unknown"

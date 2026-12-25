@@ -5,7 +5,7 @@ type Outcome int
 
 // The outcomes.
 const (
-	Accepted Outcome = iota + 1
-	RetryLater
-	GiveUp
+	accepted Outcome = iota + 1
+	retryLater
+	giveUp
 )

@@ -49,7 +49,7 @@ func (r *room) join(name string, follows ...string) uint64 {
 		r.t.Fatal(err)
 	}
 	for _, f := range follows {
-		if _, err := r.Follow(r.t.Context(), who(name), f, 0, true); err != nil {
+		if err := r.Follow(r.t.Context(), who(name), f, 0, true); err != nil {
 			r.t.Fatal(err)
 		}
 	}
@@ -131,7 +131,7 @@ func TestSend_theOneRule(t *testing.T) {
 		r.wakes("a reply wakes who wrote the message", reply, "ann")
 		r.wakes("a reply to a reply also who wrote that one", r.send("cid", Draft{Answers: reply.ID, Body: "me too"}), "ann bob")
 		r.wakes("and whom it names", r.send("ann", Draft{Answers: reply.ID, Body: "@dan knows more"}), "bob dan")
-		if _, err := r.Follow(t.Context(), who("dan"), "", reply.ID, true); err != nil {
+		if err := r.Follow(t.Context(), who("dan"), "", reply.ID, true); err != nil {
 			t.Fatal(err)
 		}
 		r.wakes("and who follows just that post", r.send("cid", Draft{Answers: post.ID, Body: "again"}), "ann dan")
@@ -164,12 +164,12 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 		if len(b.Messages) != 1 || !b.Messages[0].Wakes || b.Messages[0].Subject != fmt.Sprintf("The vote %d has its 2 answers: red 0, blue 2", vote.ID) {
 			t.Errorf("at the wanted number the asker has %+v, want one message that says so", b.Messages)
 		}
-		next, err := r.CloseVotes(t.Context())
+		next, err := r.closeVotes(t.Context())
 		if err != nil || time.Until(next) != time.Hour {
 			t.Errorf("CloseVotes = %v, %v, want the vote's end", next, err)
 		}
 		time.Sleep(time.Hour)
-		if _, err := r.CloseVotes(t.Context()); err != nil {
+		if _, err := r.closeVotes(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		b = r.box("ann")
@@ -212,10 +212,10 @@ func TestReplaceAndRetract(t *testing.T) {
 		r.join("bob", "/workspace/lib")
 		r.join("cid", "/workspace/lib")
 		old := r.send("ann", Draft{Path: "/workspace/lib", Body: "the key is hunter2"})
-		if _, err := r.Read(t.Context(), who("bob"), old.ID); err != nil {
+		if err := r.Read(t.Context(), who("bob"), old.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Read(t.Context(), who("cid"), 999); err != nil { // reads what is there, not the future
+		if err := r.Read(t.Context(), who("cid"), 999); err != nil { // reads what is there, not the future
 			t.Fatal(err)
 		}
 		second := r.send("ann", Draft{Path: "/workspace/lib", Body: "two"})
@@ -339,9 +339,9 @@ func TestADirectMessageIsForItsOwnAlone(t *testing.T) {
 		// Nobody gets in by answering, following, taking back or replacing.
 		_, err := r.Send(ctx, who("dan"), nil, &Draft{Answers: d.ID, Body: "and me?"})
 		r.refused("answering what one may not read", err, NotFound)
-		_, err = r.Follow(ctx, who("dan"), "", d.ID, true)
+		err = r.Follow(ctx, who("dan"), "", d.ID, true)
 		r.refused("following what one may not read", err, NotFound)
-		_, err = r.Follow(ctx, who("cid"), "", reply.ID, true)
+		err = r.Follow(ctx, who("cid"), "", reply.ID, true)
 		r.refused("following it by the one reply one may read", err, NotFound)
 		r.refused("taking back what one may not read", r.Retract(ctx, who("dan"), d.ID), NotFound)
 
@@ -610,7 +610,7 @@ func TestTurn(t *testing.T) {
 		if rest := end(); rest.Fresh {
 			t.Errorf("the next turn's end = %+v, want nothing said twice of one message", rest)
 		}
-		if _, err := r.Read(ctx, who("bob"), m.ID); err != nil {
+		if err := r.Read(ctx, who("bob"), m.ID); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(restart)
@@ -655,7 +655,7 @@ func TestWatcherThatLeaves(t *testing.T) {
 		if on, _ := r.Watched(r.number("bob")); on {
 			t.Error("a watcher that left with its signal counts as running")
 		}
-		if _, err := r.Read(ctx, who("bob"), m.ID); err != nil {
+		if err := r.Read(ctx, who("bob"), m.ID); err != nil {
 			t.Fatal(err)
 		}
 		// Started again in the same moment, it is given time to arrive.

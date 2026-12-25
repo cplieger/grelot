@@ -268,7 +268,7 @@ func (d *Door) compile(set map[string]bool) error {
 func parseKey(key, text string) (*compiled, error) {
 	t, err := parseTemplate(text, scopeData)
 	if err != nil {
-		return nil, &LoadError{Key: key, Problem: err.Error()}
+		return nil, &loadError{Key: key, Problem: err.Error()}
 	}
 	return t, nil
 }
@@ -339,17 +339,17 @@ func (r *Record) RenderGlob(hookSession string) (string, error) {
 func (r *Record) compile() error {
 	t, err := parseTemplate(r.Glob, scopeGlob)
 	if err != nil {
-		return &LoadError{Key: keyRecordGlob, Problem: err.Error()}
+		return &loadError{Key: keyRecordGlob, Problem: err.Error()}
 	}
 	if !t.uses(globFields[0]) {
-		return &LoadError{Key: keyRecordGlob, Problem: "must render {{.HookSession}}"}
+		return &loadError{Key: keyRecordGlob, Problem: "must render {{.HookSession}}"}
 	}
 	sample, err := t.render(globData{HookSession: "sample-session"})
 	if err != nil {
-		return &LoadError{Key: keyRecordGlob, Problem: err.Error()}
+		return &loadError{Key: keyRecordGlob, Problem: err.Error()}
 	}
 	if _, err := path.Match(sample, ""); err != nil || strings.HasPrefix(sample, "/") || strings.Contains("/"+sample+"/", "/../") {
-		return &LoadError{Key: keyRecordGlob, Problem: "must be a relative glob pattern inside the state directory"}
+		return &loadError{Key: keyRecordGlob, Problem: "must be a relative glob pattern inside the state directory"}
 	}
 	r.tmpl = t
 	return nil
@@ -359,7 +359,7 @@ func (h *Hooks) compile() error {
 	for _, out := range h.outputs() {
 		t, err := parseTemplate(out.Text, scopeData)
 		if err != nil {
-			return &LoadError{Key: "hooks." + out.key + ".text", Problem: err.Error()}
+			return &loadError{Key: "hooks." + out.key + ".text", Problem: err.Error()}
 		}
 		out.tmpl = t
 	}
@@ -370,7 +370,7 @@ func (h *Hooks) compile() error {
 func (p *Provider) compile(doorSets []map[string]bool) error {
 	for i := range p.Doors {
 		if err := p.Doors[i].compile(doorSets[i]); err != nil {
-			if le, ok := errors.AsType[*LoadError](err); ok {
+			if le, ok := errors.AsType[*loadError](err); ok {
 				le.Key = fmt.Sprintf("doors[%d].%s", i, le.Key)
 			}
 			return err

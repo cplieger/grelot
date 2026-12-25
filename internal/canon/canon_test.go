@@ -18,7 +18,6 @@ func TestPath_oneFileFromThreeClones(t *testing.T) {
 	win := windowsResolver("/workspace", fakeGit{
 		"C:/whatever/workfolder/toolbelt": {
 			Toplevel: "C:/whatever/workfolder/toolbelt",
-			GitDir:   "C:/whatever/workfolder/toolbelt/.git",
 			Remote:   "git@github.com:cplieger/toolbelt.git",
 		},
 	}, []string{"C:/", "C:/whatever", "C:/whatever/workfolder", "C:/whatever/workfolder/toolbelt"}, nil)
@@ -182,7 +181,6 @@ func TestPath_windowsShareInAClone(t *testing.T) {
 	win := windowsResolver("/workspace", fakeGit{
 		"//server/share/work/toolbelt": {
 			Toplevel: "//server/share/work/toolbelt",
-			GitDir:   "//server/share/work/toolbelt/.git",
 			Remote:   "https://github.com/cplieger/toolbelt.git",
 		},
 	}, []string{"//server/share/", "//server/share/work", "//server/share/work/toolbelt"}, nil)
@@ -310,7 +308,7 @@ func TestPath_brokenRepositoryIsAnError(t *testing.T) {
 	}
 }
 
-func TestPath_worktreeHasItsOwnGitDir(t *testing.T) {
+func TestPath_worktreeIsNamedLikeItsClone(t *testing.T) {
 	isolateGit(t)
 	base := tempDir(t)
 	primary := filepath.Join(base, "toolbelt")
@@ -320,17 +318,11 @@ func TestPath_worktreeHasItsOwnGitDir(t *testing.T) {
 	git(t, primary, "worktree", "add", "-q", linked)
 
 	r := New("/workspace", nil, nil)
-	gitDirs := map[string]bool{}
 	for _, dir := range []string{primary, linked} {
 		loc, err := r.Path(t.Context(), filepath.Join(dir, "f.go"))
 		if err != nil || loc.Canonical != "/workspace/toolbelt/f.go" || loc.Clone == nil {
 			t.Fatalf("%s: got %+v, %v", dir, loc, err)
 		}
-		gitDirs[loc.Clone.GitDir] = true
-	}
-	primaryGit := filepath.ToSlash(filepath.Join(primary, ".git"))
-	if len(gitDirs) != 2 || !gitDirs[primaryGit] || !gitDirs[primaryGit+"/worktrees/toolbelt-wt"] {
-		t.Errorf("git dirs = %v, want the clone's and the worktree's own", gitDirs)
 	}
 }
 
@@ -351,7 +343,7 @@ func (g *countingGit) WorkTree(_ context.Context, dir string) (workTree, bool, e
 }
 
 func TestPaths_asksGitOncePerDirectory(t *testing.T) {
-	wt := workTree{Toplevel: "C:/src/toolbelt", GitDir: "C:/src/toolbelt/.git", Remote: "git@github.com:cplieger/toolbelt.git"}
+	wt := workTree{Toplevel: "C:/src/toolbelt", Remote: "git@github.com:cplieger/toolbelt.git"}
 	sub := wt
 	sub.Prefix = "internal/"
 	g := &countingGit{wts: fakeGit{"C:/src/toolbelt": wt, "C:/src/toolbelt/internal": sub}, calls: map[string]int{}}

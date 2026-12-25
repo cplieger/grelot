@@ -52,13 +52,13 @@ func TestBuild(t *testing.T) {
 		want  string
 	}{
 		{"a stamp wins", "v1.2.0", module("v1.1.0"), "v1.2.0"},
-		{"a dev stamp reads the module", Dev, module("v1.2.0-dev.31"), "v1.2.0-dev.31"},
+		{"a dev stamp reads the module", dev, module("v1.2.0-dev.31"), "v1.2.0-dev.31"},
 		{"no stamp reads the module", "", module("v1.2.0"), "v1.2.0"},
 		{"a pseudo-version as go version -m shows it", "", module("v1.2.0-dev.31.0.20261105101010-0123456789ab"), "v1.2.0-dev.31.0.20261105101010-0123456789ab"},
 		{"a dirty checkout", "", module("v1.2.0-dev.31+dirty"), "v1.2.0-dev.31+dirty"},
-		{"a devel build", "", module("(devel)"), Dev},
-		{"an empty module version", "", module(""), Dev},
-		{"no build info", Dev, none, Dev},
+		{"a devel build", "", module("(devel)"), dev},
+		{"an empty module version", "", module(""), dev},
+		{"no build info", dev, none, dev},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Build(tc.stamp, tc.read); got != tc.want {
@@ -72,9 +72,9 @@ func TestWire(t *testing.T) {
 	for _, tc := range []struct{ build, want string }{
 		{"v1.2.0", "v1.2.0"},
 		{"v1.2.0-dev.31", "v1.2.0-dev.31"},
-		{"v1.2.0-dev.31.0.20261105101010-0123456789ab", Dev},
-		{"v1.2.0-dev.31+dirty", Dev},
-		{Dev, Dev},
+		{"v1.2.0-dev.31.0.20261105101010-0123456789ab", dev},
+		{"v1.2.0-dev.31+dirty", dev},
+		{dev, dev},
 	} {
 		t.Run(tc.build, func(t *testing.T) {
 			if got := Wire(tc.build); got != tc.want {
@@ -132,8 +132,8 @@ func TestSkewOf(t *testing.T) {
 		{"v1.1.0-dev.26", "v1.1.0-dev.25", Ahead},
 		{"v1.3.0-dev.1", "v1.2.0", Ahead},
 		{"v1.3.0", "v1.2.0-dev.204", Ahead},
-		{Dev, "v1.2.0", Unordered},
-		{"v1.2.0", Dev, Unordered},
+		{dev, "v1.2.0", Unordered},
+		{"v1.2.0", dev, Unordered},
 		{"v1.2.0", "", Unordered},
 		{"v1.2.0-dev.31.0.20261105101010-0123456789ab", "v1.2.0", Unordered},
 	} {

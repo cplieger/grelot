@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -28,21 +27,17 @@ func init() {
 	}
 }
 
-// runChild runs grelot args in a child process with env added to the
-// test's own, and stdin and stdout as given, and answers its stderr and
-// error.
-func runChild(t *testing.T, env []string, stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
+// runChild runs grelot args in a child process with env added to its own.
+func runChild(t *testing.T, env []string, stdin io.Reader, stdout io.Writer, args ...string) error {
 	t.Helper()
 	full, err := json.Marshal(args)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var stderr bytes.Buffer
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^$")
 	cmd.Env = append(append(os.Environ(), clientArgsEnv+"="+string(full)), env...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, &stderr
-	err = cmd.Run()
-	return stderr.String(), err
+	cmd.Stdin, cmd.Stdout = stdin, stdout
+	return cmd.Run()
 }
 
 // closedPipe answers the write end of a pipe whose reader is already
@@ -74,7 +69,7 @@ func killedBy(err error) os.Signal {
 // closed stdout kills the process with SIGPIPE. help needs no server.
 func TestClientCommand_anotherVerbIntoAClosedPipeIsKilledBySIGPIPE(t *testing.T) {
 	isolateConfig(t)
-	_, err := runChild(t, nil, strings.NewReader(""), closedPipe(t), "help")
+	err := runChild(t, nil, strings.NewReader(""), closedPipe(t), "help")
 	if sig := killedBy(err); sig != syscall.SIGPIPE {
 		t.Errorf("grelot help into a closed pipe ended with %v (signal %v), want killed by SIGPIPE", err, sig)
 	}

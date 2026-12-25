@@ -27,7 +27,7 @@ func ByHand(t Transport, argv []string) (*Door, error) {
 		d.applyDefaults(set)
 		err = d.compile(set)
 	}
-	if le, ok := errors.AsType[*LoadError](err); ok {
+	if le, ok := errors.AsType[*loadError](err); ok {
 		return nil, fmt.Errorf("%s: %s", le.Key, le.Problem)
 	}
 	if err != nil {

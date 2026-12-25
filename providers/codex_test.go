@@ -10,13 +10,8 @@ import (
 	"github.com/cplieger/grelot/v2/internal/transport"
 )
 
-// The threads of the recorded Codex payloads.
-const (
-	// codexTUI is the Windows TUI thread, codexAfterNew the one /new started
-	// in that TUI.
-	codexTUI      = "01a19ef0-6415-7941-87f6-9ca8f875c78c"
-	codexAfterNew = "01a19ef9-83eb-7c22-9080-cf19bea068a2"
-)
+// codexTUI is the thread of the recorded Windows TUI.
+const codexTUI = "01a19ef0-6415-7941-87f6-9ca8f875c78c"
 
 // codexStart is the queue door's start line.
 const codexStart = "`grelot watch --door queue` in a background terminal"

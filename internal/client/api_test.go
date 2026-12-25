@@ -49,10 +49,10 @@ func (f *fakeServer) requests() []captured {
 	return append([]captured(nil), f.seen...)
 }
 
-func newTestAPI(t *testing.T, server, version string) (*API, string) {
+func newTestAPI(t *testing.T, server string) (*API, string) {
 	t.Helper()
 	dir := t.TempDir()
-	a, err := NewAPI(&Config{Server: server, Token: "test-token"}, env(), version, dir)
+	a, err := NewAPI(&Config{Server: server, Token: "test-token"}, env(), dir)
 	if err != nil {
 		t.Fatalf("NewAPI: %v", err)
 	}
@@ -69,7 +69,7 @@ func answerJSON(status int, body string) http.HandlerFunc {
 
 func TestDo_noIdentityHeadersWhenUnset(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	if _, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/identities"}, nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestDo_retriesAGetAndAKeyedWriteAndSendsAOnceRequestOnce(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"the request ran out of time before anything was stored; nothing changed: send it again","code":"timeout"}`))
-			a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+			a, _ := newTestAPI(t, f.srv.URL)
 			_, err := a.Do(t.Context(), &Request{Method: c.method, Path: "/v1/me", Body: map[string]int{"n": 1}, Once: c.once}, nil)
 			var ae *APIError
 			if !errors.As(err, &ae) || ae.HTTP != http.StatusServiceUnavailable {
@@ -131,7 +131,7 @@ func TestDo_retriesAGetAndAKeyedWriteAndSendsAOnceRequestOnce(t *testing.T) {
 
 func TestDo_aNewCallSendsANewKey(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	for range 2 {
 		if _, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts", Body: map[string]int{"n": 1}}, nil); err != nil {
 			t.Fatalf("Do: %v", err)
@@ -148,7 +148,7 @@ func TestDo_a429IsNotRetried(t *testing.T) {
 		w.Header().Set("Retry-After", "1")
 		answerJSON(http.StatusTooManyRequests, `{"error":"over 30 posts a minute from this identity and its delegates: post again in 1s","code":"rate_limited"}`)(w, nil)
 	})
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts", Body: map[string]int{"n": 1}}, nil)
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.HTTP != http.StatusTooManyRequests {
@@ -161,7 +161,7 @@ func TestDo_a429IsNotRetried(t *testing.T) {
 
 func TestNewOnceAPI_sendsAKeyedWriteOnce(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"store unavailable","code":"unavailable"}`))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
+	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, env(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestNewOnceAPI_sendsAKeyedWriteOnce(t *testing.T) {
 
 func TestNewOnceAPI_sendsAGetOnce(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusServiceUnavailable, `{"error":"store unavailable","code":"unavailable"}`))
-	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, env(), "v1.1.0", t.TempDir())
+	a, err := NewOnceAPI(&Config{Server: f.srv.URL, Token: "test-token"}, env(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestDo_refusalWithoutAnErrorBody(t *testing.T) {
 				w.WriteHeader(http.StatusBadGateway)
 				_, _ = io.WriteString(w, body)
 			})
-			a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+			a, _ := newTestAPI(t, f.srv.URL)
 			_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts"}, nil)
 			if err == nil || err.Error() != "grelot: the server answered 502 Bad Gateway" {
 				t.Errorf("err = %v, want the status named", err)
@@ -205,7 +205,7 @@ func TestDo_refusalWithoutAnErrorBody(t *testing.T) {
 
 func TestDo_refusalTextIsOneSafeLine(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusBadRequest, `{"error":"bad\u001b[2J\nline\u202e","code":"in\nvalid"}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts"}, nil)
 	var ae *APIError
 	if !errors.As(err, &ae) {
@@ -218,7 +218,7 @@ func TestDo_refusalTextIsOneSafeLine(t *testing.T) {
 
 func TestDo_answerThatIsNotJSON(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `not json`))
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	var out struct{}
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, &out)
 	if err == nil || !strings.Contains(err.Error(), "grelot version") {
@@ -230,7 +230,7 @@ func TestDo_answerOverTheCap(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(make([]byte, maxResponse+1))
 	})
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/inbox/ack"}, nil)
 	if _, ok := errors.AsType[*UnreachableError](err); !ok {
 		t.Errorf("err = %v, want an *UnreachableError", err)
@@ -241,7 +241,7 @@ func TestDo_unreachable(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{}`))
 	addr := f.srv.URL
 	f.srv.Close()
-	a, _ := newTestAPI(t, addr, "v1.1.0")
+	a, _ := newTestAPI(t, addr)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts"}, nil)
 	var ue *UnreachableError
 	if !errors.As(err, &ue) || ue.Timeout {
@@ -256,7 +256,7 @@ func TestDo_timeout(t *testing.T) {
 	release := make(chan struct{})
 	f := newFake(t, func(http.ResponseWriter, *http.Request) { <-release })
 	t.Cleanup(func() { close(release) })
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/v1/posts", Timeout: 50 * time.Millisecond}, nil)
 	var ue *UnreachableError
 	if !errors.As(err, &ue) || !ue.Timeout {
@@ -271,7 +271,7 @@ func TestDo_callerCancelIsTheContextError(t *testing.T) {
 	release := make(chan struct{})
 	f := newFake(t, func(http.ResponseWriter, *http.Request) { <-release })
 	t.Cleanup(func() { close(release) })
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(50*time.Millisecond, cancel)
 	_, err := a.Do(ctx, &Request{Method: http.MethodPost, Path: "/v1/posts"}, nil)
@@ -290,7 +290,7 @@ func TestDo_noRedirectFollowed(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+"/steal", http.StatusFound)
 	})
-	a, _ := newTestAPI(t, f.srv.URL, "v1.1.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/me"}, nil)
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.HTTP != http.StatusFound {
@@ -303,7 +303,7 @@ func TestDo_noRedirectFollowed(t *testing.T) {
 
 func TestDo_saysWhoAsksAndReadsWhatIsSaidOfIt(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{"you":{"name":"ann","unread":3,"wakes":1,"watched":true,"until":"2099-01-01T00:00:00Z"},"server":"v2.0.1"}`))
-	a, dir := newTestAPI(t, f.srv.URL, "v2.0.0")
+	a, dir := newTestAPI(t, f.srv.URL)
 	a.Session = "claude-code:s1"
 	resp, err := a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/agent"}, nil)
 	if err != nil || resp.Status != "grelot: @ann · 3 unread (1 wake) · wake: watcher" {
@@ -322,7 +322,7 @@ func TestDo_saysWhoAsksAndReadsWhatIsSaidOfIt(t *testing.T) {
 
 func TestDo_aRefusalNamesEveryFaultyPartAndNeverTheKey(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusBadRequest, `{"code":"invalid_request","message":"Correct the parts named in fields. test-token","fields":[{"path":"name","code":"out_of_range","min":2,"max":48},{"path":"about","code":"missing"}]}`))
-	a, _ := newTestAPI(t, f.srv.URL, "v2.0.0")
+	a, _ := newTestAPI(t, f.srv.URL)
 	_, err := a.Do(t.Context(), &Request{Method: http.MethodPost, Path: "/api/agent", Once: true}, nil)
 	ae, ok := errors.AsType[*APIError](err)
 	if !ok || ae.Code != "invalid_request" || strings.Contains(ae.Msg, "test-token") || !strings.HasSuffix(ae.Msg, "; name out of range (2 to 48); about missing") {

@@ -24,9 +24,9 @@ type Evidence string
 
 // The evidence levels.
 const (
-	EvidenceMeasured   Evidence = "measured"
+	evidenceMeasured   Evidence = "measured"
 	EvidenceDocumented Evidence = "documented"
-	EvidenceUnverified Evidence = "unverified"
+	evidenceUnverified Evidence = "unverified"
 )
 
 // Stream is the standard stream a hook output is written to.

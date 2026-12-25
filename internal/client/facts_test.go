@@ -16,11 +16,11 @@ func TestLoadFacts_defaultRootWithNoFile(t *testing.T) {
 func TestSaveFacts_roundTrip(t *testing.T) {
 	dir := t.TempDir()
 	want := Facts{PathRoot: "/srv/work", Version: "v1.2.0"}
-	SaveFacts(dir, want)
+	saveFacts(dir, want)
 	if got := LoadFacts(dir); got != want {
 		t.Errorf("LoadFacts = %+v, want %+v", got, want)
 	}
-	SaveFacts(dir, Facts{PathRoot: "/", Version: "v1.2.1"})
+	saveFacts(dir, Facts{PathRoot: "/", Version: "v1.2.1"})
 	if got := LoadFacts(dir); got != (Facts{PathRoot: "/", Version: "v1.2.1"}) {
 		t.Errorf("LoadFacts after a second save = %+v, want the new facts", got)
 	}
@@ -30,8 +30,8 @@ func TestSaveFacts_refusesARootThatIsNotClean(t *testing.T) {
 	for _, root := range []string{"", "workspace", "/workspace/", "/a/../b", "/a//b"} {
 		t.Run(root, func(t *testing.T) {
 			dir := t.TempDir()
-			SaveFacts(dir, Facts{PathRoot: "/kept"})
-			SaveFacts(dir, Facts{PathRoot: root, Version: "v9.9.9"})
+			saveFacts(dir, Facts{PathRoot: "/kept"})
+			saveFacts(dir, Facts{PathRoot: root, Version: "v9.9.9"})
 			if got := LoadFacts(dir); got != (Facts{PathRoot: "/kept"}) {
 				t.Errorf("LoadFacts = %+v, want the earlier facts kept", got)
 			}

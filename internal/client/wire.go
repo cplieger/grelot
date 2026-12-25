@@ -61,13 +61,12 @@ type Agent struct {
 // Myself is the agent that asked, whole. Stale says that the signal a prompt
 // carried is read already.
 type Myself struct {
-	You          You    `json:"you"`
-	Server       string `json:"server"`
-	Posts        []int  `json:"posts"`
-	Agent        Agent  `json:"agent"`
-	LeaseSeconds int    `json:"lease_seconds"`
-	Back         bool   `json:"back"`
-	Stale        bool   `json:"stale"`
+	You          You   `json:"you"`
+	Posts        []int `json:"posts"`
+	Agent        Agent `json:"agent"`
+	LeaseSeconds int   `json:"lease_seconds"`
+	Back         bool  `json:"back"`
+	Stale        bool  `json:"stale"`
 }
 
 // Everybody lists all agents.
@@ -89,12 +88,9 @@ type Message struct {
 	Why     string    `json:"why"`
 	To      []string  `json:"to"`
 	ID      int       `json:"id"`
-	First   int       `json:"first"`
 	Answers int       `json:"answers"`
 	Newer   int       `json:"newer"`
 	Replies int       `json:"replies"`
-	Taken   bool      `json:"taken"`
-	Wakes   bool      `json:"wakes"`
 }
 
 // Vote is how a vote stands.
@@ -104,14 +100,12 @@ type Vote struct {
 		Text string   `json:"text"`
 		By   []string `json:"by"`
 	} `json:"options"`
-	Wanted int  `json:"wanted"`
 	Closed bool `json:"closed"`
 }
 
 // Messages is a list of messages.
 type Messages struct {
 	Messages []Message `json:"messages"`
-	You      You       `json:"you"`
 	More     bool      `json:"more"`
 }
 

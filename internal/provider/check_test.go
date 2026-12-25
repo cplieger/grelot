@@ -51,7 +51,7 @@ func problemKeys(t *testing.T, err error) []string {
 	}
 	var keys []string
 	for _, e := range errs {
-		le, ok := errors.AsType[*LoadError](e)
+		le, ok := errors.AsType[*loadError](e)
 		if !ok {
 			t.Fatalf("problem %v is not a *LoadError", e)
 		}
@@ -160,7 +160,7 @@ doors:
 	})
 	t.Run("a load failure is the load error", func(t *testing.T) {
 		err := Check("sample", append(goodCheck.yaml(), "bogus: 1\n"...))
-		le, ok := errors.AsType[*LoadError](err)
+		le, ok := errors.AsType[*loadError](err)
 		if !ok || le.Provider != "sample" {
 			t.Errorf("Check = %v, want the provider's *LoadError", err)
 		}

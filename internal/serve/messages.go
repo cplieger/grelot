@@ -22,6 +22,8 @@ const (
 )
 
 // Message is a message as this agent reads it.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Message struct {
 	ID   int       `json:"id"`
 	Kind talk.Kind `json:"kind"`
@@ -56,6 +58,8 @@ type Message struct {
 }
 
 // VoteInfo is how a vote stands.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type VoteInfo struct {
 	Options []VoteOption `json:"options"`
 	// The asker is told at so many answers.
@@ -65,6 +69,8 @@ type VoteInfo struct {
 }
 
 // VoteOption is one answer to choose and who chose it.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type VoteOption struct {
 	Text string   `json:"text"`
 	By   []string `json:"by"`
@@ -98,6 +104,8 @@ func messages(l []talk.Message) []Message {
 
 // Letter is a message to send. It goes to one place: a path, some agents or
 // everybody.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Letter struct {
 	Path      string   `json:"path,omitempty" max:"1024"`
 	To        []string `json:"to,omitempty" max:"50"`
@@ -113,6 +121,8 @@ type Letter struct {
 }
 
 // VoteNew is a question with answers to choose from.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type VoteNew struct {
 	Options []string `json:"options" min:"2" max:"20"`
 	// Tell the asker at so many answers.
@@ -121,6 +131,8 @@ type VoteNew struct {
 }
 
 // Answer is a reply to send.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Answer struct {
 	Text string `json:"text,omitempty" max:"65536"`
 	// The chosen answer of a vote.
@@ -130,6 +142,8 @@ type Answer struct {
 }
 
 // Delivery says what became of a message.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Delivery struct {
 	You You `json:"you"`
 	ID  int `json:"id"`
@@ -142,6 +156,8 @@ type Delivery struct {
 }
 
 // Reached is an agent a message was to wake.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Reached struct {
 	Name string `json:"name"`
 	// False when nothing wakes it now: it reads the message when its session
@@ -285,6 +301,8 @@ func (s *Server) retract(ctx context.Context, in oneMessage) (api.None, error) {
 }
 
 // MessageList is a list of messages.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type MessageList struct {
 	You      You       `json:"you"`
 	Messages []Message `json:"messages"`
@@ -295,6 +313,8 @@ type MessageList struct {
 func (p pageOf) page() talk.Page { return talk.Page{Messages: orElse(p.Limit, 50), Bytes: p.Bytes} }
 
 // Conversation is a message with the replies under it.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Conversation struct {
 	You     You       `json:"you"`
 	Message Message   `json:"message"`
@@ -344,18 +364,22 @@ func (s *Server) box(ctx context.Context, in boxIn) (MessageList, error) {
 }
 
 // ReadUpTo names the newest message that was read.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type ReadUpTo struct {
 	UpTo int `json:"up_to" min:"1"`
 }
 
 // Standing is only how the agent stands.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Standing struct {
 	You You `json:"you"`
 }
 
 func (s *Server) read(ctx context.Context, in readUpTo) (Standing, error) {
 	by := in.speaker(ctx)
-	if _, err := s.Talk.Read(ctx, by, number(in.Body.UpTo)); err != nil {
+	if err := s.Talk.Read(ctx, by, number(in.Body.UpTo)); err != nil {
 		return Standing{}, err
 	}
 	you, err := s.you(ctx, by)
@@ -363,6 +387,8 @@ func (s *Server) read(ctx context.Context, in readUpTo) (Standing, error) {
 }
 
 // Signal says that something waits to be read.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Signal struct {
 	// The newest message that is meant to wake; 0 when nothing came in time.
 	Newest int `json:"newest"`
@@ -382,6 +408,8 @@ func (s *Server) wait(ctx context.Context, in waiting) (Signal, error) {
 }
 
 // Rest is what speaks against resting now.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Rest struct {
 	You You `json:"you"`
 	// True when something meant to wake it came since a turn was last held.
@@ -405,6 +433,8 @@ func (s *Server) sessionEnds(ctx context.Context, in ending) (api.None, error) {
 }
 
 // HeldFile is a held file or folder.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type HeldFile struct {
 	Path string `json:"path"`
 	By   string `json:"by"`
@@ -416,12 +446,16 @@ type HeldFile struct {
 }
 
 // HeldFiles is a list of them.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type HeldFiles struct {
 	You   You        `json:"you"`
 	Files []HeldFile `json:"files"`
 }
 
 // Hold says what to hold, why and for how long.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Hold struct {
 	Path    string `json:"path" min:"1" max:"1024"`
 	Why     string `json:"why" min:"1" max:"280"`
@@ -429,11 +463,15 @@ type Hold struct {
 }
 
 // FreePath names what to free; everything when it is left out.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type FreePath struct {
 	Path string `json:"path,omitempty" max:"1024"`
 }
 
 // Freed lists what was freed.
+//
+//deadset:ignore DS1501 -- the API's description names it
 type Freed struct {
 	You   You      `json:"you"`
 	Paths []string `json:"paths"`

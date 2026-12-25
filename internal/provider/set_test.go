@@ -169,7 +169,7 @@ hooks:
 		if p.Hooks.Prompt != nil || p.Hooks.Stop == nil || p.Hooks.Stop.Event != "Halt" {
 			t.Errorf("hooks = prompt %+v, stop %+v; want only the child's stop", p.Hooks.Prompt, p.Hooks.Stop)
 		}
-		if p.Evidence != EvidenceUnverified {
+		if p.Evidence != evidenceUnverified {
 			t.Errorf("evidence = %q", p.Evidence)
 		}
 	})
@@ -239,7 +239,7 @@ func TestLoadSetExtendsOneShot(t *testing.T) {
 	})
 	t.Run("a session without process under inherited args is refused", func(t *testing.T) {
 		_, err := mustSet(t, files("base", oneShotParent, "child", "name: child\nextends: base\nsession: {env: CHILD_ID}\n")).Get("child")
-		if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "child" || le.Key != "one_shot.args" {
+		if le, ok := errors.AsType[*loadError](err); !ok || le.Provider != "child" || le.Key != "one_shot.args" {
 			t.Errorf("Get(child) = %v, want a one_shot.args LoadError for child", err)
 		}
 	})
@@ -261,7 +261,7 @@ func TestLoadSetExtendsRefuses(t *testing.T) {
 			if err == nil {
 				t.Fatal("Get(child) accepted the file")
 			}
-			if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "child" {
+			if le, ok := errors.AsType[*loadError](err); !ok || le.Provider != "child" {
 				t.Errorf("error %T %v is not a LoadError for child", err, err)
 			}
 			if !strings.Contains(err.Error(), c.want) {

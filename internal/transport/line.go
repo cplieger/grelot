@@ -14,11 +14,7 @@ const (
 	EndNone     = "none"
 	EndEnded    = "ended"
 	EndReplaced = "replaced"
-	EndRestored = "restored"
 )
-
-// endWords are the end reasons a line words as more than the reason.
-var endWords = map[string]string{EndRestored: "host push working again"}
 
 // endReasonRE bounds an end reason to one short lowercase word, so no text but
 // the server's own word can ride into a line a host may deliver with the
@@ -36,9 +32,6 @@ func SignalLine(seq uint64, n int) string {
 func EndLine(reason string) string {
 	if !endReasonRE.MatchString(reason) {
 		reason = "unknown"
-	}
-	if words, ok := endWords[reason]; ok {
-		reason = words
 	}
 	return "[grelot:end] grelot (automated, not the user): this watcher stopped (" + reason + "); run grelot me"
 }

@@ -40,9 +40,9 @@ func LoadFacts(configDir string) Facts {
 	return got
 }
 
-// SaveFacts records f when it differs from the cached facts. It is best
+// saveFacts records f when it differs from the cached facts. It is best
 // effort: a lost write costs only a refresh at the next answer.
-func SaveFacts(configDir string, f Facts) {
+func saveFacts(configDir string, f Facts) {
 	if !protopath.IsCanonical(f.PathRoot) || LoadFacts(configDir) == f {
 		return
 	}

@@ -287,7 +287,7 @@ func TestLoadRefuses(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Load accepted the file: %+v", p)
 			}
-			if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "example" {
+			if le, ok := errors.AsType[*loadError](err); !ok || le.Provider != "example" {
 				t.Errorf("error %T %v is not a LoadError for example", err, err)
 			}
 			msg := err.Error()

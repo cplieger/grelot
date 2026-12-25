@@ -37,9 +37,9 @@ func Check(name string, data []byte) error {
 		out, err := t.render(&checkData)
 		switch {
 		case err != nil:
-			errs = append(errs, &LoadError{Provider: name, Key: key, Problem: "fails when rendered against sample data"})
+			errs = append(errs, &loadError{Provider: name, Key: key, Problem: "fails when rendered against sample data"})
 		case !json.Valid([]byte(out)):
-			errs = append(errs, &LoadError{Provider: name, Key: key, Problem: "renders text that is not JSON; run every value placed in JSON through json"})
+			errs = append(errs, &loadError{Provider: name, Key: key, Problem: "renders text that is not JSON; run every value placed in JSON through json"})
 		}
 	}
 	for i := range p.Doors {

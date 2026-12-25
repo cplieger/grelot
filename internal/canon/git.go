@@ -23,7 +23,7 @@ type execGit struct{}
 var _ gitReader = execGit{}
 
 func (execGit) WorkTree(ctx context.Context, dir string) (workTree, bool, error) {
-	out, err := runGit(ctx, dir, "rev-parse", "--show-toplevel", "--absolute-git-dir", "--show-prefix")
+	out, err := runGit(ctx, dir, "rev-parse", "--show-toplevel", "--show-prefix")
 	if err != nil {
 		if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) && !underDotGit(dir) {
 			return workTree{}, false, nil
@@ -31,12 +31,12 @@ func (execGit) WorkTree(ctx context.Context, dir string) (workTree, bool, error)
 		return workTree{}, false, err
 	}
 	lines := strings.Split(strings.TrimRight(out, "\r\n"), "\n")
-	if len(lines) < 2 {
+	if lines[0] == "" {
 		return workTree{}, false, fmt.Errorf("git rev-parse in %s printed %q", dir, out)
 	}
-	wt := workTree{Toplevel: trimCR(lines[0]), GitDir: trimCR(lines[1])}
-	if len(lines) > 2 {
-		wt.Prefix = trimCR(lines[2])
+	wt := workTree{Toplevel: trimCR(lines[0])}
+	if len(lines) > 1 {
+		wt.Prefix = trimCR(lines[1])
 	}
 	names, err := runGit(ctx, wt.Toplevel, "remote")
 	if err != nil {
