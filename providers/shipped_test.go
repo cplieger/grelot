@@ -90,7 +90,7 @@ func TestShipped_hookFilesWireEveryRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.IsDir() && !slices.Contains(names, e.Name()) {
+		if e.IsDir() && e.Name() != "testdata" && !slices.Contains(names, e.Name()) {
 			t.Errorf("folder %s names no shipped provider file", e.Name())
 		}
 	}
