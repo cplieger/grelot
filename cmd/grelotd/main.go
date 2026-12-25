@@ -14,7 +14,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -156,6 +155,9 @@ func readSettings() (settings, error) {
 	}
 	if os.Getenv("PROXY_SECRET") != "" || os.Getenv("PROXY_SECRET_FILE") != "" {
 		s.proxySecret = env.Secret("PROXY_SECRET").Reveal()
+		if env.Err() == nil && len(s.proxySecret) < 32 {
+			return s, errors.New("PROXY_SECRET needs at least 32 characters, such as openssl rand -hex 32 makes")
+		}
 	}
 	return s, env.Err()
 }
@@ -268,7 +270,7 @@ func run(ctx context.Context, again func()) (err error) {
 	if err != nil {
 		return err
 	}
-	key, err := readKey(set.data)
+	key, err := sealed.KeyFileFor(set.data.key(), set.data.accounts())
 	if err != nil {
 		return err
 	}
@@ -305,18 +307,6 @@ func run(ctx context.Context, again func()) (err error) {
 		}
 	})
 	return srv.Run()
-}
-
-// readKey opens the key file, and makes one only for a new server: with
-// accounts there, a lost key must come back.
-func readKey(data folder) (*sealed.KeyFile, error) {
-	key, err := sealed.OpenKeyFile(data.key())
-	if errors.Is(err, fs.ErrNotExist) {
-		if _, none := os.Stat(data.accounts()); errors.Is(none, fs.ErrNotExist) {
-			return sealed.CreateKeyFile(data.key())
-		}
-	}
-	return key, err
 }
 
 // tidy looks twice a minute for votes that end.

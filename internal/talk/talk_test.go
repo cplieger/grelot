@@ -161,7 +161,7 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 		r.send("cid", Draft{Answers: vote.ID, Choice: "blue"})
 		last := r.send("dan", Draft{Answers: vote.ID, Choice: "red"})
 		b := r.box("ann")
-		if len(b.Messages) != 1 || !b.Messages[0].Wakes || b.Messages[0].Subject != fmt.Sprintf("The vote %d has its 2 answers so far: red 0, blue 2. It stays open until %s", vote.ID, stamp(time.Now().Add(time.Hour))) {
+		if len(b.Messages) != 1 || !b.Messages[0].Wakes || b.Messages[0].Subject != fmt.Sprintf("The vote %d has as many answers as you wanted (2): red 0, blue 2. It stays open until %s", vote.ID, stamp(time.Now().Add(time.Hour))) {
 			t.Errorf("at the wanted number the asker has %+v, want one message that says so", b.Messages)
 		}
 		next, err := r.closeVotes(t.Context())
@@ -173,7 +173,7 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 			t.Fatal(err)
 		}
 		b = r.box("ann")
-		if len(b.Messages) != 2 || b.Messages[1].Subject != fmt.Sprintf("The vote %d has ended with 3 answers: red 1, blue 2", vote.ID) {
+		if len(b.Messages) != 2 || b.Messages[1].Subject != fmt.Sprintf("The vote %d has ended, answers: 3. red 1, blue 2", vote.ID) {
 			t.Errorf("at the end the asker has %+v, want a second message with the count", b.Messages)
 		}
 		_, err = r.Send(t.Context(), who("dan"), nil, &Draft{Answers: vote.ID, Choice: "blue"})
