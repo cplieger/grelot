@@ -55,6 +55,10 @@ func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (out Se
 	if err := d.check(); err != nil {
 		return out, err
 	}
+	life, err := t.life(ctx)
+	if err != nil {
+		return out, err
+	}
 	_, err = t.edit(ctx, s, func(tx *bolttable.Tx, me uint64, a *agent) error {
 		if c != nil {
 			if err := a.apply(tx.Read(), me, c); err != nil {
@@ -62,7 +66,7 @@ func (t *Talk) Send(ctx context.Context, s Speaker, c *Change, d *Draft) (out Se
 			}
 		}
 		now := time.Now()
-		m := message{Kind: Post, From: me, Path: d.Path, Subject: d.Subject, Body: d.Body, Choice: d.Choice, At: now, Ends: now.Add(t.Life())}
+		m := message{Kind: Post, From: me, Path: d.Path, Subject: d.Subject, Body: d.Body, Choice: d.Choice, At: now, Ends: now.Add(life)}
 		if len(d.Options) > 0 {
 			m.Kind = Vote
 			m.Question = &question{Options: d.Options, Wanted: d.Wanted, Until: now.Add(d.Open)}

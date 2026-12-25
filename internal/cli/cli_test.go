@@ -34,7 +34,7 @@ import (
 // machine's key: "one" speaks for key:one.
 func startServer(t *testing.T) string {
 	t.Helper()
-	store, err := talk.Open(t.Context(), filepath.Join(t.TempDir(), "grelot.db"), func() time.Duration { return 72 * time.Hour })
+	store, err := talk.Open(t.Context(), filepath.Join(t.TempDir(), "grelot.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

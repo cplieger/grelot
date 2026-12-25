@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/cplieger/bolttable/v2/settings"
 )
 
 // room is a store with agents in it. Every test runs on a fake clock.
@@ -24,7 +26,7 @@ func inRoom(t *testing.T, fn func(t *testing.T, r *room)) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "grelot.db")
 	synctest.Test(t, func(t *testing.T) {
-		talk, err := Open(t.Context(), path, func() time.Duration { return 72 * time.Hour })
+		talk, err := Open(t.Context(), path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -452,6 +454,22 @@ func TestTurn(t *testing.T) {
 		time.Sleep(restart)
 		if !end().Stopped {
 			t.Error("and once more after it ran again")
+		}
+	})
+}
+
+func TestTheLifeOfAMessageIsASetting(t *testing.T) {
+	inRoom(t, func(t *testing.T, r *room) {
+		r.join("ann")
+		if _, err := Messages.Save(t.Context(), r.DB, settings.Save{By: "test"}, MessageSettings{Hours: 1}); err != nil {
+			t.Fatal(err)
+		}
+		r.send("ann", Draft{Path: "/workspace/lib", Body: "short"})
+		for _, want := range []int{1, 0} {
+			if l, err := r.History(t.Context(), who("ann"), &Question{Limit: 9}); err != nil || len(l) != want {
+				t.Errorf("after %d hours: %+v, %v; want %d", 1-want, l, err, want)
+			}
+			time.Sleep(time.Hour)
 		}
 	})
 }

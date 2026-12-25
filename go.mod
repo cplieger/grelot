@@ -7,7 +7,8 @@ require (
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.33
 	github.com/cplieger/go/api v1.0.0-dev.3
 	github.com/cplieger/go/core v1.0.0-dev.1
-	github.com/cplieger/go/process v1.0.0-dev.1
+	github.com/cplieger/go/parts v1.0.0-dev.1
+	github.com/cplieger/go/process v1.0.0-dev.2
 	go.yaml.in/yaml/v4 v4.0.0
 )
 

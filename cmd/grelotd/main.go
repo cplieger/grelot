@@ -3,7 +3,7 @@
 // Command grelotd is the grelot server.
 //
 //	grelotd                      serves until it is told to stop
-//	grelotd calls                lists the calls
+//	grelotd calls                lists the calls, and what works while it is stopped
 //	grelotd call keys.make '...' runs one as the server itself
 //	grelotd -generate            writes openapi.json, when it is built
 package main
@@ -15,9 +15,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,13 +27,22 @@ import (
 
 	"github.com/cplieger/access/door"
 	"github.com/cplieger/access/rights"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/copies"
 	"github.com/cplieger/go/api"
 	apiserve "github.com/cplieger/go/api/serve"
 	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/slogx"
+	copycalls "github.com/cplieger/go/parts/copies"
+	"github.com/cplieger/go/parts/jobs"
+	"github.com/cplieger/go/parts/problems"
+	settingcalls "github.com/cplieger/go/parts/settings"
+	"github.com/cplieger/go/parts/stopped"
 	"github.com/cplieger/go/process/command"
+	"github.com/cplieger/go/process/job"
 	"github.com/cplieger/go/process/measure"
+	"github.com/cplieger/go/process/problem"
 
 	"github.com/cplieger/grelot/v2/internal/serve"
 	"github.com/cplieger/grelot/v2/internal/talk"
@@ -47,38 +58,81 @@ var description []byte
 // version is set when a release is built.
 var version = "dev"
 
-// apiVersion is the version of the calls; api.Compare says what it must be.
-const apiVersion = "2.0"
+const (
+	app = "grelot"
+	// apiVersion is the version of the calls; api.Compare says what it must be.
+	apiVersion = "2.0"
+	// copyJob makes the daily copy.
+	copyJob = "copy"
+)
 
-func main() {
+func main() { os.Exit(start(os.Args[1:])) }
+
+func start(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	args := os.Args[1:]
 	switch {
 	case len(args) == 0:
-		if err := run(ctx); err != nil {
+		if err := run(ctx, stop); err != nil {
 			slog.Error("grelot ends", "error", err)
-			os.Exit(1)
+			return 1
 		}
 	case args[0] == "-generate":
 		if err := generate(ctx); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return 1
 		}
 	default:
-		data := envx.New(os.LookupEnv).String("DATA_DIR", "/data")
-		os.Exit(command.Run(ctx, command.Env{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Describe: description, Socket: socketOf(data)}, args))
+		data := folder(envx.New(os.LookupEnv).String("DATA_DIR", "/data"))
+		return command.Run(ctx, command.Env{
+			In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Describe: description, Socket: data.socket(), Stopped: data.stopped(),
+		}, args)
 	}
+	return 0
 }
 
-func socketOf(data string) string { return filepath.Join(data, "run", "grelot.sock") }
+// folder is where the server keeps everything.
+type folder string
+
+func (f folder) in(name ...string) string {
+	return filepath.Join(append([]string{string(f)}, name...)...)
+}
+
+func (f folder) socket() string   { return f.in("run", "grelot.sock") }
+func (f folder) store() string    { return f.in("grelot.db") }
+func (f folder) accounts() string { return f.in("accounts.db") }
+func (f folder) key() string      { return f.in("key", "grelot.key") }
+func (f folder) copies() string   { return f.in("copies") }
+
+// stopped are the commands that need the server stopped.
+func (f folder) stopped() []command.Stopped {
+	set := &copies.Set{App: app, Folder: f.copies()}
+	return []command.Stopped{
+		stopped.Restore("restore", "Brings the settings back from a copy; people and keys stay as they are.", set, stopped.File{Name: "grelot.db", Restore: func(ctx context.Context, from string) error {
+			_, err := bolttable.Restore(ctx, f.store(), from, talk.Schema, bolttable.Options{Name: app})
+			return err
+		}}),
+		stopped.Restore("restore-accounts", "Brings people and keys back from a copy; all of them sleep until they are woken.", set, stopped.File{Name: "accounts.db", Restore: func(ctx context.Context, from string) error {
+			key, err := sealed.OpenKeyFile(f.key())
+			if err != nil {
+				return err
+			}
+			return door.RestoreFile(ctx, f.accounts(), from, key.Sealer(), slog.Default())
+		}}),
+		stopped.GoBack("go-back", "Goes back to the data from before the last update.", f.store()),
+		stopped.NewKey("new-key", "Gives the server a new key for its stored secrets.", f.key(), stopped.Sealed{Path: f.accounts(), Change: func(ctx context.Context, both, fresh *sealed.Sealer) error {
+			return door.ChangeKey(ctx, f.accounts(), both, fresh, slog.Default())
+		}}),
+	}
+}
 
 // settings are the few things the server must know before it can ask its
 // store.
 type settings struct {
-	data, https, plain, ops   string
-	public, proxies, home     []string
-	proxySecret, level, style string
+	data                    folder
+	https, plain, ops       string
+	public, proxies, home   []string
+	proxySecret, level, log string
 }
 
 func readSettings() (settings, error) {
@@ -87,114 +141,160 @@ func readSettings() (settings, error) {
 		return strings.FieldsFunc(env.String(name, ""), func(r rune) bool { return r == ',' || r == ' ' })
 	}
 	s := settings{
-		data: env.String("DATA_DIR", "/data"), https: env.String("HTTPS_ADDR", ":9743"), plain: env.String("HTTP_ADDR", ":9737"),
+		data: folder(env.String("DATA_DIR", "/data")), https: env.String("HTTPS_ADDR", ":9743"), plain: env.String("HTTP_ADDR", ":9737"),
 		ops: env.String("OPS_ADDR", "127.0.0.1:9790"), public: list("PUBLIC_URLS"), proxies: list("PROXIES"), home: list("HOME_NETWORKS"),
-		level: env.String("LOG_LEVEL", "info"), style: env.String("LOG_FORMAT", "text"),
+		level: env.String("LOG_LEVEL", "info"), log: env.String("LOG_FORMAT", "text"),
 	}
-	if _, set := os.LookupEnv("PROXY_SECRET"); set || os.Getenv("PROXY_SECRET_FILE") != "" {
+	if os.Getenv("PROXY_SECRET") != "" || os.Getenv("PROXY_SECRET_FILE") != "" {
 		s.proxySecret = env.Secret("PROXY_SECRET").Reveal()
 	}
 	return s, env.Err()
 }
 
-// app is the server with its files open.
-type app struct {
-	talk *talk.Talk
-	door *door.Door
-	api  *api.API
+// server is grelot with its files open.
+type server struct {
+	talk     *talk.Talk
+	door     *door.Door
+	api      *api.API
+	runner   *job.Runner
+	problems *problem.List
+}
+
+// permissions are the server's own, beside those door brings.
+func permissions() []rights.Permission {
+	out := []rights.Permission{
+		{Name: serve.Speak, About: serve.SpeakAbout},
+		{Name: talk.SettingsRead, About: "See the settings."},
+		{Name: talk.SettingsEdit, About: "Change the settings."},
+	}
+	for _, p := range []api.Permission{jobs.Read, jobs.Stop, problems.Read, copycalls.Read, copycalls.Make, copycalls.Restore} {
+		out = append(out, rights.Permission{Name: p.Name, About: p.About, Grave: p.Grave, Fresh: p.Fresh, PeopleOnly: p.PeopleOnly})
+	}
+	return out
 }
 
 // open opens the files in data and puts the calls together. text describes
-// them.
-func open(ctx context.Context, data string, seal *sealed.Sealer, site string, text []byte) (a *app, err error) {
-	a = &app{}
+// them. again ends the server so that the container starts it again.
+func open(ctx context.Context, data folder, seal *sealed.Sealer, site string, text []byte, again func()) (s *server, err error) {
+	s = &server{}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, a.close())
+			err = errors.Join(err, s.close())
 		}
 	}()
-	if a.door, err = door.Open(ctx, door.Options{
-		Path: filepath.Join(data, "accounts.db"), App: "grelot", Site: site, Sealer: seal, Log: slog.Default(),
-		Permissions: []rights.Permission{{Name: serve.Speak, About: serve.SpeakAbout}},
+	changes := api.NewChanges(version)
+	if s.door, err = door.Open(ctx, door.Options{
+		Path: data.accounts(), App: app, Site: site, Sealer: seal, Log: slog.Default(), Permissions: permissions(), Changes: changes,
 	}); err != nil {
-		return a, err
+		return s, err
 	}
-	if a.talk, err = talk.Open(ctx, filepath.Join(data, "grelot.db"), func() time.Duration { return 72 * time.Hour }); err != nil {
-		return a, err
+	if s.talk, err = talk.Open(ctx, data.store()); err != nil {
+		return s, err
 	}
-	s := &serve.Server{Talk: a.talk, Version: version}
-	a.api, err = api.New(api.Config{
-		Title: "grelot", Version: apiVersion, Description: text,
-		Permissions: a.door.Permissions(), Calls: append(a.door.Calls(), s.Calls()...),
-		Guard: a.door.Guard, GuardCodes: door.GuardCodes(), FieldCodes: door.FieldCodes(),
-		Translate: []func(error) *api.Error{serve.Translate}, Log: slog.Default(),
-		Update: "Run grelot update.",
+	set := &copies.Set{App: app, Version: version, Folder: data.copies(), Stores: []copies.Store{{DB: s.talk.DB, Name: "grelot.db"}, s.door.Store()}}
+	var jobCalls []api.Call
+	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: talk.Jobs.In(s.talk.DB), Kinds: []job.Kind{
+		{Name: copyJob, Cadence: job.Daily(3, 40, time.Local).Retry(time.Hour), Work: func(ctx context.Context, _ *job.Run) error {
+			_, err := set.Make(ctx)
+			return err
+		}},
+	}}, changes); err != nil {
+		return s, err
+	}
+	var problemCalls []api.Call
+	s.problems, problemCalls = problems.New(problem.Config{Kinds: []problem.ProblemKind{{Code: apiserve.CallersUnseen, About: apiserve.CallersUnseenAbout}}}, changes)
+
+	copying := copycalls.Config{Set: set, DB: s.talk.DB, Restart: again}
+	words := maps.Clone(door.FieldCodes())
+	maps.Copy(words, settingcalls.FieldCodes)
+	s.api, err = api.New(api.Config{
+		Title: app, Version: apiVersion, Description: text, Permissions: s.door.Permissions(),
+		Calls: slices.Concat(
+			(&serve.Server{Talk: s.talk, Version: version}).Calls(), s.door.Calls(), jobCalls, problemCalls, copycalls.Calls(copying),
+			settingcalls.Calls(settingcalls.Config{All: talk.Settings, DB: s.talk.DB, Changes: changes, Copies: &copying}, settingcalls.Of(talk.Messages, talk.SettingsEdit)),
+			[]api.Call{jobs.Start(s.runner, copyJob, "/api/copies", copycalls.Make.Name, "Makes a copy of the settings, people and keys now.",
+				func(context.Context, struct{}) (string, any, error) { return "", nil, nil })},
+		),
+		Changes: changes, Guard: s.door.Guard, GuardCodes: door.GuardCodes(), FieldCodes: words,
+		Translate: []func(error) *api.Error{serve.Translate}, Log: slog.Default(), Update: "Run grelot update.",
 	})
-	return a, err
+	return s, err
 }
 
-func (a *app) close() error {
+func (s *server) close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var err error
-	if a.talk != nil {
-		err = a.talk.DB.Close(ctx)
+	if s.talk != nil {
+		err = s.talk.DB.Close(ctx)
 	}
-	if a.door != nil {
-		err = errors.Join(err, a.door.Close())
+	if s.door != nil {
+		err = errors.Join(err, s.door.Close())
 	}
 	return err
 }
 
-func run(ctx context.Context) (err error) {
-	s, err := readSettings()
+func run(ctx context.Context, again func()) (err error) {
+	set, err := readSettings()
 	if err != nil {
 		return err
 	}
-	if _, err := slogx.Setup(s.level, s.style); err != nil {
+	if _, err = slogx.Setup(set.level, set.log); err != nil {
 		return err
 	}
 	for _, dir := range []string{"key", "run"} {
-		if err := os.MkdirAll(filepath.Join(s.data, dir), 0o700); err != nil {
+		if err = os.MkdirAll(set.data.in(dir), 0o700); err != nil {
 			return err
 		}
 	}
-	key, err := sealed.CreateKeyFile(filepath.Join(s.data, "key", "grelot.key"))
+	key, err := readKey(set.data)
 	if err != nil {
 		return err
 	}
 	site := ""
-	if len(s.public) > 0 {
-		site = s.public[0]
+	if len(set.public) > 0 {
+		site = set.public[0]
 	}
-	a, err := open(ctx, s.data, key.Sealer(), site, description)
+	s, err := open(ctx, set.data, key.Sealer(), site, description, again)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, a.close()) }()
+	defer func() { err = errors.Join(err, s.close()) }()
 
-	numbers := measure.New("grelot", version, slog.Default())
-	srv, err := apiserve.Open(ctx, a.api, apiserve.Config{
-		Name: "grelot", Data: s.data, HTTPS: s.https, Plain: s.plain, Ops: s.ops, PublicURLs: s.public, Proxies: s.proxies,
-		ProxySecret: s.proxySecret, Home: s.home, Cookies: a.door.Cookies(), Count: numbers.Requests(), Metrics: numbers,
-		Ready: a.talk.DB.Err, Log: slog.Default(),
+	numbers := measure.New(app, version, slog.Default())
+	s.problems.Numbers(numbers)
+	srv, err := apiserve.Open(ctx, s.api, apiserve.Config{
+		Name: app, Data: string(set.data), HTTPS: set.https, Plain: set.plain, Ops: set.ops, PublicURLs: set.public, Proxies: set.proxies,
+		ProxySecret: set.proxySecret, Home: set.home, Cookies: s.door.Cookies(), Count: numbers.Requests(), Metrics: numbers,
+		Ready: s.talk.DB.Err, Log: slog.Default(), Blind: func() { s.problems.Set(apiserve.CallersUnseen, "", nil) },
 	})
 	if err != nil {
 		return err
 	}
 	slog.Info("grelot serves", "version", version, "https", srv.HTTPS.String(), "http", srv.Plain.String(), "ops", srv.Ops.String())
 	ctx, stop := context.WithCancel(ctx)
-	defer stop()
 	var side sync.WaitGroup
-	defer side.Wait()
-	defer stop()
-	side.Go(func() { closeVotes(ctx, a.talk) })
+	defer func() { stop(); side.Wait() }()
+	side.Go(func() { s.runner.Run(ctx) })
+	side.Go(func() { closeVotes(ctx, s.talk) })
 	side.Go(func() {
-		if err := command.Serve(ctx, socketOf(s.data), a.api.For(a.door.ServerGuard), slog.Default()); err != nil {
+		if err := command.Serve(ctx, set.data.socket(), s.api.For(s.door.ServerGuard), slog.Default()); err != nil {
 			slog.Error("the server's own commands do not work", "error", err)
 		}
 	})
 	return srv.Run()
+}
+
+// readKey opens the key file, and makes one only for a new server: with
+// accounts there, a lost key must come back.
+func readKey(data folder) (*sealed.KeyFile, error) {
+	key, err := sealed.OpenKeyFile(data.key())
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, none := os.Stat(data.accounts()); errors.Is(none, fs.ErrNotExist) {
+			return sealed.CreateKeyFile(data.key())
+		}
+	}
+	return key, err
 }
 
 // closeVotes ends the votes whose time is over, within half a minute.
@@ -215,19 +315,19 @@ func closeVotes(ctx context.Context, t *talk.Talk) {
 
 // generate writes the description beside the source.
 func generate(ctx context.Context) error {
-	dir, err := os.MkdirTemp("", "grelot")
+	dir, err := os.MkdirTemp("", app)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	a, err := open(ctx, dir, sealed.NewEphemeral(), "", nil)
+	s, err := open(ctx, folder(dir), sealed.NewEphemeral(), "", nil, func() {})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = a.close() }()
-	text, _, err := a.api.Generate()
+	defer func() { _ = s.close() }()
+	text, _, err := s.api.Generate()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile("openapi.json", text, fs.FileMode(0o644)) //nolint:gosec // a public file of the source tree
+	return os.WriteFile("openapi.json", text, 0o644) //nolint:gosec // a public file of the source tree
 }

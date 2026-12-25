@@ -363,6 +363,41 @@
         "required": [],
         "type": "object"
       },
+      "ChangeMessage": {
+        "description": "ChangeMessage is what changes.watch sends.",
+        "properties": {
+          "api": {
+            "type": "string"
+          },
+          "app": {
+            "description": "With ready: the version of the app and of its calls.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The one thing that changed; without it, everything of the kind may have.",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "what": {
+            "$ref": "#/components/schemas/ChangeWord",
+            "description": "ready comes first and after every break: read again everything you\nshow. changed names what to read again."
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "ChangeWord": {
+        "description": "ChangeWord says what a ChangeMessage means. In answers new words may come.",
+        "enum": [
+          "ready",
+          "changed"
+        ],
+        "type": "string"
+      },
       "CodeMade": {
         "description": "CodeMade is a one-time code. It is shown this once.",
         "properties": {
@@ -407,6 +442,124 @@
           "you",
           "message",
           "replies"
+        ],
+        "type": "object"
+      },
+      "Copy": {
+        "description": "Copy is one complete copy.",
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/CopyFile"
+            },
+            "type": "array"
+          },
+          "made": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "description": "its folder's name",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "app",
+          "version",
+          "made",
+          "files"
+        ],
+        "type": "object"
+      },
+      "CopyFile": {
+        "description": "CopyFile is one file of a copy.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "store": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreContents"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what is in a store's copy"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "CopyList": {
+        "description": "CopyList is every complete copy, the newest first, and how the last tries\nwent.",
+        "properties": {
+          "failed": {
+            "description": "When making a copy failed last, left out when the last one worked. The\napp's log says why.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Copy"
+            },
+            "type": "array"
+          },
+          "last_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRestore"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out when there was none."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CopyPlaced": {
+        "description": "CopyPlaced says what happens after a restore was asked for.",
+        "properties": {
+          "copy": {
+            "$ref": "#/components/schemas/Copy"
+          },
+          "until": {
+            "description": "The app ends now and starts again with the copy. If nobody starts it by\nthis time, the copy is left where it is and the data stays as it was.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "copy",
+          "until"
         ],
         "type": "object"
       },
@@ -732,6 +885,125 @@
         ],
         "type": "object"
       },
+      "HowStarted": {
+        "description": "HowStarted is what Start did. In answers new words may come.",
+        "enum": [
+          "started",
+          "joined",
+          "waits"
+        ],
+        "type": "string"
+      },
+      "Job": {
+        "description": "Job is one job as a list shows it and a store keeps it.",
+        "properties": {
+          "asked": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "who waits for it, ByTime among them when the schedule started or joined it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "description": "why it ended partly or failed",
+            "type": "string"
+          },
+          "done": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "ended": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "phase": {
+            "description": "a code word of the work's own",
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "starter": {
+            "description": "who started it; the input is theirs, also after they left",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "target": {
+            "description": "what it works on, such as \"sonarr\"; \"\" when the kind has one target",
+            "type": "string"
+          },
+          "total": {
+            "description": "0 while nobody knows",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "starter",
+          "by",
+          "state",
+          "done",
+          "total",
+          "asked"
+        ],
+        "type": "object"
+      },
+      "JobList": {
+        "description": "JobList is the answer of jobs.list.",
+        "properties": {
+          "items": {
+            "description": "The waiting and running jobs in the order asked, then the ended ones, the newest first.",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "type": "array"
+          },
+          "schedule": {
+            "description": "The next starts by time.",
+            "items": {
+              "$ref": "#/components/schemas/PlannedJob"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "schedule"
+        ],
+        "type": "object"
+      },
+      "JobState": {
+        "description": "JobState is where a job is in its life. New states may come; treat an unknown\none that has an end time as ended. In answers new words may come.",
+        "enum": [
+          "waiting",
+          "running",
+          "stopping",
+          "saving",
+          "done",
+          "partly",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ],
+        "type": "string"
+      },
       "KeyEdit": {
         "description": "KeyEdit is everything about a key that can be changed. What the key held\nand is left out here is taken from it and from every key that came from it.",
         "properties": {
@@ -855,6 +1127,35 @@
           "note"
         ],
         "type": "string"
+      },
+      "LastRestore": {
+        "description": "LastRestore is how the last restore ended, or the one that waits for the\napp's start.",
+        "properties": {
+          "copy": {
+            "description": "The copy it takes or took.",
+            "type": "string"
+          },
+          "ended": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "placed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "copy",
+          "placed"
+        ],
+        "type": "object"
       },
       "Letter": {
         "description": "Letter is a message to send. It goes to one place: a path, some agents or\neverybody.",
@@ -1314,6 +1615,51 @@
         "required": [
           "you",
           "messages"
+        ],
+        "type": "object"
+      },
+      "MessageSettings": {
+        "description": "MessageSettings say how long what agents write is kept.",
+        "properties": {
+          "hours": {
+            "description": "Hours a message stays. What is out already keeps the time it was sent\nwith.",
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hours"
+        ],
+        "type": "object"
+      },
+      "MessageSettingsNow": {
+        "description": "Now is a section as it stands.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "Empty while nobody has changed the default.",
+            "type": "string"
+          },
+          "fixed": {
+            "description": "Fields fixed from outside, by path. They cannot be changed here.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "value": {
+            "$ref": "#/components/schemas/MessageSettings"
+          }
+        },
+        "required": [
+          "value",
+          "at",
+          "by",
+          "fixed"
         ],
         "type": "object"
       },
@@ -1825,6 +2171,122 @@
         ],
         "type": "object"
       },
+      "PlannedJob": {
+        "description": "PlannedJob is one planned start.",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "next": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Problem": {
+        "description": "Problem is something that is wrong now.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "grave": {
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Which one of many things it is about, empty if there is only one. It is\non the numbers page too: a number or a short name, no title or address.",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What there is to say about it, such as a site's name. Everybody who may\nsee problems sees it, and it stands in the log.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "grave",
+          "since"
+        ],
+        "type": "object"
+      },
+      "ProblemKind": {
+        "description": "ProblemKind is one sort of problem an app can have.",
+        "properties": {
+          "about": {
+            "description": "what is wrong and what helps, for who reads no page",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "grave": {
+            "description": "something does not work, rather than works less well",
+            "type": "boolean"
+          },
+          "where": {
+            "description": "Where it is repaired: the name of a call or of a section of the\nsettings, never an address. Empty if nothing in the app repairs it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "about",
+          "grave"
+        ],
+        "type": "object"
+      },
+      "ProblemList": {
+        "description": "ProblemList is the answer of problems.list.",
+        "properties": {
+          "items": {
+            "description": "What is wrong now: the grave ones first, then the oldest.",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
+          "kinds": {
+            "description": "Every kind the app can have, with what it means and what helps.",
+            "items": {
+              "$ref": "#/components/schemas/ProblemKind"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "always null: there are never many",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "next",
+          "kinds"
+        ],
+        "type": "object"
+      },
       "Profile": {
         "description": "Profile is what an agent says of itself.",
         "properties": {
@@ -2107,6 +2569,237 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Session"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SettingsChange": {
+        "description": "SettingsChange is one changed field. A secret's change says only that it changed.",
+        "properties": {
+          "new": {
+            "description": "left out for something removed"
+          },
+          "old": {
+            "description": "left out for something new"
+          },
+          "path": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "SettingsContent": {
+        "description": "SettingsContent is one section of a SettingsFile. A secret that is set reads {\"set\":true};\nadd \"value\" to it by hand to bring it along.",
+        "properties": {
+          "form": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "value": {}
+        },
+        "required": [
+          "form",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SettingsEntry": {
+        "description": "SettingsEntry is one save in the history.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsChange"
+            },
+            "type": "array"
+          },
+          "section": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "section",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "SettingsField": {
+        "description": "SettingsField is one field of a section.",
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {
+            "description": "for a field outside of lists"
+          },
+          "for": {
+            "description": "a secret's address fields, beside it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "text, number, switch, choice, choices, secret, list, map, object, or the form tag's word",
+            "type": "string"
+          },
+          "max": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "min": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "\"sites[].url\" for the entries of a list",
+            "type": "string"
+          },
+          "restart": {
+            "description": "a change works only after a restart",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "SettingsFile": {
+        "description": "SettingsFile is an export: every section without the texts of its secrets.",
+        "properties": {
+          "made": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sections": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SettingsContent"
+            },
+            "type": "object"
+          },
+          "settings": {
+            "description": "the prefix New was given",
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "made",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "SettingsHistory": {
+        "description": "SettingsHistory is the last 200 saves of what the caller may read, the\nnewest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "SettingsImport": {
+        "description": "SettingsImport is what an import changes, or would change.",
+        "properties": {
+          "changes": {
+            "description": "each path begins with its section",
+            "items": {
+              "$ref": "#/components/schemas/SettingsChange"
+            },
+            "type": "array"
+          },
+          "missing_secrets": {
+            "description": "not in the file and not stored for that address: save them afterwards",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes",
+          "missing_secrets"
+        ],
+        "type": "object"
+      },
+      "SettingsSection": {
+        "description": "SettingsSection is what a section says about itself, without a file.",
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "edit": {
+            "description": "the permission",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsField"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "read": {
+            "description": "the permission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "about",
+          "read",
+          "edit",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "SettingsSections": {
+        "description": "SettingsSections are the sections the caller may read.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsSection"
             },
             "type": "array"
           }
@@ -2403,6 +3096,23 @@
         ],
         "type": "object"
       },
+      "StartedJob": {
+        "description": "StartedJob is the answer of a start.",
+        "properties": {
+          "how": {
+            "$ref": "#/components/schemas/HowStarted",
+            "description": "What the start did: it began, it joined the same work, or it waits for its turn."
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        },
+        "required": [
+          "job",
+          "how"
+        ],
+        "type": "object"
+      },
       "Still": {
         "description": "Still is what me.alive answers.",
         "properties": {
@@ -2417,6 +3127,88 @@
         },
         "required": [
           "ends"
+        ],
+        "type": "object"
+      },
+      "StoreContents": {
+        "description": "StoreContents is what a store file or a copy of one holds, as Look finds it.",
+        "properties": {
+          "app": {
+            "description": "the Options.App of the program that made it",
+            "type": "string"
+          },
+          "copy": {
+            "description": "a copy, not a store in use",
+            "type": "boolean"
+          },
+          "made": {
+            "description": "when the copy was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "schema": {
+            "description": "the kind of file, NewSchema's name",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableContents"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "copy",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "TableContents": {
+        "description": "TableContents is one table of a StoreContents.",
+        "properties": {
+          "bad_lists": {
+            "description": "BadLists are the indexes that are out of order, or that name a record\nthat is not there, and the counters whose total is damaged. A start with Options.DropDamaged builds them anew.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "damaged": {
+            "description": "those whose checksum fails",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "form": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "group": {
+            "description": "the namespace's ID",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "left_out": {
+            "description": "the copy leaves its records out",
+            "type": "boolean"
+          },
+          "records": {
+            "description": "the damaged ones included",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "form",
+          "records",
+          "damaged"
         ],
         "type": "object"
       },
@@ -3375,6 +4167,308 @@
         "x-permission": "agents.speak"
       }
     },
+    "/api/changes": {
+      "get": {
+        "description": "Says what changed, so that you read it again. You hear only of what you may read. Kinds: people, keys, jobs, problems, settings.",
+        "operationId": "changes.watch",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeMessage"
+                }
+              }
+            },
+            "description": "Server-sent events until you leave. The data of each is one JSON value of this schema."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "changes"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller",
+          "too_many_waiting",
+          "stopping"
+        ],
+        "x-may-need": [
+          "people.read",
+          "keys.manage",
+          "jobs.read",
+          "problems.read"
+        ],
+        "x-permission": "signed_in"
+      }
+    },
+    "/api/copies": {
+      "get": {
+        "description": "Lists the copies of the data, whether the last one failed, and how the last restore ended.",
+        "operationId": "copies.list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "copies.read"
+      },
+      "post": {
+        "description": "Makes a copy of the settings, people and keys now.",
+        "operationId": "copy.start",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedJob"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copy"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "job_running",
+          "other_caller",
+          "too_many_jobs",
+          "stopping"
+        ],
+        "x-permission": "copies.make"
+      }
+    },
+    "/api/copies/waiting": {
+      "delete": {
+        "description": "Takes back a copy that lies ready, when the app did not restart.",
+        "operationId": "copies.take_back",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "nothing_to_take_back",
+          "other_caller"
+        ],
+        "x-permission": "copies.restore"
+      }
+    },
+    "/api/copies/{name}/check": {
+      "post": {
+        "description": "Reads a copy whole and says what is in it.",
+        "operationId": "copies.check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Copy"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_copy",
+          "copy_damaged",
+          "copy_too_new",
+          "copy_other_key",
+          "other_caller",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-hold-ms": 900000,
+        "x-permission": "copies.read"
+      }
+    },
+    "/api/copies/{name}/restore": {
+      "post": {
+        "description": "Checks a copy, lays it ready and restarts the app, which then goes on with the copy's data. What was saved since is lost; the replaced file is kept. Accounts do not come back with it, that is a command on the server.",
+        "operationId": "copies.restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyPlaced"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_copy",
+          "copy_damaged",
+          "copy_too_new",
+          "copy_other_key",
+          "other_caller",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long",
+          "no_space"
+        ],
+        "x-hold-ms": 900000,
+        "x-permission": "copies.restore"
+      }
+    },
     "/api/files": {
       "get": {
         "description": "Lists what is held, or what others hold over some paths.",
@@ -3592,6 +4686,278 @@
         "x-permission": "agents.speak"
       }
     },
+    "/api/jobs": {
+      "get": {
+        "description": "Lists the background jobs and when the timed ones start again.",
+        "operationId": "jobs.list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "jobs"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "jobs.read",
+        "x-shows": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/jobs/{id}": {
+      "get": {
+        "description": "Shows one background job.",
+        "operationId": "jobs.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "jobs"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "no_such_job",
+          "other_caller"
+        ],
+        "x-permission": "jobs.read",
+        "x-shows": [
+          "jobs"
+        ]
+      }
+    },
+    "/api/jobs/{id}/cancel": {
+      "post": {
+        "description": "Cancels a background job for everybody who asked for it.",
+        "operationId": "jobs.cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "jobs"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_job",
+          "job_ended",
+          "job_saving",
+          "other_caller"
+        ],
+        "x-permission": "jobs.cancel"
+      }
+    },
+    "/api/jobs/{id}/leave": {
+      "post": {
+        "description": "Takes back what you asked for. The job goes on while somebody else waits for it.",
+        "operationId": "jobs.leave",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "jobs"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_job",
+          "job_ended",
+          "job_saving",
+          "not_your_job",
+          "other_caller"
+        ],
+        "x-permission": "jobs.read"
+      }
+    },
+    "/api/jobs/{id}/wait": {
+      "get": {
+        "description": "Waits until a background job has ended and shows it. After fifty seconds it shows the job as it is: ask again.",
+        "operationId": "jobs.wait",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "jobs"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "no_such_job",
+          "other_caller",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-hold-ms": 50000,
+        "x-permission": "jobs.read"
+      }
+    },
     "/api/keys": {
       "get": {
         "description": "Lists everybody's keys.",
@@ -3655,7 +5021,10 @@
           "fresh_sign_in_needed",
           "other_caller"
         ],
-        "x-permission": "keys.manage"
+        "x-permission": "keys.manage",
+        "x-shows": [
+          "keys"
+        ]
       },
       "post": {
         "description": "Makes a key of your own and answers its secret, once.",
@@ -5489,7 +6858,10 @@
           "fresh_sign_in_needed",
           "other_caller"
         ],
-        "x-permission": "people.read"
+        "x-permission": "people.read",
+        "x-shows": [
+          "people"
+        ]
       },
       "post": {
         "description": "Adds a person and answers the one-time code they sign in with.",
@@ -5716,7 +7088,10 @@
           "no_such_person",
           "other_caller"
         ],
-        "x-permission": "people.read"
+        "x-permission": "people.read",
+        "x-shows": [
+          "people"
+        ]
       },
       "put": {
         "description": "Changes what a person may do, their shown name, and whether they get in.",
@@ -6149,6 +7524,52 @@
         "x-permission": "signed_in"
       }
     },
+    "/api/problems": {
+      "get": {
+        "description": "Lists what is wrong right now, since when, and what helps. An empty list means that the app knows of nothing.",
+        "operationId": "problems.list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "problems"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "problems.read",
+        "x-shows": [
+          "problems"
+        ]
+      }
+    },
     "/api/reference": {
       "get": {
         "description": "The same as text to read, about half as long.",
@@ -6186,6 +7607,477 @@
           "wrong_range"
         ],
         "x-permission": "signed_in"
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "description": "Lists the sections you may read, with every field, its limits and its default.",
+        "operationId": "settings.sections",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsSections"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-may-need": [
+          "settings.read"
+        ],
+        "x-permission": "signed_in"
+      }
+    },
+    "/api/settings/export": {
+      "get": {
+        "description": "Gives all settings in one file, without the secrets. You must be allowed to read every section.",
+        "operationId": "settings.export",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsFile"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-may-need": [
+          "settings.read"
+        ],
+        "x-permission": "signed_in"
+      }
+    },
+    "/api/settings/from-copy/{name}": {
+      "post": {
+        "description": "Brings back all settings from a copy of the data, their secrets too, as one save and without a restart. Everything else stays. You must be allowed to change every section.",
+        "operationId": "settings.from_copy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only say what it would change.",
+            "in": "query",
+            "name": "dry",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsImport"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_copy",
+          "copy_damaged",
+          "copy_too_new",
+          "copy_other_key",
+          "other_caller",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long",
+          "no_space"
+        ],
+        "x-hold-ms": 900000,
+        "x-may-need": [
+          "settings.edit"
+        ],
+        "x-permission": "copies.restore"
+      }
+    },
+    "/api/settings/history": {
+      "get": {
+        "description": "Lists who changed which setting when, of the sections you may read. Of a secret it says only that it changed.",
+        "operationId": "settings.history",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsHistory"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-may-need": [
+          "settings.read"
+        ],
+        "x-permission": "signed_in"
+      }
+    },
+    "/api/settings/import": {
+      "post": {
+        "description": "Brings in such a file as one save, all or nothing. You must be allowed to change every section in it.",
+        "operationId": "settings.import",
+        "parameters": [
+          {
+            "description": "Only say what it would change.",
+            "in": "query",
+            "name": "dry",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsImport"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "too_large",
+          "wrong_content_type"
+        ],
+        "x-max-bytes": 4194304,
+        "x-may-need": [
+          "settings.edit"
+        ],
+        "x-permission": "signed_in"
+      }
+    },
+    "/api/settings/messages": {
+      "get": {
+        "description": "Reads settings. How long messages stay.",
+        "operationId": "settings.get_messages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageSettingsNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "settings.read",
+        "x-shows": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Saves these settings whole. A secret sent back as it was read stays as it is.",
+        "operationId": "settings.save_messages",
+        "parameters": [
+          {
+            "description": "The ETag header of the answer to settings.get_messages, as it came. It keeps you from overwriting what somebody else saved since.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageSettingsNow"
+                }
+              }
+            },
+            "description": "Done.",
+            "headers": {
+              "ETag": {
+                "description": "Changes with every save. Send it as If-Match when you save.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "changed",
+          "too_large",
+          "wrong_content_type",
+          "tag_needed"
+        ],
+        "x-max-bytes": 65536,
+        "x-may-need": [
+          "settings.edit"
+        ],
+        "x-permission": "settings.edit"
+      }
+    },
+    "/api/settings/messages/try": {
+      "post": {
+        "description": "Checks these settings as a save does, connections too, and writes nothing.",
+        "operationId": "settings.try_messages",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "settings"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "too_slow",
+          "other_caller",
+          "too_large",
+          "wrong_content_type"
+        ],
+        "x-max-bytes": 65536,
+        "x-may-need": [
+          "settings.edit"
+        ],
+        "x-permission": "settings.edit"
       }
     },
     "/api/settings/sign-in": {
@@ -6665,6 +8557,21 @@
       "about": "It changed since you read it. Read again."
     },
     {
+      "code": "copy_damaged",
+      "status": 409,
+      "about": "The copy is not what it was when it was made. Take another one."
+    },
+    {
+      "code": "copy_other_key",
+      "status": 409,
+      "about": "This copy was sealed with another key file. Bring that key file along, or take a copy this installation made."
+    },
+    {
+      "code": "copy_too_new",
+      "status": 409,
+      "about": "A newer version of the app made this copy. Install that version first."
+    },
+    {
       "code": "encryption_needed",
       "status": 403,
       "about": "Use the https address of this app, at the port in detail.port.",
@@ -6730,6 +8637,21 @@
       "about": "Correct the parts named in fields."
     },
     {
+      "code": "job_ended",
+      "status": 409,
+      "about": "The job has ended already."
+    },
+    {
+      "code": "job_running",
+      "status": 409,
+      "about": "The same work is waiting or running."
+    },
+    {
+      "code": "job_saving",
+      "status": 409,
+      "about": "The job is saving its result and cannot be stopped anymore."
+    },
+    {
       "code": "key_too_strong_for_http",
       "status": 403,
       "about": "This key holds a grave permission and was sent unencrypted, so others may have read it. Tell the person it belongs to: they make a new one and withdraw this. Use the https address."
@@ -6781,6 +8703,21 @@
       "code": "no_session",
       "status": 409,
       "about": "A key is not signed in, so it cannot sign out. Withdraw it instead."
+    },
+    {
+      "code": "no_space",
+      "status": 507,
+      "about": "The disk has not enough free space for this."
+    },
+    {
+      "code": "no_such_copy",
+      "status": 404,
+      "about": "No complete copy has this name."
+    },
+    {
+      "code": "no_such_job",
+      "status": 404,
+      "about": "No job has this id, or it is no longer kept."
     },
     {
       "code": "no_such_key",
@@ -6838,6 +8775,11 @@
       "about": "There is no such agent, message or held file, or it is not for this agent."
     },
     {
+      "code": "not_your_job",
+      "status": 409,
+      "about": "You did not ask for this job. To end it for everybody use jobs.cancel."
+    },
+    {
       "code": "not_your_key",
       "status": 403,
       "about": "Only the person a key belongs to, or a command on the server, gives it more, a later end or a new secret: the secret acts in their name. Take the key over first."
@@ -6846,6 +8788,11 @@
       "code": "not_yours",
       "status": 403,
       "about": "Only who wrote a message can take it back or replace it."
+    },
+    {
+      "code": "nothing_to_take_back",
+      "status": 409,
+      "about": "No copy lies ready."
     },
     {
       "code": "other_caller",
@@ -6933,6 +8880,11 @@
       "about": "The hour for changing a message, or the time of a vote, is over."
     },
     {
+      "code": "too_many_jobs",
+      "status": 429,
+      "about": "Too many jobs are waiting. Try again once some have ended."
+    },
+    {
       "code": "too_many_repeatable",
       "status": 429,
       "about": "Too many requests with an Idempotency-Key within ten minutes. Wait some minutes."
@@ -7017,6 +8969,7 @@
     "common": "Too many people use this password.",
     "contains_forbidden_word": "The password is little more than the app's name.",
     "contains_username": "The password is little more than the name.",
+    "fixed": "It is set where the app is started and cannot be changed here.",
     "in_the_past": "This time is over.",
     "inherits_from_themself": "The keys would go to the person who is removed. Take them over for somebody else first.",
     "invalid": "It has characters or a form that cannot be used here.",
@@ -7044,7 +8997,7 @@
     "other_type": "The content is not what its Content-Type says.",
     "out_of_range": "It, its length or its count must lie from min to max.",
     "repeated": "It was sent more than once.",
-    "secret_needed": "Send the secret again.",
+    "secret_needed": "Send the secret again: it belonged to another address.",
     "shorter_than_elsewhere": "On named networks people stay signed in at least as long as elsewhere.",
     "stands_alone": "A passkey without a name needs nothing beside it.",
     "text_after_json": "Send one JSON value and nothing behind it.",
@@ -7057,6 +9010,36 @@
   "x-permissions": {
     "agents.speak": {
       "about": "Take part: have a name, read, write, be woken and hold files.",
+      "fresh": false,
+      "grave": false,
+      "people_only": false
+    },
+    "copies.make": {
+      "about": "Make a copy of all data, readable secrets included.",
+      "fresh": true,
+      "grave": true,
+      "people_only": false
+    },
+    "copies.read": {
+      "about": "See the copies of the data and check them.",
+      "fresh": false,
+      "grave": false,
+      "people_only": false
+    },
+    "copies.restore": {
+      "about": "Replace the data by a copy.",
+      "fresh": true,
+      "grave": true,
+      "people_only": false
+    },
+    "jobs.cancel": {
+      "about": "Cancel a background job for everybody.",
+      "fresh": false,
+      "grave": false,
+      "people_only": false
+    },
+    "jobs.read": {
+      "about": "See the background jobs.",
       "fresh": false,
       "grave": false,
       "people_only": false
@@ -7107,6 +9090,24 @@
       "about": "Give somebody a code to replace a lost password or second factor.",
       "fresh": true,
       "grave": true,
+      "people_only": false
+    },
+    "problems.read": {
+      "about": "See what is wrong right now.",
+      "fresh": false,
+      "grave": false,
+      "people_only": false
+    },
+    "settings.edit": {
+      "about": "Change the settings.",
+      "fresh": false,
+      "grave": false,
+      "people_only": false
+    },
+    "settings.read": {
+      "about": "See the settings.",
+      "fresh": false,
+      "grave": false,
       "people_only": false
     },
     "signin.settings": {

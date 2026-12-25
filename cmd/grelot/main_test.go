@@ -133,7 +133,6 @@ func TestRun_clientVerbs(t *testing.T) {
 	}{
 		{name: "help prints the manual", args: []string{"help"}, stdout: "### grelot register"},
 		{name: "a verb's help prints its section", args: []string{"register", "--help"}, stdout: "### grelot register"},
-		{name: "self before the verb", args: []string{"--self", "help"}, stdout: "## Commands"},
 		{name: "provider before the verb", args: []string{"--provider", "any", "help"}, stdout: "## Commands"},
 		{name: "provider with no name", args: []string{"--provider"}, wantCode: 2, stderr: "--provider needs a provider name"},
 	}

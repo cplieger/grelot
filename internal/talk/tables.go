@@ -212,14 +212,12 @@ func init() {
 // Talk is the store with what is kept in memory beside it.
 type Talk struct {
 	DB *bolttable.DB
-	// Life is how long a message is kept, read at each post.
-	Life func() time.Duration
 	*wakes
 }
 
 // Open opens the store at path.
-func Open(ctx context.Context, path string, life func() time.Duration) (*Talk, error) {
-	t := &Talk{Life: life, wakes: newWakes()}
+func Open(ctx context.Context, path string) (*Talk, error) {
+	t := &Talk{wakes: newWakes()}
 	db, err := bolttable.Open(ctx, path, Schema, bolttable.Options{Name: "grelot", OnCommit: t.committed})
 	if err != nil {
 		return nil, err

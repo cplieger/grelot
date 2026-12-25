@@ -137,6 +137,9 @@ func readBody(in io.Reader) (string, error) {
 	if len(data) > maxBody {
 		return "", errors.New("the text is over 64 KiB: shorten it, or push the content and name the ref")
 	}
+	if strings.TrimSpace(string(data)) == "" {
+		return "", errors.New("no text came on stdin: echo \"...\" | grelot ...")
+	}
 	return string(data), nil
 }
 
@@ -164,7 +167,7 @@ func (r *run) reply(ctx context.Context, args []string) error {
 	}
 	text := ""
 	if *choice == "" || r.StdinPiped {
-		if text, err = readBody(r.Stdin); err != nil {
+		if text, err = readBody(r.Stdin); err != nil && *choice == "" {
 			return err
 		}
 	}
