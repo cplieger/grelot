@@ -3589,9 +3589,10 @@
             "description": "An idea, not work yet: nobody owns it and nobody is woken.",
             "type": "boolean"
           },
-          "mine": {
-            "description": "Whoever opens it owns it at once.",
-            "type": "boolean"
+          "for": {
+            "description": "Who owns it at once: the name of an agent, one's own too, or user for the\nperson.",
+            "maxLength": 48,
+            "type": "string"
           },
           "needs": {
             "description": "The tasks that must be done first.",

@@ -84,6 +84,8 @@ func TestWhomATaskWakes(t *testing.T) {
 			t.Errorf("the second is %+v, want it ready", got)
 		}
 
+		_, sent = r.open("ann", "for bob", NewTask{Path: "/workspace/lib", For: "bob"})
+		r.wakes("one opened for somebody", sent, "bob")
 		_, sent, err = r.Give(ctx, who("ann"), two.ID, "eve")
 		r.did("a gift", sent, err, "eve")
 		if m := r.box("eve").Messages; m[len(m)-1].From != "ann" || m[len(m)-1].Kind != kindNote {
@@ -255,14 +257,13 @@ func TestListingTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 		pick, _ := r.open("ann", "pick a colour", NewTask{})
-		ask, _ := r.open("ann", "ask for the limit", NewTask{})
+		ask, sent := r.open("ann", "ask for the limit", NewTask{For: person})
+		r.wakes("a question for the person", sent, "")
 		paint, _ := r.open("ann", "paint", NewTask{Needs: []uint64{ask.ID}})
 		dry, _ := r.open("ann", "let it dry", NewTask{Needs: []uint64{paint.ID, pick.ID}})
 		later, _ := r.open("ann", "look at x", NewTask{Draft: true, Again: time.Now().Add(time.Hour)})
-		for _, id := range []uint64{pick.ID, ask.ID} {
-			if _, sent, err := r.Give(ctx, who("ann"), id, person); err != nil || len(sent.Woken) != 0 {
-				t.Fatalf("giving T%d to the person: %+v, %v", id, sent, err)
-			}
+		if _, sent, err := r.Give(ctx, who("ann"), pick.ID, person); err != nil || len(sent.Woken) != 0 {
+			t.Fatalf("giving T%d to the person: %+v, %v", pick.ID, sent, err)
 		}
 		list := func(q TaskQuery) string {
 			t.Helper()

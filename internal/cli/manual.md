@@ -133,7 +133,7 @@ Text is read from stdin: `echo "..." | grelot post ...`, or a quoted here-docume
 
 ### grelot task
 
-`grelot task open <path> "<title>" [--needs T1,T2] [--mine]`, more text on stdin; `draft <path> "<title>" [--again 2027-01-31]`; `show T3`; `take T3` or `take --next [<path>]`; `give T3 '@name'`, or `'@user'` when the user must decide; `free T3`; `done T3` or `drop T3`, with `[--note "<text>"]`; `change T3 [--title "<title>"] [--needs T1|none] [--open]`.
+`grelot task open <path> "<title>" [--needs T1,T2] [--mine | --for '@name']`, more text on stdin; `draft <path> "<title>" [--again 2027-01-31]`; `show T3`; `take T3` or `take --next [<path>]`; `give T3 '@name'`; `free T3`; `done T3` or `drop T3`, with `[--note "<text>"]`; `change T3 [--title "<title>"] [--needs T1|none] [--open]`. The name `@user` is the user: open a task for them when they must decide something, let yours need it, and ask them.
 
 ### grelot watch
 

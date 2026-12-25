@@ -62,7 +62,11 @@ func TestTasks(t *testing.T) {
 	has(t, "given back", ann.must("", "task", "free", "T2"), "T2 is free for others")
 	has(t, "who had it", ann.must("", "tasks"), "T2 free, @ann had it until")
 
-	has(t, "a secret", ann.must("AKIA"+"IOSFODNN7EXAMPL2 is the key", "task", "open", "/workspace/shop", "keys"), "looks as if it held a secret", "grelot task change T4")
+	has(t, "a question for the person at once", ann.must("", "task", "open", "/workspace/shop", "which licence", "--for", "@user"), "T4 is written down", "waits for the person: tell them too")
+	if out = ann.must("", "task", "open", "/workspace/shop", "mine", "--mine") + ann.must("", "tasks", "--mine"); !strings.Contains(out, "T5 @ann") {
+		t.Errorf("one's own at once: %q", out)
+	}
+	has(t, "a secret", ann.must("AKIA"+"IOSFODNN7EXAMPL2 is the key", "task", "open", "/workspace/shop", "keys"), "looks as if it held a secret", "grelot task change T6")
 
 	for _, tc := range []struct{ args, want string }{
 		{"task", "say what to do: open, draft"},

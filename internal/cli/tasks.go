@@ -71,11 +71,9 @@ func (r *run) tasks(ctx context.Context, args []string) error {
 		q.Set(pathParam, p)
 	}
 	if *mine {
-		var me client.Myself
-		if err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: agentPath}, &me); err != nil {
+		if *of, err = r.myName(ctx); err != nil {
 			return err
 		}
-		*of = me.You.Name
 	}
 	if *of != "" {
 		q.Set("of", strings.TrimPrefix(*of, "@"))
@@ -93,6 +91,13 @@ func (r *run) tasks(ctx context.Context, args []string) error {
 		writeTaskLine(r.Stdout, &got.Tasks[i], r.now())
 	}
 	return nil
+}
+
+// myName asks for this session's name.
+func (r *run) myName(ctx context.Context) (string, error) {
+	var me client.Myself
+	err := r.ask(ctx, &client.Request{Method: http.MethodGet, Path: agentPath}, &me)
+	return me.You.Name, err
 }
 
 func plural(n int, word string) string {
@@ -206,6 +211,7 @@ func (r *run) taskNew(ctx context.Context, args []string, idea bool) error {
 	fs := flags(r.verb)
 	var needs needsFlag
 	fs.Var(&needs, "needs", "")
+	whose := fs.String("for", "", "")
 	mine := fs.Bool("mine", false, "")
 	again := fs.String("again", "", "")
 	rest, err := parse(fs, args)
@@ -213,9 +219,9 @@ func (r *run) taskNew(ctx context.Context, args []string, idea bool) error {
 		return err
 	}
 	if len(rest) != 2 {
-		return usagef(r.verb, "name the path and the title: grelot task open <path> \"<title>\" [--needs T1,T2] [--mine], or grelot task draft <path> \"<title>\" [--again 2027-01-31]; more text on stdin")
+		return usagef(r.verb, "name the path and the title: grelot task open <path> \"<title>\" [--needs T1,T2] [--mine | --for '@name'], or grelot task draft <path> \"<title>\" [--again 2027-01-31]; more text on stdin")
 	}
-	body := map[string]any{"title": rest[1], draft: idea, "mine": *mine}
+	body := map[string]any{"title": rest[1], draft: idea}
 	if body[pathParam], err = r.place(ctx, rest[0]); err != nil {
 		return err
 	}
@@ -226,6 +232,14 @@ func (r *run) taskNew(ctx context.Context, args []string, idea bool) error {
 		if body["again"], err = day(*again); err != nil {
 			return usagef(r.verb, "%v", err)
 		}
+	}
+	if *mine {
+		if *whose, err = r.myName(ctx); err != nil {
+			return err
+		}
+	}
+	if *whose != "" {
+		body["for"] = strings.TrimPrefix(*whose, "@")
 	}
 	text, err := r.optionalText()
 	if err != nil {
@@ -256,6 +270,9 @@ func (r *run) taskCall(ctx context.Context, method, path string, body any, done 
 		return err
 	}
 	fmt.Fprintf(r.Stdout, "grelot: %s %s: %s\n", tid(got.Task.ID), done, safe(got.Task.Title))
+	if got.Task.Owner == theUser {
+		fmt.Fprintln(r.Stdout, "grelot: it waits for the person: tell them too, nothing here does")
+	}
 	if len(got.Task.WaitsFor) > 0 && got.Task.State == open {
 		fmt.Fprintf(r.Stdout, "grelot: it waits for %s\n", tids(got.Task.WaitsFor))
 	}

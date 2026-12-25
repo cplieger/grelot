@@ -143,7 +143,7 @@ type NewTask struct {
 	Draft             bool
 	Again             time.Time // of a draft
 	Needs             []uint64
-	Mine              bool // the speaker owns it at once
+	For               string // who owns it at once: a name, or the person; "" for nobody
 }
 
 func checkText(text string) error {
@@ -158,7 +158,7 @@ func (n *NewTask) check() error {
 		return err
 	}
 	switch {
-	case n.Draft && n.Mine:
+	case n.Draft && n.For != "":
 		return refuse(Invalid, "a draft is nobody's: open it as a task to own it")
 	case !n.Draft && !n.Again.IsZero():
 		return refuse(Invalid, "only a draft is looked at again later")
@@ -188,8 +188,10 @@ func (t *Talk) OpenTask(ctx context.Context, s Speaker, n *NewTask) (Task, Sent,
 		if n.Draft {
 			row.State = stateDraft
 		}
-		if n.Mine {
-			row.Owner = d.mine()
+		if n.For != "" {
+			if row.Owner, err = d.receiver(n.For); err != nil {
+				return 0, err
+			}
 		}
 		d.all[id] = row
 		if err := d.need(id, n.Needs); err != nil {
@@ -211,6 +213,7 @@ func (d *desk) announce(id uint64, a *agent, n *NewTask, out *Sent) error {
 			return err
 		}
 	}
+	p.give(d.all[id].Owner.Agent, whyTask, true)
 	a.Wrote = later(a.Wrote, p.m.Ends)
 	post, err := p.number()
 	if err != nil {

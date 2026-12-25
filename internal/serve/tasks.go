@@ -118,8 +118,9 @@ type TaskNew struct {
 	Text  string `json:"text,omitempty" max:"16384"`
 	// The tasks that must be done first.
 	Needs []int `json:"needs,omitempty" max:"32"`
-	// Whoever opens it owns it at once.
-	Mine bool `json:"mine,omitempty"`
+	// Who owns it at once: the name of an agent, one's own too, or user for the
+	// person.
+	For string `json:"for,omitempty" max:"48"`
 	// An idea, not work yet: nobody owns it and nobody is woken.
 	Draft bool `json:"draft,omitempty"`
 	// Of a draft: when to look at it again.
@@ -285,7 +286,7 @@ func (s *Server) taskDone(ctx context.Context, by talk.Speaker, t *talk.Task, se
 
 func (s *Server) taskOpen(ctx context.Context, in taskOpening) (TaskDone, error) {
 	b, by := &in.Body, in.speaker(ctx)
-	n := talk.NewTask{Path: b.Path, Title: b.Title, Text: b.Text, Draft: b.Draft, Needs: numbers(b.Needs), Mine: b.Mine}
+	n := talk.NewTask{Path: b.Path, Title: b.Title, Text: b.Text, Draft: b.Draft, Needs: numbers(b.Needs), For: b.For}
 	if b.Again != nil {
 		n.Again = *b.Again
 	}
