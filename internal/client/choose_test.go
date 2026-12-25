@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 func chooseSet(t *testing.T) *provider.Set {

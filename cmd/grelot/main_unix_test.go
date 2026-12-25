@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/v2/internal/client"
 )
 
 // clientArgsEnv makes the test binary run clientCommand with the JSON

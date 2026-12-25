@@ -1,5 +1,11 @@
 github.com/cplieger/bolttable v1.3.0-dev.3 h1:lR/Hv9l/P3dnt3089YrYJMSYBiT0GXutZ/opZzjJ9Ds=
 github.com/cplieger/bolttable v1.3.0-dev.3/go.mod h1:8a/glH1liOfo8cuShAK4OHeIvXjbLGzfzaEoitRCjjw=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.33 h1:bDftlgCmKWWATCbZCche0zybYEcFoXYcldyeZ+sMzpU=
+github.com/cplieger/bolttable/v2 v2.0.0-dev.33/go.mod h1:rT2gdsTvTnYn1fhMSvUz8qUMFeH8FOf1ZIxYin3JkHE=
+github.com/cplieger/go/api v1.0.0-dev.2 h1:oOS+8t8fTLvIR9rP308p+8P2OKxze0phwpA3MHJZM/I=
+github.com/cplieger/go/api v1.0.0-dev.2/go.mod h1:tix3CFSovaK4SmBWszqROMZOqo64vCyWEYJ99HMDeAM=
+github.com/cplieger/go/core v1.0.0-dev.1 h1:VJco+Sx6XUegMPOB9wjNoBkm+lQ5mYiIgNTUdxwGpiQ=
+github.com/cplieger/go/core v1.0.0-dev.1/go.mod h1:R5SA03YF4OhOyyyNCrcsk+QN98CXMpOo89dhp3YaRvk=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.22 h1:zN3oRe7J0pjf7T61t2rFflwN1tgEIbtTFQvq3vc3NIs=
 github.com/cplieger/go/envx/v3 v3.0.0-dev.22/go.mod h1:0LwQVz+zKHv3FM3CczKK+GugpSjeLEeb4aVoAtMzQe0=
 github.com/cplieger/go/errcode v1.0.0-dev.9 h1:EiWsHdI7gobSlYHJZiY8zWpR83GqfjLBAr+z5ITMldQ=
@@ -22,6 +28,8 @@ github.com/cplieger/go/measure/v3 v3.0.0-dev.6 h1:BgB9VExWSsJ8+r8DqqmJMbLXei4Ksf
 github.com/cplieger/go/measure/v3 v3.0.0-dev.6/go.mod h1:eaRTrJbcxUd/CtwKxNTVoJ4c3O30mNc/wJmQsSNGUmA=
 github.com/cplieger/go/pathinside v1.2.0-dev.4 h1:2PNIZMkGcaJ7hr/98SaxsNTb5ZoRU6CBNvjzj0onuzE=
 github.com/cplieger/go/pathinside v1.2.0-dev.4/go.mod h1:0AeBErC3Me8BEO7YqL+B1pwMUnhcmB2/PM1fWRz/6w0=
+github.com/cplieger/go/process v1.0.0-dev.1 h1:sfGkKo9cHMvoqyrV3+0q258lZPLoTYD3e7ATRI7t0vk=
+github.com/cplieger/go/process v1.0.0-dev.1/go.mod h1:ouh4aH8NgU/4JU6mEzOk5rrpeZqrqeSOGlPsYbcsIJQ=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1 h1:VsgdcQcKz3y28RJoSp77vD5WgRCnSl1OTl+AcAc3u+Y=
 github.com/cplieger/go/proxyrule v1.0.0-dev.1/go.mod h1:gEb62MDwqpedBLboiK6S7UCM/NiyYUuYABbIolKywSQ=
 github.com/cplieger/go/slogx v1.2.0-dev.6 h1:jFf+qUR2DMFA66+a6NdW0Rk8CHffNWJOAHZeeC7K25M=

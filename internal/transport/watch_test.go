@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 // lineFile is a provider file with one door of transport; extra is spliced

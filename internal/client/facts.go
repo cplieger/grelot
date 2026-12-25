@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"path/filepath"
 
-	"github.com/cplieger/grelot/internal/protopath"
-	"github.com/cplieger/grelot/internal/statefile"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // Facts is what the client keeps from the server's last answer that named

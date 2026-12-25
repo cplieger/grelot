@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/where"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/where"
 )
 
 // toolbeltRemoteHash is the first 16 bytes of HMAC-SHA256 keyed "grelot

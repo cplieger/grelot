@@ -3,8 +3,8 @@ package hook
 import (
 	"testing"
 
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
 )
 
 func TestOneShot(t *testing.T) {

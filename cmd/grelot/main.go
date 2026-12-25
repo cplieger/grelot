@@ -12,13 +12,13 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"github.com/cplieger/grelot/internal/cli"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
-	buildver "github.com/cplieger/grelot/internal/version"
-	"github.com/cplieger/grelot/internal/where"
-	"github.com/cplieger/grelot/providers"
+	"github.com/cplieger/grelot/v2/internal/cli"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	buildver "github.com/cplieger/grelot/v2/internal/version"
+	"github.com/cplieger/grelot/v2/internal/where"
+	"github.com/cplieger/grelot/v2/providers"
 )
 
 // version is set at build time with -ldflags "-X main.version=<tag>".

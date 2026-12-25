@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/safetext"
 )
 
 // dataLabel ends the first line of each block that carries another

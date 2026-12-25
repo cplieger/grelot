@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 )
 
 // Kind is whose hook this is.

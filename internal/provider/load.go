@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cplieger/grelot/internal/yamlite"
+	"github.com/cplieger/grelot/v2/internal/yamlite"
 )
 
 const (

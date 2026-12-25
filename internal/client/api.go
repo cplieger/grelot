@@ -12,8 +12,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/cplieger/grelot/internal/safetext"
-	"github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/v2/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/version"
 )
 
 // The headers the API reads and writes.

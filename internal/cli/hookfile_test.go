@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/hook"
+	"github.com/cplieger/grelot/v2/internal/hook"
 )
 
 func TestHookFileVersion(t *testing.T) {

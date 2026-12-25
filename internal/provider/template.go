@@ -13,7 +13,7 @@ import (
 	"text/template"
 	"text/template/parse"
 
-	"github.com/cplieger/grelot/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/safetext"
 )
 
 // Data is what a door or hook output template reads. Every value is made by

@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/grelot/internal/canon"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/protopath"
+	"github.com/cplieger/grelot/v2/internal/canon"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/protopath"
 )
 
 // maxBody is the largest message body the server takes.

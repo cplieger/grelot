@@ -234,7 +234,7 @@ func TestInstallWithNoReleaseBinary(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%d files", len(files)), func(t *testing.T) {
 			ts := release(t, files)
-			pkg := "github.com/cplieger/grelot/cmd/grelot@" + target
+			pkg := "github.com/cplieger/grelot/v2/cmd/grelot@" + target
 			t.Run("go on PATH", func(t *testing.T) {
 				t.Setenv(fakeGoEnv, "1")
 				t.Setenv("GOFLAGS", "-mod=mod")
@@ -268,7 +268,7 @@ func TestInstallWithNoReleaseBinary(t *testing.T) {
 			t.Run("no go", func(t *testing.T) {
 				u, _ := newUpdater(t, ts, "linux")
 				err := u.Install(t.Context(), plan)
-				if err == nil || !strings.HasSuffix(err.Error(), "go is not on PATH; with Go installed, run: go install github.com/cplieger/grelot/cmd/grelot@"+target) {
+				if err == nil || !strings.HasSuffix(err.Error(), "go is not on PATH; with Go installed, run: go install github.com/cplieger/grelot/v2/cmd/grelot@"+target) {
 					t.Errorf("error %v, want it to end with the go install line", err)
 				}
 				unchanged(t, u)

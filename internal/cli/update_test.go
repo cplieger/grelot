@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/update"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/update"
 )
 
 // versionServer answers GET /api/version with public, or a 404 when it

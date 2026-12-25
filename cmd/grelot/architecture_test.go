@@ -392,7 +392,7 @@ func plantTree(t *testing.T, files map[string]string) string {
 // system the release ships, and the server, which runs only in the Linux
 // image.
 const (
-	clientPkg = "github.com/cplieger/grelot/cmd/grelot"
+	clientPkg = "github.com/cplieger/grelot/v2/cmd/grelot"
 	modPath   = "github.com/cplieger/grelot"
 )
 

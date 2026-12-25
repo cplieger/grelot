@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/transport"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/transport"
 )
 
 // alphaDoors is alpha with four watcher doors: tray prints a line per

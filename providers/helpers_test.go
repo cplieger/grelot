@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/cli"
-	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/proctree"
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/providers"
+	"github.com/cplieger/grelot/v2/internal/cli"
+	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/v2/internal/proctree"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/providers"
 )
 
 // testMachine is a machine id as the client reports one.

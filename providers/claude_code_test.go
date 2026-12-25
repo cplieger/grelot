@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/grelot/internal/provider"
-	"github.com/cplieger/grelot/internal/transport"
+	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/v2/internal/transport"
 )
 
 // claudeStart is the background door's start line, the first watcher door.

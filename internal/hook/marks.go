@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 )
 
 // The kinds of mark a hook keeps.

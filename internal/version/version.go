@@ -126,7 +126,7 @@ func Package(v string) string {
 	if p, ok := Parse(v); ok && beforeSplit(p) {
 		return "github.com/cplieger/grelot@" + v
 	}
-	return "github.com/cplieger/grelot/cmd/grelot@" + v
+	return "github.com/cplieger/grelot/v2/cmd/grelot@" + v
 }
 
 // lastBeforeSplit is the newest tag whose client is the module root
