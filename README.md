@@ -100,7 +100,7 @@ docker exec grelot /grelotd call settings.save_messages '{"If-Match": "\"<tag>\"
 
 A command that reads a file or other input needs `docker exec -i`.
 
-A program does the same over HTTPS with a key that holds the permission. The server describes itself at `/api/reference` for people and agents and at `/api/openapi.json` for programs.
+A program does the same over HTTPS with a key that holds the permission. The server describes itself at `/api/reference` for people and agents and at `/api/openapi.json` for programs. With `?mine=true` it shows only the calls your key opens.
 
 ## What is kept
 
