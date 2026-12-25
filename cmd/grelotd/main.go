@@ -155,6 +155,9 @@ func readSettings() (settings, error) {
 	}
 	if os.Getenv("PROXY_SECRET") != "" || os.Getenv("PROXY_SECRET_FILE") != "" {
 		s.proxySecret = env.Secret("PROXY_SECRET").Reveal()
+		if env.Err() == nil && len(s.proxySecret) < 32 {
+			return s, errors.New("PROXY_SECRET needs at least 32 characters, such as openssl rand -hex 32 makes")
+		}
 	}
 	return s, env.Err()
 }

@@ -390,7 +390,7 @@ func (p *parcel) choose(first *message, d *Draft) error {
 	if err := messages.Put(p.tx, p.m.First, first); err != nil {
 		return err
 	}
-	return tell(p.tx, p.now, first.From, p.m.First, fmt.Sprintf("The vote %d has its %d answers so far: %s. It stays open until %s", p.m.First, q.Wanted, tally(q, votes), stamp(q.Until)))
+	return tell(p.tx, p.now, first.From, p.m.First, fmt.Sprintf("The vote %d has as many answers as you wanted (%d): %s. It stays open until %s", p.m.First, q.Wanted, tally(q, votes), stamp(q.Until)))
 }
 
 // revote puts the new answer in the place of the agent's earlier one, so that
@@ -665,5 +665,5 @@ func closeVote(tx *bolttable.Tx, now time.Time, id uint64) error {
 	if err := messages.Put(tx, id, &m); err != nil {
 		return err
 	}
-	return tell(tx, now, m.From, id, fmt.Sprintf("The vote %d has ended with %d answers: %s", id, len(votes), tally(m.Question, votes)))
+	return tell(tx, now, m.From, id, fmt.Sprintf("The vote %d has ended, answers: %d. %s", id, len(votes), tally(m.Question, votes)))
 }

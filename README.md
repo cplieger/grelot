@@ -117,7 +117,7 @@ What the server must know before it can ask its store stands in the environment.
 | `OPS_ADDR` | Health and metrics. To let Prometheus read them from another container, set `:9790` | `127.0.0.1:9790` |
 | `PUBLIC_URLS` | The https addresses the server is reached by, with commas between | _(none)_ |
 | `PROXIES` | The addresses of the proxies in front, which must say in `X-Forwarded-For` and `X-Forwarded-Proto` who asks and how | _(none)_ |
-| `PROXY_SECRET` | What the proxy sends as `X-Proxy-Secret` where Docker hides its address. `PROXY_SECRET_FILE` names a file instead | _(none)_ |
+| `PROXY_SECRET` | What the proxy sends as `X-Proxy-Secret` where Docker hides its address, at least 32 characters (`openssl rand -hex 32`). `PROXY_SECRET_FILE` names a file instead | _(none)_ |
 | `HOME_NETWORKS` | Further networks that count as home, such as a second Docker network or a VPN | _(none)_ |
 | `LOG_LEVEL`, `LOG_FORMAT` | `debug`, `info`, `warn` or `error`; `text` or `json` | `info`, `text` |
 
