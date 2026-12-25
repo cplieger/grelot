@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/transport"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/transport"
 )
 
 // kiroStart is the workflow door's start line, which names where the

@@ -402,8 +402,8 @@ func plantTree(t *testing.T, files map[string]string) string {
 // system the release ships, and the server, which runs only in the Linux
 // image.
 const (
-	clientPkg = "github.com/cplieger/grelot/v2/cmd/grelot"
-	modPath   = "github.com/cplieger/grelot/v2"
+	clientPkg = "github.com/cplieger/grelot/cmd/grelot"
+	modPath   = "github.com/cplieger/grelot"
 )
 
 // clientTargets are the systems and architectures the client ships for
@@ -435,7 +435,6 @@ var clientPackages = []string{
 	modPath + "/internal/transport",
 	modPath + "/internal/update",
 	modPath + "/internal/version",
-	modPath + "/internal/where",
 	modPath + "/internal/yamlite",
 }
 

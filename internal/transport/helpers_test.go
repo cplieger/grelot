@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/internal/provider"
 )
 
 const fakeDoorArg = "fake-door"

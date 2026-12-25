@@ -123,6 +123,8 @@ func (t *Talk) mayStore(r *bolttable.ReadTx, me uint64) error {
 	return nil
 }
 
+func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
+
 func later(a, b time.Time) time.Time {
 	if a.After(b) {
 		return a
@@ -388,7 +390,7 @@ func (p *parcel) choose(first *message, d *Draft) error {
 	if err := messages.Put(p.tx, p.m.First, first); err != nil {
 		return err
 	}
-	return tell(p.tx, p.now, first.From, p.m.First, fmt.Sprintf("The vote %d has its %d answers: %s", p.m.First, q.Wanted, tally(q, votes)))
+	return tell(p.tx, p.now, first.From, p.m.First, fmt.Sprintf("The vote %d has its %d answers so far: %s. It stays open until %s", p.m.First, q.Wanted, tally(q, votes), stamp(q.Until)))
 }
 
 // revote puts the new answer in the place of the agent's earlier one, so that

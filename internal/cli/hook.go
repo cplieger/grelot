@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/hook"
-	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/hook"
+	"github.com/cplieger/grelot/internal/provider"
 )
 
 const verbHook = "hook"
@@ -294,11 +296,11 @@ func (h *hookCall) startText(ctx context.Context, role *provider.SessionStartRol
 	case refused == client.Asleep:
 		return "grelot: " + safe(err.Error()) + "\n", nil
 	case refused != "":
-		return lineUnregistered + "\n", nil
+		return lineUnregistered + "\n" + h.earlier(ctx, role.Budget), nil
 	}
 	var b strings.Builder
 	writeCard(&b, me)
-	card, line := b.String(), h.statusLine(status)+"\n"
+	card, line := b.String(), h.statusLine(status)+"\n"+h.stayAlive()
 	// The most that fits the host's limit; the leanest is printed whatever
 	// its size.
 	texts := []string{card + line + manual, card + line + lineManualLeftOut + "\n", line + lineCardLeftOut + "\n"}
@@ -311,6 +313,65 @@ func (h *hookCall) startText(ctx context.Context, role *provider.SessionStartRol
 		}
 	}
 	return texts[len(texts)-1], nil
+}
+
+// mostEarlier is how many earlier names a new session is shown.
+const mostEarlier = 3
+
+// earlier names the agents that earlier sessions of this tool were on this
+// machine and in this folder, and that nothing wakes now, with the command
+// that takes one back; "" for none. A session that was restarted has lost its
+// name that way.
+func (h *hookCall) earlier(ctx context.Context, budget time.Duration) string {
+	api, err := h.client()
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := budgetCtx(ctx, budget)
+	defer cancel()
+	here := h.folder(ctx)
+	if here == "" {
+		return ""
+	}
+	var all client.Everybody
+	if _, err := api.Do(ctx, &client.Request{Method: http.MethodGet, Path: "/api/agents", Query: url.Values{"asleep": {"true"}}}, &all); err != nil {
+		return ""
+	}
+	mine := slices.DeleteFunc(all.Agents, func(a client.Agent) bool {
+		quoted := strings.Contains(strings.Join(a.Paths, ""), "'") // would end the quotes of the command
+		return !a.SameMachine || a.Tool != h.prov.Name || a.Watched || quoted || !near(a.Paths, here)
+	})
+	slices.SortStableFunc(mine, func(a, b client.Agent) int { return lastSeen(&b).Compare(lastSeen(&a)) })
+	var out strings.Builder
+	for i := range mine[:min(len(mine), mostEarlier)] {
+		a := &mine[i]
+		fmt.Fprintf(&out, "grelot: an earlier session here was @%s, last seen %s ago. If you go on with its work, take the name and its messages back: grelot register %s --paths '%s' --desc \"<what you do>\" --take-over\n",
+			safe(a.Name), ago(h.now().Sub(lastSeen(a))), safe(a.Name), safe(strings.Join(a.Paths, ",")))
+	}
+	return out.String()
+}
+
+// folder is the hook's working directory in grelot's form, "" when it has
+// none.
+func (h *hookCall) folder(ctx context.Context) string {
+	wd, err := h.Getwd()
+	if err != nil {
+		return ""
+	}
+	paths, err := h.canonical(ctx, []string{wd})
+	if err != nil {
+		return ""
+	}
+	return paths[0]
+}
+
+// lastSeen is when a was last heard of: since the server started, or when it
+// registered or renewed.
+func lastSeen(a *client.Agent) time.Time {
+	if a.Seen != nil {
+		return *a.Seen
+	}
+	return a.Since
 }
 
 // whoAmI reads this session's agent within the role's budget.

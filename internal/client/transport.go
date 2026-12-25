@@ -233,6 +233,7 @@ const (
 	failTimeout
 	failDeadline
 	failTLS
+	failUntrusted
 	failDNS
 	failNoHost
 	failProxy
@@ -249,6 +250,7 @@ var failureText = [...]string{
 	failTimeout:      "timed out",
 	failDeadline:     "timed out",
 	failTLS:          "TLS handshake failed",
+	failUntrusted:    "its certificate is not trusted here; copy the server's data/tls-public/bundle.pem and name it as ca: in the client config",
 	failDNS:          "the host name did not resolve in time",
 	failNoHost:       "no such host",
 	failProxy:        "the proxy could not be reached",
@@ -303,7 +305,9 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 		return failCanceled
 	case ended != nil:
 		return failDeadline
-	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host),
+	case errors.As(err, &unknown):
+		return failUntrusted
+	case errors.As(err, &certErr), errors.As(err, &invalid), errors.As(err, &host),
 		errors.As(err, &recErr), errors.As(err, &alert):
 		return failTLS
 	case errors.As(err, &dnsErr):

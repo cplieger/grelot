@@ -4,8 +4,11 @@ package talk
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +24,11 @@ const (
 	// turnLapse is how long a turn lasts whose end nobody reports, and how
 	// long an agent that asked something counts as at work.
 	turnLapse = 5 * time.Minute
+	// answerTime is how long after a signal the session must have done
+	// something; else it counts as not listening.
+	answerTime = 5 * time.Minute
+	// longTurn is how long a turn that nobody ended still explains silence.
+	longTurn = time.Hour
 )
 
 // again is how long after each signal the next one goes out while its
@@ -44,6 +52,7 @@ type pulse struct {
 	sign    time.Time // the last request of the agent itself
 	turn    time.Time // when the open turn was last heard of
 	over    bool      // the session ended; its next request takes that back
+	deaf    bool      // it did not react to a signal
 	held    uint64    // the newest message a turn was held for
 	sent    []time.Time
 	told    uint64 // the newest message a signal told of
@@ -74,7 +83,9 @@ func (w *wakes) look(id uint64) {
 }
 
 // sign records that id's session did something itself.
-func (w *wakes) sign(id uint64) { w.with(id, func(p *pulse) { p.sign, p.over = time.Now(), false }) }
+func (w *wakes) sign(id uint64) {
+	w.with(id, func(p *pulse) { p.sign, p.over, p.deaf = time.Now(), false, false })
+}
 
 // pace reports whether id may send one more message now, and counts it.
 func (w *wakes) pace(id uint64) (ok bool) {
@@ -106,7 +117,7 @@ func (w *wakes) fresh(id uint64) {
 // Watched reports whether a watcher of id runs, and when id was last heard
 // of, the zero time when never since the server started.
 func (w *wakes) Watched(id uint64) (runs bool, last time.Time) {
-	w.with(id, func(p *pulse) { runs, last = p.runs(time.Now(), bridge), p.sign })
+	w.with(id, func(p *pulse) { runs, last = p.runs(time.Now(), bridge) && !p.deaf, p.sign })
 	return runs, last
 }
 
@@ -282,7 +293,7 @@ func (p *pulse) owes(now time.Time, newest uint64) (next time.Duration, send boo
 func (t *Talk) TurnBegins(ctx context.Context, s Speaker) error {
 	id, err := t.id(ctx, s)
 	if err == nil {
-		t.with(id, func(p *pulse) { p.turn, p.sign, p.over = time.Now(), time.Now(), false })
+		t.with(id, func(p *pulse) { p.turn, p.sign, p.over, p.deaf = time.Now(), time.Now(), false, false })
 	}
 	return err
 }
@@ -319,7 +330,7 @@ func (t *Talk) TurnEnds(ctx context.Context, s Speaker, again bool) (rest Rest, 
 	}
 	t.with(id, func(p *pulse) {
 		now := time.Now()
-		p.sign, p.over, p.turn = now, false, time.Time{}
+		p.sign, p.over, p.deaf, p.turn = now, false, false, time.Time{}
 		if again {
 			return
 		}
@@ -366,9 +377,66 @@ func (t *Talk) SessionEnds(ctx context.Context, s Speaker) error {
 	return err
 }
 
-// Tidy ends the votes whose time is over and forgets agents that are gone.
+// unheard lists the agents that did not react to a signal in time, each once,
+// with the newest message the signal told of. A session in a turn is busy:
+// the signal waits until that ends.
+func (w *wakes) unheard(now time.Time) map[uint64]uint64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[uint64]uint64{}
+	for id, p := range w.m {
+		busy := !p.turn.IsZero() && now.Sub(p.turn) < longTurn
+		if p.told != 0 && !p.deaf && !busy && p.sign.Before(p.toldAt) && now.Sub(p.toldAt) >= answerTime {
+			p.deaf = true
+			out[id] = p.told
+		}
+	}
+	return out
+}
+
+// tellUnheard tells whoever wrote to an agent that does not react.
+func (t *Talk) tellUnheard(ctx context.Context) error {
+	for id, told := range t.unheard(time.Now()) {
+		if err := t.DB.Update(ctx, func(tx *bolttable.Tx) error { return tellSenders(tx, id, told) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// tellSenders tells each sender of an unread message up to told, that was to
+// wake agent id, that nobody reacts there.
+func tellSenders(tx *bolttable.Tx, id, told uint64) error {
+	a, found, err := agents.Get(tx.Read(), id)
+	if err != nil || !found {
+		return err
+	}
+	unread := map[uint64][]string{}
+	if err := waiting(tx.Read(), id, &a, func(n uint64, s *slot) error {
+		m, found, err := messages.Get(tx.Read(), n)
+		if err == nil && found && s.Wakes && n <= told && m.Kind != kindNote {
+			unread[m.From] = append(unread[m.From], strconv.FormatUint(n, 10))
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, from := range slices.Sorted(maps.Keys(unread)) {
+		text := fmt.Sprintf("@%s does not react: it was told of your message %s and did nothing since. It is read when that session runs again", a.Name, strings.Join(unread[from], ", "))
+		if err := tell(tx, time.Now(), from, told, text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Tidy ends the votes whose time is over, tells of agents that do not react,
+// and forgets those that are gone.
 func (t *Talk) Tidy(ctx context.Context) error {
 	if _, err := t.closeVotes(ctx); err != nil {
+		return err
+	}
+	if err := t.tellUnheard(ctx); err != nil {
 		return err
 	}
 	return t.DB.View(ctx, func(r *bolttable.ReadTx) error {

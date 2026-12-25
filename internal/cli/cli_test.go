@@ -22,12 +22,12 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/proctree"
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/serve"
-	"github.com/cplieger/grelot/v2/internal/talk"
-	"github.com/cplieger/grelot/v2/providers"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/serve"
+	"github.com/cplieger/grelot/internal/talk"
+	"github.com/cplieger/grelot/providers"
 )
 
 // startServer runs the server's own calls over a fresh store. A token is a
@@ -90,7 +90,6 @@ func at(t *testing.T, server, machine, session string) *agent {
 	a.env = Env{
 		Lookup:   func(n string) (string, bool) { v, ok := a.vars[n]; return v, ok },
 		Hostname: func() (string, error) { return machine, nil }, Getwd: func() (string, error) { return dir, nil }, Home: func() (string, error) { return dir, nil },
-		Machine:   func(context.Context) string { return "m-" + machine },
 		Providers: set, ConfigDir: dir, Version: "v2.0.0-dev.1", Build: "v2.0.0-dev.1", PID: 300, Timeout: 10 * time.Second,
 	}
 	return a
@@ -164,7 +163,7 @@ func TestTalk(t *testing.T) {
 
 	has(t, "a vote", ann.must("Reasons.", append([]string{"vote", "/workspace/shop", "Which?", "--option", "red, dark", "--option", "blue", "--wanted=1"}, same...)...), "it wakes @bob")
 	has(t, "its answer", bob.must("", "reply", "5", "--choice", "red, dark"), "it wakes nobody")
-	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 5 has its 1 answers: red, dark 1, blue 0")
+	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 5 has its 1 answers so far: red, dark 1, blue 0. It stays open until")
 	has(t, "how it stands", ann.must("", "show", "5"), "    1  red, dark (@bob)\n    0  blue\n")
 
 	has(t, "holding", ann.must("", "hold", "/workspace/shop/a", "--why", "rewrites it"), "you hold /workspace/shop/a until")
@@ -214,7 +213,9 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 	_, _, errOut := at(t, server, "wrong", "a").run("", "me")
-	has(t, "a wrong key", errOut, "Send a key or sign in.", "config.yaml")
+	has(t, "a wrong key", errOut, "does not take this machine's key", "makes a new one", "config.yaml")
+	_, out, _ := at(t, server, "wrong", "a").run("", "watch", "--transport", "exit")
+	has(t, "its watcher", out, "(refused)")
 }
 
 func TestRegister_afterARestart(t *testing.T) {
@@ -403,6 +404,24 @@ func TestHooks(t *testing.T) {
 	if out, holds := prompt(event); !holds || !strings.Contains(out, "signal 1 is stale") {
 		t.Errorf("a read signal: %q, %v; want the turn ended", out, holds)
 	}
+
+	// A session that was restarted is shown the name it had.
+	next := at(t, server, "two", "b2")
+	next.env.Getwd = bob.env.Getwd
+	wd, _ := bob.env.Getwd()
+	bob.must("", "set", "--paths", wd)
+	out, _ = next.hook("session_start", nil)
+	has(t, "after a restart", out, "grelot: not registered.", "an earlier session here was @bob, last seen 0 min ago", "grelot register bob --paths '", "--take-over")
+	if out, _ = at(t, server, "two", "b3").hook("session_start", nil); strings.Contains(out, "earlier session") {
+		t.Errorf("a session in another folder is shown a name: %q", out)
+	}
+	if out, _ = at(t, server, "one", "b4").hook("session_start", nil); strings.Contains(out, "@bob") {
+		t.Errorf("another machine is shown bob's name: %q", out)
+	}
+	bob.vars["CLAUDE_JOB_DIR"] = "/somewhere"
+	out, _ = bob.hook("session_start", nil)
+	has(t, "a session without a window", out, "this session has no window.", "CronCreate", "# grelot\n")
+	delete(bob.vars, "CLAUDE_JOB_DIR")
 
 	// A one-shot run is left alone.
 	once := at(t, server, "two", "c")

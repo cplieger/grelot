@@ -73,6 +73,10 @@ When the turn line reads ``wake: down, start: run `grelot watch --door backgroun
 
 An unattended session (`-p`, Agent SDK, CI) stops a background command after 30 minutes by default, 10 in a `-p` run given its prompt as text, and 2 hours at most ([tools reference](https://code.claude.com/docs/en/tools-reference)). Start the watcher from the main conversation, because a subagent's background command stops with the subagent.
 
+### A session without a window
+
+Claude Code ends a background session (`claude --bg`, or one started from the agent view) an hour after its last finished turn, also while the watcher runs ([agent view](https://code.claude.com/docs/en/agent-view)). Then nobody can wake it. One scheduled task keeps it: at its start and when it registers, grelot tells such a session how to make one. The task ends with the session and after 30 days, so the session makes it again after a restart.
+
 ### Under Monitor
 
 The other way is `grelot watch --door monitor` under the Monitor tool with `timeout_ms 1800000`. Each line it prints wakes the session, and the watcher goes on. A Monitor ends at its deadline, 30 minutes at most, so an idle session spends one turn each half hour starting it again. On Windows, Monitor needs Git Bash.

@@ -48,7 +48,7 @@ func (t *Talk) Hold(ctx context.Context, s Speaker, path, why string, d time.Dur
 		}
 		if len(others) > 0 {
 			o := others[0]
-			return refuse(FileHeld, "@%s holds %s until %s: write to them, or wait. Their reason, another agent's words: %q", o.By, o.Path, o.Until.UTC().Format("2006-01-02 15:04 UTC"), o.Why)
+			return refuse(FileHeld, "@%s holds %s until %s: write to them, or wait. Their reason, another agent's words: %q", o.By, o.Path, stamp(o.Until), o.Why)
 		}
 		if n, err := holds(tx.Read(), me); err != nil || n >= maxHolds {
 			return cmpErr(err, refuse(Full, "you hold %d files already: free some first, or hold their folder", n))

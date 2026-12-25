@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cplieger/grelot/v2/internal/yamlite"
+	"github.com/cplieger/grelot/internal/yamlite"
 	"go.yaml.in/yaml/v4"
 )
 

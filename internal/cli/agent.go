@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/hook"
-	"github.com/cplieger/grelot/v2/internal/proctree"
-	"github.com/cplieger/grelot/v2/internal/protopath"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/hook"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/protopath"
 )
 
 const (
@@ -33,7 +33,6 @@ type profile struct {
 	Paths    []string `json:"paths"`
 	Host     string   `json:"host"`
 	OS       string   `json:"os"`
-	Machine  string   `json:"machine,omitempty"`
 	Lease    int      `json:"lease_seconds"`
 	TakeOver bool     `json:"take_over,omitempty"`
 }
@@ -71,7 +70,7 @@ func (r *run) register(ctx context.Context, args []string) error {
 	var me client.Myself
 	if err := r.call(ctx, http.MethodPost, agentPath, profile{
 		Name: strings.TrimPrefix(rest[0], "@"), About: *about, Paths: canonical, Host: cfg.Host, OS: runtime.GOOS + "/" + runtime.GOARCH,
-		Machine: r.Machine(ctx), Lease: int(ttl.Seconds()), TakeOver: *takeOver,
+		Lease: int(ttl.Seconds()), TakeOver: *takeOver,
 	}, &me); err != nil {
 		return err
 	}
@@ -83,12 +82,25 @@ func (r *run) register(ctx context.Context, args []string) error {
 		fmt.Fprintf(r.Stdout, "grelot: @%s is yours again, with its box and what it follows\n", safe(me.Agent.Name))
 	}
 	writeCard(r.Stdout, &me)
+	fmt.Fprint(r.Stdout, r.stayAlive())
 	// Every agent sees the manual whole once: at its session's start where
 	// hooks run, else here.
 	if s, err := r.session(); err != nil || !hook.ReadMarks(r.ConfigDir, r.now).Has(markManual, s) {
 		fmt.Fprint(r.Stdout, "\n"+manual)
 	}
 	return nil
+}
+
+// stayAlive is the line for a session that its host would end while it waits,
+// "" for any other.
+func (r *run) stayAlive() string {
+	if r.prov == nil || r.prov.Session.StayAlive == nil {
+		return ""
+	}
+	if v, _ := r.Lookup(r.prov.Session.StayAlive.Env); v == "" {
+		return ""
+	}
+	return "grelot: " + safe(r.prov.Session.StayAlive.Text) + "\n"
 }
 
 func (r *run) me(ctx context.Context, args []string) error {

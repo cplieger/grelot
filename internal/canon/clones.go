@@ -2,6 +2,9 @@ package canon
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,8 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cplieger/grelot/v2/internal/statefile"
-	"github.com/cplieger/grelot/v2/internal/where"
+	"github.com/cplieger/grelot/internal/statefile"
 )
 
 // ErrNoClone answers Local for a repository with no known clone here.
@@ -56,7 +58,7 @@ func (c *Clones) record(remote, toplevel string) {
 		return
 	}
 	m := c.load()
-	h := where.Remote(remote)
+	h := remoteHash(remote)
 	if slices.Contains(m[h], toplevel) {
 		return
 	}
@@ -126,5 +128,13 @@ func (r *Resolver) stillClone(ctx context.Context, root, h, repo string) bool {
 		return false
 	}
 	c := r.clone(wt)
-	return c.Remote != "" && where.Remote(c.Remote) == h && c.Repo == repo
+	return c.Remote != "" && remoteHash(c.Remote) == h && c.Repo == repo
+}
+
+// remoteHash is what the clones file keeps in place of a normalized remote,
+// so that the file names no private repository.
+func remoteHash(normalized string) string {
+	m := hmac.New(sha256.New, []byte("grelot remote"))
+	m.Write([]byte(normalized))
+	return hex.EncodeToString(m.Sum(nil)[:16])
 }

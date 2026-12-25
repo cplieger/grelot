@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
+	"github.com/cplieger/grelot/internal/client"
 )
 
 // versionTimeout bounds grelot version's one call, so a server that is

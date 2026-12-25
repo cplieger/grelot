@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-	"github.com/cplieger/grelot/v2/internal/talk"
+	"github.com/cplieger/grelot/internal/talk"
 )
 
 const (
@@ -279,7 +279,7 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 	}
 	for i := range sent.Woken {
 		w := &sent.Woken[i]
-		r := Reached{Name: w.Name, SameMachine: sent.Me.Machine != "" && w.Machine == sent.Me.Machine}
+		r := Reached{Name: w.Name, SameMachine: w.Key == sent.Me.Key}
 		listens, seen := s.Talk.Watched(w.ID)
 		// Whoever did something in the last five minutes is at work, and sees
 		// it when the turn ends.

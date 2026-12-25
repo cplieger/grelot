@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/internal/transport"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/internal/transport"
 )
 
 // codexTUI is the thread of the recorded Windows TUI.

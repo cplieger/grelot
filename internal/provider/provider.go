@@ -76,16 +76,25 @@ type OneShot struct {
 
 // Session says where the host keeps its session id.
 type Session struct {
-	Record        *Record  `yaml:"record"`
-	Env           string   `yaml:"env"`
-	Stdin         string   `yaml:"stdin"`
-	Process       []string `yaml:"process"`
-	ProcessShared []string `yaml:"process_shared"`
+	Record *Record `yaml:"record"`
+	// StayAlive is for a host that ends sessions nobody looks at.
+	StayAlive     *StayAlive `yaml:"stay_alive"`
+	Env           string     `yaml:"env"`
+	Stdin         string     `yaml:"stdin"`
+	Process       []string   `yaml:"process"`
+	ProcessShared []string   `yaml:"process_shared"`
 	// HooksWithoutEnv says the host leaves Env out of hook processes, so a
 	// hook acts as its Stdin session and ignores an Env value it inherited.
 	// Without it, a hook with no Env is another host running this
 	// provider's hook lines, and it writes nothing.
 	HooksWithoutEnv bool `yaml:"hooks_without_env"`
+}
+
+// StayAlive says what a session does so that its host does not end it while
+// it waits for messages. Env is set only in the sessions it is for.
+type StayAlive struct {
+	Env  string `yaml:"env"`
+	Text string `yaml:"text"`
 }
 
 // Record locates a session's own record in the host's state directory, read

@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/proctree"
-	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/provider"
 )
 
 // Env is what a command reads of the process it runs in.
@@ -31,9 +31,7 @@ type Env struct {
 	// Home is the user's home directory, for a ~ in a provider's paths.
 	Home func() (string, error)
 	// Now is the clock of the hooks' marks, time.Now when nil.
-	Now func() time.Time
-	// Machine is the machine id, <kind>:<hex>, or "" when unknown.
-	Machine   func(context.Context) string
+	Now       func() time.Time
 	Providers *provider.Set
 	// Processes is read for this process's ancestors; nil reads none.
 	Processes proctree.Table
@@ -200,7 +198,7 @@ func (r *run) fail(err error) int {
 	if ae, ok := errors.AsType[*client.APIError](err); ok {
 		msg := "grelot: " + ae.Msg
 		if ae.HTTP == http.StatusUnauthorized {
-			msg += fmt.Sprintf(" (%s, or the file %s names), then run grelot me", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
+			msg += fmt.Sprintf(". Whoever runs the server makes a new one; it goes as token: into %s, or into the file %s names", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
 		}
 		fmt.Fprintln(r.Stderr, msg)
 		return exitFailed

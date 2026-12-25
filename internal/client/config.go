@@ -12,10 +12,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/cplieger/grelot/v2/internal/canon"
-	"github.com/cplieger/grelot/v2/internal/safetext"
-	"github.com/cplieger/grelot/v2/internal/statefile"
-	"github.com/cplieger/grelot/v2/internal/yamlite"
+	"github.com/cplieger/grelot/internal/canon"
+	"github.com/cplieger/grelot/internal/safetext"
+	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/internal/yamlite"
 )
 
 // EnvTokenFile names a file holding the bearer token, which wins over the
@@ -34,7 +34,10 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
-	warning  string
+	// CA is a file with certificates to trust beside the system's, such as the
+	// server's own.
+	CA      string `yaml:"ca"`
+	warning string
 }
 
 // Warning says that everybody can read the config file's token, and the

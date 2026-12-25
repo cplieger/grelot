@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cplieger/grelot/v2/internal/yamlite"
+	"github.com/cplieger/grelot/internal/yamlite"
 )
 
 const (
@@ -277,6 +277,14 @@ func (s *Session) check() error {
 	}
 	if err := s.checkProcesses(); err != nil {
 		return err
+	}
+	if a := s.StayAlive; a != nil {
+		if !envNameRE.MatchString(a.Env) {
+			return &loadError{Key: "session.stay_alive.env", Problem: problemEnvName}
+		}
+		if a.Text == "" {
+			return &loadError{Key: "session.stay_alive.text", Problem: problemRequired}
+		}
 	}
 	if s.Record != nil {
 		return s.Record.check()

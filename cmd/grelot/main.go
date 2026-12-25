@@ -12,13 +12,12 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"github.com/cplieger/grelot/v2/internal/cli"
-	"github.com/cplieger/grelot/v2/internal/client"
-	"github.com/cplieger/grelot/v2/internal/proctree"
-	"github.com/cplieger/grelot/v2/internal/provider"
-	buildver "github.com/cplieger/grelot/v2/internal/version"
-	"github.com/cplieger/grelot/v2/internal/where"
-	"github.com/cplieger/grelot/v2/providers"
+	"github.com/cplieger/grelot/internal/cli"
+	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/proctree"
+	"github.com/cplieger/grelot/internal/provider"
+	buildver "github.com/cplieger/grelot/internal/version"
+	"github.com/cplieger/grelot/providers"
 )
 
 // version is set at build time with -ldflags "-X main.version=<tag>".
@@ -72,7 +71,6 @@ func clientCommand(args []string, stdout, stderr io.Writer) int {
 	return cli.Run(ctx, &cli.Env{
 		Stdin: os.Stdin, StdinPiped: piped(os.Stdin), Stdout: stdout, Stderr: stderr,
 		Lookup: os.LookupEnv, Hostname: os.Hostname, Getwd: os.Getwd, Home: os.UserHomeDir,
-		Machine:   where.Machine,
 		Providers: set, Processes: proctree.System(),
 		ConfigDir: configDir, Version: buildver.Wire(reported), Build: reported, PID: os.Getpid(),
 		CatchPipe: catchPipe,

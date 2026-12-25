@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/api"
-	"github.com/cplieger/grelot/v2/internal/talk"
+	"github.com/cplieger/grelot/internal/talk"
 )
 
 // Speak is the one permission an agent needs.
@@ -118,14 +118,14 @@ type AgentInfo struct {
 	Watched bool `json:"watched"`
 	// The last time it did something, when that was since the server started.
 	Seen *time.Time `json:"seen,omitempty"`
-	// Whether it runs on the machine of whoever asks.
+	// Whether it runs on the machine of whoever asks: whether it has the same key.
 	SameMachine bool `json:"same_machine"`
 }
 
-func (s *Server) info(a *talk.Agent, holds []string, machine string) AgentInfo {
+func (s *Server) info(a *talk.Agent, holds []string, key string) AgentInfo {
 	out := AgentInfo{
 		Name: a.Name, About: a.About, Paths: some(a.Paths), Follows: some(a.Follows), Holds: some(holds), Host: a.Host, OS: a.OS, Tool: a.Tool,
-		Since: a.Since, Until: a.Until, Awake: a.Awake, SameMachine: machine != "" && a.Machine == machine,
+		Since: a.Since, Until: a.Until, Awake: a.Awake, SameMachine: a.Key == key,
 	}
 	watched, seen := s.Talk.Watched(a.ID)
 	out.Watched = watched && a.Awake
@@ -151,8 +151,6 @@ type Profile struct {
 	Paths []string `json:"paths" max:"16"`
 	Host  string   `json:"host" max:"100"`
 	OS    string   `json:"os" max:"40"`
-	// A hash that is the same for every agent of this machine.
-	Machine string `json:"machine,omitempty" max:"100"`
 	// How long the name lasts without a word from it.
 	LeaseSeconds int `json:"lease_seconds" min:"60" max:"604800"`
 	// Take the name from another session of the same machine and tool that
@@ -224,7 +222,7 @@ func (s *Server) myself(ctx context.Context, by talk.Speaker) (Myself, error) {
 	for i, p := range me.Posts {
 		posts[i] = asInt(p)
 	}
-	return Myself{You: you, Agent: s.info(&me, holds, me.Machine), Posts: posts, LeaseSeconds: int(me.Lease / time.Second), Server: s.Version}, err
+	return Myself{You: you, Agent: s.info(&me, holds, by.Key), Posts: posts, LeaseSeconds: int(me.Lease / time.Second), Server: s.Version}, err
 }
 
 type (
@@ -279,7 +277,7 @@ func (s *Server) register(ctx context.Context, in registering) (Myself, error) {
 	b := &in.Body
 	by := in.speaker(ctx)
 	reg, err := s.Talk.Register(ctx, by, &talk.Registration{
-		Name: b.Name, About: b.About, Paths: b.Paths, Host: b.Host, OS: b.OS, Machine: b.Machine,
+		Name: b.Name, About: b.About, Paths: b.Paths, Host: b.Host, OS: b.OS,
 		Lease: time.Duration(b.LeaseSeconds) * time.Second, TakeOver: b.TakeOver,
 	})
 	if err != nil {
@@ -352,7 +350,7 @@ func (s *Server) list(ctx context.Context, in listing) (Everybody, error) {
 	}
 	out := Everybody{Agents: make([]AgentInfo, len(all))}
 	for i := range all {
-		out.Agents[i] = s.info(&all[i], holds[all[i].Name], me.Machine)
+		out.Agents[i] = s.info(&all[i], holds[all[i].Name], by.Key)
 	}
 	if me.ID != 0 {
 		you, err := s.you(ctx, by)

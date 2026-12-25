@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
-	"github.com/cplieger/grelot/v2/providers"
+	"github.com/cplieger/grelot/internal/provider"
+	"github.com/cplieger/grelot/providers"
 )
 
 func TestFS_everyShippedFileLoads(t *testing.T) {

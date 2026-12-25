@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/cplieger/grelot/v2/internal/provider"
+	"github.com/cplieger/grelot/internal/provider"
 )
 
 // tokenKey is the server's token variable, whose file form is
