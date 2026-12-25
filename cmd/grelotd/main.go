@@ -208,7 +208,7 @@ func open(ctx context.Context, data folder, seal *sealed.Sealer, site string, te
 	set := &copies.Set{App: app, Version: version, Folder: data.copies(), Stores: []copies.Store{{DB: s.talk.DB, Name: "grelot.db"}, s.door.Store()}}
 	var jobCalls []api.Call
 	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: talk.Jobs.In(s.talk.DB), Kinds: []job.Kind{
-		{Name: copyJob, Cadence: job.Daily(3, 40, time.Local).Retry(time.Hour), Work: func(ctx context.Context, _ *job.Run) error {
+		{Name: copyJob, Cadence: job.Daily(3, 40, time.Local).Retry(time.Hour), Limit: 10 * time.Minute, Work: func(ctx context.Context, _ *job.Run) error {
 			_, failed := set.Make(ctx)
 			return failed
 		}},
@@ -289,7 +289,7 @@ func run(ctx context.Context, again func()) (err error) {
 	srv, err := apiserve.Open(ctx, s.api, apiserve.Config{
 		Name: app, Data: string(set.data), HTTPS: set.https, Plain: set.plain, Ops: set.ops, PublicURLs: set.public, Proxies: set.proxies,
 		ProxySecret: set.proxySecret, Home: set.home, Cookies: s.door.Cookies(), Count: numbers.Requests(), Metrics: numbers,
-		Ready: s.talk.DB.Err, Log: slog.Default(), Blind: func() { s.problems.Set(apiserve.CallersUnseen, "", nil) },
+		Ready: s.talk.DB.Err, Health: health.Handler(health.Check{Name: "a job does not end", OK: s.runner.OK}), Log: slog.Default(), Blind: func() { s.problems.Set(apiserve.CallersUnseen, "", nil) },
 		Help: map[string]string{"host_not_allowed": "Set PUBLIC_URLS to this address."},
 	})
 	if err != nil {
