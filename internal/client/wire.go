@@ -63,7 +63,9 @@ type Agent struct {
 // carried is read already.
 type Myself struct {
 	You          You   `json:"you"`
+	Work         *Work `json:"work"`
 	Posts        []int `json:"posts"`
+	Tasks        []int `json:"tasks"`
 	Agent        Agent `json:"agent"`
 	LeaseSeconds int   `json:"lease_seconds"`
 	Back         bool  `json:"back"`
@@ -89,6 +91,7 @@ type Message struct {
 	Why     string    `json:"why"`
 	To      []string  `json:"to"`
 	ID      int       `json:"id"`
+	Task    int       `json:"task"`
 	Answers int       `json:"answers"`
 	Newer   int       `json:"newer"`
 	Replies int       `json:"replies"`
@@ -119,15 +122,79 @@ type Conversation struct {
 
 // Delivery says what became of a message.
 type Delivery struct {
-	Woken []struct {
-		Seen        *time.Time `json:"seen"`
-		Name        string     `json:"name"`
-		Listens     bool       `json:"listens"`
-		SameMachine bool       `json:"same_machine"`
-	} `json:"woken"`
-	Notes []string `json:"notes"`
-	ID    int      `json:"id"`
-	Quiet int      `json:"quiet"`
+	Woken []Reached `json:"woken"`
+	Notes []string  `json:"notes"`
+	ID    int       `json:"id"`
+	Quiet int       `json:"quiet"`
+}
+
+// Reached is an agent a message was to wake.
+type Reached struct {
+	Seen        *time.Time `json:"seen"`
+	Name        string     `json:"name"`
+	Listens     bool       `json:"listens"`
+	SameMachine bool       `json:"same_machine"`
+}
+
+// Task is a task as everybody sees it.
+type Task struct {
+	Opened    time.Time  `json:"opened"`
+	Since     *time.Time `json:"since,omitempty"`
+	Until     *time.Time `json:"until,omitempty"`
+	Closed    *time.Time `json:"closed,omitempty"`
+	Again     *time.Time `json:"again,omitempty"`
+	Path      string     `json:"path"`
+	Title     string     `json:"title"`
+	Text      string     `json:"text,omitempty"`
+	State     string     `json:"state"`
+	Note      string     `json:"note,omitempty"`
+	OpenedBy  string     `json:"opened_by"`
+	Owner     string     `json:"owner,omitempty"`
+	LastOwner string     `json:"last_owner,omitempty"`
+	ClosedBy  string     `json:"closed_by,omitempty"`
+	WaitsFor  []int      `json:"waits_for"`
+	ID        int        `json:"id"`
+	HoldsUp   int        `json:"holds_up"`
+	Message   int        `json:"message,omitempty"`
+	Ready     bool       `json:"ready"`
+}
+
+// TaskLink is a task in a chain, Depth steps away.
+type TaskLink struct {
+	Title string `json:"title"`
+	State string `json:"state"`
+	Owner string `json:"owner"`
+	ID    int    `json:"id"`
+	Depth int    `json:"depth"`
+}
+
+// Tasks is a list of tasks, with how many there are in all.
+type Tasks struct {
+	Tasks  []Task `json:"tasks"`
+	Open   int    `json:"open"`
+	Ready  int    `json:"ready"`
+	Drafts int    `json:"drafts"`
+}
+
+// TaskWhole is one task with its chains.
+type TaskWhole struct {
+	Needs    []TaskLink `json:"needs"`
+	NeededBy []TaskLink `json:"needed_by"`
+	Task     Task       `json:"task"`
+}
+
+// TaskDone is a task after a change, with whom that wakes.
+type TaskDone struct {
+	Woken []Reached `json:"woken"`
+	Notes []string  `json:"notes"`
+	Task  Task      `json:"task"`
+}
+
+// Work is what a session should know of the tasks when it starts.
+type Work struct {
+	Mine  []Task `json:"mine"`
+	Ready int    `json:"ready"`
+	Again int    `json:"again"`
 }
 
 // Signal says that something waits to be read; Newest is 0 when nothing came.

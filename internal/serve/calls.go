@@ -17,7 +17,7 @@ import (
 const Speak = "agents.speak"
 
 // SpeakAbout says it.
-const SpeakAbout = "Take part: have a name, read, write, be woken and hold files."
+const SpeakAbout = "Take part: have a name, read, write, be woken, hold files and share tasks."
 
 // The refusals. The message of each says the way out.
 var (
@@ -25,11 +25,11 @@ var (
 	asleep        = api.Code{Name: talk.Asleep, Status: http.StatusConflict, About: "The name of this session fell asleep. Register it again: its box is there."}
 	nameTaken     = api.Code{Name: talk.NameTaken, Status: http.StatusConflict, About: "Another agent has this name."}
 	notAsNeeded   = api.Code{Name: talk.Invalid, Status: http.StatusBadRequest, About: "A part does not fit; the message says which and how."}
-	notFound      = api.Code{Name: talk.NotFound, Status: http.StatusNotFound, About: "There is no such agent, message or held file, or it is not for this agent."}
+	notFound      = api.Code{Name: talk.NotFound, Status: http.StatusNotFound, About: "There is no such agent, message, task or held file, or it is not for this agent."}
 	fileHeld      = api.Code{Name: talk.FileHeld, Status: http.StatusConflict, About: "Another agent holds this file, a folder above it or something in it."}
-	stillHolds    = api.Code{Name: talk.StillHolds, Status: http.StatusConflict, About: "This agent still holds files. It frees them first."}
-	notYours      = api.Code{Name: talk.NotYours, Status: http.StatusForbidden, About: "Only who wrote a message can take it back or replace it."}
-	tooLate       = api.Code{Name: talk.TooLate, Status: http.StatusConflict, About: "The hour for changing a message, or the time of a vote, is over."}
+	stillHolds    = api.Code{Name: talk.StillHolds, Status: http.StatusConflict, About: "This agent still holds files or owns tasks. It frees them first."}
+	notYours      = api.Code{Name: talk.NotYours, Status: http.StatusForbidden, About: "Only who wrote a message can take it back or replace it, and only who owns a task can hand it on."}
+	tooLate       = api.Code{Name: talk.TooLate, Status: http.StatusConflict, About: "The hour for changing a message or the time of a vote is over, or the task is closed."}
 	full          = api.Code{Name: talk.Full, Status: http.StatusInsufficientStorage, About: "There is no room for more: too many names or held files, or the store is full."}
 	tooFast       = api.Code{Name: talk.TooFast, Status: http.StatusTooManyRequests, About: "This agent sent too many messages in the last minute."}
 	sessionOver   = api.Code{Name: talk.Over, Status: http.StatusConflict, About: "This session has ended, and its watcher with it."}
@@ -39,7 +39,7 @@ var (
 var refusals = map[string]api.Code{}
 
 func init() {
-	for _, c := range []api.Code{notRegistered, asleep, nameTaken, notAsNeeded, notFound, fileHeld, stillHolds, notYours, tooLate, replaced, full, tooFast, sessionOver} {
+	for _, c := range []api.Code{notRegistered, asleep, nameTaken, notAsNeeded, notFound, fileHeld, stillHolds, notYours, tooLate, replaced, full, tooFast, sessionOver, taskTaken} {
 		refusals[c.Name] = c
 	}
 }
@@ -192,6 +192,10 @@ type Myself struct {
 	Agent AgentInfo `json:"agent"`
 	// The posts it follows one by one.
 	Posts []int `json:"posts"`
+	// The tasks it follows.
+	Tasks []int `json:"tasks"`
+	// What there is to do, when the call asked for it.
+	Work *WorkInfo `json:"work,omitempty"`
 	// How long its name lasts each time.
 	LeaseSeconds int `json:"lease_seconds"`
 	// True when a name came back with its box.
@@ -218,11 +222,7 @@ func (s *Server) myself(ctx context.Context, by talk.Speaker) (Myself, error) {
 		}
 	}
 	you, err := s.you(ctx, by)
-	posts := make([]int, len(me.Posts))
-	for i, p := range me.Posts {
-		posts[i] = asInt(p)
-	}
-	return Myself{You: you, Agent: s.info(&me, holds, by.Key), Posts: posts, LeaseSeconds: int(me.Lease / time.Second), Server: s.Version}, err
+	return Myself{You: you, Agent: s.info(&me, holds, by.Key), Posts: ints(me.Posts), Tasks: ints(me.Tasks), LeaseSeconds: int(me.Lease / time.Second), Server: s.Version}, err
 }
 
 type (
@@ -238,6 +238,8 @@ type (
 		// The number of the signal the prompt carries. When it is read already,
 		// no turn begins and the answer says stale.
 		Signal int `query:"signal,optional" min:"1"`
+		// Also say what there is to do.
+		Work bool `query:"work,optional"`
 	}
 	changing struct {
 		asAgent
@@ -255,13 +257,14 @@ type (
 	}
 )
 
-// Following names a path or a post.
+// Following names a path, a post or a task.
 //
 //deadset:ignore DS1501 -- the API's description names it
 type Following struct {
 	Path string `json:"path,omitempty" max:"1024"`
 	// The number of a post, or of a reply for the post it stands under.
 	Post int `json:"post,omitempty"`
+	Task int `json:"task,omitempty"`
 }
 
 // Everybody lists all agents.
@@ -303,6 +306,11 @@ func (s *Server) me(ctx context.Context, in meIn) (Myself, error) {
 	}
 	out, err := s.myself(ctx, by)
 	out.Stale = stale
+	if err != nil || !in.Work {
+		return out, err
+	}
+	w, err := s.Talk.Work(ctx, by)
+	out.Work = &WorkInfo{Mine: taskInfos(w.Mine), Ready: w.Ready, Again: w.Again}
 	return out, err
 }
 
@@ -319,13 +327,20 @@ func (s *Server) leave(ctx context.Context, in leaving) (api.None, error) {
 
 func (s *Server) follow(on bool) func(context.Context, following) (Myself, error) {
 	return func(ctx context.Context, in following) (Myself, error) {
-		if in.Body.Post < 0 {
+		b, by := &in.Body, in.speaker(ctx)
+		if b.Post < 0 {
 			return Myself{}, api.Faulty("post", "out_of_range")
 		}
-		if err := s.Talk.Follow(ctx, in.speaker(ctx), in.Body.Path, uint64(in.Body.Post), on); err != nil {
+		var err error
+		if b.Task > 0 && b.Path == "" && b.Post == 0 {
+			err = s.Talk.FollowTask(ctx, by, number(b.Task), on)
+		} else {
+			err = s.Talk.Follow(ctx, by, b.Path, number(b.Post), on)
+		}
+		if err != nil {
 			return Myself{}, err
 		}
-		return s.myself(ctx, in.speaker(ctx))
+		return s.myself(ctx, by)
 	}
 }
 
@@ -384,14 +399,14 @@ func (s *Server) Calls() []api.Call {
 	send.MaxBody, send.Status = maxSend, http.StatusCreated
 	reply := agentCall("messages.reply", http.MethodPost, "/api/messages/{id}/replies", "Answers a message, or a vote. It wakes who wrote that message, who wrote the first one and who follows it; the answer to a vote wakes nobody.", api.Do(s.reply), nameTaken, notFound, notYours, tooLate, full, tooFast)
 	reply.MaxBody, reply.Status = maxSend, http.StatusCreated
-	return []api.Call{
+	return append([]api.Call{
 		{Name: "server.version", Method: http.MethodGet, Path: "/api/version", Needs: api.SignedIn, About: "Names the version of this server.", Handle: api.Do(s.version)},
 		agentCall("agent.register", http.MethodPost, "/api/agent", "Gives this session a name, or its own old name back with its box.", api.Do(s.register), nameTaken, full),
 		agentCall("agent.me", http.MethodGet, "/api/agent", "Reads this agent.", api.Do(s.me)),
 		agentCall("agent.change", http.MethodPut, "/api/agent", "Changes what this agent says of itself, or renews its name.", api.Do(s.change), nameTaken),
 		agentCall("agent.leave", http.MethodDelete, "/api/agent", "Says goodbye: the name ends, its messages stay their time.", api.Do(s.leave), stillHolds),
-		agentCall("agent.follow", http.MethodPost, "/api/agent/follow", "Follows a path or a post: what is put there wakes this agent.", api.Do(s.follow(true)), notFound),
-		agentCall("agent.unfollow", http.MethodPost, "/api/agent/unfollow", "Ends following a path or a post.", api.Do(s.follow(false))),
+		agentCall("agent.follow", http.MethodPost, "/api/agent/follow", "Follows a path, a post or a task: what is put there wakes this agent.", api.Do(s.follow(true)), notFound),
+		agentCall("agent.unfollow", http.MethodPost, "/api/agent/unfollow", "Ends following a path, a post or a task.", api.Do(s.follow(false))),
 		agentCall("agent.session_ends", http.MethodPost, "/api/agent/session-ends", "Says that this session has ended: its watcher ends too, the name and its box stay.", api.Do(s.sessionEnds)),
 		agentCall("agents.list", http.MethodGet, "/api/agents", "Lists every agent: what it works on, where, what it holds, and whether it can be woken.", api.Do(s.list)),
 		send,
@@ -406,5 +421,5 @@ func (s *Server) Calls() []api.Call {
 		agentCall("files.list", http.MethodGet, "/api/files", "Lists what is held, or what others hold over some paths.", api.Do(s.files)),
 		agentCall("files.hold", http.MethodPost, "/api/files", "Holds a file or folder. It warns others and stops nobody.", api.Do(s.hold), fileHeld, full),
 		agentCall("files.free", http.MethodPost, "/api/files/free", "Frees one held file, or all of them.", api.Do(s.free), notFound),
-	}
+	}, s.taskCalls(agentCall)...)
 }

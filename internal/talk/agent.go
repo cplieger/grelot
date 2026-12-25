@@ -38,6 +38,7 @@ const (
 	Full          = "full"
 	TooFast       = "too_fast"
 	Over          = "session_over"
+	TaskTaken     = "task_taken"
 )
 
 func refuse(code, format string, a ...any) error {
@@ -93,6 +94,7 @@ type Agent struct {
 	Paths   []string
 	Follows []string
 	Posts   []uint64
+	Tasks   []uint64 // followed ones
 	Host    string
 	OS      string
 	Tool    string
@@ -106,7 +108,7 @@ type Agent struct {
 
 func (a *agent) view(id uint64, now time.Time) Agent {
 	return Agent{
-		ID: id, Name: a.Name, About: a.About, Paths: a.Paths, Follows: a.Follows, Posts: a.Posts, Host: a.Host, OS: a.OS,
+		ID: id, Name: a.Name, About: a.About, Paths: a.Paths, Follows: a.Follows, Posts: a.Posts, Tasks: a.Tasks, Host: a.Host, OS: a.OS,
 		Tool: toolOf(a.Session), Key: a.Key, Since: a.Since, Until: a.Until, Lease: a.Lease, Awake: a.awake(now), Read: a.Read,
 	}
 }
@@ -190,7 +192,7 @@ func register(tx *bolttable.Tx, s Speaker, r *Registration, out *Registered) err
 	if err != nil {
 		return err
 	}
-	a := agent{Since: now}
+	a := agent{Since: now, Woke: now}
 	if !found {
 		id, err = newName(tx, s.Key)
 	} else {
@@ -242,10 +244,14 @@ func mayTake(s Speaker, r *Registration, old *agent, now time.Time) error {
 // while it has one, and else a new one. back says that the name was asleep or
 // in another session.
 func goOn(tx *bolttable.Tx, id uint64, old *agent, current bool, now time.Time) (a agent, back bool, err error) {
-	if old.here(now) {
-		return *old, !current || !old.awake(now), nil
+	if !old.here(now) {
+		return agent{Since: now, Woke: now, Wrote: old.Wrote}, false, emptyBox(tx, id)
 	}
-	return agent{Since: now, Wrote: old.Wrote}, false, emptyBox(tx, id)
+	a = *old
+	if !old.awake(now) {
+		a.Woke = now // its tasks are free since it slept
+	}
+	return a, !current || !old.awake(now), nil
 }
 
 // newName takes the number for a new name of key, when the key has room.
@@ -432,6 +438,25 @@ func (t *Talk) Follow(ctx context.Context, s Speaker, p string, post uint64, on 
 	return err
 }
 
+// FollowTask follows the task with that number; on=false ends it. Closed ones
+// are forgotten.
+func (t *Talk) FollowTask(ctx context.Context, s Speaker, id uint64, on bool) error {
+	_, err := t.edit(ctx, s, func(tx *bolttable.Tx, _ uint64, a *agent) error {
+		if _, found, err := tasks.Get(tx.Read(), id); err != nil || !found && on {
+			return cmpErr(err, refuse(NotFound, "there is no task T%d", id))
+		}
+		a.Tasks = slices.DeleteFunc(slices.Clone(a.Tasks), func(old uint64) bool {
+			t, found, err := tasks.Get(tx.Read(), old)
+			return err == nil && (!found || t.closed())
+		})
+		if a.Tasks = toggle(a.Tasks, id, on); len(a.Tasks) > maxFollows {
+			return refuse(Invalid, "at most %d followed tasks: end one first with grelot unfollow", maxFollows)
+		}
+		return nil
+	})
+	return err
+}
+
 // checkFollowed refuses what names not exactly one of a path and a post.
 func checkFollowed(p string, post uint64) error {
 	if (p == "") == (post == 0) {
@@ -467,7 +492,8 @@ func toggle[T comparable](list []T, v T, on bool) []T {
 	return list
 }
 
-// Leave ends the speaker's agent. It is refused while it holds files.
+// Leave ends the speaker's agent. It is refused while it holds files or owns
+// tasks.
 func (t *Talk) Leave(ctx context.Context, s Speaker) error {
 	var gone uint64
 	err := t.DB.Update(ctx, func(tx *bolttable.Tx) error {
@@ -475,15 +501,8 @@ func (t *Talk) Leave(ctx context.Context, s Speaker) error {
 		if err != nil {
 			return err
 		}
-		var holds []string
-		if err := byBy.Scan(tx.Read(), bolttable.Range{Prefix: ordkey.AppendUint64(nil, id)}, func(h bolttable.IndexHit[string]) (bool, error) {
-			holds = append(holds, h.RowKey)
-			return true, nil
-		}); err != nil {
+		if err := keepsBack(tx.Read(), id); err != nil {
 			return err
-		}
-		if len(holds) > 0 {
-			return refuse(StillHolds, "you still hold %s: free them first with grelot release", strings.Join(holds, ", "))
 		}
 		gone = id
 		a.Left, a.Until = true, time.Now()
@@ -491,6 +510,25 @@ func (t *Talk) Leave(ctx context.Context, s Speaker) error {
 	})
 	if err == nil {
 		t.fresh(gone)
+	}
+	return err
+}
+
+// keepsBack refuses while agent id holds a file or owns a task.
+func keepsBack(r *bolttable.ReadTx, id uint64) error {
+	var holds []string
+	if err := byBy.Scan(r, bolttable.Range{Prefix: ordkey.AppendUint64(nil, id)}, func(h bolttable.IndexHit[string]) (bool, error) {
+		holds = append(holds, h.RowKey)
+		return true, nil
+	}); err != nil {
+		return err
+	}
+	if len(holds) > 0 {
+		return refuse(StillHolds, "you still hold %s: free them first with grelot release", strings.Join(holds, ", "))
+	}
+	own, err := owned(r, id)
+	if err == nil && len(own) > 0 {
+		err = refuse(StillHolds, "you still own %s: end each with grelot task done, or hand it on with grelot task free or give", strings.Join(own, ", "))
 	}
 	return err
 }

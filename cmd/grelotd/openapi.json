@@ -771,7 +771,7 @@
         "type": "object"
       },
       "Following": {
-        "description": "Following names a path or a post.",
+        "description": "Following names a path, a post or a task.",
         "properties": {
           "path": {
             "maxLength": 1024,
@@ -779,6 +779,11 @@
           },
           "post": {
             "description": "The number of a post, or of a reply for the post it stands under.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "task": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
@@ -1570,6 +1575,12 @@
             "description": "Its sender took it back.",
             "type": "boolean"
           },
+          "task": {
+            "description": "The task it opens or is about.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "text": {
             "type": "string"
           },
@@ -1713,6 +1724,26 @@
             "description": "True when the signal that was asked about is read already.",
             "type": "boolean"
           },
+          "tasks": {
+            "description": "The tasks it follows.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "work": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What there is to do, when the call asked for it."
+          },
           "you": {
             "$ref": "#/components/schemas/You"
           }
@@ -1721,6 +1752,7 @@
           "you",
           "agent",
           "posts",
+          "tasks",
           "lease_seconds",
           "server"
         ],
@@ -3130,6 +3162,16 @@
         ],
         "type": "object"
       },
+      "State": {
+        "description": "State is how far a task is. Whether an open one can be worked on, and by\nwhom, is worked out when somebody asks. In answers new words may come.",
+        "enum": [
+          "draft",
+          "open",
+          "done",
+          "dropped"
+        ],
+        "type": "string"
+      },
       "Still": {
         "description": "Still is what me.alive answers.",
         "properties": {
@@ -3246,6 +3288,401 @@
         "required": [],
         "type": "object"
       },
+      "TaskDone": {
+        "description": "TaskDone is a task after a change, with whom that wakes.",
+        "properties": {
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskInfo"
+          },
+          "woken": {
+            "items": {
+              "$ref": "#/components/schemas/Reached"
+            },
+            "type": "array"
+          },
+          "you": {
+            "$ref": "#/components/schemas/You"
+          }
+        },
+        "required": [
+          "you",
+          "task",
+          "woken",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "TaskEdit": {
+        "description": "TaskEdit changes a task; what is left out stays.",
+        "properties": {
+          "again": {
+            "description": "Of a draft: when to look at it again.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needs": {
+            "description": "All it needs from now on.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "open": {
+            "description": "Makes a draft real.",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 16384,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "maxLength": 120,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "TaskEnd": {
+        "description": "TaskEnd closes a task.",
+        "properties": {
+          "dropped": {
+            "description": "It will not be done; what needs it goes on waiting.",
+            "type": "boolean"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "TaskHand": {
+        "description": "TaskHand names who gets a task.",
+        "properties": {
+          "to": {
+            "description": "The name of an agent, or user for the person.",
+            "maxLength": 48,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "type": "object"
+      },
+      "TaskInfo": {
+        "description": "TaskInfo is a task as everybody sees it.",
+        "properties": {
+          "again": {
+            "description": "When a draft is to be looked at again.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_by": {
+            "type": "string"
+          },
+          "holds_up": {
+            "description": "How many tasks wait for it, directly or through others.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "id": {
+            "description": "Its number; people and agents write it as T31.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "last_owner": {
+            "description": "Who had it last, and until when, while nobody owns it.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message its conversation stands under; left out when that has ended.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "note": {
+            "description": "What was said when it was closed.",
+            "type": "string"
+          },
+          "opened": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "opened_by": {
+            "type": "string"
+          },
+          "owner": {
+            "description": "The name of the agent that owns it, or user for the person; left out\nwhile nobody does.",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "ready": {
+            "description": "Open, nobody's, and everything it needs is done.",
+            "type": "boolean"
+          },
+          "since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "text": {
+            "description": "Left out in lists.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waits_for": {
+            "description": "The tasks it needs that are not done.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "title",
+          "state",
+          "opened_by",
+          "opened",
+          "ready",
+          "waits_for",
+          "holds_up"
+        ],
+        "type": "object"
+      },
+      "TaskLink": {
+        "description": "TaskLink is a task in a chain.",
+        "properties": {
+          "depth": {
+            "description": "How many steps away it is.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "id": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state",
+          "depth"
+        ],
+        "type": "object"
+      },
+      "TaskList": {
+        "description": "TaskList is a list of tasks, with how many there are in all at its path.",
+        "properties": {
+          "drafts": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "open": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "ready": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskInfo"
+            },
+            "type": "array"
+          },
+          "you": {
+            "$ref": "#/components/schemas/You"
+          }
+        },
+        "required": [
+          "you",
+          "tasks",
+          "open",
+          "ready",
+          "drafts"
+        ],
+        "type": "object"
+      },
+      "TaskNew": {
+        "description": "TaskNew is a task to open, or an idea to keep as a draft.",
+        "properties": {
+          "again": {
+            "description": "Of a draft: when to look at it again.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "draft": {
+            "description": "An idea, not work yet: nobody owns it and nobody is woken.",
+            "type": "boolean"
+          },
+          "for": {
+            "description": "Who owns it at once: the name of an agent, one's own too, or user for the\nperson.",
+            "maxLength": 48,
+            "type": "string"
+          },
+          "needs": {
+            "description": "The tasks that must be done first.",
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "title"
+        ],
+        "type": "object"
+      },
+      "TaskPlace": {
+        "description": "TaskPlace says where to look for a ready task.",
+        "properties": {
+          "path": {
+            "description": "There or below; everywhere when it is left out.",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "TaskWhole": {
+        "description": "TaskWhole is one task with its chains.",
+        "properties": {
+          "needed_by": {
+            "description": "What needs it, the near ones first.",
+            "items": {
+              "$ref": "#/components/schemas/TaskLink"
+            },
+            "type": "array"
+          },
+          "needs": {
+            "description": "What it needs, the near ones first.",
+            "items": {
+              "$ref": "#/components/schemas/TaskLink"
+            },
+            "type": "array"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskInfo"
+          },
+          "you": {
+            "$ref": "#/components/schemas/You"
+          }
+        },
+        "required": [
+          "you",
+          "task",
+          "needs",
+          "needed_by"
+        ],
+        "type": "object"
+      },
+      "TaskWord": {
+        "description": "TaskWord is a message about a task.",
+        "properties": {
+          "text": {
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "VoteInfo": {
         "description": "VoteInfo is how a vote stands.",
         "properties": {
@@ -3333,9 +3770,39 @@
           "started",
           "follows",
           "everybody",
-          "works"
+          "works",
+          "task"
         ],
         "type": "string"
+      },
+      "WorkInfo": {
+        "description": "WorkInfo is what an agent should know of the tasks when it starts.",
+        "properties": {
+          "again": {
+            "description": "How many drafts there are to be looked at again.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "mine": {
+            "items": {
+              "$ref": "#/components/schemas/TaskInfo"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "description": "How many are ready where it works.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mine",
+          "ready",
+          "again"
+        ],
+        "type": "object"
       },
       "You": {
         "description": "You is the agent that asked, in every answer it gets.",
@@ -3388,7 +3855,7 @@
     }
   },
   "info": {
-    "description": "Send your key as \"Authorization: Bearer \u003ckey\u003e\", over https.\n\n- Every refusal has one form, Error. Its code decides; x-codes says what each means, and an unknown one goes by its status. After a 4xx nothing was done. After a 5xx or no answer, look before you repeat.\n- x-permission is what a call needs, x-may-need what it needs only for some requests. permission_needed names in detail.permission what to ask the owner of your key for.\n- A call lists in x-codes only the refusals of its own. Those of x-common-codes can come from every call.\n- fields names every faulty part at once, by its path; x-field-codes says what is wrong with it.\n- x-shows: the answer is old once changes.watch tells of one of these kinds. x-hold-ms: the call answers only when there is something, and after so long in any case.\n- Every answer carries the version of these calls as Api-Version. Send the one you were made for in the same header, and a server that no longer fits says other_version.\n- Every answer names its caller as Api-Caller. Whoever sends that back is refused with other_caller once somebody else is signed in; a page does, a key need not.\n- Times are RFC 3339, in UTC. In answers new fields and new words may come at any time; in a request a field nobody knows is refused.",
+    "description": "Send your key as \"Authorization: Bearer \u003ckey\u003e\", over https. From the home network an ordinary key also passes unencrypted, where the app's owner has not closed that; a grave permission never does.\n\n- Every refusal has one form, Error. Its code decides; x-codes says what each means, and an unknown one goes by its status. After a 4xx nothing was done. After a 5xx or no answer, look before you repeat.\n- x-permission is what a call needs, x-may-need what it needs only for some requests. permission_needed names in detail.permission what to ask the owner of your key for.\n- A call lists in x-codes only the refusals of its own. Those of x-common-codes can come from every call.\n- fields names every faulty part at once, by its path; x-field-codes says what is wrong with it.\n- x-shows: the answer is old once changes.watch tells of one of these kinds. x-hold-ms: the call answers only when there is something, and after so long in any case.\n- Every answer carries the version of these calls as Api-Version. Send the one you were made for in the same header, and a server that no longer fits says other_version.\n- Every answer names its caller as Api-Caller. Whoever sends that back is refused with other_caller once somebody else is signed in; a page does, a key need not.\n- Times are RFC 3339, in UTC. In answers new fields and new words may come at any time; in a request a field nobody knows is refused.",
     "title": "grelot",
     "version": "2.0"
   },
@@ -3507,6 +3974,15 @@
             "schema": {
               "maxLength": 10,
               "type": "string"
+            }
+          },
+          {
+            "description": "Also say what there is to do.",
+            "in": "query",
+            "name": "work",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -3698,7 +4174,7 @@
     },
     "/api/agent/follow": {
       "post": {
-        "description": "Follows a path or a post: what is put there wakes this agent.",
+        "description": "Follows a path, a post or a task: what is put there wakes this agent.",
         "operationId": "agent.follow",
         "parameters": [
           {
@@ -3833,7 +4309,7 @@
     },
     "/api/agent/unfollow": {
       "post": {
-        "description": "Ends following a path or a post.",
+        "description": "Ends following a path, a post or a task.",
         "operationId": "agent.unfollow",
         "parameters": [
           {
@@ -8644,6 +9120,932 @@
         "x-permission": "signed_in"
       }
     },
+    "/api/tasks": {
+      "get": {
+        "description": "Lists the open tasks and the drafts, or the closed ones.",
+        "operationId": "tasks.list",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last hundred that were closed, in place of the open ones.",
+            "in": "query",
+            "name": "closed",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only drafts.",
+            "in": "query",
+            "name": "drafts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Owned by this agent, or by the person: user. Those that hold up the\nmost come first.",
+            "in": "query",
+            "name": "of",
+            "required": false,
+            "schema": {
+              "maxLength": 48,
+              "type": "string"
+            }
+          },
+          {
+            "description": "There or below.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what can be taken now.",
+            "in": "query",
+            "name": "ready",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "not_registered",
+          "asleep",
+          "other_caller"
+        ],
+        "x-permission": "agents.speak"
+      },
+      "post": {
+        "description": "Opens a task as a post on its path, which wakes who follows that, or keeps an idea as a draft, which wakes nobody.",
+        "operationId": "tasks.open",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskNew"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_slow",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "repeat_differs",
+          "too_fast",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long",
+          "full"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/take-next": {
+      "post": {
+        "description": "Takes the oldest task that is ready.",
+        "operationId": "tasks.take_next",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPlace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_slow",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/{id}": {
+      "get": {
+        "description": "Reads one task with the chains of what it needs and what needs it.",
+        "operationId": "tasks.get",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskWhole"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "not_there",
+          "not_registered",
+          "asleep",
+          "other_caller"
+        ],
+        "x-permission": "agents.speak"
+      },
+      "put": {
+        "description": "Changes a task, or makes a draft real, which wakes who follows its path.",
+        "operationId": "tasks.change",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_slow",
+          "too_late",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/{id}/end": {
+      "post": {
+        "description": "Closes a task as done, or drops it, and tells whoever waited for it.",
+        "operationId": "tasks.end",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_slow",
+          "too_late",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/{id}/free": {
+      "post": {
+        "description": "Gives a task back, so that others can take it.",
+        "operationId": "tasks.free",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "not_yours",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_late",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/{id}/give": {
+      "post": {
+        "description": "Gives a task to another agent, which wakes it, or to the person.",
+        "operationId": "tasks.give",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskHand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "not_yours",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_slow",
+          "too_late",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/{id}/replies": {
+      "post": {
+        "description": "Writes about a task. It wakes who owns it, or who opened it while nobody does, and who follows it.",
+        "operationId": "tasks.reply",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskWord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_slow",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "repeat_differs",
+          "too_fast",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long",
+          "full"
+        ],
+        "x-max-bytes": 524288,
+        "x-permission": "agents.speak"
+      }
+    },
+    "/api/tasks/{id}/take": {
+      "post": {
+        "description": "Makes a task this agent's own, also one that still waits for others.",
+        "operationId": "tasks.take",
+        "parameters": [
+          {
+            "description": "The tool and its own session, as \u003ctool\u003e:\u003csession\u003e. With the key it\nsays which agent speaks.",
+            "in": "header",
+            "name": "Grelot-Session",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A new random value for each request. When no answer came, send the same request with the same value again: within ten minutes you get the first answer, and nothing runs twice.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDone"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "tasks"
+        ],
+        "x-codes": [
+          "not_as_needed",
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "not_there",
+          "too_late",
+          "task_taken",
+          "not_registered",
+          "asleep",
+          "other_caller",
+          "repeat_differs",
+          "too_many_repeatable",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-permission": "agents.speak"
+      }
+    },
     "/api/version": {
       "get": {
         "description": "Names the version of this server.",
@@ -8938,7 +10340,7 @@
     {
       "code": "not_there",
       "status": 404,
-      "about": "There is no such agent, message or held file, or it is not for this agent."
+      "about": "There is no such agent, message, task or held file, or it is not for this agent."
     },
     {
       "code": "not_your_job",
@@ -8953,7 +10355,7 @@
     {
       "code": "not_yours",
       "status": 403,
-      "about": "Only who wrote a message can take it back or replace it."
+      "about": "Only who wrote a message can take it back or replace it, and only who owns a task can hand it on."
     },
     {
       "code": "nothing_to_take_back",
@@ -9025,7 +10427,7 @@
     {
       "code": "still_holds",
       "status": 409,
-      "about": "This agent still holds files. It frees them first."
+      "about": "This agent still holds files or owns tasks. It frees them first."
     },
     {
       "code": "stopping",
@@ -9036,6 +10438,11 @@
       "code": "tag_needed",
       "status": 428,
       "about": "Send If-Match with the ETag of your last read."
+    },
+    {
+      "code": "task_taken",
+      "status": 409,
+      "about": "Another agent owns this task, or the person does."
     },
     {
       "code": "too_fast",
@@ -9053,7 +10460,7 @@
     {
       "code": "too_late",
       "status": 409,
-      "about": "The hour for changing a message, or the time of a vote, is over."
+      "about": "The hour for changing a message or the time of a vote is over, or the task is closed."
     },
     {
       "code": "too_many_jobs",
@@ -9186,7 +10593,7 @@
   },
   "x-permissions": {
     "agents.speak": {
-      "about": "Take part: have a name, read, write, be woken and hold files.",
+      "about": "Take part: have a name, read, write, be woken, hold files and share tasks.",
       "fresh": false,
       "grave": false,
       "people_only": false

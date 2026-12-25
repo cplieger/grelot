@@ -286,7 +286,7 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 // the manual, or the line that asks to register. An error is a server that
 // did not answer.
 func (h *hookCall) startText(ctx context.Context, role *provider.SessionStartRole) (string, error) {
-	me, status, err := h.whoAmI(ctx, role.Budget, url.Values{})
+	me, status, err := h.whoAmI(ctx, role.Budget, url.Values{"work": {"true"}})
 	refused := refusedAs(err)
 	switch {
 	case err != nil && refused == "":
@@ -300,7 +300,7 @@ func (h *hookCall) startText(ctx context.Context, role *provider.SessionStartRol
 	}
 	var b strings.Builder
 	writeCard(&b, me)
-	card, line := b.String(), h.statusLine(status)+"\n"+h.stayAlive()
+	card, line := b.String(), h.statusLine(status)+"\n"+workLine(me.Work)+h.stayAliveHint()
 	// The most that fits the host's limit; the leanest is printed whatever
 	// its size.
 	texts := []string{card + line + manual, card + line + lineManualLeftOut + "\n", line + lineCardLeftOut + "\n"}

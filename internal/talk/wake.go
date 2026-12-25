@@ -437,7 +437,7 @@ func tellSenders(tx *bolttable.Tx, s *silent) error {
 	unread := map[uint64][]uint64{}
 	if err := waiting(tx.Read(), s.id, &a, func(n uint64, sl *slot) error {
 		m, found, err := messages.Get(tx.Read(), n)
-		if err == nil && found && sl.Wakes && n > s.noted && n <= s.told && m.Kind != kindNote {
+		if err == nil && found && sl.Wakes && n > s.noted && n <= s.told && m.From != 0 {
 			unread[m.From] = append(unread[m.From], n)
 		}
 		return err
@@ -455,10 +455,13 @@ func tellSenders(tx *bolttable.Tx, s *silent) error {
 	return nil
 }
 
-// Tidy ends the votes whose time is over, tells of agents that do not react,
-// and forgets those that are gone.
+// Tidy ends the votes whose time is over, frees the tasks of names that fell
+// asleep, tells of agents that do not react, and forgets those that are gone.
 func (t *Talk) Tidy(ctx context.Context) error {
 	if _, err := t.closeVotes(ctx); err != nil {
+		return err
+	}
+	if err := t.freeAsleep(ctx); err != nil {
 		return err
 	}
 	if err := t.tellUnheard(ctx); err != nil {

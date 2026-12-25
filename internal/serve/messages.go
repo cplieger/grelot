@@ -33,6 +33,8 @@ type Message struct {
 	Host string `json:"host"`
 	// The path it stands on.
 	Path string `json:"path,omitempty"`
+	// The task it opens or is about.
+	Task int `json:"task,omitempty"`
 	// Of a reply: the message all of them stand under.
 	First int `json:"first,omitempty"`
 	// Of a reply: the message it answers.
@@ -82,7 +84,7 @@ func asInt(n uint64) int { return int(min(n, math.MaxInt)) }
 
 func message(m *talk.Message) Message {
 	out := Message{
-		ID: asInt(m.ID), Kind: m.Kind, From: m.From, Host: m.Host, Path: m.Path, First: asInt(m.First), Answers: asInt(m.Answers), To: m.To,
+		ID: asInt(m.ID), Kind: m.Kind, From: m.From, Host: m.Host, Path: m.Path, Task: asInt(m.Task), First: asInt(m.First), Answers: asInt(m.Answers), To: m.To,
 		Subject: m.Subject, Text: m.Body, At: m.At, Newer: asInt(m.Newer), Taken: m.Taken, Choice: m.Choice, Replies: m.Replies, Why: m.Why, Wakes: m.Wakes,
 	}
 	if m.Vote != nil {
@@ -273,10 +275,20 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 	if err != nil {
 		return Delivery{}, err
 	}
-	out := Delivery{ID: asInt(sent.ID), Woken: []Reached{}, Quiet: sent.Quiet, Notes: some(sent.Notes)}
+	out := Delivery{ID: asInt(sent.ID), Woken: s.reached(&sent), Quiet: sent.Quiet, Notes: some(sent.Notes)}
 	if w := secretWarning(sent.ID, d.Subject, d.Body); w != "" {
 		out.Notes = append(out.Notes, w)
 	}
+	if out.You, err = s.you(ctx, by); err != nil {
+		// It is sent, whatever happened to the session since.
+		out.You = You{Name: sent.Me.Name, Until: sent.Me.Until}
+	}
+	return out, nil
+}
+
+// reached says of everybody a message was to wake whether something wakes it.
+func (s *Server) reached(sent *talk.Sent) []Reached {
+	out := make([]Reached, 0, len(sent.Woken))
 	for i := range sent.Woken {
 		w := &sent.Woken[i]
 		r := Reached{Name: w.Name, SameMachine: w.Key == sent.Me.Key}
@@ -287,13 +299,9 @@ func (s *Server) deliver(ctx context.Context, a asAgent, self *ProfileChange, d 
 		if !seen.IsZero() {
 			r.Seen = &seen
 		}
-		out.Woken = append(out.Woken, r)
+		out = append(out, r)
 	}
-	if out.You, err = s.you(ctx, by); err != nil {
-		// It is sent, whatever happened to the session since.
-		out.You = You{Name: sent.Me.Name, Until: sent.Me.Until}
-	}
-	return out, nil
+	return out
 }
 
 func (s *Server) retract(ctx context.Context, in oneMessage) (api.None, error) {

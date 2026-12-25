@@ -103,6 +103,14 @@ func (r *run) stayAlive() string {
 	return "grelot: " + safe(r.prov.Session.StayAlive.Text) + "\n"
 }
 
+// stayAliveHint is the same in one line, where the manual needs the room.
+func (r *run) stayAliveHint() string {
+	if r.stayAlive() == "" {
+		return ""
+	}
+	return "grelot: this session has no window, and its host ends it when it rests: grelot me says how to stay reachable\n"
+}
+
 func (r *run) me(ctx context.Context, args []string) error {
 	if err := r.noArgs(args); err != nil {
 		return err
@@ -112,6 +120,7 @@ func (r *run) me(ctx context.Context, args []string) error {
 		return err
 	}
 	writeCard(r.Stdout, &me)
+	fmt.Fprint(r.Stdout, r.stayAlive())
 	return nil
 }
 
@@ -140,6 +149,9 @@ func writeCard(w io.Writer, me *client.Myself) {
 	line("follows", a.Follows)
 	if len(me.Posts) > 0 {
 		fmt.Fprintf(w, "  follows messages: %s\n", strings.Trim(strings.ReplaceAll(fmt.Sprint(me.Posts), " ", ", "), "[]"))
+	}
+	if len(me.Tasks) > 0 {
+		fmt.Fprintf(w, "  follows tasks: %s\n", tids(me.Tasks))
 	}
 	line("holds", a.Holds)
 	fmt.Fprintf(w, "  the name lasts until %s, %s from each grelot renew\n", stamp(a.Until), time.Duration(me.LeaseSeconds)*time.Second)
@@ -247,12 +259,14 @@ func (r *run) following(ctx context.Context, args []string, path, done string) e
 		return err
 	}
 	if len(rest) != 1 {
-		return usagef(r.verb, "name a path, or the number of a message: grelot %s <path|number>", r.verb)
+		return usagef(r.verb, "name a path, a task, or the number of a message: grelot %s <path|T31|number>", r.verb)
 	}
 	body := map[string]any{}
 	what := "message " + rest[0]
 	if n, ok := messageID(rest[0]); ok {
 		body["post"] = n
+	} else if n, ok := taskID(rest[0]); ok {
+		body["task"], what = n, tid(n)
 	} else {
 		if what, err = r.place(ctx, rest[0]); err != nil {
 			return err
@@ -323,11 +337,7 @@ func near(l []string, p string) bool {
 // showAgents prints the answer of who, as one JSON document or a card each.
 func (r *run) showAgents(got *client.Everybody, asJSON bool) error {
 	if asJSON {
-		data, err := json.Marshal(got)
-		if err == nil {
-			_, err = fmt.Fprintln(r.Stdout, string(data))
-		}
-		return err
+		return r.printJSON(got)
 	}
 	if len(got.Agents) == 0 {
 		fmt.Fprintln(r.Stdout, "grelot: no agent matches")
@@ -336,6 +346,14 @@ func (r *run) showAgents(got *client.Everybody, asJSON bool) error {
 		writeAgent(r.Stdout, &got.Agents[i], r.now())
 	}
 	return nil
+}
+
+func (r *run) printJSON(v any) error {
+	data, err := json.Marshal(v)
+	if err == nil {
+		_, err = fmt.Fprintln(r.Stdout, string(data))
+	}
+	return err
 }
 
 func writeAgent(w io.Writer, a *client.Agent, now time.Time) {
