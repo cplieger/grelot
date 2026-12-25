@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/grelot/v2/internal/safetext"
+	"github.com/cplieger/grelot/v2/internal/statefile"
 	"github.com/cplieger/grelot/v2/internal/version"
 )
 
@@ -75,6 +77,11 @@ func newAPI(cfg *Config, lookup func(string) (string, bool), configDir string, a
 		if base, err = Transport(lookup); err != nil {
 			return nil, err
 		}
+		if cfg.CA != "" {
+			if base.TLSClientConfig.RootCAs, err = trusted(cfg.CA); err != nil {
+				return nil, err
+			}
+		}
 	} else {
 		// Unencrypted, a proxy would read the key, and the server takes none
 		// that comes through one.
@@ -86,6 +93,25 @@ func newAPI(cfg *Config, lookup func(string) (string, bool), configDir string, a
 		Timeout:       clientTimeout,
 	}
 	return &API{http: c, server: cfg.Server, token: cfg.Token, configDir: configDir}, nil
+}
+
+// maxCA bounds the file of certificates.
+const maxCA = 256 << 10
+
+// trusted is the system's certificates and those in file.
+func trusted(file string) (*x509.CertPool, error) {
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		pool = x509.NewCertPool()
+	}
+	data, err := statefile.Read(file, maxCA)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("the file ca: names in the client config cannot be read: %w", err)
+	case !pool.AppendCertsFromPEM(data):
+		return nil, fmt.Errorf("the file ca: names in the client config, %s, holds no certificate: take the server's data/tls-public/bundle.pem", file)
+	}
+	return pool, nil
 }
 
 // Transport is the transport of every call the client sends, with the
@@ -307,7 +333,11 @@ func (a *API) refusal(r *Response) error {
 	if json.Unmarshal(r.Body, &eb) != nil || eb.Message == "" {
 		eb = errorBody{Message: fmt.Sprintf("the server answered %d %s", r.Code, http.StatusText(r.Code))}
 	}
-	return &APIError{HTTP: r.Code, Msg: a.oneLine(eb.text()), Code: a.oneLine(eb.Code)}
+	msg := eb.text()
+	if eb.Code == KeyRefused { // the server's words are for people too, who can sign in
+		msg = "the server does not take this machine's key: it is wrong, or was taken away"
+	}
+	return &APIError{HTTP: r.Code, Msg: a.oneLine(msg), Code: a.oneLine(eb.Code)}
 }
 
 // Me reads the agent that asks; turn and signal are a prompt hook's.

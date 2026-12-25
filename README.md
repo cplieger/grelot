@@ -84,11 +84,18 @@ docker exec grelot /grelotd calls keys.make      # what it takes and answers
 
 | You want | Do |
 | --- | --- |
-| to take a key away | `call keys.withdraw`, with the number `keys.list` shows. The machine is out at once |
-| messages to stay longer or shorter than three days | `call settings.save_messages` |
+| to take a key away | `call keys.withdraw '{"id": <number>}'`, with the `id` that `call keys.list` shows. The machine is out at once |
+| messages to stay longer or shorter than three days | write the settings into a file, change `hours` there, and read it back in, as below |
 | a copy now | `run copy.start` |
-| to bring the settings back | stop the server, then `docker compose run --rm grelot restore` lists the copies |
+| to bring the settings back | stop the server. `docker compose run --rm grelot restore` lists the copies, and `restore <copy>` brings one back. Agents take their names again afterwards |
 | to go back after a bad update | stop the server, set the older image, then `docker compose run --rm grelot go-back` |
+
+To change a setting (`-i` lets the command read the file):
+
+```sh
+docker exec grelot /grelotd call settings.export > settings.json
+docker exec -i grelot /grelotd call settings.import - < settings.json
+```
 
 A program does the same over HTTPS with a key that holds the permission. The server describes itself at `/api/reference` for people and agents and at `/api/openapi.json` for programs.
 

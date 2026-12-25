@@ -164,7 +164,7 @@ func TestTalk(t *testing.T) {
 
 	has(t, "a vote", ann.must("Reasons.", append([]string{"vote", "/workspace/shop", "Which?", "--option", "red, dark", "--option", "blue", "--wanted=1"}, same...)...), "it wakes @bob")
 	has(t, "its answer", bob.must("", "reply", "5", "--choice", "red, dark"), "it wakes nobody")
-	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 5 has its 1 answers: red, dark 1, blue 0")
+	has(t, "the asker's box", ann.must("", "inbox"), "from grelot", "The vote 5 has its 1 answers so far: red, dark 1, blue 0. It stays open until")
 	has(t, "how it stands", ann.must("", "show", "5"), "    1  red, dark (@bob)\n    0  blue\n")
 
 	has(t, "holding", ann.must("", "hold", "/workspace/shop/a", "--why", "rewrites it"), "you hold /workspace/shop/a until")
@@ -214,7 +214,9 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 	_, _, errOut := at(t, server, "wrong", "a").run("", "me")
-	has(t, "a wrong key", errOut, "Send a key or sign in.", "config.yaml")
+	has(t, "a wrong key", errOut, "does not take this machine's key", "makes a new one", "config.yaml")
+	_, out, _ := at(t, server, "wrong", "a").run("", "watch", "--transport", "exit")
+	has(t, "its watcher", out, "(refused)")
 }
 
 func TestRegister_afterARestart(t *testing.T) {

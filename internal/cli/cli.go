@@ -200,7 +200,7 @@ func (r *run) fail(err error) int {
 	if ae, ok := errors.AsType[*client.APIError](err); ok {
 		msg := "grelot: " + ae.Msg
 		if ae.HTTP == http.StatusUnauthorized {
-			msg += fmt.Sprintf(" (%s, or the file %s names), then run grelot me", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
+			msg += fmt.Sprintf(". Whoever runs the server makes a new one; it goes as token: into %s, or into the file %s names", client.ConfigFile(r.ConfigDir), client.EnvTokenFile)
 		}
 		fmt.Fprintln(r.Stderr, msg)
 		return exitFailed

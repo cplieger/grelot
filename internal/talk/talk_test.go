@@ -161,7 +161,7 @@ func TestSend_aVoteWakesNobodyButTheAskerTwice(t *testing.T) {
 		r.send("cid", Draft{Answers: vote.ID, Choice: "blue"})
 		last := r.send("dan", Draft{Answers: vote.ID, Choice: "red"})
 		b := r.box("ann")
-		if len(b.Messages) != 1 || !b.Messages[0].Wakes || b.Messages[0].Subject != fmt.Sprintf("The vote %d has its 2 answers: red 0, blue 2", vote.ID) {
+		if len(b.Messages) != 1 || !b.Messages[0].Wakes || b.Messages[0].Subject != fmt.Sprintf("The vote %d has its 2 answers so far: red 0, blue 2. It stays open until %s", vote.ID, stamp(time.Now().Add(time.Hour))) {
 			t.Errorf("at the wanted number the asker has %+v, want one message that says so", b.Messages)
 		}
 		next, err := r.closeVotes(t.Context())

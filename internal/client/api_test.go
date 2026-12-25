@@ -2,10 +2,13 @@ package client
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -327,5 +330,36 @@ func TestDo_aRefusalNamesEveryFaultyPartAndNeverTheKey(t *testing.T) {
 	ae, ok := errors.AsType[*APIError](err)
 	if !ok || ae.Code != "invalid_request" || strings.Contains(ae.Msg, "test-token") || !strings.HasSuffix(ae.Msg, "; name out of range (2 to 48); about missing") {
 		t.Errorf("err = %+v, want both parts and no key", err)
+	}
+}
+
+// The server's own certificate is trusted once the config names it, and not
+// before.
+func TestDo_theServersOwnCertificate(t *testing.T) {
+	srv := httptest.NewTLSServer(answerJSON(http.StatusOK, `{}`))
+	t.Cleanup(srv.Close)
+	file := filepath.Join(t.TempDir(), "bundle.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(ca string) error {
+		a, err := NewOnceAPI(&Config{Server: srv.URL, Token: "test-token", CA: ca}, env(), t.TempDir())
+		if err != nil {
+			return err
+		}
+		_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/api/version"}, nil)
+		return err
+	}
+	if err := ask(""); err == nil || !strings.Contains(err.Error(), "certificate is not trusted here") || !strings.Contains(err.Error(), "ca:") {
+		t.Errorf("without ca: %v, want a line that names the certificate and ca:", err)
+	}
+	if err := ask(file); err != nil {
+		t.Errorf("with ca: %v", err)
+	}
+	if err := os.WriteFile(file, []byte("no certificate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(file); err == nil || !strings.Contains(err.Error(), "holds no certificate") {
+		t.Errorf("with a file of something else: %v", err)
 	}
 }

@@ -112,12 +112,14 @@ func (r *run) orphaned(door *provider.Door, p *provider.Provider) func() bool {
 }
 
 // The end reasons this client gives a watcher's end line, beside the
-// server's: a host process that has gone, another version of the calls, a cancel
+// server's: a host process that has gone, another version of the calls, a key
+// the server does not take, a cancel
 // such as a signal ending an exit door with no hold, and an error ending the
 // run.
 const (
 	endUpgrade   = "upgrade"
 	endOrphaned  = "orphaned"
+	endRefused   = "refused"
 	endCancelled = "cancelled"
 	endError     = "error"
 )
@@ -298,7 +300,7 @@ func holdUntil(until time.Time) time.Duration {
 // ends are the refusals that end a watcher for good, with the reason its end
 // line names.
 var ends = map[string]string{
-	client.Replaced: transport.EndReplaced, client.SessionOver: transport.EndEnded, client.NotRegistered: transport.EndNone, client.Asleep: transport.EndDormant, client.OtherVersion: endUpgrade,
+	client.Replaced: transport.EndReplaced, client.SessionOver: transport.EndEnded, client.NotRegistered: transport.EndNone, client.Asleep: transport.EndDormant, client.OtherVersion: endUpgrade, client.KeyRefused: endRefused,
 }
 
 // once sends one wait of at most hold. done is a signal or an end; neither,

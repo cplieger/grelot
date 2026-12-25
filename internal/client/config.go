@@ -34,7 +34,10 @@ type Config struct {
 	Token    string            `yaml:"token"`
 	Host     string            `yaml:"host"`
 	Provider string            `yaml:"provider"`
-	warning  string
+	// CA is a file with certificates to trust beside the system's, such as the
+	// server's own.
+	CA      string `yaml:"ca"`
+	warning string
 }
 
 // Warning says that everybody can read the config file's token, and the

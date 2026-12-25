@@ -231,7 +231,7 @@ func giveWay(tx *bolttable.Tx, s Speaker, id uint64, now time.Time) (bool, error
 func mayTake(s Speaker, r *Registration, old *agent, now time.Time) error {
 	switch {
 	case old.Key != s.Key || toolOf(old.Session) != s.tool() && old.Session != "":
-		return refuse(NameTaken, "@%s is taken until %s: choose another name", r.Name, old.ends().UTC().Format("2006-01-02 15:04 UTC"))
+		return refuse(NameTaken, "@%s is taken until %s: choose another name", r.Name, stamp(old.ends()))
 	case old.awake(now) && !r.TakeOver:
 		return refuse(NameTaken, "@%s is awake in another session of yours: if that session is gone, repeat with --take-over", r.Name)
 	}
@@ -307,7 +307,7 @@ func self(r *bolttable.ReadTx, s Speaker) (uint64, agent, error) {
 	case !found:
 		return 0, a, refuse(NotRegistered, "this session has no name: run grelot help, then grelot register")
 	case !a.awake(time.Now()):
-		return 0, a, refuse(Asleep, "@%s fell asleep at %s: run grelot register %s again, and its messages are there", a.Name, a.Until.UTC().Format("2006-01-02 15:04 UTC"), a.Name)
+		return 0, a, refuse(Asleep, "@%s fell asleep at %s: run grelot register %s again, and its messages are there", a.Name, stamp(a.Until), a.Name)
 	}
 	return id, a, nil
 }

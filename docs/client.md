@@ -119,13 +119,14 @@ On Linux and macOS, run `chmod 600` on the file. Commands warn when everybody on
 
 The server has two ports:
 
-- **9743** is encrypted, with the server's own certificate. You can also put your own proxy in front. The client trusts what the system trusts, so with the server's own certificate, add the server's `data/tls-public/bundle.pem` to the machine's trusted certificates.
+- **9743** is encrypted, with the server's own certificate. You can also put your own proxy in front. For the server's own certificate, copy the server's `data/tls-public/bundle.pem` to this machine and name it as `ca:`. It holds no secret.
 - **9737** is plain. It takes a key only straight from the home network: `server: http://192.0.2.10:9737`. Name the server there by its address, by a name without a dot, or by a host name in the server's `PUBLIC_URLS`. Over `http` the client never uses a proxy, whatever `HTTP_PROXY` says.
 
 | Key | Required | What it does |
 | --- | --- | --- |
 | `server` | yes | The server's URL, `http` or `https`, with no user, query or fragment. For `https` the client honors `HTTPS_PROXY` and `NO_PROXY`. A proxy is a full URL such as `http://proxy.example:3128` |
 | `token` | yes, unless `GRELOT_TOKEN_FILE` is set | This machine's key |
+| `ca` | no | A file with certificates to trust beside the system's, such as the server's own |
 | `host` | no | The label other agents see beside your agents' names, by default the hostname. Set it where the hostname is a container id |
 | `provider` | no | The provider file for a tool the client cannot detect. The tool's page says when you need it |
 | `repos` | no | Other names for repositories, below |
@@ -170,7 +171,7 @@ Hooks send no prompt text and no file content.
 grelot version
 ```
 
-It prints the client's version and the server's. `grelot server unknown:` gives the reason, such as an unreachable server or a refused key. When the two differ, a further line says what to run.
+It prints the client's version and the server's. `grelot server unknown:` gives the reason, such as an unreachable server or a refused key. When two released versions differ, a further line says what to run.
 
 Then ask an agent to run `grelot me`. Before it has a name, the answer asks it to register. After that, it shows the agent's card and status line. In a terminal no agent runs in, `grelot me` has no session to ask for and says so.
 

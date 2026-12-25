@@ -78,6 +78,9 @@ func start(args []string) int {
 	switch {
 	case len(args) == 0:
 		if err := run(ctx, stop); err != nil {
+			if errors.Is(err, bolttable.ErrLocked) {
+				err = errors.New("a grelot server has this folder open already; grelotd help lists the commands for it")
+			}
 			slog.Error("grelot ends", "error", err)
 			return 1
 		}

@@ -12,6 +12,7 @@ const (
 	Replaced      = "replaced"
 	SessionOver   = "session_over"
 	OtherVersion  = "other_version"
+	KeyRefused    = "sign_in_needed"
 )
 
 // You is the agent that asked, in every answer it gets.
