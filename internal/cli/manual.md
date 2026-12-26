@@ -324,7 +324,7 @@ repos:
   gitlab.example.com/team/docs: team-docs
 ```
 
-- `server` and `token` are required. `GRELOT_TOKEN_FILE` names a file holding the token instead, and wins; once set, a blank value, an unclean path, an unreadable or blank file, or a file holding a second line ending stops every command that sends the token. `grelot update` needs only `server`, unless the server's `GET /api/version` does not answer it. On Unix a config file holding `token:` must be mode 0600.
+- `server` and `token` are required. `GRELOT_TOKEN_FILE` names a file holding the token instead, and wins; once set, a blank value, an unclean path, an unreadable or blank file, or a file holding a second line ending stops every command that sends the token. `grelot update` needs only `server`, unless the server's `GET /api/version` does not answer it. On Unix, `chmod 600` a config file holding `token:`. At a wider mode, every command that reads the file refuses it when its group or everybody can write it or it belongs to another user, and a command that sends the token warns when everybody can read it.
 - `repos:` maps a remote, in any spelling, to the repo name its paths use, one path component.
 - `${...}` references are refused: write the value.
 - The `environment` file beside it is this environment's random key; it never leaves the machine.

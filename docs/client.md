@@ -115,7 +115,7 @@ server: https://grelot.example.com
 token: <the server's GRELOT_TOKEN>
 ```
 
-Then, on Linux and macOS, `chmod 600` the file. While it holds a token, commands warn when everybody on the machine can read it, and refuse it when another user can change it.
+Then, on Linux and macOS, `chmod 600` the file. While it holds a token, commands that send the token warn when everybody on the machine can read it, and every command that reads it refuses it when another user can change it.
 
 | Key | Required | What it does |
 | --- | --- | --- |
