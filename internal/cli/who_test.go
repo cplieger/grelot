@@ -32,6 +32,34 @@ func TestWho_jsonIsTheServersAnswer(t *testing.T) {
 	}
 }
 
+func TestWho_jsonEscapesWhatWouldReorderTheTerminal(t *testing.T) {
+	ts := newServer(t)
+	registerAgent(t, ts, "s-1")
+	const description = "ab\u202ecd\u2066ef"
+	ts.call(t, "alpha:s-1", false, &client.Request{Method: http.MethodPost, Path: "/v1/posts", Body: map[string]any{
+		"to": map[string]string{"path": "/workspace/docs"}, "subject": "Question", "body": "hello",
+		"identity": map[string]any{"name": noChange, "paths": []string{noChange}, "description": description},
+	}}, nil)
+	out := newAgent(t, ts, "", "").must("who", "--json", "--fields", "name,description")
+	if answer := ts.lastAnswer(t); !strings.Contains(answer, description) {
+		t.Fatalf("the server answered %q, want the description raw in it", answer)
+	}
+	if strings.ContainsAny(out, "\u202e\u2066") {
+		t.Errorf("who --json printed %q, want no raw bidirectional control", out)
+	}
+	var got struct {
+		Identities []struct {
+			Description string `json:"description"`
+		} `json:"identities"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("who --json is not one JSON object: %v", err)
+	}
+	if len(got.Identities) != 1 || got.Identities[0].Description != description {
+		t.Errorf("identities = %+v, want a program to read the description %q", got.Identities, description)
+	}
+}
+
 func TestWho_plainPrintsOneBlockPerIdentity(t *testing.T) {
 	ts := newServer(t)
 	registerAgent(t, ts, "s-1")

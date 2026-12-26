@@ -5,6 +5,7 @@
 package safetext
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -40,6 +41,21 @@ func mapLine(r rune) rune {
 // Line is s safe for one terminal line: each unsafe rune becomes a space,
 // and each byte that is not valid UTF-8 becomes U+FFFD.
 func Line(s string) string { return strings.Map(mapLine, s) }
+
+// JSON is the JSON text b safe to print: each unsafe rune becomes its \u
+// escape, so a program reads the same values. In valid JSON a tab, LF or CR
+// stands only between tokens: a tab and LF pass and a CR becomes a space.
+func JSON(b []byte) string {
+	var out strings.Builder
+	for _, r := range strings.ReplaceAll(string(b), "\r", " ") {
+		if unsafeRune(r) && r != '\t' && r != '\n' {
+			fmt.Fprintf(&out, `\u%04x`, r)
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
 
 // Redact is Line(s) with "[redacted]" in place of every run of runes that
 // an occurrence of a non-empty secret touches, in s or in Line(s),

@@ -129,7 +129,7 @@ grelot --self bye
 
 ### grelot who
 
-`grelot who [<text>] [--json] [--repo <repo>] [--path <p>] [--holds <p>] [--queued <p>] [--online] [--here] [--all] [--fields '<a,b>']` lists the live identities with everything each declared: description, paths, follows, held reservations, queued paths, host label and relation, presence, and delegates under their parent. `--json` prints the server's JSON as it is. `<text>` matches name, description, host label and paths. `--repo` keeps work paths in that repo; `--path` work paths or follows overlapping it; `--holds` a held reservation overlapping it; `--queued` a queue entry overlapping it. Local paths are converted first. `--here` keeps the agents that share your environment, `--all` adds dormant ones, and `--fields` picks the JSON fields (`name` is always kept).
+`grelot who [<text>] [--json] [--repo <repo>] [--path <p>] [--holds <p>] [--queued <p>] [--online] [--here] [--all] [--fields '<a,b>']` lists the live identities with everything each declared: description, paths, follows, held reservations, queued paths, host label and relation, presence, and delegates under their parent. `--json` prints the server's JSON, with any sign that could reorder or break a terminal line as its `\u` escape. `<text>` matches name, description, host label and paths. `--repo` keeps work paths in that repo; `--path` work paths or follows overlapping it; `--holds` a held reservation overlapping it; `--queued` a queue entry overlapping it. Local paths are converted first. `--here` keeps the agents that share your environment, `--all` adds dormant ones, and `--fields` picks the JSON fields (`name` is always kept).
 
 ```
 grelot who --json --repo toolbelt --fields 'name,description,paths'

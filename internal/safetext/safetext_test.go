@@ -1,6 +1,8 @@
 package safetext
 
 import (
+	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -44,6 +46,73 @@ func TestLine(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"white space between tokens", "{\r\n\t\"a\": 1\n}\n", "{ \n\t\"a\": 1\n}\n"},
+		{"plain unicode unchanged", `"葬送のフリーレン 😀"`, `"葬送のフリーレン 😀"`},
+		{"an escape already there unchanged", `"a\u202eb"`, `"a\u202eb"`},
+		{"bidi RLO", "\"a\u202eb\"", `"a\u202eb"`},
+		{"line separator", "\"a\u2028b\"", `"a\u2028b"`},
+		{"C1 CSI", "\"a\u009bb\"", `"a\u009bb"`},
+		{"DEL", "\"a\x7fb\"", `"a\u007fb"`},
+		{"an answer that is not JSON", "a\x1b[2Jb", `a\u001b[2Jb`},
+		{"a byte that is not UTF-8", "\"a\x9bb\"", "\"a\ufffdb\""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := JSON([]byte(tt.in)); got != tt.want {
+				t.Errorf("JSON(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// Each unsafe rune a JSON string can hold raw is escaped, and a program
+// reads the same text.
+func TestJSON_everyUnsafeRune(t *testing.T) {
+	var want strings.Builder
+	for r := rune(0x7f); r <= unicode.MaxRune; r++ {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029' {
+			want.WriteRune(r)
+		}
+	}
+	out := JSON([]byte(`"` + want.String() + `"`))
+	if i := strings.IndexFunc(out, func(r rune) bool { return r > '~' }); i >= 0 {
+		t.Errorf("JSON left %q raw", out[i:])
+	}
+	var got string
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got != want.String() {
+		t.Errorf("JSON of %q reads as %q (%v)", want.String(), got, err)
+	}
+}
+
+// Whatever the server sends, no unsafe rune but a tab or LF is printed raw,
+// and what was JSON still reads as the same value.
+func FuzzJSON(f *testing.F) {
+	for _, s := range []string{
+		"{\"a\":\"\u202e\u2028\u2029\"}\r\n", "\"\\\\\u202e\"", `"\u202e"`, "{\"\u2066\":[1,\t2.5]}", "\"\x9b\"", "a\x1b[2J\rb", "",
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		out := JSON(b)
+		if i := strings.IndexFunc(out, func(r rune) bool { return unsafeRune(r) && r != '\t' && r != '\n' }); i >= 0 {
+			t.Fatalf("JSON(%q) = %q leaves an unsafe rune at %d", b, out, i)
+		}
+		var want, got any
+		if json.Unmarshal(b, &want) != nil {
+			return
+		}
+		if err := json.Unmarshal([]byte(out), &got); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("JSON(%q) = %q reads as %v (%v), want %v", b, out, got, err, want)
+		}
+	})
 }
 
 // Every rune is checked against the standard library's tables: the unsafe

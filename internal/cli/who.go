@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/safetext"
 )
 
 const (
@@ -58,7 +59,7 @@ func (r *run) who(ctx context.Context, args []string) error {
 		return err
 	}
 	if *asJSON {
-		_, err := r.Stdout.Write(resp.Body)
+		_, err := io.WriteString(r.Stdout, safetext.JSON(resp.Body))
 		return err
 	}
 	r.printStatus(resp.Status)
