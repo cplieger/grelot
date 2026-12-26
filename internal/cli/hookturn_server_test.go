@@ -126,6 +126,49 @@ func TestHookPrompt_namesTheStartLineWhenTheWakeIsDown(t *testing.T) {
 	}
 }
 
+// The turn a signal wakes asks for the watcher again when the watcher exited
+// with that signal, and not when its host polls it again.
+func TestHookPrompt_aWatcherThatExitedWithItsSignalNamesTheStartLine(t *testing.T) {
+	const start = " · wake: down, start: run the watcher · "
+	for name, tc := range map[string]struct {
+		hold  string
+		asked bool
+	}{
+		"an exit door":                {asked: true},
+		"an exit door its host polls": {hold: ", hold: 45s, idle: idle"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts := newServer(t)
+			a := turnAgent(t, ts, hookTurnFile+"doors:\n  - {name: once, layer: 2, transport: exit, start: run the watcher"+tc.hold+"}\n")
+			b, _ := registerAt(t, ts, "s-2", "bee-dev")
+			w := a.start("watch")
+			b.postTo("@toolbelt-dev", "a question")
+			if code := w.exit(t); code != 0 || !strings.HasPrefix(w.stdout.String(), "[grelot:") {
+				t.Fatalf("watch exited %d with %q, want its signal", code, w.stdout.String())
+			}
+			_, out := a.prompt("a signal")
+			if got := strings.Contains(out, start); got != tc.asked {
+				t.Errorf("turn line %q after the signal, want the start line in it: %v", out, tc.asked)
+			}
+			if got := strings.Contains(statusOf(a.must("inbox")), "wake: down"); got != tc.asked {
+				t.Errorf("the inbox says wake: down: %v, want %v", got, tc.asked)
+			}
+			if !strings.Contains(a.must("me"), "online: yes") {
+				t.Error("offline to others while it works on the message")
+			}
+			if !tc.asked {
+				return
+			}
+			a.start("watch")
+			for deadline := time.Now().Add(10 * time.Second); !strings.Contains(a.must("me"), "wake: watcher"); time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("wake: down while the watcher runs again")
+				}
+			}
+		})
+	}
+}
+
 func TestHookPrompt_unregisteredAndDormant(t *testing.T) {
 	ts := newServer(t)
 	t.Run("unregistered", func(t *testing.T) {

@@ -50,10 +50,11 @@ var errRestored = &apiError{
 // caller's identity goes out, sending a due one itself unless host push
 // works, and returns it; 204 when wait passes with none, 410 replaced once
 // a newer standing wait of the caller's session opens, and 410 restored
-// once host push takes over (pushReading.restoredAt).
+// once host push takes over (pushReading.restoredAt). exits=1 says that the
+// watcher exits with the nudge, so none runs until it is started again.
 func (s *Server) standingWait(r *http.Request, c store.Caller) (status int, body any, err error) {
 	ctx := r.Context()
-	id, wait, err := s.watchFor(r, c)
+	id, wait, exits, err := s.watchFor(r, c)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -75,6 +76,9 @@ func (s *Server) standingWait(r *http.Request, c store.Caller) (status int, body
 		case err != nil:
 			return 0, nil, err
 		case step.nudge != nil:
+			if exits {
+				s.presence.exiting(t)
+			}
 			return http.StatusOK, step.nudge, nil
 		case step.done || !s.now().Before(deadline):
 			return http.StatusNoContent, nil, nil
@@ -103,25 +107,29 @@ func waitEnd(err error) error {
 	return &apiError{status: http.StatusGone, code: code, msg: se.Msg}
 }
 
-// watchFor reads a standing wait's request: the identity it holds for and
-// how long. A refused wait holds nothing, so it never counts as held.
-func (s *Server) watchFor(r *http.Request, c store.Caller) (id uint64, wait time.Duration, err error) {
+// watchFor reads a standing wait's request: the identity it holds for, how
+// long, and whether its watcher exits with a nudge. A refused wait holds
+// nothing, so it never counts as held.
+func (s *Server) watchFor(r *http.Request, c store.Caller) (id uint64, wait time.Duration, exits bool, err error) {
 	var req watchRequest
 	if derr := decode(r, &req); derr != nil {
-		return 0, 0, derr
+		return 0, 0, false, derr
 	}
 	wait = time.Duration(req.Wait)
 	if wait <= 0 || wait > maxWait {
-		return 0, 0, badRequest(`wait must be a duration above 0 and at most 55s, such as "55s"`)
+		return 0, 0, false, badRequest(`wait must be a duration above 0 and at most 55s, such as "55s"`)
+	}
+	if exits, err = flag(r.URL.Query().Get("exits"), "exits"); err != nil {
+		return 0, 0, false, err
 	}
 	me, err := s.store.Watcher(r.Context(), c)
 	switch {
 	case err != nil:
-		return 0, 0, waitEnd(err)
+		return 0, 0, false, waitEnd(err)
 	case me.Ended:
-		return 0, 0, errSessionEnded
+		return 0, 0, false, errSessionEnded
 	}
-	return me.ID, wait, nil
+	return me.ID, wait, exits, nil
 }
 
 // watchStep is one look of a standing wait: the nudge to return, the wait

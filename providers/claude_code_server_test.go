@@ -357,7 +357,7 @@ func sessionOf(t *testing.T, dir, name string) string {
 func TestClaudeCodeGuard_namesTheHolder(t *testing.T) {
 	sc := claudeScene(t)
 	got := sc.writer.hook("guard", sc.write(sc.file))
-	want := `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"` + holderLine + `"}}` + "\n"
+	want := wantContext(t, holderLine)
 	if got.Code != 0 || got.Stdout != want || got.Stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 0, %q and no stderr", got.Code, got.Stdout, got.Stderr, want)
 	}

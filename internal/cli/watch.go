@@ -332,6 +332,10 @@ func (ws *watcher) once(ctx context.Context, hold time.Duration) (got polled, do
 		Method: http.MethodPost, Path: "/v1/events/wait",
 		Body: map[string]string{waitKey: hold.String()}, Timeout: hold + waitMargin, Once: true,
 	}
+	if ws.door.Transport == provider.TransportExit && ws.door.Hold == 0 {
+		// Only the session starts such a watcher again; a held door's host does.
+		req.Query = url.Values{"exits": {"1"}}
+	}
 	resp, err := ws.api.Do(ctx, req, nil)
 	if ae, ok := errors.AsType[*client.APIError](err); ok && ae.HTTP == http.StatusGone {
 		return polled{end: ae.Code}, true, nil

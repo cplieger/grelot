@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/grelot/internal/canon"
 	"github.com/cplieger/grelot/internal/client"
@@ -94,6 +95,9 @@ func (r *run) post(ctx context.Context, args []string) error {
 		thread = to.Path
 	}
 	r.posted(&got, rest[0], thread, finding, local)
+	if strings.TrimSpace(body) == "" {
+		fmt.Fprintln(r.Stdout, "grelot: stdin held no text, so readers see only the subject. If the message should have had a text, post again with it on stdin.")
+	}
 	return nil
 }
 
@@ -124,7 +128,7 @@ func (r *run) posted(got *client.Posted, to, thread string, finding canon.Findin
 		got.Message, safe(to), got.Thread, n.Total, n.SameEnvironment, n.Other, wokenSplit(&n))
 	if thread != "" && n.Total == 0 {
 		history, naming := "", ""
-		if w, ok := protopath.Word(safe(thread)); ok {
+		if w, ok := protopath.Word(thread); ok {
 			history, naming = " (grelot history --path "+w+")", " and that command"
 		}
 		fmt.Fprintf(r.Stdout, "grelot: no other agent works in or follows %s yet, so nobody got this post now: "+
@@ -266,6 +270,10 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	return r.showPage(ctx, &page, out)
 }
 
+// hostShows is about how many characters of a command's output a host shows
+// its agent. The server ends a page before it, but for one longer message.
+const hostShows = 30_000
+
 // showPage prints an inbox page to out, the command's tracked stdout, then
 // acks up to its last seq, which marks what it printed read. A page it
 // could not write whole is left unread, and any lost write fails it.
@@ -275,9 +283,17 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) e
 		return out.lost()
 	}
 	var upto uint64
+	var text strings.Builder
 	for i := range page.Entries {
-		writeEntry(out, &page.Entries[i])
+		writeEntry(&text, &page.Entries[i])
 		upto = max(upto, page.Entries[i].Seq)
+	}
+	if n := len([]rune(text.String())); n > hostShows {
+		fmt.Fprintf(out, "grelot: this page is %d characters long, and many hosts cut a command's output at about %d. If yours does, write the output of %s --last-read --full to a file and read that in parts\n",
+			n, hostShows, r.command("history", r.self))
+	}
+	for line := range strings.Lines(text.String()) {
+		fmt.Fprint(out, line)
 	}
 	if out.err != nil {
 		return fmt.Errorf("the inbox page could not be written whole (%w), so nothing was marked read: run %s and read all of its output, never through head", out.err, r.again)
@@ -378,7 +394,40 @@ func (r *run) history(ctx context.Context, args []string) error {
 	for i := range got.Entries {
 		writeEntry(r.Stdout, &got.Entries[i])
 	}
+	if q.Get("last_read") == "" && len(got.Entries) == historyLimit(q) {
+		fmt.Fprintln(r.Stdout, olderLine(got.Entries))
+	}
 	return nil
+}
+
+// maxHistory is the most entries the server answers one history read with.
+const maxHistory = 100
+
+// olderLine says after a full page es, oldest first, that older messages may
+// match, and the options that reach them. --until includes its time, so from
+// a page of one moment it would only repeat the page.
+func olderLine(es []client.Entry) string {
+	var add []string
+	if len(es) < maxHistory {
+		add = append(add, fmt.Sprintf("--limit=<n> up to %d", maxHistory))
+	}
+	if oldest := es[0].Written; oldest.Before(es[len(es)-1].Written) {
+		add = append(add, "--until="+oldest.UTC().Format(time.RFC3339Nano))
+	}
+	line := fmt.Sprintf("grelot: these are the newest %d, and there may be older ones", len(es))
+	if len(add) > 0 {
+		line += ": add " + strings.Join(add, ", or ")
+	}
+	return line
+}
+
+// historyLimit is how many entries at most the server answers q with, its
+// default when q asks for none.
+func historyLimit(q url.Values) int {
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil {
+		return n
+	}
+	return 20
 }
 
 // historyQuery maps history's flags to GET /v1/history's parameters.

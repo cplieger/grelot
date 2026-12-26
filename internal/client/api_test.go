@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -477,5 +478,32 @@ func TestDo_refusalNeverCarriesTheBearer(t *testing.T) {
 	}
 	if !strings.Contains(ae.Msg, "[redacted]") {
 		t.Errorf("Msg is %d bytes with no [redacted] mark", len(ae.Msg))
+	}
+}
+
+// "TLS handshake failed" names no cause. The usual one, an authority of one's
+// own, is repaired on this machine; an unknown one must not be trusted blindly.
+func TestDo_saysThatTheCertificateIsNotTrusted(t *testing.T) {
+	srv := httptest.NewUnstartedServer(answerJSON(http.StatusOK, `{}`))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	for name, tc := range map[string]struct {
+		server, want string
+		env          []string
+	}{
+		"the server's":     {server: srv.URL, want: "does not trust its certificate. If it comes from an authority of your own"},
+		"an HTTPS proxy's": {server: "https://grelot.example", env: []string{"HTTPS_PROXY", srv.URL}, want: "does not trust the certificate of the HTTPS proxy. If it comes from an authority of your own"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, err := NewAPI(&Config{Server: tc.server, Token: "test-token"}, env(tc.env...), "v1.1.0", t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = a.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/v1/version"}, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), tc.server) {
+				t.Errorf("err = %v, want the server and %q", err, tc.want)
+			}
+		})
 	}
 }

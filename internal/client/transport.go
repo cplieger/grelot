@@ -233,6 +233,8 @@ const (
 	failTimeout
 	failDeadline
 	failTLS
+	failUntrusted
+	failProxyCert
 	failDNS
 	failNoHost
 	failProxy
@@ -240,6 +242,8 @@ const (
 	failCanceled
 	failTooLarge
 )
+
+const ownAuthority = ". If it comes from an authority of your own, add that authority to the system's trusted certificates"
 
 var failureText = [...]string{
 	failOther:        "a network error",
@@ -249,6 +253,8 @@ var failureText = [...]string{
 	failTimeout:      "timed out",
 	failDeadline:     "timed out",
 	failTLS:          "TLS handshake failed",
+	failUntrusted:    "this machine does not trust its certificate" + ownAuthority,
+	failProxyCert:    "this machine does not trust the certificate of the HTTPS proxy" + ownAuthority,
 	failDNS:          "the host name did not resolve in time",
 	failNoHost:       "no such host",
 	failProxy:        "the proxy could not be reached",
@@ -303,7 +309,13 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 		return failCanceled
 	case ended != nil:
 		return failDeadline
-	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host),
+	case errors.As(err, &unknown) && errors.As(err, &opErr) && opErr.Op == "proxyconnect":
+		// The handshake with the proxy itself: net/http leaves one with the
+		// server behind it unwrapped.
+		return failProxyCert
+	case errors.As(err, &unknown):
+		return failUntrusted
+	case errors.As(err, &certErr), errors.As(err, &invalid), errors.As(err, &host),
 		errors.As(err, &recErr), errors.As(err, &alert):
 		return failTLS
 	case errors.As(err, &dnsErr):

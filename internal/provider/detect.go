@@ -17,6 +17,10 @@ type DetectError struct {
 }
 
 func (e *DetectError) Error() string {
+	if len(e.Matched) == 0 && len(e.Invalid) == 0 {
+		// Most often a plain terminal, where naming a host finds no session.
+		return "grelot recognises no agent's host in this shell. Let your agent run the command in its own shell. For a host grelot cannot detect, run it with --provider <name>, or set provider: <name> in the client config"
+	}
 	matched := "none matched"
 	if len(e.Matched) > 0 {
 		matched = "matched " + strings.Join(e.Matched, ", ")
@@ -43,7 +47,7 @@ func (e *NoSessionError) Error() string {
 	if e.Env == "" {
 		return fmt.Sprintf("provider %s records no session variable, so grelot has no session to bind in this shell; run with --provider <name> for the host this shell runs in", e.Provider)
 	}
-	return fmt.Sprintf("provider %s keeps its session id in %s, which this shell does not set; run with --provider <name> for the host this shell runs in", e.Provider, e.Env)
+	return fmt.Sprintf("provider %s keeps its session id in %s, which is empty or not set in this shell. Let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in", e.Provider, e.Env)
 }
 
 // Detect picks the provider for this shell. override is the --provider flag

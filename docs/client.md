@@ -115,7 +115,7 @@ server: https://grelot.example.com
 token: <the server's GRELOT_TOKEN>
 ```
 
-Then, on Linux and macOS, `chmod 600` the file. While it holds a token, commands warn when everybody on the machine can read it, and refuse it when another user can change it.
+Then, on Linux and macOS, `chmod 600` the file. While it holds a token, every command that reads it refuses it when another user can change it. When everybody on the machine can read it, every command that uses the token warns, except the hooks.
 
 | Key | Required | What it does |
 | --- | --- | --- |
@@ -126,6 +126,8 @@ Then, on Linux and macOS, `chmod 600` the file. While it holds a token, commands
 | `repos` | no | Aliases for repositories, below |
 
 `GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command rather than falling back to `token:`.
+
+The client trusts the certificates the system trusts. For an `https` server whose certificate comes from an authority of your own, add that authority to the machine's trusted certificates.
 
 Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command with one line that names the file, the key and the fix.
 
@@ -174,7 +176,9 @@ grelot me
 
 `grelot version` (or `grelot --version`, `grelot -v`) prints the client's version, then this host's hook-file notes, then the server's version, or why it is unknown, such as an unreachable server or a refused token. A client from a release, or from `go install` at a version, reports that version. One built from a clone reports what `go version -m` shows for it, such as a pseudo-version, and the server treats it as a development build. When the client is behind or ahead of the server, a further line names the server's version to install, with `grelot update --downgrade` when the server's is older. A release client is in step with a development build of its own release. A client built from a clone gets no such line, because a pseudo-version cannot be compared.
 
-In a terminal no agent runs in, this checks that the server answers and accepts your token, then says that the shell is not an agent's session and that `grelot me` in an agent's shell shows its status line and the register command. Where two hosts' variables are both set, it says so instead and asks for `--provider <name>`. In an agent's shell before it registers, it prints the status line and the register command. Once an agent has registered from this shell, it prints the identity's card, its unread messages, how messages wake it, and a line such as `machine: known (dmi) · environment: known, keyed by /home/you/.config/grelot/environment`. An error names what to fix, such as the missing config file, an unreachable server, or a token the server refuses.
+In a terminal no agent runs in, `grelot me` checks that the server answers and accepts your token. It then says that it recognises no agent's host in this shell. Where it cannot tell which of two hosts the shell belongs to, it says so instead and asks for `--provider <name>`.
+
+In an agent's shell before it registers, `grelot me` prints the status line and the register command. Once an agent has registered from this shell, it prints the identity's card, how many messages are unread, how messages wake it, and a line such as `machine: known (dmi) · environment: known, keyed by /home/you/.config/grelot/environment`. An error names what to fix, such as the missing config file, an unreachable server, or a token the server refuses.
 
 `grelot help` prints the whole manual, which is what your agents read.
 

@@ -5,6 +5,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -286,6 +287,20 @@ func TestPost_refusesABodyOver64KiB(t *testing.T) {
 	}
 }
 
+// A pipe that carried nothing, such as one from a file that is not there,
+// sends the subject alone, and only the sender can tell whether it meant that.
+func TestPost_saysWhenNoTextCame(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	const notice = "grelot: stdin held no text, so readers see only the subject."
+	for body, want := range map[string]bool{"": true, " \r\n": true, "text": false} {
+		code, out, _ := a.postIn(body, append([]string{"announce", "Notes"}, keep...)...)
+		if code != 0 || !strings.Contains(out, " posted to announce ") || strings.Contains(out, notice) != want {
+			t.Errorf("a post of %q: exit %d, %q; want it posted, and the notice: %v", body, code, out, want)
+		}
+	}
+}
+
 func TestPost_countsRecipientsByRelation(t *testing.T) {
 	ts := newServer(t)
 	a, _ := registerAt(t, ts, "s-1", "ant-dev")
@@ -396,23 +411,25 @@ func TestPost_aPathThreadNobodyHearsKeepsItForLaterFollowers(t *testing.T) {
 			t.Errorf("a later follower's history = %q, want the post nobody got", out)
 		}
 	})
-	t.Run("a path holding a quote", func(t *testing.T) {
-		quoted := filepath.ToSlash(filepath.Join(t.TempDir(), "o'reilly"))
-		if err := os.Mkdir(quoted, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		out := a.must(append([]string{"post", quoted, "Status"}, keep...)...)
-		if !strings.Contains(out, "for anyone who follows later; ") || strings.Contains(out, "grelot history") {
-			t.Errorf("output = %q, want the hint with no history command, which cannot quote the path", out)
-		}
-		for _, cmd := range regexp.MustCompile(`\((grelot [^)]*)\)`).FindAllStringSubmatch(out, -1) {
-			for _, w := range shellWords(cmd[1]) {
-				if why := unsafeWord(w); why != "" {
-					t.Errorf("printed command %q: word %q is %s", cmd[1], w, why)
+	for name, dir := range map[string]string{"a path holding a quote": "o'reilly", "a path holding a typographic quote": "o\u2019reilly", "a path the output cannot show as it is": "a\u202eb"} {
+		t.Run(name, func(t *testing.T) {
+			lone := filepath.ToSlash(filepath.Join(t.TempDir(), dir))
+			if err := os.Mkdir(lone, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			out := a.must(append([]string{"post", lone, "Status"}, keep...)...)
+			if !strings.Contains(out, "for anyone who follows later; ") || strings.Contains(out, "grelot history") || strings.Contains(out, "grelot follow") {
+				t.Errorf("output = %q, want the hints with no history or follow command, which cannot carry the path", out)
+			}
+			for _, cmd := range regexp.MustCompile(`\((grelot [^)]*)\)`).FindAllStringSubmatch(out, -1) {
+				for _, w := range shellWords(cmd[1]) {
+					if why := unsafeWord(w); why != "" {
+						t.Errorf("printed command %q: word %q is %s", cmd[1], w, why)
+					}
 				}
 			}
-		}
-	})
+		})
+	}
 	t.Run("a path another agent works in", func(t *testing.T) {
 		if out := a.must(append([]string{"post", bdir, "Status"}, keep...)...); strings.Contains(out, "nobody got") {
 			t.Errorf("output = %q, want no hint for a post someone got", out)
@@ -1252,6 +1269,52 @@ func TestHistory_mapsEveryFilter(t *testing.T) {
 	}
 }
 
+// A full page may hide older messages, which an agent that reads a thread
+// before it writes there would never learn of.
+func TestHistory_aFullPageSaysHowToReadOlderOnes(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	const posts = 22
+	for i := range posts {
+		b.mustPost("text", append([]string{"@ant-dev", fmt.Sprintf("Number %d.", i)}, keep...)...)
+		ts.clock.advance(time.Second)
+	}
+	out := a.must("history", "--with", "@bee-dev")
+	m := regexp.MustCompile(`grelot: these are the newest 20, and there may be older ones: add --limit=<n> up to 100, or (--until=\S+)\n$`).FindStringSubmatch(out)
+	if m == nil || strings.Contains(out, "Number 1.") {
+		t.Fatalf("history of %d messages = %q, want the newest 20 and how to read older ones", posts, out)
+	}
+	if older := a.must("history", "--with", "@bee-dev", m[1]); !strings.Contains(older, "Number 0.") || !strings.Contains(older, "Number 1.") || strings.Contains(older, "newest") {
+		t.Errorf("with %s = %q, want the first messages and no more to read", m[1], older)
+	}
+	if all := a.must("history", "--with", "@bee-dev", "--limit", "100"); strings.Contains(all, "newest") {
+		t.Errorf("a page with room left says there may be older ones: %q", all[len(all)-200:])
+	}
+	// --until includes its time, so it leads on only from a page that
+	// reaches back past one moment.
+	const more = "grelot: these are the newest 1, and there may be older ones: add --limit=<n> up to 100\n"
+	if one := a.must("history", "--with", "@bee-dev", "--limit", "1"); !strings.HasSuffix(one, more) {
+		t.Errorf("a page of one message ends %q, want %q", one, more)
+	}
+}
+
+// The most one read answers, all of one moment: no option reaches past it.
+func TestHistory_theFullestPageOfOneMomentNamesNoOption(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	for i := range 4 { // each may post 30 messages a minute
+		b, _ := registerAt(t, ts, fmt.Sprintf("s-b%d", i), fmt.Sprintf("bee%d-dev", i))
+		for range 25 {
+			b.mustPost("text", append([]string{"@ant-dev", "At once"}, keep...)...)
+		}
+	}
+	const line = "\ngrelot: these are the newest 100, and there may be older ones\n"
+	if out := a.must("history", "--limit", "100"); !strings.HasSuffix(out, line) {
+		t.Errorf("a full page of one moment ends %q, want %q", out[max(0, len(out)-200):], line)
+	}
+}
+
 func TestHistory_readsBothSidesAndMovesNoCursor(t *testing.T) {
 	ts := newServer(t)
 	a, _ := registerAt(t, ts, "s-1", "ant-dev")
@@ -1354,4 +1417,74 @@ func TestInbox_theMoreUnreadLineNamesTheCommandAsRun(t *testing.T) {
 	if out := shell.must("--self", "inbox", "--limit", "1"); !strings.Contains(out, "grelot: 1 more unread: run grelot --self inbox\n") {
 		t.Errorf("output = %q, want the more-unread line naming grelot --self inbox", out)
 	}
+}
+
+// A host shows its agent about 30,000 characters of a command's output, and
+// the page is marked read whole.
+func TestInbox_aPageFitsWhatAHostShows(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	send := func(body string) {
+		t.Helper()
+		b.mustPost(body, "@ant-dev", "A long one", "--name", "no change", "--paths", "no change", "--desc", "no change")
+	}
+	const posts = 10
+	for range posts {
+		send(strings.Repeat(strings.Repeat("x", 79)+"\n", 50))
+	}
+	ids := map[string]bool{}
+	for seen := 0; seen < posts; {
+		out := a.must("inbox")
+		n := strings.Count(out, "subject: A long one")
+		for _, m := range regexp.MustCompile(`(?m)^message (\d+) `).FindAllStringSubmatch(out, -1) {
+			if ids[m[1]] {
+				t.Errorf("message %s came twice", m[1])
+			}
+			ids[m[1]] = true
+		}
+		if len(ids) != seen+n {
+			t.Fatalf("%d message ids after %d messages, want one for each: %q", len(ids), seen+n, out[:min(len(out), 400)])
+		}
+		if n == 0 || len(out) > 30_000 {
+			t.Fatalf("a page of %d characters with %d of the messages, want some of them in at most 30,000", len(out), n)
+		}
+		seen += n
+		if left := strings.Contains(out, "more unread: run grelot inbox"); left != (seen < posts) {
+			t.Errorf("after %d of %d messages the page says that more are unread: %v", seen, posts, left)
+		}
+	}
+	// Each line of a body is printed behind "  | ", so short lines grow most.
+	for name, body := range map[string]string{"short lines": strings.Repeat("x\n", 2000) + "x", "empty lines": "x" + strings.Repeat("\n", 4000) + "x"} {
+		for _, args := range [][]string{{"inbox"}, {"wait", "--timeout=1s"}} {
+			t.Run(name+" through "+args[0], func(t *testing.T) {
+				for range 4 {
+					send(body)
+				}
+				for seen := 0; seen < 4; {
+					out := a.must(args...)
+					n := strings.Count(out, "subject: A long one")
+					if n == 0 || len(out) > 30_000 {
+						t.Fatalf("a page of %d characters with %d of the messages, want some of them in at most 30,000", len(out), n)
+					}
+					seen += n
+				}
+			})
+		}
+	}
+	t.Run("a longer message comes whole and alone", func(t *testing.T) {
+		send(strings.Repeat("y", 40_000))
+		send("short")
+		if out := a.must("inbox"); !strings.Contains(out, strings.Repeat("y", 40_000)) || !strings.Contains(out, "1 more unread") {
+			t.Errorf("a page of %d characters, want the long message and one more unread", len(out))
+		} else if head, _, _ := strings.Cut(out, "subject: "); !strings.Contains(head, "\ngrelot: this page is 40") || !strings.Contains(head, " grelot history --last-read --full ") {
+			t.Errorf("the page begins %q, want how to read again what a host cuts off", head)
+		}
+		if again := a.must("history", "--last-read", "--full"); !strings.Contains(again, strings.Repeat("y", 40_000)) || strings.Contains(again, "  | short\n") {
+			t.Errorf("grelot history --last-read --full gave %d characters, want the long message alone", len(again))
+		}
+		if out := a.must("inbox"); !strings.Contains(out, "  | short\n") {
+			t.Errorf("the next page %q, want the short message", out)
+		}
+	})
 }

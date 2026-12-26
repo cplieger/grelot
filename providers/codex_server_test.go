@@ -337,7 +337,7 @@ func TestCodexSubagentStop(t *testing.T) {
 func TestCodexGuard_namesTheHolder(t *testing.T) {
 	sc := codexScene(t)
 	got := sc.writer.hook("guard", sc.patch("*** Begin Patch\n*** Update File: engine.go\n@@\n-a\n+b\n*** End Patch\n", sc.clone))
-	want := `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"` + holderLine + `"}}` + "\n"
+	want := wantContext(t, holderLine)
 	if got.Code != 0 || got.Stdout != want || got.Stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 0, %q and no stderr", got.Code, got.Stdout, got.Stderr, want)
 	}
@@ -365,8 +365,8 @@ func TestCodexGuard_checksEveryFileOfThePatchInOneRequest(t *testing.T) {
 		"*** Add File: ../outside.txt\n+x\n" +
 		"*** End Patch\n"
 	got := sc.writer.hook("guard", sc.patch(patch, sc.clone))
-	docsLine := "grelot: @docs-dev holds /workspace/grelot/b until 2026-11-05 10:00 UTC (moving the docs); your write goes ahead. " +
-		"Coordinate with grelot post '@docs-dev' or reserve it after them."
+	docsLine := "grelot: @docs-dev holds \"/workspace/grelot/b\" until 2026-11-05 10:00 UTC; your write goes ahead. " +
+		"Coordinate with grelot post '@docs-dev' or reserve it after them. Their reason, another agent's words: \"moving the docs\""
 	if want := wantContext(t, holderLine, docsLine); got.Code != 0 || got.Stdout != want || got.Stderr != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", got.Code, got.Stdout, got.Stderr, want)
 	}

@@ -505,9 +505,6 @@ func (a *loadAgent) read(ctx context.Context, c *loadClient, turn, offset time.D
 			if full.Load() {
 				cnt.acksAfterFull.Add(1)
 			}
-			if len(page.Entries) < loadInboxLimit {
-				break
-			}
 		}
 		timer.Reset(turn)
 	}

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cplieger/bolttable"
@@ -17,6 +18,10 @@ import (
 const (
 	defaultInboxLimit = 20
 	maxInboxLimit     = 100
+	// maxPageText ends a page before the entry that would take its printed
+	// text past it: a host shows its agent about 30,000 characters of a
+	// command's output, and what it cuts off would be marked read.
+	maxPageText = 20_000
 )
 
 // Entry is one delivery, or in history one of the reader's own posts, as
@@ -138,10 +143,11 @@ type Held struct {
 	Shown    uint64
 }
 
-// Inbox returns up to limit of c's unexpired deliveries past read,
-// oldest first, and moves no cursor: the caller acks what it printed. It
-// records the page's highest seq as served, in the same write that clears
-// ended and refreshes last_seen, and commits only when one of them moves.
+// Inbox returns up to limit of c's unexpired deliveries past read, fewer
+// when their text passes maxPageText, oldest first, and moves no cursor:
+// the caller acks what it printed. It records the page's highest seq as
+// served, in the same write that clears ended and refreshes last_seen, and
+// commits only when one of them moves.
 // Page.Unacked is read before served moves.
 // Refusals: KindInvalid for a limit outside 0 to maxInboxLimit; KindGone
 // for a session with no live identity.
@@ -334,7 +340,8 @@ func serve(me *identityRow, out *Page) bool {
 // commits nothing.
 var errUnchanged = errors.New("store: nothing to write")
 
-// page reads up to limit of me's unexpired deliveries past read.
+// page reads up to limit of me's unexpired deliveries past read, and at
+// most maxPageText of them unless the first alone is longer.
 func (s *Store) page(r *bolttable.ReadTx, me *identityRow, limit int, now time.Time) (Page, error) {
 	var out Page
 	u, err := s.pastRead(r, me, now)
@@ -342,11 +349,16 @@ func (s *Store) page(r *bolttable.ReadTx, me *identityRow, limit int, now time.T
 		return out, err
 	}
 	out.Unread = u.Counts
+	text := 0
 	err = s.scanUnread(r, me.ID, me.Read, now, func(d *deliveryRow) error {
 		if len(out.Entries) == limit {
 			return errScanDone
 		}
 		e, eerr := s.entry(r, me, d)
+		text += e.printed()
+		if eerr == nil && len(out.Entries) > 0 && text > maxPageText {
+			return errScanDone
+		}
 		out.Entries = append(out.Entries, e)
 		return eerr
 	})
@@ -354,6 +366,13 @@ func (s *Store) page(r *bolttable.ReadTx, me *identityRow, limit int, now time.T
 		err = nil
 	}
 	return out, err
+}
+
+// printed is about how much text the client prints for e: its fields, some
+// 200 characters around them, and 4 before each line of its body.
+func (e *Entry) printed() int {
+	return 200 + len(e.ThreadPath) + len(e.From) + len(e.Host) + len(e.Via) + len(e.Subject) + len(e.Text) +
+		len(e.Body) + 4*strings.Count(e.Body, "\n")
 }
 
 // top is the page's highest seq, 0 for an empty page.

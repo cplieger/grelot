@@ -55,6 +55,12 @@ func TestWord(t *testing.T) {
 		"/workspace/bolttable":     "'/workspace/bolttable'",
 		"/workspace/my notes & co": "'/workspace/my notes & co'",
 		"/workspace/o'reilly":      "",
+		"/workspace/o\u2019reilly": "",
+		"/workspace/\u2018a":       "",
+		"/workspace/a\u201a":       "",
+		"/workspace/a\u201b":       "",
+		"/workspace/a\u202eb":      "", // printed as "/workspace/a b"
+		"/workspace/a\xffb":        "", // printed as "/workspace/a\ufffdb"
 	} {
 		if got, ok := Word(p); got != want || ok != (want != "") {
 			t.Errorf("Word(%q) = %q, %v, want %q", p, got, ok, want)

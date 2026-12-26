@@ -285,3 +285,44 @@ func TestPresence_messagesAnInTurnWaitReturnedWaitForTheirAck(t *testing.T) {
 		t.Error("held messages newer than what the wait returned")
 	}
 }
+
+// The watcher that replaces an exiting one polls on, so the older wait's
+// nudge, whenever it is recorded, leaves no exit behind.
+func TestPresence_aReplacedWaitsExitIsNotItsSuccessors(t *testing.T) {
+	const id = 7
+	for name, tc := range map[string]struct {
+		session string
+		gap     bool // the successor is between two polls when the exit is recorded
+	}{
+		"replaced in its session":                 {session: sessA},
+		"replaced in its session, between polls":  {session: sessA, gap: true},
+		"beside a wait another session took over": {session: sessB},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPresence()
+			older := p.opened(id, sessA, testNow)
+			newer := p.opened(id, tc.session, testNow)
+			if tc.gap {
+				p.closed(newer, testNow, false)
+				p.exiting(older)
+				p.closed(older, testNow, false)
+			} else {
+				p.exiting(older)
+				p.closed(older, testNow, false)
+				p.closed(newer, testNow, false)
+			}
+			if !p.watches(id, testNow) {
+				t.Error("no watcher between two polls of the wait that replaced an exiting one")
+			}
+		})
+	}
+	t.Run("alone", func(t *testing.T) {
+		p := newPresence()
+		w := p.opened(id, sessA, testNow)
+		p.exiting(w)
+		p.closed(w, testNow, false)
+		if p.watches(id, testNow) {
+			t.Error("a watcher runs after the only one exited")
+		}
+	})
+}

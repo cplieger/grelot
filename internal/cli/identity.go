@@ -273,7 +273,7 @@ func (r *run) meWithoutSession(ctx context.Context, why error) error {
 // --provider advice of the detection error is wrong, so it gets its own line.
 func noSessionLine(why error) string {
 	if d, ok := errors.AsType[*provider.DetectError](why); ok && len(d.Matched) == 0 && len(d.Invalid) == 0 {
-		return "grelot: this shell is not an agent's session: no host's session variable is set here"
+		return "grelot recognises no agent's host in this shell"
 	}
 	line := safe(why.Error())
 	if !strings.HasPrefix(line, "grelot") {
