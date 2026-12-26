@@ -94,6 +94,9 @@ func (r *run) post(ctx context.Context, args []string) error {
 		thread = to.Path
 	}
 	r.posted(&got, rest[0], thread, finding, local)
+	if strings.TrimSpace(body) == "" {
+		fmt.Fprintln(r.Stdout, "grelot: no text came on stdin, so the message has only its subject; if it should have had one, post again with the text on stdin")
+	}
 	return nil
 }
 

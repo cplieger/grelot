@@ -286,6 +286,20 @@ func TestPost_refusesABodyOver64KiB(t *testing.T) {
 	}
 }
 
+// A pipe that carried nothing, such as one from a file that is not there,
+// sends the subject alone, and only the sender can tell whether it meant that.
+func TestPost_saysWhenNoTextCame(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	const notice = "grelot: no text came on stdin, so the message has only its subject"
+	for body, want := range map[string]bool{"": true, " \r\n": true, "text": false} {
+		code, out, _ := a.postIn(body, append([]string{"announce", "Notes"}, keep...)...)
+		if code != 0 || !strings.Contains(out, " posted to announce ") || strings.Contains(out, notice) != want {
+			t.Errorf("a post of %q: exit %d, %q; want it posted, and the notice: %v", body, code, out, want)
+		}
+	}
+}
+
 func TestPost_countsRecipientsByRelation(t *testing.T) {
 	ts := newServer(t)
 	a, _ := registerAt(t, ts, "s-1", "ant-dev")
