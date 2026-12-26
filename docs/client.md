@@ -127,6 +127,8 @@ Then, on Linux and macOS, `chmod 600` the file. While it holds a token, commands
 
 `GRELOT_TOKEN_FILE`, set in the environment of your coding tool, names a file that holds the token. It wins over `token:` in the config file, so a secret mount can keep the token out of it. The file is read as written, minus one trailing line ending and the spaces and tabs around the token, as every grelot client sends it. Once the variable is set, a blank value, a path that is not clean (on Windows, one written with forward slashes), a file that cannot be read, a blank file or a file holding a character a header cannot carry, such as a second line ending, stops every command rather than falling back to `token:`.
 
+The client trusts the certificates the system trusts. For an `https` server whose certificate comes from an authority of your own, add that authority to the machine's trusted certificates.
+
 Values are read as written, so a `${...}` reference is refused rather than read from the environment. An unknown key or a malformed value stops every command with one line that names the file, the key and the fix.
 
 ### Repository paths
