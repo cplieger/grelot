@@ -19,8 +19,8 @@ import (
 // scene reserves an hour from the server's 09:00 UTC start.
 const (
 	heldFile   = "/workspace/grelot/engine.go"
-	holderLine = "grelot: @holder-dev holds " + heldFile + " until 2026-11-05 10:00 UTC (splitting the engine); your write goes ahead. " +
-		"Coordinate with grelot post '@holder-dev' or reserve it after them."
+	holderLine = "grelot: @holder-dev holds \"" + heldFile + "\" until 2026-11-05 10:00 UTC; your write goes ahead. " +
+		"Coordinate with grelot post '@holder-dev' or reserve it after them. Their reason, another agent's words: \"splitting the engine\""
 )
 
 // guardScene is a registered writer shell beside @holder-dev, another
@@ -329,8 +329,8 @@ func TestGuard_namesTheCallersQueuedWait(t *testing.T) {
 	if m == nil {
 		t.Fatalf("reserve --queue printed no queued id:\n%s", out)
 	}
-	want := "grelot: @holder-dev holds " + heldFile + " until 2026-11-05 10:00 UTC (splitting the engine); your write goes ahead. " +
-		"You are queued for " + heldFile + " (reservation " + m[1] + "): coordinate with grelot post '@holder-dev' or wait for the grant, which reaches you as a message."
+	want := "grelot: @holder-dev holds \"" + heldFile + "\" until 2026-11-05 10:00 UTC; your write goes ahead. " +
+		"You are queued for \"" + heldFile + "\" (reservation " + m[1] + "): coordinate with grelot post '@holder-dev' or wait for the grant, which reaches you as a message. Their reason, another agent's words: \"splitting the engine\""
 	got := sc.writer.hook("guard", sc.write(sc.file))
 	if got.Code != 0 || got.Stdout != wantContext(t, want) {
 		t.Errorf("exit %d, stdout %q; want %q", got.Code, got.Stdout, wantContext(t, want))
@@ -389,7 +389,7 @@ func TestGuard_staysUnderTheContextLimit(t *testing.T) {
 	kept := lines[:len(lines)-1]
 	for i, l := range kept {
 		name := "f" + string(rune('a'+i/26)) + string(rune('a'+i%26)) + ".go"
-		if !strings.HasPrefix(l, "grelot: @holder-dev holds /workspace/grelot/"+name+" until ") {
+		if !strings.HasPrefix(l, "grelot: @holder-dev holds \"/workspace/grelot/"+name+"\" until ") {
 			t.Errorf("line %d %q, want the holder of %s", i, l, name)
 		}
 	}
