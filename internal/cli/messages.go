@@ -270,6 +270,10 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	return r.showPage(ctx, &page, out)
 }
 
+// hostShows is about how many characters of a command's output a host shows
+// its agent. The server ends a page before it, but for one longer message.
+const hostShows = 30_000
+
 // showPage prints an inbox page to out, the command's tracked stdout, then
 // acks up to its last seq, which marks what it printed read. A page it
 // could not write whole is left unread, and any lost write fails it.
@@ -279,9 +283,17 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) e
 		return out.lost()
 	}
 	var upto uint64
+	var text strings.Builder
 	for i := range page.Entries {
-		writeEntry(out, &page.Entries[i])
+		writeEntry(&text, &page.Entries[i])
 		upto = max(upto, page.Entries[i].Seq)
+	}
+	if n := len([]rune(text.String())); n > hostShows {
+		fmt.Fprintf(out, "grelot: this page is %d characters long, and many hosts cut a command's output at about %d; if yours does, write the output of %s --last-read --full to a file and read that in parts\n",
+			n, hostShows, r.command("history", r.self))
+	}
+	for line := range strings.Lines(text.String()) {
+		fmt.Fprint(out, line)
 	}
 	if out.err != nil {
 		return fmt.Errorf("the inbox page could not be written whole (%w), so nothing was marked read: run %s and read all of its output, never through head", out.err, r.again)

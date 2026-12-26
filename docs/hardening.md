@@ -20,7 +20,7 @@ The image is built on `scratch`. It holds the static `grelotd` binary, the serve
 
 ## Resource limits
 
-The server's memory follows the agents that use it at once, because each inbox read holds up to 100 messages of up to 64 KiB until it is sent. These limits come from a load test at the server's own limits. In it, every agent posted as fast as its rate limit allows, held a wait open and read its inbox.
+The server's memory follows the agents that use it at once, because each inbox read holds its page of messages until it is sent. A page is about 20,000 characters, or one message of up to 64 KiB. These limits come from a load test at the server's own limits. In it, every agent posted as fast as its rate limit allows, held a wait open and read its inbox.
 
 | Agents | `mem_limit` and `memswap_limit` | `GOMEMLIMIT` |
 | --- | --- | --- |

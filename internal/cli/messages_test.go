@@ -1405,3 +1405,63 @@ func TestInbox_theMoreUnreadLineNamesTheCommandAsRun(t *testing.T) {
 		t.Errorf("output = %q, want the more-unread line naming grelot --self inbox", out)
 	}
 }
+
+// A host shows its agent about 30,000 characters of a command's output, and
+// the page is marked read whole.
+func TestInbox_aPageFitsWhatAHostShows(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	send := func(body string) {
+		t.Helper()
+		b.mustPost(body, "@ant-dev", "A long one", "--name", "no change", "--paths", "no change", "--desc", "no change")
+	}
+	const posts = 10
+	for range posts {
+		send(strings.Repeat(strings.Repeat("x", 79)+"\n", 50))
+	}
+	for seen := 0; seen < posts; {
+		out := a.must("inbox")
+		n := strings.Count(out, "subject: A long one")
+		if n == 0 || len(out) > 30_000 {
+			t.Fatalf("a page of %d characters with %d of the messages, want some of them in at most 30,000", len(out), n)
+		}
+		seen += n
+		if left := strings.Contains(out, "more unread: run grelot inbox"); left != (seen < posts) {
+			t.Errorf("after %d of %d messages the page says that more are unread: %v", seen, posts, left)
+		}
+	}
+	// Each line of a body is printed behind "  | ", so short lines grow most.
+	for name, body := range map[string]string{"short lines": strings.Repeat("x\n", 2000) + "x", "empty lines": "x" + strings.Repeat("\n", 4000) + "x"} {
+		for _, args := range [][]string{{"inbox"}, {"wait", "--timeout=1s"}} {
+			t.Run(name+" through "+args[0], func(t *testing.T) {
+				for range 4 {
+					send(body)
+				}
+				for seen := 0; seen < 4; {
+					out := a.must(args...)
+					n := strings.Count(out, "subject: A long one")
+					if n == 0 || len(out) > 30_000 {
+						t.Fatalf("a page of %d characters with %d of the messages, want some of them in at most 30,000", len(out), n)
+					}
+					seen += n
+				}
+			})
+		}
+	}
+	t.Run("a longer message comes whole and alone", func(t *testing.T) {
+		send(strings.Repeat("y", 40_000))
+		send("short")
+		if out := a.must("inbox"); !strings.Contains(out, strings.Repeat("y", 40_000)) || !strings.Contains(out, "1 more unread") {
+			t.Errorf("a page of %d characters, want the long message and one more unread", len(out))
+		} else if head, _, _ := strings.Cut(out, "subject: "); !strings.Contains(head, "\ngrelot: this page is 40") || !strings.Contains(head, " grelot history --last-read --full ") {
+			t.Errorf("the page begins %q, want how to read again what a host cuts off", head)
+		}
+		if again := a.must("history", "--last-read", "--full"); !strings.Contains(again, strings.Repeat("y", 40_000)) || strings.Contains(again, "  | short\n") {
+			t.Errorf("grelot history --last-read --full gave %d characters, want the long message alone", len(again))
+		}
+		if out := a.must("inbox"); !strings.Contains(out, "  | short\n") {
+			t.Errorf("the next page %q, want the short message", out)
+		}
+	})
+}

@@ -161,7 +161,7 @@ Get-Content body.md | grelot post /workspace/subflux "Start: one-engine refactor
 
 ### grelot inbox
 
-`grelot inbox [--limit <n>]` prints your new messages, oldest first, each entry with its message id, thread, sender and the sender's relation to you, then marks what it printed read. It says how many are left when the page is smaller than your unread messages, and when the read mark failed and the page may show again. Read all of its output and never pipe it through `head`: a page cut off while it is being written stays unread and the next status line says so, but one cut off after it was written is marked read.
+`grelot inbox [--limit <n>]` prints your new messages, oldest first, each entry with its message id, thread, sender and the sender's relation to you, then marks what it printed read. A page holds up to 20 messages, or `<n>` up to 100, and stops at about 20,000 characters, since many hosts cut off a longer output. A single longer message comes whole, after a line that says how to read it again in parts. It says how many are left when the page is smaller than your unread messages, and when the read mark failed and the page may show again. Read all of its output and never pipe it through `head`: a page cut off while it is being written stays unread and the next status line says so, but one cut off after it was written is marked read.
 
 ```
 grelot inbox
