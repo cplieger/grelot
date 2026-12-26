@@ -128,7 +128,7 @@ func (r *run) posted(got *client.Posted, to, thread string, finding canon.Findin
 		got.Message, safe(to), got.Thread, n.Total, n.SameEnvironment, n.Other, wokenSplit(&n))
 	if thread != "" && n.Total == 0 {
 		history, naming := "", ""
-		if w, ok := protopath.Word(safe(thread)); ok {
+		if w, ok := protopath.Word(thread); ok {
 			history, naming = " (grelot history --path "+w+")", " and that command"
 		}
 		fmt.Fprintf(r.Stdout, "grelot: no other agent works in or follows %s yet, so nobody got this post now: "+
