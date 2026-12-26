@@ -106,7 +106,7 @@ func TestRun_noSession(t *testing.T) {
 	inAgent := "grelot: run grelot me in your agent's shell for its status line and the register command\n"
 	t.Run("no provider detected", func(t *testing.T) {
 		code, out, errOut := a.run("me")
-		want := reached + "grelot: this shell is not an agent's session: no host's session variable is set here\n" + inAgent
+		want := reached + "grelot recognises no agent's host in this shell\n" + inAgent
 		if code != 0 || errOut != "" || out != want {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 		}
@@ -122,7 +122,7 @@ func TestRun_noSession(t *testing.T) {
 	})
 	t.Run("a provider whose variable is unset", func(t *testing.T) {
 		code, out, errOut := a.run("--provider", "alpha", "me")
-		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set; run with --provider <name> for the host this shell runs in\n" + inAgent
+		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set; let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in\n" + inAgent
 		if code != 0 || errOut != "" || out != want {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 		}
@@ -143,6 +143,28 @@ func TestRun_noSession(t *testing.T) {
 		if code != 1 || out != "" || errOut == "" {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 1 and the unreachable line", code, out, errOut)
 		}
+	})
+}
+
+// --provider alone finds no session in a terminal no agent runs in.
+func TestRun_aPlainTerminalIsToldWhereTheCommandRuns(t *testing.T) {
+	ts := newServer(t)
+	a := newAgent(t, ts, "s-1", "")
+	delete(a.vars, "ALPHA_ID")
+	told := func(t *testing.T, a *agent, begins string) {
+		t.Helper()
+		for _, args := range [][]string{{"inbox"}, {"follow", "/workspace/toolbox"}, {"watch", "--transport", "exit"}} {
+			code, _, errOut := a.run(args...)
+			if code != 1 || !strings.HasPrefix(errOut, begins) || !strings.Contains(errOut, "let your agent run the command in its own shell") {
+				t.Errorf("grelot %s: exit %d, stderr %q; want 1, %q first and that an agent runs it", strings.Join(args, " "), code, errOut, begins)
+			}
+		}
+	}
+	told(t, a, "grelot recognises no agent's host in this shell")
+	t.Run("with the host set in the config", func(t *testing.T) {
+		b := newAgent(t, ts, "s-1", "provider: alpha\n")
+		delete(b.vars, "ALPHA_ID")
+		told(t, b, "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set")
 	})
 }
 
