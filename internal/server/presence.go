@@ -80,6 +80,9 @@ type mark struct {
 	held     bool
 	stopSeen bool
 	downTold bool
+	// exited says that the watcher ended with the nudge its last wait
+	// returned, so none runs until a new wait opens.
+	exited bool
 }
 
 func newPresence() *presence {
@@ -105,7 +108,7 @@ func (p *presence) get(id uint64) mark {
 // take-over or a revival; the waits already open stay counted.
 func (p *presence) registered(id uint64) {
 	p.update(id, func(m *mark) {
-		*m = mark{closed: m.closed, watched: m.watched, open: m.open, inTurn: m.inTurn}
+		*m = mark{closed: m.closed, watched: m.watched, open: m.open, inTurn: m.inTurn, exited: m.exited}
 	})
 }
 
@@ -119,7 +122,7 @@ func (p *presence) opened(id uint64, session string, now time.Time) waitTicket {
 	if !m.onlineAt(now) {
 		m.watched = now
 	}
-	m.open, m.held, m.downTold = m.open+1, true, false
+	m.open, m.held, m.downTold, m.exited = m.open+1, true, false, false
 	p.m[id] = m
 	t := waitTicket{replaced: make(chan struct{}), session: session, id: id}
 	sw := p.sessions[session]
@@ -188,6 +191,24 @@ func (p *presence) closed(t waitTicket, now time.Time, restored bool) {
 		return
 	}
 	p.sessions[t.session] = sw
+}
+
+// exiting records that t returns a nudge its watcher exits with, unless
+// another wait of the identity is open or replaced t: its watcher runs on.
+func (p *presence) exiting(t waitTicket) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if m := p.m[t.id]; m.open == 1 && p.sessions[t.session].newest == t.replaced {
+		m.exited = true
+		p.m[t.id] = m
+	}
+}
+
+// watches reports whether a watcher of id runs: it holds a standing wait, or
+// may be between two under onlineFor.
+func (p *presence) watches(id uint64, now time.Time) bool {
+	m := p.get(id)
+	return m.open > 0 || m.onlineAt(now) && !m.exited
 }
 
 // online reports whether id holds a standing wait, or closed one under

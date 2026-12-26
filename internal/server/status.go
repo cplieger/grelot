@@ -69,7 +69,7 @@ func (s *Server) wakeState(st *store.Status, now time.Time) string {
 		return wakePullOnly
 	case s.push.Reading(st.Identity.ID).wakes(now):
 		return wakePush
-	case !st.Identity.Ended && s.presence.online(st.Identity.ID, now):
+	case !st.Identity.Ended && s.presence.watches(st.Identity.ID, now):
 		return wakeWatcher
 	}
 	return wakeDown

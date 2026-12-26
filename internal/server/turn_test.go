@@ -206,6 +206,35 @@ func TestHold_theDownNoticeIsToldOncePerEpisodeWithoutBlocking(t *testing.T) {
 	})
 }
 
+func TestHold_aWatcherThatExitedWithItsNudgeHasTheGapToStartAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newBubbleHarness(t)
+		h.mustRegisterAlone(sessA, "reader")
+		h.mustRegisterAlone(sessB, "writer")
+		h.mustPost(sessB, map[string]any{"agent": "reader"}, "hello")
+		r := h.self(sessA, http.MethodPost, "/v1/events/wait?exits=1", map[string]any{"wait": "55s"})
+		if r.status != http.StatusOK {
+			t.Fatalf("wait: %d %s, want the nudge", r.status, r.raw)
+		}
+		h.ack(sessA, h.newestWake(sessA))
+		if r := h.stopHold(sessA, false); r.body["wake"] != wakeDown || r.body["down"] != false {
+			t.Errorf("a hold right after the nudge = %s, want wake down and no down notice yet", r.raw)
+		}
+		time.Sleep(rewaitGap)
+		if r := h.stopHold(sessA, false); r.body["down"] != true {
+			t.Errorf("a hold after the gap = %s, want the down notice", r.raw)
+		}
+	})
+}
+
+func TestWait_exitsMustBeOneOrZero(t *testing.T) {
+	h := newHarness(t)
+	h.mustRegisterAlone(sessA, "reader")
+	if r := h.self(sessA, http.MethodPost, "/v1/events/wait?exits=yes", map[string]any{"wait": "1s"}); r.status != http.StatusBadRequest {
+		t.Errorf("got %d %s, want 400", r.status, r.raw)
+	}
+}
+
 func TestHold_refusals(t *testing.T) {
 	h := newHarness(t)
 	h.mustRegisterAlone(sessA, "reader")

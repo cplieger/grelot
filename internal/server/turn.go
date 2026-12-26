@@ -22,8 +22,8 @@ type holdRequest struct {
 // holdResponse is a stop hold's answer. Counts are the deliveries past
 // read and the shown cursor as it stood; Block says the hook holds the
 // turn for the wake messages counted. Down is set once per down episode,
-// rewaitGap after the watcher stopped, while Wake still reads watcher for
-// onlineFor, and has the hook hold the turn for the watcher.
+// rewaitGap after the watcher stopped, and has the hook hold the turn for
+// the watcher; Wake can still read watcher then (presence.watches).
 type holdResponse struct {
 	Wake   string     `json:"wake"`
 	Counts countsJSON `json:"counts"`
