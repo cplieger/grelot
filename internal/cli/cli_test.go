@@ -122,7 +122,7 @@ func TestRun_noSession(t *testing.T) {
 	})
 	t.Run("a provider whose variable is unset", func(t *testing.T) {
 		code, out, errOut := a.run("--provider", "alpha", "me")
-		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set. Let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in\n" + inAgent
+		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which is empty or not set in this shell. Let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in\n" + inAgent
 		if code != 0 || errOut != "" || out != want {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 		}
@@ -164,7 +164,7 @@ func TestRun_aPlainTerminalIsToldWhereTheCommandRuns(t *testing.T) {
 	t.Run("with the host set in the config", func(t *testing.T) {
 		b := newAgent(t, ts, "s-1", "provider: alpha\n")
 		delete(b.vars, "ALPHA_ID")
-		told(t, b, "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set")
+		told(t, b, "grelot: provider alpha keeps its session id in ALPHA_ID, which is empty or not set in this shell")
 	})
 }
 

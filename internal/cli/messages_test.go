@@ -292,7 +292,7 @@ func TestPost_refusesABodyOver64KiB(t *testing.T) {
 func TestPost_saysWhenNoTextCame(t *testing.T) {
 	ts := newServer(t)
 	a, _ := registerAt(t, ts, "s-1", "ant-dev")
-	const notice = "grelot: no text came on stdin, so the message has only its subject"
+	const notice = "grelot: stdin held no text, so readers see only the subject."
 	for body, want := range map[string]bool{"": true, " \r\n": true, "text": false} {
 		code, out, _ := a.postIn(body, append([]string{"announce", "Notes"}, keep...)...)
 		if code != 0 || !strings.Contains(out, " posted to announce ") || strings.Contains(out, notice) != want {
@@ -1442,6 +1442,9 @@ func TestInbox_aPageFitsWhatAHostShows(t *testing.T) {
 				t.Errorf("message %s came twice", m[1])
 			}
 			ids[m[1]] = true
+		}
+		if len(ids) != seen+n {
+			t.Fatalf("%d message ids after %d messages, want one for each: %q", len(ids), seen+n, out[:min(len(out), 400)])
 		}
 		if n == 0 || len(out) > 30_000 {
 			t.Fatalf("a page of %d characters with %d of the messages, want some of them in at most 30,000", len(out), n)

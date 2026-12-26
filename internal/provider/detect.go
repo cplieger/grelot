@@ -47,7 +47,7 @@ func (e *NoSessionError) Error() string {
 	if e.Env == "" {
 		return fmt.Sprintf("provider %s records no session variable, so grelot has no session to bind in this shell; run with --provider <name> for the host this shell runs in", e.Provider)
 	}
-	return fmt.Sprintf("provider %s keeps its session id in %s, which this shell does not set. Let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in", e.Provider, e.Env)
+	return fmt.Sprintf("provider %s keeps its session id in %s, which is empty or not set in this shell. Let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in", e.Provider, e.Env)
 }
 
 // Detect picks the provider for this shell. override is the --provider flag

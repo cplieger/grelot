@@ -247,6 +247,7 @@ func TestUnsafeWord(t *testing.T) {
 		"--ttl=2h": false, "2h": true, "15m": true, "4812": false, "@me": true, "'@me'": false,
 		"name,paths": true, "'name,paths'": false, `"$HOME"`: true, `"no change"`: false,
 		"/workspace/subflux": false, "subflux-dev/review": false,
+		"'/workspace/o\u2019reilly'": true, "o\u2019reilly": true, "\"o\u2019reilly\"": false,
 	} {
 		if got := unsafeWord(word) != ""; got != want {
 			t.Errorf("unsafeWord(%q) refuses = %v, want %v", word, got, want)
