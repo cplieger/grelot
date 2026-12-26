@@ -5,6 +5,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/grelot/internal/client"
 )
 
 // label is the data label that ends the first line of each block of peer
@@ -1263,6 +1266,39 @@ func TestHistory_mapsEveryFilter(t *testing.T) {
 	}
 	if got := u.Query(); got.Encode() != want.Encode() {
 		t.Errorf("query = %s, want %s", got.Encode(), want.Encode())
+	}
+}
+
+// A full page may hide older messages, which an agent that reads a thread
+// before it writes there would never learn of.
+func TestHistory_aFullPageSaysHowToReadOlderOnes(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	b, _ := registerAt(t, ts, "s-2", "bee-dev")
+	const posts = 22
+	for i := range posts {
+		b.mustPost("text", append([]string{"@ant-dev", fmt.Sprintf("Number %d.", i)}, keep...)...)
+		ts.clock.advance(time.Second)
+	}
+	out := a.must("history", "--with", "@bee-dev")
+	m := regexp.MustCompile(`grelot: these are the newest 20, and there may be older ones: add --limit=<n> up to 100, or (--until=\S+)\n$`).FindStringSubmatch(out)
+	if m == nil || strings.Contains(out, "Number 1.") {
+		t.Fatalf("history of %d messages = %q, want the newest 20 and how to read older ones", posts, out)
+	}
+	if older := a.must("history", "--with", "@bee-dev", m[1]); !strings.Contains(older, "Number 0.") || !strings.Contains(older, "Number 1.") || strings.Contains(older, "newest") {
+		t.Errorf("with %s = %q, want the first messages and no more to read", m[1], older)
+	}
+	if all := a.must("history", "--with", "@bee-dev", "--limit", "100"); strings.Contains(all, "newest") {
+		t.Errorf("a page with room left says there may be older ones: %q", all[len(all)-200:])
+	}
+	// --until includes its time, so it leads on only from a page that
+	// reaches back past one moment.
+	const more = "grelot: these are the newest 1, and there may be older ones: add --limit=<n> up to 100\n"
+	if one := a.must("history", "--with", "@bee-dev", "--limit", "1"); !strings.HasSuffix(one, more) {
+		t.Errorf("a page of one message ends %q, want %q", one, more)
+	}
+	if line := olderLine(make([]client.Entry, maxHistory)); line != "grelot: these are the newest 100, and there may be older ones" {
+		t.Errorf("a full page of one moment ends %q, want no option that repeats it", line)
 	}
 }
 

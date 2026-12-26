@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cplieger/grelot/internal/canon"
 	"github.com/cplieger/grelot/internal/client"
@@ -381,7 +382,40 @@ func (r *run) history(ctx context.Context, args []string) error {
 	for i := range got.Entries {
 		writeEntry(r.Stdout, &got.Entries[i])
 	}
+	if q.Get("last_read") == "" && len(got.Entries) == historyLimit(q) {
+		fmt.Fprintln(r.Stdout, olderLine(got.Entries))
+	}
 	return nil
+}
+
+// maxHistory is the most entries the server answers one history read with.
+const maxHistory = 100
+
+// olderLine says after a full page es, oldest first, that older messages may
+// match, and the options that reach them. --until includes its time, so from
+// a page of one moment it would only repeat the page.
+func olderLine(es []client.Entry) string {
+	var add []string
+	if len(es) < maxHistory {
+		add = append(add, fmt.Sprintf("--limit=<n> up to %d", maxHistory))
+	}
+	if oldest := es[0].Written; oldest.Before(es[len(es)-1].Written) {
+		add = append(add, "--until="+oldest.UTC().Format(time.RFC3339Nano))
+	}
+	line := fmt.Sprintf("grelot: these are the newest %d, and there may be older ones", len(es))
+	if len(add) > 0 {
+		line += ": add " + strings.Join(add, ", or ")
+	}
+	return line
+}
+
+// historyLimit is how many entries at most the server answers q with, its
+// default when q asks for none.
+func historyLimit(q url.Values) int {
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil {
+		return n
+	}
+	return 20
 }
 
 // historyQuery maps history's flags to GET /v1/history's parameters.

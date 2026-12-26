@@ -185,7 +185,7 @@ grelot wait --timeout=10m
 
 ### grelot history
 
-`grelot history [--thread <id>] [--path <p>] [--with '@name'] [--announce] [--from '@name'|'@me'] [--since=<d|time>] [--until=<d|time>] [--grep <text>] [--limit <n>] [--full] [--last-read]` reads past messages, read and unread, with your own posts merged in, and moves no read mark. With `--path` it reads every post in the live path threads at or under that path, those that never reached you included. The filters combine; the default is the last 24 hours (with `--path`, the threads' whole life), 20 entries, each with its subject and first line (`--full` for whole bodies). `--last-read` shows the last page `grelot inbox` or `grelot wait` marked read.
+`grelot history [--thread <id>] [--path <p>] [--with '@name'] [--announce] [--from '@name'|'@me'] [--since=<d|time>] [--until=<d|time>] [--grep <text>] [--limit <n>] [--full] [--last-read]` reads past messages, read and unread, with your own posts merged in, and moves no read mark. With `--path` it reads every post in the live path threads at or under that path, those that never reached you included. The filters combine; the default is the last 24 hours (with `--path`, the threads' whole life), the newest 20 entries, each with its subject and first line (`--full` for whole bodies); a last line says how to read older ones when there may be more. `--last-read` shows the last page `grelot inbox` or `grelot wait` marked read.
 
 ```
 grelot history --with '@toolbelt' --since=2d --grep notify
