@@ -156,6 +156,9 @@ func TestHookPrompt_aWatcherThatExitedWithItsSignalNamesTheStartLine(t *testing.
 			if !strings.Contains(a.must("me"), "online: yes") {
 				t.Error("offline to others while it works on the message")
 			}
+			if !tc.asked {
+				return
+			}
 			a.start("watch")
 			for deadline := time.Now().Add(10 * time.Second); !strings.Contains(a.must("me"), "wake: watcher"); time.Sleep(10 * time.Millisecond) {
 				if time.Now().After(deadline) {

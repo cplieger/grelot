@@ -243,7 +243,7 @@ const (
 	failTooLarge
 )
 
-const ownAuthority = "; if it comes from an authority of your own, add that authority to the system's trusted certificates"
+const ownAuthority = ". If it comes from an authority of your own, add that authority to the system's trusted certificates"
 
 var failureText = [...]string{
 	failOther:        "a network error",

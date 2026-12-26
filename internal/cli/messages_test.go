@@ -20,8 +20,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/cplieger/grelot/internal/client"
 )
 
 // label is the data label that ends the first line of each block of peer
@@ -413,7 +411,7 @@ func TestPost_aPathThreadNobodyHearsKeepsItForLaterFollowers(t *testing.T) {
 			t.Errorf("a later follower's history = %q, want the post nobody got", out)
 		}
 	})
-	for name, dir := range map[string]string{"a path holding a quote": "o'reilly", "a path the output cannot show as it is": "a\u202eb"} {
+	for name, dir := range map[string]string{"a path holding a quote": "o'reilly", "a path holding a typographic quote": "o\u2019reilly", "a path the output cannot show as it is": "a\u202eb"} {
 		t.Run(name, func(t *testing.T) {
 			lone := filepath.ToSlash(filepath.Join(t.TempDir(), dir))
 			if err := os.Mkdir(lone, 0o700); err != nil {
@@ -1299,8 +1297,21 @@ func TestHistory_aFullPageSaysHowToReadOlderOnes(t *testing.T) {
 	if one := a.must("history", "--with", "@bee-dev", "--limit", "1"); !strings.HasSuffix(one, more) {
 		t.Errorf("a page of one message ends %q, want %q", one, more)
 	}
-	if line := olderLine(make([]client.Entry, maxHistory)); line != "grelot: these are the newest 100, and there may be older ones" {
-		t.Errorf("a full page of one moment ends %q, want no option that repeats it", line)
+}
+
+// The most one read answers, all of one moment: no option reaches past it.
+func TestHistory_theFullestPageOfOneMomentNamesNoOption(t *testing.T) {
+	ts := newServer(t)
+	a, _ := registerAt(t, ts, "s-1", "ant-dev")
+	for i := range 4 { // each may post 30 messages a minute
+		b, _ := registerAt(t, ts, fmt.Sprintf("s-b%d", i), fmt.Sprintf("bee%d-dev", i))
+		for range 25 {
+			b.mustPost("text", append([]string{"@ant-dev", "At once"}, keep...)...)
+		}
+	}
+	const line = "\ngrelot: these are the newest 100, and there may be older ones\n"
+	if out := a.must("history", "--limit", "100"); !strings.HasSuffix(out, line) {
+		t.Errorf("a full page of one moment ends %q, want %q", out[max(0, len(out)-200):], line)
 	}
 }
 
@@ -1422,9 +1433,16 @@ func TestInbox_aPageFitsWhatAHostShows(t *testing.T) {
 	for range posts {
 		send(strings.Repeat(strings.Repeat("x", 79)+"\n", 50))
 	}
+	ids := map[string]bool{}
 	for seen := 0; seen < posts; {
 		out := a.must("inbox")
 		n := strings.Count(out, "subject: A long one")
+		for _, m := range regexp.MustCompile(`(?m)^message (\d+) `).FindAllStringSubmatch(out, -1) {
+			if ids[m[1]] {
+				t.Errorf("message %s came twice", m[1])
+			}
+			ids[m[1]] = true
+		}
 		if n == 0 || len(out) > 30_000 {
 			t.Fatalf("a page of %d characters with %d of the messages, want some of them in at most 30,000", len(out), n)
 		}

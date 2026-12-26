@@ -96,7 +96,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	}
 	r.posted(&got, rest[0], thread, finding, local)
 	if strings.TrimSpace(body) == "" {
-		fmt.Fprintln(r.Stdout, "grelot: no text came on stdin, so the message has only its subject; if it should have had one, post again with the text on stdin")
+		fmt.Fprintln(r.Stdout, "grelot: no text came on stdin, so the message has only its subject. If it should have had one, post again with the text on stdin.")
 	}
 	return nil
 }
@@ -289,7 +289,7 @@ func (r *run) showPage(ctx context.Context, page *client.Inbox, out *firstErr) e
 		upto = max(upto, page.Entries[i].Seq)
 	}
 	if n := len([]rune(text.String())); n > hostShows {
-		fmt.Fprintf(out, "grelot: this page is %d characters long, and many hosts cut a command's output at about %d; if yours does, write the output of %s --last-read --full to a file and read that in parts\n",
+		fmt.Fprintf(out, "grelot: this page is %d characters long, and many hosts cut a command's output at about %d. If yours does, write the output of %s --last-read --full to a file and read that in parts\n",
 			n, hostShows, r.command("history", r.self))
 	}
 	for line := range strings.Lines(text.String()) {

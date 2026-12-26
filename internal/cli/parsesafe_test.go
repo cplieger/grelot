@@ -20,10 +20,15 @@ import (
 // for any of $ @ ' " ( ) { } [ ] ; | & > < , or when it starts with a digit
 // and is not a plain integer. A refused word sends the whole command past
 // the host's allow rules, to an approval or the sandbox.
+//
+// PowerShell also reads a typographic single quote as a plain one, wherever
+// it stands outside double quotes.
 func unsafeWord(word string) string {
 	switch {
 	case word == "":
 		return ""
+	case !strings.HasPrefix(word, `"`) && strings.ContainsAny(word, "\u2018\u2019\u201a\u201b"):
+		return "a word holding a typographic quote"
 	case strings.HasPrefix(word, "'") && strings.HasSuffix(word, "'") && len(word) > 1:
 		return ""
 	case strings.HasPrefix(word, `"`) && strings.HasSuffix(word, `"`) && len(word) > 1:

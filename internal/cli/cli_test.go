@@ -122,7 +122,7 @@ func TestRun_noSession(t *testing.T) {
 	})
 	t.Run("a provider whose variable is unset", func(t *testing.T) {
 		code, out, errOut := a.run("--provider", "alpha", "me")
-		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set; let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in\n" + inAgent
+		want := reached + "grelot: provider alpha keeps its session id in ALPHA_ID, which this shell does not set. Let your agent run the command in its own shell, or run with --provider <name> for the host this shell runs in\n" + inAgent
 		if code != 0 || errOut != "" || out != want {
 			t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, out, errOut, want)
 		}
@@ -155,7 +155,7 @@ func TestRun_aPlainTerminalIsToldWhereTheCommandRuns(t *testing.T) {
 		t.Helper()
 		for _, args := range [][]string{{"inbox"}, {"follow", "/workspace/toolbox"}, {"watch", "--transport", "exit"}} {
 			code, _, errOut := a.run(args...)
-			if code != 1 || !strings.HasPrefix(errOut, begins) || !strings.Contains(errOut, "let your agent run the command in its own shell") {
+			if code != 1 || !strings.HasPrefix(errOut, begins) || !strings.Contains(errOut, "Let your agent run the command in its own shell") {
 				t.Errorf("grelot %s: exit %d, stderr %q; want 1, %q first and that an agent runs it", strings.Join(args, " "), code, errOut, begins)
 			}
 		}

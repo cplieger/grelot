@@ -492,8 +492,8 @@ func TestDo_saysThatTheCertificateIsNotTrusted(t *testing.T) {
 		server, want string
 		env          []string
 	}{
-		"the server's":     {server: srv.URL, want: "does not trust its certificate; if it comes from an authority of your own"},
-		"an HTTPS proxy's": {server: "https://grelot.example", env: []string{"HTTPS_PROXY", srv.URL}, want: "does not trust the certificate of the HTTPS proxy; if it comes from an authority of your own"},
+		"the server's":     {server: srv.URL, want: "does not trust its certificate. If it comes from an authority of your own"},
+		"an HTTPS proxy's": {server: "https://grelot.example", env: []string{"HTTPS_PROXY", srv.URL}, want: "does not trust the certificate of the HTTPS proxy. If it comes from an authority of your own"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, err := NewAPI(&Config{Server: tc.server, Token: "test-token"}, env(tc.env...), "v1.1.0", t.TempDir())

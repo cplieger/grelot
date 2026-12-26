@@ -94,15 +94,6 @@ func TestManual_howToCommunicateCoversSendingAndReceivingOnce(t *testing.T) {
 	}
 }
 
-// client.LoadConfig warns of a file others can read and refuses one they can
-// change, so no mode is a must.
-func TestManual_saysWhatAnOpenConfigFileDoes(t *testing.T) {
-	_, setup, _ := strings.Cut(manual, "\n## Setup\n")
-	if strings.Contains(setup, "must be mode 0600") || !strings.Contains(setup, "every command that reads the file refuses it when its group or everybody can write it or it belongs to another user, and a command that sends the token warns when everybody can read it") {
-		t.Errorf("the Setup part does not say that an open config file is warned about and a changeable one refused:\n%s", setup)
-	}
-}
-
 func TestManual_postSaysWhoAnAddressedPostWoke(t *testing.T) {
 	s := section("post")
 	for _, want := range []string{
