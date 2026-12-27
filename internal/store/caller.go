@@ -3,6 +3,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,12 +14,18 @@ import (
 // Caller is who an identity request acts as: the identity bound to
 // Session or, with As (the Grelot-As header), the delegate of that handle,
 // which only its parent's session or its own may act as. Self is the Grelot-Self header, which an agent sends to act
-// as its own identity past the delegate gate.
+// as its own identity past the delegate gate. Held marks a request that was
+// already open: it is no new sign of life, so once its session has ended it
+// is ErrSessionEnded and records nothing.
 type Caller struct {
 	Session string
 	As      string
 	Self    bool
+	Held    bool
 }
+
+// ErrSessionEnded refuses a held request whose session ended meanwhile.
+var ErrSessionEnded = errors.New("store: the session ended while its request was open")
 
 // callerRow reads the identity c acts as for a write, running its due
 // expiry and its parent's first. found is false only for a session with no
@@ -137,6 +144,8 @@ func (w *wtx) liveAs(c Caller) (identityRow, error) {
 		return identityRow{}, noIdentity()
 	case row.State == stateDormant:
 		return identityRow{}, w.s.dormantIdentity(w.r, &row, w.now)
+	case c.Held && row.Ended:
+		return identityRow{}, ErrSessionEnded
 	}
 	return row, nil
 }
@@ -151,6 +160,8 @@ func (s *Store) liveFor(r *bolttable.ReadTx, c Caller, now time.Time) (identityR
 		return identityRow{}, noIdentity()
 	case row.State == stateDormant:
 		return identityRow{}, s.dormantIdentity(r, &row, now)
+	case c.Held && row.Ended:
+		return identityRow{}, ErrSessionEnded
 	}
 	return row, nil
 }

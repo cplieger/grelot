@@ -3,6 +3,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -107,6 +108,30 @@ func TestWatcher_startedAfterTheWarningStillKeepsIt(t *testing.T) {
 	watchFor(t, s, clk, "alpha", 30*time.Hour)
 	if row := getIdentity(t, s, a.ID); row.State != stateLive {
 		t.Errorf("state %s while the watcher runs, want live", row.State)
+	}
+}
+
+func TestPending_heldOpenRecordsNothingOnceItsSessionEnded(t *testing.T) {
+	s, _ := openClockStore(t)
+	a := regAt(t, s, "alpha")
+	held := Caller{Session: sess("alpha"), Held: true}
+	if _, err := s.Pending(t.Context(), held, 0); err != nil {
+		t.Fatalf("a held poll of a running session: %v", err)
+	}
+	if err := s.EndSession(t.Context(), sess("alpha")); err != nil {
+		t.Fatal(err)
+	}
+	before := getIdentity(t, s, a.ID)
+	_, pending := s.Pending(t.Context(), held, 0)
+	_, inbox := s.Inbox(t.Context(), held, 0)
+	_, _, woken := s.Woken(t.Context(), held, 0)
+	for name, err := range map[string]error{"Pending": pending, "Inbox": inbox, "Woken": woken} {
+		if !errors.Is(err, ErrSessionEnded) {
+			t.Errorf("%s held past the session's end: %v, want ErrSessionEnded", name, err)
+		}
+	}
+	if got := getIdentity(t, s, a.ID); !got.Ended || !got.Lease.Expires.Equal(before.Lease.Expires) {
+		t.Errorf("ended %v expires %v after the held requests, want them unmoved, %v", got.Ended, got.Lease.Expires, before.Lease.Expires)
 	}
 }
 

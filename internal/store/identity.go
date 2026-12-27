@@ -579,10 +579,10 @@ func (r *identityRow) keep(now time.Time) bool {
 }
 
 // kept reports whether a standing wait at now need not renew row: the
-// watcher of a closed session keeps nothing, and a lease renewed under
+// watcher of a closed session keeps nothing, and a full lease renewed under
 // keepEvery ago is long enough.
 func (r *identityRow) kept(now time.Time) bool {
-	return r.Ended || r.Lease.Expires.Sub(now) > identityPolicy.max-keepEvery
+	return r.Ended || r.TTL == identityPolicy.max && r.Lease.Expires.Sub(now) > identityPolicy.max-keepEvery
 }
 
 // seenDue reports whether a request at now must write row: ended is set or
