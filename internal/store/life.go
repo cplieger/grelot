@@ -1,0 +1,97 @@
+//go:build linux
+
+package store
+
+import (
+	"context"
+
+	"github.com/cplieger/grelot/internal/rule"
+)
+
+// often is how close two signs of life have to be for the second not to be saved.
+const often = 60_000
+
+// Caller finds the agent of a session that asks for something. That is a sign of
+// life, and an answer to the wake it had.
+func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
+		me, found, err := w.bySession(ctx, on)
+		if err != nil {
+			return Agent{}, err
+		}
+		if !found || !me.Ended.IsZero() {
+			return Agent{}, ended(me)
+		}
+		err = w.run(ctx, `update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?3
+			where id = ?1 and (heard_at <= ?2 - ?4 or heard_at <= signalled_at or missed_at is not null)`, me.ID, w.now, millis(rule.NameLasts), often)
+		if err != nil {
+			return Agent{}, err
+		}
+		return w.full(ctx, me.ID)
+	})
+}
+
+// Reachable notes that something is there to wake an agent: its watcher runs, or a
+// push was taken. That is a sign of life too, unless a wake brought no reaction.
+func (s *Store) Reachable(ctx context.Context, agent int64) error {
+	return s.life(ctx, agent, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
+		where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`)
+}
+
+// Unreachable notes that nothing is there any more to wake an agent.
+func (s *Store) Unreachable(ctx context.Context, agent int64) error {
+	return s.life(ctx, agent, `update agents set asleep_at = ?2, ends_at = iif(missed_at is null and ?4, ?2 + ?3, ends_at)
+		where id = ?1 and asleep_at is null`)
+}
+
+func (s *Store) life(ctx context.Context, agent int64, query string) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		if _, err := w.living(ctx, agent); err != nil {
+			return err
+		}
+		return w.run(ctx, query, agent, w.now, millis(rule.NameLasts), often)
+	})
+}
+
+// Gone is a name that has ended.
+type Gone struct {
+	Name  string
+	Free  []int64 // the open work and the documents that belong to nobody now
+	Agent int64
+}
+
+// EndNames ends the names of all who gave no sign for [rule.NameLasts]. Their
+// messages, paths and follows wait for them.
+func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
+	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
+		return each[int64](ctx, w, "select id from agents where ended_at is null and ends_at <= ? order by ends_at limit 1000", w.now)
+	})
+	var all []Gone
+	for _, id := range due {
+		var g Gone
+		if g, err = saved(ctx, s, func(ctx context.Context, w work) (Gone, error) { return w.endName(ctx, id) }); err != nil {
+			break
+		}
+		if g.Agent != 0 {
+			all = append(all, g)
+		}
+	}
+	return all, err
+}
+
+// endName ends a name when its time is still over.
+func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
+	name, over, err := one[string](ctx, w, `update agents set ended_at = ?2, ends_at = ?2 + ?3
+		where id = ?1 and ended_at is null and ends_at <= ?2 returning name`, id, w.now, millis(rule.NameWaits))
+	if err != nil || !over {
+		return g, err
+	}
+	g = Gone{Agent: id, Name: name}
+	g.Free, err = each[int64](ctx, w, `update items set owner = null, begun_at = null, free_at = ?2
+		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`, id, w.now)
+	if err != nil {
+		return g, err
+	}
+	return g, w.run(ctx, `insert into moves(item, happened_at, who, what, words) select value, ?, ?, 'free', 'the name of its owner ended' from json_each(?)`,
+		w.now, id, list(g.Free))
+}
