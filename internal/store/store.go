@@ -161,6 +161,12 @@ func each[T any](ctx context.Context, w work, query string, args ...any) ([]T, e
 	return sqlitestore.All(ctx, w, value[T], query, args...)
 }
 
+// scanned reads the first row into these places.
+func scanned(ctx context.Context, w work, into []any, query string, args ...any) (found bool, err error) {
+	_, found, err = sqlitestore.One(ctx, w, func(r *sql.Rows) (struct{}, error) { return struct{}{}, r.Scan(into...) }, query, args...)
+	return found, err
+}
+
 func value[T any](r *sql.Rows) (v T, err error) {
 	err = r.Scan(&v)
 	return v, err

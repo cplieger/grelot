@@ -1,0 +1,62 @@
+//go:build linux
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/rule"
+)
+
+// ending is what the end of a root hangs on. alone says that nothing in it leaves
+// anything behind: no work and no question.
+func (w work) ending(ctx context.Context, root int64) (r rule.Root, alone, found bool, err error) {
+	var finished, opened maybe
+	var said, keep int64
+	var some bool
+	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &some, &alone}, `
+		select exists(select 1 from items i where i.root = r.id and i.state in ('idea', 'open')
+					and not exists(select 1 from items c where c.parent = i.id and c.state is not null))
+				or exists(select 1 from items q join asked a on a.item = q.id where q.root = r.id and q.closed_at is null),
+			(select max(i.finished_at) from items i where i.root = r.id),
+			max(r.said_at, coalesce((select max(q.closed_at) from items q where q.root = r.id), 0)),
+			r.opened_at, coalesce(r.keep, 0), r.document, r.path is null and r.everyone = 0,
+			not exists(select 1 from items i left join asked a on a.item = i.id where i.root = r.id and (i.state is not null or a.item is not null))
+		from items r where r.id = ? and r.parent is null`, root)
+	if err != nil || !found {
+		return r, alone, found, err
+	}
+	r.Finished, r.Opened, r.Said, r.Keep = finished.Time, opened.Time, at(said), time.Duration(keep)*time.Millisecond
+	if some {
+		r.Unread, err = w.unreadIn(ctx, root)
+	}
+	return r, alone, true, err
+}
+
+// unreadIn are the certain agents a root was sent to who have still to read
+// something in it.
+func (w work) unreadIn(ctx context.Context, root int64) ([]rule.Unread, error) {
+	return sqlitestore.All(ctx, w, func(r *sql.Rows) (rule.Unread, error) {
+		var until maybe
+		err := r.Scan(&until)
+		return rule.Unread{Until: until.Time}, err
+	}, `select iif(a.ended_at is null, null, a.ends_at) from receivers v join agents a on a.id = v.agent
+		where v.item = ?1 and exists(select 1 from items i join news n on n.item = i.id where i.root = ?1 and n.agent = v.agent and n.printed_at is null)`, root)
+}
+
+// reckon works out anew when a root ends. Whatever changes something in a root
+// calls it.
+func (w work) reckon(ctx context.Context, root int64) error {
+	r, _, found, err := w.ending(ctx, root)
+	if err != nil || !found {
+		return err
+	}
+	var end any
+	if t, ends := r.Ends(); ends {
+		end = t.UnixMilli()
+	}
+	return w.run(ctx, "update items set ends_at = ?2 where id = ?1 and ends_at is not ?2", root, end)
+}

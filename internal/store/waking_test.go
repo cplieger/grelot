@@ -1,0 +1,275 @@
+//go:build linux
+
+package store_test
+
+import (
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
+)
+
+// cast is a home with agents whose names say what they have to do with the path
+// /workspace/x.
+type cast struct {
+	*home
+	id map[string]int64
+}
+
+func newCast(t testing.TB) *cast {
+	t.Helper()
+	c := &cast{home: newHome(t), id: map[string]int64{}}
+	for _, name := range []string{"ann", "eve", "joe"} { // nothing to do with it
+		c.id[name] = c.agent(name)
+	}
+	c.id["works"] = c.agent("works", "/workspace/x")
+	c.id["works-above"] = c.agent("works-above", "/workspace")
+	c.id["works-below"] = c.agent("works-below", "/workspace/x/cmd")
+	c.id["follows"] = c.agent("follows", "/workspace/x")
+	c.id["follows-above"] = c.agent("follows-above")
+	c.id["far"] = c.agentOn("two", "far", "/workspace/xyz")
+	ok(t, c.Follow(t.Context(), c.id["follows"], store.Spot{Path: "/workspace/x"}))
+	ok(t, c.Follow(t.Context(), c.id["follows-above"], store.Spot{Path: "/workspace"}))
+	return c
+}
+
+func (c *cast) by(name string) rule.Who { return rule.Who{Agent: c.id[name]} }
+
+var atX = store.Where{Path: "/workspace/x"}
+
+func (c *cast) post(by string, where store.Where, text string) store.Posted {
+	c.t.Helper()
+	p, err := c.Post(c.t.Context(), store.New{By: c.by(by), Where: where, Title: "a title", Text: text})
+	if err != nil {
+		c.t.Fatalf("%s posts: %v", by, err)
+	}
+	return p
+}
+
+func (c *cast) reply(by string, to int64, text string) store.Posted {
+	c.t.Helper()
+	p, err := c.Reply(c.t.Context(), store.Reply{By: c.by(by), To: to, Text: text})
+	if err != nil {
+		c.t.Fatalf("%s replies: %v", by, err)
+	}
+	return p
+}
+
+// work turns an item into open work with an owner, as a later part will.
+func (c *cast) work(id int64, owner string) int64 {
+	c.t.Helper()
+	c.put("update items set state = 'open', owner = ? where id = ?", c.id[owner], id)
+	return id
+}
+
+type why = map[string]rule.Why
+
+// heard is what the answer to a post says.
+type heard struct {
+	woken, quiet    why
+	cannot, missing []string
+}
+
+func (h heard) equal(o heard) bool {
+	return maps.Equal(h.woken, o.woken) && maps.Equal(h.quiet, o.quiet) && slices.Equal(h.cannot, o.cannot) && slices.Equal(h.missing, o.missing)
+}
+
+func said(p store.Posted) heard {
+	of := func(all []store.Told) why {
+		out := why{}
+		for _, t := range all {
+			out[t.Name] = t.Why
+		}
+		return out
+	}
+	return heard{of(p.Woken), of(p.Quiet), p.Cannot, p.Missing}
+}
+
+// The table "Waking" of the design, as one sees it who posts. Each part that adds
+// something to it adds its lines here.
+func TestWaking(t *testing.T) {
+	atPath := why{"works": rule.AtPath, "works-above": rule.AtPath}
+	following := why{"follows": rule.Follows, "follows-above": rule.Follows}
+	with := func(a, b why) why { a = maps.Clone(a); maps.Copy(a, b); return a }
+	for name, c := range map[string]struct {
+		do   func(*cast) store.Posted
+		want heard
+	}{
+		"a new item at a path": {
+			func(c *cast) store.Posted { return c.post("ann", atX, "hello") },
+			heard{woken: following, quiet: atPath},
+		},
+		"a new item at a path that calls somebody": {
+			func(c *cast) store.Posted { return c.post("ann", atX, "hello @eve and @works") },
+			heard{woken: with(following, why{"eve": rule.Named, "works": rule.Named}), quiet: why{"works-above": rule.AtPath}},
+		},
+		"a name in the title": {
+			func(c *cast) store.Posted {
+				p, err := c.Post(c.t.Context(), store.New{By: c.by("ann"), Where: store.Where{Path: "/elsewhere"}, Title: "@eve please look"})
+				ok(c.t, err)
+				return p
+			},
+			heard{woken: why{"eve": rule.Named}, quiet: why{}},
+		},
+		"by one who follows the path itself": {
+			func(c *cast) store.Posted { return c.post("follows", atX, "hello @follows") },
+			heard{woken: why{"follows-above": rule.Follows}, quiet: atPath},
+		},
+		"by the user": {
+			func(c *cast) store.Posted { return c.post("user", atX, "hello") },
+			heard{woken: following, quiet: atPath},
+		},
+		"to certain agents": {
+			func(c *cast) store.Posted { return c.post("ann", store.Where{To: []string{"eve", "far"}}, "hello") },
+			heard{woken: why{"eve": rule.Sent, "far": rule.Sent}, quiet: why{}},
+		},
+		"to all on one machine": {
+			func(c *cast) store.Posted { return c.post("ann", store.Where{Here: true}, "hello") },
+			heard{woken: why{"eve": rule.Sent, "joe": rule.Sent, "works": rule.Sent, "works-above": rule.Sent, "works-below": rule.Sent, "follows": rule.Sent, "follows-above": rule.Sent}, quiet: why{}},
+		},
+		"to everyone": {
+			func(c *cast) store.Posted { return c.post("far", store.Where{Everyone: true}, "hello") },
+			heard{woken: why{"ann": rule.Sent, "eve": rule.Sent, "joe": rule.Sent, "works": rule.Sent, "works-above": rule.Sent, "works-below": rule.Sent, "follows": rule.Sent, "follows-above": rule.Sent}, quiet: why{}},
+		},
+		"an answer wakes who wrote the item, and nobody by the path": {
+			func(c *cast) store.Posted { return c.reply("eve", c.post("ann", atX, "").Item, "yes") },
+			heard{woken: why{"ann": rule.Answered}, quiet: why{}},
+		},
+		"an answer to an answer wakes both, and who is called": {
+			func(c *cast) store.Posted {
+				return c.reply("joe", c.reply("eve", c.post("ann", atX, "").Item, "yes").Item, "no, @far")
+			},
+			heard{woken: why{"eve": rule.Answered, "ann": rule.Keeps, "far": rule.Named}, quiet: why{}},
+		},
+		"put inside a message": {
+			func(c *cast) store.Posted {
+				return c.post("eve", store.Where{Inside: c.post("ann", atX, "").Item}, "a part")
+			},
+			heard{woken: why{"ann": rule.Keeps}, quiet: why{}},
+		},
+		"put inside work that somebody owns": {
+			func(c *cast) store.Posted {
+				return c.post("eve", store.Where{Inside: c.work(c.post("ann", atX, "").Item, "joe")}, "a part")
+			},
+			heard{woken: why{"joe": rule.Keeps}, quiet: why{}},
+		},
+		"an answer in a task of a larger work wakes the owner of the task": {
+			func(c *cast) store.Posted {
+				root := c.work(c.post("ann", atX, "").Item, "ann")
+				task := c.work(c.post("ann", store.Where{Inside: root}, "").Item, "joe")
+				return c.reply("far", c.reply("eve", task, "how?").Item, "so")
+			},
+			heard{woken: why{"eve": rule.Answered, "joe": rule.Keeps}, quiet: why{}},
+		},
+		"who follows an item hears of what is put deep into it": {
+			func(c *cast) store.Posted {
+				root := c.post("ann", atX, "").Item
+				ok(c.t, c.Follow(c.t.Context(), c.id["far"], store.Spot{Item: root}))
+				return c.reply("joe", c.post("eve", store.Where{Inside: root}, "").Item, "yes")
+			},
+			heard{woken: why{"eve": rule.Answered, "ann": rule.Keeps, "far": rule.Follows}, quiet: why{}},
+		},
+		"something added to one's own message": {
+			func(c *cast) store.Posted { return c.reply("ann", c.post("ann", atX, "@eve").Item, "it was wrong") },
+			heard{woken: why{"follows": rule.Added, "follows-above": rule.Added, "eve": rule.Added}, quiet: why{"works": rule.Added, "works-above": rule.Added}},
+		},
+		"something added to one's own answer reaches who had the answer": {
+			func(c *cast) store.Posted {
+				return c.reply("eve", c.reply("eve", c.post("ann", atX, "").Item, "yes").Item, "or no")
+			},
+			heard{woken: why{"ann": rule.Keeps}, quiet: why{}},
+		},
+		"one's own work is no message": {
+			func(c *cast) store.Posted {
+				return c.reply("ann", c.work(c.post("ann", atX, "").Item, "ann"), "half done")
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
+		"somebody called who cannot read it": {
+			func(c *cast) store.Posted {
+				return c.post("ann", store.Where{To: []string{"eve"}}, "what @joe said")
+			},
+			heard{woken: why{"eve": rule.Sent}, quiet: why{}, cannot: []string{"joe"}},
+		},
+		"an answer among certain agents": {
+			func(c *cast) store.Posted {
+				return c.reply("eve", c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item, "yes @joe @far")
+			},
+			heard{woken: why{"ann": rule.Answered, "far": rule.Named}, quiet: why{}, cannot: []string{"joe"}},
+		},
+		"a name nobody has": {
+			func(c *cast) store.Posted { return c.post("ann", store.Where{Path: "/elsewhere"}, "@nobody and @eve") },
+			heard{woken: why{"eve": rule.Named}, quiet: why{}, missing: []string{"nobody"}},
+		},
+		"the user, called": {
+			func(c *cast) store.Posted { return c.post("ann", store.Where{To: []string{"eve"}}, "as @user said") },
+			heard{woken: why{"eve": rule.Sent, "user": rule.Named}, quiet: why{}},
+		},
+		"a helper's message is answered": {
+			func(c *cast) store.Posted {
+				p, err := c.Post(c.t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: store.Where{Path: "/elsewhere"}, Title: "found"})
+				ok(c.t, err)
+				return c.reply("eve", p.Item, "@ann/scout good")
+			},
+			heard{woken: why{"ann": rule.Answered}, quiet: why{}},
+		},
+		"one whose name has ended is not at the path any more, but gets what is for it": {
+			func(c *cast) store.Posted {
+				item := c.post("eve", atX, "").Item
+				c.forward(day)
+				_, err := c.Caller(c.t.Context(), c.on("one", "ann"))
+				ok(c.t, err)
+				_, err = c.EndNames(c.t.Context())
+				ok(c.t, err)
+				c.reply("ann", item, "yes")
+				return c.post("ann", atX, "@eve")
+			},
+			heard{woken: why{"eve": rule.Named}, quiet: why{}},
+		},
+		"one that can no longer come back is told as gone": {
+			func(c *cast) store.Posted {
+				item := c.post("eve", atX, "").Item
+				c.forward(day)
+				_, err := c.Caller(c.t.Context(), c.on("one", "ann"))
+				ok(c.t, err)
+				_, err = c.EndNames(c.t.Context())
+				ok(c.t, err)
+				c.forward(3 * day)
+				return c.reply("ann", item, "yes")
+			},
+			heard{woken: why{}, quiet: why{}, missing: []string{"eve"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := said(c.do(newCast(t))); !got.equal(c.want) {
+				t.Errorf("heard by\n%+v\nwant\n%+v", got, c.want)
+			}
+		})
+	}
+}
+
+// "`who`, the web page and the answer to a sender say since when."
+func TestPosted_idle(t *testing.T) {
+	c := newCast(t)
+	registered := c.now()
+	c.forward(time.Hour)
+	ok(t, c.Reachable(t.Context(), c.id["joe"]))
+	_, err := c.Set(t.Context(), c.id["joe"], store.Details{Name: "jim"})
+	ok(t, err)
+	p := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "")
+	if eve := p.Woken[0]; eve.Name != "eve" || eve.Agent != c.id["eve"] || !eve.Idle.Equal(registered) || eve.Old != "" {
+		t.Errorf("eve has no watcher: %+v", eve)
+	}
+	if jim := p.Woken[1]; jim.Name != "jim" || jim.Old != "joe" || !jim.Idle.IsZero() {
+		t.Errorf("joe is jim now, and can be woken: %+v", jim)
+	}
+	c.end()
+	_, err = c.Register(t.Context(), c.on("one", "ann"), store.Details{Name: "ann", Description: "is back"})
+	ok(t, err)
+	if eve := c.post("ann", store.Where{To: []string{"eve"}}, "").Woken[0]; !eve.Ended.Equal(c.now()) {
+		t.Errorf("the name of eve ended just now: %+v", eve)
+	}
+}
