@@ -293,6 +293,7 @@ func TestHold_writesTheRowOnlyWhenItMovesSomething(t *testing.T) {
 	s, clk := openClockStore(t)
 	regAt(t, s, "alpha", "/workspace/alpha")
 	bravo := regAt(t, s, "bravo", "/workspace/bravo")
+	fullLease(t, s, bravo.ID)
 	before := getIdentity(t, s, bravo.ID)
 	start := commitCount(t, s)
 
@@ -331,13 +332,12 @@ func TestHold_writesTheRowOnlyWhenItMovesSomething(t *testing.T) {
 	}
 }
 
-func TestReads_neverMoveTheLease(t *testing.T) {
+func TestReads_renewTheLease(t *testing.T) {
 	s, clk := openClockStore(t)
 	regAt(t, s, "alpha", "/workspace/alpha")
 	bravo := regAt(t, s, "bravo", "/workspace/bravo")
 	mustPost(t, s, posting(sess("alpha"), Target{Path: "/workspace/alpha"}))
 	direct(t, s, "alpha", "bravo", 1)
-	want := getIdentity(t, s, bravo.ID).Lease
 	ctx, me := t.Context(), sess("bravo")
 	calls := []struct {
 		name string
@@ -358,8 +358,9 @@ func TestReads_neverMoveTheLease(t *testing.T) {
 		if err := c.call(); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if got := getIdentity(t, s, bravo.ID).Lease; !got.Expires.Equal(want.Expires) || !got.WarnAt.Equal(want.WarnAt) {
-			t.Errorf("%s moved the lease to %+v, want the registration's %+v", c.name, got, want)
+		want := clk.now().Add(24 * time.Hour)
+		if got := getIdentity(t, s, bravo.ID).Lease; !got.Expires.Equal(want) || !got.WarnAt.Equal(want.Add(-30*time.Minute)) {
+			t.Errorf("%s left the lease at %+v, want a day from now, %v, warned 30 min ahead", c.name, got, want)
 		}
 	}
 }

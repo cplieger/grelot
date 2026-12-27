@@ -190,12 +190,13 @@ func TestRegister_sessionNamesItsProvider(t *testing.T) {
 }
 
 func TestRegister_repeatedReturnsTheIdentityUnchanged(t *testing.T) {
-	// A repeated register is not a renewal: same identity, same lease.
+	// The TTL a repeated register asks for changes nothing: like any request
+	// it keeps the identity for a day.
 	s, clk, _ := openIdentityStore(t)
 	first := mustRegister(t, s, registration(sessA, "subflux-dev", envA()))
 	clk.advance(time.Hour)
 	r := registration(sessA, "other-name", envA())
-	r.TTL = 24 * time.Hour
+	r.TTL = time.Hour
 	got, _, err := s.Register(t.Context(), Keyed{}, &r)
 	if err != nil {
 		t.Fatal(err)
@@ -203,8 +204,8 @@ func TestRegister_repeatedReturnsTheIdentityUnchanged(t *testing.T) {
 	if !got.Existing || got.Identity.ID != first.ID || got.Identity.Name != "subflux-dev" {
 		t.Errorf("got %+v, want the existing subflux-dev returned as existing", got)
 	}
-	if !got.Identity.Expires.Equal(first.Expires) {
-		t.Errorf("expires %v, want the unchanged %v", got.Identity.Expires, first.Expires)
+	if want := clk.now().Add(24 * time.Hour); !got.Identity.Expires.Equal(want) {
+		t.Errorf("expires %v, want a day from now, %v", got.Identity.Expires, want)
 	}
 }
 
@@ -537,7 +538,7 @@ func TestEndSession_capsTheLeaseAtAnHour(t *testing.T) {
 	}
 }
 
-func TestEndSession_aResumeRestoresNothing(t *testing.T) {
+func TestEndSession_aResumeRestoresTheLease(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	mustRegister(t, s, registration(sessA, "subflux-dev", envA()))
 	if err := s.EndSession(t.Context(), sessA); err != nil {
@@ -548,18 +549,15 @@ func TestEndSession_aResumeRestoresNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ended || !got.Expires.Equal(testNow.Add(time.Hour)) {
-		t.Errorf("ended %v expires %v, want ended cleared and the capped %v kept", got.Ended, got.Expires, testNow.Add(time.Hour))
-	}
-	w := envA()
-	if got, err = s.Set(t.Context(), Keyed{}, Caller{Session: sessA}, Change{TTL: 6 * time.Hour, Where: &w}); err != nil || !got.Expires.Equal(clk.now().Add(6*time.Hour)) {
-		t.Errorf("renew after resume: %v, %v", got.Expires, err)
+	if want := clk.now().Add(24 * time.Hour); got.Ended || !got.Expires.Equal(want) {
+		t.Errorf("ended %v expires %v, want ended cleared and a day from now, %v", got.Ended, got.Expires, want)
 	}
 }
 
 func TestSeen_lastSeenWrittenAtMostEveryFiveMinutes(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	id := mustRegister(t, s, registration(sessA, "subflux-dev", envA()))
+	fullLease(t, s, id.ID)
 	clk.advance(2 * time.Minute)
 	got, err := s.Seen(t.Context(), Caller{Session: sessA})
 	if err != nil {
@@ -580,7 +578,7 @@ func TestSeen_lastSeenWrittenAtMostEveryFiveMinutes(t *testing.T) {
 	}
 }
 
-func TestEndSession_aRepeatedRegisterOrWhoClearsEndedAndKeepsTheCap(t *testing.T) {
+func TestEndSession_aRepeatedRegisterOrWhoClearsEndedAndLiftsTheCap(t *testing.T) {
 	for _, call := range []string{"register", "who"} {
 		t.Run(call, func(t *testing.T) {
 			s, clk, _ := openIdentityStore(t)
@@ -607,8 +605,8 @@ func TestEndSession_aRepeatedRegisterOrWhoClearsEndedAndKeepsTheCap(t *testing.T
 			if row.Ended {
 				t.Error("ended still set, want it cleared")
 			}
-			if !row.Lease.Expires.Equal(testNow.Add(time.Hour)) {
-				t.Errorf("expires %v, want the capped %v kept", row.Lease.Expires, testNow.Add(time.Hour))
+			if want := clk.now().Add(24 * time.Hour); !row.Lease.Expires.Equal(want) {
+				t.Errorf("expires %v, want a day from now, %v", row.Lease.Expires, want)
 			}
 		})
 	}
@@ -630,9 +628,10 @@ func TestSeen_forgetsAnIdentityOnceItIsGone(t *testing.T) {
 	if got := seenIDs(s); !slices.Equal(got, []uint64{b.ID}) {
 		t.Errorf("request times kept for %v after the retirement, want only %d", got, b.ID)
 	}
-	clk.set(b.Expires)
+	end := getIdentity(t, s, b.ID).Lease.Expires
+	clk.set(end)
 	mustSweep(t, s)
-	clk.set(b.Expires.Add(DefaultDormantTTL))
+	clk.set(end.Add(DefaultDormantTTL))
 	mustSweep(t, s)
 	if got := seenIDs(s); len(got) != 0 {
 		t.Errorf("request times kept for %v after a retirement and a purge, want none", got)

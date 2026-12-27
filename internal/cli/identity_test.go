@@ -164,8 +164,8 @@ func TestRegister_againReturnsTheIdentityUnchanged(t *testing.T) {
 	if !strings.Contains(out, "already has the identity @toolbelt-dev") || !strings.Contains(out, "grelot renew --ttl") {
 		t.Errorf("output = %q, want the existing identity named, with grelot renew", out)
 	}
-	if !strings.Contains(out, "lease: 2h0m0s, until 2026-11-05 11:00 UTC") {
-		t.Errorf("output = %q, want the first lease unchanged", out)
+	if !strings.Contains(out, "lease: 24h0m0s, until 2026-11-06 09:10 UTC") {
+		t.Errorf("output = %q, want a day from now, not the 6 h asked for", out)
 	}
 }
 

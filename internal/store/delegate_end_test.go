@@ -159,14 +159,15 @@ func TestDelegate_renewal(t *testing.T) {
 		}
 	})
 	t.Run("by itself, capped at its parent's expiry", func(t *testing.T) {
-		s, _, p, _ := setup(t)
+		s, clk, p, _ := setup(t)
 		own := mustRegisterDelegate(t, s, "codex:thread-1", mustGrant(t, s, grantFrom("parent", "codex")).Link)
+		clk.advance(time.Minute)
 		got, err := s.Set(t.Context(), Keyed{}, Caller{Session: "codex:thread-1"}, Change{TTL: 24 * time.Hour})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !got.Expires.Equal(p.Expires) {
-			t.Errorf("expires %v, want capped at the parent's %v", got.Expires, p.Expires)
+		if want := getIdentity(t, s, p.ID).Lease.Expires; !got.Expires.Equal(want) {
+			t.Errorf("expires %v, want capped at the parent's %v", got.Expires, want)
 		}
 		if !strings.Contains(got.Notice, "@parent renews first") {
 			t.Errorf("notice %q, want it to say the parent renews first", got.Notice)
@@ -182,62 +183,26 @@ func TestDelegate_renewal(t *testing.T) {
 	})
 }
 
-func TestDelegate_aParentsShorterLeaseCapsItsDelegates(t *testing.T) {
-	t.Run("a renewal", func(t *testing.T) {
-		s, clk, _ := openIdentityStore(t)
-		p, d := delegateOf(t, s, "parent", "review")
-		w := envA()
-		renewed, err := s.Set(t.Context(), Keyed{}, self("parent"), Change{TTL: time.Hour, Where: &w})
-		if err != nil {
-			t.Fatal(err)
-		}
-		row := getIdentity(t, s, d.ID)
-		if !row.Lease.Expires.Equal(renewed.Expires) {
-			t.Errorf("delegate expires %v, want the parent's %v", row.Lease.Expires, renewed.Expires)
-		}
-		if want := renewed.Expires.Add(-30 * time.Minute); !row.Lease.WarnAt.Equal(want) {
-			t.Errorf("delegate warn_at %v, want min(30 min, ttl/2) before the new expiry, %v", row.Lease.WarnAt, want)
-		}
-		clk.advance(30*time.Minute - time.Second)
-		mustSweep(t, s)
-		if got := eventsOf(t, s, d.ID, kindIdentityExpiring); len(got) != 0 {
-			t.Errorf("warned a second early: %+v", got)
-		}
-		clk.advance(time.Second)
-		mustSweep(t, s)
-		if got := eventsOf(t, s, d.ID, kindIdentityExpiring); len(got) != 1 {
-			t.Errorf("delegate got %d identity_expiring, want 1", len(got))
-		}
-		if got := eventsOf(t, s, p.ID, kindIdentityExpiring); len(got) != 1 {
-			t.Errorf("parent got %d identity_expiring, want 1", len(got))
-		}
-	})
-	t.Run("a longer renewal moves nothing", func(t *testing.T) {
-		s, _, _ := openIdentityStore(t)
-		_, d := delegateOf(t, s, "parent", "review")
-		before := getIdentity(t, s, d.ID).Lease
-		w := envA()
-		if _, err := s.Set(t.Context(), Keyed{}, self("parent"), Change{TTL: 24 * time.Hour, Where: &w}); err != nil {
-			t.Fatal(err)
-		}
-		if got := getIdentity(t, s, d.ID).Lease; got != before {
-			t.Errorf("delegate lease %+v, want it unchanged, %+v", got, before)
-		}
-	})
-	t.Run("a take-over's lease", func(t *testing.T) {
-		s, clk, _ := openIdentityStore(t)
-		_, d := delegateOf(t, s, "parent", "review")
-		r := registration(sessB, "parent", envA(), repoSubflux)
-		r.TakeOver, r.TTL = true, 20*time.Minute
-		moved := mustRegister(t, s, r)
-		row := getIdentity(t, s, d.ID)
-		if !row.Lease.Expires.Equal(moved.Expires) {
-			t.Errorf("delegate expires %v, want the parent's %v", row.Lease.Expires, moved.Expires)
-		}
-		if !row.Lease.WarnAt.Equal(clk.now()) {
-			t.Errorf("delegate warn_at %v, want now, since its lead passes the new expiry", row.Lease.WarnAt)
-		}
-	})
+func TestDelegate_aParentsShorterLeaseLeavesItsDelegatesAndItsEndEndsThem(t *testing.T) {
+	s, clk, _ := openIdentityStore(t)
+	p, d := delegateOf(t, s, "parent", "review")
+	before := getIdentity(t, s, d.ID).Lease
+	w := envA()
+	renewed, err := s.Set(t.Context(), Keyed{}, self("parent"), Change{TTL: time.Hour, Where: &w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := getIdentity(t, s, d.ID).Lease; got != before {
+		t.Errorf("delegate lease %+v after its parent declared an hour, want it unchanged, %+v", got, before)
+	}
+	clk.set(renewed.Expires)
+	mustSweep(t, s)
+	if row := getIdentity(t, s, p.ID); row.State != stateDormant {
+		t.Fatalf("parent %s at its lease's end, want dormant", row.State)
+	}
+	if identityExists(t, s, d.ID) {
+		t.Error("the delegate outlived its parent")
+	}
 }
 
 func TestDelegate_expiryWarningNamesTheRenewalAsItsHandle(t *testing.T) {

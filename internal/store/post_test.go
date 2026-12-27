@@ -490,8 +490,8 @@ func TestPost_changesTheIdentityFieldsItCarries(t *testing.T) {
 	if !slices.Equal(row.Where.Checkouts, w.Checkouts) {
 		t.Errorf("checkouts %+v, want the post's %+v", row.Where.Checkouts, w.Checkouts)
 	}
-	if !row.Lease.Expires.Equal(testNow.Add(6 * time.Hour)) {
-		t.Errorf("expires %v, want the registration's: a post never moves the lease", row.Lease.Expires)
+	if want := clk.now().Add(24 * time.Hour); !row.Lease.Expires.Equal(want) {
+		t.Errorf("expires %v, want a day from this post, %v", row.Lease.Expires, want)
 	}
 
 	p = posting(sess("alpha"), Target{Announce: true})
@@ -526,8 +526,8 @@ func TestPost_clearsEnded(t *testing.T) {
 	if row.Ended || !row.LastSeen.Equal(clk.now()) {
 		t.Errorf("ended %v last seen %v, want cleared and now", row.Ended, row.LastSeen)
 	}
-	if !row.Lease.Expires.Equal(testNow.Add(time.Hour)) {
-		t.Errorf("expires %v, want the SessionEnd cap kept: only a renewal moves it", row.Lease.Expires)
+	if want := clk.now().Add(24 * time.Hour); !row.Lease.Expires.Equal(want) {
+		t.Errorf("expires %v, want the SessionEnd cap lifted, %v", row.Lease.Expires, want)
 	}
 }
 

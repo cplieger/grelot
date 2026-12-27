@@ -134,7 +134,7 @@ func (r *run) registered(got *client.Registered, delegate bool) {
 			"no environment id:", "no environment id ("+file+" could not be read or created):", 1))
 	}
 	if got.Existing {
-		fmt.Fprintf(r.Stdout, "grelot: this session already has the identity @%s, returned unchanged with its lease; run grelot renew --ttl=<d> to extend it\n",
+		fmt.Fprintf(r.Stdout, "grelot: this session already has the identity @%s, returned unchanged; run grelot renew --ttl=<d> to change its lease\n",
 			got.Identity.Name)
 	}
 	if got.Unread > 0 {

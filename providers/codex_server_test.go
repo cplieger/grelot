@@ -260,8 +260,8 @@ func TestCodexSessionEnd(t *testing.T) {
 	if got.Code != 0 || got.Stdout != "" || got.Stderr != "" {
 		t.Errorf("the replaced thread: exit %d, stdout %q, stderr %q; want 0 and nothing", got.Code, got.Stdout, got.Stderr)
 	}
-	// The take-over leased 2 h from 09:00; a session's end caps the lease at
-	// an hour from then.
+	// The take-over leased 2 h from 09:00; an ended session's identity goes
+	// within the hour.
 	if me := sh.must("", "me"); !strings.Contains(me, "until 2026-11-05 11:00 UTC") {
 		t.Errorf("after the replaced thread's end, me says %q; want the 2 h lease unchanged", me)
 	}
@@ -274,8 +274,9 @@ func TestCodexSessionEnd(t *testing.T) {
 		got.Requests[0].Header.Get("Grelot-Session") != "codex:"+codexCleared {
 		t.Errorf("the current thread: requests %v, want one session_end report as that thread", got.Requests)
 	}
-	if me := sh.must("", "me"); !strings.Contains(me, "until 2026-11-05 10:00 UTC") {
-		t.Errorf("after the current thread's end, me says %q; want the lease capped at an hour", me)
+	srv.clock.advance(time.Hour)
+	if me := sh.must("", "me"); !strings.Contains(me, "dormant") {
+		t.Errorf("an hour after the current thread's end, me says %q; want the identity dormant", me)
 	}
 }
 

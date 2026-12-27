@@ -105,14 +105,6 @@ func TestLifecycle_sessionEndSubagentStopAndTurnEnd(t *testing.T) {
 	life := func(headers map[string]string, event, agent string) *response {
 		return h.request(http.MethodPost, "/v1/lifecycle", map[string]any{"event": event, "agent_id": agent}, headers)
 	}
-	me := func() map[string]any {
-		r := h.request(http.MethodGet, "/v1/me", nil, self)
-		if r.status != http.StatusOK {
-			t.Fatalf("me: %d %s", r.status, r.raw)
-		}
-		id, _ := r.body["identity"].(map[string]any)
-		return id
-	}
 	ended := func() bool {
 		st, err := h.store.Status(t.Context(), store.Caller{Session: sessA, Self: true})
 		if err != nil {
@@ -143,10 +135,9 @@ func TestLifecycle_sessionEndSubagentStopAndTurnEnd(t *testing.T) {
 	if r := h.request(http.MethodGet, "/v1/inbox", nil, map[string]string{headerSession: sessA, headerAs: second}); r.status/100 != 4 {
 		t.Errorf("a delegate outlived its parent's session end: %d %s", r.status, r.raw)
 	}
-	id := me()
-	expires, _ := time.Parse(time.RFC3339, fmt.Sprint(id["expires_at"]))
-	if id["state"] != stateLive || expires.After(h.clk.now().Add(time.Hour)) {
-		t.Errorf("after session_end = %v, want the identity kept with its lease capped at an hour", id)
+	if st, err := h.store.Status(t.Context(), store.Caller{Session: sessA, Self: true}); err != nil ||
+		st.Identity.State != stateLive || !st.Identity.Expires.Equal(h.clk.now().Add(time.Hour)) {
+		t.Errorf("after session_end = %+v, %v, want the identity kept with its lease capped at an hour", st, err)
 	}
 	if r := life(self, "compact", ""); r.status != http.StatusBadRequest {
 		t.Errorf("an unknown event: %d, want 400", r.status)

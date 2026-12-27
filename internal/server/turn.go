@@ -73,6 +73,27 @@ func (s *Server) eventHold(r *http.Request, c store.Caller) (status int, body an
 	return http.StatusOK, out, nil
 }
 
+// boundary records c's turn end or session end. A session's end is no sign
+// of life, so a report sent twice moves no expiry.
+func (s *Server) boundary(ctx context.Context, c store.Caller, event string) error {
+	if event == eventTurnEnd {
+		me, err := s.store.Seen(ctx, c)
+		if err == nil {
+			s.endTurn(me.ID)
+		}
+		return err
+	}
+	me, err := s.store.Acting(ctx, c)
+	if err != nil {
+		return err
+	}
+	if err := s.store.EndSession(ctx, c.Session); err != nil {
+		return err
+	}
+	s.rewait(me.ID)
+	return nil
+}
+
 // endTurn closes id's turn and wakes its standing waits, so a first nudge
 // the turn deferred goes out at once.
 func (s *Server) endTurn(id uint64) {
@@ -141,10 +162,22 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 	id := me.ID
 	s.presence.inTurnOpened(id)
 	defer func() { s.inTurnEnded(id, newestWake(page.Entries)) }()
-	deadline := s.now().Add(wait)
+	c.Held = !me.Ended
+	page, err = s.holdInbox(ctx, id, c, limit, s.now().Add(wait))
+	if errors.Is(err, store.ErrSessionEnded) {
+		err = errSessionEnded
+	}
+	return page, err
+}
+
+// holdInbox is inTurnWait's loop. Its polls belong to a request already
+// open, which must not reopen a session that ended meanwhile; only the first
+// poll of a wait begun after the end does.
+func (s *Server) holdInbox(ctx context.Context, id uint64, c store.Caller, limit int, deadline time.Time) (store.Page, error) {
 	for {
 		wake, release := s.hub.take(id)
 		n, perr := s.store.Pending(ctx, c, limit)
+		c.Held = true
 		switch {
 		case perr != nil:
 			release()
@@ -159,7 +192,7 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 			release()
 			return s.store.Inbox(ctx, c, limit)
 		}
-		err = s.hold(ctx, wake, nil, deadline)
+		err := s.hold(ctx, wake, nil, deadline)
 		release()
 		switch {
 		case errors.Is(err, errShuttingDown):

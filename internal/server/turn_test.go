@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/cplieger/grelot/internal/store"
 )
 
 // stopHold sends the stop hook's hold from session, with last when set.
@@ -443,6 +445,35 @@ func TestInTurnWait_closingWithNoMessagesWakesAStandingWaitItDeferred(t *testing
 // inTurn holds GET /v1/inbox?wait= from session in its own goroutine.
 func (h *harness) inTurn(session string, wait time.Duration) *pending {
 	return h.async(http.MethodGet, "/v1/inbox?wait="+wait.String(), nil, map[string]string{headerSession: session})
+}
+
+func TestInTurnWait_leftOpenBySessionEndDoesNotReopenTheSession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newBubbleHarness(t)
+		h.mustRegisterAlone(sessA, "reader")
+		wait := h.inTurn(sessA, 55*time.Second)
+		synctest.Wait()
+		if r := h.self(sessA, http.MethodPost, "/v1/lifecycle", map[string]any{"event": eventSessionEnd}); r.status != http.StatusOK {
+			t.Fatalf("session_end: %d %s", r.status, r.raw)
+		}
+		if r := wait.answer(); r.status != http.StatusGone || r.str("code") != "ended" {
+			t.Errorf("the open wait at session_end = %d %s, want 410 ended", r.status, r.raw)
+		}
+		st, err := h.store.Status(t.Context(), store.Caller{Session: sessA, Self: true})
+		if err != nil {
+			t.Fatalf("Status: %v", err)
+		}
+		want := time.Now().Add(time.Hour)
+		if !st.Identity.Ended || !st.Identity.Expires.Equal(want) {
+			t.Errorf("ended %v expires %v, want the session still ended and its identity gone within the hour, %v", st.Identity.Ended, st.Identity.Expires, want)
+		}
+
+		time.Sleep(30 * time.Minute)
+		h.self(sessA, http.MethodPost, "/v1/lifecycle", map[string]any{"event": eventSessionEnd})
+		if st, err = h.store.Status(t.Context(), store.Caller{Session: sessA, Self: true}); err != nil || !st.Identity.Expires.Equal(want) {
+			t.Errorf("a second report of the end: expires %v, %v; want the first's %v", st.Identity.Expires, err, want)
+		}
+	})
 }
 
 func TestInTurnWait_returnsMessagesPastReadWhateverTheNudgeState(t *testing.T) {

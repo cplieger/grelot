@@ -51,7 +51,7 @@ func TestInbox_recordsTheHighestSeqItServedAndStatusSaysThePageIsUnacked(t *test
 func TestInbox_anUnchangedPageWritesNothing(t *testing.T) {
 	s, clk := openClockStore(t)
 	regAt(t, s, "alpha", "/workspace/alpha")
-	regAt(t, s, "bravo", "/workspace/bravo")
+	fullLease(t, s, regAt(t, s, "bravo", "/workspace/bravo").ID)
 	direct(t, s, "alpha", "bravo", 1)
 	mustInbox(t, s, sess("bravo"), 0)
 	start := commitCount(t, s)
