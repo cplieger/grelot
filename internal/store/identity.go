@@ -161,9 +161,6 @@ func (w *wtx) register(r *Registration, provider string) (Registered, error) {
 	}
 	w.queueCards(kindJoin, &row, added)
 	if moved {
-		if err := w.capDelegates(&row); err != nil {
-			return Registered{}, err
-		}
 		w.logInfo("identity moved", "name", row.Name, "id", row.ID, "provider", provider)
 	}
 	return Registered{Identity: w.s.view(&row), Moved: moved}, nil
@@ -311,7 +308,7 @@ func (w *wtx) applyChange(row *identityRow, c Change) (string, error) {
 	}
 	row.TTL, row.Lease = c.TTL, ls
 	if row.Parent == 0 {
-		return "", w.capDelegates(row)
+		return "", nil
 	}
 	if w.now.Add(c.TTL).After(ls.Expires) {
 		return fmt.Sprintf("your lease stops at your parent's expiry, %s: @%s renews first", fmtTime(ls.Expires), parent.Name), nil
@@ -567,7 +564,7 @@ func (w *wtx) touch(row *identityRow) {
 // declared, unless this very write declared one. A delegate's lease is its
 // parent's grant, which use never extends. It reports whether row changed.
 func (r *identityRow) keep(now time.Time) bool {
-	if r.Parent != 0 || r.State != stateLive || r.Lease.Expires.Equal(now.Add(r.TTL)) {
+	if r.Parent != 0 || r.State != stateLive || r.declared(now) {
 		return false
 	}
 	l, err := identityPolicy.grant(now, identityPolicy.max, time.Time{})
@@ -578,6 +575,9 @@ func (r *identityRow) keep(now time.Time) bool {
 	return true
 }
 
+// declared reports whether row's lease was declared at now itself.
+func (r *identityRow) declared(now time.Time) bool { return r.Lease.Expires.Equal(now.Add(r.TTL)) }
+
 // kept reports whether a standing wait at now need not renew row: the
 // watcher of a closed session keeps nothing, and a full lease renewed under
 // keepEvery ago is long enough.
@@ -585,10 +585,12 @@ func (r *identityRow) kept(now time.Time) bool {
 	return r.Ended || r.TTL == identityPolicy.max && r.Lease.Expires.Sub(now) > identityPolicy.max-keepEvery
 }
 
-// seenDue reports whether a request at now must write row: ended is set or
-// the stored last_seen is lastSeenEvery old.
+// seenDue reports whether a request at now must write row: ended is set, a
+// declared short lease is to end, or the stored last_seen is lastSeenEvery
+// old.
 func seenDue(row *identityRow, now time.Time) bool {
-	return row.Ended || now.Sub(row.LastSeen) >= lastSeenEvery
+	short := row.Parent == 0 && row.TTL < identityPolicy.max && !row.declared(now)
+	return row.Ended || short || now.Sub(row.LastSeen) >= lastSeenEvery
 }
 
 // settled is v as a read sees it before the sweeper reaches it: a live row

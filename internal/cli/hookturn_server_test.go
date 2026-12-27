@@ -675,7 +675,7 @@ func TestHookStop_holdsAnUnregisteredSessionOnce(t *testing.T) {
 	})
 	t.Run("gone dormant, it is held once to revive", func(t *testing.T) {
 		const want = "grelot: not registered: your identity is dormant; run `grelot revive --ttl=<d>` (see `grelot help`). If refused, blocked or against the user's instructions, finish the task and tell the user. grelot will not hold this session for it again."
-		ts.clock.advance(3 * time.Hour)
+		ts.clock.advance(25 * time.Hour)
 		a.prompt("x")
 		if _, out := a.stopHook(); blockReason(t, out) != want {
 			t.Errorf("first: stdout %q, want the block with %q", out, want)

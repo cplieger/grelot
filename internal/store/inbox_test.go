@@ -293,6 +293,7 @@ func TestHold_writesTheRowOnlyWhenItMovesSomething(t *testing.T) {
 	s, clk := openClockStore(t)
 	regAt(t, s, "alpha", "/workspace/alpha")
 	bravo := regAt(t, s, "bravo", "/workspace/bravo")
+	fullLease(t, s, bravo.ID)
 	before := getIdentity(t, s, bravo.ID)
 	start := commitCount(t, s)
 

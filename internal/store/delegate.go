@@ -443,33 +443,6 @@ func (s *Store) delegatesOf(r *bolttable.ReadTx, parent uint64) ([]uint64, error
 	return out, err
 }
 
-// capDelegates moves each delegate of parent whose lease passes parent's
-// new expiry back to it, its warning re-armed for the earlier end.
-func (w *wtx) capDelegates(parent *identityRow) error {
-	ids, err := w.s.delegatesOf(w.r, parent.ID)
-	if err != nil {
-		return err
-	}
-	end := parent.Lease.Expires
-	for _, id := range ids {
-		d, found, err := w.s.t.identities.settle(w, id)
-		if err != nil {
-			return err
-		}
-		if !found || !d.Lease.Expires.After(end) {
-			continue
-		}
-		// d's expiry never passes now + its ttl, so this grant ends at end.
-		if d.Lease, err = identityPolicy.grant(w.now, d.TTL, end); err != nil {
-			return err
-		}
-		if err := w.s.t.identities.table.Put(w.tx, id, &d); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // unexpiredLinks settles parent's unused links and returns those left.
 func (w *wtx) unexpiredLinks(parent uint64) ([]linkRow, error) {
 	links, err := w.s.linksOf(w.r, parent)

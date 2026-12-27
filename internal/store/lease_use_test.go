@@ -19,6 +19,15 @@ func expiring(t *testing.T, s *Store, id uint64) (n int) {
 	return n
 }
 
+// fullLease gives id the lease its first request would, so that a later one
+// has no lease to write.
+func fullLease(t *testing.T, s *Store, id uint64) {
+	t.Helper()
+	editIdentity(t, s, id, func(r *identityRow) {
+		r.TTL, r.Lease = identityPolicy.max, lease{Expires: s.now().Add(identityPolicy.max)}
+	})
+}
+
 // watchFor sends name's standing waits every four minutes for d, sweeping
 // before and after each as the running sweeper would.
 func watchFor(t *testing.T, s *Store, clk *clock, name string, d time.Duration) {
@@ -146,7 +155,7 @@ func TestSet_aDeclaredTTLHoldsUntilTheNextRequest(t *testing.T) {
 	if want := clk.now().Add(time.Hour); !got.Expires.Equal(want) {
 		t.Errorf("expires %v after a set with an hour, want %v", got.Expires, want)
 	}
-	clk.advance(10 * time.Minute)
+	clk.advance(time.Minute)
 	if got, err = s.Seen(t.Context(), plain("alpha")); err != nil {
 		t.Fatal(err)
 	}

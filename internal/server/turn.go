@@ -162,6 +162,7 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 	id := me.ID
 	s.presence.inTurnOpened(id)
 	defer func() { s.inTurnEnded(id, newestWake(page.Entries)) }()
+	c.Held = !me.Ended
 	page, err = s.holdInbox(ctx, id, c, limit, s.now().Add(wait))
 	if errors.Is(err, store.ErrSessionEnded) {
 		err = errSessionEnded
@@ -169,9 +170,9 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 	return page, err
 }
 
-// holdInbox is inTurnWait's loop. Only its first poll is a sign of life:
-// all after it belong to a request already open, which must not reopen a
-// session that ended meanwhile.
+// holdInbox is inTurnWait's loop. Its polls belong to a request already
+// open, which must not reopen a session that ended meanwhile; only the first
+// poll of a wait begun after the end does.
 func (s *Server) holdInbox(ctx context.Context, id uint64, c store.Caller, limit int, deadline time.Time) (store.Page, error) {
 	for {
 		wake, release := s.hub.take(id)

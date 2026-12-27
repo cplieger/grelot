@@ -557,6 +557,7 @@ func TestEndSession_aResumeRestoresTheLease(t *testing.T) {
 func TestSeen_lastSeenWrittenAtMostEveryFiveMinutes(t *testing.T) {
 	s, clk, _ := openIdentityStore(t)
 	id := mustRegister(t, s, registration(sessA, "subflux-dev", envA()))
+	fullLease(t, s, id.ID)
 	clk.advance(2 * time.Minute)
 	got, err := s.Seen(t.Context(), Caller{Session: sessA})
 	if err != nil {
@@ -627,9 +628,10 @@ func TestSeen_forgetsAnIdentityOnceItIsGone(t *testing.T) {
 	if got := seenIDs(s); !slices.Equal(got, []uint64{b.ID}) {
 		t.Errorf("request times kept for %v after the retirement, want only %d", got, b.ID)
 	}
-	clk.set(b.Expires)
+	end := getIdentity(t, s, b.ID).Lease.Expires
+	clk.set(end)
 	mustSweep(t, s)
-	clk.set(b.Expires.Add(DefaultDormantTTL))
+	clk.set(end.Add(DefaultDormantTTL))
 	mustSweep(t, s)
 	if got := seenIDs(s); len(got) != 0 {
 		t.Errorf("request times kept for %v after a retirement and a purge, want none", got)

@@ -127,7 +127,7 @@ func TestPush_a400TurnsPushOffForThatIdentityAloneUntilItIsClear(t *testing.T) {
 			return sessB
 		}},
 		{name: "it is revived", clear: func(h *harness) string {
-			time.Sleep(7 * time.Hour)
+			time.Sleep(25 * time.Hour)
 			if r := h.self(sessA, http.MethodPost, "/v1/revive", reviveBody("", "6h")); r.status != http.StatusOK {
 				h.t.Fatalf("revive: %d %s", r.status, r.raw)
 			}
