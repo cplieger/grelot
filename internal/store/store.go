@@ -1,0 +1,204 @@
+//go:build linux
+
+// Package store keeps all that grelot knows: the agents, their places, the items
+// and the news about them. Every call is one save or one read, and takes and
+// gives plain Go types.
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+)
+
+const fileName = "grelot"
+
+//go:embed tables.sql
+var tables string
+
+var part = sqlitestore.Part{
+	Name:  fileName,
+	Steps: []sqlitestore.Step{{SQL: tables}},
+	Restored: func(ctx context.Context, _, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "update clock set restored = 1")
+		return err
+	},
+}
+
+// Config says where the store is.
+type Config struct {
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
+	// Logger takes what the library says about its files, slog.Default() when nil.
+	Logger *slog.Logger
+	// Dir is the folder of the app's data. The live files lie in sqlite-live
+	// below it, the backups in backups.
+	Dir string
+	// Version is the app's.
+	Version string
+}
+
+func (c Config) library() sqlitestore.Config {
+	return sqlitestore.Config{
+		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
+		Files: []sqlitestore.File{{Name: fileName, Parts: []sqlitestore.Part{part}}},
+	}
+}
+
+// Store is the open store.
+type Store struct {
+	set *sqlitestore.Set
+	db  *sqlitestore.DB
+	now func() time.Time
+}
+
+// Open opens the store and moves the deadlines when the server was off. A folder
+// without files and without backups is a first start and gets a new store. Its
+// errors are those of the library.
+func Open(ctx context.Context, c Config) (*Store, error) {
+	set, err := sqlitestore.Open(ctx, c.library())
+	if errors.Is(err, sqlitestore.ErrMissing) {
+		set, err = create(ctx, c, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{set: set, now: c.Now}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.db, err = set.DB(fileName); err == nil {
+		_, err = s.Beat(ctx)
+	}
+	if err != nil {
+		return nil, errors.Join(err, s.Close(context.WithoutCancel(ctx)))
+	}
+	return s, nil
+}
+
+// create makes the store of a first start. Where a backup lies, or a file that
+// belongs to a store, it was no first start, and missing says so.
+func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, error) {
+	switch left, err := os.ReadDir(filepath.Join(c.Dir, "backups")); {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return nil, fmt.Errorf("%w, and the folder of the backups cannot be read: %w", missing, err)
+	case len(left) > 0:
+		return nil, missing
+	}
+	set, err := sqlitestore.Create(ctx, c.library())
+	if errors.Is(err, sqlitestore.ErrExists) {
+		return nil, missing
+	}
+	return set, err
+}
+
+// Close waits for what runs and closes the store.
+func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
+
+// Stopped is closed when nobody knows how a save ended. The store then refuses
+// everything until it is opened again.
+func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }
+
+// work is one save or one read. All of it happens at one time.
+type work struct {
+	*sqlitestore.Tx
+	now int64
+}
+
+// saved is what do returns when all it did is on the disk.
+func saved[T any](ctx context.Context, s *Store, do func(context.Context, work) (T, error)) (T, error) {
+	return result(ctx, s, s.db.Save, do)
+}
+
+// seen is what do reads, all of it from one moment.
+func seen[T any](ctx context.Context, s *Store, do func(context.Context, work) (T, error)) (T, error) {
+	return result(ctx, s, s.db.Read, do)
+}
+
+type during = func(context.Context, func(context.Context, *sqlitestore.Tx) error) error
+
+func result[T any](ctx context.Context, s *Store, in during, do func(context.Context, work) (T, error)) (T, error) {
+	var v, none T
+	err := in(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		v, err = do(ctx, work{Tx: tx, now: s.now().UnixMilli()})
+		return err
+	})
+	if err != nil {
+		return none, err
+	}
+	return v, nil
+}
+
+func (s *Store) save(ctx context.Context, do func(context.Context, work) error) error {
+	_, err := saved(ctx, s, func(ctx context.Context, w work) (struct{}, error) { return struct{}{}, do(ctx, w) })
+	return err
+}
+
+func (w work) time() time.Time { return at(w.now) }
+
+func (w work) run(ctx context.Context, query string, args ...any) error {
+	_, err := w.ExecContext(ctx, query, args...)
+	return err
+}
+
+// one reads the only column of the first row.
+func one[T any](ctx context.Context, w work, query string, args ...any) (v T, found bool, err error) {
+	return sqlitestore.One(ctx, w, value[T], query, args...)
+}
+
+// each reads the only column of every row.
+func each[T any](ctx context.Context, w work, query string, args ...any) ([]T, error) {
+	return sqlitestore.All(ctx, w, value[T], query, args...)
+}
+
+func value[T any](r *sql.Rows) (v T, err error) {
+	err = r.Scan(&v)
+	return v, err
+}
+
+// list is values as one argument, for json_each.
+func list[T any](all []T) string {
+	b, err := json.Marshal(all)
+	if err != nil || all == nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func at(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
+
+// maybe reads a time that a row may lack, as the zero time then.
+type maybe struct{ time.Time }
+
+// Scan takes a count of milliseconds or NULL.
+func (m *maybe) Scan(v any) error {
+	var ms sql.Null[int64]
+	if err := ms.Scan(v); err != nil {
+		return err
+	}
+	m.Time = time.Time{}
+	if ms.Valid {
+		m.Time = at(ms.V)
+	}
+	return nil
+}
+
+func millis(d time.Duration) int64 { return d.Milliseconds() }
+
+// orNull is v, or NULL for the zero value.
+func orNull[T comparable](v T) any {
+	if v == *new(T) {
+		return nil
+	}
+	return v
+}

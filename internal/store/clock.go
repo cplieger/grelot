@@ -1,0 +1,65 @@
+//go:build linux
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/rule"
+)
+
+// Beat notes that the server runs, once a minute. When it was off for longer than
+// [rule.OffAfter] since the last beat, or the store is a restored backup, every
+// deadline moves by that time, which Beat returns.
+func (s *Store) Beat(ctx context.Context) (off time.Duration, err error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (time.Duration, error) { return w.beat(ctx) })
+}
+
+func (w work) beat(ctx context.Context) (off time.Duration, err error) {
+	type row struct {
+		ran      int64
+		restored bool
+	}
+	last, found, err := sqlitestore.One(ctx, w, func(r *sql.Rows) (v row, err error) {
+		err = r.Scan(&v.ran, &v.restored)
+		return v, err
+	}, "select ran_at, restored from clock")
+	if err != nil {
+		return 0, err
+	}
+	gap := time.Duration(w.now-last.ran) * time.Millisecond
+	if found && gap > 0 && (gap > rule.OffAfter || last.restored) {
+		off = gap
+		err = w.move(ctx, millis(off))
+	}
+	if err != nil {
+		return 0, err
+	}
+	return off, w.run(ctx, `insert into clock(only, ran_at) values(1, ?)
+		on conflict do update set ran_at = excluded.ran_at, restored = 0`, w.now)
+}
+
+// move puts every deadline later by some milliseconds. The end of a root is worked
+// out from the last word in it, and from when it was opened or its last work
+// finished. So those move as well, on the root alone: when a question was closed or
+// work finished stays true.
+func (w work) move(ctx context.Context, by int64) error {
+	for _, query := range []string{
+		`update items set
+			said_at = max(said_at, coalesce((select max(q.closed_at) from items q where q.root = items.id), 0)) + ?1,
+			opened_at = nullif(max(coalesce(opened_at, 0), coalesce((select max(f.finished_at) from items f where f.root = items.id), 0)), 0) + ?1,
+			ends_at = ends_at + ?1
+			where parent is null`,
+		`update items set closes_at = closes_at + ?1 where closes_at is not null and closed_at is null`,
+		`update items set free_at = free_at + ?1, called_at = called_at + ?1 where free_at is not null or called_at is not null`,
+		`update agents set ends_at = ends_at + ?1, last_until_at = last_until_at + ?1`,
+	} {
+		if err := w.run(ctx, query, by); err != nil {
+			return err
+		}
+	}
+	return nil
+}

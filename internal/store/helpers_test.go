@@ -1,0 +1,108 @@
+//go:build linux
+
+package store_test
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/store"
+)
+
+const day = 24 * time.Hour
+
+// clock is the time of a test.
+type clock struct {
+	at time.Time
+	mu sync.Mutex
+}
+
+func newClock() *clock { return &clock{at: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)} }
+
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *clock) forward(d time.Duration) time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(d)
+	return c.at
+}
+
+// home is a store in a folder of the test, with a clock the test sets.
+type home struct {
+	*store.Store
+	*clock
+	t   testing.TB
+	dir string
+}
+
+func newHome(t testing.TB) *home {
+	t.Helper()
+	h := &home{clock: newClock(), t: t, dir: filepath.Join(t.TempDir(), "data")}
+	h.open()
+	t.Cleanup(h.stop)
+	return h
+}
+
+func (h *home) open() {
+	h.t.Helper()
+	s, err := store.Open(h.t.Context(), store.Config{Dir: h.dir, Version: "test", Now: h.now})
+	if err != nil {
+		h.t.Fatalf("open the store: %v", err)
+	}
+	h.Store = s
+}
+
+func (h *home) stop() {
+	if h.Store == nil {
+		return
+	}
+	if err := h.Close(context.WithoutCancel(h.t.Context())); err != nil {
+		h.t.Errorf("close the store: %v", err)
+	}
+	h.Store = nil
+}
+
+// put runs a statement of the test's own.
+func (h *home) put(query string, args ...any) {
+	h.t.Helper()
+	err := h.DB().Save(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, query, args...)
+		return err
+	})
+	if err != nil {
+		h.t.Fatalf("%s: %v", query, err)
+	}
+}
+
+// get reads one value.
+func get[T any](h *home, query string, args ...any) T {
+	h.t.Helper()
+	var v T
+	err := h.DB().Read(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return tx.QueryRowContext(ctx, query, args...).Scan(&v)
+	})
+	if err != nil {
+		h.t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+// when reads a time, zero for none.
+func when(h *home, query string, args ...any) time.Time {
+	h.t.Helper()
+	v := get[sql.Null[int64]](h, query, args...)
+	if !v.Valid {
+		return time.Time{}
+	}
+	return time.UnixMilli(v.V).UTC()
+}

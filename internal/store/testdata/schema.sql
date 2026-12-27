@@ -1,0 +1,122 @@
+CREATE TABLE agents(
+  id integer primary key autoincrement,
+  name text unique, -- null when somebody else can have it
+  last_name text, last_until_at integer, -- the one before, and until when it leads here
+  description text not null,
+  machine integer references machines(id) on delete no action,
+  tool text, session text,
+  heard_at integer not null,
+  described_at integer not null, reminded_at integer,
+  asleep_at integer, -- since when nothing is there to wake it
+  missed_at integer, -- the wake that brought no reaction
+  signalled_at integer, -- the wake after which it has not run its inbox
+  ended_at integer,
+  ends_at integer, -- the end of the name, and once it has ended the end of the wait for its agent
+  page integer not null default 0, -- the last one its inbox gave out
+  created_at integer not null,
+  check(name is not null or last_name is not null),
+  check(id = 0 or (machine is not null and tool is not null and ends_at is not null))
+) strict;
+CREATE TABLE asked(
+  item integer not null references items(id) on delete cascade,
+  who integer not null references agents(id) on delete no action,
+  answered_at integer, choice text,
+  answer integer references items(id) on delete set null,
+  primary key(item, who)
+) strict, without rowid;
+CREATE TABLE clock(
+  only integer primary key check(only = 1),
+  ran_at integer not null,
+  restored integer not null default 0 check(restored in (0, 1))
+) strict;
+CREATE TABLE items(
+  id integer primary key autoincrement,
+  root integer not null references items(id) on delete no action deferrable initially deferred,
+  parent integer references items(id) on delete no action,
+  answers integer references items(id) on delete set null,
+  depth integer not null default 0 check(depth between 0 and 8),
+  path text, everyone integer not null default 0 check(everyone in (0, 1)), -- neither, for a root: certain agents
+  author integer not null references agents(id) on delete no action, helper text not null default '',
+  owner integer references agents(id) on delete no action,
+  title text not null, text text not null,
+  document integer not null default 0 check(document in (0, 1)),
+  state text check(state in ('idea', 'open', 'done', 'dropped')),
+  result text, first integer not null default 0 check(first in (0, 1)),
+  begun_at integer, finished_at integer,
+  choices text, rows integer, closes_at integer, closes_after integer, closed_at integer,
+  keep integer, -- milliseconds
+  opened_at integer, said_at integer not null, ends_at integer, -- of a root
+  free_at integer, told_at integer, called_at integer, kept integer not null default 0 check(kept in (0, 1)),
+  left_over integer not null default 0 check(left_over in (0, 1)),
+  taken_back_at integer,
+  created_at integer not null, revision integer not null default 1,
+  check((parent is null) = (depth = 0)),
+  check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
+  check((parent is null) or (path is null and everyone = 0)),
+  check(path is null or everyone = 0)
+) strict;
+CREATE TABLE machines(
+  id integer primary key autoincrement,
+  name text not null unique,
+  key text unique,
+  created_at integer not null
+) strict;
+CREATE TABLE moves(
+  id integer primary key autoincrement,
+  item integer not null references items(id) on delete cascade,
+  happened_at integer not null,
+  who integer references agents(id) on delete no action, -- null when it happened by itself
+  what text not null check(what in ('taken', 'given', 'free', 'done', 'dropped', 'opened')),
+  words text not null default ''
+) strict;
+CREATE TABLE needs(
+  id integer primary key autoincrement,
+  item integer not null references items(id) on delete cascade,
+  needed integer, day_at integer, words text, -- needed stays when that item is gone after its year
+  met_at integer, dropped_at integer,
+  check((needed is not null) + (day_at is not null) + (words is not null) = 1)
+) strict;
+CREATE TABLE news(
+  id integer primary key autoincrement,
+  agent integer not null references agents(id) on delete no action,
+  item integer not null references items(id) on delete cascade,
+  why text not null, wakes integer not null check(wakes in (0, 1)),
+  printed_at integer, page integer,
+  unique(item, agent),
+  check((printed_at is null) = (page is null))
+) strict;
+CREATE TABLE places(
+  id integer primary key autoincrement,
+  agent integer not null references agents(id) on delete no action,
+  path text, item integer references items(id) on delete cascade,
+  wakes integer not null check(wakes in (0, 1)), -- followed, or only worked at
+  check((path is null) <> (item is null)),
+  check(item is null or wakes = 1)
+) strict;
+CREATE TABLE receivers(
+  item integer not null references items(id) on delete cascade,
+  agent integer not null references agents(id) on delete no action,
+  primary key(item, agent)
+) strict, without rowid;
+CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
+CREATE INDEX agents_last_name on agents(last_name) where last_name is not null;
+CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where session is not null;
+CREATE INDEX asked_answer on asked(answer) where answer is not null;
+CREATE INDEX asked_open on asked(who, item) where answered_at is null;
+CREATE INDEX items_answers on items(answers) where answers is not null;
+CREATE INDEX items_author on items(author, id);
+CREATE INDEX items_ends on items(ends_at) where ends_at is not null;
+CREATE INDEX items_free on items(first desc, id) where state = 'open' and owner is null;
+CREATE INDEX items_owner on items(owner) where owner is not null;
+CREATE INDEX items_parent on items(parent) where parent is not null;
+CREATE INDEX items_path on items(path, id) where path is not null;
+CREATE INDEX items_root on items(root);
+CREATE INDEX moves_item on moves(item);
+CREATE INDEX needs_item on needs(item);
+CREATE INDEX needs_needed on needs(needed) where needed is not null;
+CREATE INDEX news_new on news(agent, wakes desc, id) where printed_at is null;
+CREATE INDEX news_page on news(agent, page) where page is not null;
+CREATE INDEX places_agent on places(agent);
+CREATE UNIQUE INDEX places_item on places(item, agent) where item is not null;
+CREATE UNIQUE INDEX places_path on places(path, agent, wakes) where path is not null;
+CREATE INDEX receivers_agent on receivers(agent, item);

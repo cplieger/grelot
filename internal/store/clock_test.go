@@ -1,0 +1,166 @@
+//go:build linux
+
+package store_test
+
+import (
+	"context"
+	"database/sql"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/store"
+)
+
+// deadlines are the columns that say when something is over, or from when on
+// that is counted. facts say when something was. A new column with a time belongs
+// into one of the two.
+var (
+	deadlines = []string{"items.ends_at", "items.said_at", "items.opened_at", "items.closes_at", "items.free_at", "items.called_at", "agents.ends_at", "agents.last_until_at"}
+	facts     = []string{
+		"items.created_at", "items.begun_at", "items.finished_at", "items.closed_at", "items.told_at", "items.taken_back_at", "asked.answered_at",
+		"needs.day_at", "needs.met_at", "needs.dropped_at", "moves.happened_at", "agents.created_at", "agents.described_at", "agents.reminded_at",
+		"agents.heard_at", "agents.asleep_at", "agents.missed_at", "agents.signalled_at", "agents.ended_at", "news.printed_at", "machines.created_at", "clock.ran_at",
+	}
+)
+
+// timed are the columns with a time, in all tables.
+func timed(h *home) []string {
+	h.t.Helper()
+	var all []string
+	err := h.DB().Read(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (s string, err error) { err = r.Scan(&s); return s, err },
+			`select lower(sql) from sqlite_schema where type = 'table' and name not like 'sqlite%'`)
+		return err
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var out []string
+	for _, text := range all {
+		table, _, _ := strings.Cut(strings.TrimPrefix(text, "create table "), "(")
+		for _, word := range strings.FieldsFunc(text, func(r rune) bool { return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyz_", r) }) {
+			if c := table + "." + word; strings.HasSuffix(word, "_at") && !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+func TestBeat_everyDeadlineIsKnown(t *testing.T) {
+	got, want := timed(newHome(t)), slices.Concat(deadlines, facts)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("columns with a time:\n%q\nknown here:\n%q", got, want)
+	}
+}
+
+// fill writes a message, finished work, a question and a gone name, with every
+// deadline set, all from now.
+func (h *home) fill() {
+	h.t.Helper()
+	at := h.now().UnixMilli()
+	h.put(`insert into machines(id, name, created_at) values(1, 'one', ?)`, at)
+	h.put(`insert into agents(id, name, description, last_name, last_until_at, machine, tool, session, heard_at, described_at, asleep_at, ends_at, created_at)
+		values(1, 'bob', '', 'rob', ?1 + 1000, 1, 'claude', 's', ?1, ?1, ?1, ?1 + 2000, ?1)`, at)
+	h.put(`insert into items(id, root, author, path, title, text, said_at, opened_at, ends_at, closes_at, free_at, called_at, created_at)
+		values(1, 1, 1, '/workspace/x', 't', '', ?1, ?1 + 1, ?1 + 3000, ?1 + 4000, ?1 + 5, ?1 + 6, ?1)`, at)
+}
+
+func (h *home) times() map[string]time.Duration {
+	h.t.Helper()
+	all := map[string]time.Duration{}
+	start := newClock().now()
+	for _, c := range deadlines {
+		table, column, _ := strings.Cut(c, ".")
+		at := when(h, "select "+column+" from "+table+" where id = 1")
+		if at.IsZero() {
+			h.t.Fatalf("%s holds nothing", c)
+		}
+		all[c] = at.Sub(start)
+	}
+	return all
+}
+
+// "Time stands still while the server is off."
+func TestBeat(t *testing.T) {
+	moved := func(before, after map[string]time.Duration, by time.Duration) bool {
+		return maps.EqualFunc(before, after, func(b, a time.Duration) bool { return a-b == by })
+	}
+	for name, c := range map[string]struct{ off, moves time.Duration }{
+		"a minute":                  {time.Minute, 0},
+		"ten minutes":               {10 * time.Minute, 0},
+		"more than ten minutes":     {10*time.Minute + time.Second, 10*time.Minute + time.Second},
+		"five days":                 {5 * day, 5 * day},
+		"a clock that was set back": {-time.Hour, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			h.fill()
+			before := h.times()
+			h.stop()
+			h.forward(c.off)
+			h.open()
+			if after := h.times(); !moved(before, after, c.moves) {
+				t.Errorf("before: %v\nafter: %v\nwant each %v later", before, after, c.moves)
+			}
+			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
+				t.Errorf("the next beat = %v, %v, want 0: the gap counts once", got, err)
+			}
+		})
+	}
+	t.Run("a beat each minute moves nothing", func(t *testing.T) {
+		h := newHome(t)
+		h.fill()
+		before := h.times()
+		for range 30 {
+			h.forward(time.Minute)
+			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
+				t.Fatalf("Beat() = %v, %v, want 0", got, err)
+			}
+		}
+		h.stop()
+		h.open()
+		if after := h.times(); !moved(before, after, 0) {
+			t.Errorf("before: %v\nafter: %v", before, after)
+		}
+	})
+	t.Run("a machine that slept", func(t *testing.T) {
+		h := newHome(t)
+		h.forward(3 * time.Hour)
+		if got, err := h.Beat(t.Context()); err != nil || got != 3*time.Hour {
+			t.Errorf("Beat() = %v, %v, want 3h", got, err)
+		}
+	})
+}
+
+// "or on a restored backup": also when the backup is only minutes old.
+func TestBeat_restoredBackup(t *testing.T) {
+	h := newHome(t)
+	h.fill()
+	before := h.times()
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	if err := h.DB().Backup(t.Context(), backup); err != nil {
+		t.Fatal(err)
+	}
+	h.forward(5 * time.Minute)
+	h.stop()
+	if err := store.Restore(t.Context(), store.Config{Dir: h.dir, Version: "test"}, backup); err != nil {
+		t.Fatal(err)
+	}
+	h.open()
+	for c, was := range before {
+		if got := h.times()[c]; got != was+5*time.Minute {
+			t.Errorf("%s moved by %v, want 5m", c, got-was)
+		}
+	}
+	if got, err := h.Beat(t.Context()); err != nil || got != 0 {
+		t.Errorf("the next beat = %v, %v, want 0", got, err)
+	}
+}
