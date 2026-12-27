@@ -308,7 +308,7 @@ func (s *Store) inboxServe(ctx context.Context, c Caller, limit int, woken bool)
 		}
 		changed := w.seen(&me)
 		changed = serve(&me, &out) || changed
-		view.Ended = me.Ended
+		view.Ended, view.Lease = me.Ended, me.Lease
 		out.Identity, out.Parent = w.s.view(&view), me.Parent
 		if !changed {
 			return errUnchanged

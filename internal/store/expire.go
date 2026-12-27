@@ -69,17 +69,18 @@ func dormantRow(v *identityRow, ttl time.Duration) identityRow {
 	return d
 }
 
-// warnIdentity owes identity_expiring. The text carries the expiry time
-// because a resumed or revived session can read the row much later. A
-// delegate renews as its handle, since its parent's session is gated.
+// warnIdentity owes identity_expiring. Reading it is a request, which keeps
+// a session's own identity, so its text asks whether the card still holds.
+// A delegate must renew, as its handle, since its parent's session is gated;
+// its text carries the expiry time because it can be read much later.
 func warnIdentity(w *wtx, k uint64, v *identityRow) error {
-	left := int(math.Ceil(v.Lease.Expires.Sub(w.now).Minutes()))
-	verb := "grelot renew"
+	text := fmt.Sprintf("grelot has not heard from you for a while, and this keeps your identity @%s for another %s; if you no longer work on %s, run `grelot set --desc <text>`, or `grelot bye` when your work is over",
+		v.Name, fmtDur(identityPolicy.max), v.Description)
 	if v.Parent != 0 {
-		verb = "grelot as " + v.Name + " renew"
+		left := int(math.Ceil(v.Lease.Expires.Sub(w.now).Minutes()))
+		text = fmt.Sprintf("your identity @%s expires in %d min (at %s); if you are still working on %s, run `grelot as %s renew --ttl=%s`, otherwise do nothing",
+			v.Name, left, fmtTime(v.Lease.Expires), v.Description, v.Name, fmtDur(v.TTL))
 	}
-	text := fmt.Sprintf("your identity @%s expires in %d min (at %s); if you are still working on %s, run `%s --ttl=%s`, otherwise do nothing",
-		v.Name, left, fmtTime(v.Lease.Expires), v.Description, verb, fmtDur(v.TTL))
 	w.oweEvent(k, kindIdentityExpiring, text)
 	return nil
 }

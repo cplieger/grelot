@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -31,9 +32,12 @@ const (
 	// endedLease is how long an identity outlives its session's SessionEnd
 	// report: a closed tab's identity goes within the hour.
 	endedLease = time.Hour
-	// lastSeenEvery bounds last_seen writes. It is display only, so a
-	// restart may lose up to this much of it.
+	// lastSeenEvery bounds last_seen writes, so a restart may lose up to
+	// this much of it and of the lease it moves.
 	lastSeenEvery = 5 * time.Minute
+	// keepEvery bounds the writes with which a standing wait renews its
+	// identity's lease.
+	keepEvery = time.Hour
 )
 
 var (
@@ -103,7 +107,7 @@ type Registration struct {
 type Registered struct {
 	Identity Identity
 	// Existing reports a session that already had a live identity, returned
-	// unchanged: a repeated register is not a renewal.
+	// unchanged; the TTL this registration asks for is not used.
 	Existing bool
 	// Moved reports a take-over that moved a live identity to this session.
 	Moved bool
@@ -375,8 +379,8 @@ func (w *wtx) nameFree(name string) error {
 
 // EndSession records the SessionEnd report on session's own live identity:
 // it is marked ended, its delegates end, and its expiry becomes
-// min(current, now + 1 h), its warning moving with it. Nothing restores
-// the lease but a renewal.
+// min(current, now + 1 h), its warning moving with it. A later request of
+// the session's own restores the lease, a standing wait does not.
 func (s *Store) EndSession(ctx context.Context, session string) error {
 	return s.update(ctx, func(w *wtx) error {
 		row, err := w.liveAs(Caller{Session: session, Self: true})
@@ -498,8 +502,8 @@ func (s *Store) Seen(ctx context.Context, c Caller) (Identity, error) {
 }
 
 // Watcher returns the identity a standing wait from c holds for, and
-// records the request time in memory only: a standing wait never clears
-// ended and is no commit. Refusals: KindGone with Why dormant or none, as
+// records the request time in memory. Its one commit, at most one each
+// keepEvery, renews the lease. A standing wait never clears ended. Refusals: KindGone with Why dormant or none, as
 // on every route; KindInvalid for a delegate, which is pull only.
 func (s *Store) Watcher(ctx context.Context, c Caller) (Identity, error) {
 	var row identityRow
@@ -514,7 +518,25 @@ func (s *Store) Watcher(ctx context.Context, c Caller) (Identity, error) {
 	case row.Parent != 0:
 		return Identity{}, refuse(KindInvalid, "a delegate is pull only; use grelot wait")
 	}
-	s.noteSeen(row.ID, s.now())
+	now := s.now()
+	s.noteSeen(row.ID, now)
+	if row.kept(now) {
+		return s.view(&row), nil
+	}
+	err = s.update(ctx, func(w *wtx) error {
+		me, lerr := w.liveAs(c)
+		if lerr != nil {
+			return lerr
+		}
+		if me.kept(w.now) || !me.keep(w.now) {
+			return errUnchanged
+		}
+		row = me
+		return s.t.identities.table.Put(w.tx, me.ID, &me)
+	})
+	if err != nil && !errors.Is(err, errUnchanged) {
+		return Identity{}, err
+	}
 	return s.view(&row), nil
 }
 
@@ -530,14 +552,37 @@ func (w *wtx) seen(row *identityRow) bool {
 	return true
 }
 
-// touch records a request from row's own session: it clears ended and
-// stamps last_seen. Clearing ended wakes row, as a nudge the closed
-// session held back may now be due.
+// touch records a request from row's own session: it clears ended, stamps
+// last_seen and renews the lease. Clearing ended wakes row, as a nudge the
+// closed session held back may now be due.
 func (w *wtx) touch(row *identityRow) {
 	if row.Ended {
 		w.wake(row.ID)
 	}
 	row.Ended, row.LastSeen = false, w.now
+	row.keep(w.now)
+}
+
+// keep gives a live identity the longest lease from now, whatever TTL it
+// declared, unless this very write declared one. A delegate's lease is its
+// parent's grant, which use never extends. It reports whether row changed.
+func (r *identityRow) keep(now time.Time) bool {
+	if r.Parent != 0 || r.State != stateLive || r.Lease.Expires.Equal(now.Add(r.TTL)) {
+		return false
+	}
+	l, err := identityPolicy.grant(now, identityPolicy.max, time.Time{})
+	if err != nil || !l.Expires.After(r.Lease.Expires) {
+		return false
+	}
+	r.TTL, r.Lease = identityPolicy.max, l
+	return true
+}
+
+// kept reports whether a standing wait at now need not renew row: the
+// watcher of a closed session keeps nothing, and a lease renewed under
+// keepEvery ago is long enough.
+func (r *identityRow) kept(now time.Time) bool {
+	return r.Ended || r.Lease.Expires.Sub(now) > identityPolicy.max-keepEvery
 }
 
 // seenDue reports whether a request at now must write row: ended is set or

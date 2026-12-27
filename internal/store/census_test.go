@@ -132,7 +132,7 @@ func TestCensus_leavesOutRowsPastTheirExpiry(t *testing.T) {
 	if c := mustCensus(t, s, nil); c.Held != 1 {
 		t.Errorf("held %d once bravo's one-minute grant is due and unswept, want 1", c.Held)
 	}
-	clk.advance(6 * time.Hour)
+	clk.advance(24 * time.Hour)
 	c := mustCensus(t, s, nil)
 	if c.Live != 0 || c.Dormant != 4 {
 		t.Errorf("live %d dormant %d once the live leases are due and unswept, want 0 and 4", c.Live, c.Dormant)

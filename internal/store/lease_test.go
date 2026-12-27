@@ -240,9 +240,9 @@ func TestSweep_warnsOnceAndARenewalReArms(t *testing.T) {
 	if len(ev) != 1 {
 		t.Fatalf("%d warnings after two sweeps past warn_at, want 1", len(ev))
 	}
-	// The warning names the identity, minutes left, the time, the description and
-	// the renew command.
-	for _, want := range []string{"lease-test", "expires in 30 min", "2026-11-04 06:39 UTC", "testing leases", "grelot renew --ttl"} {
+	// Reading the warning keeps the identity, so it asks only whether the
+	// description still holds.
+	for _, want := range []string{"@lease-test", "another 24h", "testing leases", "grelot set --desc", "grelot bye"} {
 		if !strings.Contains(ev[0].Text, want) {
 			t.Errorf("warning %q lacks %q", ev[0].Text, want)
 		}

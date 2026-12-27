@@ -865,10 +865,11 @@ func TestHookLifecycle(t *testing.T) {
 		if got, n := report(t, "session_end", `{"session_id":"s-1","reason":"delete"}`); n != 1 || got != `{"event":"session_end"}` {
 			t.Errorf("reports %d, last %q; want one session_end", n, got)
 		}
+		ts.clock.advance(time.Hour)
 		var me client.Me
 		ts.call(t, "alpha:s-1", true, &client.Request{Method: http.MethodGet, Path: "/v1/me"}, &me)
-		if me.Online || me.Identity == nil || !me.Identity.Expires.Before(ts.clock.Now().Add(time.Hour+time.Second)) {
-			t.Errorf("after session_end: %+v, want offline and the lease capped at an hour", me)
+		if me.Online || me.State != "dormant" {
+			t.Errorf("an hour after session_end: %+v, want offline and dormant", me)
 		}
 	})
 }
@@ -942,19 +943,20 @@ func TestHook_actsAsTheStdinSessionWhenTheHookHasNoVariable(t *testing.T) {
 		t.Errorf("a subagent's prompt: exit %d, stdout %q, %d requests; want nothing and none", code, out, len(ts.requests())-before)
 	}
 
-	// An ended session's lease is capped at an hour; this one runs 2 h.
-	capped := func() bool {
+	// An ended session's identity lives an hour; this one's lease runs 2 h.
+	liveAnHourLater := func() bool {
+		ts.clock.advance(time.Hour)
 		var me client.Me
 		ts.call(t, "alpha:s-1", true, &client.Request{Method: http.MethodGet, Path: "/v1/me"}, &me)
-		return me.Identity == nil || me.Identity.Expires.Before(ts.clock.Now().Add(time.Hour+time.Second))
+		return me.State == "live"
 	}
 	a.hook("session_end", `{"session_id":"s-2"}`)
-	if capped() {
-		t.Errorf("another session's end capped the identity's lease")
+	if !liveAnHourLater() {
+		t.Errorf("another session's end ended the identity")
 	}
 	a.hook("session_end", `{"session_id":"s-1"}`)
-	if !capped() {
-		t.Errorf("its own session's end left the identity's lease uncapped")
+	if liveAnHourLater() {
+		t.Errorf("the identity outlived its own session's end by an hour")
 	}
 }
 

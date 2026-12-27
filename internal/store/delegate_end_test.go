@@ -159,14 +159,15 @@ func TestDelegate_renewal(t *testing.T) {
 		}
 	})
 	t.Run("by itself, capped at its parent's expiry", func(t *testing.T) {
-		s, _, p, _ := setup(t)
+		s, clk, p, _ := setup(t)
 		own := mustRegisterDelegate(t, s, "codex:thread-1", mustGrant(t, s, grantFrom("parent", "codex")).Link)
+		clk.advance(time.Minute)
 		got, err := s.Set(t.Context(), Keyed{}, Caller{Session: "codex:thread-1"}, Change{TTL: 24 * time.Hour})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !got.Expires.Equal(p.Expires) {
-			t.Errorf("expires %v, want capped at the parent's %v", got.Expires, p.Expires)
+		if want := getIdentity(t, s, p.ID).Lease.Expires; !got.Expires.Equal(want) {
+			t.Errorf("expires %v, want capped at the parent's %v", got.Expires, want)
 		}
 		if !strings.Contains(got.Notice, "@parent renews first") {
 			t.Errorf("notice %q, want it to say the parent renews first", got.Notice)

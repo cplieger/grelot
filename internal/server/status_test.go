@@ -51,9 +51,9 @@ func TestStatus_remainingTimeOnlyUnderAnHour(t *testing.T) {
 	if r := h.as(sessA, http.MethodPost, "/v1/register", registerBody("grelot-dev", "45m")); !strings.HasSuffix(r.line(), " · expires in 45 min") {
 		t.Errorf("status %q, want it to end with the 45 min left", r.line())
 	}
-	h.clk.advance(20 * time.Minute)
-	if got := h.as(sessA, http.MethodGet, "/v1/me", nil).line(); !strings.HasSuffix(got, " · expires in 25 min") {
-		t.Errorf("status %q, want it to end with the 25 min left", got)
+	h.clk.advance(4 * time.Minute)
+	if got := h.as(sessA, http.MethodGet, "/v1/me", nil).line(); !strings.HasSuffix(got, " · expires in 41 min") {
+		t.Errorf("status %q, want it to end with the 41 min left", got)
 	}
 	h.mustRegister(sessB, "store-dev")
 	if got := h.as(sessB, http.MethodGet, "/v1/me", nil).line(); strings.Contains(got, "expires") {

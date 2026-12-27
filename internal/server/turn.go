@@ -142,8 +142,15 @@ func (s *Server) inTurnWait(ctx context.Context, c store.Caller, limit int, wait
 	s.presence.inTurnOpened(id)
 	defer func() { s.inTurnEnded(id, newestWake(page.Entries)) }()
 	deadline := s.now().Add(wait)
-	for {
+	for first := true; ; first = false {
 		wake, release := s.hub.take(id)
+		if !first {
+			// A wait the session left open is no sign of life after its end.
+			if now, aerr := s.store.Acting(ctx, c); aerr == nil && now.Ended {
+				release()
+				return store.Page{}, errSessionEnded
+			}
+		}
 		n, perr := s.store.Pending(ctx, c, limit)
 		switch {
 		case perr != nil:
