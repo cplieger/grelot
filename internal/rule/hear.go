@@ -1,0 +1,128 @@
+// Package rule holds what grelot decides without a store: who is called in a
+// text, who hears of an item, who can read it, and when it ends.
+package rule
+
+import "slices"
+
+// User is the number of the user, who is no agent.
+const User int64 = 0
+
+// Who is one who acts: an agent, or a helper of it.
+type Who struct {
+	Helper string
+	Agent  int64
+}
+
+// Is reports whether w counts as author. An agent speaks for its helpers too, a
+// helper for itself alone.
+func (w Who) Is(author Who) bool {
+	return w.Agent == author.Agent && (w.Helper == "" || w.Helper == author.Helper)
+}
+
+// Why says what an item is to one who hears of it.
+type Why string
+
+// The reasons.
+const (
+	Sent      Why = "sent"      // it was sent to you
+	Answered  Why = "answered"  // it answers you
+	Named     Why = "named"     // it calls you with @
+	Keeps     Why = "keeps"     // it lies in what you own, or wrote
+	Follows   Why = "follows"   // you follow the place, or an item it lies in
+	Added     Why = "added"     // its author adds it to a message you had
+	AtPath    Why = "path"      // you work at the place
+	Changed   Why = "changed"   // you had it, and it reads differently now
+	TakenBack Why = "takenback" // you had it, and its author took it back
+)
+
+// News is what one agent hears of an item.
+type News struct {
+	Why   Why
+	Agent int64
+	Wakes bool
+}
+
+// Readers says who can read a root and everything in it.
+type Readers struct {
+	Sent      []int64 // the certain agents it was sent to
+	Author    int64
+	Everybody bool // it lies at a path or with everyone
+}
+
+// Can reports whether an agent, or the user, can read it.
+func (r Readers) Can(agent int64) bool {
+	return r.Everybody || agent == User || agent == r.Author || slices.Contains(r.Sent, agent)
+}
+
+// Event is an item that is new at a place, inside another item or as an answer.
+// Everybody who may have to hear of it is named, each for the reason they have.
+type Event struct {
+	By       Who
+	Answered []Who
+	Named    []Who
+	Keeper   []Who
+	Sent     []int64
+	Follow   []int64
+	Paths    []int64
+	Had      []News // who had the message that By adds it to, when that is By's own
+	Readers  Readers
+}
+
+// Heard is who hears of it, each once and with the first reason that wakes them.
+// cannot are those who would have, but cannot read it.
+func (e Event) Heard() (news []News, cannot []int64) {
+	hear := func(why Why, wakes bool, all ...Who) {
+		for _, w := range all {
+			switch {
+			case e.By.Is(w), slices.Contains(cannot, w.Agent), slices.ContainsFunc(news, func(n News) bool { return n.Agent == w.Agent }):
+			case !e.Readers.Can(w.Agent):
+				cannot = append(cannot, w.Agent)
+			default:
+				news = append(news, News{Agent: w.Agent, Why: why, Wakes: wakes})
+			}
+		}
+	}
+	hear(Sent, true, agents(e.Sent)...)
+	hear(Answered, true, e.Answered...)
+	hear(Named, true, e.Named...)
+	hear(Keeps, true, e.Keeper...)
+	hear(Follows, true, agents(e.Follow)...)
+	for _, wakes := range []bool{true, false} {
+		for _, n := range e.Had {
+			if n.Wakes == wakes {
+				hear(Added, wakes, Who{Agent: n.Agent})
+			}
+		}
+	}
+	hear(AtPath, false, agents(e.Paths)...)
+	return news, cannot
+}
+
+func agents(ids []int64) []Who {
+	all := make([]Who, len(ids))
+	for i, id := range ids {
+		all[i].Agent = id
+	}
+	return all
+}
+
+// Above is an item that another lies in.
+type Above struct {
+	Owner  *int64 // nil when nobody owns it
+	Author Who
+	Holds  bool // it is work or a document
+}
+
+// Keeper is who hears of what is put into an item: the owner of the nearest work
+// or document, or of the root, and its author when nobody owns it. above begins
+// with the nearest and ends with the root.
+func Keeper(above []Above) Who {
+	i := slices.IndexFunc(above, func(a Above) bool { return a.Holds })
+	if i < 0 {
+		i = len(above) - 1
+	}
+	if owner := above[i].Owner; owner != nil {
+		return Who{Agent: *owner}
+	}
+	return above[i].Author
+}
