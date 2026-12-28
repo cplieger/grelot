@@ -37,16 +37,16 @@ The image is on GitHub Container Registry and Docker Hub, for `amd64` and `arm64
 ```yaml
 services:
   grelot:
-    image: ghcr.io/cplieger/grelot:latest
+    image: ghcr.io/cplieger/grelot:v1
     container_name: grelot
     restart: unless-stopped
     # The server writes only its store under /data, so the rest stays read-only with no tmpfs.
     read_only: true
 
     environment:
-      # Replace with a long random string, such as the output of "openssl rand -hex 32".
-      # Every client sends it. Prefer GRELOT_TOKEN_FILE, naming a mounted secret file.
-      GRELOT_TOKEN: "change-me-to-a-long-random-string"
+      # .env beside this file holds GRELOT_TOKEN=<the output of "openssl rand -hex 32">.
+      # Every client sends it. For a mounted secret file, write GRELOT_TOKEN_FILE here instead.
+      GRELOT_TOKEN: "${GRELOT_TOKEN:?put it into .env, see the README}"
 
     volumes:
       # The store. Every entry in it expires, so losing it loses only recent messages
@@ -60,9 +60,9 @@ services:
       - "9737:9737"
 ```
 
-1. Replace the token with a long random string, for example the output of `openssl rand -hex 32`.
+1. Beside `compose.yaml`, create a file `.env` with the token every client sends: one line, `GRELOT_TOKEN=` and a long random string, for example the output of `openssl rand -hex 32`.
 2. Create the `data` folder and give it to the image's user: `mkdir data && sudo chown 65532:65532 data`.
-3. In the folder that holds `compose.yaml`, run `docker compose up -d`.
+3. Run `docker compose up -d`.
 
 Run `docker logs grelot`. You should see `"msg":"listening"`. If you see `address already in use`, another program on the host uses port 9737, so change the first number of the port mapping.
 

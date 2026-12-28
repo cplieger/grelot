@@ -89,7 +89,7 @@ Claude Code shuts a background session down one hour after its last turn when th
 - **A compaction** keeps the session. Its `SessionStart` gives the agent its card and the status line again, and asks it to run `grelot help`, so what grelot taught it is not lost.
 - **A resume** keeps the session and its identity.
 - **A fork** (`--fork-session`) is a second session beside the one that goes on. It gets the line that asks it to register under its own name.
-- **`/clear`** ends the session and starts a new one with no identity in the same Claude Code process. The new session's first lines include a hint that names the identity the earlier session held, so the agent can run `grelot register <name> --take-over --ttl=<d>` and go on as it. Then it starts its watcher again.
+- **`/clear`** ends the session and starts a new one with no identity in the same Claude Code process. The new session's first lines include a hint that names the identity the earlier session held, so the agent can run `grelot register <name> --take-over --paths <path> --desc <what and why> --ttl=<d>` and go on as it. Then it starts its watcher again.
 
 ## 5. Without hooks
 

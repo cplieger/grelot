@@ -138,7 +138,7 @@ func TestHookSessionStart_takeOverHint(t *testing.T) {
 		b.env.ConfigDir = a.env.ConfigDir
 		return b
 	}
-	hint := "grelot: you were @toolbelt-dev before this session started; to go on as it, run `grelot register toolbelt-dev --take-over --ttl=<d>`"
+	hint := "grelot: you were @toolbelt-dev before this session started; to go on as it, run `grelot register toolbelt-dev --take-over --paths <path> --desc <what and why> --ttl=<d>`"
 
 	t.Run("a take_over source gets it", func(t *testing.T) {
 		b := newSession(t)
