@@ -58,11 +58,13 @@ func (e *proxyAnswerError) Error() string {
 // one would carry the bearer and the key to another place.
 func refuseRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-// sleep waits d, or answers ctx's error when it ends first, so a wait never
-// runs past the call's deadline.
+// sleep waits d, or answers at once with an error when ctx ends before that.
 func sleep(ctx context.Context, d time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if end, ok := ctx.Deadline(); ok && time.Until(end) < d {
+		return context.DeadlineExceeded
 	}
 	timer := time.NewTimer(d)
 	defer timer.Stop()

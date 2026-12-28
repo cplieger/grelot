@@ -15,9 +15,9 @@ import (
 	"testing"
 )
 
-// broken is a way to a server whose line breaks behind the first new item: the server has it,
-// and its answer never comes. then runs in between.
-func broken(t *testing.T, s *server, then func()) (addr string, sent *atomic.Int32) {
+// broken is a proxy in front of a server. The server has the first new item, and its answer
+// never comes: instead answers. then runs in between. A server that is gone is a 502.
+func broken(t *testing.T, s *server, then func(), instead http.HandlerFunc) (addr string, sent *atomic.Int32) {
 	t.Helper()
 	to, err := url.Parse("http://" + s.addr)
 	if err != nil {
@@ -26,7 +26,6 @@ func broken(t *testing.T, s *server, then func()) (addr string, sent *atomic.Int
 	quiet := log.New(io.Discard, "", 0)
 	proxy, sent := httputil.NewSingleHostReverseProxy(to), &atomic.Int32{}
 	proxy.ErrorLog = quiet
-	proxy.ErrorHandler = func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) }
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +48,7 @@ func broken(t *testing.T, s *server, then func()) (addr string, sent *atomic.Int
 			t.Errorf("the first one was answered %d", resp.StatusCode)
 		}
 		then()
-		panic(http.ErrAbortHandler)
+		instead(w, r)
 	})}
 	go func() { _ = front.Serve(ln) }()
 	t.Cleanup(func() { front.Close() })
@@ -58,19 +57,30 @@ func broken(t *testing.T, s *server, then func()) (addr string, sent *atomic.Int
 
 // "A save whose answer never came is sent again by itself with the same key. If that fails
 // too, the program names the command that shows what one has posted."
-func TestPost_lineBroke(t *testing.T) {
+func TestPost_noAnswer(t *testing.T) {
 	t.Parallel()
-	for name, restarts := range map[string]bool{"and the server goes on": false, "and the server starts again": true} {
+	line := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	page := func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "<html>bad gateway</html>", http.StatusBadGateway)
+	}
+	for name, c := range map[string]struct {
+		instead  http.HandlerFunc
+		restarts bool
+	}{
+		"the line breaks": {line, false}, "the line breaks, and the server starts again": {line, true},
+		"a proxy answers": {page, false}, "a proxy answers, and the server starts again": {page, true},
+	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := start(t, "", "")
 			ann := s.on("", "s-ann").register("ann")
 			s.on("", "s-eve").register("eve")
 			addr, sent := broken(t, s, func() {
-				if restarts {
+				if c.restarts {
 					s.stop(syscall.SIGKILL)
 					start(t, s.dir, s.addr)
 				}
-			})
+			}, c.instead)
 			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": machineOf(ann)})
 			id := ann.post("@eve", "said once", "text")
 			if sent.Load() != 2 {
@@ -79,17 +89,25 @@ func TestPost_lineBroke(t *testing.T) {
 			ann.ok("", "show", "mine").says("1 written by @ann", id+" @ann")
 		})
 	}
-	t.Run("and nothing answers any more", func(t *testing.T) {
-		s := start(t, "", "")
-		ann := s.on("", "s-ann").register("ann")
-		addr, sent := broken(t, s, func() { s.stop(syscall.SIGKILL) })
-		ann.settings(map[string]any{"server": addr, "token": theKey, "machine": machineOf(ann)})
-		ann.run("text", "post", "/workspace/x", "said once", "--desc", "no change").ends(1).
-			says("cannot be reached", "Nobody knows whether it was saved: `grelot show mine`", "Send it again only if it is not there")
-		if sent.Load() != 2 {
-			t.Errorf("it was sent %d times, want twice", sent.Load())
-		}
-	})
+	for name, c := range map[string]struct {
+		instead http.HandlerFunc
+		args    []string
+		look    string
+	}{
+		"nobody answers a post any more":  {line, []string{"post", "/workspace/x", "said once", "--desc", "no change"}, "`grelot show mine`"},
+		"nobody answers a reply any more": {page, []string{"reply", "1"}, "`grelot show mine`"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := start(t, "", "")
+			ann := s.on("", "s-ann").register("ann")
+			ann.post("/workspace/x", "there", "text")
+			addr, _ := broken(t, s, func() { s.stop(syscall.SIGKILL) }, c.instead)
+			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": machineOf(ann)})
+			ann.run("text", c.args...).ends(1).
+				says("something in front of it answered 502", "Nobody knows whether it was saved: "+c.look, "Send it again only if it is not there")
+		})
+	}
 }
 
 func machineOf(a agent) string {

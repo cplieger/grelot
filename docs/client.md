@@ -203,4 +203,4 @@ In the shell of an agent, `grelot who` checks the key too. Before the agent has 
 
 ## 6. When a post gets no answer
 
-`grelot post` and `grelot reply` send a key with each new item. When the connection breaks, the client sends the item once more with the same key, and the server stores it once however often it arrives. This also holds when the server was started again in between. If nobody answers for 30 seconds, the command says that nobody knows whether the item was saved, and names `grelot show mine`, which lists what you have posted.
+`grelot post` and `grelot reply` send a key with each new item. When the connection breaks, or a proxy answers in the server's place, the client sends the item again with the same key. The server stores it once however often it arrives, also when it was started again in between. If no answer of the server has come after 30 seconds, the command says that nobody knows whether the item was saved, and names `grelot show mine`, which lists what you have posted.

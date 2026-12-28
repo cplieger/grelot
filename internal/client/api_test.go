@@ -120,7 +120,8 @@ func TestDo_repeats(t *testing.T) {
 		"too many":                                 {getMe(), answerJSON(429, `{"code":"rate_limited"}`), false, 1},
 		"that of a hook":                           {getMe(), answerJSON(503, busy), true, 1},
 		"a read whose line breaks":                 {getMe(), line, false, 3},
-		"one that makes something and breaks":      {makes, line, false, 2},
+		"a read that a proxy answers":              {getMe(), answerJSON(502, "<html>"), false, 3},
+		"any other that a proxy answers":           {postIt(), answerJSON(502, "<html>"), false, 1},
 		"any other whose line breaks":              {postIt(), line, false, 1},
 		"one that makes something, and nobody ran": {makes, answerJSON(503, busy), false, 3},
 	} {
@@ -190,13 +191,85 @@ func TestDo_refusal(t *testing.T) {
 		t.Errorf("fields %+v, body %s", no.Fields, no.Body)
 	}
 	for name, said := range map[string]string{"a page of a proxy": "<html>", "nothing": "", "another shape": `{"code":7}`, "no object": `[1]`} {
-		f := newFake(t, answerJSON(http.StatusBadGateway, said))
+		f := newFake(t, answerJSON(http.StatusForbidden, said))
+		if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), getMe(), nil); !refusedBy(err, "", http.StatusForbidden) {
+			t.Errorf("%s: err = %#v, want a refusal without a code", name, err)
+		}
+		f = newFake(t, answerJSON(http.StatusBadGateway, said))
 		a := newTestAPI(t, f.srv.URL)
 		a.Once = true
 		_, err := a.Do(t.Context(), getMe(), nil)
-		if no, ok := errors.AsType[*RefusedError](err); !ok || no.Code != "" || no.Status != http.StatusBadGateway {
-			t.Errorf("%s: err = %#v, want a refusal without a code", name, err)
+		if gone, ok := errors.AsType[*UnreachableError](err); !ok || !gone.Sent || err.Error() != "the server "+f.srv.URL+" cannot be reached: something in front of it answered 502" {
+			t.Errorf("%s: err = %v, want that the server has not answered", name, err)
 		}
+	}
+}
+
+func refusedBy(err error, code string, status int) bool {
+	no, ok := errors.AsType[*RefusedError](err)
+	return ok && no.Code == code && no.Status == status
+}
+
+// A call that makes something goes out with one key until the server says what became of it:
+// nobody knows whether a try without an answer was saved.
+func TestDo_makesOnce(t *testing.T) {
+	line := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	page := func(status int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, "<html>")
+		}
+	}
+	saved, no := answerJSON(201, `{"saved":true}`), func(status int, code string) http.HandlerFunc { return answerJSON(status, `{"code":"`+code+`"}`) }
+	for name, c := range map[string]struct {
+		answers []http.HandlerFunc // the last one again and again
+		code    string             // "" for an answer that never comes, "saved" for one that does
+		sent    bool               // the server may have it
+		least   int                // that many calls
+		most    int
+	}{
+		"a proxy answers":                        {[]http.HandlerFunc{page(502), page(504), saved}, "saved", false, 3, 3},
+		"the line breaks":                        {[]http.HandlerFunc{line, line, line, saved}, "saved", false, 4, 4},
+		"then the server is busy":                {[]http.HandlerFunc{page(502), no(429, "rate_limited"), no(503, "store_unavailable"), saved}, "saved", false, 4, 4},
+		"the first one still runs":               {[]http.HandlerFunc{line, no(409, "idempotency_in_flight"), saved}, "saved", false, 3, 3},
+		"the server does not know":               {[]http.HandlerFunc{no(502, "outcome_unknown"), saved}, "saved", false, 2, 2},
+		"a proxy answers to the end":             {[]http.HandlerFunc{page(503)}, "", true, 4, 20},
+		"the first one runs to the end":          {[]http.HandlerFunc{line, no(409, "idempotency_in_flight")}, "idempotency_in_flight", true, 3, 20},
+		"no, behind one that may have arrived":   {[]http.HandlerFunc{page(502), no(403, "not_registered")}, "not_registered", true, 2, 2},
+		"wait, behind one that may have arrived": {[]http.HandlerFunc{page(502), answerJSON(429, `{"code":"rate_limited","retry_after_ms":60000}`)}, "rate_limited", true, 2, 2},
+		"no":                                     {[]http.HandlerFunc{no(403, "not_registered")}, "not_registered", false, 1, 1},
+		"wait":                                   {[]http.HandlerFunc{no(429, "rate_limited")}, "rate_limited", false, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+				c.answers[min(int(calls.Add(1)), len(c.answers))-1](w, r)
+			})
+			f.srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+			call := postIt()
+			call.Makes, call.Timeout = true, 4*time.Second
+			_, err := newTestAPI(t, f.srv.URL).Do(t.Context(), call, nil)
+			code := "saved"
+			if err != nil {
+				no, _ := errors.AsType[*RefusedError](err)
+				if code = ""; no != nil {
+					code = no.Code
+				}
+			}
+			if code != c.code || Sent(err) != c.sent {
+				t.Errorf("it ended with %v, the server may have it: %t", err, Sent(err))
+			}
+			seen := f.requests()
+			if len(seen) < c.least || len(seen) > c.most {
+				t.Errorf("the server saw %d calls, want %d to %d", len(seen), c.least, c.most)
+			}
+			for _, r := range seen {
+				if key := r.header.Get("Idempotency-Key"); key == "" || key != seen[0].header.Get("Idempotency-Key") {
+					t.Errorf("a call has the key %q, the first %q", key, seen[0].header.Get("Idempotency-Key"))
+				}
+			}
+		})
 	}
 }
 
@@ -219,8 +292,8 @@ func TestDo_versionsThatDoNotFit(t *testing.T) {
 func TestDo_answerThatIsNotJSON(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `not json`))
 	var out struct{}
-	if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), getMe(), &out); err == nil || !strings.Contains(err.Error(), "grelot version") {
-		t.Errorf("err = %v, want a line naming grelot version", err)
+	if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), postIt(), &out); !refusedBy(err, "", http.StatusOK) || !Sent(err) {
+		t.Errorf("err = %v, want that this is no grelot server, and that one may have the call", err)
 	}
 }
 

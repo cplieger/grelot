@@ -109,6 +109,7 @@ type RefusedError struct {
 	RetryAfter time.Duration `json:"-"`
 	Body       []byte        `json:"-"` // as it came
 	Status     int           `json:"-"` // of HTTP
+	Sent       bool          `json:"-"` // an earlier try, or this one, can have been done
 }
 
 // Field is a part of the call that is wrong.
@@ -129,11 +130,25 @@ func (r *RefusedError) Error() string { return "the server refused the call: " +
 type UnreachableError struct {
 	Server  string
 	failure failure
+	// status is what something in front of the server has answered in its place, 0 for nothing,
+	// and wait how long it wants to be left alone.
+	status int
+	wait   time.Duration
 	// Sent says that the server may have it all the same.
 	Sent bool
 }
 
+// Sent reports whether the server can have done what a call asked for that ended with err.
+func Sent(err error) bool {
+	gone, silent := errors.AsType[*UnreachableError](err)
+	no, refused := errors.AsType[*RefusedError](err)
+	return silent && gone.Sent || refused && no.Sent
+}
+
 func (e *UnreachableError) Error() string {
+	if e.status != 0 {
+		return fmt.Sprintf("the server %s cannot be reached: something in front of it answered %d", e.Server, e.status)
+	}
 	if e.failure == failTimeout || e.failure == failDeadline {
 		return fmt.Sprintf("the server %s did not answer in time", e.Server)
 	}
@@ -151,7 +166,7 @@ func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 		t.key = `"` + rand.Text() + `"`
 	}
 	for {
-		body, err := a.try(callCtx, t)
+		body, err := a.try(callCtx, t, out)
 		if err != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -159,10 +174,10 @@ func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 			continue
 		}
 		if gone, ok := errors.AsType[*UnreachableError](err); ok {
-			gone.Sent = gone.Sent || t.sent
+			gone.Sent = t.sent
 		}
-		if err == nil && out != nil && json.Unmarshal(body, out) != nil {
-			err = errors.New("the server's answer is not what this program reads: grelot version shows whether the two fit together")
+		if no, ok := errors.AsType[*RefusedError](err); ok {
+			no.Sent = t.sent
 		}
 		return body, err
 	}
@@ -174,43 +189,47 @@ type tries struct {
 	key   string // by which the server knows a repeat
 	count int
 	pause time.Duration
-	sent  bool // the server may have one of them
+	sent  bool // the server may have done it
 }
 
 // again reports whether a call is made once more after an error, and when.
 func (t *tries) again(err error) (wait time.Duration, again bool) {
-	repeats := t.Repeats || t.Method == http.MethodGet
 	t.count++
 	wait, t.pause = jitter(t.pause), min(2*t.pause, retryMost)
 	if gone, ok := errors.AsType[*UnreachableError](err); ok {
-		return wait, t.afterSilence(gone, repeats)
+		t.sent = t.sent || gone.Sent
+		again = gone.failure.transient() || t.Makes && gone.failure == failDeadline
+		return max(gone.wait, wait), again && t.goesOn(!gone.Sent)
 	}
 	no, ok := errors.AsType[*RefusedError](err)
-	switch {
-	case !ok:
+	if !ok {
 		return 0, false
-	case no.Code == "idempotency_in_flight": // the first of them still runs
+	}
+	t.sent = t.sent || no.Sent || mayHaveRun[no.Code]
+	if no.Code == codeInFlight {
 		return retryMost / 2, true
 	}
-	return max(no.RetryAfter, wait), t.count < maxAttempts && retryStatus(no.Status) && (repeats || nothingRan[no.Code])
+	again = retryStatus(no.Status) || t.sent && no.Status == http.StatusTooManyRequests
+	return max(no.RetryAfter, wait), again && t.goesOn(nothingRan[no.Code])
 }
 
-// afterSilence is again for a call that nobody answered. One that makes something is sent
-// once more when its line broke, and is then tried until its time is over: the server may be
-// starting again.
-func (t *tries) afterSilence(gone *UnreachableError, repeats bool) bool {
-	before := t.sent
-	t.sent = t.sent || gone.Sent
-	if t.Makes && t.sent {
-		return (!before || !gone.Sent) && (gone.failure.transient() || gone.failure == failDeadline)
-	}
-	return gone.failure.transient() && t.count < maxAttempts && (repeats || !gone.Sent)
+// goesOn reports whether a call may be made once more. One that makes something and may have
+// been done goes on until its time is over: with its key a repeat is safe, and only the answer
+// to it says what became of the first.
+func (t *tries) goesOn(nothingDone bool) bool {
+	safe := nothingDone || t.Repeats || t.Method == http.MethodGet
+	return t.Makes && t.sent || safe && t.count < maxAttempts
 }
+
+const codeInFlight = "idempotency_in_flight"
+
+// mayHaveRun are the refusals that leave open what became of the call.
+var mayHaveRun = map[string]bool{codeInFlight: true, "internal_error": true, "outcome_unknown": true}
 
 // nothingRan are the refusals of a server that will do it in a moment.
 var nothingRan = map[string]bool{"store_unavailable": true, "accounts_unavailable": true, "internal_not_run": true}
 
-func (a *API) try(ctx context.Context, c *tries) ([]byte, error) {
+func (a *API) try(ctx context.Context, c *tries, out any) ([]byte, error) {
 	if c.Makes { // leave time for the repeat
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout)/2)
@@ -235,10 +254,18 @@ func (a *API) try(ctx context.Context, c *tries) ([]byte, error) {
 		return nil, gone(err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return body, a.refusal(resp, body)
+		no := a.refusal(resp, body)
+		if no.Code == "" && no.Status >= 500 {
+			return nil, &UnreachableError{Server: a.server, Sent: true, failure: failProxy, status: no.Status, wait: no.RetryAfter}
+		}
+		return body, no
 	}
-	if v := resp.Header.Get(headerWire); v != "" && !Fits(v) {
-		return body, &RefusedError{Code: "wire_mismatch", Status: resp.StatusCode, Body: body}
+	v := resp.Header.Get(headerWire)
+	switch {
+	case v != "" && !Fits(v):
+		return body, &RefusedError{Code: "wire_mismatch", Status: resp.StatusCode, Sent: true}
+	case out != nil && json.Unmarshal(body, out) != nil:
+		return body, &RefusedError{Status: resp.StatusCode, Sent: true}
 	}
 	return body, nil
 }

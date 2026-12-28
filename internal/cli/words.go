@@ -19,6 +19,7 @@ type asked struct {
 	names []string    // to whom it was sent
 	paths []placement // where one works
 	spot  string      // what is followed
+	doubt string      // where one sees whether a call was done of which nobody knows it
 }
 
 // fail says what went wrong and returns the exit code.
@@ -31,8 +32,8 @@ func (r *run) fail(err error) int {
 		return exitFailed
 	}
 	text := r.inWords(err)
-	if gone, ok := errors.AsType[*client.UnreachableError](err); ok && gone.Sent && r.look() != "" {
-		text += ". " + r.look()
+	if client.Sent(err) && r.asked.doubt != "" {
+		text += ". " + r.asked.doubt
 	}
 	r.errs.say("grelot: %s", text)
 	if _, ok := errors.AsType[usageError](err); ok {
@@ -49,27 +50,12 @@ func (r *run) inWords(err error) string {
 	return strings.TrimPrefix(err.Error(), "grelot: ")
 }
 
-// look says where one sees whether a command was done of which nobody knows it, "" for one
-// that can be given again.
-func (r *run) look() string {
-	switch r.command {
-	case cmdPost, cmdReply:
-		return "Nobody knows whether it was saved: `grelot show mine` lists what you have posted. Send it again only if it is not there"
-	case cmdChange, "drop":
-		return fmt.Sprintf("Nobody knows whether it was done: look with `grelot show %d`", r.asked.item)
-	}
-	return ""
-}
-
 // words says a refusal in a sentence, with the command to run next.
 func (r *run) words(no *client.RefusedError) string {
 	if words, ok := sentences[no.Code]; ok {
 		return r.say(words, no)
 	}
-	switch {
-	case no.Code == "" && no.Status >= 500:
-		return fmt.Sprintf("something in front of the server answered %d: try again in a minute", no.Status)
-	case no.Code == "":
+	if no.Code == "" {
 		return fmt.Sprintf("what answers at %s is no grelot server (%d): look at server in %s", r.cfg.Server, no.Status, client.ConfigFile(r.ConfigDir))
 	}
 	return cmp.Or(no.Message, "the server refused it") + " (" + no.Code + ")"
@@ -89,8 +75,8 @@ type sentence func(*run, *client.RefusedError) string
 // sentences are the words for each code of the API: a text, or a function that makes one. In
 // a text {item} is the item of the command, {name} the agent of the refusal, {whom} the one
 // that was named, {what} what was followed, {since} when a name was taken, {most} how many
-// levels there are, and {config} the file with the settings. A command in them runs in bash
-// and in PowerShell as it stands.
+// levels there are, {config} the file with the settings, and {nothing} that nothing was saved,
+// where that is known. A command in them runs in bash and in PowerShell as it stands.
 var sentences = map[string]any{
 	codeNoName:         sentence((*run).noName),
 	codeTaken:          "another session on this machine has the name @{name} now, since {since}. Take another one: " + newName,
@@ -127,12 +113,12 @@ var sentences = map[string]any{
 	"accounts_unavailable":    sentence(later),
 	"sealing_key_unavailable": sentence(later),
 	"internal_not_run":        sentence(later),
-	"idempotency_in_flight":   sentence(later),
 	"idempotency_store_full":  sentence(later),
-	"internal_error":          sentence(unclear),
-	"outcome_unknown":         sentence(unclear),
-	"store_full":              "the server has no room left on its disk, and nothing was saved. Tell the user",
-	"store_damaged":           "the server cannot read its own data, and nothing was saved. Tell the user",
+	"idempotency_in_flight":   "the server has not finished it",
+	"internal_error":          "the server failed over it",
+	"outcome_unknown":         "the server failed over it",
+	"store_full":              "the server has no room left on its disk{nothing}. Tell the user",
+	"store_damaged":           "the server cannot read its own data{nothing}. Tell the user",
 
 	"wire_mismatch":               noFit,
 	"http11_required":             noFit,
@@ -169,7 +155,12 @@ func (r *run) say(words any, no *client.RefusedError) string {
 		return of(r, no)
 	}
 	text, _ := words.(string)
+	nothing := ", and nothing was saved"
+	if no.Sent {
+		nothing = ""
+	}
 	return strings.NewReplacer(
+		"{nothing}", nothing,
 		"{item}", digits(r.asked.item), "{name}", no.Facts.Name, "{whom}", r.whom(no), "{what}", r.asked.spot,
 		"{since}", at(no.Facts.TakenAt), "{most}", digits(int64(no.Facts.Most)), "{config}", client.ConfigFile(r.ConfigDir),
 	).Replace(text)
@@ -183,15 +174,14 @@ func callerUnclear(_ *run, no *client.RefusedError) string {
 }
 
 func later(_ *run, no *client.RefusedError) string {
+	if no.Sent {
+		return "the server cannot do it right now"
+	}
 	wait := "a minute"
 	if no.RetryAfter > 0 {
 		wait = no.RetryAfter.Round(time.Second).String()
 	}
 	return "the server cannot do it right now, and nothing was changed. Try again in " + wait
-}
-
-func unclear(r *run, _ *client.RefusedError) string {
-	return "the server failed over it. " + cmp.Or(r.look(), "Try it again")
 }
 
 // noName says how a session gets a name, or its old one back.

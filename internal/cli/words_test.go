@@ -57,6 +57,27 @@ func TestSentences_everyCode(t *testing.T) {
 	}
 }
 
+// A refusal behind a try that may have arrived never says that nothing was saved, and names the
+// command that shows it, once.
+func TestFail_mayBeSaved(t *testing.T) {
+	for code := range sentences {
+		if code == "stale_version" { // comes only for a change, which goes out once
+			continue
+		}
+		for _, no := range refusals(code) {
+			no.Sent = true
+			for command, look := range map[string]string{cmdPost: "`grelot show mine`", "drop": "`grelot show 12`"} {
+				var said strings.Builder
+				r := newRun(t, command)
+				r.errs, r.asked = &printer{w: &said}, asked{item: 12, doubt: "Nobody knows: " + look}
+				if got := r.fail(no); got != exitFailed || strings.Count(said.String(), look) != 1 || strings.Contains(said.String(), "nothing was saved") || strings.Contains(said.String(), "nothing was changed") || strings.Contains(said.String(), "Try again") {
+					t.Errorf("%s: %q", code, said.String())
+				}
+			}
+		}
+	}
+}
+
 // refusals are the forms in which a code can come.
 func refusals(code string) []*client.RefusedError {
 	now := time.Now()

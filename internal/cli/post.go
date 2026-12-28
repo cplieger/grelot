@@ -146,6 +146,10 @@ func (r *run) drop(ctx context.Context, args []string) error {
 
 // posts makes a call that posts or changes something, and says who hears of it.
 func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(*wire.Posted) string) error {
+	r.asked.doubt = fmt.Sprintf("Nobody knows whether it was done: look with `grelot show %d`", r.asked.item)
+	if c.Makes {
+		r.asked.doubt = "Nobody knows whether it was saved: `grelot show mine` lists what you have posted. Send it again only if it is not there"
+	}
 	var got wire.Posted
 	if err := r.answer(ctx, c, &got); err != nil {
 		return err
