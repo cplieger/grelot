@@ -2162,7 +2162,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2541,7 +2541,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -2988,7 +2988,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3483,7 +3483,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -3873,7 +3873,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -4350,7 +4350,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -4739,7 +4739,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5271,7 +5271,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -5673,7 +5673,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -6224,7 +6224,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -6613,7 +6613,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -7152,7 +7152,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -7564,7 +7564,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -8013,7 +8013,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -8375,7 +8375,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,
@@ -9186,7 +9186,7 @@
             }
           },
           {
-            "description": "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+            "description": "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
             "in": "header",
             "name": "Grelot-Session",
             "required": true,

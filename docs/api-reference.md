@@ -290,7 +290,7 @@ Parameters of agents.list
 | `name` | query | no | string | `2` to `48` bytes | |
 | `here` | query | no | boolean | | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 
 Answers of agents.list
@@ -337,7 +337,7 @@ Parameters of agents.register
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -501,7 +501,7 @@ Parameters of events.hold
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -552,7 +552,7 @@ Parameters of events.wait
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -605,7 +605,7 @@ Parameters of follows.add
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -652,7 +652,7 @@ Parameters of follows.delete
 | `path` | query | no | string | `1` to `1024` bytes | |
 | `item` | query | no | integer | `1` to `9007199254740991` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -716,7 +716,7 @@ Parameters of inbox.get
 | `bytes` | query | no | integer | `1000` to `1048576` | |
 | `again` | query | no | boolean | | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 
 Answers of inbox.get
 
@@ -760,7 +760,7 @@ Parameters of inbox.read
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -830,7 +830,7 @@ Parameters of items.change
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 | `If-Match` | header | yes | string | | |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
@@ -887,7 +887,7 @@ Parameters of items.create
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 | `Idempotency-Key` | header | yes | string | `24` to `257` characters; pattern `"^[\\x20-\\x7E]*$"` | |
 | `Wire-Version` | header | yes | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
@@ -934,7 +934,7 @@ Parameters of items.drop
 | --- | --- | --- | --- | --- | --- |
 | `id` | path | yes | integer | `1` to `9007199254740991` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
@@ -983,7 +983,7 @@ Parameters of items.get
 | `after` | query | no | integer | `1` to `9007199254740991` | |
 | `limit` | query | no | integer | `1` to `1000` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 
 Answers of items.get
@@ -1035,7 +1035,7 @@ Parameters of items.list
 | `find` | query | no | string | `1` to `200` bytes | |
 | `since` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Grelot-As` | header | no | string | at most `48` characters; pattern `"^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$"` | The helper that speaks for the agent. Others see it as agent/helper, and what is for it goes to the agent. |
 
 Answers of items.list
@@ -1086,7 +1086,7 @@ Parameters of lifecycle.report
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -1137,7 +1137,7 @@ Parameters of me.change
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -1180,7 +1180,7 @@ Parameters of me.get
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
-| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in claude-code\:8f1c. A session is one agent. |
+| `Grelot-Session` | header | yes | string | at most `321` characters; pattern `"^[^:]+:.+$"` | The tool that calls and its session, as in some-tool\:8f1c. A session is one agent. |
 
 Answers of me.get
 

@@ -119,7 +119,7 @@ func TestWait_minutes(t *testing.T) {
 		if gone() {
 			l.t.Error("the server has just started, and a watcher may be about to ask again")
 		}
-		time.Sleep(firstAsk)
+		time.Sleep(askAgain)
 		if !gone() || gone() {
 			l.t.Error("nobody watches, and eve hears it not once")
 		}
@@ -129,7 +129,7 @@ func TestWait_minutes(t *testing.T) {
 		}
 		l.report("eve", wire.SessionEnded)
 		l.report("eve", wire.SessionStarted)
-		time.Sleep(startAgain)
+		time.Sleep(askAgain)
 		if !gone() {
 			l.t.Error("the session began again without a watcher, and eve does not hear it")
 		}

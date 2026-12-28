@@ -131,7 +131,7 @@ func guardHeaders(rows []row) []httpwire.GuardHeader {
 		},
 		{
 			Name: wire.HeaderSession, Pattern: `^[^:]+:.+$`, MaxLength: 321, Uses: on(all, true),
-			Description: "The tool that calls and its session, as in claude-code:8f1c. A session is one agent.",
+			Description: "The tool that calls and its session, as in some-tool:8f1c. A session is one agent.",
 		},
 		{
 			Name: wire.HeaderAs, Pattern: `^[a-z0-9][a-z0-9-]{0,46}[a-z0-9]$`, MaxLength: 48, Uses: on(helpers, false),

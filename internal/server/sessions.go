@@ -12,13 +12,9 @@ import (
 )
 
 const (
-	// askAgain is how long after its last wait nothing is there to wake an agent any
-	// more. The clockwork looks once a minute.
+	// askAgain is how long after its last wait, or after a start of the server, nothing is
+	// there to wake an agent any more. The clockwork looks once a minute.
 	askAgain = 90 * time.Second
-	// startAgain is how long a watcher may take before its agent hears that it is gone, and
-	// firstAsk how long after a start of the server: a watcher tries every 30 seconds then.
-	startAgain = 15 * time.Second
-	firstAsk   = 45 * time.Second
 	// confirmed is how long a page of the inbox waits for its confirmation before what
 	// is on it can wake again.
 	confirmed = 30 * time.Second
@@ -270,16 +266,15 @@ func (s *sessions) turn(on store.Session, runs bool) {
 	})
 }
 
-// tellGone reports once each time that nothing waits to wake the agent of a session, long
-// before that counts for others: its agent can start a watcher. One that may be about to ask
-// again is not gone.
+// tellGone reports once each time that nothing waits to wake the agent of a session, so that
+// the agent starts a watcher. One that may be about to ask again is not gone.
 func (s *sessions) tellGone(on store.Session) (tell bool) {
 	s.of(on, func(o *session) bool {
-		gone := o.exited || s.now().Sub(o.left) >= startAgain
-		if o.left.IsZero() && !o.exited { // none was seen since the server started
-			gone = s.now().Sub(s.began) >= firstAsk
+		left := o.left
+		if left.IsZero() {
+			left = s.began
 		}
-		tell = !o.told && !o.awake() && gone
+		tell = !o.told && !o.awake() && (o.exited || s.now().Sub(left) >= askAgain)
 		o.told = o.told || tell
 		return false
 	})
