@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -537,6 +539,27 @@ func TestWait_replacedMeanwhile(t *testing.T) {
 		after(l.t, began, woken, 0)
 		if got := l.got.Load(); got != wakeOf(wake) {
 			l.t.Errorf("the newer one got %v, want %v", got, wake)
+		}
+	})
+}
+
+// "The look at the stop comes before a wake is picked": what is due then is there after the
+// next start, and nobody thinks that the agent has it.
+func TestWait_whileItStops(t *testing.T) {
+	minutes(t, "no wake is taken", func(l *lab) {
+		stops, err := New(Config{Store: l.store, Key: masked.NewSecret("test-key"), Logger: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		l.send()
+		stops.Stop()
+		w := httptest.NewRecorder()
+		stops.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", l.asks(time.Second)))
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"wake"`) {
+			l.t.Errorf("the wait ended with %d\n%s", w.Code, w.Body)
+		}
+		if wake, err := l.store.Wake(l.t.Context(), l.session("eve"), false); err != nil || wake.Number != 1 {
+			l.t.Errorf("the next wake is %v, %v, want the first", wake, err)
 		}
 	})
 }
