@@ -46,4 +46,4 @@ While push is off for an identity, its status line reads `wake: down` and names 
 
 ## Write a door for another tool
 
-A tool with an HTTP API that starts a turn in one session can get a door of its own. [Provider files](providers.md#layer-1-http) lists every key of an `http` door, and [the server's folder](providers.md#the-servers-folder) covers how the server reads the folder and its secrets.
+A tool with an HTTP API that starts a turn in one session can get a door of its own. [Provider files](providers.md#http) lists every key of an `http` door, and [the server's folder](providers.md#the-servers-folder) covers how the server reads the folder and its secrets.

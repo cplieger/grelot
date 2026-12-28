@@ -5,6 +5,7 @@ package main_test
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -141,4 +142,36 @@ func TestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	ann.run("", "who").ends(1).says("config.yaml is of version 1", `{"server": "https://<host>", "token": "<key>"}`)
+}
+
+// The files that the documents show are ones that the program takes.
+func TestDocuments_files(t *testing.T) {
+	t.Parallel()
+	ann := start(t, "", "").on("", "s-ann")
+	examples := func(page, with string) (all []string) {
+		b, err := os.ReadFile("../../docs/" + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(string(b), -1) {
+			if strings.Contains(m[1], with) {
+				all = append(all, m[1])
+			}
+		}
+		if len(all) == 0 {
+			t.Fatalf("docs/%s shows no such file", page)
+		}
+		return all
+	}
+	for _, file := range examples("client.md", `"server"`) {
+		ann.settings(json.RawMessage(strings.ReplaceAll(file, "https://grelot.example.com", ann.server)))
+		ann.run("", "who").ends(1).silent("client config")
+	}
+	for _, file := range examples("providers.md", `"mytool"`) {
+		name := filepath.Join(t.TempDir(), "mytool.json")
+		if err := os.WriteFile(name, []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ann.ok("", "provider", "check", name)
+	}
 }
