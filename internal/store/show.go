@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -120,14 +121,14 @@ func (which Which) check() error {
 		switch {
 		case p[1] == "":
 		case place != "":
-			return invalid(p[0], Duplicate)
+			return invalid(p[0], errcode.FieldDuplicate)
 		default:
 			place = p[0]
 		}
 	}
 	switch place {
 	case "":
-		return invalid("at", Required)
+		return invalid("at", errcode.FieldRequired)
 	case "at":
 		return checkPath("at", which.At)
 	}

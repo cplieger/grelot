@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -131,7 +132,7 @@ func TestChange_refused(t *testing.T) {
 	text := func(s string) *string { return &s }
 	for name, b := range map[string]struct {
 		e    store.Edit
-		code store.Code
+		code errcode.Code
 	}{
 		"nothing":                         {store.Edit{By: c.by("ann"), Item: private}, store.Invalid},
 		"an empty title":                  {store.Edit{By: c.by("ann"), Item: private, Title: text("")}, store.Invalid},

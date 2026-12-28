@@ -97,22 +97,16 @@ func (s *sessions) news(agent int64) {
 	}
 }
 
-// open begins a wait, which serves the session from now on in place of the one before.
-func (s *sessions) open(on store.Session) *wait {
+// open begins a wait for an agent, which serves its session from now on in place of the
+// one before.
+func (s *sessions) open(on store.Session, agent int64) *wait {
 	w := &wait{all: s, on: on}
-	s.of(on, func(o *session) bool { o.newest = w; return true })
-	return w
-}
-
-// serves notes whose agent the session is, for the news of it. Its watcher runs.
-func (w *wait) serves(agent int64) {
-	w.all.of(w.on, func(o *session) bool {
-		o.agent = agent
-		if o.newest == w {
-			o.left, o.exited, o.away, o.told = time.Time{}, false, false, false
-		}
-		return false
+	s.of(on, func(o *session) bool {
+		o.agent, o.newest = agent, w
+		o.left, o.exited, o.away, o.told = time.Time{}, false, false, false
+		return true
 	})
+	return w
 }
 
 // outlook is what a call that is held open does next: end, ask for what is new, or look
@@ -146,19 +140,20 @@ func (o *session) quiet(now time.Time) time.Time {
 	return time.Time{}
 }
 
-// give hands a wake to a wait. It is false when another wait serves the session by now:
-// the wake is lost then.
+// give hands a wake to a wait. It is false when no wake shall go out through it any more:
+// something can have happened since it looked.
 func (w *wait) give(wake store.Wake, exits bool) (given bool) {
 	w.all.of(w.on, func(o *session) bool {
-		if given = o.newest == w && !o.ended; given {
-			o.wake, o.woken, o.exited = wake, w.all.now(), exits
+		now := w.all.now()
+		if given = o.newest == w && !o.ended && o.quiet(now).IsZero(); given {
+			o.wake, o.woken, o.exited = wake, now, exits
 		}
 		return false
 	})
 	return given
 }
 
-// lost takes a wake back that did not arrive.
+// lost takes back a wake that was not given or did not arrive.
 func (w *wait) lost() {
 	w.all.of(w.on, func(o *session) bool {
 		o.woken, o.exited = time.Time{}, false
@@ -166,26 +161,22 @@ func (w *wait) lost() {
 	})
 }
 
-// close ends a wait. One that never served leaves no trace.
-func (w *wait) close(served bool) {
+func (w *wait) close() {
 	w.all.of(w.on, func(o *session) bool {
-		if o.newest != w {
-			return false
-		}
-		o.newest = nil
-		if served {
-			o.left, o.away = w.all.now(), false
+		if o.newest == w {
+			o.newest, o.left = nil, w.all.now()
 		}
 		return false
 	})
 }
 
-// back notes that a session is there: whatever it asks for opens it again.
-func (s *sessions) back(on store.Session) {
-	s.of(on, func(o *session) bool { o.ended = false; return false })
+// back notes that a session is there, and whose it is: whatever it asks for opens it
+// again.
+func (s *sessions) back(on store.Session, agent int64) {
+	s.of(on, func(o *session) bool { o.ended, o.agent = false, agent; return false })
 }
 
-// gave notes that a page of the inbox was given out, or that none waits for its
+// gave notes that a page of the inbox is given out, or that none waits for its
 // confirmation any more. Either settles the last wake.
 func (s *sessions) gave(on store.Session, page bool) {
 	s.of(on, func(o *session) bool {
@@ -198,8 +189,8 @@ func (s *sessions) gave(on store.Session, page bool) {
 }
 
 // holds counts a call that holds the inbox open: it brings what is new itself.
-func (s *sessions) holds(on store.Session, agent int64) (done func()) {
-	s.of(on, func(o *session) bool { o.agent = agent; o.reading++; return false })
+func (s *sessions) holds(on store.Session) (done func()) {
+	s.of(on, func(o *session) bool { o.reading++; return false })
 	return func() { s.of(on, func(o *session) bool { o.reading--; return true }) }
 }
 

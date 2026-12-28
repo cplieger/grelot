@@ -65,7 +65,7 @@ func part[T any]() reflect.Type {
 func (r *row) take(params, query, request, response reflect.Type) {
 	r.Params, r.Query, r.Request, r.Response = params, query, request, response
 	r.Access = httpwire.Access{Class: httpwire.Key, Schemes: []string{schemeKey}}
-	r.Codes = append(slices.Clip(r.Codes), codeNotRegistered, codeTaken, httpwire.CodeStoreUnavailable)
+	r.Codes = append(slices.Clip(r.Codes), store.NotRegistered, store.TakenOver, httpwire.CodeStoreUnavailable)
 	if r.Method != http.MethodGet {
 		r.Codes = append(r.Codes, httpwire.CodeOutcomeUnknown)
 	}
@@ -86,19 +86,6 @@ func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P,
 }
 
 const prefix = "/api"
-
-func codes(all ...any) []errcode.Code {
-	out := make([]errcode.Code, 0, len(all))
-	for _, c := range all {
-		switch c := c.(type) {
-		case errcode.Code:
-			out = append(out, c)
-		case store.Code:
-			out = append(out, code(c))
-		}
-	}
-	return out
-}
 
 // rows are the calls.
 func rows() []row { return slices.Concat(nameRows(), itemRows(), newsRows(), waitRows()) }

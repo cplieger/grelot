@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -76,7 +77,7 @@ func names(all []store.Agent) []string {
 }
 
 // refused fails unless err is a refusal with this code.
-func refused(t testing.TB, err error, code store.Code) {
+func refused(t testing.TB, err error, code errcode.Code) {
 	t.Helper()
 	if e, ok := errors.AsType[*store.Error](err); !ok || e.Code != code {
 		t.Errorf("the error is %v, want the refusal %s", err, code)
@@ -84,7 +85,7 @@ func refused(t testing.TB, err error, code store.Code) {
 }
 
 // says fails unless err is a refusal with this code and just these facts.
-func says(t testing.TB, err error, code store.Code, want store.Facts) {
+func says(t testing.TB, err error, code errcode.Code, want store.Facts) {
 	t.Helper()
 	refused(t, err, code)
 	if e, ok := errors.AsType[*store.Error](err); ok && e.Facts != want {

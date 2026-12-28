@@ -22,22 +22,22 @@ func newsRows() []row {
 		answers(row{
 			Name: "inbox.get", Method: http.MethodGet, Path: "/inbox", Held: true, Summary: "Read what is new",
 			Description: "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes.",
-			Codes:       codes(codeEnded),
+			Codes:       []errcode.Code{codeEnded},
 		}, (*Server).inbox),
 		answers(row{
 			Name: "inbox.read", Method: http.MethodPost, Path: "/inbox/read", Summary: "Confirm a page of the inbox",
 			Description: "Marks as read what the page gave out, and nothing that has changed since. Sent twice it changes nothing more.",
-			Codes:       codes(httpwire.CodeInvalidBody, store.Restored),
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.Restored},
 		}, (*Server).read),
 		answers(row{
 			Name: "follows.add", Method: http.MethodPost, Path: "/follows/add", Summary: "Follow a path or an item",
 			Description: "What is new there wakes the agent from now on. Sent twice it changes nothing more.",
-			Codes:       codes(httpwire.CodeInvalidBody, store.NoItem),
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.NoItem},
 		}, (*Server).follow),
 		answers(row{
 			Name: "follows.delete", Method: http.MethodDelete, Path: "/follows", Summary: "Stop following",
 			Description: "What is new at a path where the agent works still comes, without waking it.",
-			Codes:       codes(httpwire.CodeBadQuery, store.NotFollowed),
+			Codes:       []errcode.Code{httpwire.CodeBadQuery, store.NotFollowed},
 		}, (*Server).unfollow),
 	}
 }
@@ -52,20 +52,19 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 		return inboxOf(&in), err
 	}
 	if q.WaitMS > 0 {
-		defer s.sessions.holds(me.on, me.as.ID)() // until the page is noted as given out
+		defer s.sessions.holds(me.on)() // until the page is noted as given out
 		if err := s.untilWaking(ctx, me, time.Duration(q.WaitMS)*time.Millisecond); err != nil {
 			return wire.Inbox{}, err
 		}
 	}
+	s.sessions.gave(me.on, true) // before the store lets the next wake go out
 	in, err := s.store.Inbox(ctx, me.as.ID, cmp.Or(int(q.Bytes), inboxBytes))
-	if err != nil {
-		return wire.Inbox{}, err
-	}
-	s.sessions.gave(me.on, len(in.Entries) > 0)
 	out := inboxOf(&in)
-	if len(in.Entries) > 0 {
-		out.Page = pageOf(in.Given)
+	if len(in.Entries) == 0 {
+		s.sessions.gave(me.on, false)
+		return out, err
 	}
+	out.Page = pageOf(in.Given)
 	return out, nil
 }
 

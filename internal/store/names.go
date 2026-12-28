@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -57,7 +58,7 @@ func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, err
 		return Agent{}, err
 	}
 	if on.Machine == 0 || oneLine("session", on.Tool, 64) != nil || oneLine("session", on.ID, 256) != nil {
-		return Agent{}, invalid("session", Malformed)
+		return Agent{}, invalid("session", errcode.FieldMalformed)
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
 		a, same, err := w.agentFor(ctx, on, d.Name)
@@ -66,7 +67,7 @@ func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, err
 		case a.ID != 0:
 			err = w.comeBack(ctx, a, on, same)
 		case d.Description == "":
-			err = invalid("description", Required)
+			err = invalid("description", errcode.FieldRequired)
 		default:
 			a.ID, err = w.newAgent(ctx, on, d.Name)
 		}
@@ -170,7 +171,7 @@ func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) erro
 // [rule.OldNameLeads].
 func (s *Store) Set(ctx context.Context, agent int64, d Details) (Agent, error) {
 	if d.Name == "" && d.Description == "" && d.Paths == nil {
-		return Agent{}, invalid("", Required)
+		return Agent{}, invalid("", errcode.FieldRequired)
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
 		me, err := w.living(ctx, agent)
@@ -249,7 +250,7 @@ func (w work) ended(a Agent) error {
 
 func (d *Details) check() error {
 	if !rule.ValidName(d.Name) {
-		return invalid("name", Malformed)
+		return invalid("name", errcode.FieldMalformed)
 	}
 	if d.Description != "" {
 		if err := oneLine("description", d.Description, rule.MaxDescription); err != nil {
@@ -274,11 +275,11 @@ func (d *Details) check() error {
 func oneLine(field, s string, most int) error {
 	switch {
 	case strings.TrimSpace(s) == "":
-		return invalid(field, Required)
+		return invalid(field, errcode.FieldRequired)
 	case !utf8.ValidString(s), strings.ContainsFunc(s, unicode.IsControl):
-		return invalid(field, Malformed)
+		return invalid(field, errcode.FieldMalformed)
 	case utf8.RuneCountInString(s) > most:
-		return tooLong(field, most, "characters")
+		return tooLong(field, most, errcode.RangeCharacters)
 	}
 	return nil
 }

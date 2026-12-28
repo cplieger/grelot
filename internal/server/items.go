@@ -24,31 +24,31 @@ func itemRows() []row {
 			helpers: true,
 			Name:    "items.create", Method: http.MethodPost, Path: "/items", MaxBody: bodyMost, Summary: "Post something new, or answer",
 			Description: "Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Sent twice it is there twice: after a call without an answer, list what you wrote first.",
-			Codes:       codes(httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep),
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep},
 		}, (*Server).post, func(p wire.Posted) string { return fmt.Sprintf("%s/items/%d", prefix, p.Item.ID) }),
 		answers(row{
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: "/items", List: true, Summary: "List items, or search",
 			Description: "Lists what lies at a path and below it, what was sent to an agent, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
-			Codes:       codes(httpwire.CodeBadQuery, store.NoAgent),
+			Codes:       []errcode.Code{httpwire.CodeBadQuery, store.NoAgent},
 		}, (*Server).items),
 		answers(row{
 			helpers: true,
 			Name:    "items.get", Method: http.MethodGet, Path: "/items/{id}", Summary: "Open an item",
 			Description: "Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.",
-			Codes:       codes(store.NoItem),
+			Codes:       []errcode.Code{store.NoItem},
 		}, (*Server).open),
 		answers(row{
 			helpers: true,
 			Name:    "items.change", Method: http.MethodPost, Path: "/items/{id}/change", MaxBody: bodyMost, IfMatch: true, Summary: "Change a message",
 			Description: "Gives a message another title or text, by its author and within an hour. If-Match says from which revision. Who had read it gets it once more.",
-			Codes:       codes(httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver),
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
 			Name:    "items.drop", Method: http.MethodPost, Path: "/items/{id}/drop", Summary: "Take a message back",
 			Description: "Takes title and text away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back.",
-			Codes:       codes(store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver),
+			Codes:       []errcode.Code{store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver},
 		}, (*Server).drop),
 	}
 }

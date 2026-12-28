@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
@@ -28,6 +29,7 @@ type New struct {
 	Text  string
 	Where Where
 	Keep  time.Duration // how long a message stays after the last word in it, when not [rule.MessageLasts]
+	Last  Last
 }
 
 // Reply is something to say to an item.
@@ -35,6 +37,7 @@ type Reply struct {
 	By   rule.Who
 	Text string
 	To   int64
+	Last Last
 }
 
 // Posted is what became of it.
@@ -63,32 +66,40 @@ func (s *Store) Post(ctx context.Context, n New) (Posted, error) {
 		return Posted{}, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
-		me, err := w.speaker(ctx, n.By)
+		p, err := w.post(ctx, n)
 		if err != nil {
 			return Posted{}, err
 		}
-		calls, err := w.called(ctx, append(rule.Names(n.Title), rule.Names(n.Text)...))
-		if err != nil {
-			return Posted{}, err
-		}
-		if n.Where.Inside == 0 {
-			return w.postAt(ctx, me, n, calls)
-		}
-		in, err := w.item(ctx, n.By.Agent, n.Where.Inside)
-		if err != nil {
-			return Posted{}, err
-		}
-		if in.depth == rule.MaxDepth {
-			return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
-		}
-		return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, parent: in.id, depth: in.depth + 1}, calls)
+		return n.Last.ran(ctx, w, n.By.Agent, p)
 	})
+}
+
+func (w work) post(ctx context.Context, n New) (Posted, error) {
+	me, err := w.speaker(ctx, n.By)
+	if err != nil {
+		return Posted{}, err
+	}
+	calls, err := w.called(ctx, append(rule.Names(n.Title), rule.Names(n.Text)...))
+	if err != nil {
+		return Posted{}, err
+	}
+	if n.Where.Inside == 0 {
+		return w.postAt(ctx, me, n, calls)
+	}
+	in, err := w.item(ctx, n.By.Agent, n.Where.Inside)
+	if err != nil {
+		return Posted{}, err
+	}
+	if in.depth == rule.MaxDepth {
+		return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
+	}
+	return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, parent: in.id, depth: in.depth + 1}, calls)
 }
 
 // Reply says something to an item. An answer to an answer lies beside it.
 func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 	if strings.TrimSpace(r.Text) == "" {
-		return Posted{}, invalid("text", Required)
+		return Posted{}, invalid("text", errcode.FieldRequired)
 	}
 	if err := checkText(r.Text); err != nil {
 		return Posted{}, err
@@ -109,7 +120,11 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 		if (to.answers != 0 && !to.holds) || to.depth == rule.MaxDepth {
 			l.parent, l.depth = to.parent, to.depth
 		}
-		return w.add(ctx, to, l, calls)
+		p, err := w.add(ctx, to, l, calls)
+		if err != nil {
+			return Posted{}, err
+		}
+		return r.Last.ran(ctx, w, r.By.Agent, p)
 	})
 }
 
@@ -122,9 +137,9 @@ func (n *New) check() error {
 	}
 	switch {
 	case n.Keep < 0:
-		return invalid("keep_ms", Malformed)
+		return invalid("keep_ms", errcode.FieldMalformed)
 	case n.Keep > 0 && n.Where.Inside != 0: // it stays as long as what it lies in
-		return invalid("keep_ms", Unknown)
+		return invalid("keep_ms", errcode.FieldUnknown)
 	}
 	return checkText(n.Text)
 }
@@ -138,14 +153,14 @@ func (at Where) check() error {
 	}{{"path", at.Path != ""}, {"to", len(at.To) > 0}, {"in", at.Inside != 0}, {"here", at.Here}, {"everyone", at.Everyone}} {
 		switch {
 		case p.given && place != "":
-			return invalid(p.field, Duplicate)
+			return invalid(p.field, errcode.FieldDuplicate)
 		case p.given:
 			place = p.field
 		}
 	}
 	switch place {
 	case "":
-		return invalid("path", Required)
+		return invalid("path", errcode.FieldRequired)
 	case "path":
 		return checkPath("path", at.Path)
 	}
@@ -155,9 +170,9 @@ func (at Where) check() error {
 func checkText(s string) error {
 	switch {
 	case len(s) > rule.MaxText:
-		return tooLong("text", rule.MaxText, "bytes")
+		return tooLong("text", rule.MaxText, errcode.RangeBytes)
 	case !utf8.ValidString(s), strings.ContainsRune(s, 0): // SQLite cuts a text at a zero
-		return invalid("text", Malformed)
+		return invalid("text", errcode.FieldMalformed)
 	}
 	return nil
 }
@@ -165,7 +180,7 @@ func checkText(s string) error {
 // speaker is the agent that acts, or the user.
 func (w work) speaker(ctx context.Context, by rule.Who) (Agent, error) {
 	if by.Helper != "" && (!rule.ValidName(by.Helper) || by.Agent == rule.User) {
-		return Agent{}, invalid("helper", Malformed)
+		return Agent{}, invalid("helper", errcode.FieldMalformed)
 	}
 	return w.living(ctx, by.Agent)
 }
@@ -212,7 +227,7 @@ func (w work) around(ctx context.Context, path string, follows bool) ([]int64, e
 func (w work) receivers(ctx context.Context, me Agent, to Where, calls *people) ([]int64, error) {
 	if to.Here {
 		if me.ID == rule.User {
-			return nil, invalid("here", Unknown) // the user is on no machine
+			return nil, invalid("here", errcode.FieldUnknown) // the user is on no machine
 		}
 		all, err := each[int64](ctx, w, "select id from agents where machine = ? and id <> ? and ended_at is null order by name", me.MachineID, me.ID)
 		if err == nil && len(all) == 0 {

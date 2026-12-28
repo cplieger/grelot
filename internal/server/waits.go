@@ -22,7 +22,7 @@ func waitRows() []row {
 			session: true,
 			Name:    "events.wait", Method: http.MethodPost, Path: pathWait, Held: true, Summary: "Wait until the agent has to be woken",
 			Description: "The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. A newer watcher of the session ends the older one. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.",
-			Codes:       codes(codeReplaced, codeEnded),
+			Codes:       []errcode.Code{codeReplaced, codeEnded},
 		}, (*Server).wait),
 		answers(row{
 			Name: "events.hold", Method: http.MethodPost, Path: "/events/hold", Summary: "Ask whether a turn can end",
@@ -32,7 +32,7 @@ func waitRows() []row {
 			session: true,
 			Name:    "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Say what has happened to a session",
 			Description: "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. The end of a session ends its waits, and anything else the session asks for opens it again.",
-			Codes:       codes(store.Restored, httpwire.CodeInvalidBody),
+			Codes:       []errcode.Code{store.Restored, httpwire.CodeInvalidBody},
 		}, (*Server).report),
 	}
 }
@@ -43,14 +43,11 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 	if s.sessions.outlook(me.on, nil).ended {
 		return out, &httpwire.Error{Code: codeEnded}
 	}
-	served := false
-	w := s.sessions.open(me.on)
-	defer func() { w.close(served) }()
 	if me.as.ID, err = s.store.Reachable(ctx, me.on); err != nil {
 		return out, err
 	}
-	served = true
-	w.serves(me.as.ID)
+	w := s.sessions.open(me.on, me.as.ID)
+	defer w.close()
 	for deadline := s.now().Add(time.Duration(c.Body.WaitMS) * time.Millisecond); ; {
 		l := s.sessions.outlook(me.on, w)
 		switch {
@@ -80,7 +77,10 @@ func (s *Server) wake(ctx context.Context, w *wait, exits bool) (string, error) 
 	}
 	s.numbers.wakes.Inc(wakeGiven)
 	if a, ok := ctx.Value(arrivalKey{}).(*arrival); ok {
-		a.lost = func() { s.takeBack(ctx, w, wake) }
+		a.lost = func() {
+			s.takeBack(ctx, w, wake)
+			s.numbers.wakes.Inc(wakeLost)
+		}
 	}
 	return wakeOf(wake), nil
 }
@@ -173,7 +173,7 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 func (s *Server) heard(ctx context.Context, on store.Session) (store.Agent, error) {
 	a, err := s.store.Caller(ctx, on)
 	if err == nil {
-		s.sessions.back(on)
+		s.sessions.back(on, a.ID)
 	}
 	return a, err
 }
@@ -200,7 +200,6 @@ func (s *Server) takeBack(ctx context.Context, w *wait, wake store.Wake) {
 		s.log.ErrorContext(ctx, "wake.lost.failed", "error_type", errorType(err))
 	}
 	w.lost()
-	s.numbers.wakes.Inc(wakeLost)
 }
 
 // arrives looks whether the answer to a wait went out. net/http holds a short one back

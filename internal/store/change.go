@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -38,7 +39,7 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 			return Posted{}, err
 		}
 		if n.answers != 0 && e.Text != nil && strings.TrimSpace(*e.Text) == "" {
-			return Posted{}, invalid("text", Required)
+			return Posted{}, invalid("text", errcode.FieldRequired)
 		}
 		return w.edit(ctx, n, e)
 	})
@@ -46,7 +47,7 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 
 func (e Edit) check() error {
 	if e.Title == nil && e.Text == nil {
-		return invalid("", Required)
+		return invalid("", errcode.FieldRequired)
 	}
 	if e.Title != nil {
 		if err := oneLine("title", *e.Title, rule.MaxTitle); err != nil {

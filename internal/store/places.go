@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/safetext"
@@ -21,9 +22,9 @@ type Spot struct {
 func (p Spot) check() error {
 	switch {
 	case p.Path == "" && p.Item == 0:
-		return invalid("path", Required)
+		return invalid("path", errcode.FieldRequired)
 	case p.Path != "" && p.Item != 0:
-		return invalid("item", Duplicate)
+		return invalid("item", errcode.FieldDuplicate)
 	case p.Path != "":
 		return checkPath("path", p.Path)
 	}
@@ -92,9 +93,9 @@ func (p Place) check(field string) error {
 	case err != nil:
 		return err
 	case p.Copy == "":
-		return invalid(field+".copy", Required)
+		return invalid(field+".copy", errcode.FieldRequired)
 	case p.repository() == "":
-		return invalid(field+".repository", Unknown)
+		return invalid(field+".repository", errcode.FieldUnknown)
 	}
 	return nil
 }
@@ -149,9 +150,9 @@ const otherRepository = `select a.name from repositories r cross join places p j
 func checkPath(field, p string) error {
 	switch {
 	case len(p) > rule.MaxPath:
-		return tooLong(field, rule.MaxPath, "bytes")
+		return tooLong(field, rule.MaxPath, errcode.RangeBytes)
 	case !protopath.IsCanonical(p), safetext.Line(p) != p:
-		return invalid(field, Malformed)
+		return invalid(field, errcode.FieldMalformed)
 	}
 	return nil
 }

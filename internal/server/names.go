@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -19,7 +20,7 @@ func nameRows() []row {
 			session: true,
 			Name:    "agents.register", Method: http.MethodPost, Path: "/register", Summary: "Make a session known under a name",
 			Description: "The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back within three days, on its machine. Sent twice it changes nothing more.",
-			Codes:       codes(httpwire.CodeInvalidBody, store.HasName, store.NameTaken, store.NameWaits, store.RepositoryTaken),
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.HasName, store.NameTaken, store.NameWaits, store.RepositoryTaken},
 		}, (*Server).register),
 		answers(row{
 			Name: "me.get", Method: http.MethodGet, Path: "/me", Summary: "Read who one is",
@@ -28,13 +29,13 @@ func nameRows() []row {
 		answers(row{
 			Name: "me.change", Method: http.MethodPost, Path: "/me/change", Summary: "Change what one says about oneself",
 			Description: "The name of before leads to the agent for a day. Sent twice it changes nothing more.",
-			Codes:       codes(httpwire.CodeInvalidBody, store.NameTaken, store.NameWaits, store.RepositoryTaken),
+			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.NameTaken, store.NameWaits, store.RepositoryTaken},
 		}, (*Server).changeMe),
 		answers(row{
 			helpers: true,
 			Name:    "agents.list", Method: http.MethodGet, Path: "/agents", List: true, Summary: "List the agents",
 			Description: "Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back.",
-			Codes:       codes(httpwire.CodeBadQuery),
+			Codes:       []errcode.Code{httpwire.CodeBadQuery},
 		}, (*Server).agents),
 	}
 }
@@ -48,7 +49,7 @@ func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wi
 		return wire.Me{}, err
 	}
 	me.as = a
-	s.sessions.back(me.on)
+	s.sessions.back(me.on, a.ID)
 	return wire.Me{Agent: agentOf(&a)}, nil
 }
 

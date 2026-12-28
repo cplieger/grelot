@@ -3,9 +3,12 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -61,4 +64,38 @@ func TestStanding_asksOnce(t *testing.T) {
 	asks("after it said so again", true, false)
 	h.forward(day)
 	asks("a day after that", true, true)
+}
+
+// What runs last in a save sees all of it, and its error leaves nothing of it behind: an
+// answer is kept together with what the call has done, or neither is.
+func TestLast(t *testing.T) {
+	c := newCast(t)
+	root := c.post("eve", atX, "").Item
+	c.forward(day)
+	c.heard("ann", "eve")
+	broken := errors.New("the answer cannot be kept")
+	for name, post := range map[string]func(store.Last) (store.Posted, error){
+		"Post": func(last store.Last) (store.Posted, error) {
+			return c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Last: last})
+		},
+		"Reply": func(last store.Last) (store.Posted, error) {
+			return c.Reply(t.Context(), store.Reply{By: c.by("eve"), To: root, Text: "t", Last: last})
+		},
+	} {
+		before := c.dump()
+		p, err := post(func(context.Context, *sqlitestore.Tx, store.Posted, store.Standing) error { return broken })
+		if !errors.Is(err, broken) || p.Item != 0 || c.dump() != before {
+			t.Errorf("%s: %+v, %v, want the error alone and nothing stored", name, p, err)
+		}
+		var lies bool
+		var saw store.Posted
+		var stands store.Standing
+		p, err = post(func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, s store.Standing) error {
+			saw, stands = p, s
+			return tx.QueryRowContext(ctx, "select exists(select 1 from items where id = ?)", p.Item).Scan(&lies)
+		})
+		if err != nil || !lies || saw.Item != p.Item || saw.As.Tag != p.As.Tag || !stands.Old || stands.Name == "" {
+			t.Errorf("%s: it saw %+v of %+v, there: %t, %v, want %+v and the question about an old description", name, saw, stands, lies, err, p)
+		}
+	}
 }

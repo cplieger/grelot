@@ -52,7 +52,7 @@ func (*guard) Codes(a httpwire.Access) []errcode.Code {
 	if a.Class == httpwire.Public {
 		return nil
 	}
-	return []errcode.Code{codeKey, codeCaller, codeNoHelper, codeNotRegistered, codeTaken, httpwire.CodeAccountsUnavailable}
+	return []errcode.Code{codeKey, codeCaller, codeNoHelper, store.NotRegistered, store.TakenOver, httpwire.CodeAccountsUnavailable}
 }
 
 // Admit says who calls. That is a sign of life of the agent, but on a row that looks at
@@ -75,7 +75,7 @@ func (g *guard) Admit(r *http.Request, name string, a httpwire.Access, _ bool) h
 		me.as, err = g.s.heard(r.Context(), me.on)
 	}
 	if e, ok := errors.AsType[*store.Error](err); ok {
-		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: errcode.Code(e.Code), Detail: factsOf(e)}, "")
+		return httpwire.Refuse(httpwire.Anonymous(), &httpwire.Error{Code: e.Code, Detail: factsOf(e)}, "")
 	}
 	if err != nil {
 		g.s.log.ErrorContext(r.Context(), "caller.lookup.failed", "error_type", errorType(err))

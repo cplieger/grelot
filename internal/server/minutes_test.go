@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -19,9 +20,9 @@ func minutes(t *testing.T, name string, test func(*lab)) {
 	t.Run(name, func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			l := newLab(t)
+			defer l.end() // also when the test gives up, or the bubble waits for its goroutines
 			l.register("ann", "eve")
 			test(l)
-			l.end()
 		})
 	})
 }
@@ -234,5 +235,92 @@ func TestRun_minutes(t *testing.T) {
 				t.Errorf("minutes after it has stopped: %d", got)
 			}
 		})
+	})
+}
+
+func TestSessions_give(t *testing.T) {
+	now := time.Now()
+	on := store.Session{Machine: 1, Tool: "claude", ID: "eve"}
+	for name, b := range map[string]struct {
+		meanwhile func(*sessions)
+		given     bool
+	}{
+		"nothing happened":              {func(*sessions) {}, true},
+		"a newer wait has come":         {func(s *sessions) { s.open(on, 2) }, false},
+		"the session has ended":         {func(s *sessions) { s.end(on) }, false},
+		"a page was given out":          {func(s *sessions) { s.gave(on, true) }, false},
+		"a turn has begun":              {func(s *sessions) { s.turn(on, true) }, false},
+		"somebody holds the inbox open": {func(s *sessions) { s.holds(on) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSessions(func() time.Time { return now })
+			w := s.open(on, 2)
+			if l := s.outlook(on, w); !l.at.IsZero() || l.replaced || l.ended {
+				t.Fatalf("a new wait: %+v, want that it can ask for a wake", l)
+			}
+			b.meanwhile(s)
+			if got := w.give(store.Wake{Number: 1}, false); got != b.given {
+				t.Errorf("the wake was given: %t, want %t", got, b.given)
+			}
+		})
+	}
+}
+
+// A page of the inbox is on its way, and a watcher asks at the same moment: what is on
+// the page does not wake once more.
+func TestInbox_doesNotWake_Concurrent(t *testing.T) {
+	minutes(t, "a hundred times", func(l *lab) {
+		for i := range 100 {
+			l.send()
+			if got := l.wait(false); got.Wake == "" {
+				l.t.Fatal("no wake")
+			}
+			next := make(chan wire.Waited, 1)
+			go func() { next <- say[wire.Waited](l, "eve", "POST", "/api/events/wait", wire.Wait{WaitMS: 1000}) }()
+			page := say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page
+			if got := <-next; got.Wake != "" {
+				l.t.Fatalf("round %d: woken by what the page holds", i)
+			}
+			say[wire.Said](l, "eve", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(page)})
+		}
+	})
+}
+
+// A wake that the store has given to a wait goes to the newer one that has come
+// meanwhile.
+func TestWait_replacedMeanwhile(t *testing.T) {
+	minutes(t, "the newer one wakes", func(l *lab) {
+		on := l.session("eve")
+		eve, err := l.store.Reachable(l.t.Context(), on)
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		older := l.sessions.open(on, eve)
+		l.send()
+		l.sessions.open(on, eve)
+		if got, err := l.wake(l.t.Context(), older, false); got != "" || err != nil {
+			l.t.Errorf("the older one gets %q, %v", got, err)
+		}
+		if got := l.wait(false); got.Wake == "" {
+			l.t.Error("the wake is lost for good")
+		}
+	})
+}
+
+// A wait that was about to begin when the end of its session was reported leaves nobody
+// watched.
+func TestWait_endedMeanwhile(t *testing.T) {
+	minutes(t, "eve is idle", func(l *lab) {
+		code := make(chan int, 1)
+		go func() {
+			w := httptest.NewRecorder()
+			l.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", wire.Wait{WaitMS: 1000}))
+			code <- w.Code
+		}()
+		synctest.Wait()
+		l.sessions.end(l.session("eve"))
+		if got := <-code; got != http.StatusGone || !l.idle("eve") {
+			l.t.Errorf("it ended with %d, and eve is idle: %t", got, l.idle("eve"))
+		}
 	})
 }

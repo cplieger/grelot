@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -52,21 +53,21 @@ func TestRegister_refused(t *testing.T) {
 	good := store.Details{Name: "eve", Description: "builds"}
 	for name, c := range map[string]struct {
 		change func(*store.Session, *store.Details)
-		code   store.Code
+		code   errcode.Code
 		facts  store.Facts
 	}{
-		"user is never an agent's name": {func(_ *store.Session, d *store.Details) { d.Name = "user" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
-		"a word of the commands":        {func(_ *store.Session, d *store.Details) { d.Name = "everyone" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
-		"no name":                       {func(_ *store.Session, d *store.Details) { d.Name = "" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
-		"a name of a helper":            {func(_ *store.Session, d *store.Details) { d.Name = "eve/scout" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
-		"no description":                {func(_ *store.Session, d *store.Details) { d.Description = "" }, store.Invalid, store.Facts{Field: "description", Problem: store.Required}},
-		"an empty description":          {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid, store.Facts{Field: "description", Problem: store.Required}},
-		"a long description":            {func(_ *store.Session, d *store.Details) { d.Description = strings.Repeat("é", 281) }, store.Invalid, store.Facts{Field: "description", Problem: store.Range, Most: 280, Of: "characters"}},
-		"a description of two lines":    {func(_ *store.Session, d *store.Details) { d.Description = "a\nb" }, store.Invalid, store.Facts{Field: "description", Problem: store.Malformed}},
-		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = at("workspace/x") }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: store.Malformed}},
-		"a path with dots":              {func(_ *store.Session, d *store.Details) { d.Paths = at("/workspace/../x") }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: store.Malformed}},
-		"a long path":                   {func(_ *store.Session, d *store.Details) { d.Paths = at("/" + strings.Repeat("x", 1024)) }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: store.Range, Most: 1024, Of: "bytes"}},
-		"no session":                    {func(s *store.Session, _ *store.Details) { s.ID = "" }, store.Invalid, store.Facts{Field: "session", Problem: store.Malformed}},
+		"user is never an agent's name": {func(_ *store.Session, d *store.Details) { d.Name = "user" }, store.Invalid, store.Facts{Field: "name", Problem: errcode.FieldMalformed}},
+		"a word of the commands":        {func(_ *store.Session, d *store.Details) { d.Name = "everyone" }, store.Invalid, store.Facts{Field: "name", Problem: errcode.FieldMalformed}},
+		"no name":                       {func(_ *store.Session, d *store.Details) { d.Name = "" }, store.Invalid, store.Facts{Field: "name", Problem: errcode.FieldMalformed}},
+		"a name of a helper":            {func(_ *store.Session, d *store.Details) { d.Name = "eve/scout" }, store.Invalid, store.Facts{Field: "name", Problem: errcode.FieldMalformed}},
+		"no description":                {func(_ *store.Session, d *store.Details) { d.Description = "" }, store.Invalid, store.Facts{Field: "description", Problem: errcode.FieldRequired}},
+		"an empty description":          {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid, store.Facts{Field: "description", Problem: errcode.FieldRequired}},
+		"a long description":            {func(_ *store.Session, d *store.Details) { d.Description = strings.Repeat("é", 281) }, store.Invalid, store.Facts{Field: "description", Problem: errcode.FieldRange, Most: 280, Of: errcode.RangeCharacters}},
+		"a description of two lines":    {func(_ *store.Session, d *store.Details) { d.Description = "a\nb" }, store.Invalid, store.Facts{Field: "description", Problem: errcode.FieldMalformed}},
+		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = at("workspace/x") }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: errcode.FieldMalformed}},
+		"a path with dots":              {func(_ *store.Session, d *store.Details) { d.Paths = at("/workspace/../x") }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: errcode.FieldMalformed}},
+		"a long path":                   {func(_ *store.Session, d *store.Details) { d.Paths = at("/" + strings.Repeat("x", 1024)) }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: errcode.FieldRange, Most: 1024, Of: errcode.RangeBytes}},
+		"no session":                    {func(s *store.Session, _ *store.Details) { s.ID = "" }, store.Invalid, store.Facts{Field: "session", Problem: errcode.FieldMalformed}},
 		"this session has a name":       {func(s *store.Session, _ *store.Details) { s.ID = "bob" }, store.HasName, store.Facts{Name: "bob"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -97,7 +98,7 @@ func TestRegister_back(t *testing.T) {
 	for title, c := range map[string]struct {
 		before  func(*home, int64)
 		machine string
-		code    store.Code // of the refusal, none when it comes back
+		code    errcode.Code // of the refusal, none when it comes back
 		says    store.Facts
 		new     bool // another agent of that name
 	}{
@@ -246,7 +247,7 @@ func TestSet(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		to   store.Details
-		code store.Code
+		code errcode.Code
 	}{
 		"nothing":           {store.Details{}, store.Invalid},
 		"a name in use":     {store.Details{Name: "eve"}, store.NameTaken},

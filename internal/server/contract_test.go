@@ -136,12 +136,12 @@ func TestCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := regexp.MustCompile(` Code += "([a-z_]+)"`).FindAllSubmatch(source, -1)
+	all := regexp.MustCompile(` errcode\.Code += "([a-z_]+)"`).FindAllSubmatch(source, -1)
 	if len(all) < 17 {
 		t.Fatalf("the store has %d codes", len(all))
 	}
 	for _, m := range all {
-		c := store.Code(m[1])
+		c := errcode.Code(m[1])
 		e, ok := errors.AsType[*httpwire.Error](refusal(&store.Error{Code: c}, http.MethodPost))
 		if !ok {
 			t.Fatalf("%s is no refusal", c)

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -186,12 +187,12 @@ func TestList_refused(t *testing.T) {
 	c := newCast(t)
 	for name, b := range map[string]struct {
 		which store.Which
-		code  store.Code
+		code  errcode.Code
 		facts store.Facts
 	}{
-		"nothing asked for": {store.Which{Find: "x"}, store.Invalid, store.Facts{Field: "at", Problem: store.Required}},
-		"two at once":       {store.Which{At: "/", By: "ann"}, store.Invalid, store.Facts{Field: "by", Problem: store.Duplicate}},
-		"no path":           {store.Which{At: "x"}, store.Invalid, store.Facts{Field: "at", Problem: store.Malformed}},
+		"nothing asked for": {store.Which{Find: "x"}, store.Invalid, store.Facts{Field: "at", Problem: errcode.FieldRequired}},
+		"two at once":       {store.Which{At: "/", By: "ann"}, store.Invalid, store.Facts{Field: "by", Problem: errcode.FieldDuplicate}},
+		"no path":           {store.Which{At: "x"}, store.Invalid, store.Facts{Field: "at", Problem: errcode.FieldMalformed}},
 		"sent to nobody":    {store.Which{With: "nobody"}, store.NoAgent, store.Facts{Field: "with"}},
 		"written by nobody": {store.Which{By: "nobody"}, store.NoAgent, store.Facts{Field: "by"}},
 	} {
@@ -326,6 +327,9 @@ func TestShow_opens(t *testing.T) {
 	}
 	if got := ends(work); !got.Equal(start.Add(14 * day)) {
 		t.Errorf("a list moved the end to %v", got)
+	}
+	if s, err := c.Look(t.Context(), c.by("joe"), part, store.Part{}); err != nil || s.Item.ID != part || !ends(work).Equal(start.Add(14*day)) {
+		t.Errorf("a page that read itself again saw %d, %v, and moved the end to %v", s.Item.ID, err, ends(work))
 	}
 	if s := c.show("joe", part); !s.Item.Ends.Equal(c.now().Add(14 * day)) {
 		t.Errorf("after something in it was opened it ends %v, want two weeks from now", s.Item.Ends)

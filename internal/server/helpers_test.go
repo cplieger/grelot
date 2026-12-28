@@ -89,6 +89,15 @@ func say[T any](l *lab, who, method, path string, body any) T {
 	return v
 }
 
+func (l *lab) session(who string) store.Session {
+	l.t.Helper()
+	on, err := l.machine(l.t.Context(), "one")
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return store.Session{Machine: on, Tool: "claude", ID: who}
+}
+
 func (l *lab) register(names ...string) {
 	l.t.Helper()
 	for _, name := range names {

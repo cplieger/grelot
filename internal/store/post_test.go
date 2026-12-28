@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -18,26 +19,26 @@ func TestPost_refused(t *testing.T) {
 	inside := c.post("ann", atX, "").Item
 	for name, b := range map[string]struct {
 		change func(*store.New)
-		code   store.Code
+		code   errcode.Code
 		facts  store.Facts
 	}{
-		"no place":                          {func(n *store.New) { n.Where = store.Where{} }, store.Invalid, store.Facts{Field: "path", Problem: store.Required}},
-		"two places":                        {func(n *store.New) { n.Where.Everyone = true }, store.Invalid, store.Facts{Field: "everyone", Problem: store.Duplicate}},
-		"a path that is not whole":          {func(n *store.New) { n.Where.Path = "x" }, store.Invalid, store.Facts{Field: "path", Problem: store.Malformed}},
-		"no title":                          {func(n *store.New) { n.Title = " " }, store.Invalid, store.Facts{Field: "title", Problem: store.Required}},
-		"a title of 201 characters":         {func(n *store.New) { n.Title = strings.Repeat("é", 201) }, store.Invalid, store.Facts{Field: "title", Problem: store.Range, Most: 200, Of: "characters"}},
-		"a title of two lines":              {func(n *store.New) { n.Title = "a\nb" }, store.Invalid, store.Facts{Field: "title", Problem: store.Malformed}},
-		"a text over 64 KiB":                {func(n *store.New) { n.Text = strings.Repeat("a", 64<<10+1) }, store.Invalid, store.Facts{Field: "text", Problem: store.Range, Most: 65536, Of: "bytes"}},
-		"a text that is none":               {func(n *store.New) { n.Text = "\xff" }, store.Invalid, store.Facts{Field: "text", Problem: store.Malformed}},
-		"a text with a zero in it":          {func(n *store.New) { n.Text = "a\x00b" }, store.Invalid, store.Facts{Field: "text", Problem: store.Malformed}},
+		"no place":                          {func(n *store.New) { n.Where = store.Where{} }, store.Invalid, store.Facts{Field: "path", Problem: errcode.FieldRequired}},
+		"two places":                        {func(n *store.New) { n.Where.Everyone = true }, store.Invalid, store.Facts{Field: "everyone", Problem: errcode.FieldDuplicate}},
+		"a path that is not whole":          {func(n *store.New) { n.Where.Path = "x" }, store.Invalid, store.Facts{Field: "path", Problem: errcode.FieldMalformed}},
+		"no title":                          {func(n *store.New) { n.Title = " " }, store.Invalid, store.Facts{Field: "title", Problem: errcode.FieldRequired}},
+		"a title of 201 characters":         {func(n *store.New) { n.Title = strings.Repeat("é", 201) }, store.Invalid, store.Facts{Field: "title", Problem: errcode.FieldRange, Most: 200, Of: errcode.RangeCharacters}},
+		"a title of two lines":              {func(n *store.New) { n.Title = "a\nb" }, store.Invalid, store.Facts{Field: "title", Problem: errcode.FieldMalformed}},
+		"a text over 64 KiB":                {func(n *store.New) { n.Text = strings.Repeat("a", 64<<10+1) }, store.Invalid, store.Facts{Field: "text", Problem: errcode.FieldRange, Most: 65536, Of: errcode.RangeBytes}},
+		"a text that is none":               {func(n *store.New) { n.Text = "\xff" }, store.Invalid, store.Facts{Field: "text", Problem: errcode.FieldMalformed}},
+		"a text with a zero in it":          {func(n *store.New) { n.Text = "a\x00b" }, store.Invalid, store.Facts{Field: "text", Problem: errcode.FieldMalformed}},
 		"to nobody who is there":            {func(n *store.New) { n.Where = store.Where{To: []string{"nobody", "none"}} }, store.NoAgent, store.Facts{Field: "to"}},
 		"into an item that is not there":    {func(n *store.New) { n.Where = store.Where{Inside: 99} }, store.NoItem, store.Facts{}},
 		"here, where nobody else is":        {func(n *store.New) { n.By.Agent, n.Where = alone, store.Where{Here: true} }, store.NoAgent, store.Facts{Field: "here"}},
-		"here, by the user":                 {func(n *store.New) { n.By.Agent, n.Where = rule.User, store.Where{Here: true} }, store.Invalid, store.Facts{Field: "here", Problem: store.Unknown}},
-		"a time less than none":             {func(n *store.New) { n.Keep = -time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: store.Malformed}},
-		"a time for something inside":       {func(n *store.New) { n.Where, n.Keep = store.Where{Inside: inside}, time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: store.Unknown}},
+		"here, by the user":                 {func(n *store.New) { n.By.Agent, n.Where = rule.User, store.Where{Here: true} }, store.Invalid, store.Facts{Field: "here", Problem: errcode.FieldUnknown}},
+		"a time less than none":             {func(n *store.New) { n.Keep = -time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: errcode.FieldMalformed}},
+		"a time for something inside":       {func(n *store.New) { n.Where, n.Keep = store.Where{Inside: inside}, time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: errcode.FieldUnknown}},
 		"by nobody":                         {func(n *store.New) { n.By.Agent = 99 }, store.NotRegistered, store.Facts{}},
-		"by a helper that has no real name": {func(n *store.New) { n.By.Helper = "A b" }, store.Invalid, store.Facts{Field: "helper", Problem: store.Malformed}},
+		"by a helper that has no real name": {func(n *store.New) { n.By.Helper = "A b" }, store.Invalid, store.Facts{Field: "helper", Problem: errcode.FieldMalformed}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n := store.New{By: c.by("ann"), Where: atX, Title: "t", Text: "x"}
@@ -134,7 +135,7 @@ func TestReply_refused(t *testing.T) {
 	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item
 	for name, b := range map[string]struct {
 		r    store.Reply
-		code store.Code
+		code errcode.Code
 	}{
 		"nothing said":             {store.Reply{By: c.by("eve"), To: open, Text: "\n "}, store.Invalid},
 		"too much said":            {store.Reply{By: c.by("eve"), To: open, Text: strings.Repeat("a", 64<<10+1)}, store.Invalid},

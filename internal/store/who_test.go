@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -150,11 +151,11 @@ func TestRepository(t *testing.T) {
 		at    []store.Place
 		facts store.Facts
 	}{
-		"no repository lies there":  {in("/workspace", "c1", "one.example/x"), store.Facts{Field: "paths[0].repository", Problem: store.Unknown}},
-		"nor there":                 {in("/tmp/x", "c1", "one.example/x"), store.Facts{Field: "paths[0].repository", Problem: store.Unknown}},
-		"no copy of it":             {in("/workspace/x", "", "one.example/x"), store.Facts{Field: "paths[0].copy", Problem: store.Required}},
-		"a copy that is too long":   {in("/workspace/x", strings.Repeat("c", 65), ""), store.Facts{Field: "paths[0].copy", Problem: store.Range, Most: 64, Of: "characters"}},
-		"an address over two lines": {in("/workspace/x", "c1", "a\nb"), store.Facts{Field: "paths[0].repository", Problem: store.Malformed}},
+		"no repository lies there":  {in("/workspace", "c1", "one.example/x"), store.Facts{Field: "paths[0].repository", Problem: errcode.FieldUnknown}},
+		"nor there":                 {in("/tmp/x", "c1", "one.example/x"), store.Facts{Field: "paths[0].repository", Problem: errcode.FieldUnknown}},
+		"no copy of it":             {in("/workspace/x", "", "one.example/x"), store.Facts{Field: "paths[0].copy", Problem: errcode.FieldRequired}},
+		"a copy that is too long":   {in("/workspace/x", strings.Repeat("c", 65), ""), store.Facts{Field: "paths[0].copy", Problem: errcode.FieldRange, Most: 64, Of: errcode.RangeCharacters}},
+		"an address over two lines": {in("/workspace/x", "c1", "a\nb"), store.Facts{Field: "paths[0].repository", Problem: errcode.FieldMalformed}},
 	} {
 		t.Run(name, func(t *testing.T) { says(t, set(second, b.at), store.Invalid, b.facts) })
 	}
