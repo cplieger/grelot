@@ -62,8 +62,7 @@ func (w work) had(ctx context.Context, id int64) ([]rule.News, error) {
 	return sqlitestore.All(ctx, w, func(r *sql.Rows) (n rule.News, err error) {
 		err = r.Scan(&n.Agent, &n.Wakes)
 		return n, err
-	}, `select n.agent, n.wakes from news n join agents a on a.id = n.agent
-		where n.item = ? and (a.ended_at is null or a.ends_at > ?) order by a.name`, id, w.now)
+	}, hadIt, id, w.now)
 }
 
 // tell writes the news of an item, and works out anew when its root ends. Whoever
@@ -109,3 +108,8 @@ func (p *Posted) add(a Agent, n rule.News, old string) {
 		p.Quiet = append(p.Quiet, t)
 	}
 }
+
+const (
+	hadIt = `select n.agent, n.wakes from news n join agents a on a.id = n.agent
+		where n.item = ? and (a.ended_at is null or a.ends_at > ?) order by a.name`
+)

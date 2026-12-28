@@ -43,7 +43,7 @@ func (s *Store) Machine(ctx context.Context, name string) (int64, error) {
 }
 
 // Register makes a session known under a name. The same session, or another one on
-// the same machine once nothing can wake the first, is the same agent again, with
+// the same machine once the first is silent and nothing can wake it, is the same agent again, with
 // all that waits for it. A name that has ended waits for its machine for
 // [rule.NameWaits].
 func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, error) {
@@ -88,7 +88,7 @@ func (w work) agentFor(ctx context.Context, on Session, name string) (held Agent
 	}
 	same = found && held.ID == mine.ID && held.Name == name
 	if found && !same {
-		err = mayTake(held, on, name)
+		err = mayTake(held, on, name, w.time())
 	}
 	if err == nil && known && !same {
 		err = w.run(ctx, "update agents set session = null where id = ?", mine.ID)
@@ -97,11 +97,12 @@ func (w work) agentFor(ctx context.Context, on Session, name string) (held Agent
 }
 
 func (w work) bySession(ctx context.Context, on Session) (Agent, bool, error) {
-	return sqlitestore.One(ctx, w, scanAgent, agentFields+"where a.machine = ? and a.tool = ? and a.session = ?", on.Machine, on.Tool, on.ID)
+	return sqlitestore.One(ctx, w, scanAgent, agentOf, on.Machine, on.Tool, on.ID)
 }
 
 // mayTake refuses a session that wants the name of held and is not its agent.
-func mayTake(held Agent, on Session, name string) error {
+func mayTake(held Agent, on Session, name string, now time.Time) error {
+	quiet := held.Heard.Add(rule.SessionQuiet)
 	switch {
 	case held.Name != name:
 		return refuse(Taken, "@%s was the name of @%s a short while ago and still leads there: choose another name", name, held.Name)
@@ -109,8 +110,10 @@ func mayTake(held Agent, on Session, name string) error {
 		return refuse(Taken, "@%s belongs to an agent on another machine, which can come back until %s: choose another name", name, clock(held.Ends))
 	case held.MachineID != on.Machine:
 		return refuse(Taken, "@%s is an agent on another machine: choose another name", name)
-	case held.Idle.IsZero():
-		return refuse(Taken, "@%s is at work in another session on this machine: choose another name. If that session is gone, try again in a few minutes", name)
+	case held.Ended.IsZero() && held.Idle.IsZero():
+		return refuse(Taken, "@%s is at work in another session on this machine, and can be woken there: choose another name. If that session is gone, try again in a few minutes", name)
+	case held.Ended.IsZero() && now.Before(quiet):
+		return refuse(Taken, "@%s was heard a moment ago in another session on this machine: choose another name. If that session is gone, the name is yours from %s on", name, clock(quiet))
 	}
 	return nil
 }
@@ -233,3 +236,7 @@ func oneLine(s string, most int) bool {
 }
 
 func clock(t time.Time) string { return t.Format("2006-01-02 15:04 UTC") }
+
+const (
+	agentOf = agentFields + "where a.machine = ? and a.tool = ? and a.session = ?"
+)

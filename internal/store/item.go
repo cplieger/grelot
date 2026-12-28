@@ -30,7 +30,7 @@ type Item struct {
 // The pieces of a query on items i with their roots r. ?1 is the reader, ?2 how many
 // characters of a text it gives.
 const (
-	itemFields = `select i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision,
+	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision,
 		coalesce(a.name, a.last_name) || iif(i.helper = '', '', '/' || i.helper), i.title, substr(i.text, 1, ?2), octet_length(i.text),
 		i.taken_back_at is not null, i.created_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(coalesce(s.name, s.last_name) order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id)`

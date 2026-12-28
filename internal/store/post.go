@@ -184,8 +184,7 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls people) (Posted
 
 // around lists who follows a path or something above it, or who works there.
 func (w work) around(ctx context.Context, path string, follows bool) ([]int64, error) {
-	return each[int64](ctx, w, `select distinct p.agent from places p join agents a on a.id = p.agent
-		where p.path in (select value from json_each(?)) and p.wakes = ? and a.ended_at is null order by a.name`, list(upwards(path)), follows)
+	return each[int64](ctx, w, placesAround, list(upwards(path)), follows)
 }
 
 // receivers are the certain agents that something is sent to.
@@ -236,8 +235,7 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (Posted, e
 	if l.answers != 0 {
 		e.Answered = []rule.Who{to.author}
 	}
-	e.Follow, err = each[int64](ctx, w, `select distinct p.agent from places p join agents a on a.id = p.agent
-		where p.item in (select value from json_each(?)) and a.ended_at is null order by a.name`, list(ids))
+	e.Follow, err = each[int64](ctx, w, followersOf, list(ids))
 	if err == nil && !to.holds && l.by.Is(to.author) {
 		e.Had, err = w.had(ctx, to.id)
 	}
@@ -255,3 +253,10 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (Posted, e
 	news, cannot := e.Heard()
 	return w.tell(ctx, id, to.root, news, cannot, calls)
 }
+
+const (
+	placesAround = `select distinct p.agent from places p join agents a on a.id = p.agent
+		where p.path in (select value from json_each(?)) and p.wakes = ? and a.ended_at is null order by a.name`
+	followersOf = `select distinct p.agent from places p join agents a on a.id = p.agent
+		where p.item in (select value from json_each(?)) and a.ended_at is null order by a.name`
+)

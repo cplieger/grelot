@@ -36,10 +36,7 @@ func (w work) item(ctx context.Context, reader, id int64) (node, error) {
 			err = json.Unmarshal([]byte(sent), &n.readers.Sent)
 		}
 		return n, err
-	}, `select i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.author, i.helper, i.state is not null or i.document = 1,
-			i.taken_back_at is not null, i.created_at, r.author, r.path is not null or r.everyone = 1,
-			(select json_group_array(v.agent) from receivers v where v.item = r.id)
-		from items i join items r on r.id = i.root where i.id = ?`, id)
+	}, ruleItem, id)
 	if err != nil {
 		return n, err
 	}
@@ -57,9 +54,17 @@ func (w work) above(ctx context.Context, id int64) (above []rule.Above, ids []in
 		scanned := r.Scan(&i, &a.Author.Agent, &a.Author.Helper, &a.Owner, &a.Holds)
 		above, ids = append(above, a), append(ids, i)
 		return scanned
-	}, `with recursive up(id, parent, n) as (
-			select id, parent, 0 from items where id = ?
-			union all select i.id, i.parent, up.n + 1 from up join items i on i.id = up.parent)
-		select i.id, i.author, i.helper, i.owner, i.state is not null or i.document = 1 from up join items i on i.id = up.id order by up.n`, id)
+	}, upFrom, id)
 	return above, ids, err
 }
+
+const (
+	ruleItem = `select i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.author, i.helper, i.state is not null or i.document = 1,
+			i.taken_back_at is not null, i.created_at, r.author, r.path is not null or r.everyone = 1,
+			(select json_group_array(v.agent) from receivers v where v.item = r.id)
+		from items i join items r on r.id = i.root where i.id = ?`
+	upFrom = `with recursive up(id, parent, n) as (
+			select id, parent, 0 from items where id = ?
+			union all select i.id, i.parent, up.n + 1 from up join items i on i.id = up.parent)
+		select i.id, i.author, i.helper, i.owner, i.state is not null or i.document = 1 from up join items i on i.id = up.id order by up.n`
+)

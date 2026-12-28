@@ -15,6 +15,9 @@ const (
 	NameWaits = 3 * 24 * time.Hour
 	// OldNameLeads is how long the name an agent had before leads to it.
 	OldNameLeads = 24 * time.Hour
+	// SessionQuiet is how long a session that nothing can wake has to be silent
+	// before another one on its machine is taken for the same agent.
+	SessionQuiet = 10 * time.Minute
 	// ChangeWithin is how long a message can be changed or taken back.
 	ChangeWithin = time.Hour
 	// OffAfter is the gap between two beats from which on the server was off.

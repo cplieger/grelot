@@ -16,9 +16,7 @@ func (s *Store) Wake(ctx context.Context, agent int64) (bool, error) {
 		if _, err := w.living(ctx, agent); err != nil {
 			return false, err
 		}
-		_, due, err := one[int64](ctx, w, `update agents set signalled_at = ?2 where id = ?1 and signalled_at is null
-			and exists(select 1 from news n join items i on i.id = n.item join items r on r.id = i.root
-				where n.agent = ?1 and n.printed_at is null and n.wakes = 1 and `+readable+`) returning id`, agent, w.now)
+		_, due, err := one[int64](ctx, w, takeWake, agent, w.now)
 		return due, err
 	})
 }
@@ -40,11 +38,12 @@ func (w work) armed(ctx context.Context, agent int64) error {
 // it then, and its watcher does not keep its name. The caller decides how long to
 // wait. It changes nothing when the agent did react.
 func (s *Store) NoReaction(ctx context.Context, agent int64) error {
-	return s.save(ctx, func(ctx context.Context, w work) error {
-		if _, err := w.living(ctx, agent); err != nil {
-			return err
-		}
-		return w.run(ctx, `update agents set missed_at = signalled_at, ends_at = ?2
-			where id = ?1 and missed_at is null and heard_at <= signalled_at`, agent, w.now+millis(rule.NameLasts))
-	})
+	return s.life(ctx, agent, `update agents set missed_at = signalled_at, ends_at = ?2 + ?3
+		where id = ?1 and missed_at is null and heard_at <= signalled_at`, millis(rule.NameLasts))
 }
+
+const (
+	takeWake = `update agents set signalled_at = ?2 where id = ?1 and signalled_at is null
+			and exists(select 1 from news n join items i on i.id = n.item join items r on r.id = i.root
+				where n.agent = ?1 and n.printed_at is null and n.wakes = 1 and ` + readable + `) returning id`
+)

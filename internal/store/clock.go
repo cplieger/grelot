@@ -30,6 +30,14 @@ func (w work) beat(ctx context.Context) (off time.Duration, err error) {
 	if err != nil {
 		return 0, err
 	}
+	if !found {
+		// Not in the step that makes the tables: SQLite measures them right after it,
+		// and would take agents for a table of one row for good.
+		err = w.run(ctx, "insert into agents(id, name, description, heard_at, described_at, created_at) values(?, 'user', '', ?2, ?2, ?2)", rule.User, w.now)
+	}
+	if err != nil {
+		return 0, err
+	}
 	gap := time.Duration(w.now-last.ran) * time.Millisecond
 	if found && gap > 0 && (gap > rule.OffAfter || last.restored) {
 		off = gap

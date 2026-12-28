@@ -33,7 +33,7 @@ type Inbox struct {
 const entryCost = 100
 
 const (
-	entryFields = itemFields + ", n.why, n.wakes, n.id" + itemTables + "join news n on n.item = i.id where n.agent = ?1 and " + readable
+	entryFields = "select " + itemFields + ", n.why, n.wakes, n.id" + itemTables + "join news n on n.item = i.id where n.agent = ?1 and " + readable
 	newEntries  = entryFields + " and n.printed_at is null order by n.wakes desc, n.id limit 200"
 	lastEntries = entryFields + " and n.page = (select page from agents where id = ?1) order by n.wakes desc, n.id"
 )
@@ -89,8 +89,7 @@ func (s *Store) Unread(ctx context.Context, agent int64) (Unread, error) {
 }
 
 func (w work) unread(ctx context.Context, agent int64) (n Unread, err error) {
-	_, err = scanned(ctx, w, []any{&n.Waking, &n.Quiet}, `select count(*) filter (where n.wakes = 1), count(*) filter (where n.wakes = 0)
-		from news n join items i on i.id = n.item join items r on r.id = i.root where n.agent = ?1 and n.printed_at is null and `+readable, agent)
+	_, err = scanned(ctx, w, []any{&n.Waking, &n.Quiet}, countUnread, agent)
 	return n, err
 }
 
@@ -142,3 +141,8 @@ func (w work) printed(ctx context.Context, agent int64, page []Entry, ids []int6
 	}
 	return nil
 }
+
+const (
+	countUnread = `select count(*) filter (where n.wakes = 1), count(*) filter (where n.wakes = 0)
+		from news n join items i on i.id = n.item join items r on r.id = i.root where n.agent = ?1 and n.printed_at is null and ` + readable
+)

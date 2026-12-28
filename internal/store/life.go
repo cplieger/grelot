@@ -35,21 +35,22 @@ func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
 // push was taken. That is a sign of life too, unless a wake brought no reaction.
 func (s *Store) Reachable(ctx context.Context, agent int64) error {
 	return s.life(ctx, agent, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
-		where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`)
+		where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, millis(rule.NameLasts), often)
 }
 
 // Unreachable notes that nothing is there any more to wake an agent.
 func (s *Store) Unreachable(ctx context.Context, agent int64) error {
-	return s.life(ctx, agent, `update agents set asleep_at = ?2, ends_at = iif(missed_at is null and ?4, ?2 + ?3, ends_at)
-		where id = ?1 and asleep_at is null`)
+	return s.life(ctx, agent, `update agents set asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
+		where id = ?1 and asleep_at is null`, millis(rule.NameLasts))
 }
 
-func (s *Store) life(ctx context.Context, agent int64, query string) error {
+// life changes the row of an agent that is there. ?1 is the agent and ?2 the time.
+func (s *Store) life(ctx context.Context, agent int64, query string, more ...any) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
 		if _, err := w.living(ctx, agent); err != nil {
 			return err
 		}
-		return w.run(ctx, query, agent, w.now, millis(rule.NameLasts), often)
+		return w.run(ctx, query, append([]any{agent, w.now}, more...)...)
 	})
 }
 
@@ -64,7 +65,7 @@ type Gone struct {
 // messages, paths and follows wait for them.
 func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-		return each[int64](ctx, w, "select id from agents where ended_at is null and ends_at <= ? order by ends_at limit 1000", w.now)
+		return each[int64](ctx, w, overNames, w.now)
 	})
 	var all []Gone
 	for _, id := range due {
@@ -87,8 +88,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 		return g, err
 	}
 	g = Gone{Agent: id, Name: name}
-	g.Free, err = each[int64](ctx, w, `update items set owner = null, begun_at = null, free_at = ?2
-		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`, id, w.now)
+	g.Free, err = each[int64](ctx, w, freeOwned, id, w.now)
 	if err == nil {
 		err = w.waitsFor(ctx, id)
 	}
@@ -98,3 +98,9 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	return g, w.run(ctx, `insert into moves(item, happened_at, who, what, words) select value, ?, ?, 'free', 'the name of its owner ended' from json_each(?)`,
 		w.now, id, list(g.Free))
 }
+
+const (
+	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2
+		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
+	overNames = "select id from agents where ended_at is null and ends_at <= ? order by ends_at limit 1000"
+)

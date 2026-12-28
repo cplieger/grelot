@@ -89,8 +89,9 @@ func TestRegister_back(t *testing.T) {
 		back    bool // the same agent again; false: refused
 		new     bool // another agent of that name
 	}{
-		"while it can be woken in another session":     {func(h *home, id int64) { ok(h.t, h.Reachable(h.t.Context(), id)) }, "one", false, false},
-		"its session is gone, nothing wakes it":        {func(h *home, _ int64) { h.forward(time.Minute) }, "one", true, false},
+		"while it can be woken in another session":     {func(h *home, id int64) { ok(h.t, h.Reachable(h.t.Context(), id)); h.forward(time.Hour) }, "one", false, false},
+		"heard in another session a moment ago":        {func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", false, false},
+		"its session is gone, nothing wakes it":        {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "one", true, false},
 		"from another machine":                         {func(h *home, _ int64) { h.forward(time.Minute) }, "two", false, false},
 		"after its end":                                {func(h *home, _ int64) { h.end() }, "one", true, false},
 		"after its end, from another machine":          {func(h *home, _ int64) { h.end() }, "two", false, false},

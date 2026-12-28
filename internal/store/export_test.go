@@ -19,3 +19,43 @@ func Part() sqlitestore.Part { return part }
 func Restore(ctx context.Context, c Config, backup string) error {
 	return sqlitestore.Restore(ctx, c.library(), sqlitestore.Restoring{File: fileName, Backup: backup})
 }
+
+// Query is one on tables that grow.
+type Query struct {
+	SQL    string
+	Tables []string
+}
+
+// Lists are the queries that run with every call, whatever the size of the store.
+// The delete of a root is not among them: NoScan takes the small table that SQLite
+// makes for a trigger there for one of ours.
+func Lists() map[string]Query {
+	items, news := []string{"items"}, []string{"items", "news"}
+	return map[string]Query{
+		"what lies at a path":         {linesAt, append(items, "receivers")},
+		"what was sent to one":        {linesTo, append(items, "receivers")},
+		"what one wrote":              {linesBy, append(items, "receivers")},
+		"one item":                    {oneItem, append(items, "receivers")},
+		"what lies in it":             {allInside, append(items, "receivers")},
+		"who has it":                  {readersOf, news},
+		"the inbox":                   {newEntries, append(news, "receivers")},
+		"the last page":               {lastEntries, append(news, "receivers")},
+		"the counts":                  {countUnread, append(news, "receivers")},
+		"a wake":                      {takeWake, append(news, "receivers")},
+		"an item for the rules":       {ruleItem, append(items, "receivers")},
+		"what it lies in":             {upFrom, items},
+		"who follows a path":          {placesAround, []string{"places"}},
+		"who follows an item":         {followersOf, []string{"places"}},
+		"who had it":                  {hadIt, news},
+		"who had read it":             {takeRead, news},
+		"what an end hangs on":        {endFacts, append(items, "asked")},
+		"who has still to read":       {stillToRead, append(news, "receivers")},
+		"what waits for one":          {waiting, append(news, "receivers")},
+		"what is over":                {overRoots, items},
+		"what one owned":              {freeOwned, items},
+		"who has a session":           {agentOf, []string{"agents"}},
+		"who has a name":              {agentNamed, []string{"agents"}},
+		"whose name is over":          {overNames, []string{"agents"}},
+		"where one works and follows": {placesOf, []string{"places"}},
+	}
+}

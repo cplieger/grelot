@@ -29,7 +29,6 @@ create table agents(
 create unique index agents_session on agents(machine, tool, session) where session is not null;
 create index agents_last_name on agents(last_name) where last_name is not null;
 create index agents_ends on agents(ends_at) where ended_at is null;
-insert into agents(id, name, description, heard_at, described_at, created_at) values(0, 'user', '', 0, 0, 0);
 
 create table items(
   id integer primary key autoincrement,

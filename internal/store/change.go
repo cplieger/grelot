@@ -121,6 +121,10 @@ func (w work) readOnce(ctx context.Context, id int64, why rule.Why) ([]rule.News
 		n := rule.News{Why: why}
 		err := r.Scan(&n.Agent, &n.Wakes)
 		return n, err
-	}, `delete from news where item = ?1 and printed_at is not null
-		and agent in (select id from agents where ended_at is null or ends_at > ?2) returning agent, wakes`, id, w.now)
+	}, takeRead, id, w.now)
 }
+
+const (
+	takeRead = `delete from news where item = ?1 and printed_at is not null
+		and agent in (select id from agents where ended_at is null or ends_at > ?2) returning agent, wakes`
+)

@@ -4,6 +4,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -18,6 +19,25 @@ func TestTables(t *testing.T) {
 	h := newHome(t)
 	storetest.Rules(t, store.Part())
 	storetest.Schema(t, h.DB(), "testdata/schema.sql")
+}
+
+// Each reference has an index that begins with it, or deleting the row it names
+// reads the whole table. Rows of agents and machines are never deleted.
+func TestTables_references(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:") // the store lets nobody ask for its pragmas
+	ok(t, err)
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	_, err = db.ExecContext(t.Context(), store.Part().Steps[0].SQL)
+	ok(t, err)
+	var missing string
+	var looked int
+	ok(t, db.QueryRowContext(t.Context(), `select count(*), coalesce(group_concat(t.name || '.' || f."from") filter (where not exists(
+			select 1 from pragma_index_list(t.name) i, pragma_index_info(i.name) c where c.seqno = 0 and c.name = f."from")), '')
+		from pragma_table_list t, pragma_foreign_key_list(t.name) f where t.schema = 'main' and f."table" = 'items'`).Scan(&looked, &missing))
+	if missing != "" || looked < 9 {
+		t.Errorf("of %d references to items these have no index: %q", looked, missing)
+	}
 }
 
 func TestOpen_firstStart(t *testing.T) {

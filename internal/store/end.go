@@ -17,15 +17,7 @@ func (w work) ending(ctx context.Context, root int64) (r rule.Root, alone, found
 	var finished, opened maybe
 	var said, keep int64
 	var some bool
-	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &some, &alone}, `
-		select exists(select 1 from items i where i.root = r.id and i.state in ('idea', 'open')
-					and not exists(select 1 from items c where c.parent = i.id and c.state is not null))
-				or exists(select 1 from items q join asked a on a.item = q.id where q.root = r.id and q.closed_at is null),
-			(select max(i.finished_at) from items i where i.root = r.id),
-			max(r.said_at, coalesce((select max(q.closed_at) from items q where q.root = r.id), 0)),
-			r.opened_at, coalesce(r.keep, 0), r.document, r.path is null and r.everyone = 0,
-			not exists(select 1 from items i left join asked a on a.item = i.id where i.root = r.id and (i.state is not null or a.item is not null))
-		from items r where r.id = ? and r.parent is null`, root)
+	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &some, &alone}, endFacts, root)
 	if err != nil || !found {
 		return r, alone, found, err
 	}
@@ -43,8 +35,7 @@ func (w work) unreadIn(ctx context.Context, root int64) ([]rule.Unread, error) {
 		var until maybe
 		err := r.Scan(&until)
 		return rule.Unread{Until: until.Time}, err
-	}, `select iif(a.ended_at is null, null, a.ends_at) from receivers v join agents a on a.id = v.agent
-		where v.item = ?1 and exists(select 1 from items i join news n on n.item = i.id where i.root = ?1 and n.agent = v.agent and n.printed_at is null)`, root)
+	}, stillToRead, root)
 }
 
 // reckon works out anew when a root ends. Whatever changes something in a root
@@ -60,3 +51,17 @@ func (w work) reckon(ctx context.Context, root int64) error {
 	}
 	return w.run(ctx, "update items set ends_at = ?2 where id = ?1 and ends_at is not ?2", root, end)
 }
+
+const (
+	endFacts = `
+		select exists(select 1 from items i where i.root = r.id and i.state in ('idea', 'open')
+					and not exists(select 1 from items c where c.parent = i.id and c.state is not null))
+				or exists(select 1 from items q join asked a on a.item = q.id where q.root = r.id and q.closed_at is null),
+			(select max(i.finished_at) from items i where i.root = r.id),
+			max(r.said_at, coalesce((select max(q.closed_at) from items q where q.root = r.id), 0)),
+			r.opened_at, coalesce(r.keep, 0), r.document, r.path is null and r.everyone = 0,
+			not exists(select 1 from items i left join asked a on a.item = i.id where i.root = r.id and (i.state is not null or a.item is not null))
+		from items r where r.id = ? and r.parent is null`
+	stillToRead = `select iif(a.ended_at is null, null, a.ends_at) from receivers v join agents a on a.id = v.agent
+		where v.item = ?1 and exists(select 1 from items i join news n on n.item = i.id where i.root = ?1 and n.agent = v.agent and n.printed_at is null)`
+)

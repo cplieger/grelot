@@ -8,7 +8,7 @@ import "context"
 // save of its own, and returns them.
 func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-		return each[int64](ctx, w, "select id from items where ends_at <= ? order by ends_at limit 1000", w.now)
+		return each[int64](ctx, w, overRoots, w.now)
 	})
 	var gone []int64
 	for _, id := range due {
@@ -36,14 +36,13 @@ func (w work) end(ctx context.Context, root int64) (bool, error) {
 	if !alone {
 		return false, nil
 	}
-	return true, w.run(ctx, "delete from items where root = ?", root)
+	return true, w.run(ctx, endRoot, root)
 }
 
 // waitsFor works out anew the ends of what was sent to an agent that has still to
 // read it, when the agent went or came back.
 func (w work) waitsFor(ctx context.Context, agent int64) error {
-	roots, err := each[int64](ctx, w, `select distinct i.root from news n join items i on i.id = n.item join receivers v on v.item = i.root and v.agent = n.agent
-		where n.agent = ? and n.printed_at is null`, agent)
+	roots, err := each[int64](ctx, w, waiting, agent)
 	for _, root := range roots {
 		if err == nil {
 			err = w.reckon(ctx, root)
@@ -51,3 +50,10 @@ func (w work) waitsFor(ctx context.Context, agent int64) error {
 	}
 	return err
 }
+
+const (
+	waiting = `select distinct i.root from news n join items i on i.id = n.item join receivers v on v.item = i.root and v.agent = n.agent
+		where n.agent = ? and n.printed_at is null`
+	overRoots = "select id from items where ends_at <= ? order by ends_at limit 1000"
+	endRoot   = "delete from items where root = ?"
+)

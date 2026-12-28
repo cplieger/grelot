@@ -49,9 +49,7 @@ func scanAgent(r *sql.Rows) (a Agent, err error) {
 // byName finds who has a name, or had it until a while ago. One that has ended
 // has it as long as it can come back.
 func (w work) byName(ctx context.Context, name string) (Agent, bool, error) {
-	return sqlitestore.One(ctx, w, scanAgent, agentFields+`
-		where a.id > 0 and (a.name = ?1 or (a.last_name = ?1 and a.last_until_at > ?2)) and (a.ended_at is null or a.ends_at > ?2)
-		order by a.name is not ?1 limit 1`, name, w.now)
+	return sqlitestore.One(ctx, w, scanAgent, agentNamed, name, w.now)
 }
 
 // full is an agent with its places.
@@ -61,7 +59,7 @@ func (w work) full(ctx context.Context, id int64) (Agent, error) {
 		return a, err
 	}
 	all := []Agent{a}
-	err = w.places(ctx, all, "select agent, path, item, wakes from places where agent = ? order by path, item", id)
+	err = w.places(ctx, all, placesOf, id)
 	return all[0], err
 }
 
@@ -127,3 +125,11 @@ func (f Filter) fit(all []Agent) []Agent {
 			f.Path != "" && !slices.ContainsFunc(a.Paths, there) && !slices.ContainsFunc(a.Follows, there)
 	})
 }
+
+const (
+	agentNamed = agentFields + `where a.id > 0 and a.id in (
+			select id from agents where name = ?1
+			union all select id from agents where last_name = ?1 and last_until_at > ?2)
+		and (a.ended_at is null or a.ends_at > ?2) order by a.name is not ?1 limit 1`
+	placesOf = "select agent, path, item, wakes from places where agent = ? order by path, item"
+)

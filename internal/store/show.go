@@ -36,14 +36,14 @@ const (
 )
 
 const (
-	lines   = itemFields + itemTables + "where " + readable + " and i.id < ?3 "
+	lines   = "select " + itemFields + itemTables + "where " + readable + " and i.id < ?3 "
 	newest  = " order by i.id desc limit ?4"
 	linesAt = lines + "and i.parent is null and (i.path = ?5 or (i.path >= ?6 and i.path < ?7))" + newest
 	linesTo = lines + "and i.parent is null and i.id in (select item from receivers where agent = ?5)" + newest
 	linesBy = lines + "and i.author = ?5" + newest
 
-	oneItem   = itemFields + itemTables + "where " + readable + " and i.id = ?3"
-	allInside = `with recursive below(id) as (select id from items where parent = ?3 union all select c.id from below join items c on c.parent = below.id) ` +
+	oneItem   = "select " + itemFields + itemTables + "where " + readable + " and i.id = ?3"
+	allInside = `with recursive below(id) as (select id from items where parent = ?3 union all select c.id from below join items c on c.parent = below.id) select ` +
 		itemFields + itemTables + "where " + readable + " and i.id in (select id from below) order by i.id limit ?4"
 )
 
@@ -145,6 +145,10 @@ func (w work) shown(ctx context.Context, reader, id int64) (s Shown, err error) 
 		err = r.Scan(&h.Name, &h.Why, &h.Wakes, &read)
 		h.Read = read.Time
 		return h, err
-	}, `select coalesce(a.name, a.last_name), n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`, id)
+	}, readersOf, id)
 	return s, err
 }
+
+const (
+	readersOf = `select coalesce(a.name, a.last_name), n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
+)
