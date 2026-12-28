@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	ann = iota + 1
+	ann = rule.User + 1 + iota
 	bob
 	cat
 	dan
@@ -141,7 +141,7 @@ func TestKeeper(t *testing.T) {
 // "Who can read" of the design.
 func TestReaders(t *testing.T) {
 	few := rule.Readers{Author: ann, Sent: []int64{bob, cat}}
-	for who, want := range map[int64]bool{ann: true, bob: true, cat: true, rule.User: true, dan: false} {
+	for who, want := range map[int64]bool{ann: true, bob: true, cat: true, rule.User: true, dan: false, 0: false} {
 		if got := few.Can(who); got != want {
 			t.Errorf("sent to certain agents: %d can read = %t, want %t", who, got, want)
 		}

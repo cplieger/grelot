@@ -36,7 +36,7 @@ const (
 		(select json_group_array(coalesce(s.name, s.last_name) order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id)`
 	itemTables = ` from items i join items r on r.id = i.root join agents a on a.id = i.author `
 	// readable holds the lists to what rule.Readers says about one item.
-	readable = `(?1 = 0 or r.path is not null or r.everyone = 1 or r.author = ?1
+	readable = `(?1 = 1 or r.path is not null or r.everyone = 1 or r.author = ?1
 		or exists(select 1 from receivers v where v.item = r.id and v.agent = ?1))`
 	whole = 1 << 30
 )

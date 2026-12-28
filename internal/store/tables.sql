@@ -1,5 +1,5 @@
 -- A time is a count of milliseconds in UTC. A row of agents is never deleted, so
--- what names an agent needs no index for that. Agent 0 is the user.
+-- what names an agent needs no index for that. Agent 1 is the user.
 create table machines(
   id integer primary key autoincrement,
   name text not null unique,
@@ -24,7 +24,7 @@ create table agents(
   page integer not null default 0, -- the last one its inbox gave out
   created_at integer not null,
   check(name is not null or last_name is not null),
-  check(id = 0 or (machine is not null and tool is not null and ends_at is not null))
+  check(id = 1 or (machine is not null and tool is not null and ends_at is not null))
 ) strict;
 create unique index agents_session on agents(machine, tool, session) where session is not null;
 create index agents_last_name on agents(last_name) where last_name is not null;

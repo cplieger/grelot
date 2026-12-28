@@ -108,7 +108,7 @@ func (s *Store) Who(ctx context.Context, f Filter) ([]Agent, error) {
 			err = w.places(ctx, all, placesSeen+" and p.agent = ? order by p.path, p.item", a.ID)
 			return f.fit(all), err
 		}
-		all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.ended_at is null and a.id > 0 order by a.name")
+		all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.ended_at is null and a.id > 1 order by a.name")
 		if err == nil {
 			err = w.places(ctx, all, placesSeen+" and a.ended_at is null order by p.path, p.item")
 		}
@@ -125,7 +125,7 @@ func (f Filter) fit(all []Agent) []Agent {
 }
 
 const (
-	agentNamed = agentFields + `where a.id > 0 and a.id in (
+	agentNamed = agentFields + `where a.id > 1 and a.id in (
 			select id from agents where name = ?1
 			union all select id from agents where last_name = ?1 and last_until_at > ?2)
 		and (a.ended_at is null or a.ends_at > ?2) limit 1`

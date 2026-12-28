@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -127,6 +128,34 @@ func TestEndNames_free(t *testing.T) {
 	}
 	if n := get[int64](h, "select count(*) from moves where what = 'free' and item in (1, 3) and who = ?", bob); n != 2 {
 		t.Errorf("%d moves say that it is free, want 2", n)
+	}
+}
+
+// 0 is nobody. A caller that forgets to say who acts is never taken for the user.
+func TestNobody(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", toEve, "").Item
+	text := "x"
+	for name, call := range map[string]func() error{
+		"Post":     func() error { _, err := c.Post(t.Context(), store.New{Where: atX, Title: "t"}); return err },
+		"Reply":    func() error { _, err := c.Reply(t.Context(), store.Reply{To: id, Text: "x"}); return err },
+		"Change":   func() error { _, err := c.Change(t.Context(), store.Edit{Item: id, Text: &text}); return err },
+		"Drop":     func() error { _, err := c.Drop(t.Context(), rule.Who{}, id); return err },
+		"Show":     func() error { _, err := c.Show(t.Context(), rule.Who{}, id); return err },
+		"At":       func() error { _, err := c.At(t.Context(), 0, "/", store.Page{}); return err },
+		"With":     func() error { _, err := c.With(t.Context(), 0, "eve", store.Page{}); return err },
+		"By":       func() error { _, err := c.By(t.Context(), 0, "eve", store.Page{}); return err },
+		"Inbox":    func() error { _, err := c.Inbox(t.Context(), 0, plenty); return err },
+		"Again":    func() error { _, err := c.Again(t.Context(), 0); return err },
+		"Unread":   func() error { _, err := c.Unread(t.Context(), 0); return err },
+		"Set":      func() error { _, err := c.Set(t.Context(), 0, store.Details{Description: "x"}); return err },
+		"Follow":   func() error { return c.Follow(t.Context(), 0, store.Spot{Path: "/x"}) },
+		"Unfollow": func() error { return c.Unfollow(t.Context(), 0, store.Spot{Path: "/x"}) },
+	} {
+		t.Run(name, func(t *testing.T) { refused(t, call(), store.NoName) })
+	}
+	if first := get[int64](c.home, "select min(id) from agents where id <> ?", rule.User); first <= rule.User || rule.User == 0 {
+		t.Errorf("the user is %d and the first agent %d", rule.User, first)
 	}
 }
 

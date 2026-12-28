@@ -15,7 +15,7 @@ CREATE TABLE agents(
   page integer not null default 0, -- the last one its inbox gave out
   created_at integer not null,
   check(name is not null or last_name is not null),
-  check(id = 0 or (machine is not null and tool is not null and ends_at is not null))
+  check(id = 1 or (machine is not null and tool is not null and ends_at is not null))
 ) strict;
 CREATE TABLE asked(
   item integer not null references items(id) on delete cascade,

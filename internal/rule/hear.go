@@ -4,8 +4,9 @@ package rule
 
 import "slices"
 
-// User is the number of the user, who is no agent.
-const User int64 = 0
+// User is the number of the user, who is no agent. The agents come after it, and 0
+// is nobody.
+const User int64 = 1
 
 // Who is one who acts: an agent, or a helper of it.
 type Who struct {

@@ -21,7 +21,7 @@ type cast struct {
 
 func newCast(t testing.TB) *cast {
 	t.Helper()
-	c := &cast{home: newHome(t), id: map[string]int64{}}
+	c := &cast{home: newHome(t), id: map[string]int64{"user": rule.User}}
 	for _, name := range []string{"ann", "eve", "joe"} { // nothing to do with it
 		c.id[name] = c.agent(name)
 	}

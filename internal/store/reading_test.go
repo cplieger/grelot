@@ -61,8 +61,6 @@ func TestWhoCanRead(t *testing.T) {
 		count[reader] = c.unread(reader).Waking + c.unread(reader).Quiet
 		inbox[reader] = numbers(c.inbox(reader, plenty))
 	}
-	count["user"] = c.unread("user").Waking
-	inbox["user"] = numbers(c.inbox("user", plenty))
 	ways := []way{
 		{"its inbox", func(reader string) []int64 { return inbox[reader] }},
 		{"the last page again", func(reader string) []int64 {

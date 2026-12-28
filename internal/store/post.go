@@ -163,7 +163,7 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls people) (Posted
 			e.Paths, err = w.around(ctx, n.Where.Path, false)
 		}
 	case n.Where.Everyone:
-		e.Sent, err = each[int64](ctx, w, "select id from agents where id > 0 and ended_at is null order by name")
+		e.Sent, err = each[int64](ctx, w, "select id from agents where id > 1 and ended_at is null order by name")
 	default:
 		e.Sent, err = w.receivers(ctx, me, n.Where, &calls)
 		e.Readers = rule.Readers{Author: me.ID, Sent: e.Sent}
