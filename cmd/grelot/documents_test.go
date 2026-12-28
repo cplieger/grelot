@@ -24,7 +24,7 @@ func TestDocument(t *testing.T) {
 	ann.run("another text", "change", id).ends(1).
 		says(id + " is a document. So that nothing newer is lost, it is saved only from the file that `grelot show " + id + " --to=<folder>` writes")
 	ann.ok("", "show", id).says("a document of @ann", "| # Aim", "In it:", "I would begin with the end").silent("another text")
-	ann.ok("", "change", id, "--title", "the plan").says("Changed "+id, "A file of it from before cannot be saved any more", "`grelot show "+id+" --to=<folder>`")
+	ann.ok("", "change", id, "--title", "the plan").says("Changed " + id)
 	joe.ok("", "show", "/workspace/x").says("a document of @ann", "| the plan")
 
 	message := ann.post("/workspace/x", "notes", "what I found")

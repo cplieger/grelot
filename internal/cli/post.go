@@ -145,7 +145,25 @@ func (r *run) change(ctx context.Context, args []string) error {
 	}
 	r.asked.file = c.file
 	got, err := r.posts(ctx, save(id, from.tag, &c.ChangeItem), c.text, c.done)
+	if no, stale := errors.AsType[*client.RefusedError](err); stale && no.Code == "stale_version" && c.ChangeItem == (wire.ChangeItem{Text: c.Text}) {
+		if tag := r.sameText(ctx, id, from); tag != "" {
+			got, err = r.posts(ctx, save(id, tag, &c.ChangeItem), c.text, c.done)
+		}
+	}
 	return r.savedFrom(&c, from.tag, got, err)
+}
+
+// sameText is the state that an item is in now, when its text is still the one that a file was written
+// from: only its title or its place have changed since, and a save of the text alone writes over
+// nothing. It is empty otherwise.
+func (r *run) sameText(ctx context.Context, id int64, from *origin) string {
+	var now wire.Shown
+	look := get(itemPath(id), "limit", "1")
+	look.Passive = true
+	if _, err := r.ask(ctx, look, &now); err != nil || sum(now.Item.Text) != from.sum {
+		return ""
+	}
+	return now.Tag
 }
 
 // fromFile takes the first line off a text that comes from a file of show --to. It is nil for any
@@ -193,9 +211,6 @@ func (c *changing) done(p *wire.Posted) string {
 	}
 	if c.in != "" {
 		done += fmt.Sprintf(" It lies %s now.", lies(&p.Item))
-	}
-	if p.Item.Document && c.file == "" && !c.Document {
-		done += fmt.Sprintf(" A file of it from before cannot be saved any more: write it anew before you edit it, with `grelot show %d --to=<folder>`.", p.Item.ID)
 	}
 	if c.keep != 0 && p.Item.EndsAt != nil {
 		done += " It ends on " + stamp(*p.Item.EndsAt) + ", unless something is said to it."
