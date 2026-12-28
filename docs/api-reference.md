@@ -488,7 +488,7 @@ The call of the hook at the end of a turn. The turn goes on while something is n
 
 - `last`\: true when the turn ends in any case, so that the answer cannot hold it.
 - `hold`\: true when something is unread that wakes\: the agent reads its inbox before it stops.
-- `watcher_gone`\: true, once each time, when the watcher of the session has stopped\: the agent starts it again.
+- `watcher_gone`\: true, once each time, when nothing waits to wake the agent once the turn has ended\: its watcher has stopped, or it never started one.
 
 Access\: an API key
 

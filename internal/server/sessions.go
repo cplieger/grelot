@@ -15,8 +15,10 @@ const (
 	// askAgain is how long after its last wait nothing is there to wake an agent any
 	// more. The clockwork looks once a minute.
 	askAgain = 90 * time.Second
-	// startAgain is how long a watcher may take before its agent hears that it is gone.
+	// startAgain is how long a watcher may take before its agent hears that it is gone, and
+	// firstAsk how long after a start of the server: a watcher tries every 30 seconds then.
 	startAgain = 15 * time.Second
+	firstAsk   = 45 * time.Second
 	// confirmed is how long a page of the inbox waits for its confirmation before what
 	// is on it can wake again.
 	confirmed = 30 * time.Second
@@ -35,9 +37,10 @@ const (
 // turn does, and the last wake. It lives in memory only. After a start nobody is
 // watched until its watcher asks again.
 type sessions struct {
-	now func() time.Time
-	all map[store.Session]*session
-	mu  sync.Mutex
+	now   func() time.Time
+	all   map[store.Session]*session
+	began time.Time
+	mu    sync.Mutex
 }
 
 type session struct {
@@ -57,7 +60,7 @@ type session struct {
 	missed  bool // the last wake was for a wait that could not take it any more
 	exited  bool // its watcher ended with the last wake
 	away    bool // the store knows that nothing can wake its agent
-	watched bool // its agent has not heard yet that its watcher is gone
+	told    bool // its agent has heard that no watcher runs
 	ended   bool // the session is over
 	turns   bool // its tool says when turns begin and end
 }
@@ -69,7 +72,7 @@ type wait struct {
 }
 
 func newSessions(now func() time.Time) *sessions {
-	return &sessions{now: now, all: map[store.Session]*session{}}
+	return &sessions{now: now, all: map[store.Session]*session{}, began: now()}
 }
 
 // of runs do on a session, and has its waits look again when it says so.
@@ -116,7 +119,7 @@ func (s *sessions) open(on store.Session, started time.Time) (w *wait, refused e
 		default:
 			w = &wait{all: s, on: on}
 			o.newest, o.started = w, started
-			o.exited, o.away, o.watched = false, false, true
+			o.exited, o.away, o.told = false, false, false
 		}
 		return w != nil
 	})
@@ -267,13 +270,17 @@ func (s *sessions) turn(on store.Session, runs bool) {
 	})
 }
 
-// tellGone reports once each time that the watcher of a session is gone, long before that
-// counts for others: its agent can start it again. One that may be about to ask again is
-// not gone.
+// tellGone reports once each time that nothing waits to wake the agent of a session, long
+// before that counts for others: its agent can start a watcher. One that may be about to ask
+// again is not gone.
 func (s *sessions) tellGone(on store.Session) (tell bool) {
 	s.of(on, func(o *session) bool {
-		tell = o.watched && o.newest == nil && (o.exited || s.now().Sub(o.left) >= startAgain)
-		o.watched = o.watched && !tell
+		gone := o.exited || s.now().Sub(o.left) >= startAgain
+		if o.left.IsZero() && !o.exited { // none was seen since the server started
+			gone = s.now().Sub(s.began) >= firstAsk
+		}
+		tell = !o.told && !o.awake() && gone
+		o.told = o.told || tell
 		return false
 	})
 	return tell

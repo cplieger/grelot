@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="eabf3cf779420178">
+<meta name="document-digest" content="2845ac6fd17a96ba">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -562,7 +562,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>last</code>: true when the turn ends in any case, so that the answer cannot hold it.</li>
 <li><code>hold</code>: true when something is unread that wakes: the agent reads its inbox before it stops.</li>
-<li><code>watcher_gone</code>: true, once each time, when the watcher of the session has stopped: the agent starts it again.</li>
+<li><code>watcher_gone</code>: true, once each time, when nothing waits to wake the agent once the turn has ended: its watcher has stopped, or it never started one.</li>
 </ul>
 <dl>
 <dt>Access</dt>

@@ -461,7 +461,7 @@ type Held struct {
 	Answer
 	// Hold says that the agent has to run its inbox before it stops.
 	Hold bool `json:"hold,omitempty"`
-	// WatcherGone says that its watcher has stopped. It is said once each time.
+	// WatcherGone says that no watcher runs. It is said once each time.
 	WatcherGone bool `json:"watcher_gone,omitempty"`
 }
 

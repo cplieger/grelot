@@ -111,6 +111,29 @@ func TestWait_minutes(t *testing.T) {
 			l.t.Error("it is back, and eve is idle")
 		}
 	})
+	minutes(t, "one that never ran is missed once, but not right after a start", func(l *lab) {
+		gone := func() bool {
+			l.t.Helper()
+			return say[wire.Held](l, "eve", "POST", "/api/events/hold", wire.EndOfTurn{}).WatcherGone
+		}
+		if gone() {
+			l.t.Error("the server has just started, and a watcher may be about to ask again")
+		}
+		time.Sleep(firstAsk)
+		if !gone() || gone() {
+			l.t.Error("nobody watches, and eve hears it not once")
+		}
+		l.wait(true)
+		if gone() {
+			l.t.Error("a watcher has asked just now, and is gone")
+		}
+		l.report("eve", wire.SessionEnded)
+		l.report("eve", wire.SessionStarted)
+		time.Sleep(startAgain)
+		if !gone() {
+			l.t.Error("the session began again without a watcher, and eve does not hear it")
+		}
+	})
 	minutes(t, "a turn keeps a wake back for five minutes", func(l *lab) {
 		began := time.Now()
 		woken := l.watch()
@@ -188,9 +211,6 @@ func TestWait_minutes(t *testing.T) {
 			if l.idle("eve") {
 				l.t.Error("eve is idle, and only took its time")
 			}
-		}
-		if got := say[wire.Held](l, "eve", "POST", "/api/events/hold", wire.EndOfTurn{}); got.WatcherGone {
-			l.t.Error("a watcher that never ran is gone")
 		}
 		time.Sleep(beat + time.Second)
 		if !l.idle("eve") {
