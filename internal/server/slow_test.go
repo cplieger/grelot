@@ -42,6 +42,14 @@ func TestPatient(t *testing.T) {
 	l.register("ann")
 	line := httptest.NewUnstartedServer(l.Handler())
 	line.Config.ReadTimeout, line.Config.WriteTimeout = 2*time.Second, 2*time.Second
+	line.Config.ConnContext = func(ctx context.Context, c net.Conn) context.Context {
+		if tcp, ok := c.(*net.TCPConn); ok { // or the whole answer waits in the kernel, and the server has long finished
+			if err := tcp.SetWriteBuffer(64 << 10); err != nil {
+				t.Error(err)
+			}
+		}
+		return ctx
+	}
 	line.Start()
 	defer line.Close()
 	call := func(ctx context.Context, method, path string, body any, sent func([]byte) io.Reader) *http.Request {
