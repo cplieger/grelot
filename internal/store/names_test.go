@@ -186,6 +186,16 @@ func TestRegister_onlyTheName(t *testing.T) {
 			if a.ID != bob || a.Description != "works" || !a.Described.Equal(described) || !slices.Equal(a.Paths, []string{"/workspace/x"}) || !slices.Equal(a.Follows, []string{"/workspace/lib"}) {
 				t.Errorf("it is back as %+v, want what it had", a)
 			}
+			for range 5 { // for good, not only for the rest of the days it waited
+				h.forward(day - time.Minute)
+				_, err = h.Caller(t.Context(), h.on("one", "bob"))
+				ok(t, err)
+			}
+			if a := h.who("bob"); a.ID != bob {
+				t.Errorf("days later the name leads to agent %d, want %d", a.ID, bob)
+			}
+			_, err = h.Register(t.Context(), h.on("two", "thief"), store.Details{Name: "bob", Description: "new"})
+			refused(t, err, store.Taken)
 		})
 	}
 }
