@@ -132,7 +132,7 @@ func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
 	if me.as.ID == 0 {
 		return nil
 	}
-	st, err := s.store.Standing(ctx, me.as.ID, !me.unasked)
+	st, err := s.store.Standing(ctx, me.as.ID, !me.unasked && !me.passive && me.helper == "")
 	if err != nil {
 		if _, ended := errors.AsType[*store.Error](err); !ended && ctx.Err() == nil {
 			s.log.ErrorContext(ctx, "status.read.failed", "error_type", errorType(err))

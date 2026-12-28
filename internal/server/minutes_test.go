@@ -4,8 +4,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -354,6 +356,42 @@ func TestLongTurn_minutes(t *testing.T) {
 		l.report("eve", wire.TurnEnded)
 		if !l.idle("eve") {
 			l.t.Error("its turn is over, no watcher runs, and eve can be woken")
+		}
+	})
+}
+
+// "When an agent speaks and its description looks old (a day), the answer asks once":
+// neither its helper is asked, nor a program that reads by itself.
+func TestStatus_asks(t *testing.T) {
+	minutes(t, "the agent itself", func(l *lab) {
+		time.Sleep(23 * time.Hour)
+		l.stands("eve")
+		time.Sleep(time.Hour)
+		asked := func(method, path string, body any, name, value string) []wire.Ask {
+			l.t.Helper()
+			r := l.request("eve", method, path, body)
+			r.Header.Set(name, value)
+			w := httptest.NewRecorder()
+			l.Handler().ServeHTTP(w, r)
+			var got struct {
+				Status *wire.Status `json:"status"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.Status == nil {
+				l.t.Fatalf("%s: %d %v\n%s", path, w.Code, err, w.Body)
+			}
+			return got.Status.Asks
+		}
+		if got := asked("GET", "/api/me", nil, "Wire-Passive", "?1"); got != nil {
+			l.t.Errorf("a program that reads by itself is asked %v", got)
+		}
+		if got := asked("GET", "/api/agents", nil, wire.HeaderAs, "reader"); got != nil {
+			l.t.Errorf("its helper is asked %v", got)
+		}
+		if got := asked("POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"}, wire.HeaderAs, "reader"); got != nil {
+			l.t.Errorf("its helper is asked %v when it posts", got)
+		}
+		if got := l.stands("eve").Asks; !slices.Equal(got, []wire.Ask{wire.AskDescription}) {
+			l.t.Errorf("eve is asked %v, want about its description", got)
 		}
 	})
 }

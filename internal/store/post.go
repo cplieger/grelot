@@ -69,7 +69,7 @@ func (s *Store) Post(ctx context.Context, n New) (Posted, error) {
 		if err != nil {
 			return Posted{}, err
 		}
-		return n.Last.ran(ctx, w, n.By.Agent, p)
+		return n.Last.ran(ctx, w, n.By, p)
 	})
 }
 
@@ -123,7 +123,7 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 		if err != nil {
 			return Posted{}, err
 		}
-		return r.Last.ran(ctx, w, r.By.Agent, p)
+		return r.Last.ran(ctx, w, r.By, p)
 	})
 }
 

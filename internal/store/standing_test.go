@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -75,6 +76,16 @@ func TestLast(t *testing.T) {
 	root := c.post("eve", atX, "").Item.ID
 	c.forward(day)
 	c.heard("ann", "eve")
+	_, err := c.Post(t.Context(), store.New{
+		By: rule.Who{Agent: c.id["ann"], Helper: "reader"}, Where: atX, Title: "t",
+		Last: func(_ context.Context, _ *sqlitestore.Tx, _ store.Posted, s store.Standing) error {
+			if s.Old {
+				t.Error("the helper of ann is asked about her description")
+			}
+			return nil
+		},
+	})
+	ok(t, err)
 	broken := errors.New("the answer cannot be kept")
 	for name, post := range map[string]func(store.Last) (store.Posted, error){
 		"Post": func(last store.Last) (store.Posted, error) {

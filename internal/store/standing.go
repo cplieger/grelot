@@ -24,13 +24,13 @@ type Standing struct {
 type Last func(ctx context.Context, tx *sqlitestore.Tx, p Posted, s Standing) error
 
 // ran runs it, when there is one.
-func (l Last) ran(ctx context.Context, w work, agent int64, p Posted) (Posted, error) {
+func (l Last) ran(ctx context.Context, w work, by rule.Who, p Posted) (Posted, error) {
 	if l == nil {
 		return p, nil
 	}
-	s, due, err := w.standing(ctx, agent)
-	if err == nil && due {
-		s.Old, err = w.remind(ctx, agent)
+	s, due, err := w.standing(ctx, by.Agent)
+	if err == nil && due && by.Helper == "" {
+		s.Old, err = w.remind(ctx, by.Agent)
 	}
 	if err != nil {
 		return Posted{}, err
