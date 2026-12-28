@@ -9,8 +9,7 @@ import (
 	"strings"
 )
 
-// maxCmdline bounds a command line read; a longer one counts as unreadable,
-// since the part left out could hold a session.process_shared argument.
+// maxCmdline bounds a command line read; a longer one counts as unreadable.
 const maxCmdline = 256 << 10
 
 var _ Table = procFS{}
