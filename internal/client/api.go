@@ -107,7 +107,7 @@ type RefusedError struct {
 	Fields     []Field `json:"fields"`
 	Facts      wire.Facts
 	RetryAfter time.Duration `json:"-"`
-	Body       []byte        `json:"-"` // as it came
+	Body       []byte        `json:"-"` // as it came, without the key, and only with a code
 	Status     int           `json:"-"` // of HTTP
 	Sent       bool          `json:"-"` // an earlier try, or this one, can have been done
 }
@@ -342,8 +342,36 @@ func (a *API) refusal(resp *http.Response, body []byte) *RefusedError {
 	if json.Unmarshal(said.Detail, &r.Facts) != nil {
 		r.Facts = wire.Facts{}
 	}
-	r.Status, r.Body = resp.StatusCode, body
+	r.Status = resp.StatusCode
 	r.RetryAfter = max(time.Duration(said.RetryAfterMS)*time.Millisecond, retryAfter(resp.Header.Get("Retry-After")))
-	r.Message = safetext.Redact(r.Message, a.token, url.QueryEscape(a.token), url.PathEscape(a.token))
+	r.Message = a.withoutKey(r.Message)
+	if r.Code != "" {
+		r.Body = a.clean(body)
+	}
 	return r
+}
+
+func (a *API) withoutKey(s string) string {
+	inJSON := strings.TrimSuffix(strings.TrimPrefix(plainJSON(a.token), `"`), `"`)
+	return safetext.Redact(s, a.token, url.QueryEscape(a.token), url.PathEscape(a.token), inJSON)
+}
+
+// clean is a JSON object without the key. It is written anew, so that the key has one form.
+func (a *API) clean(object []byte) []byte {
+	var all map[string]any
+	in := json.NewDecoder(bytes.NewReader(object))
+	in.UseNumber()
+	if in.Decode(&all) != nil {
+		return nil
+	}
+	return []byte(a.withoutKey(plainJSON(all)))
+}
+
+// plainJSON is a value that JSON has a form for, with no letter escaped that need not be.
+func plainJSON(v any) string {
+	var b strings.Builder
+	out := json.NewEncoder(&b)
+	out.SetEscapeHTML(false)
+	_ = out.Encode(v)
+	return strings.TrimSpace(b.String())
 }

@@ -1,7 +1,6 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -182,12 +181,12 @@ func TestDo_aNewCallHasANewKey(t *testing.T) {
 func TestDo_refusal(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusConflict, `{"code":"name_taken","message":"m","remediation":"r","detail":{"name":"ann","here":true,"free_at":"2026-12-28T10:00:00Z"},
 		"fields":[{"path":"paths[2]","code":"range","range":{"max":64,"of":"items"}}],"retry_after_ms":1500,"request_id":"x"}`))
-	body, err := newTestAPI(t, f.srv.URL).Do(t.Context(), getMe(), nil)
+	_, err := newTestAPI(t, f.srv.URL).Do(t.Context(), getMe(), nil)
 	no, ok := errors.AsType[*RefusedError](err)
 	if !ok || no.Code != "name_taken" || no.Status != http.StatusConflict || no.Facts.Name != "ann" || !no.Facts.Here || no.Facts.FreeAt == nil || no.RetryAfter != 1500*time.Millisecond {
 		t.Fatalf("err = %#v", err)
 	}
-	if len(no.Fields) != 1 || no.Fields[0].Path != "paths[2]" || no.Fields[0].Range == nil || *no.Fields[0].Range.Max != 64 || !bytes.Equal(no.Body, body) {
+	if len(no.Fields) != 1 || no.Fields[0].Path != "paths[2]" || no.Fields[0].Range == nil || *no.Fields[0].Range.Max != 64 || !strings.Contains(string(no.Body), `"request_id":"x"`) {
 		t.Errorf("fields %+v, body %s", no.Fields, no.Body)
 	}
 	for name, said := range map[string]string{"a page of a proxy": "<html>", "nothing": "", "another shape": `{"code":7}`, "no object": `[1]`} {
@@ -202,6 +201,22 @@ func TestDo_refusal(t *testing.T) {
 		if gone, ok := errors.AsType[*UnreachableError](err); !ok || !gone.Sent || err.Error() != "the server "+f.srv.URL+" cannot be reached: something in front of it answered 502" {
 			t.Errorf("%s: err = %v, want that the server has not answered", name, err)
 		}
+	}
+}
+
+// A proxy can send back what it was sent, in every way that JSON can write it.
+func TestDo_refusalWithoutTheKey(t *testing.T) {
+	const key = `a"b\\c/d+e&f`
+	inJSON, _ := json.Marshal(key)
+	f := newFake(t, answerJSON(http.StatusForbidden, `{"code":"forbidden","message":`+string(inJSON)+`,"nested":[{"slash":"a\"b\\\\c\/d+e&f"},{"number":"a\u0022b\\\\c/d\u002be\u0026f"},{"query":"`+url.QueryEscape(key)+`"}],"id":12345678901234567890}`))
+	a, err := NewAPI(&Config{Server: f.srv.URL, Token: key, Machine: "box"}, env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.Do(t.Context(), getMe(), nil)
+	no, ok := errors.AsType[*RefusedError](err)
+	if want := `{"code":"forbidden","id":12345678901234567890,"message":"[redacted]","nested":[{"slash":"[redacted]"},{"number":"[redacted]"},{"query":"[redacted]"}]}`; !ok || string(no.Body) != want || no.Message != "[redacted]" {
+		t.Errorf("err = %v, body\n%s, want\n%s", err, no.Body, want)
 	}
 }
 

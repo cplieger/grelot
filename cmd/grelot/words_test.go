@@ -4,6 +4,8 @@ package main_test
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -116,6 +118,23 @@ func TestJSON(t *testing.T) {
 	}
 	if r := ann.run("", "show", "999", "--json").ends(1); json.Unmarshal([]byte(r.out), &no) != nil || no.Code != "no_item" {
 		t.Errorf("a refusal as JSON: %s", r.out)
+	}
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "<html>"+r.Header.Get("Authorization")+"</html>", http.StatusForbidden)
+	}))
+	t.Cleanup(page.Close)
+	behind := ann.in(ann.dir)
+	behind.home = t.TempDir()
+	behind.settings(map[string]any{"server": page.URL, "token": theKey})
+	for want, r := range map[string]result{
+		"no grelot server (403)": behind.run("", "who", "--json").ends(1),
+		"name the place":         ann.run("", "post", "--json").ends(2),
+		"does not have `take`":   ann.run("", "--json", "take").ends(2),
+	} {
+		var said struct{ Code, Message string }
+		if err := json.Unmarshal([]byte(r.out), &said); err != nil || said.Code == "" || !strings.Contains(said.Message, want) || r.err != "" || strings.Contains(r.out, theKey) {
+			t.Errorf("%s says\n%s%swant %s as JSON: %v", r.what, r.out, r.err, want, err)
+		}
 	}
 	if n := len(strings.Split(strings.TrimSpace(ann.ok("", "inbox", "--json").out), "\n")); n != 1 {
 		t.Errorf("an answer has %d lines", n)

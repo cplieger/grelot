@@ -4,6 +4,7 @@ package main_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -98,6 +99,15 @@ func TestInbox(t *testing.T) {
 	joe.ok("", "inbox", "--again").says("# for you", "# a quiet one")
 	joe.ok("", "inbox").says("Nothing is new")
 
+	t.Run("the last page is there without a wait", func(t *testing.T) {
+		ann.post("/workspace/x", "a quiet one more", "text")
+		joe.ok("", "inbox")
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		if out, err := joe.cmd(ctx, "inbox", "--again", "--wait=10m").Output(); err != nil || !strings.Contains(string(out), "# a quiet one more") {
+			t.Errorf("it ended with %v and\n%s", err, out)
+		}
+	})
 	t.Run("output that does not arrive counts as unread", func(t *testing.T) {
 		ann.post("@joe", "lost", "text")
 		c := joe.cmd(t.Context(), "inbox")

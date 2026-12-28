@@ -35,6 +35,9 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	if _, err := r.calls(); err != nil {
 		return err
 	}
+	if *again { // the last page is there already
+		wait = 0
+	}
 	in, err := r.waited(ctx, r.Now().Add(time.Duration(wait)), *again)
 	if err != nil {
 		return err

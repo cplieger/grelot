@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -22,24 +23,30 @@ type asked struct {
 	doubt string      // where one sees whether a call was done of which nobody knows it
 }
 
-// fail says what went wrong and returns the exit code.
+// fail says what went wrong and returns the exit code. As JSON that is the server's refusal
+// with our words in it, or our words in the same form.
 func (r *run) fail(err error) int {
 	if err == nil {
 		return exitOK
 	}
-	if no, ok := errors.AsType[*client.RefusedError](err); ok && r.asJSON && len(no.Body) > 0 {
-		r.out.json(no.Body)
-		return exitFailed
-	}
-	text := r.inWords(err)
+	text, code := r.inWords(err), exitFailed
 	if client.Sent(err) && r.asked.doubt != "" {
 		text += ". " + r.asked.doubt
 	}
-	r.errs.say("grelot: %s", text)
 	if _, ok := errors.AsType[usageError](err); ok {
-		return exitUsage
+		code = exitUsage
 	}
-	return exitFailed
+	if !r.asJSON {
+		r.errs.say("grelot: %s", text)
+		return code
+	}
+	said := map[string]any{"code": "failed"}
+	if no, ok := errors.AsType[*client.RefusedError](err); ok && len(no.Body) > 0 {
+		_ = json.Unmarshal(no.Body, &said)
+	}
+	said["message"] = text
+	_ = r.outJSON(said)
+	return code
 }
 
 // inWords is an error as a sentence without its full stop.
