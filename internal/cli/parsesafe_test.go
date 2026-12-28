@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -98,7 +99,7 @@ func spans(text string) []string {
 
 var (
 	placeholder = regexp.MustCompile(`<[^<>]*>`)
-	verb        = regexp.MustCompile(`%[sdq]|\{[a-z]+\}`)
+	verb        = regexp.MustCompile(`%d|\{item\}`) // a number. Any other value goes through quoted
 )
 
 // checkSafe fails for a command that bash and PowerShell, and the check of a tool in front of
@@ -140,7 +141,7 @@ func TestCommands_areParseSafe(t *testing.T) {
 			return true
 		})
 	}
-	if n < 40 {
+	if n < 30 {
 		t.Errorf("found %d commands in the texts", n)
 	}
 	tools, _ := filepath.Glob("../../providers/*.json")
@@ -150,6 +151,42 @@ func TestCommands_areParseSafe(t *testing.T) {
 			t.Fatal(err)
 		}
 		checkSafe(t, name, spans(string(b)))
+	}
+}
+
+// What stands in a printed command is what bash reads there, and PowerShell and the check in
+// front of it take it for one word.
+func TestQuoted(t *testing.T) {
+	for v, writable := range map[string]bool{
+		"/workspace/x": true, "4812": true, "14d": true, "@eve": true, "two words": true, "/workspace/o'neil": true, "o\u2019reilly": true,
+		"$HOME": true, "!!": true, `C:\my files\1.md`: true, "a;b": true, "a|b && c": true, "$(id)": true, "a > b": true, "--as=x": true, "-n": true,
+		"it's $5": false, `C:\o'neil\1.md`: false, "it's it!": false, "`id`": false, `say "x"`: false, "two\nlines": false, "\u201cx\u201d": false, "\u202ex": false,
+	} {
+		q := quoted(v)
+		if (q != unwritable) != writable {
+			t.Errorf("quoted(%q) = %q, want that it can be written: %t", v, q, writable)
+		}
+		if q == unwritable {
+			continue
+		}
+		if got, err := exec.CommandContext(t.Context(), "bash", "-c", "printf %s "+q).Output(); err != nil || string(got) != v {
+			t.Errorf("bash reads %s as %q, want %q: %v", q, got, v, err)
+		}
+		if why := unsafeWord(q); why != "" {
+			t.Errorf("quoted(%q) = %s: %s", v, q, why)
+		}
+		checkSafe(t, v, []string{"grelot show " + opt("find", v)})
+	}
+}
+
+func TestToRun(t *testing.T) {
+	r := newRun(t, "show")
+	r.helper, r.providerFlag = "scout", "kiro-cli"
+	if got := r.toRun("", "show", quoted("/workspace/o'neil"), opt("find", ""), opt("since", "2026-12-26T10:00:00Z")); got != "`grelot --provider=kiro-cli --as=scout show \"/workspace/o'neil\" --since='2026-12-26T10:00:00Z'`" {
+		t.Errorf("toRun() = %s", got)
+	}
+	if got := r.toRun("do it yourself", "show", quoted("it's $5")); got != "do it yourself" {
+		t.Errorf("toRun() = %s", got)
 	}
 }
 

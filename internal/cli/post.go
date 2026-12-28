@@ -214,7 +214,7 @@ func (r *run) oneItem(ctx context.Context, fs *flag.FlagSet, args []string, most
 		return 0, err
 	}
 	if len(rest) == 0 || number(rest[0]) == 0 {
-		return 0, usagef("name the number of an item first: `grelot %s <number>`", r.command)
+		return 0, usagef("name the number of an item first: %s", r.toRun("", r.command, "<number>"))
 	}
 	at, err := r.spotOf(ctx, rest[0])
 	return at.item, err

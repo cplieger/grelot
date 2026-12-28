@@ -20,9 +20,8 @@ import (
 // show is grelot show: an item with all that lies in it, or a list.
 func (r *run) show(ctx context.Context, args []string) error {
 	opts := r.flags()
-	var since span
-	opts.Var(&since, "since", "")
-	find, folder, more := opts.String("find", "", ""), opts.String("to", "", ""), opts.String("more", "", "")
+	since, find := opts.String("since", "", ""), opts.String("find", "", "")
+	folder, more := opts.String("to", "", ""), opts.String("more", "", "")
 	rest, err := r.parse(opts, args, 1)
 	if err != nil {
 		return err
@@ -38,19 +37,31 @@ func (r *run) show(ctx context.Context, args []string) error {
 		if *folder != "" {
 			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
 		}
-		l := listing{find: *find, more: *more}
-		if since != 0 {
-			l.since = r.Now().Add(-time.Duration(since)).UTC().Format(time.RFC3339)
+		moment, err := r.moment(*since)
+		if err != nil {
+			return err
 		}
-		return r.showList(ctx, at, l)
+		return r.showList(ctx, at, listing{find: *find, since: moment, more: *more})
 	}
 	switch {
-	case *find != "" || since != 0:
+	case *find != "" || *since != "":
 		return usagef("--find and --since look through a list: a path, '@<name>', everyone or mine")
 	case *folder != "":
 		return r.writeOut(ctx, at.item, *folder)
 	}
 	return r.showItem(ctx, at.item, *more)
+}
+
+// moment is when --since begins: so long ago, or the time that an answer has named.
+func (r *run) moment(since string) (string, error) {
+	if _, err := time.Parse(time.RFC3339, since); since == "" || err == nil {
+		return since, nil
+	}
+	var ago span
+	if err := ago.Set(since); err != nil {
+		return "", usagef("--since: %s", err)
+	}
+	return r.Now().Add(-time.Duration(ago)).UTC().Format(time.RFC3339), nil
 }
 
 // showList shows what lies at a place, what was sent to everyone, or what an agent wrote and
@@ -143,14 +154,10 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	if p.NextCursor == "" {
 		return
 	}
-	command := r.self() + " show " + map[string]string{"at": "'" + l.what + "'", wordEveryone: wordEveryone}[l.which]
-	if l.which == "by" || l.which == "with" {
-		command += "'@" + l.what + "'"
-	}
-	if l.find != "" && !strings.ContainsAny(l.find, "'\u2018\u2019\u201a\u201b") {
-		command += " --find='" + l.find + "'"
-	}
-	r.out.say("Older ones: `%s --more=%s.%s`", command, l.which, p.NextCursor)
+	place := map[string]string{"at": l.what, "by": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone}[l.which]
+	since, more := opt("since", l.since), opt("more", l.which+"."+p.NextCursor)
+	otherwise := strings.Join(strings.Fields("this command once more, with "+since+" "+more), " ")
+	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, more))
 }
 
 // showItem shows an item, what lies in it and who has read it. more is where to go on: at a
@@ -213,7 +220,7 @@ func (r *run) inside(got *wire.Shown, room int) {
 		r.out.say("  %s", words)
 	}
 	if next != 0 {
-		r.out.say("  The next ones: `%s`", r.more(got.Item.ID, moreItem, int(next)))
+		r.out.say("  The next ones: %s", r.more(got.Item.ID, moreItem, int(next)))
 	}
 }
 
@@ -268,7 +275,8 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 	}
 	r.status(got.Status)
 	r.out.say("Written: %s", file)
-	r.out.say("Save it back with `grelot change %d --file='%s'`. Leave its first line as it is.", id, file)
+	otherwise := fmt.Sprintf("change %d and --file, with the path in the quotes that your shell wants", id)
+	r.out.say("Save it back with %s. Leave its first line as it is.", r.toRun(otherwise, cmdChange, digits(id), opt("file", file)))
 	return nil
 }
 

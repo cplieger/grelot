@@ -189,7 +189,7 @@ func (r *run) noName(no *client.RefusedError) string {
 	f := &no.Facts
 	switch {
 	case f.Name != "" && f.Until != nil:
-		return fmt.Sprintf("your name @%s has ended, since nothing was heard of you for 24 hours. `grelot register %s` brings it back until %s", f.Name, f.Name, at(f.Until))
+		return fmt.Sprintf("your name @%s has ended, since nothing was heard of you for 24 hours. %s brings it back until %s", f.Name, r.toRun("", cmdRegister, quoted(f.Name)), at(f.Until))
 	case f.Name != "":
 		return fmt.Sprintf("your name @%s has ended, and the time to come back to it is over. Take a new one: %s", f.Name, newName)
 	}
@@ -207,7 +207,7 @@ func (r *run) noName(no *client.RefusedError) string {
 		}
 	}
 	if len(here) > 0 {
-		return fmt.Sprintf("%s. If you go on as an agent that worked in this folder before (%s), `grelot register %s` brings back what waits for it", text, names(here), here[0])
+		return fmt.Sprintf("%s. If you go on as an agent that worked in this folder before (%s), %s brings back what waits for it", text, names(here), r.toRun("", cmdRegister, quoted(here[0])))
 	}
 	return fmt.Sprintf("%s. An agent of this machine can come back to its name with `grelot register <name>` alone: %s", text, names(other))
 }

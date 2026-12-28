@@ -99,7 +99,7 @@ func (r *run) inboxJSON(in *wire.Inbox) {
 		i := &in.News[0].Item
 		lines, title := linesOf(i)
 		n := max(fitting(lines, room), title+1)
-		i.Text, page.More = strings.Join(lines[title:n], "\n"), r.more(i.ID, moreLine, n)
+		i.Text, page.More = strings.Join(lines[title:n], "\n"), strings.Trim(r.more(i.ID, moreLine, n), "`")
 	}
 	show(r)
 }
@@ -125,7 +125,7 @@ func (r *run) showInbox(in *wire.Inbox, again bool) {
 		r.whole(&n.Item, reason(n), 0, room)
 	}
 	if in.Left.New > 0 {
-		r.out.say("There is more, %s: `%s inbox`", fresh(&wire.Status{New: in.Left.New, Waking: in.Left.Waking}), r.self())
+		r.out.say("There is more, %s: %s", fresh(&wire.Status{New: in.Left.New, Waking: in.Left.Waking}), r.toRun("", cmdInbox))
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -96,6 +98,50 @@ func (p *printer) lost() error {
 		return nil
 	}
 	return fmt.Errorf("the output could not be written: %w", p.err)
+}
+
+var bare = regexp.MustCompile(`^(?:[A-Za-z/_.][A-Za-z0-9/_.:=+-]*|\d+)$`)
+
+// unwritable stands for a value that no quotes carry through both shells.
+const unwritable = "\x00"
+
+// quoted is a value as one word of a command that bash and PowerShell read alike. PowerShell
+// takes the typographic quotes for plain ones.
+func quoted(v string) string {
+	switch {
+	case bare.MatchString(v):
+		return v
+	case safetext.Line(v) != v || strings.ContainsAny(v, "\"`\u201c\u201d\u201e"):
+		return unwritable
+	case !strings.ContainsAny(v, "'\u2018\u2019\u201a\u201b"):
+		return "'" + v + "'"
+	case !strings.ContainsAny(v, `$\!`):
+		return `"` + v + `"`
+	}
+	return unwritable
+}
+
+// opt is an option of a command with its value, "" without one.
+func opt(name, v string) string {
+	switch q := quoted(v); {
+	case v == "":
+		return ""
+	case q[0] == '"': // a tool's own check knows no word that is half in such quotes
+		return "--" + name + " " + q
+	default:
+		return "--" + name + "=" + q
+	}
+}
+
+// toRun is a finished command to print, of grelot's own words and of those that quoted and opt
+// give. otherwise stands in its place when a value cannot be written.
+func (r *run) toRun(otherwise string, words ...string) string {
+	all := append([]string{"grelot", opt("provider", r.providerFlag), opt("as", r.helper)}, words...)
+	line := strings.Join(slices.DeleteFunc(all, func(w string) bool { return w == "" }), " ")
+	if strings.Contains(line, unwritable) {
+		return otherwise
+	}
+	return "`" + line + "`"
 }
 
 const dayAndMinute = "2006-01-02 15:04 UTC"

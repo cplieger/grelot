@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // "The answer says who was woken, how many got it quietly, who cannot read it and who cannot
@@ -271,7 +272,7 @@ func TestShow(t *testing.T) {
 			ann.post("/workspace/many", fmt.Sprintf("number %d.", i), "text")
 		}
 		r := eve.ok("", "show", "/workspace/many").says("60 at /workspace/many", "number 59.", "number 10.").silent("number 9.")
-		more := regexp.MustCompile("Older ones: `grelot show '/workspace/many' --more=(\\S+)`").FindStringSubmatch(r.out)
+		more := regexp.MustCompile("Older ones: `grelot show /workspace/many --more=(\\S+)`").FindStringSubmatch(r.out)
 		if more == nil {
 			t.Fatalf("no command for the rest:\n%s", r.out)
 		}
@@ -283,6 +284,23 @@ func TestShow(t *testing.T) {
 		eve.run("", "show", "/workspace/x", "--to", "folder").ends(2)
 		eve.run("", "show", "@ann,@joe").ends(2)
 		eve.run("", "show", one, "--more", "x-y").ends(2)
+	})
+	t.Run("older ones, with all that was asked for", func(t *testing.T) {
+		const place = "/workspace/o'neil"
+		for i := range 52 {
+			ann.post(place, fmt.Sprintf("it's no %d", i), "text")
+		}
+		r := eve.ok("", "show", place, "--find", "it's", "--since=2d").says("52 at " + place)
+		if strings.Contains(r.out, "it's no 1\n") {
+			t.Fatalf("all of them stand there:\n%s", r.out)
+		}
+		time.Sleep(1100 * time.Millisecond) // "2d" is another moment now
+		next := eve.shell(r.id("Older ones: `([^`]+)`")).ends(0).says("52 at "+place, "it's no 1", "it's no 0")
+		if strings.Contains(next.out, "Older ones") {
+			t.Errorf("there are still older ones:\n%s", next.out)
+		}
+		written := eve.ok("", "show", ann.post(place, "a plan", "text"), "--to", "o'neil").id("Save it back with `([^`]+)`")
+		eve.shell(written).ends(1).says("somebody else wrote")
 	})
 	t.Run("an answer that is all in its line", func(t *testing.T) {
 		id := ann.post("@eve", "a question", "text")

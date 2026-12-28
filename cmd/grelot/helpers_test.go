@@ -208,13 +208,26 @@ func (a agent) run(stdin string, args ...string) result {
 	if stdin != "" {
 		c.Stdin = strings.NewReader(stdin)
 	}
+	return a.result(c, "grelot "+strings.Join(args, " "))
+}
+
+func (a agent) result(c *exec.Cmd, what string) result {
+	a.t.Helper()
 	var out, complained bytes.Buffer
 	c.Stdout, c.Stderr = &out, &complained
 	err := c.Run()
 	if _, ended := errors.AsType[*exec.ExitError](err); err != nil && !ended {
 		a.t.Fatal(err)
 	}
-	return result{t: a.t, what: "grelot " + strings.Join(args, " "), out: out.String(), err: complained.String(), code: c.ProcessState.ExitCode()}
+	return result{t: a.t, what: what, out: out.String(), err: complained.String(), code: c.ProcessState.ExitCode()}
+}
+
+// shell gives a line that grelot has printed to bash, as an agent does.
+func (a agent) shell(line string) result {
+	a.t.Helper()
+	c := a.cmd(a.t.Context())
+	c.Path, c.Args = "/bin/bash", []string{"bash", "-c", line}
+	return a.result(c, line)
 }
 
 // ok gives a command that works.

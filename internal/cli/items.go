@@ -107,7 +107,7 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	n := fitting(rest, room)
 	r.out.quote(rest[:n])
 	if left := len(rest) - n; left > 0 {
-		r.out.say("  %s more: `%s`", count(left, "line"), r.more(i.ID, moreLine, from+n))
+		r.out.say("  %s more: %s", count(left, "line"), r.more(i.ID, moreLine, from+n))
 	}
 }
 
@@ -119,19 +119,7 @@ const (
 
 // more is the command that shows what an answer had no room for.
 func (r *run) more(id wire.Number, what string, from int) string {
-	return fmt.Sprintf("%s show %d --more=%s-%d", r.self(), id, what, from)
-}
-
-// self is how this command was called, up to its own word.
-func (r *run) self() string {
-	words := "grelot"
-	if r.providerFlag != "" {
-		words += " --provider='" + r.providerFlag + "'"
-	}
-	if r.helper != "" {
-		words += " --as='" + r.helper + "'"
-	}
-	return words
+	return r.toRun("", "show", digits(int64(id)), fmt.Sprintf("--more=%s-%d", what, from))
 }
 
 // lies says where an item lies.
