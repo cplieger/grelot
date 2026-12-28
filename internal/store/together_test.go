@@ -92,7 +92,7 @@ func TestRegister_Concurrent(t *testing.T) {
 	for i := range 5 {
 		wg.Go(func() {
 			_, err := h.Register(t.Context(), store.Session{Machine: on, Tool: "claude", ID: fmt.Sprint(i)}, store.Details{Name: "bob", Description: "works"})
-			if e, refused := errors.AsType[*store.Error](err); refused && e.Kind == store.Taken {
+			if e, refused := errors.AsType[*store.Error](err); refused && e.Code == store.NameTaken {
 				told.Add(1)
 			} else if err == nil {
 				has.Add(1)

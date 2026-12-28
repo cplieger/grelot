@@ -26,10 +26,12 @@ type Edit struct {
 // woken now. It counts as a word.
 func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	if e.Title == nil && e.Text == nil {
-		return Posted{}, refuse(Invalid, "nothing to change: give a title or a text")
+		return Posted{}, invalid("", Required)
 	}
-	if e.Title != nil && !oneLine(*e.Title, rule.MaxTitle) {
-		return Posted{}, refuse(Invalid, "a title is one line of 1 to %d characters: put the rest into the text", rule.MaxTitle)
+	if e.Title != nil {
+		if err := oneLine("title", *e.Title, rule.MaxTitle); err != nil {
+			return Posted{}, err
+		}
 	}
 	if e.Text != nil {
 		if err := checkText(*e.Text); err != nil {
@@ -42,7 +44,7 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 			return Posted{}, err
 		}
 		if n.answers != 0 && e.Text != nil && strings.TrimSpace(*e.Text) == "" {
-			return Posted{}, refuse(Invalid, "an answer needs a text: `grelot drop %d` takes it back", n.id)
+			return Posted{}, invalid("text", Required)
 		}
 		return w.edit(ctx, n, e)
 	})
@@ -142,13 +144,13 @@ func (w work) ownMessage(ctx context.Context, by rule.Who, id int64) (node, erro
 	switch {
 	case err != nil:
 	case n.holds:
-		err = refuse(Invalid, "item %d is no message", id)
+		err = refuse(NoMessage, Facts{})
 	case !by.Is(n.author):
-		err = refuse(NotYours, "somebody else wrote item %d: `grelot reply %d`", id, id)
+		err = refuse(NotYours, Facts{})
 	case n.takenBack:
-		err = refuse(NotFound, "item %d was taken back", id)
+		err = refuse(TakenBack, Facts{})
 	case w.now-n.created > millis(rule.ChangeWithin):
-		err = refuse(TooLate, "item %d is more than an hour old: `grelot reply %d` reaches everybody who had it", id, id)
+		err = refuse(HourOver, Facts{})
 	}
 	return n, err
 }

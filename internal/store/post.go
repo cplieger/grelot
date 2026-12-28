@@ -78,7 +78,7 @@ func (s *Store) Post(ctx context.Context, n New) (Posted, error) {
 			return Posted{}, err
 		}
 		if in.depth == rule.MaxDepth {
-			return Posted{}, refuse(Invalid, "item %d lies %d levels down, and nothing goes deeper: `grelot reply %d`, or put it into an item above", in.id, rule.MaxDepth, in.id)
+			return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
 		}
 		return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, parent: in.id, depth: in.depth + 1}, calls)
 	})
@@ -87,7 +87,7 @@ func (s *Store) Post(ctx context.Context, n New) (Posted, error) {
 // Reply says something to an item. An answer to an answer lies beside it.
 func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 	if strings.TrimSpace(r.Text) == "" {
-		return Posted{}, refuse(Invalid, "an answer needs a text")
+		return Posted{}, invalid("text", Required)
 	}
 	if err := checkText(r.Text); err != nil {
 		return Posted{}, err
@@ -113,34 +113,50 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 }
 
 func (n *New) check() error {
-	at := n.Where
-	places := 0
-	for _, is := range []bool{at.Path != "", len(at.To) > 0, at.Inside != 0, at.Here, at.Everyone} {
-		if is {
-			places++
-		}
+	if err := n.Where.check(); err != nil {
+		return err
+	}
+	if err := oneLine("title", n.Title, rule.MaxTitle); err != nil {
+		return err
 	}
 	switch {
-	case places != 1:
-		return refuse(Invalid, "say where it goes: a path, '@<name>', here, everyone, or the number of an item")
-	case !oneLine(n.Title, rule.MaxTitle):
-		return refuse(Invalid, "a title is one line of 1 to %d characters: put the rest into the text", rule.MaxTitle)
-	case n.Keep < 0, n.Keep > 0 && at.Inside != 0:
-		return refuse(Invalid, "how long it stays is a time, and only for what lies in no other item: what lies in one stays as long as that")
-	case at.Path != "":
-		if err := checkPath(at.Path); err != nil {
-			return err
-		}
+	case n.Keep < 0:
+		return invalid("keep_ms", Malformed)
+	case n.Keep > 0 && n.Where.Inside != 0: // it stays as long as what it lies in
+		return invalid("keep_ms", Unknown)
 	}
 	return checkText(n.Text)
+}
+
+// check refuses all but one place.
+func (at Where) check() error {
+	place := ""
+	for _, p := range []struct {
+		field string
+		given bool
+	}{{"path", at.Path != ""}, {"to", len(at.To) > 0}, {"in", at.Inside != 0}, {"here", at.Here}, {"everyone", at.Everyone}} {
+		switch {
+		case p.given && place != "":
+			return invalid(p.field, Duplicate)
+		case p.given:
+			place = p.field
+		}
+	}
+	switch place {
+	case "":
+		return invalid("path", Required)
+	case "path":
+		return checkPath("path", at.Path)
+	}
+	return nil
 }
 
 func checkText(s string) error {
 	switch {
 	case len(s) > rule.MaxText:
-		return refuse(Invalid, "a text has at most %d KiB, and this one has %d: put it into a file and say where that lies", rule.MaxText>>10, len(s)>>10)
+		return tooLong("text", rule.MaxText, "bytes")
 	case !utf8.ValidString(s), strings.ContainsRune(s, 0): // SQLite cuts a text at a zero
-		return refuse(Invalid, "this is no text: it holds bytes that are no letters")
+		return invalid("text", Malformed)
 	}
 	return nil
 }
@@ -148,7 +164,7 @@ func checkText(s string) error {
 // speaker is the agent that acts, or the user.
 func (w work) speaker(ctx context.Context, by rule.Who) (Agent, error) {
 	if by.Helper != "" && (!rule.ValidName(by.Helper) || by.Agent == rule.User) {
-		return Agent{}, refuse(Invalid, "%q cannot be a helper's name: take 2 to 48 small letters, digits and dashes", by.Helper)
+		return Agent{}, invalid("helper", Malformed)
 	}
 	return w.living(ctx, by.Agent)
 }
@@ -195,11 +211,11 @@ func (w work) around(ctx context.Context, path string, follows bool) ([]int64, e
 func (w work) receivers(ctx context.Context, me Agent, to Where, calls *people) ([]int64, error) {
 	if to.Here {
 		if me.ID == rule.User {
-			return nil, refuse(Invalid, "the user is on no machine: name the agents")
+			return nil, invalid("here", Unknown) // the user is on no machine
 		}
 		all, err := each[int64](ctx, w, "select id from agents where machine = ? and id <> ? and ended_at is null order by name", me.MachineID, me.ID)
 		if err == nil && len(all) == 0 {
-			err = refuse(NotFound, "no other agent is on this machine: `grelot who` lists all")
+			err = refuse(NoAgent, Facts{Field: "here"})
 		}
 		return all, err
 	}
@@ -208,7 +224,7 @@ func (w work) receivers(ctx context.Context, me Agent, to Where, calls *people) 
 		return nil, err
 	}
 	if len(named.who) == 0 {
-		return nil, refuse(NotFound, "nobody is called @%s: `grelot who` lists all agents", strings.Join(to.To, ", @"))
+		return nil, refuse(NoAgent, Facts{Field: "to"})
 	}
 	calls.join(named)
 	var ids []int64

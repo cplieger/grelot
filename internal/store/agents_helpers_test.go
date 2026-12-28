@@ -58,11 +58,20 @@ func names(all []store.Agent) []string {
 	return out
 }
 
-// refused fails unless err is a refusal of this kind.
-func refused(t testing.TB, err error, kind store.Kind) {
+// refused fails unless err is a refusal with this code.
+func refused(t testing.TB, err error, code store.Code) {
 	t.Helper()
-	if e, ok := errors.AsType[*store.Error](err); !ok || e.Kind != kind {
-		t.Errorf("the error is %v, want a refusal of kind %v", err, kind)
+	if e, ok := errors.AsType[*store.Error](err); !ok || e.Code != code {
+		t.Errorf("the error is %v, want the refusal %s", err, code)
+	}
+}
+
+// says fails unless err is a refusal with this code and just these facts.
+func says(t testing.TB, err error, code store.Code, want store.Facts) {
+	t.Helper()
+	refused(t, err, code)
+	if e, ok := errors.AsType[*store.Error](err); ok && e.Facts != want {
+		t.Errorf("%s says %+v, want %+v", code, e.Facts, want)
 	}
 }
 

@@ -4,7 +4,6 @@ package store_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -153,7 +152,7 @@ func TestNobody(t *testing.T) {
 		"Follow":   func() error { return c.Follow(t.Context(), 0, store.Spot{Path: "/x"}) },
 		"Unfollow": func() error { return c.Unfollow(t.Context(), 0, store.Spot{Path: "/x"}) },
 	} {
-		t.Run(name, func(t *testing.T) { refused(t, call(), store.NoName) })
+		t.Run(name, func(t *testing.T) { refused(t, call(), store.NotRegistered) })
 	}
 	if first := get[int64](c.home, "select min(id) from agents where id <> ?", rule.User); first <= rule.User || rule.User == 0 {
 		t.Errorf("the user is %d and the first agent %d", rule.User, first)
@@ -170,7 +169,7 @@ func TestCaller(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := h.Caller(t.Context(), on)
-			refused(t, err, store.NoName)
+			refused(t, err, store.NotRegistered)
 		})
 	}
 	h.forward(time.Hour)
@@ -180,18 +179,14 @@ func TestCaller(t *testing.T) {
 	}
 	h.end()
 	_, err = h.Caller(t.Context(), h.on("one", "bob"))
-	refused(t, err, store.NoName)
+	refused(t, err, store.NotRegistered)
 	if a := h.who("bob"); a.Ended.IsZero() {
 		t.Error("a command brought the name back: only register does")
 	}
-	refused(t, h.Reachable(t.Context(), h.on("one", "bob")), store.NoName)
-	if err := h.Reachable(t.Context(), h.on("one", "bob")); !strings.Contains(err.Error(), "`grelot register bob` brings it back until 2027-01-01 10:00 UTC") {
-		t.Errorf("the refusal is %q, want the way back in it", err)
-	}
+	ended := h.now()
+	says(t, h.Reachable(t.Context(), h.on("one", "bob")), store.NotRegistered, store.Facts{Name: "bob", Ended: ended, Until: ended.Add(3 * day)})
 	h.forward(3 * day)
-	if err := h.Reachable(t.Context(), h.on("one", "bob")); strings.Contains(err.Error(), "brings it back") {
-		t.Errorf("the refusal is %q, and nobody can come back to the name any more", err)
-	}
+	says(t, h.Reachable(t.Context(), h.on("one", "bob")), store.NotRegistered, store.Facts{Name: "bob", Ended: ended}) // too late to come back
 }
 
 // "Idle is who cannot be woken: no watcher runs ... since when."

@@ -80,7 +80,7 @@ func TestWhoCanRead(t *testing.T) {
 				if _, err := c.Show(t.Context(), c.by(reader), i.id, store.Part{}); err == nil {
 					seen = append(seen, i.id)
 				} else {
-					refused(t, err, store.NotFound)
+					refused(t, err, store.NoItem)
 				}
 			}
 			return seen
@@ -123,7 +123,7 @@ func TestWhoCanRead(t *testing.T) {
 			t.Errorf("%s sees %s = %t, want %t", reader, with.name, got, want)
 		}
 	}
-	refused(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: inside}), store.NotFound)
+	refused(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: inside}), store.NoItem)
 	ok(t, c.Follow(t.Context(), c.id["eve"], store.Spot{Item: inside}))
 	ok(t, c.Follow(t.Context(), c.id["eve"], store.Spot{Item: here}))
 	everybody, err := c.Who(t.Context(), store.Filter{})
@@ -137,11 +137,11 @@ func TestWhoCanRead(t *testing.T) {
 		t.Errorf("eve itself sees that it follows %v, %v", me.FollowsItem, err)
 	}
 	_, err = c.Post(t.Context(), store.New{By: c.by("joe"), Where: store.Where{Inside: private}, Title: "t"})
-	refused(t, err, store.NotFound)
+	refused(t, err, store.NoItem)
 	_, hidden := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, private, store.Part{})
 	_, none := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, 1000+private, store.Part{})
-	if hidden.Error() != "there is no item 1 that you can read" || none.Error() != "there is no item 1001 that you can read" {
-		t.Errorf("the refusals are %q and %q: the first must not say that there is one", hidden, none)
+	for _, err := range []error{hidden, none} { // the first must not say that there is one
+		says(t, err, store.NoItem, store.Facts{})
 	}
 }
 

@@ -18,11 +18,13 @@ type Spot struct {
 }
 
 func (p Spot) check() error {
-	if (p.Path == "") == (p.Item == 0) {
-		return refuse(Invalid, "follow a path or the number of an item")
-	}
-	if p.Path != "" {
-		return checkPath(p.Path)
+	switch {
+	case p.Path == "" && p.Item == 0:
+		return invalid("path", Required)
+	case p.Path != "" && p.Item != 0:
+		return invalid("item", Duplicate)
+	case p.Path != "":
+		return checkPath("path", p.Path)
 	}
 	return nil
 }
@@ -56,7 +58,7 @@ func (s *Store) Unfollow(ctx context.Context, agent int64, spot Spot) error {
 		}
 		_, found, err := one[int64](ctx, w, "delete from places where agent = ?1 and wakes = 1 and (path = ?2 or item = ?3) returning id", agent, orNull(spot.Path), orNull(spot.Item))
 		if err == nil && !found {
-			err = refuse(NotFound, "you do not follow this. `grelot who @<your name>` says what you follow")
+			err = refuse(NotFollowed, Facts{})
 		}
 		return err
 	})
@@ -71,9 +73,12 @@ func (w work) workAt(ctx context.Context, agent int64, paths []string) error {
 	return w.run(ctx, "insert into places(agent, path, wakes) select ?1, value, 0 from json_each(?2) where true on conflict do nothing", agent, at)
 }
 
-func checkPath(p string) error {
-	if !protopath.IsCanonical(p) || len(p) > rule.MaxPath || safetext.Line(p) != p {
-		return refuse(Invalid, "%q is no path here: write it whole, such as /workspace/<repository>/<folder>, with at most %d bytes", p, rule.MaxPath)
+func checkPath(field, p string) error {
+	switch {
+	case len(p) > rule.MaxPath:
+		return tooLong(field, rule.MaxPath, "bytes")
+	case !protopath.IsCanonical(p), safetext.Line(p) != p:
+		return invalid(field, Malformed)
 	}
 	return nil
 }

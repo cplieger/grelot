@@ -116,9 +116,9 @@ func TestDrop(t *testing.T) {
 		t.Errorf("it shows %+v with %+v, want no text and the answer", s.Item, s.Inside)
 	}
 	_, err := c.Drop(t.Context(), c.by("ann"), id)
-	refused(t, err, store.NotFound)
+	refused(t, err, store.TakenBack)
 	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Text: new(string)})
-	refused(t, err, store.NotFound)
+	refused(t, err, store.TakenBack)
 }
 
 func TestChange_refused(t *testing.T) {
@@ -131,7 +131,7 @@ func TestChange_refused(t *testing.T) {
 	text := func(s string) *string { return &s }
 	for name, b := range map[string]struct {
 		e    store.Edit
-		kind store.Kind
+		code store.Code
 	}{
 		"nothing":                         {store.Edit{By: c.by("ann"), Item: private}, store.Invalid},
 		"an empty title":                  {store.Edit{By: c.by("ann"), Item: private, Title: text("")}, store.Invalid},
@@ -140,20 +140,20 @@ func TestChange_refused(t *testing.T) {
 		"what somebody else wrote":        {store.Edit{By: c.by("eve"), Item: private, Text: text("x")}, store.NotYours},
 		"also not the user":               {store.Edit{By: c.by("user"), Item: private, Text: text("x")}, store.NotYours},
 		"a helper, what its parent wrote": {store.Edit{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Item: private, Text: text("x")}, store.NotYours},
-		"what it cannot read":             {store.Edit{By: c.by("joe"), Item: private, Text: text("x")}, store.NotFound},
-		"work":                            {store.Edit{By: c.by("ann"), Item: work, Text: text("x")}, store.Invalid},
+		"what it cannot read":             {store.Edit{By: c.by("joe"), Item: private, Text: text("x")}, store.NoItem},
+		"work":                            {store.Edit{By: c.by("ann"), Item: work, Text: text("x")}, store.NoMessage},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := c.Change(t.Context(), b.e)
-			refused(t, err, b.kind)
+			refused(t, err, b.code)
 		})
 	}
 	c.change("ann", helpers.Item, "an agent speaks for its helper")
 	c.forward(time.Hour + time.Millisecond)
 	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: private, Text: text("x")})
-	refused(t, err, store.TooLate)
+	refused(t, err, store.HourOver)
 	_, err = c.Drop(t.Context(), c.by("ann"), private)
-	refused(t, err, store.TooLate)
+	refused(t, err, store.HourOver)
 	_, err = c.Drop(t.Context(), c.by("eve"), private)
 	refused(t, err, store.NotYours)
 }

@@ -18,32 +18,33 @@ func TestPost_refused(t *testing.T) {
 	inside := c.post("ann", atX, "").Item
 	for name, b := range map[string]struct {
 		change func(*store.New)
-		kind   store.Kind
+		code   store.Code
+		facts  store.Facts
 	}{
-		"no place":                          {func(n *store.New) { n.Where = store.Where{} }, store.Invalid},
-		"two places":                        {func(n *store.New) { n.Where.Everyone = true }, store.Invalid},
-		"a path that is not whole":          {func(n *store.New) { n.Where.Path = "x" }, store.Invalid},
-		"no title":                          {func(n *store.New) { n.Title = " " }, store.Invalid},
-		"a title of 201 characters":         {func(n *store.New) { n.Title = strings.Repeat("é", 201) }, store.Invalid},
-		"a title of two lines":              {func(n *store.New) { n.Title = "a\nb" }, store.Invalid},
-		"a text over 64 KiB":                {func(n *store.New) { n.Text = strings.Repeat("a", 64<<10+1) }, store.Invalid},
-		"a text that is none":               {func(n *store.New) { n.Text = "\xff" }, store.Invalid},
-		"a text with a zero in it":          {func(n *store.New) { n.Text = "a\x00b" }, store.Invalid},
-		"to nobody who is there":            {func(n *store.New) { n.Where = store.Where{To: []string{"nobody", "none"}} }, store.NotFound},
-		"into an item that is not there":    {func(n *store.New) { n.Where = store.Where{Inside: 99} }, store.NotFound},
-		"here, where nobody else is":        {func(n *store.New) { n.By.Agent, n.Where = alone, store.Where{Here: true} }, store.NotFound},
-		"here, by the user":                 {func(n *store.New) { n.By.Agent, n.Where = rule.User, store.Where{Here: true} }, store.Invalid},
-		"a time less than none":             {func(n *store.New) { n.Keep = -time.Hour }, store.Invalid},
-		"a time for something inside":       {func(n *store.New) { n.Where, n.Keep = store.Where{Inside: inside}, time.Hour }, store.Invalid},
-		"by nobody":                         {func(n *store.New) { n.By.Agent = 99 }, store.NoName},
-		"by a helper that has no real name": {func(n *store.New) { n.By.Helper = "A b" }, store.Invalid},
+		"no place":                          {func(n *store.New) { n.Where = store.Where{} }, store.Invalid, store.Facts{Field: "path", Problem: store.Required}},
+		"two places":                        {func(n *store.New) { n.Where.Everyone = true }, store.Invalid, store.Facts{Field: "everyone", Problem: store.Duplicate}},
+		"a path that is not whole":          {func(n *store.New) { n.Where.Path = "x" }, store.Invalid, store.Facts{Field: "path", Problem: store.Malformed}},
+		"no title":                          {func(n *store.New) { n.Title = " " }, store.Invalid, store.Facts{Field: "title", Problem: store.Required}},
+		"a title of 201 characters":         {func(n *store.New) { n.Title = strings.Repeat("é", 201) }, store.Invalid, store.Facts{Field: "title", Problem: store.Range, Most: 200, Of: "characters"}},
+		"a title of two lines":              {func(n *store.New) { n.Title = "a\nb" }, store.Invalid, store.Facts{Field: "title", Problem: store.Malformed}},
+		"a text over 64 KiB":                {func(n *store.New) { n.Text = strings.Repeat("a", 64<<10+1) }, store.Invalid, store.Facts{Field: "text", Problem: store.Range, Most: 65536, Of: "bytes"}},
+		"a text that is none":               {func(n *store.New) { n.Text = "\xff" }, store.Invalid, store.Facts{Field: "text", Problem: store.Malformed}},
+		"a text with a zero in it":          {func(n *store.New) { n.Text = "a\x00b" }, store.Invalid, store.Facts{Field: "text", Problem: store.Malformed}},
+		"to nobody who is there":            {func(n *store.New) { n.Where = store.Where{To: []string{"nobody", "none"}} }, store.NoAgent, store.Facts{Field: "to"}},
+		"into an item that is not there":    {func(n *store.New) { n.Where = store.Where{Inside: 99} }, store.NoItem, store.Facts{}},
+		"here, where nobody else is":        {func(n *store.New) { n.By.Agent, n.Where = alone, store.Where{Here: true} }, store.NoAgent, store.Facts{Field: "here"}},
+		"here, by the user":                 {func(n *store.New) { n.By.Agent, n.Where = rule.User, store.Where{Here: true} }, store.Invalid, store.Facts{Field: "here", Problem: store.Unknown}},
+		"a time less than none":             {func(n *store.New) { n.Keep = -time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: store.Malformed}},
+		"a time for something inside":       {func(n *store.New) { n.Where, n.Keep = store.Where{Inside: inside}, time.Hour }, store.Invalid, store.Facts{Field: "keep_ms", Problem: store.Unknown}},
+		"by nobody":                         {func(n *store.New) { n.By.Agent = 99 }, store.NotRegistered, store.Facts{}},
+		"by a helper that has no real name": {func(n *store.New) { n.By.Helper = "A b" }, store.Invalid, store.Facts{Field: "helper", Problem: store.Malformed}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n := store.New{By: c.by("ann"), Where: atX, Title: "t", Text: "x"}
 			b.change(&n)
 			before := get[int64](c.home, "select count(*) from items")
 			_, err := c.Post(t.Context(), n)
-			refused(t, err, b.kind)
+			says(t, err, b.code, b.facts)
 			if after := get[int64](c.home, "select count(*) from items"); after != before {
 				t.Errorf("%d items, there were %d", after, before)
 			}
@@ -120,7 +121,7 @@ func TestReply_flat(t *testing.T) {
 		t.Fatalf("eight levels down is %d", got.depth)
 	}
 	_, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: store.Where{Inside: at}, Title: "t"})
-	refused(t, err, store.Invalid)
+	says(t, err, store.TooDeep, store.Facts{Most: 8})
 	last := c.reply("eve", at, "can still be answered").Item
 	if got := c.lies(last); !got.is(root, *c.lies(at).parent, at, 8) {
 		t.Errorf("an answer to the last level lies at %+v, want beside it", got)
@@ -133,17 +134,17 @@ func TestReply_refused(t *testing.T) {
 	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item
 	for name, b := range map[string]struct {
 		r    store.Reply
-		kind store.Kind
+		code store.Code
 	}{
 		"nothing said":             {store.Reply{By: c.by("eve"), To: open, Text: "\n "}, store.Invalid},
 		"too much said":            {store.Reply{By: c.by("eve"), To: open, Text: strings.Repeat("a", 64<<10+1)}, store.Invalid},
-		"to nothing":               {store.Reply{By: c.by("eve"), To: 99, Text: "x"}, store.NotFound},
-		"to what it cannot read":   {store.Reply{By: c.by("joe"), To: private, Text: "x"}, store.NotFound},
-		"by one that is not there": {store.Reply{By: rule.Who{Agent: 99}, To: open, Text: "x"}, store.NoName},
+		"to nothing":               {store.Reply{By: c.by("eve"), To: 99, Text: "x"}, store.NoItem},
+		"to what it cannot read":   {store.Reply{By: c.by("joe"), To: private, Text: "x"}, store.NoItem},
+		"by one that is not there": {store.Reply{By: rule.Who{Agent: 99}, To: open, Text: "x"}, store.NotRegistered},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := c.Reply(t.Context(), b.r)
-			refused(t, err, b.kind)
+			refused(t, err, b.code)
 		})
 	}
 	c.reply("user", private, "the user can")

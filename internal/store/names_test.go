@@ -51,27 +51,28 @@ func TestRegister_refused(t *testing.T) {
 	good := store.Details{Name: "eve", Description: "builds"}
 	for name, c := range map[string]struct {
 		change func(*store.Session, *store.Details)
-		kind   store.Kind
+		code   store.Code
+		facts  store.Facts
 	}{
-		"user is never an agent's name": {func(_ *store.Session, d *store.Details) { d.Name = "user" }, store.Invalid},
-		"a word of the commands":        {func(_ *store.Session, d *store.Details) { d.Name = "everyone" }, store.Invalid},
-		"no name":                       {func(_ *store.Session, d *store.Details) { d.Name = "" }, store.Invalid},
-		"a name of a helper":            {func(_ *store.Session, d *store.Details) { d.Name = "eve/scout" }, store.Invalid},
-		"no description":                {func(_ *store.Session, d *store.Details) { d.Description = "" }, store.Invalid},
-		"an empty description":          {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid},
-		"a long description":            {func(_ *store.Session, d *store.Details) { d.Description = strings.Repeat("é", 281) }, store.Invalid},
-		"a description of two lines":    {func(_ *store.Session, d *store.Details) { d.Description = "a\nb" }, store.Invalid},
-		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = []string{"workspace/x"} }, store.Invalid},
-		"a path with dots":              {func(_ *store.Session, d *store.Details) { d.Paths = []string{"/workspace/../x"} }, store.Invalid},
-		"a long path":                   {func(_ *store.Session, d *store.Details) { d.Paths = []string{"/" + strings.Repeat("x", 1024)} }, store.Invalid},
-		"no session":                    {func(s *store.Session, _ *store.Details) { s.ID = "" }, store.Invalid},
-		"this session has a name":       {func(s *store.Session, _ *store.Details) { s.ID = "bob" }, store.Taken},
+		"user is never an agent's name": {func(_ *store.Session, d *store.Details) { d.Name = "user" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
+		"a word of the commands":        {func(_ *store.Session, d *store.Details) { d.Name = "everyone" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
+		"no name":                       {func(_ *store.Session, d *store.Details) { d.Name = "" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
+		"a name of a helper":            {func(_ *store.Session, d *store.Details) { d.Name = "eve/scout" }, store.Invalid, store.Facts{Field: "name", Problem: store.Malformed}},
+		"no description":                {func(_ *store.Session, d *store.Details) { d.Description = "" }, store.Invalid, store.Facts{Field: "description", Problem: store.Required}},
+		"an empty description":          {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid, store.Facts{Field: "description", Problem: store.Required}},
+		"a long description":            {func(_ *store.Session, d *store.Details) { d.Description = strings.Repeat("é", 281) }, store.Invalid, store.Facts{Field: "description", Problem: store.Range, Most: 280, Of: "characters"}},
+		"a description of two lines":    {func(_ *store.Session, d *store.Details) { d.Description = "a\nb" }, store.Invalid, store.Facts{Field: "description", Problem: store.Malformed}},
+		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = []string{"workspace/x"} }, store.Invalid, store.Facts{Field: "paths[0]", Problem: store.Malformed}},
+		"a path with dots":              {func(_ *store.Session, d *store.Details) { d.Paths = []string{"/workspace/../x"} }, store.Invalid, store.Facts{Field: "paths[0]", Problem: store.Malformed}},
+		"a long path":                   {func(_ *store.Session, d *store.Details) { d.Paths = []string{"/" + strings.Repeat("x", 1024)} }, store.Invalid, store.Facts{Field: "paths[0]", Problem: store.Range, Most: 1024, Of: "bytes"}},
+		"no session":                    {func(s *store.Session, _ *store.Details) { s.ID = "" }, store.Invalid, store.Facts{Field: "session", Problem: store.Malformed}},
+		"this session has a name":       {func(s *store.Session, _ *store.Details) { s.ID = "bob" }, store.HasName, store.Facts{Name: "bob"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			on, d := h.on("one", "s1"), good
 			c.change(&on, &d)
 			_, err := h.Register(t.Context(), on, d)
-			refused(t, err, c.kind)
+			says(t, err, c.code, c.facts)
 		})
 	}
 	if _, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "eve", Description: strings.Repeat("é", 280)}); err != nil {
@@ -84,17 +85,26 @@ func TestRegister_refused(t *testing.T) {
 func TestRegister_back(t *testing.T) {
 	const name = "bob"
 	details := store.Details{Name: name, Description: "is back", Paths: []string{"/workspace/new"}}
+	start := newClock().at
+	here := func(free time.Duration) store.Facts {
+		f := store.Facts{Name: name, Here: true, Seen: start}
+		if free != 0 {
+			f.Free = start.Add(free)
+		}
+		return f
+	}
 	for title, c := range map[string]struct {
 		before  func(*home, int64)
 		machine string
-		says    string // the reason of the refusal, empty for none
-		new     bool   // another agent of that name
+		code    store.Code // of the refusal, none when it comes back
+		says    store.Facts
+		new     bool // another agent of that name
 	}{
 		"while it can be woken in another session": {
-			func(h *home, _ int64) { ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob"))); h.forward(time.Hour) }, "one", "at work in another session on this machine", false,
+			func(h *home, _ int64) { ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob"))); h.forward(time.Hour) }, "one", store.NameTaken, here(0), false,
 		},
 		"heard in another session a moment ago": {
-			func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", "the name is yours from 2026-12-28 09:10 UTC on", false,
+			func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", store.NameTaken, here(10 * time.Minute), false,
 		},
 		"its watcher stopped a moment ago": {
 			func(h *home, _ int64) {
@@ -102,7 +112,7 @@ func TestRegister_back(t *testing.T) {
 				h.forward(5 * time.Hour)
 				ok(h.t, h.Unreachable(h.t.Context(), h.on("one", "bob")))
 				h.forward(10*time.Minute - time.Second)
-			}, "one", "the name is yours from 2026-12-28 14:10 UTC on", false,
+			}, "one", store.NameTaken, here(5*time.Hour + 10*time.Minute), false,
 		},
 		"its watcher stopped ten minutes ago": {
 			func(h *home, _ int64) {
@@ -110,7 +120,7 @@ func TestRegister_back(t *testing.T) {
 				h.forward(5 * time.Hour)
 				ok(h.t, h.Unreachable(h.t.Context(), h.on("one", "bob")))
 				h.forward(10 * time.Minute)
-			}, "one", "", false,
+			}, "one", "", store.Facts{}, false,
 		},
 		"the server started a moment ago": {
 			func(h *home, _ int64) {
@@ -119,20 +129,20 @@ func TestRegister_back(t *testing.T) {
 				h.open()
 				h.forward(10*time.Minute - time.Second)
 			},
-			"one", "the name is yours from 2026-12-28 14:10 UTC on", false,
+			"one", store.NameTaken, here(5*time.Hour + 10*time.Minute), false,
 		},
-		"its session is silent, nothing wakes it": {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "one", "", false},
-		"that, from another machine":              {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "two", "an agent on another machine", false},
-		"after its end":                           {func(h *home, _ int64) { h.end() }, "one", "", false},
+		"its session is silent, nothing wakes it": {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "one", "", store.Facts{}, false},
+		"that, from another machine":              {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "two", store.NameTaken, store.Facts{Name: name, Seen: start}, false},
+		"after its end":                           {func(h *home, _ int64) { h.end() }, "one", "", store.Facts{}, false},
 		"after its end, from another machine": {
-			func(h *home, _ int64) { h.end() }, "two", "on another machine, which can come back until 2027-01-01 09:00 UTC", false,
+			func(h *home, _ int64) { h.end() }, "two", store.NameWaits, store.Facts{Until: start.Add(4 * day)}, false,
 		},
-		"almost three days after its end":        {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "one", "", false},
-		"almost three days, from another":        {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "two", "another machine", false},
-		"three days after its end":               {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "one", "", true},
-		"three days after its end, from another": {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "two", "", true},
+		"almost three days after its end":        {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "one", "", store.Facts{}, false},
+		"almost three days, from another":        {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "two", store.NameWaits, store.Facts{Until: start.Add(4 * day)}, false},
+		"three days after its end":               {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "one", "", store.Facts{}, true},
+		"three days after its end, from another": {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "two", "", store.Facts{}, true},
 		"three days, all of them with the server off": {
-			func(h *home, _ int64) { h.end(); h.stop(); h.forward(3 * day); h.open() }, "two", "another machine", false,
+			func(h *home, _ int64) { h.end(); h.stop(); h.forward(3 * day); h.open() }, "two", store.NameWaits, store.Facts{Until: start.Add(7 * day)}, false,
 		},
 	} {
 		t.Run(title, func(t *testing.T) {
@@ -141,10 +151,8 @@ func TestRegister_back(t *testing.T) {
 			ok(t, h.Follow(t.Context(), first, store.Spot{Path: "/workspace/lib"}))
 			c.before(h, first)
 			a, err := h.Register(t.Context(), h.on(c.machine, "another"), details)
-			if c.says != "" {
-				if refused(t, err, store.Taken); err != nil && !strings.Contains(err.Error(), c.says) {
-					t.Errorf("the reason is %q, want %q in it", err, c.says)
-				}
+			if c.code != "" {
+				says(t, err, c.code, c.says)
 				return
 			}
 			ok(t, err)
@@ -162,7 +170,7 @@ func TestRegister_back(t *testing.T) {
 			}
 			_, err = h.Caller(t.Context(), h.on("one", name))
 			if !c.new {
-				refused(t, err, store.NoName) // the session it had before has it no longer
+				says(t, err, store.TakenOver, store.Facts{Name: name, Taken: h.now()}) // the session it had before has it no longer
 			}
 		})
 	}
@@ -195,7 +203,7 @@ func TestRegister_onlyTheName(t *testing.T) {
 				t.Errorf("days later the name leads to agent %d, want %d", a.ID, bob)
 			}
 			_, err = h.Register(t.Context(), h.on("two", "thief"), store.Details{Name: "bob", Description: "new"})
-			refused(t, err, store.Taken)
+			refused(t, err, store.NameTaken)
 		})
 	}
 }
@@ -237,14 +245,14 @@ func TestSet(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		to   store.Details
-		kind store.Kind
+		code store.Code
 	}{
 		"nothing":           {store.Details{}, store.Invalid},
-		"a name in use":     {store.Details{Name: "eve"}, store.Taken},
+		"a name in use":     {store.Details{Name: "eve"}, store.NameTaken},
 		"no name of agents": {store.Details{Name: "user"}, store.Invalid},
 	} {
 		_, err := h.Set(t.Context(), bob, c.to)
-		if refused(t, err, c.kind); t.Failed() {
+		if refused(t, err, c.code); t.Failed() {
 			t.Log(name)
 		}
 	}
@@ -270,17 +278,16 @@ func TestSet_name(t *testing.T) {
 		t.Errorf("the old name leads to %+v, want rob", a)
 	}
 	h.forward(11 * time.Minute) // nothing but the old name holds the other back
-	if err := take("bob"); err == nil || !strings.Contains(err.Error(), "was the name of @rob") {
-		t.Errorf("another agent takes the old name: %v, want that it was the name of @rob", err)
-	}
+	renamed := newClock().at
+	says(t, take("bob"), store.NameTaken, store.Facts{Name: "rob", Here: true, Seen: renamed, Free: renamed.Add(day)})
 	_, err := h.Register(t.Context(), h.on("one", "bob"), store.Details{Name: "bob", Description: "is @rob now"})
-	refused(t, err, store.Taken)
+	says(t, err, store.HasName, store.Facts{Name: "rob"})
 	rename("bob") // its own old name
 	rename("rob")
 	h.forward(day - time.Second)
 	_, err = h.Caller(t.Context(), h.on("one", "bob"))
 	ok(t, err)
-	refused(t, take("bob"), store.Taken)
+	refused(t, take("bob"), store.NameTaken)
 	h.forward(time.Second)
 	if all, err := h.Who(t.Context(), store.Filter{Name: "bob"}); err != nil || len(all) != 0 {
 		t.Errorf("a day later the old name leads to %v, %v, want nobody", names(all), err)
@@ -314,16 +321,16 @@ func TestSet_nameTwice(t *testing.T) {
 	rename("evi")
 	leads("eve", "evi")
 	leads("eva", "evi")
-	refused(t, take("eve"), store.Taken)
-	refused(t, take("eva"), store.Taken)
+	refused(t, take("eve"), store.NameTaken)
+	refused(t, take("eva"), store.NameTaken)
 	rename("eve") // back to its first name
 	leads("evi", "eve")
 	leads("eva", "eve")
 	c.forward(12 * time.Hour)
 	c.heard("ann", "eve")
 	leads("eva", "eve")
-	refused(t, take("evi"), store.Taken)
-	refused(t, take("eve"), store.Taken)
+	refused(t, take("evi"), store.NameTaken)
+	refused(t, take("eve"), store.NameTaken)
 	c.forward(12 * time.Hour)
 	ok(t, take("eva"))
 }

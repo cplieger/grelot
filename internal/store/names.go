@@ -5,6 +5,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -31,8 +32,8 @@ type Details struct {
 
 // Machine returns the number of the machine with a name, a new one the first time.
 func (s *Store) Machine(ctx context.Context, name string) (int64, error) {
-	if !oneLine(name, 128) {
-		return 0, refuse(Invalid, "a machine's name is one line of 1 to 128 characters")
+	if err := oneLine("machine", name, 128); err != nil {
+		return 0, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (int64, error) {
 		if err := w.run(ctx, "insert into machines(name, created_at) values(?, ?) on conflict(name) do nothing", name, w.now); err != nil {
@@ -52,8 +53,8 @@ func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, err
 	if err := d.check(); err != nil {
 		return Agent{}, err
 	}
-	if !oneLine(on.Tool, 64) || !oneLine(on.ID, 256) || on.Machine == 0 {
-		return Agent{}, refuse(Invalid, "a session needs its machine, its tool and a number of its own")
+	if on.Machine == 0 || oneLine("session", on.Tool, 64) != nil || oneLine("session", on.ID, 256) != nil {
+		return Agent{}, invalid("session", Malformed)
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
 		a, same, err := w.agentFor(ctx, on, d.Name)
@@ -62,7 +63,7 @@ func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, err
 		case a.ID != 0:
 			err = w.comeBack(ctx, a, on, same)
 		case d.Description == "":
-			err = refuse(Invalid, "nobody has the name @%s: say what you do with --desc, and it is yours", d.Name)
+			err = invalid("description", Required)
 		default:
 			a.ID, err = w.newAgent(ctx, on, d.Name)
 		}
@@ -81,15 +82,15 @@ func (w work) agentFor(ctx context.Context, on Session, name string) (held Agent
 		return held, false, err
 	}
 	if known && mine.Ended.IsZero() && mine.Name != name {
-		return held, false, refuse(Taken, "this session is @%s: `grelot set --name %s` changes that", mine.Name, name)
+		return held, false, refuse(HasName, Facts{Name: mine.Name})
 	}
 	held, found, err := w.byName(ctx, name)
 	if err != nil {
 		return held, false, err
 	}
 	same = found && held.ID == mine.ID && held.Name == name
-	if found && !same {
-		err = w.mayTake(held, on, name)
+	if found && !same && !w.canTake(held, on, name) {
+		err = w.taken(ctx, held, name, on.Machine)
 	}
 	if err == nil && known && !same {
 		err = w.run(ctx, "update agents set session = null where id = ?", mine.ID)
@@ -101,22 +102,33 @@ func (w work) bySession(ctx context.Context, on Session) (Agent, bool, error) {
 	return sqlitestore.One(ctx, w, scanAgent, agentOf, on.Machine, on.Tool, on.ID)
 }
 
-// mayTake refuses a session that wants the name of held and is not its agent.
-func (w work) mayTake(held Agent, on Session, name string) error {
-	quiet := at(max(held.Heard.UnixMilli(), held.Idle.UnixMilli(), w.started)).Add(rule.SessionQuiet)
+// canTake reports whether a session that is new on its machine is taken for held.
+func (w work) canTake(held Agent, on Session, name string) bool {
+	return held.Name == name && held.MachineID == on.Machine &&
+		(!held.Ended.IsZero() || !held.Idle.IsZero() && !w.time().Before(w.quiet(held)))
+}
+
+// quiet is when a session that nothing can wake has been silent for long enough.
+func (w work) quiet(a Agent) time.Time {
+	return at(max(a.Heard.UnixMilli(), a.Idle.UnixMilli(), w.started)).Add(rule.SessionQuiet)
+}
+
+// taken refuses the name that leads to held to somebody on a machine.
+func (w work) taken(ctx context.Context, held Agent, name string, machine int64) error {
+	f := Facts{Name: held.Name, Here: held.MachineID == machine, Seen: held.Heard}
 	switch {
 	case held.Name != name:
-		return refuse(Taken, "@%s was the name of @%s a short while ago and still leads there: choose another name", name, held.Name)
-	case held.MachineID != on.Machine && !held.Ended.IsZero():
-		return refuse(Taken, "@%s belongs to an agent on another machine, which can come back until %s: choose another name", name, clock(held.Ends))
-	case held.MachineID != on.Machine:
-		return refuse(Taken, "@%s is an agent on another machine: choose another name", name)
-	case held.Ended.IsZero() && held.Idle.IsZero():
-		return refuse(Taken, "@%s is at work in another session on this machine, and can be woken there: choose another name. If that session is gone, try again in a few minutes", name)
-	case held.Ended.IsZero() && w.time().Before(quiet):
-		return refuse(Taken, "@%s was at work in another session on this machine a moment ago: choose another name. If that session is gone, the name is yours from %s on", name, clock(quiet))
+		until, _, err := one[int64](ctx, w, "select until_at from names where name = ?", name)
+		if err != nil {
+			return err
+		}
+		f.Free = at(until)
+	case !held.Ended.IsZero():
+		return refuse(NameWaits, Facts{Here: f.Here, Until: held.Ends})
+	case f.Here && !held.Idle.IsZero():
+		f.Free = w.quiet(held)
 	}
-	return nil
+	return refuse(NameTaken, f)
 }
 
 func (w work) newAgent(ctx context.Context, on Session, name string) (int64, error) {
@@ -155,7 +167,7 @@ func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) erro
 // [rule.OldNameLeads].
 func (s *Store) Set(ctx context.Context, agent int64, d Details) (Agent, error) {
 	if d.Name == "" && d.Description == "" && d.Paths == nil {
-		return Agent{}, refuse(Invalid, "nothing to change: say a name, a description or paths")
+		return Agent{}, invalid("", Required)
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
 		me, err := w.living(ctx, agent)
@@ -164,7 +176,7 @@ func (s *Store) Set(ctx context.Context, agent int64, d Details) (Agent, error) 
 		}
 		d.Name = cmp.Or(d.Name, me.Name)
 		if err = d.check(); err == nil && d.Name != me.Name {
-			err = w.rename(ctx, agent, d.Name)
+			err = w.rename(ctx, me, d.Name)
 		}
 		if err != nil {
 			return Agent{}, err
@@ -173,21 +185,21 @@ func (s *Store) Set(ctx context.Context, agent int64, d Details) (Agent, error) 
 	})
 }
 
-func (w work) rename(ctx context.Context, agent int64, name string) error {
+func (w work) rename(ctx context.Context, me Agent, name string) error {
 	held, found, err := w.byName(ctx, name)
-	if err == nil && found && held.ID != agent {
-		err = refuse(Taken, "@%s belongs to another agent: choose another name", name)
+	if err == nil && found && held.ID != me.ID {
+		err = w.taken(ctx, held, name, me.MachineID)
 	}
 	if err == nil {
-		err = w.run(ctx, "update names set until_at = ? where agent = ? and until_at is null", w.now+millis(rule.OldNameLeads), agent)
+		err = w.run(ctx, "update names set until_at = ? where agent = ? and until_at is null", w.now+millis(rule.OldNameLeads), me.ID)
 	}
 	if err == nil {
-		err = w.leadTo(ctx, name, agent)
+		err = w.leadTo(ctx, name, me.ID)
 	}
 	if err != nil {
 		return err
 	}
-	return w.run(ctx, "update agents set name = ? where id = ?", name, agent)
+	return w.run(ctx, "update agents set name = ? where id = ?", name, me.ID)
 }
 
 // describe saves the description and the paths, where the agent says them.
@@ -217,39 +229,44 @@ func (w work) living(ctx context.Context, id int64) (Agent, error) {
 	return a, nil
 }
 
-// ended says why one that acts has no name.
+// ended refuses one that acts and has no name, or not any more.
 func (w work) ended(a Agent) error {
-	switch {
-	case a.Name == "":
-		return refuse(NoName, "this session has no name yet: `grelot register <name> --desc \"<what you do>\" --paths <path>,...`")
-	case a.gone(w.time()):
-		return refuse(NoName, "the name @%s ended at %s, too long ago to come back to it: `grelot register <name> --desc \"<what you do>\" --paths <path>,...`", a.Name, clock(a.Ended))
+	f := Facts{Name: a.Name, Ended: a.Ended}
+	if !a.gone(w.time()) {
+		f.Until = a.Ends
 	}
-	return refuse(NoName, "the name @%s ended at %s, after %d hours without a sign of you: `grelot register %s` brings it back until %s",
-		a.Name, clock(a.Ended), int(rule.NameLasts.Hours()), a.Name, clock(a.Ends))
+	return refuse(NotRegistered, f)
 }
 
 func (d *Details) check() error {
-	switch {
-	case !rule.ValidName(d.Name):
-		return refuse(Invalid, "%q cannot be a name: take 2 to 48 small letters, digits and dashes, such as <repository>-<what you do>. user, all, here, everyone and mine are taken", d.Name)
-	case d.Description != "" && !oneLine(d.Description, rule.MaxDescription):
-		return refuse(Invalid, "say what you do in one line of 1 to %d characters", rule.MaxDescription)
+	if !rule.ValidName(d.Name) {
+		return invalid("name", Malformed)
 	}
-	for _, p := range d.Paths {
-		if err := checkPath(p); err != nil {
+	if d.Description != "" {
+		if err := oneLine("description", d.Description, rule.MaxDescription); err != nil {
+			return err
+		}
+	}
+	for i, p := range d.Paths {
+		if err := checkPath(fmt.Sprintf("paths[%d]", i), p); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// oneLine reports whether s is a text of 1 to most characters without a control
+// oneLine refuses all but a text of 1 to most characters without a control
 // character.
-func oneLine(s string, most int) bool {
-	return strings.TrimSpace(s) != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= most && !strings.ContainsFunc(s, unicode.IsControl)
+func oneLine(field, s string, most int) error {
+	switch {
+	case strings.TrimSpace(s) == "":
+		return invalid(field, Required)
+	case !utf8.ValidString(s), strings.ContainsFunc(s, unicode.IsControl):
+		return invalid(field, Malformed)
+	case utf8.RuneCountInString(s) > most:
+		return tooLong(field, most, "characters")
+	}
+	return nil
 }
-
-func clock(t time.Time) string { return t.Format("2006-01-02 15:04 UTC") }
 
 const agentOf = agentFields + "where a.machine = ? and a.tool = ? and a.session = ?"

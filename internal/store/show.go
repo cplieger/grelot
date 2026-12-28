@@ -60,7 +60,7 @@ const (
 
 // At lists what lies at a path and below it.
 func (s *Store) At(ctx context.Context, reader int64, path string, p Page) (List, error) {
-	if err := checkPath(path); err != nil {
+	if err := checkPath("at", path); err != nil {
 		return List{}, err
 	}
 	below := strings.TrimSuffix(path, "/") + "/"
@@ -71,22 +71,22 @@ func (s *Store) At(ctx context.Context, reader int64, path string, p Page) (List
 
 // With lists what was sent to an agent, or to the user.
 func (s *Store) With(ctx context.Context, reader int64, name string, p Page) (List, error) {
-	return s.of(ctx, reader, name, p, linesTo)
+	return s.of(ctx, reader, "with", name, p, linesTo)
 }
 
 // By lists what an agent, or the user, has written, answers too.
 func (s *Store) By(ctx context.Context, reader int64, name string, p Page) (List, error) {
-	return s.of(ctx, reader, name, p, linesBy)
+	return s.of(ctx, reader, "by", name, p, linesBy)
 }
 
-func (s *Store) of(ctx context.Context, reader int64, name string, p Page, query string) (List, error) {
+func (s *Store) of(ctx context.Context, reader int64, field, name string, p Page, query string) (List, error) {
 	return seen(ctx, s, func(ctx context.Context, w work) (List, error) {
 		c, err := w.called(ctx, []string{name})
 		if err != nil {
 			return List{}, err
 		}
 		if len(c.who) == 0 {
-			return List{}, refuse(NotFound, "nobody is called @%s: `grelot who` lists all agents", name)
+			return List{}, refuse(NoAgent, Facts{Field: field})
 		}
 		return w.list(ctx, reader, p, query, c.who[0].Agent)
 	})

@@ -66,9 +66,9 @@ func TestFollow_path(t *testing.T) {
 	if a := h.who("bob"); len(a.Follows) != 0 || !slices.Equal(a.Paths, []string{"/workspace/x"}) {
 		t.Errorf("follows %q, works at %q, want only the work: what one works on is heard anyway", a.Follows, a.Paths)
 	}
-	refused(t, h.Unfollow(t.Context(), bob, x), store.NotFound)
+	refused(t, h.Unfollow(t.Context(), bob, x), store.NotFollowed)
 	refused(t, h.Follow(t.Context(), bob, store.Spot{Path: "x"}), store.Invalid)
 	refused(t, h.Follow(t.Context(), bob, store.Spot{}), store.Invalid)
 	refused(t, h.Follow(t.Context(), bob, store.Spot{Path: "/x", Item: 1}), store.Invalid)
-	refused(t, h.Follow(t.Context(), bob, store.Spot{Item: 99}), store.NotFound)
+	refused(t, h.Follow(t.Context(), bob, store.Spot{Item: 99}), store.NoItem)
 }

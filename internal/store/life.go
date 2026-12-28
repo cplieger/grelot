@@ -46,7 +46,7 @@ func (w work) caller(ctx context.Context, on Session) (Agent, error) {
 			return me, err
 		}
 		if taken {
-			return me, refuse(NoName, "another session on this machine took the name @%s at %s: `grelot register <another name> --desc \"<what you do>\"`", name, clock(time.UnixMilli(at).UTC()))
+			return me, refuse(TakenOver, Facts{Name: name, Taken: time.UnixMilli(at).UTC()})
 		}
 	}
 	return me, w.ended(me)
@@ -55,7 +55,7 @@ func (w work) caller(ctx context.Context, on Session) (Agent, error) {
 // Reachable notes that something is there to wake the agent of a session: its
 // watcher runs, or a push was taken. That is a sign of life too, unless a wake
 // brought no reaction. Like all that is said for a session, it is refused with
-// [NoName] once the name belongs to another one: its watcher can stop then.
+// [TakenOver] once the name belongs to another one: its watcher can stop then.
 func (s *Store) Reachable(ctx context.Context, on Session) error {
 	return s.life(ctx, on, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
 		where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, millis(rule.NameLasts), often)

@@ -224,7 +224,7 @@ func TestPrinted(t *testing.T) {
 		c.forward(time.Hour)
 		_, err := c.Register(t.Context(), c.session("eve-2"), store.Details{Name: "eve"})
 		ok(t, err)
-		refused(t, c.Printed(t.Context(), c.session("eve"), in.Given), store.NoName)
+		refused(t, c.Printed(t.Context(), c.session("eve"), in.Given), store.TakenOver)
 		same(t, "the inbox of the new session", c.give("eve", plenty), id)
 	})
 	t.Run("the first call arms the next wake", func(t *testing.T) {
@@ -287,9 +287,9 @@ func TestInbox_savedOrNot(t *testing.T) {
 		t.Errorf("afterwards it holds %v, want %d", numbers(in), id)
 	}
 	_, err := c.Inbox(t.Context(), 99, plenty)
-	refused(t, err, store.NoName)
+	refused(t, err, store.NotRegistered)
 	_, err = c.Unread(t.Context(), 99)
-	refused(t, err, store.NoName)
+	refused(t, err, store.NotRegistered)
 	_, err = c.Again(t.Context(), 99)
-	refused(t, err, store.NoName)
+	refused(t, err, store.NotRegistered)
 }

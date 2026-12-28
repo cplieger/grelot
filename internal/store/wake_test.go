@@ -60,7 +60,7 @@ func TestWake(t *testing.T) {
 	ok(t, c.WakeLost(t.Context(), c.session("eve"), wake))
 	step("the wake did not reach it", "eve", true)
 	_, err = c.Wake(t.Context(), c.session("nobody"))
-	refused(t, err, store.NoName)
+	refused(t, err, store.NotRegistered)
 }
 
 // What a watcher says about a wake is for that one, however late it comes.
@@ -133,9 +133,7 @@ func TestWake_anotherSession(t *testing.T) {
 		"Caller":      func() error { _, err := c.Caller(t.Context(), old); return err },
 	} {
 		err := call()
-		if refused(t, err, store.NoName); err != nil && !strings.Contains(err.Error(), "another session on this machine took the name @eve at "+taken.Format("2006-01-02 15:04")) {
-			t.Errorf("%s: the reason is %q", name, err)
-		}
+		says(t, err, store.TakenOver, store.Facts{Name: "eve", Taken: taken})
 		if after := c.dump(); after != before {
 			t.Errorf("%s of the session before has changed something", name)
 		}

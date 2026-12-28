@@ -41,7 +41,7 @@ func (w work) item(ctx context.Context, reader, id int64) (node, error) {
 		return n, err
 	}
 	if !found || !n.readers.Can(reader) {
-		return n, refuse(NotFound, "there is no item %d that you can read", id)
+		return n, refuse(NoItem, Facts{})
 	}
 	return n, nil
 }

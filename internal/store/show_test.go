@@ -117,7 +117,7 @@ func TestWithAndBy(t *testing.T) {
 		func() (store.List, error) { return c.By(t.Context(), c.id["eve"], "nobody", store.Page{}) },
 	} {
 		_, err := list()
-		refused(t, err, store.NotFound)
+		refused(t, err, store.NoAgent)
 	}
 }
 
@@ -149,9 +149,9 @@ func TestShow(t *testing.T) {
 		t.Errorf("a part holds %v, want %d", ids(s.Inside), in)
 	}
 	_, err := c.Show(t.Context(), c.by("joe"), 99, store.Part{})
-	refused(t, err, store.NotFound)
+	refused(t, err, store.NoItem)
 	_, err = c.Show(t.Context(), rule.Who{Agent: 99}, root, store.Part{})
-	refused(t, err, store.NoName)
+	refused(t, err, store.NotRegistered)
 }
 
 // "Opening is `show <number>` ..., never a list, a search": it moves the end of
