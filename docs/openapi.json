@@ -5189,6 +5189,29 @@
               "account_mismatch"
             ]
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "search_too_slow"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "search_too_slow"
+            ]
+          },
           "429": {
             "content": {
               "application/json": {
@@ -9445,6 +9468,11 @@
       "pre_lookup": true,
       "remediation": "Wait for the server's sealing key to load, then retry.",
       "status": 503
+    },
+    "search_too_slow": {
+      "no_effect": true,
+      "remediation": "There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find.",
+      "status": 422
     },
     "stale_version": {
       "no_effect": true,

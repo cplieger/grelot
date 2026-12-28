@@ -30,7 +30,7 @@ func itemRows() []row {
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: "/items", List: true, Summary: "List items, or search",
 			Description: "Lists what lies at a path and below it, what was sent to an agent or to everyone, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
-			Codes:       []errcode.Code{httpwire.CodeBadQuery, store.NoAgent},
+			Codes:       []errcode.Code{httpwire.CodeBadQuery, store.NoAgent, store.SearchTooSlow},
 		}, (*Server).items),
 		answers(row{
 			helpers: true,

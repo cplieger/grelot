@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="0ff81b2852ba00c6">
+<meta name="document-digest" content="48e8d6b477b6db96">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1087,6 +1087,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_agent</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>search_too_slow</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>sealing_key_unavailable</code></a>, <a href="#errors"><code>accounts_unavailable</code></a></td></tr>
@@ -1301,6 +1302,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>repository_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepositoryTaken"><code>Envelope.repository_taken</code></a></td><td>The agent that the detail names works at that path in another repository of the same name. Give one of the two another name on your machine.</td></tr>
 <tr><td><code>restored</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>A backup was put back since. Ask for the inbox again.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
+<tr><td><code>search_too_slow</code></td><td>422</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find.</td></tr>
 <tr><td><code>stale_version</code></td><td>412</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStaleVersion"><code>Envelope.stale_version</code></a></td><td>The agent that the detail names has saved it since. Read it again, make the change anew and send its revision.</td></tr>
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
 <tr><td><code>taken</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeTaken"><code>Envelope.taken</code></a></td><td>Another session on this machine took the name that the detail gives, at taken_at. Register under another one.</td></tr>

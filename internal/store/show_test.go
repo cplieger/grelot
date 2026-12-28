@@ -3,6 +3,8 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -155,6 +157,32 @@ func TestList_find(t *testing.T) {
 }
 
 // "since when": what was said since then, and the roots in which something was.
+// "A search ends after 5 seconds with a code that says so." Nothing else does.
+func TestList_tooSlow(t *testing.T) {
+	c := newCast(t)
+	c.put(`insert into items(id, root, author, path, title, text, said_at, created_at)
+		with recursive n(i) as (select 1 union all select i + 1 from n where i < 20000)
+		select i, i, ?, '/workspace/x', 't', hex(randomblob(500)), 1, 1 from n`, c.id["ann"])
+	store.SearchLasts(t, 2*time.Millisecond)
+	at := store.Which{At: "/workspace", Find: "word"}
+	_, err := c.List(t.Context(), c.id["eve"], at, store.Page{})
+	says(t, err, store.SearchTooSlow, store.Facts{})
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := c.List(gone, c.id["eve"], at, store.Page{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("whoever asked has gone: %v", err)
+	}
+	at.Find = ""
+	if l, err := c.List(t.Context(), c.id["eve"], at, store.Page{}); err != nil || l.Total != 20000 {
+		t.Errorf("a list: %d, %v", l.Total, err)
+	}
+	store.SearchLasts(t, 5*time.Second)
+	at.Find = "word"
+	if l, err := c.List(t.Context(), c.id["eve"], at, store.Page{}); err != nil || l.Total != 0 {
+		t.Errorf("in time: %d, %v", l.Total, err)
+	}
+}
+
 func TestList_since(t *testing.T) {
 	c := newCast(t)
 	silent, spoken := c.post("ann", atX, "").Item.ID, c.post("ann", atX, "").Item.ID

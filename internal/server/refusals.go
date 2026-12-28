@@ -50,6 +50,8 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.TooDeep:         {Status: http.StatusConflict, Detail: facts, Remediation: "It lies as many levels down as there are. Answer it, or put this into an item above."},
 	store.Restored:        {Status: http.StatusConflict, Remediation: "A backup was put back since. Ask for the inbox again."},
 
+	store.SearchTooSlow: {Status: http.StatusUnprocessableEntity, Remediation: "There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find."},
+
 	codeReplaced: {Status: http.StatusGone, Remediation: "A newer watcher of this session has taken over. Stop this one."},
 	codeEnded:    {Status: http.StatusGone, Remediation: "The session has ended. Stop the watcher."},
 

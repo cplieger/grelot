@@ -19,16 +19,17 @@ const (
 	NameWaits     errcode.Code = "name_waits"     // the name waits for its agent: Here, Until
 	// Name works in a copy of another repository at Path.
 	RepositoryTaken errcode.Code = "repository_taken"
-	NoAgent         errcode.Code = "no_agent"     // nobody it names is there: Field
-	NoItem          errcode.Code = "no_item"      // there is no such item, or none that the caller can read
-	NotFollowed     errcode.Code = "not_followed" // the agent does not follow this
-	NotYours        errcode.Code = "not_yours"    // somebody else wrote it
-	NoMessage       errcode.Code = "no_message"   // it is work, or a document
-	TakenBack       errcode.Code = "taken_back"   // its author took it back
-	HourOver        errcode.Code = "hour_over"    // it can no longer be changed
-	Newer           errcode.Code = "newer"        // Name has saved it since
-	TooDeep         errcode.Code = "too_deep"     // nothing goes deeper than Most levels
-	Restored        errcode.Code = "restored"     // the page or the wake is from before a backup was put back
+	NoAgent         errcode.Code = "no_agent"        // nobody it names is there: Field
+	NoItem          errcode.Code = "no_item"         // there is no such item, or none that the caller can read
+	NotFollowed     errcode.Code = "not_followed"    // the agent does not follow this
+	NotYours        errcode.Code = "not_yours"       // somebody else wrote it
+	NoMessage       errcode.Code = "no_message"      // it is work, or a document
+	TakenBack       errcode.Code = "taken_back"      // its author took it back
+	HourOver        errcode.Code = "hour_over"       // it can no longer be changed
+	Newer           errcode.Code = "newer"           // Name has saved it since
+	SearchTooSlow   errcode.Code = "search_too_slow" // it was ended before it had looked through all
+	TooDeep         errcode.Code = "too_deep"        // nothing goes deeper than Most levels
+	Restored        errcode.Code = "restored"        // the page or the wake is from before a backup was put back
 )
 
 // Facts are what whoever asked can be told. What is zero is not known, or has nothing

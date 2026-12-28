@@ -922,6 +922,7 @@ Errors of items.list
 | 404 Not Found | [`no_agent`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
+| 422 Unprocessable Entity | [`search_too_slow`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`sealing_key_unavailable`](#errors), [`accounts_unavailable`](#errors) |
@@ -1108,6 +1109,7 @@ Every error code
 | `repository_taken` | 409 | yes | no | | [`Envelope.repository_taken`](#shape-enveloperepository_taken) | The agent that the detail names works at that path in another repository of the same name. Give one of the two another name on your machine. |
 | `restored` | 409 | yes | no | | [the error envelope](#the-error-envelope) | A backup was put back since. Ask for the inbox again. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
+| `search_too_slow` | 422 | yes | no | | [the error envelope](#the-error-envelope) | There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find. |
 | `stale_version` | 412 | yes | no | | [`Envelope.stale_version`](#shape-envelopestale_version) | The agent that the detail names has saved it since. Read it again, make the change anew and send its revision. |
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `taken` | 403 | yes | yes | | [`Envelope.taken`](#shape-envelopetaken) | Another session on this machine took the name that the detail gives, at taken\_at. Register under another one. |

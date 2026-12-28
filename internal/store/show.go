@@ -74,14 +74,14 @@ const (
 	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
 	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
 
-	listAt   = "with" + hits + "select id from items indexed by items_path where " + atPath + " and said_at >= ?8" + tail
-	findAt   = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
-	listWith = "with" + hits + receives + " and r.said_at >= ?8" + tail
-	findWith = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
+	listAt       = "with" + hits + "select id from items indexed by items_path where " + atPath + " and said_at >= ?8" + tail
+	findAt       = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
+	listWith     = "with" + hits + receives + " and r.said_at >= ?8" + tail
+	findWith     = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
 	listEveryone = "with" + hits + "select id from " + forAll + " and said_at >= ?8" + tail
 	findEveryone = "with" + hits + "select i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
-	listBy   = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and " + readable + tail
-	findBy   = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
+	listBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and " + readable + tail
+	findBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 )
 
 const (
@@ -93,11 +93,27 @@ const (
 		lines + readable + " and i.id in (select id from lies) and +i.id > ?5 order by i.id limit ?4"
 )
 
+// searchLasts is after how long a search is ended. A test shortens it.
+var searchLasts = 5 * time.Second
+
 // List gives a page of what reader can read of all this.
 func (s *Store) List(ctx context.Context, reader int64, which Which, p Page) (List, error) {
 	if err := which.check(); err != nil {
 		return List{}, err
 	}
+	if which.Find == "" {
+		return s.list(ctx, reader, which, p)
+	}
+	within, cancel := context.WithTimeout(ctx, searchLasts)
+	defer cancel()
+	l, err := s.list(within, reader, which, p)
+	if err != nil && within.Err() != nil && ctx.Err() == nil {
+		err = refuse(SearchTooSlow, Facts{})
+	}
+	return l, err
+}
+
+func (s *Store) list(ctx context.Context, reader int64, which Which, p Page) (List, error) {
 	p.Limit = min(cmp.Or(max(p.Limit, 0), pageLimit), pageMost)
 	p.From = cmp.Or(p.From, math.MaxInt64)
 	return seen(ctx, s, func(ctx context.Context, w work) (List, error) {
