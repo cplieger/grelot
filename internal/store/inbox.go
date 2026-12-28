@@ -54,8 +54,8 @@ const (
 // item, and arms the next wake. It gives the same again until [Store.Printed] says
 // that the agent has it.
 func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (Inbox, error) {
-		if err := w.armed(ctx, agent); err != nil {
+	return left(ctx, s, func(ctx context.Context, w work, leave bool) (Inbox, error) {
+		if err := w.armed(ctx, agent, leave); err != nil {
 			return Inbox{}, err
 		}
 		in, err := w.page(ctx, agent, bytes)
@@ -111,8 +111,8 @@ func (s *Store) Printed(ctx context.Context, on Session, g Given) error {
 // Again gives the last page that was printed once more, without what has changed or
 // ended since.
 func (s *Store) Again(ctx context.Context, agent int64) (Inbox, error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (Inbox, error) {
-		if err := w.armed(ctx, agent); err != nil {
+	return left(ctx, s, func(ctx context.Context, w work, leave bool) (Inbox, error) {
+		if err := w.armed(ctx, agent, leave); err != nil {
 			return Inbox{}, err
 		}
 		page, err := sqlitestore.All(ctx, w, func(r *sql.Rows) (Entry, error) {

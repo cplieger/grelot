@@ -201,37 +201,29 @@ type Reader struct {
 
 // Show opens an item, which moves the end of finished work.
 func (s *Store) Show(ctx context.Context, by rule.Who, id int64, p Part) (Shown, error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (Shown, error) {
-		n, err := w.canRead(ctx, by, id)
-		if err == nil {
-			err = w.run(ctx, "update items set opened_at = ? where id = ?", w.now, n.root)
-		}
-		if err == nil {
-			err = w.reckon(ctx, n.root)
-		}
-		if err != nil {
-			return Shown{}, err
-		}
-		return w.shown(ctx, by.Agent, n, p)
-	})
+	return left(ctx, s, func(ctx context.Context, w work, leave bool) (Shown, error) { return w.show(ctx, by, id, p, leave) })
 }
 
 // Look shows the same without opening it, for a page that reads itself again.
 func (s *Store) Look(ctx context.Context, by rule.Who, id int64, p Part) (Shown, error) {
-	return seen(ctx, s, func(ctx context.Context, w work) (Shown, error) {
-		n, err := w.canRead(ctx, by, id)
-		if err != nil {
-			return Shown{}, err
-		}
-		return w.shown(ctx, by.Agent, n, p)
-	})
+	return seen(ctx, s, func(ctx context.Context, w work) (Shown, error) { return w.show(ctx, by, id, p, false) })
 }
 
-func (w work) canRead(ctx context.Context, by rule.Who, id int64) (node, error) {
-	if _, err := w.speaker(ctx, by); err != nil {
-		return node{}, err
+func (w work) show(ctx context.Context, by rule.Who, id int64, p Part, opens bool) (s Shown, err error) {
+	if _, err = w.speaker(ctx, by); err != nil {
+		return s, err
 	}
-	return w.item(ctx, by.Agent, id)
+	n, err := w.item(ctx, by.Agent, id)
+	if err == nil && opens {
+		err = w.run(ctx, "update items set opened_at = ? where id = ?", w.now, n.root)
+		if err == nil {
+			err = w.reckon(ctx, n.root)
+		}
+	}
+	if err != nil {
+		return s, err
+	}
+	return w.shown(ctx, by.Agent, n, p)
 }
 
 func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown, err error) {

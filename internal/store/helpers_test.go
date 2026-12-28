@@ -3,8 +3,10 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -42,6 +44,7 @@ type home struct {
 	*store.Store
 	*clock
 	t   testing.TB
+	log *bytes.Buffer
 	dir string
 }
 
@@ -57,7 +60,7 @@ func (h *home) forward(d time.Duration) time.Time {
 
 func newHome(t testing.TB) *home {
 	t.Helper()
-	h := &home{clock: newClock(), t: t, dir: filepath.Join(t.TempDir(), "data")}
+	h := &home{clock: newClock(), t: t, log: &bytes.Buffer{}, dir: filepath.Join(t.TempDir(), "data")}
 	h.open()
 	t.Cleanup(h.stop)
 	return h
@@ -65,7 +68,7 @@ func newHome(t testing.TB) *home {
 
 func (h *home) open() {
 	h.t.Helper()
-	s, err := store.Open(h.t.Context(), store.Config{Dir: h.dir, Version: "test", Now: h.now})
+	s, err := store.Open(h.t.Context(), store.Config{Dir: h.dir, Version: "test", Now: h.now, Logger: slog.New(slog.NewTextHandler(h.log, nil))})
 	if err != nil {
 		h.t.Fatalf("open the store: %v", err)
 	}

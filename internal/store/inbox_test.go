@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/sqlitestore"
-	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -276,17 +274,8 @@ func TestAgain(t *testing.T) {
 	again(three, four)
 }
 
-func TestInbox_savedOrNot(t *testing.T) {
+func TestInbox_ofNobody(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
-	undo := storetest.RefuseSaves(t, c.DB(), sqlitestore.ErrFull)
-	if in, err := c.Inbox(t.Context(), c.id["eve"], plenty); err == nil || len(in.Entries) != 0 {
-		t.Errorf("Inbox() = %v, %v, want the error alone: what is not marked is not given out", numbers(in), err)
-	}
-	undo()
-	if in := c.inbox("eve", plenty); !slices.Equal(numbers(in), []int64{id}) {
-		t.Errorf("afterwards it holds %v, want %d", numbers(in), id)
-	}
 	_, err := c.Inbox(t.Context(), 99, plenty)
 	refused(t, err, store.NotRegistered)
 	_, err = c.Unread(t.Context(), 99)

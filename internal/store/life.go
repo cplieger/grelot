@@ -16,19 +16,31 @@ const often = 60_000
 // Caller finds the agent of a session that asks for something. That is a sign of
 // life, and an answer to the wake it had.
 func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
+	due := false
+	find := func(ctx context.Context, w work, leave bool) (a Agent, err error) {
 		me, err := w.caller(ctx, on)
-		if err != nil {
-			return Agent{}, err
+		switch {
+		case err != nil:
+			return a, err
+		case leave:
+			err = w.run(ctx, "update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?4 where id = ?1 and "+unheard, me.ID, w.now, often, millis(rule.NameLasts))
+		default:
+			due, _, err = one[bool](ctx, w, "select "+unheard+" from agents where id = ?1", me.ID, w.now, often)
 		}
-		err = w.run(ctx, `update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?3
-			where id = ?1 and (heard_at not between ?2 - ?4 + 1 and ?2 or heard_at <= signalled_at or missed_at is not null)`, me.ID, w.now, millis(rule.NameLasts), often)
 		if err != nil {
-			return Agent{}, err
+			return a, err
 		}
 		return w.full(ctx, me.ID)
-	})
+	}
+	a, err := seen(ctx, s, func(ctx context.Context, w work) (Agent, error) { return find(ctx, w, false) })
+	if err != nil || !due {
+		return a, err
+	}
+	return left(ctx, s, find)
 }
+
+// unheard says that a sign of life at ?2 is to be saved.
+const unheard = "(heard_at not between ?2 - ?3 + 1 and ?2 or heard_at <= coalesce(signalled_at, -1) or missed_at is not null)"
 
 // caller is the agent of a session, refused when it has none, or not any more.
 func (w work) caller(ctx context.Context, on Session) (Agent, error) {

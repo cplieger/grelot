@@ -72,9 +72,10 @@ func (w work) marked(ctx context.Context, mark string) error {
 	return err
 }
 
-// armed lets the next wake come. A wake that was missed is settled with it.
-func (w work) armed(ctx context.Context, agent int64) error {
-	if _, err := w.living(ctx, agent); err != nil {
+// armed lets the next wake come of an agent that is there, or with leave not set only
+// looks for the agent. A wake that was missed is settled with it.
+func (w work) armed(ctx context.Context, agent int64, leave bool) error {
+	if _, err := w.living(ctx, agent); err != nil || !leave {
 		return err
 	}
 	return w.run(ctx, "update agents set signalled_at = null, missed_at = null where id = ? and signalled_at is not null", agent)

@@ -173,12 +173,17 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 	return out, err
 }
 
-// turn notes that a turn runs, or none any more. Where the store does not take that, the
-// agent counts as idle too early or too late, and what it asked is answered all the same.
+// turn notes that a turn runs, or none any more.
 func (s *Server) turn(ctx context.Context, on store.Session, runs bool) {
 	s.sessions.turn(on, runs)
-	if err := s.store.Turn(ctx, on, runs); !known(err) && ctx.Err() == nil {
-		s.log.ErrorContext(ctx, "turn.save.failed", "error_type", errorType(err))
+	s.noted(ctx, s.store.Turn(ctx, on, runs))
+}
+
+// noted logs that the store did not take what a session says of itself. The agent counts
+// as idle too early or too late then, and what it asked is answered all the same.
+func (s *Server) noted(ctx context.Context, err error) {
+	if !known(err) && ctx.Err() == nil {
+		s.log.ErrorContext(ctx, "session.save.failed", "error_type", errorType(err))
 	}
 }
 

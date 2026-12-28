@@ -43,7 +43,8 @@ var part = sqlitestore.Part{
 type Config struct {
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
-	// Logger takes what the library says about its files, slog.Default() when nil.
+	// Logger takes what the library says about its files, and that something was not
+	// saved which a read left behind. It is slog.Default() when nil.
 	Logger *slog.Logger
 	// Dir is the folder of the app's data. The live files lie in sqlite-live
 	// below it, the backups in backups.
@@ -64,6 +65,7 @@ type Store struct {
 	set *sqlitestore.Set
 	db  *sqlitestore.DB
 	now func() time.Time
+	log *slog.Logger
 
 	started int64
 }
@@ -81,9 +83,12 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{set: set, now: c.Now}
+	s := &Store{set: set, now: c.Now, log: c.Logger}
 	if s.now == nil {
 		s.now = time.Now
+	}
+	if s.log == nil {
+		s.log = slog.Default()
 	}
 	s.started = s.now().UnixMilli()
 	if s.db, err = set.DB(fileName); err == nil {
@@ -153,6 +158,17 @@ func saved[T any](ctx context.Context, s *Store, do func(context.Context, work) 
 // seen is what do reads, all of it from one moment.
 func seen[T any](ctx context.Context, s *Store, do func(context.Context, work) (T, error)) (T, error) {
 	return result(ctx, s, s.db.Read, do)
+}
+
+// left is what do reads, together with what that leaves behind: with leave it saves it. A
+// store that is full or busy is logged and stops no read.
+func left[T any](ctx context.Context, s *Store, do func(ctx context.Context, w work, leave bool) (T, error)) (T, error) {
+	v, err := saved(ctx, s, func(ctx context.Context, w work) (T, error) { return do(ctx, w, true) })
+	if !errors.Is(err, sqlitestore.ErrFull) && !errors.Is(err, sqlitestore.ErrBusy) {
+		return v, err
+	}
+	s.log.WarnContext(ctx, "store.trace.failed", "error", err.Error())
+	return seen(ctx, s, func(ctx context.Context, w work) (T, error) { return do(ctx, w, false) })
 }
 
 type during = func(context.Context, func(context.Context, *sqlitestore.Tx) error) error

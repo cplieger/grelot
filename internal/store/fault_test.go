@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
@@ -61,13 +63,8 @@ func TestRefusedSaves(t *testing.T) {
 			_, err := c.Register(ctx, store.Session{Machine: 1, Tool: "claude", ID: "new"}, store.Details{Name: "new", Description: "new"})
 			return err
 		},
-		"Standing": func(ctx context.Context) error { _, err := c.Standing(ctx, c.id["works"], true); return err },
 		"Set": func(ctx context.Context) error {
 			_, err := c.Set(ctx, c.id["ann"], store.Details{Name: "new"})
-			return err
-		},
-		"Caller": func(ctx context.Context) error {
-			_, err := c.Caller(ctx, store.Session{Machine: 1, Tool: "claude", ID: "ann"})
 			return err
 		},
 		"Reachable":   func(ctx context.Context) error { _, err := c.Reachable(ctx, c.session("ann")); return err },
@@ -92,10 +89,7 @@ func TestRefusedSaves(t *testing.T) {
 			return err
 		},
 		"Drop":    func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id); return err },
-		"Show":    func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id, store.Part{}); return err },
-		"Inbox":   func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
 		"Printed": func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
-		"Again":   func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },
 		"Wake":    func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows"), false); return err },
 	}
 	before := c.dump()
@@ -129,6 +123,52 @@ func TestRefusedSaves(t *testing.T) {
 	}
 }
 
+// "Reading comes first": a store that is full or busy stops no read, and what the read
+// would have left behind is only logged.
+func TestRefusedSaves_read(t *testing.T) {
+	for name, full := range map[string]error{"full": sqlitestore.ErrFull, "busy": sqlitestore.ErrBusy} {
+		t.Run(name, func(t *testing.T) {
+			c := newCast(t)
+			id := c.post("ann", toEve, "").Item.ID
+			wake := c.woken("eve")
+			ok(t, c.NoReaction(t.Context(), c.session("eve"), wake))
+			c.forward(day - time.Minute)
+			before := c.dump()
+			undo := storetest.RefuseSaves(t, c.DB(), full)
+			defer undo()
+			if a, err := c.Caller(t.Context(), store.Session{Machine: 1, Tool: "claude", ID: "eve"}); err != nil || a.ID != c.id["eve"] || a.Idle.IsZero() {
+				t.Errorf("Caller() = %+v, %v", a, err)
+			}
+			if n, err := c.Machine(t.Context(), "one"); err != nil || n != 1 {
+				t.Errorf("Machine() = %d, %v", n, err)
+			}
+			if in, err := c.Inbox(t.Context(), c.id["eve"], plenty); err != nil || !slices.Equal(numbers(in), []int64{id}) || in.Given.Waking == 0 {
+				t.Errorf("Inbox() = %+v, %v", in, err)
+			}
+			if _, err := c.Again(t.Context(), c.id["eve"]); err != nil {
+				t.Errorf("Again() = %v", err)
+			}
+			if got, err := c.Show(t.Context(), c.by("eve"), id, store.Part{}); err != nil || got.Item.ID != id {
+				t.Errorf("Show() = %+v, %v", got, err)
+			}
+			c.clock.forward(time.Minute)
+			if st, err := c.Standing(t.Context(), c.id["eve"], true); err != nil || st.New.Waking != 1 || st.Old {
+				t.Errorf("Standing() = %+v, %v", st, err)
+			}
+			if after := c.dump(); after != before {
+				t.Errorf("something was stored:\n%s\nbefore:\n%s", after, before)
+			}
+			if n := strings.Count(c.log.String(), "store.trace.failed"); n != 5 {
+				t.Errorf("the log says %d times that a trace was not saved, want 5:\n%s", n, c.log)
+			}
+			undo()
+			if a, err := c.Caller(t.Context(), c.session("eve")); err != nil || !a.Idle.IsZero() && !a.Heard.Equal(c.now()) {
+				t.Errorf("with room again Caller() = %+v, %v", a, err)
+			}
+		})
+	}
+}
+
 func TestFailedReads(t *testing.T) {
 	c := newCast(t)
 	id := c.post("ann", atX, "").Item.ID
@@ -139,6 +179,8 @@ func TestFailedReads(t *testing.T) {
 			_, err := c.List(ctx, c.id["ann"], store.Which{At: "/"}, store.Page{})
 			return err
 		},
+		"Machine":  func(ctx context.Context) error { _, err := c.Machine(ctx, "one"); return err },
+		"Caller":   func(ctx context.Context) error { _, err := c.Caller(ctx, c.session("ann")); return err },
 		"Look":     func(ctx context.Context) error { _, err := c.Look(ctx, c.by("ann"), id, store.Part{}); return err },
 		"Standing": func(ctx context.Context) error { _, err := c.Standing(ctx, c.id["ann"], true); return err },
 		"Unread":   func(ctx context.Context) error { _, err := c.Unread(ctx, c.id["ann"]); return err },

@@ -39,12 +39,18 @@ func (s *Store) Machine(ctx context.Context, name string) (int64, error) {
 	if err := oneLine("machine", name, 128); err != nil {
 		return 0, err
 	}
+	known := func(ctx context.Context, w work) (int64, error) {
+		id, _, err := one[int64](ctx, w, "select id from machines where name = ?", name)
+		return id, err
+	}
+	if id, err := seen(ctx, s, known); id != 0 || err != nil {
+		return id, err
+	}
 	return saved(ctx, s, func(ctx context.Context, w work) (int64, error) {
 		if err := w.run(ctx, "insert into machines(name, created_at) values(?, ?) on conflict(name) do nothing", name, w.now); err != nil {
 			return 0, err
 		}
-		id, _, err := one[int64](ctx, w, "select id from machines where name = ?", name)
-		return id, err
+		return known(ctx, w)
 	})
 }
 

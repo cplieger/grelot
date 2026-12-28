@@ -53,9 +53,8 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 	}
 	if q.WaitMS > 0 {
 		defer s.sessions.holds(me.on)() // until the page is noted as given out
-		if _, err := s.store.Reachable(ctx, me.on); err != nil {
-			return wire.Inbox{}, err
-		}
+		_, err := s.store.Reachable(ctx, me.on)
+		s.noted(ctx, err)
 		if err := s.untilWaking(ctx, me, time.Duration(q.WaitMS)*time.Millisecond); err != nil {
 			return wire.Inbox{}, err
 		}

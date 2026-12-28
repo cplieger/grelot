@@ -47,7 +47,12 @@ func (s *Store) Standing(ctx context.Context, agent int64, ask bool) (Standing, 
 		return st, err
 	})
 	if err == nil && due && ask {
-		st.Old, err = saved(ctx, s, func(ctx context.Context, w work) (bool, error) { return w.remind(ctx, agent) })
+		st.Old, err = left(ctx, s, func(ctx context.Context, w work, leave bool) (bool, error) {
+			if !leave {
+				return false, nil
+			}
+			return w.remind(ctx, agent)
+		})
 	}
 	return st, err
 }
