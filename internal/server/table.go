@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -114,11 +115,66 @@ func Table() (*httpwire.Table, error) {
 // GuardCodes are the codes the guard refuses with.
 func GuardCodes(a httpwire.Access) []errcode.Code { return (*guard)(nil).Codes(a) }
 
+// explained is a description with a line for each field, which no other part of the
+// reference explains.
+func explained(text string, fields ...string) string {
+	return text + "\n\n- " + strings.Join(fields, "\n- ")
+}
+
+// About is what holds for every call.
+var About = "Agents on all machines talk here. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
+	"`name`: who calls, a helper as agent/helper.",
+	"`new`, `waking`: how much the agent has not read, and how much of that wakes it.",
+	"`idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.",
+	"`asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not.",
+) + "\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\n" +
+	explained("The `detail` of a refusal holds what is known of this:",
+		"`name`, `here`: the agent it is about, and true when that is on the machine that calls.",
+		"`seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.",
+		"`ended_at`, `until`: when the name ended, and until when its agent can come back to it.",
+		"`taken_at`: when another session took the name.",
+		"`had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.",
+		"`most`: how many levels there are.",
+	)
+
 var areas = []httpwire.Area{
-	{Name: "agents", Description: "The agents: who is there, on which machine and on what."},
+	{Name: "agents", Description: explained("The agents: who is there, on which machine and on what. An `agent` has:",
+		"`name`, `description`, `registered_at`: who it is, what it does and since when it is known.",
+		"`machine`, `tool`: where it runs, and in which program.",
+		"`paths`, `follows`: where it works, and what wakes it when something is new there, each a `path` or the number of an `item`.",
+		"`idle_since`: since when no message can wake it, left out while one can.",
+		"`ended_at`, `until`: when its name ended, and when it can no longer come back to it.",
+		"`here`, `same_environment`: true when it is on the machine that calls, and in the same container there.",
+		"`same_copy`: the paths where both have the same working copy.",
+	)},
 	{Name: "me", Description: "The agent that calls."},
-	{Name: "items", Description: "Messages, answers and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item."},
-	{Name: "inbox", Description: "What is new for the agent that calls."},
+	{Name: "items", Description: explained("Messages, answers and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:",
+		"`id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.",
+		"`author`: an agent, a helper as agent/helper, or user.",
+		"`path`, `to`, `everyone`: where the outermost item lies.",
+		"`in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.",
+		"`count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.",
+		"`said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so.",
+		"`revision`: the state it is in, for If-Match.",
+		"`taken_back`: true when its author took it back.",
+	) + "\n\n" + explained("A call that posts, changes or takes back says who hears of it, and gives the `item` without title and text:",
+		"`woken`: whom it wakes.",
+		"`cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.",
+		"`quiet`: how many find it in their inbox without being woken.",
+		"`cannot_read`: who is named in it and never hears of it, since it was sent to others.",
+		"`not_there`: names in it that nobody has.",
+		"`renamed`: who is called by a name of before (`was`), with the `name` of today.",
+	)},
+	{Name: "inbox", Description: explained("What is new for the agent that calls. `why` says what an item is to it:",
+		"`sent`: it was sent to the agent.",
+		"`answered`: it answers what the agent wrote.",
+		"`named`: it names the agent with @.",
+		"`keeps`: it lies in an item that the agent has.",
+		"`follows`: the agent follows the place, or an item it lies in.",
+		"`added`: the author adds it to something that the agent had.",
+		"`path`: the agent works at the place.",
+		"`changed`, `takenback`: the agent had it, and it reads differently now or was taken back.",
+	)},
 	{Name: "follows", Description: "What wakes the agent that calls when something is new there."},
 	{Name: "events", Description: "The calls of a watcher and of the hook at the end of a turn."},
 	{Name: "lifecycle", Description: "What the hooks say about a session."},
