@@ -243,11 +243,13 @@ type ItemRef struct {
 }
 
 // ItemsQuery says which items one asks for: those at a path and below it, those that
-// were sent to an agent, or those it wrote. Just one of these is given.
+// were sent to an agent or to everyone, or those an agent wrote. Just one of these is
+// given.
 type ItemsQuery struct {
-	At   Path `json:"at,omitempty"`
-	With Name `json:"with,omitempty"`
-	By   Name `json:"by,omitempty"`
+	At       Path `json:"at,omitempty"`
+	With     Name `json:"with,omitempty"`
+	By       Name `json:"by,omitempty"`
+	Everyone bool `json:"everyone,omitempty"`
 	// Find gives only what has this in its title or text, also what lies in others.
 	Find Words `json:"find,omitempty"`
 	// Since gives only what was said, or was said something to, since then.

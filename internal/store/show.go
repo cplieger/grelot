@@ -16,14 +16,15 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// Which says what a list holds: the roots at one path and below it, the roots that
-// were sent to an agent, or all that an agent wrote. Just one of these is given.
+// Which says what a list holds: the roots at one path and below it, those that were sent
+// to an agent or to everyone, or all that an agent wrote. Just one of these is given.
 type Which struct {
-	Since time.Time // only what was said, or had something said to it, since then
-	At    string
-	With  string // an agent or the user, by name
-	By    string // the same
-	Find  string // only what has this in its title or text, also inside the roots
+	Since    time.Time // only what was said, or had something said to it, since then
+	At       string
+	With     string // an agent or the user, by name
+	By       string // the same
+	Find     string // only what has this in its title or text, also inside the roots
+	Everyone bool
 }
 
 // Page says which part of a list one wants.
@@ -69,6 +70,7 @@ const (
 	found  = " and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\')"
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " order by id limit -1) r"
+	forAll   = "items indexed by items_everyone where everyone = 1"
 	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
 	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
 
@@ -76,6 +78,8 @@ const (
 	findAt   = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
 	listWith = "with" + hits + receives + " and r.said_at >= ?8" + tail
 	findWith = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
+	listEveryone = "with" + hits + "select id from " + forAll + " and said_at >= ?8" + tail
+	findEveryone = "with" + hits + "select i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
 	listBy   = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and " + readable + tail
 	findBy   = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 )
@@ -117,13 +121,16 @@ func (s *Store) List(ctx context.Context, reader int64, which Which, p Page) (Li
 
 func (which Which) check() error {
 	place := ""
-	for _, p := range [][2]string{{"at", which.At}, {"with", which.With}, {"by", which.By}} {
+	for _, p := range []struct {
+		name  string
+		given bool
+	}{{"at", which.At != ""}, {"with", which.With != ""}, {"by", which.By != ""}, {"everyone", which.Everyone}} {
 		switch {
-		case p[1] == "":
+		case !p.given:
 		case place != "":
-			return invalid(p[0], errcode.FieldDuplicate)
+			return invalid(p.name, errcode.FieldDuplicate)
 		default:
-			place = p[0]
+			place = p.name
 		}
 	}
 	switch place {
@@ -140,6 +147,9 @@ func (w work) listing(ctx context.Context, which Which) (query string, args []an
 	since, find := int64(math.MinInt64), "%"+unlike.Replace(which.Find)+"%"
 	if !which.Since.IsZero() {
 		since = which.Since.UnixMilli()
+	}
+	if which.Everyone {
+		return either(which.Find, listEveryone, findEveryone), []any{nil, nil, nil, since, find}, nil
 	}
 	if which.At != "" {
 		below := strings.TrimSuffix(which.At, "/")

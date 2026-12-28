@@ -122,6 +122,7 @@ CREATE INDEX items_answers on items(answers) where answers is not null;
 CREATE INDEX items_asks on items(root, closed_at) where asks = 1;
 CREATE INDEX items_author on items(author, id);
 CREATE INDEX items_ends on items(ends_at) where ends_at is not null;
+CREATE INDEX items_everyone on items(everyone, id, said_at) where everyone = 1;
 CREATE INDEX items_free on items(first desc, id) where state = 'open' and owner is null;
 CREATE INDEX items_owner on items(owner) where owner is not null;
 CREATE INDEX items_parent on items(parent, state) where parent is not null;

@@ -76,6 +76,7 @@ create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;
 create index items_answers on items(answers) where answers is not null;
 create index items_path on items(path, id, said_at) where path is not null;
+create index items_everyone on items(everyone, id, said_at) where everyone = 1;
 create index items_author on items(author, id);
 create index items_owner on items(owner) where owner is not null;
 create index items_free on items(first desc, id) where state = 'open' and owner is null;

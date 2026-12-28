@@ -223,6 +223,14 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if got := ids(c.joe.list("by", "eve").Items); !slices.Equal(got, []wire.Number{answer}) {
 				t.Errorf("eve wrote %v", got)
 			}
+			said := c.ann.post(wire.NewItem{Everyone: true, Title: "the backup moves"}).Item.ID
+			yes := c.eve.post(wire.NewItem{Answers: said, Text: "good, the BACKUP can wait"}).Item.ID
+			if got := ids(c.joe.list("everyone", "true").Items); !slices.Equal(got, []wire.Number{said}) {
+				t.Errorf("sent to everyone: %v, want %d", got, said)
+			}
+			if got := ids(c.joe.list("everyone", "true", "find", "backup").Items); !slices.Equal(got, []wire.Number{yes, said}) {
+				t.Errorf("found in that: %v, want %d and %d", got, yes, said)
+			}
 			letter := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item
 			if got := ids(c.eve.list("with", "eve", "since", letter.CreatedAt.Format("2006-01-02T15:04:05.000Z")).Items); !slices.Equal(got, []wire.Number{letter.ID}) {
 				t.Errorf("with eve lies %v", got)
@@ -231,6 +239,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 		func(t *testing.T, c cast) {
 			field(t, c.ann.refused("bad_query", "GET", "/api/items", nil), "at", "required")
 			field(t, c.ann.refused("bad_query", "GET", "/api/items?at=/&by=ann", nil), "by", "duplicate")
+			field(t, c.ann.refused("bad_query", "GET", "/api/items?everyone=true&with=ann", nil), "everyone", "duplicate")
 			field(t, c.ann.refused("no_agent", "GET", "/api/items?with=nobody", nil), "with", "no_agent")
 			c.ann.post(wire.NewItem{Path: "/x"})
 			c.ann.post(wire.NewItem{Path: "/x"})

@@ -40,6 +40,8 @@ func Lists() map[string]Query {
 		"what is found at a path":     {findAt, items},
 		"what was sent to one":        {listWith, append(items, "receivers")},
 		"what is found with one":      {findWith, append(items, "receivers")},
+		"what everyone was sent":      {listEveryone, items},
+		"what is found with everyone": {findEveryone, items},
 		"what one wrote":              {listBy, append(items, "receivers")},
 		"what is found by one":        {findBy, append(items, "receivers")},
 		"a page of items":             {theseItems, append(items, "receivers")},

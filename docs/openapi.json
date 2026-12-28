@@ -4865,7 +4865,7 @@
     },
     "/api/items": {
       "get": {
-        "description": "Lists what lies at a path and below it, what was sent to an agent, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
+        "description": "Lists what lies at a path and below it, what was sent to an agent or to everyone, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
         "operationId": "items.list",
         "parameters": [
           {
@@ -4919,6 +4919,14 @@
               "type": "string",
               "x-max-bytes": 48,
               "x-min-bytes": 2
+            }
+          },
+          {
+            "in": "query",
+            "name": "everyone",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {

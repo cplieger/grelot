@@ -86,6 +86,8 @@ func TestQueries_large(t *testing.T) {
 		"a list of paths counts numbers, not texts":              {"what lies at a path", "COVERING INDEX items_path", "SCAN items"},
 		"a search at a path looks only at what lies there":       {"what is found at a path", "SEARCH i USING INDEX items_root", "SCAN i "},
 		"what one wrote is looked up":                            {"what one wrote", "items_author", "SCAN i "},
+		"what everyone was sent is looked up":                    {"what everyone was sent", "COVERING INDEX items_everyone", "SCAN items USING INTEGER"},
+		"a search in that looks only at what lies there":         {"what is found with everyone", "SEARCH i USING INDEX items_root", "SCAN i "},
 		"what was sent to one is looked up":                      {"what was sent to one", "receivers_agent", "SCAN t"},
 		"the last word in a root is the end of an index":         {"a page of items", "SEARCH c USING INDEX items_root (root=?)", "B-TREE FOR ORDER BY"},
 		"what lies in a root begins where the page does":         {"what lies in a root", "items_root (root=? AND rowid>?)", "B-TREE FOR ORDER BY"},

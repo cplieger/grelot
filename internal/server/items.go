@@ -29,7 +29,7 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: "/items", List: true, Summary: "List items, or search",
-			Description: "Lists what lies at a path and below it, what was sent to an agent, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
+			Description: "Lists what lies at a path and below it, what was sent to an agent or to everyone, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
 			Codes:       []errcode.Code{httpwire.CodeBadQuery, store.NoAgent},
 		}, (*Server).items),
 		answers(row{
@@ -127,7 +127,7 @@ func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery,
 		}
 	}
 	q := c.Query
-	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Find: string(q.Find), Since: q.Since}, p)
+	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Find: string(q.Find), Since: q.Since}, p)
 	if err != nil {
 		return itemsPage{}, err
 	}

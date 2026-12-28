@@ -120,7 +120,7 @@ func TestWhoCanRead(t *testing.T) {
 			}
 		}
 	}
-	everywhere := map[string]store.Which{"found at any path": {At: "/", Find: "t"}, "found with eve": {With: "eve", Find: "t"}}
+	everywhere := map[string]store.Which{"found at any path": {At: "/", Find: "t"}, "found with eve": {With: "eve", Find: "t"}, "found with everyone": {Everyone: true, Find: "t"}}
 	for _, author := range []string{"ann", "eve", "far"} {
 		everywhere["found by "+author] = store.Which{By: author, Find: "t"}
 	}
@@ -146,6 +146,15 @@ func TestWhoCanRead(t *testing.T) {
 	for reader, want := range some {
 		if got := slices.Contains(with.sees(reader), private); got != want {
 			t.Errorf("%s sees %s = %t, want %t", reader, with.name, got, want)
+		}
+	}
+	for name, i := range items {
+		for reader := range i.readers {
+			l, err := c.List(t.Context(), c.id[reader], store.Which{Everyone: true}, store.Page{})
+			ok(t, err)
+			if got := slices.Contains(ids(l.Items), i.id); got != (i.id == here) {
+				t.Errorf("%s: %s sees it among what was sent to everyone = %t", name, reader, got)
+			}
 		}
 	}
 	refused(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: inside}), store.NoItem)

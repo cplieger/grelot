@@ -884,7 +884,7 @@ Errors of items.get
 
 List items, or search
 
-Lists what lies at a path and below it, what was sent to an agent, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.
+Lists what lies at a path and below it, what was sent to an agent or to everyone, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.
 
 Access\: an API key
 
@@ -899,6 +899,7 @@ Parameters of items.list
 | `at` | query | no | string | `1` to `1024` bytes | |
 | `with` | query | no | string | `2` to `48` bytes | |
 | `by` | query | no | string | `2` to `48` bytes | |
+| `everyone` | query | no | boolean | | |
 | `find` | query | no | string | `1` to `200` bytes | |
 | `since` | query | no | string | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` | |
 | `Grelot-Machine` | header | yes | string | at most `128` characters; pattern `"^[\\x20-\\x7E]*$"` | The name of the machine that calls, the same in every call from it. |
