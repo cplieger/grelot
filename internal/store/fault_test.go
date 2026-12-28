@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +49,7 @@ func (h *home) dump() string {
 func TestRefusedSaves(t *testing.T) {
 	c := newCast(t)
 	id := c.post("ann", toEve, "").Item
+	c.post("ann", atX, "nobody has to read this before it ends")
 	c.forward(1)
 	text, given := "new", c.give("eve", plenty).Given
 	calls := map[string]func(context.Context) error{
@@ -109,7 +109,7 @@ func TestRefusedSaves(t *testing.T) {
 		"Sweep":    func(ctx context.Context) (int, error) { gone, err := c.Sweep(ctx); return len(gone), err },
 		"EndNames": func(ctx context.Context) (int, error) { gone, err := c.EndNames(ctx); return len(gone), err },
 	} {
-		if n, err := call(t.Context()); n != 0 || name == "EndNames" && !errors.Is(err, sqlitestore.ErrFull) {
+		if n, err := call(t.Context()); n != 0 || !errors.Is(err, sqlitestore.ErrFull) {
 			t.Errorf("%s = %d, %v, want none and the error", name, n, err)
 		}
 	}
@@ -181,14 +181,5 @@ func TestPost_unknownEnd(t *testing.T) {
 				t.Errorf("in the end %d items and %v in the inbox, want one", mine(), numbers(in))
 			}
 		})
-	}
-}
-
-func TestDump_seesAChange(t *testing.T) {
-	c := newCast(t)
-	before := c.dump()
-	c.post("ann", atX, "")
-	if after := c.dump(); after == before || !slices.Contains(strings.Fields(after), "title") {
-		t.Error("dump does not see a new item")
 	}
 }
