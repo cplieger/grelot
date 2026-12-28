@@ -39,8 +39,8 @@ func (w work) end(ctx context.Context, root int64) (bool, error) {
 	return true, w.run(ctx, endRoot, root)
 }
 
-// waitsFor works out anew the ends of what was sent to an agent that has still to
-// read it, when the agent went or came back.
+// waitsFor works out anew the ends of what is private to an agent that has still to
+// read something in it, when the agent went or came back.
 func (w work) waitsFor(ctx context.Context, agent int64) error {
 	roots, err := each[int64](ctx, w, waiting, agent)
 	for _, root := range roots {
@@ -52,8 +52,8 @@ func (w work) waitsFor(ctx context.Context, agent int64) error {
 }
 
 const (
-	waiting = `select distinct i.root from news n join items i on i.id = n.item join receivers v on v.item = i.root and v.agent = n.agent
-		where n.agent = ? and n.printed_at is null`
+	waiting = `select distinct i.root from news n join items i on i.id = n.item join items r on r.id = i.root
+		where n.agent = ? and n.printed_at is null and r.path is null and r.everyone = 0`
 	overRoots = "select id from items where ends_at <= ? order by ends_at limit 1000"
 	endRoot   = "delete from items where root = ?"
 )

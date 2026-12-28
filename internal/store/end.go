@@ -28,7 +28,7 @@ func (w work) ending(ctx context.Context, root int64) (r rule.Root, alone, found
 	return r, alone, true, err
 }
 
-// unreadIn are the certain agents a root was sent to who have still to read
+// unreadIn are those a root is private to, its author too, who have still to read
 // something in it.
 func (w work) unreadIn(ctx context.Context, root int64) ([]rule.Unread, error) {
 	return sqlitestore.All(ctx, w, func(r *sql.Rows) (rule.Unread, error) {
@@ -62,6 +62,8 @@ const (
 			r.opened_at, coalesce(r.keep, 0), r.document, r.path is null and r.everyone = 0,
 			not exists(select 1 from items i left join asked a on a.item = i.id where i.root = r.id and (i.state is not null or a.item is not null))
 		from items r where r.id = ? and r.parent is null`
-	stillToRead = `select iif(a.ended_at is null, null, a.ends_at) from receivers v join agents a on a.id = v.agent
-		where v.item = ?1 and exists(select 1 from items i join news n on n.item = i.id where i.root = ?1 and n.agent = v.agent and n.printed_at is null)`
+	// the news of one agent first: it has less to read than a root can hold
+	stillToRead = `select iif(a.ended_at is null, null, a.ends_at)
+		from (select agent from receivers where item = ?1 union select author from items where id = ?1) v join agents a on a.id = v.agent
+		where exists(select 1 from news n cross join items i on i.id = n.item where n.agent = v.agent and n.printed_at is null and i.root = ?1)`
 )

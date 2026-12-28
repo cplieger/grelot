@@ -165,6 +165,40 @@ func TestSweep_waits(t *testing.T) {
 		c.end() // eve gave no sign for a day
 		c.lasts(id, 3*day)
 	})
+	t.Run("also for its author, when the answer came after it had gone", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item
+		c.read("eve")
+		answer := c.reply("eve", id, "yes").Item
+		c.forward(day)
+		c.heard("eve")
+		_, err := c.EndNames(t.Context())
+		ok(t, err)
+		c.forward(3*day - time.Second)
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Fatal("the answer went while ann could still come back")
+		}
+		_, err = c.Register(t.Context(), c.session("ann"), store.Details{Name: "ann"})
+		ok(t, err)
+		c.forward(time.Hour)
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Fatal("the answer went although ann is back")
+		}
+		if in := c.read("ann"); !slices.Equal(numbers(in), []int64{answer}) {
+			t.Errorf("ann finds %v, want the answer %d", numbers(in), answer)
+		}
+		if gone := c.sweep(); !slices.Equal(gone, []int64{id}) {
+			t.Errorf("%v ended", gone)
+		}
+	})
+	t.Run("and no longer than its author can come back", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item
+		c.read("eve")
+		c.reply("eve", id, "yes")
+		c.end()
+		c.lasts(id, 3*day)
+	})
 	t.Run("one that came back still has to read it", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", toEve, "").Item

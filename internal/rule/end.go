@@ -10,7 +10,7 @@ type Root struct {
 	Finished time.Time // the last of its work was finished, zero without any
 	Opened   time.Time // somebody last opened it
 	Said     time.Time // the last word in it, the end of a question to agents too
-	Unread   []Unread  // those of the certain agents it was sent to who have not read it
+	Unread   []Unread  // those it is private to who have not read all of it
 	Keep     time.Duration
 	Document bool
 	// Unfinished: open work or an open question lies in it.

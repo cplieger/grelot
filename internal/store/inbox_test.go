@@ -25,6 +25,9 @@ func (c *cast) inbox(name string, bytes int) store.Inbox {
 	return in
 }
 
+// read is an inbox that was printed.
+func (c *cast) read(name string) store.Inbox { c.t.Helper(); return c.inbox(name, plenty) }
+
 func (c *cast) unread(name string) store.Unread {
 	c.t.Helper()
 	n, err := c.Unread(c.t.Context(), c.id[name])
