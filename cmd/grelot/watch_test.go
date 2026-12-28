@@ -181,34 +181,81 @@ func TestWatch_hostGone(t *testing.T) {
 	until(t, "the end of the watcher", s.log, func() bool { return strings.Contains(said(), "the program that started it is gone") })
 }
 
+// queue is a session of Codex, and the program that its watcher runs: it notes each call, and
+// fails so many times first.
+func (s *server) queue(fails int) (cox agent, calls func() []string) {
+	s.t.Helper()
+	dir := s.t.TempDir()
+	noted := filepath.Join(dir, "calls")
+	script := fmt.Sprintf("#!/bin/sh\n(IFS='|'; echo \"$*\") >> %[1]s\n[ $(wc -l < %[1]s) -gt %[2]d ]\n", noted, fails)
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(filepath.Join(dir, "codex"), []byte(script), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	cox = s.on("", "s-none")
+	cox.env = map[string]string{"CODEX_THREAD_ID": "thread-1", "PATH": dir + ":" + os.Getenv("PATH")}
+	return cox.register("cox"), func() []string {
+		b, _ := os.ReadFile(noted)
+		return strings.Fields(strings.ReplaceAll(string(b), " ", "_"))
+	}
+}
+
 // The door of Codex runs a program for each wake, and goes on.
 func TestWatch_queue(t *testing.T) {
 	t.Parallel()
 	s, ann, _, _, _ := cast(t)
-	dir := t.TempDir()
-	calls := filepath.Join(dir, "calls")
-	syscall.ForkLock.RLock()
-	err := os.WriteFile(filepath.Join(dir, "codex"), []byte("#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> "+calls+"; done\n"), 0o755)
-	syscall.ForkLock.RUnlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cox := s.on("", "s-none")
-	cox.env = map[string]string{"CODEX_THREAD_ID": "thread-1", "PATH": dir + ":" + os.Getenv("PATH")}
-	cox.register("cox")
+	cox, calls := s.queue(0)
 	w := cox.awake("--door", "queue")
 	ann.post("@cox", "wake up", "text")
-	said := func() string { b, _ := os.ReadFile(calls); return string(b) }
-	until(t, "a call of codex", w.err, func() bool { return strings.Contains(said(), "waking") })
-	if got := said(); !regexp.MustCompile(`^queue\n--thread\nthread-1\n--message\n` + oneWaking + `\n$`).MatchString(got) {
+	until(t, "a call of codex", w.err, func() bool { return len(calls()) == 1 })
+	if got := strings.ReplaceAll(calls()[0], "_", " "); !regexp.MustCompile(`^queue\|--thread\|thread-1\|--message\|` + oneWaking + `$`).MatchString(got) {
 		t.Errorf("codex was called with\n%s", got)
 	}
 	cox.ok("", "inbox")
 	ann.post("@cox", "once more", "text")
-	until(t, "a second call", w.err, func() bool { return strings.Count(said(), "waking") == 2 })
+	until(t, "a second call", w.err, func() bool { return len(calls()) == 2 })
 	if w.out.String() != "" {
 		t.Errorf("it prints %q, which the tool would read", w.out)
 	}
+}
+
+// "The same wake up to three times on the spot."
+func TestWatch_queueFails(t *testing.T) {
+	t.Parallel()
+	t.Run("twice", func(t *testing.T) {
+		t.Parallel()
+		s, ann, _, _, _ := cast(t)
+		cox, calls := s.queue(2)
+		w := cox.awake("--door", "queue")
+		ann.post("@cox", "wake up", "text")
+		until(t, "a third call", w.err, func() bool { return len(calls()) == 3 })
+		if got := calls(); got[0] != got[1] || got[1] != got[2] {
+			t.Errorf("the calls differ:\n%s", strings.Join(got, "\n"))
+		}
+		cox.ok("", "inbox")
+		ann.post("@cox", "once more", "text")
+		until(t, "a call for the next one", w.err, func() bool { return len(calls()) == 4 })
+	})
+	t.Run("again and again", func(t *testing.T) {
+		t.Parallel()
+		s, ann, _, _, _ := cast(t)
+		cox, calls := s.queue(99)
+		w := cox.awake("--door", "queue")
+		ann.post("@cox", "wake up", "text")
+		select {
+		case <-w.done:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("the watcher goes on, and nobody was woken:\n%s", w.err)
+		}
+		if w.cmd.ProcessState.ExitCode() != 1 || !strings.Contains(w.err.String(), "codex did not take the wake") {
+			t.Errorf("it ended with %d and\n%s", w.cmd.ProcessState.ExitCode(), w.err)
+		}
+		if got := calls(); len(got) != 4 || !strings.Contains(got[3], "this_watcher_stopped") {
+			t.Errorf("want three calls for the wake and one for the end:\n%s", strings.Join(got, "\n"))
+		}
+	})
 }
 
 // "The wait inside a turn."

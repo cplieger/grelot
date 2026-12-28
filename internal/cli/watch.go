@@ -23,10 +23,12 @@ const (
 	watchPauseMost = 30 * time.Second
 	// hostRecheck is when a watcher looks again whether its host is really gone.
 	hostRecheck = time.Second
-	// A program that a watcher runs for each wake has so long, and may fail so often in a row.
+	// execLasts is how long a program may take that a watcher runs for a wake.
 	execLasts = 10 * time.Second
-	execFails = 3
 )
+
+// execPauses are between the tries to hand over one wake.
+var execPauses = []time.Duration{2 * time.Second, 5 * time.Second}
 
 // watcher waits for the wakes of a session, and hands each to its agent through a door of the
 // tool.
@@ -37,7 +39,6 @@ type watcher struct {
 	wait  wire.Wait
 	data  provider.Data
 	pause time.Duration // the last one, 0 while the server answers
-	fails int
 }
 
 // watch is grelot watch: it waits until something is new that wakes, and ends with that on
@@ -215,14 +216,17 @@ func (w *watcher) wake(ctx context.Context, got wire.Waited) error {
 	if got.Wake == "" {
 		return nil
 	}
-	w.wait.Got = wire.Mark(got.Wake)
 	var s wire.Status
 	if got.Status != nil {
 		s = *got.Status
 	}
 	w.data.Wake, w.data.Line = got.Wake, transport.SignalLine(got.Wake, int(s.New), int(s.Waking))
 	if w.door.Transport == provider.TransportExec {
-		return w.exec(ctx)
+		if err := w.queue(ctx); err != nil {
+			return err
+		}
+		w.wait.Got = wire.Mark(got.Wake)
+		return nil
 	}
 	text, err := w.door.RenderLine(&w.data)
 	if err == nil {
@@ -231,6 +235,7 @@ func (w *watcher) wake(ctx context.Context, got wire.Waited) error {
 	if err == nil && w.door.Transport == provider.TransportExit {
 		err = &exitError{exitOK}
 	}
+	w.wait.Got = wire.Mark(got.Wake)
 	return err
 }
 
@@ -251,7 +256,7 @@ func (w *watcher) end(why string, code int) error {
 	w.data.Line, w.data.Wake = transport.EndLine(why), ""
 	if w.door.Transport == provider.TransportExec {
 		if err := w.exec(context.Background()); err != nil {
-			return err
+			w.errs.say("grelot: %s", err)
 		}
 		return &exitError{code}
 	}
@@ -294,6 +299,21 @@ func (w *watcher) prints(text string, facts map[string]any) error {
 	return w.out.lost()
 }
 
+// queue runs the program of a door until it has taken a wake, three times at most.
+func (w *watcher) queue(ctx context.Context) error {
+	for _, pause := range execPauses {
+		err := w.exec(ctx)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		w.errs.say("grelot: %s. It is run again", err)
+		if stopped := sleep(ctx, pause); stopped != nil {
+			return stopped
+		}
+	}
+	return w.exec(ctx)
+}
+
 // exec runs the program of a door, without a shell. What it prints goes nowhere: the output
 // of a watcher can be what its tool reads.
 func (w *watcher) exec(ctx context.Context) error {
@@ -303,15 +323,8 @@ func (w *watcher) exec(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, execLasts)
 	defer cancel()
-	err = exec.CommandContext(ctx, argv[0], argv[1:]...).Run() //nolint:gosec // the user's own file for the tool names it
-	if err == nil {
-		w.fails = 0
-		return nil
-	}
-	w.fails++
-	w.errs.say("grelot: %s did not take the wake: %s", argv[0], err)
-	if w.fails >= execFails {
-		return fmt.Errorf("%s failed %d times in a row", argv[0], execFails)
+	if err = exec.CommandContext(ctx, argv[0], argv[1:]...).Run(); err != nil { //nolint:gosec // the user's own file for the tool names it
+		return fmt.Errorf("%s did not take the wake: %w", argv[0], err)
 	}
 	return nil
 }
