@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"path"
+	"strings"
 
 	"github.com/cplieger/grelot/internal/protopath"
 	"github.com/cplieger/grelot/internal/rule"
@@ -64,14 +65,86 @@ func (s *Store) Unfollow(ctx context.Context, agent int64, spot Spot) error {
 	})
 }
 
-// workAt makes these the paths an agent works at.
-func (w work) workAt(ctx context.Context, agent int64, paths []string) error {
-	at := list(paths)
-	if err := w.run(ctx, "delete from places where agent = ?1 and wakes = 0 and path not in (select value from json_each(?2))", agent, at); err != nil {
+// Place is a path where an agent works.
+type Place struct {
+	Path string
+	// Copy is the working copy it has there, by a text that is the same for
+	// everybody in that copy.
+	Copy string
+	// Repository is what the copy is one of, by a text that is the same for every
+	// copy of it.
+	Repository string
+}
+
+func (p Place) check(field string) error {
+	if err := checkPath(field+".path", p.Path); err != nil {
 		return err
 	}
-	return w.run(ctx, "insert into places(agent, path, wakes) select ?1, value, 0 from json_each(?2) where true on conflict do nothing", agent, at)
+	if p.Copy != "" {
+		if err := oneLine(field+".copy", p.Copy, 64); err != nil {
+			return err
+		}
+	}
+	if p.Repository == "" {
+		return nil
+	}
+	switch err := oneLine(field+".repository", p.Repository, 512); {
+	case err != nil:
+		return err
+	case p.Copy == "":
+		return invalid(field+".copy", Required)
+	case p.repository() == "":
+		return invalid(field+".repository", Unknown)
+	}
+	return nil
 }
+
+// repository is the path that stands for the repository p lies in, empty for one that
+// lies in none.
+func (p Place) repository() string {
+	rest, below := strings.CutPrefix(p.Path, protopath.DefaultRoot+"/")
+	if !below {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest, "/")
+	return protopath.DefaultRoot + "/" + name
+}
+
+// workAt makes these the paths an agent works at.
+func (w work) workAt(ctx context.Context, agent int64, at []Place) error {
+	for _, p := range at {
+		if p.Repository == "" {
+			continue
+		}
+		if err := w.standsFor(ctx, agent, p.repository(), p.Repository); err != nil {
+			return err
+		}
+	}
+	places := list(at)
+	if err := w.run(ctx, "delete from places where agent = ?1 and wakes = 0 and path not in (select value ->> 'Path' from json_each(?2))", agent, places); err != nil {
+		return err
+	}
+	return w.run(ctx, `insert into places(agent, path, copy, wakes) select ?1, value ->> 'Path', nullif(value ->> 'Copy', ''), 0 from json_each(?2) where true
+		on conflict(path, agent, wakes) where path is not null do update set copy = excluded.copy`, agent, places)
+}
+
+// standsFor notes which repository a path stands for. While somebody else works there
+// in a copy of another one, it is refused: both would share all that lies at the path.
+func (w work) standsFor(ctx context.Context, agent int64, root, repository string) error {
+	other, taken, err := one[string](ctx, w, otherRepository, root, repository, agent, root+"/", root+"0")
+	if err == nil && taken {
+		err = refuse(RepositoryTaken, Facts{Path: root, Name: other})
+	}
+	if err != nil {
+		return err
+	}
+	return w.run(ctx, `insert into repositories(path, address) values(?, ?)
+		on conflict do update set address = excluded.address where address <> excluded.address`, root, repository)
+}
+
+const otherRepository = `select a.name from repositories r cross join places p join agents a on a.id = p.agent
+	where r.path = ?1 and r.address <> ?2 and p.path >= ?1 and p.path < ?5 and (p.path = ?1 or p.path >= ?4)
+		and p.copy is not null and p.agent <> ?3 and a.ended_at is null order by a.name limit 1`
 
 func checkPath(field, p string) error {
 	switch {

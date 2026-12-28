@@ -11,19 +11,23 @@ type Code string
 // The codes, each with the facts that come with it.
 const (
 	Invalid       Code = "invalid"        // it cannot be right, whoever asks: Field, Problem, Most, Of
-	NotRegistered Code = "not_registered" // the session has no name: Name, Ended and Until of the one it had
+	NotRegistered Code = "not_registered" // the session has no name: Name, Ended and Until of the one it had, else Had
 	TakenOver     Code = "taken"          // another session on its machine took its name: Name, Taken
 	HasName       Code = "has_name"       // the session is an agent already: Name
 	NameTaken     Code = "name_taken"     // Name has it, or had it until a while ago: Here, Seen, Free
 	NameWaits     Code = "name_waits"     // the name waits for its agent: Here, Until
-	NoAgent       Code = "no_agent"       // nobody it names is there: Field
-	NoItem        Code = "no_item"        // there is no such item, or none that the caller can read
-	NotFollowed   Code = "not_followed"   // the agent does not follow this
-	NotYours      Code = "not_yours"      // somebody else wrote it
-	NoMessage     Code = "no_message"     // it is work, or a document
-	TakenBack     Code = "taken_back"     // its author took it back
-	HourOver      Code = "hour_over"      // it can no longer be changed
-	TooDeep       Code = "too_deep"       // nothing goes deeper than Most levels
+	// Name works in a copy of another repository at Path.
+	RepositoryTaken Code = "repository_taken"
+	NoAgent         Code = "no_agent"     // nobody it names is there: Field
+	NoItem          Code = "no_item"      // there is no such item, or none that the caller can read
+	NotFollowed     Code = "not_followed" // the agent does not follow this
+	NotYours        Code = "not_yours"    // somebody else wrote it
+	NoMessage       Code = "no_message"   // it is work, or a document
+	TakenBack       Code = "taken_back"   // its author took it back
+	HourOver        Code = "hour_over"    // it can no longer be changed
+	Newer           Code = "newer"        // Name has saved it since
+	TooDeep         Code = "too_deep"     // nothing goes deeper than Most levels
+	Restored        Code = "restored"     // the page or the wake is from before a backup was put back
 )
 
 // Problem is what is wrong with a field, in the words of an API's field errors.
@@ -51,6 +55,7 @@ type Facts struct {
 	Problem Problem
 	Of      string // characters or bytes
 	Name    string
+	Path    string
 	Most    int
 	Here    bool // on the caller's machine
 }
@@ -59,6 +64,14 @@ type Facts struct {
 type Error struct {
 	Code Code
 	Facts
+	Had []Had
+}
+
+// Had is a name that a new session can take back: its agent had this tool on this
+// machine, and its session is gone.
+type Had struct {
+	Name   string
+	Copies []string // the working copies it was in
 }
 
 func (e *Error) Error() string {

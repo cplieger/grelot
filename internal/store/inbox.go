@@ -33,6 +33,7 @@ type Inbox struct {
 // Given says what a page gave out: all that was new, up to a number among the news
 // that wake and to one among the others.
 type Given struct {
+	Mark   string // of the store that gave it
 	Waking int64
 	Quiet  int64
 	Page   int64 // the last page that was printed before this one was given out
@@ -42,7 +43,7 @@ type Given struct {
 const entryCost = 100
 
 const (
-	entryFields = "select " + itemFields + ", n.why, n.wakes, n.id" + itemTables + "join news n on n.item = i.id where n.agent = ?1 and " + readable
+	entryFields = "select " + itemFields + ", n.why, n.wakes, n.id from news n cross join items i on i.id = n.item" + itemJoins + "where n.agent = ?1 and " + readable
 	newEntries  = entryFields + " and n.printed_at is null order by n.wakes desc, n.id limit 200"
 	lastEntries = entryFields + " and n.page = (select page from agents where id = ?1) order by n.wakes desc, n.id"
 )
@@ -57,7 +58,7 @@ func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error
 		}
 		in, err := w.page(ctx, agent, bytes)
 		if err == nil {
-			in.Given.Page, _, err = one[int64](ctx, w, "select page from agents where id = ?", agent)
+			_, err = scanned(ctx, w, []any{&in.Given.Mark, &in.Given.Page}, "select (select mark from clock), page from agents where id = ?", agent)
 		}
 		if err != nil {
 			return Inbox{}, err
@@ -79,6 +80,9 @@ func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error
 // out: that is news again.
 func (s *Store) Printed(ctx context.Context, on Session, g Given) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
+		if err := w.marked(ctx, g.Mark); err != nil {
+			return err
+		}
 		me, err := w.caller(ctx, on)
 		if err != nil {
 			return err

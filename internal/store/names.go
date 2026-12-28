@@ -27,7 +27,10 @@ type Session struct {
 type Details struct {
 	Name        string
 	Description string
-	Paths       []string // where it works
+	// Environment is where it runs on its machine, by a text that is the same for
+	// everybody there.
+	Environment string
+	Paths       []Place // where it works
 }
 
 // Machine returns the number of the machine with a name, a new one the first time.
@@ -202,10 +205,16 @@ func (w work) rename(ctx context.Context, me Agent, name string) error {
 	return w.run(ctx, "update agents set name = ? where id = ?", name, me.ID)
 }
 
-// describe saves the description and the paths, where the agent says them.
+// describe saves the description, the environment and the paths, where the agent says
+// them.
 func (w work) describe(ctx context.Context, id int64, d Details) (Agent, error) {
 	if d.Description != "" {
 		if err := w.run(ctx, "update agents set description = ?, described_at = ? where id = ?", d.Description, w.now, id); err != nil {
+			return Agent{}, err
+		}
+	}
+	if d.Environment != "" {
+		if err := w.run(ctx, "update agents set environment = ?2 where id = ?1 and environment is not ?2", id, d.Environment); err != nil {
 			return Agent{}, err
 		}
 	}
@@ -247,8 +256,13 @@ func (d *Details) check() error {
 			return err
 		}
 	}
+	if d.Environment != "" {
+		if err := oneLine("environment", d.Environment, 64); err != nil {
+			return err
+		}
+	}
 	for i, p := range d.Paths {
-		if err := checkPath(fmt.Sprintf("paths[%d]", i), p); err != nil {
+		if err := p.check(fmt.Sprintf("paths[%d]", i)); err != nil {
 			return err
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -68,6 +69,27 @@ func (w work) had(ctx context.Context, id int64) ([]rule.News, error) {
 // tell writes the news of an item, and works out anew when its root ends. Whoever
 // can no longer come back is told to the sender as missing.
 func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot []int64, c people) (Posted, error) {
+	p, err := w.told(ctx, id, news, cannot, c)
+	if err == nil {
+		err = w.reckon(ctx, root)
+	}
+	if err != nil {
+		return p, err
+	}
+	p.As, err = w.as(ctx, id)
+	return p, err
+}
+
+// as is an item as it is now, for its author.
+func (w work) as(ctx context.Context, id int64) (Item, error) {
+	items, err := w.items(ctx, theseItems, list([]int64{id}), whole)
+	if err != nil || len(items) == 0 {
+		return Item{}, err
+	}
+	return items[0], nil
+}
+
+func (w work) told(ctx context.Context, id int64, news []rule.News, cannot []int64, c people) (Posted, error) {
 	p := Posted{Item: id}
 	ids := slices.Clone(cannot)
 	for _, n := range news {
@@ -81,6 +103,7 @@ func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot
 	for _, a := range all {
 		byID[a.ID] = a
 	}
+	var woken []string
 	for _, n := range news {
 		a := byID[n.Agent]
 		if a.gone(w.time()) {
@@ -92,12 +115,18 @@ func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot
 			return p, err
 		}
 		p.add(a, n, c.old[a.ID])
+		if n.Wakes {
+			woken = append(woken, strconv.FormatInt(a.ID, 10))
+		}
 	}
 	for _, agent := range cannot {
 		p.Cannot = append(p.Cannot, byID[agent].Name)
 	}
 	p.Missing = c.missing
-	return p, w.reckon(ctx, root)
+	if len(woken) > 0 {
+		_, err = w.Changed(ctx, kindNews, woken...)
+	}
+	return p, err
 }
 
 func (w work) addNews(ctx context.Context, item int64, n rule.News) error {

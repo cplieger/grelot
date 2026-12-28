@@ -38,9 +38,13 @@ type Query struct {
 func Lists() map[string]Query {
 	items, news := []string{"items"}, []string{"items", "news"}
 	return map[string]Query{
-		"what lies at a path":         {linesAt, append(items, "receivers")},
-		"what was sent to one":        {linesTo, append(items, "receivers")},
-		"what one wrote":              {linesBy, append(items, "receivers")},
+		"what lies at a path":         {listAt, items},
+		"what is found at a path":     {findAt, items},
+		"what was sent to one":        {listWith, append(items, "receivers")},
+		"what is found with one":      {findWith, append(items, "receivers")},
+		"what one wrote":              {listBy, append(items, "receivers")},
+		"what is found by one":        {findBy, append(items, "receivers")},
+		"a page of items":             {theseItems, append(items, "receivers")},
 		"one item":                    {oneItem, append(items, "receivers")},
 		"what lies in a root":         {insideRoot, append(items, "receivers")},
 		"what lies in an item":        {insideItem, append(items, "receivers")},
@@ -64,6 +68,8 @@ func Lists() map[string]Query {
 		"what is over":                {overRoots, items},
 		"what one owned":              {freeOwned, items},
 		"who has a session":           {agentOf, []string{"agents"}},
+		"who can come back":           {agentsHere, []string{"agents"}},
+		"which repository it is":      {otherRepository, []string{"agents", "places", "repositories"}},
 		"who has a name":              {agentNamed, []string{"agents", "names"}},
 		"who had a session":           {takenFrom, []string{"agents"}},
 		"whose name is over":          {overNames, []string{"agents"}},

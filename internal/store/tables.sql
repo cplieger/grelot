@@ -12,7 +12,7 @@ create table agents(
   name text not null, -- to show, its last one when somebody else has it now
   description text not null,
   machine integer references machines(id) on delete no action,
-  tool text, session text,
+  environment text, tool text, session text,
   before text, taken_at integer, -- the session that had the name before, and when it lost it
   heard_at integer not null,
   described_at integer not null, reminded_at integer,
@@ -27,6 +27,7 @@ create table agents(
   check(id = 1 or (machine is not null and tool is not null and ends_at is not null))
 ) strict;
 create unique index agents_session on agents(machine, tool, session) where session is not null;
+create index agents_here on agents(machine, tool);
 create index agents_before on agents(machine, before) where before is not null;
 create index agents_ends on agents(ends_at) where ended_at is null;
 
@@ -48,19 +49,20 @@ create table items(
   path text, everyone integer not null default 0 check(everyone in (0, 1)), -- neither, for a root: certain agents
   author integer not null references agents(id) on delete no action, helper text not null default '',
   owner integer references agents(id) on delete no action,
-  title text not null, text text not null,
   document integer not null default 0 check(document in (0, 1)),
   state text check(state in ('idea', 'open', 'done', 'dropped')),
-  result text, first integer not null default 0 check(first in (0, 1)),
+  first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
-  choices text, rows integer, closes_at integer, closes_after integer, closed_at integer,
+  rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
   free_at integer, told_at integer, called_at integer, kept integer not null default 0 check(kept in (0, 1)),
   left_over integer not null default 0 check(left_over in (0, 1)),
   taken_back_at integer,
   created_at integer not null, revision integer not null default 1,
+  -- The long ones last: what stands before them is read without them.
+  choices text, result text, title text not null, text text not null,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
@@ -71,7 +73,7 @@ create index items_work on items(root, state, finished_at) where state is not nu
 create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;
 create index items_answers on items(answers) where answers is not null;
-create index items_path on items(path, id) where path is not null;
+create index items_path on items(path, id, said_at) where path is not null;
 create index items_author on items(author, id);
 create index items_owner on items(owner) where owner is not null;
 create index items_free on items(first desc, id) where state = 'open' and owner is null;
@@ -119,12 +121,19 @@ create table places(
   agent integer not null references agents(id) on delete no action,
   path text, item integer references items(id) on delete cascade,
   wakes integer not null check(wakes in (0, 1)), -- followed, or only worked at
+  copy text, -- the working copy it stands for
   check((path is null) <> (item is null)),
   check(item is null or wakes = 1)
 ) strict;
 create unique index places_path on places(path, agent, wakes) where path is not null;
 create unique index places_item on places(item, agent) where item is not null;
 create index places_agent on places(agent);
+
+-- Which repository a path below the root of all paths stands for.
+create table repositories(
+  path text primary key,
+  address text not null
+) strict, without rowid;
 
 create table news(
   id integer primary key autoincrement,
@@ -141,5 +150,6 @@ create index news_page on news(agent, page) where page is not null;
 create table clock(
   only integer primary key check(only = 1),
   ran_at integer not null,
+  mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;

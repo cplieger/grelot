@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
@@ -48,8 +49,30 @@ func (w work) caller(ctx context.Context, on Session) (Agent, error) {
 		if taken {
 			return me, refuse(TakenOver, Facts{Name: name, Taken: time.UnixMilli(at).UTC()})
 		}
+		had, err := w.toComeBack(ctx, on)
+		if err != nil {
+			return me, err
+		}
+		return me, &Error{Code: NotRegistered, Had: had}
 	}
 	return me, w.ended(me)
+}
+
+// toComeBack are the names that a new session can take back, who was there last first. The
+// one who asks knows its own working copy, and so which of them was its own.
+func (w work) toComeBack(ctx context.Context, on Session) (had []Had, err error) {
+	all, err := sqlitestore.All(ctx, w, scanAgent, agentsHere, on.Machine, on.Tool, w.now)
+	for _, a := range all {
+		if err != nil || len(had) == 5 {
+			break
+		}
+		if w.canTake(a, on, a.Name) {
+			h := Had{Name: a.Name}
+			h.Copies, err = each[string](ctx, w, "select distinct copy from places where agent = ? and copy is not null order by copy limit 4", a.ID)
+			had = append(had, h)
+		}
+	}
+	return had, err
 }
 
 // Reachable notes that something is there to wake the agent of a session: its
@@ -63,19 +86,23 @@ func (s *Store) Reachable(ctx context.Context, on Session) error {
 
 // Unreachable notes that nothing is there any more to wake the agent of a session.
 func (s *Store) Unreachable(ctx context.Context, on Session) error {
-	return s.life(ctx, on, `update agents set asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
-		where id = ?1 and asleep_at is null`, millis(rule.NameLasts))
+	return s.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
 }
+
+// unwatched is what changes from ?2 on for one that nothing can wake any more.
+const unwatched = "asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)"
 
 // life changes the row of the agent of a session. ?1 is the agent and ?2 the time.
 func (s *Store) life(ctx context.Context, on Session, query string, more ...any) error {
-	return s.save(ctx, func(ctx context.Context, w work) error {
-		me, err := w.caller(ctx, on)
-		if err != nil {
-			return err
-		}
-		return w.run(ctx, query, append([]any{me.ID, w.now}, more...)...)
-	})
+	return s.save(ctx, func(ctx context.Context, w work) error { return w.life(ctx, on, query, more...) })
+}
+
+func (w work) life(ctx context.Context, on Session, query string, more ...any) error {
+	me, err := w.caller(ctx, on)
+	if err != nil {
+		return err
+	}
+	return w.run(ctx, query, append([]any{me.ID, w.now}, more...)...)
 }
 
 // Gone is a name that has ended.
@@ -129,6 +156,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 const (
 	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
-	takenFrom = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
-	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and " + beating + " order by ends_at limit 1000"
+	takenFrom  = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
+	agentsHere = agentFields + "where a.machine = ?1 and a.tool = ?2 and (a.ended_at is null or a.ends_at > ?3) order by a.heard_at desc limit 50"
+	overNames  = "select id from agents where ended_at is null and ends_at <= ?1 and " + beating + " order by ends_at limit 1000"
 )

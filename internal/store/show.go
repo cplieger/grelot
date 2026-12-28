@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"math"
 	"strings"
 	"time"
@@ -14,16 +15,28 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
+// Which says what a list holds: the roots at one path and below it, the roots that
+// were sent to an agent, or all that an agent wrote. Just one of these is given.
+type Which struct {
+	Since time.Time // only what was said, or had something said to it, since then
+	At    string
+	With  string // an agent or the user, by name
+	By    string // the same
+	Find  string // only what has this in its title or text, also inside the roots
+}
+
 // Page says which part of a list one wants.
 type Page struct {
-	Before int64 // the last number of the page before, 0 for the first page
-	Limit  int   // 50 when 0, at most 200
+	From  int64 // the last number of the page before, 0 for the first page
+	Limit int   // 50 when 0, at most 200
+	Back  bool  // the page before that begins with From
 }
 
 // List is a page of items, the newest first, each with the beginning of its text.
 type List struct {
-	Items []Item
-	More  bool
+	Items  []Item
+	Offset int // how many come before them
+	Total  int
 }
 
 // Part says which of the items in an opened one one wants.
@@ -42,63 +55,127 @@ const (
 	partText  = 4000 // characters of a text in an item that is opened
 )
 
+// A list looks for the numbers alone, all of them, since it says how many there are.
+// ?1 is the reader, ?2 whether it goes back, ?3 from where and ?4 how far, ?5 the path
+// or the agent, ?6 and ?7 the bounds of what lies below the path, ?8 since when and ?9
+// what to find.
 const (
-	lines = itemFields + itemTables + "where "
-	// The numbers first, from an index: a text is only read for what is on the page.
-	linesAt = "select " + lines + `i.id in (select id from items indexed by items_path
-			where path >= ?5 and path < ?7 and (path = ?5 or path >= ?6) and id < ?3 order by id desc limit ?4)
-		and ` + readable + " order by i.id desc"
-	linesTo = "select " + lines + `i.id in (select r.id from receivers t cross join items r on r.id = t.item
-			where t.agent = ?5 and t.item < ?3 and ` + readable + ` order by t.item desc limit ?4) order by i.id desc`
-	linesBy = "select " + lines + readable + " and i.id < ?3 and i.author = ?5 order by i.id desc limit ?4"
+	hits = " hit(id) as materialized ("
+	tail = `), page(id) as materialized (select id from hit where iif(?2, id > ?3, id < ?3) order by iif(?2, id, -id) limit ?4)
+		select (select count(*) from hit), (select count(*) from hit where id > coalesce((select max(id) from page), ?3 - 1)), (select json_group_array(id) from page)`
 
-	oneItem    = "select " + lines + readable + " and i.id = ?3"
-	insideRoot = "select " + itemFields + " from items i indexed by items_root" + itemJoins + "where " + readable + " and i.root = ?3 and i.id <> ?3 and i.id > ?5 order by i.id limit ?4"
-	insideItem = "with recursive below(id) as (select id from items where parent = ?3 union all select c.id from below cross join items c on c.parent = below.id) select " +
-		lines + readable + " and i.id in (select id from below) and +i.id > ?5 order by i.id limit ?4"
+	atPath = "path >= ?5 and path < ?7 and (path = ?5 or path >= ?6)"
+	found  = " and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\')"
+	// in the order of the table, or a search everywhere jumps through the whole file
+	rootsAt  = "(select id from items indexed by items_path where " + atPath + " order by id limit -1) r"
+	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
+	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
+
+	listAt   = "with" + hits + "select id from items indexed by items_path where " + atPath + " and said_at >= ?8" + tail
+	findAt   = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
+	listWith = "with" + hits + receives + " and r.said_at >= ?8" + tail
+	findWith = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
+	listBy   = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and " + readable + tail
+	findBy   = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 )
 
-// At lists what lies at a path and below it.
-func (s *Store) At(ctx context.Context, reader int64, path string, p Page) (List, error) {
-	if err := checkPath("at", path); err != nil {
+const (
+	lines      = itemFields + itemTables + "where "
+	theseItems = "select " + lines + "i.id in (select value from json_each(?1)) order by i.id desc"
+	oneItem    = "select " + lines + readable + " and i.id = ?3"
+	insideRoot = "select " + itemFields + " from items i indexed by items_root" + itemJoins + "where " + readable + " and i.root = ?3 and i.id <> ?3 and i.id > ?5 order by i.id limit ?4"
+	insideItem = "with recursive lies(id) as (select id from items where parent = ?3 union all select c.id from lies cross join items c on c.parent = lies.id) select " +
+		lines + readable + " and i.id in (select id from lies) and +i.id > ?5 order by i.id limit ?4"
+)
+
+// List gives a page of what reader can read of all this.
+func (s *Store) List(ctx context.Context, reader int64, which Which, p Page) (List, error) {
+	if err := which.check(); err != nil {
 		return List{}, err
 	}
-	below := strings.TrimSuffix(path, "/") + "/"
+	p.Limit = min(cmp.Or(max(p.Limit, 0), pageLimit), pageMost)
+	p.From = cmp.Or(p.From, math.MaxInt64)
 	return seen(ctx, s, func(ctx context.Context, w work) (List, error) {
-		return w.list(ctx, reader, p, linesAt, path, below, below[:len(below)-1]+"0") // 0 comes right behind the slash
-	})
-}
-
-// With lists what was sent to an agent, or to the user.
-func (s *Store) With(ctx context.Context, reader int64, name string, p Page) (List, error) {
-	return s.of(ctx, reader, "with", name, p, linesTo)
-}
-
-// By lists what an agent, or the user, has written, answers too.
-func (s *Store) By(ctx context.Context, reader int64, name string, p Page) (List, error) {
-	return s.of(ctx, reader, "by", name, p, linesBy)
-}
-
-func (s *Store) of(ctx context.Context, reader int64, field, name string, p Page, query string) (List, error) {
-	return seen(ctx, s, func(ctx context.Context, w work) (List, error) {
-		c, err := w.called(ctx, []string{name})
+		if _, err := w.living(ctx, reader); err != nil {
+			return List{}, err
+		}
+		query, args, err := w.listing(ctx, which)
 		if err != nil {
 			return List{}, err
 		}
-		if len(c.who) == 0 {
-			return List{}, refuse(NoAgent, Facts{Field: field})
+		l, ids, err := w.numbers(ctx, query, reader, p, args)
+		if err == nil && p.Back && len(ids) < p.Limit { // fewer come before it than a page holds
+			l, ids, err = w.numbers(ctx, query, reader, Page{From: math.MaxInt64, Limit: p.Limit}, args)
 		}
-		return w.list(ctx, reader, p, query, c.who[0].Agent)
+		if err == nil {
+			l.Items, err = w.items(ctx, theseItems, list(ids), lineText)
+		}
+		return l, err
 	})
 }
 
-func (w work) list(ctx context.Context, reader int64, p Page, query string, args ...any) (List, error) {
-	if _, err := w.living(ctx, reader); err != nil {
-		return List{}, err
+func (which Which) check() error {
+	place := ""
+	for _, p := range [][2]string{{"at", which.At}, {"with", which.With}, {"by", which.By}} {
+		switch {
+		case p[1] == "":
+		case place != "":
+			return invalid(p[0], Duplicate)
+		default:
+			place = p[0]
+		}
 	}
-	limit := min(cmp.Or(max(p.Limit, 0), pageLimit), pageMost)
-	items, err := w.items(ctx, query, append([]any{reader, lineText, cmp.Or(p.Before, math.MaxInt64), limit + 1}, args...)...)
-	return List{Items: items[:min(len(items), limit)], More: len(items) > limit}, err
+	switch place {
+	case "":
+		return invalid("at", Required)
+	case "at":
+		return checkPath("at", which.At)
+	}
+	return nil
+}
+
+// listing is the query for all this, with its arguments from ?5 on.
+func (w work) listing(ctx context.Context, which Which) (query string, args []any, err error) {
+	since, find := int64(math.MinInt64), "%"+unlike.Replace(which.Find)+"%"
+	if !which.Since.IsZero() {
+		since = which.Since.UnixMilli()
+	}
+	if which.At != "" {
+		below := strings.TrimSuffix(which.At, "/")
+		return either(which.Find, listAt, findAt), []any{which.At, below + "/", below + "0", since, find}, nil // 0 comes right behind the slash
+	}
+	field := either(which.With, "by", "with")
+	c, err := w.called(ctx, []string{which.With + which.By})
+	if err == nil && len(c.who) == 0 {
+		err = refuse(NoAgent, Facts{Field: field})
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	args = []any{c.who[0].Agent, nil, nil, since, find}
+	if field == "with" {
+		return either(which.Find, listWith, findWith), args, nil
+	}
+	return either(which.Find, listBy, findBy), args, nil
+}
+
+// unlike takes the special meaning from what somebody wants to find.
+var unlike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func either(given, without, with string) string {
+	if given == "" {
+		return without
+	}
+	return with
+}
+
+func (w work) numbers(ctx context.Context, query string, reader int64, p Page, args []any) (l List, ids []int64, err error) {
+	var page string
+	_, err = scanned(ctx, w, []any{&l.Total, &l.Offset, &page}, query, append([]any{reader, p.Back, p.From, p.Limit}, args...)...)
+	if err == nil {
+		err = json.Unmarshal([]byte(page), &ids)
+	}
+	return l, ids, err
 }
 
 func (w work) items(ctx context.Context, query string, args ...any) ([]Item, error) {
@@ -124,10 +201,7 @@ type Reader struct {
 // Show opens an item, which moves the end of finished work.
 func (s *Store) Show(ctx context.Context, by rule.Who, id int64, p Part) (Shown, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Shown, error) {
-		if _, err := w.speaker(ctx, by); err != nil {
-			return Shown{}, err
-		}
-		n, err := w.item(ctx, by.Agent, id)
+		n, err := w.canRead(ctx, by, id)
 		if err == nil {
 			err = w.run(ctx, "update items set opened_at = ? where id = ?", w.now, n.root)
 		}
@@ -139,6 +213,24 @@ func (s *Store) Show(ctx context.Context, by rule.Who, id int64, p Part) (Shown,
 		}
 		return w.shown(ctx, by.Agent, n, p)
 	})
+}
+
+// Look shows the same without opening it, for a page that reads itself again.
+func (s *Store) Look(ctx context.Context, by rule.Who, id int64, p Part) (Shown, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (Shown, error) {
+		n, err := w.canRead(ctx, by, id)
+		if err != nil {
+			return Shown{}, err
+		}
+		return w.shown(ctx, by.Agent, n, p)
+	})
+}
+
+func (w work) canRead(ctx context.Context, by rule.Who, id int64) (node, error) {
+	if _, err := w.speaker(ctx, by); err != nil {
+		return node{}, err
+	}
+	return w.item(ctx, by.Agent, id)
 }
 
 func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown, err error) {

@@ -14,35 +14,43 @@ import (
 
 // Agent is an agent as others see it.
 type Agent struct {
-	Heard     time.Time // its last sign of life
-	Described time.Time // when it last said what it does
-	Idle      time.Time // since when no message can wake it, zero while one can
-	Ended     time.Time // when its name ended, zero while it is there
-	Ends      time.Time // when its name ends, and once that is past, until when it can come back
+	Registered time.Time
+	Heard      time.Time // its last sign of life
+	Described  time.Time // when it last said what it does
+	Reminded   time.Time // when it was last asked whether that still holds
+	Idle       time.Time // since when no message can wake it, zero while one can
+	Ended      time.Time // when its name ended, zero while it is there
+	Ends       time.Time // when its name ends, and once that is past, until when it can come back
 
 	Name        string
 	Description string
 	Machine     string
 	Tool        string
 	Paths       []string // where it works
+	SameCopy    []string // those where the one who asks has the same working copy
 	Follows     []string
 	FollowsItem []int64
 
-	ID        int64
-	MachineID int64
+	ID              int64
+	MachineID       int64
+	Here            bool // on the machine of the one who asks
+	SameEnvironment bool // and beside it in the same container, or in none
+
+	environment string
 }
 
 // gone reports whether nobody can come back to the name.
 func (a *Agent) gone(now time.Time) bool { return !a.Ended.IsZero() && !a.Ends.After(now) }
 
-const agentFields = `select a.id, a.name, a.description, coalesce(a.machine, 0), coalesce(m.name, ''), coalesce(a.tool, ''),
-	a.heard_at, a.described_at, coalesce(a.missed_at, a.asleep_at), a.ended_at, a.ends_at
+const agentFields = `select a.id, a.name, a.description, coalesce(a.machine, 0), coalesce(m.name, ''), coalesce(a.environment, ''), coalesce(a.tool, ''),
+	a.created_at, a.heard_at, a.described_at, a.reminded_at, coalesce(a.missed_at, a.asleep_at), a.ended_at, a.ends_at
 	from agents a left join machines m on m.id = a.machine `
 
 func scanAgent(r *sql.Rows) (a Agent, err error) {
-	var heard, described, idle, ended, ends maybe
-	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.Tool, &heard, &described, &idle, &ended, &ends)
-	a.Heard, a.Described, a.Idle, a.Ended, a.Ends = heard.Time, described.Time, idle.Time, ended.Time, ends.Time
+	var registered, heard, described, reminded, idle, ended, ends maybe
+	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.environment, &a.Tool, &registered, &heard, &described, &reminded, &idle, &ended, &ends)
+	a.Registered, a.Heard, a.Described, a.Reminded = registered.Time, heard.Time, described.Time, reminded.Time
+	a.Idle, a.Ended, a.Ends = idle.Time, ended.Time, ends.Time
 	return a, err
 }
 
@@ -69,8 +77,8 @@ func (w work) places(ctx context.Context, all []Agent, query string, args ...any
 		var agent int64
 		var path sql.Null[string]
 		var item sql.Null[int64]
-		var wakes bool
-		if err := r.Scan(&agent, &path, &item, &wakes); err != nil {
+		var wakes, same bool
+		if err := r.Scan(&agent, &path, &item, &wakes, &same); err != nil {
 			return err
 		}
 		i := slices.IndexFunc(all, func(a Agent) bool { return a.ID == agent })
@@ -84,6 +92,9 @@ func (w work) places(ctx context.Context, all []Agent, query string, args ...any
 			a.Follows = append(a.Follows, path.V)
 		default:
 			a.Paths = append(a.Paths, path.V)
+			if same {
+				a.SameCopy = append(a.SameCopy, path.V)
+			}
 		}
 		return nil
 	}, query, args...)
@@ -91,35 +102,56 @@ func (w work) places(ctx context.Context, all []Agent, query string, args ...any
 
 // Filter says which agents one asks for. What is not zero has to fit.
 type Filter struct {
-	Name    string // also one that has ended, while it can come back
-	Path    string // works at or follows something there, above it or below
-	Machine int64
+	Name string // also one that has ended, while it can come back
+	Path string // works at or follows something there, above it or below
+	Here bool   // on the machine of the one who asks
 }
 
-// Who lists the agents that are there, by name.
-func (s *Store) Who(ctx context.Context, f Filter) ([]Agent, error) {
+// Who lists the agents that are there, by name, as reader sees them.
+func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error) {
+	if f.Path != "" {
+		if err := checkPath("path", f.Path); err != nil {
+			return nil, err
+		}
+	}
 	return seen(ctx, s, func(ctx context.Context, w work) ([]Agent, error) {
-		if f.Name != "" {
-			a, found, err := w.byName(ctx, f.Name)
-			if err != nil || !found {
-				return nil, err
-			}
-			all := []Agent{a}
-			err = w.places(ctx, all, placesSeen+" and p.agent = ? order by p.path, p.item", a.ID)
-			return f.fit(all), err
+		me, err := w.living(ctx, reader)
+		if err != nil {
+			return nil, err
 		}
-		all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.ended_at is null and a.id > 1 order by a.name")
-		if err == nil {
-			err = w.places(ctx, all, placesSeen+" and a.ended_at is null order by p.path, p.item")
-		}
-		return f.fit(all), err
+		all, err := w.seenBy(ctx, reader, f.Name)
+		return f.fit(me, all), err
 	})
 }
 
-func (f Filter) fit(all []Agent) []Agent {
+// seenBy are the agents that are there, or the one with a name, with the places that
+// reader may know of.
+func (w work) seenBy(ctx context.Context, reader int64, name string) ([]Agent, error) {
+	if name == "" {
+		all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.ended_at is null and a.id > 1 order by a.name")
+		if err != nil {
+			return nil, err
+		}
+		return all, w.places(ctx, all, placesSeen+" and a.ended_at is null order by p.path, p.item", reader)
+	}
+	a, found, err := w.byName(ctx, name)
+	if err != nil || !found {
+		return nil, err
+	}
+	all := []Agent{a}
+	return all, w.places(ctx, all, placesSeen+" and p.agent = ?2 order by p.path, p.item", reader, a.ID)
+}
+
+// fit says what the agents have in common with me and leaves out who does not fit.
+func (f Filter) fit(me Agent, all []Agent) []Agent {
+	for i := range all {
+		a := &all[i]
+		a.Here = me.MachineID != 0 && a.MachineID == me.MachineID
+		a.SameEnvironment = a.Here && a.environment != "" && a.environment == me.environment
+	}
 	return slices.DeleteFunc(all, func(a Agent) bool {
 		there := func(p string) bool { return protopath.Under(p, f.Path) || protopath.Under(f.Path, p) }
-		return f.Machine != 0 && a.MachineID != f.Machine ||
+		return f.Here && !a.Here ||
 			f.Path != "" && !slices.ContainsFunc(a.Paths, there) && !slices.ContainsFunc(a.Follows, there)
 	})
 }
@@ -128,7 +160,8 @@ const (
 	agentNamed = agentFields + "where a.id = (select agent from names where name = ? and (until_at is null or until_at > ?))"
 	// placesSeen are the places of agents as others see them: that an agent follows
 	// something sent to certain agents is not for the others.
-	placesSeen = `select p.agent, p.path, p.item, p.wakes from places p join agents a on a.id = p.agent
+	placesSeen = `select p.agent, p.path, p.item, p.wakes, exists(select 1 from places m where m.agent = ?1 and m.copy = p.copy)
+		from places p join agents a on a.id = p.agent
 		where (p.item is null or exists(select 1 from items i join items r on r.id = i.root where i.id = p.item and (r.path is not null or r.everyone = 1)))`
-	placesOf = "select agent, path, item, wakes from places where agent = ? order by path, item"
+	placesOf = "select agent, path, item, wakes, 0 from places where agent = ? order by path, item"
 )

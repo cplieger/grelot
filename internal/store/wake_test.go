@@ -3,6 +3,8 @@
 package store_test
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,10 +14,9 @@ import (
 
 var toEve = store.Where{To: []string{"eve"}}
 
-func (c *cast) wake(name string) bool { c.t.Helper(); return c.woken(name) != 0 }
+func (c *cast) wake(name string) bool { c.t.Helper(); return c.woken(name).Number != 0 }
 
-// woken is the number of a wake, 0 for none.
-func (c *cast) woken(name string) int64 {
+func (c *cast) woken(name string) store.Wake {
 	c.t.Helper()
 	wake, err := c.Wake(c.t.Context(), c.session(name))
 	ok(c.t, err)
@@ -48,7 +49,7 @@ func TestWake(t *testing.T) {
 	step("all is read", "eve", false)
 	c.post("ann", toEve, "")
 	wake := c.woken("eve")
-	if wake == 0 {
+	if wake.Number == 0 {
 		t.Error("something new after that does not wake eve")
 	}
 	_, err := c.Again(t.Context(), c.id["eve"])
@@ -73,17 +74,17 @@ func TestWake_late(t *testing.T) {
 	c.forward(time.Minute)
 	c.post("ann", toEve, "")
 	second := c.woken("eve")
-	if first == 0 || second == 0 || first == second {
-		t.Fatalf("the wakes are %d and %d", first, second)
+	if first.Number == 0 || second.Number == 0 || first == second {
+		t.Fatalf("the wakes are %v and %v", first, second)
 	}
-	for _, late := range []int64{first, 0} {
+	for _, late := range []store.Wake{first, {Mark: first.Mark}} {
 		ok(t, c.WakeLost(t.Context(), c.session("eve"), late))
 		if c.wake("eve") {
-			t.Errorf("wake %d was lost, and there is a second one beside wake %d", late, second)
+			t.Errorf("wake %v was lost, and there is a second one beside wake %v", late, second)
 		}
 		ok(t, c.NoReaction(t.Context(), c.session("eve"), late))
 		if a := c.who("eve"); !a.Idle.IsZero() {
-			t.Errorf("wake %d brought no reaction, and eve is idle since %v because of wake %d", late, a.Idle, second)
+			t.Errorf("wake %v brought no reaction, and eve is idle since %v because of wake %v", late, a.Idle, second)
 		}
 	}
 	ok(t, c.NoReaction(t.Context(), c.session("eve"), second))
@@ -147,11 +148,11 @@ func TestWake_anotherSession(t *testing.T) {
 	}
 }
 
-func (c *cast) wokenOn(on store.Session) int64 {
+func (c *cast) wokenOn(on store.Session) store.Wake {
 	c.t.Helper()
 	wake, err := c.Wake(c.t.Context(), on)
-	if err != nil || wake == 0 {
-		c.t.Fatalf("Wake() = %d, %v, want one", wake, err)
+	if err != nil || wake.Number == 0 {
+		c.t.Fatalf("Wake() = %v, %v, want one", wake, err)
 	}
 	return wake
 }
@@ -167,8 +168,8 @@ func TestWake_back(t *testing.T) {
 			c.end()
 			_, err := c.Register(t.Context(), c.on("one", session), store.Details{Name: "eve", Description: "is back"})
 			ok(t, err)
-			if wake, err := c.Wake(t.Context(), c.session(session)); err != nil || wake == 0 {
-				t.Errorf("Wake() = %d, %v: it is not woken by what waits for it", wake, err)
+			if wake, err := c.Wake(t.Context(), c.session(session)); err != nil || wake.Number == 0 {
+				t.Errorf("Wake() = %v, %v: it is not woken by what waits for it", wake, err)
 			}
 		})
 	}
@@ -177,14 +178,14 @@ func TestWake_back(t *testing.T) {
 // "a wake brought no reaction. From that moment the 24 hours count, also when a
 // forgotten watcher still runs."
 func TestNoReaction(t *testing.T) {
-	last := int64(0)
+	var last store.Wake
 	woken := func(t *testing.T) (*cast, time.Time) {
 		t.Helper()
 		c := newCast(t)
 		ok(t, c.Reachable(t.Context(), c.session("eve")))
 		c.forward(time.Hour)
 		c.post("ann", toEve, "")
-		if last = c.woken("eve"); last == 0 {
+		if last = c.woken("eve"); last.Number == 0 {
 			t.Fatal("no wake")
 		}
 		return c, c.now()
@@ -232,6 +233,7 @@ func TestNoReaction(t *testing.T) {
 		silent(c)
 		c.stop()
 		c.open()
+		ok(t, c.Reachable(t.Context(), c.session("eve")))
 		c.forward(10 * time.Second)
 		c.heard("eve")
 		if a := c.who("eve"); !a.Idle.IsZero() {
@@ -278,9 +280,85 @@ func TestNoReaction(t *testing.T) {
 	})
 	t.Run("there was no wake", func(t *testing.T) {
 		c := newCast(t)
+		last = store.Wake{Mark: get[string](c.home, "select mark from clock")}
 		ok(t, c.Reachable(t.Context(), c.session("eve")))
 		if a := silent(c); !a.Idle.IsZero() {
 			t.Errorf("idle since %v, but nothing woke it", a.Idle)
 		}
 	})
+}
+
+// "After a start every agent counts as unwatched until its watcher asks again."
+func TestStart_nobodyIsWatched(t *testing.T) {
+	c := newCast(t)
+	asleep := c.now()
+	c.forward(time.Hour)
+	ok(t, c.Reachable(t.Context(), c.session("eve")))
+	c.stop()
+	start := c.forward(time.Minute)
+	c.open()
+	if a := c.who("eve"); !a.Idle.Equal(start) || !a.Ends.Equal(start.Add(day)) {
+		t.Errorf("eve is idle since %v and its name ends %v, want since the start, and a day later", a.Idle, a.Ends)
+	}
+	if a := c.who("joe"); !a.Idle.Equal(asleep) {
+		t.Errorf("joe never had a watcher, and is idle since %v, want %v", a.Idle, asleep)
+	}
+	ok(t, c.Reachable(t.Context(), c.session("eve")))
+	if a := c.who("eve"); !a.Idle.IsZero() {
+		t.Errorf("its watcher asked again, and eve is idle since %v", a.Idle)
+	}
+}
+
+// A page or a wake from before a backup was put back is refused: the numbers in it mean
+// something else by now.
+func TestRestored(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", toEve, "").Item
+	page, wake := c.give("eve", plenty).Given, c.woken("eve")
+	c.stop()
+	c.open()
+	ok(t, c.WakeLost(t.Context(), c.session("eve"), wake)) // a start alone changes nothing about them
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	ok(t, c.DB().Backup(t.Context(), backup))
+	tag := c.show("ann", id).Item.Tag
+	c.stop()
+	ok(t, store.Restore(t.Context(), store.Config{Dir: c.dir, Version: "test"}, backup))
+	c.open()
+	before := c.dump()
+	for name, err := range map[string]error{
+		"Printed":    c.Printed(t.Context(), c.session("eve"), page),
+		"WakeLost":   c.WakeLost(t.Context(), c.session("eve"), wake),
+		"NoReaction": c.NoReaction(t.Context(), c.session("eve"), wake),
+	} {
+		says(t, err, store.Restored, store.Facts{})
+		if c.dump() != before {
+			t.Errorf("%s has changed something", name)
+		}
+	}
+	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Text: new("new"), From: tag})
+	says(t, err, store.Newer, store.Facts{Name: "ann"})
+	if in := c.read("eve"); !slices.Equal(numbers(in), []int64{id}) {
+		t.Errorf("asked again, the inbox holds %v, want %d", numbers(in), id)
+	}
+}
+
+func TestOnNews(t *testing.T) {
+	c := newCast(t)
+	heard := make(chan int64, 10)
+	stop := c.OnNews(func(agent int64) { heard <- agent })
+	id := c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item
+	c.post("ann", store.Where{Path: "/workspace"}, "") // works-above has it quietly, follows-above is woken
+	c.change("ann", id, "for @eve and @joe")           // joe cannot read it
+	stop()
+	close(heard)
+	var got []int64
+	for agent := range heard {
+		got = append(got, agent)
+	}
+	slices.Sort(got)
+	want := []int64{c.id["eve"], c.id["follows-above"], c.id["far"]}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("told of %v, want %v", got, want)
+	}
 }

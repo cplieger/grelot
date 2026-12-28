@@ -37,7 +37,7 @@ func (h *home) plan(query string) string {
 			var skip any
 			err = r.Scan(&skip, &skip, &skip, &line)
 			return line, err
-		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0")
+		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%")
 		return err
 	})
 	ok(h.t, err)
@@ -48,12 +48,13 @@ func (h *home) plan(query string) string {
 // in one root: a table, an index, and how many rows it has for each value.
 const measured = `
 agents|agents_ends|2000 1000
+agents|agents_here|2000 40 20
 agents|agents_session|2000 40 40 1
 items|items_answers|100000 100000
 items|items_author|200000 4000 1
 items|items_ends|100000 100000
 items|items_parent|100000 100000 100000
-items|items_path|100000 2500 1
+items|items_path|100000 2500 1 1
 items|items_root|200000 2
 items|items_work|2000 100 50 2
 names|names|2000 1
@@ -82,9 +83,11 @@ func TestQueries_large(t *testing.T) {
 	lists := store.Lists()
 	for name, q := range map[string]struct{ list, want, not string }{
 		"the end of a root looks only at its work and questions": {"what an end hangs on", "items_work", "items_root"},
-		"a list of paths sorts numbers, not texts":               {"what lies at a path", "COVERING INDEX items_path", "SCAN"},
-		"what one wrote comes in order":                          {"what one wrote", "items_author", "B-TREE FOR ORDER BY"},
-		"what was sent to one comes in order":                    {"what was sent to one", "receivers_agent", "SCAN"},
+		"a list of paths counts numbers, not texts":              {"what lies at a path", "COVERING INDEX items_path", "SCAN items"},
+		"a search at a path looks only at what lies there":       {"what is found at a path", "SEARCH i USING INDEX items_root", "SCAN i "},
+		"what one wrote is looked up":                            {"what one wrote", "items_author", "SCAN i "},
+		"what was sent to one is looked up":                      {"what was sent to one", "receivers_agent", "SCAN t"},
+		"the last word in a root is the end of an index":         {"a page of items", "SEARCH c USING INDEX items_root (root=?)", "B-TREE FOR ORDER BY"},
 		"what lies in a root begins where the page does":         {"what lies in a root", "items_root (root=? AND rowid>?)", "B-TREE FOR ORDER BY"},
 		"what lies in an item is looked up by its number":        {"what lies in an item", "i USING INTEGER PRIMARY KEY (rowid=?)", "rowid>?"},
 	} {

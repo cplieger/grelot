@@ -50,14 +50,14 @@ func TestAt(t *testing.T) {
 		"all paths":                                 {"/", []int64{root, newest, x + 5, x + 4, x + 3, x + 2, below, x}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			l, err := c.At(t.Context(), c.id["joe"], b.path, store.Page{})
+			l, err := c.List(t.Context(), c.id["joe"], store.Which{At: b.path}, store.Page{})
 			ok(t, err)
-			if !slices.Equal(ids(l.Items), b.want) || l.More {
-				t.Errorf("At(%q) = %v, more: %t, want %v", b.path, ids(l.Items), l.More, b.want)
+			if !slices.Equal(ids(l.Items), b.want) || l.Total != len(b.want) || l.Offset != 0 {
+				t.Errorf("at %q lie %v, %d of %d before them, want %v", b.path, ids(l.Items), l.Offset, l.Total, b.want)
 			}
 		})
 	}
-	_, err := c.At(t.Context(), c.id["joe"], "x", store.Page{})
+	_, err := c.List(t.Context(), c.id["joe"], store.Which{At: "x"}, store.Page{})
 	refused(t, err, store.Invalid)
 }
 
@@ -70,9 +70,12 @@ func TestAt_pages(t *testing.T) {
 	slices.Reverse(all)
 	page := store.Page{Limit: 3}
 	for n := 1; ; n++ {
-		l, err := c.At(t.Context(), c.id["joe"], "/workspace/x", page)
+		l, err := c.List(t.Context(), c.id["joe"], store.Which{At: "/workspace/x"}, page)
 		ok(t, err)
-		if got = append(got, ids(l.Items)...); !l.More {
+		if l.Total != 7 || l.Offset != len(got) {
+			t.Errorf("page %d comes after %d of %d", n, l.Offset, l.Total)
+		}
+		if got = append(got, ids(l.Items)...); l.Offset+len(l.Items) == l.Total {
 			break
 		}
 		if len(l.Items) != 3 || n > 3 {
@@ -81,13 +84,149 @@ func TestAt_pages(t *testing.T) {
 		if i := l.Items[0]; i.Text != strings.Repeat("é", 200) || i.Size != 10000 {
 			t.Errorf("a line has %d bytes of the text and says that it has %d, want 200 characters of 10,000 bytes", len(i.Text), i.Size)
 		}
-		page.Before = l.Items[2].ID
+		page.From = l.Items[2].ID
 	}
 	if !slices.Equal(got, all) {
 		t.Errorf("the pages hold %v, want %v", got, all)
 	}
-	if l, err := c.At(t.Context(), c.id["joe"], "/workspace/x", store.Page{Limit: 7}); err != nil || len(l.Items) != 7 || l.More {
-		t.Errorf("a page that holds all of it: %d items, more: %t, %v", len(l.Items), l.More, err)
+	if l, err := c.List(t.Context(), c.id["joe"], store.Which{At: "/workspace/x"}, store.Page{Limit: 7}); err != nil || len(l.Items) != 7 || l.Total != 7 {
+		t.Errorf("a page that holds all of it: %d items of %d, %v", len(l.Items), l.Total, err)
+	}
+	for name, b := range map[string]struct {
+		page   store.Page
+		want   []int64
+		offset int
+	}{
+		"the page before":                        {store.Page{From: all[5], Back: true, Limit: 3}, all[2:5], 2},
+		"the first page, when fewer come before": {store.Page{From: all[2], Back: true, Limit: 3}, all[:3], 0},
+		"nothing comes before":                   {store.Page{From: all[0], Back: true, Limit: 3}, all[:3], 0},
+		"behind the last":                        {store.Page{From: all[6], Limit: 3}, nil, 7},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, err := c.List(t.Context(), c.id["joe"], store.Which{At: "/workspace/x"}, b.page)
+			ok(t, err)
+			if !slices.Equal(ids(l.Items), b.want) || l.Offset != b.offset || l.Total != 7 {
+				t.Errorf("the page holds %v after %d of %d, want %v after %d of 7", ids(l.Items), l.Offset, l.Total, b.want, b.offset)
+			}
+		})
+	}
+}
+
+// "A search is a plain comparison over title and text inside the place asked for."
+func TestList_find(t *testing.T) {
+	c := newCast(t)
+	put := func(by string, where store.Where, title, text string) int64 {
+		t.Helper()
+		p, err := c.Post(t.Context(), store.New{By: c.by(by), Where: where, Title: title, Text: text})
+		ok(t, err)
+		return p.Item
+	}
+	root := put("ann", atX, "The nightly backup", "")
+	put("ann", atX, "another", "nothing")
+	inside := c.reply("eve", put("ann", atX, "a question", ""), "it lies in backup-2").Item
+	elsewhere := put("ann", store.Where{Path: "/workspace/xyz"}, "backup", "")
+	private := put("ann", toEve, "for you", "the BACKUP is gone")
+	percent := put("eve", atX, `100% of a_b\c`, "")
+	for name, b := range map[string]struct {
+		reader string
+		which  store.Which
+		want   []int64
+	}{
+		"in titles and texts, also of what lies inside": {"joe", store.Which{At: "/workspace/x", Find: "backup"}, []int64{inside, root}},
+		"everywhere":                            {"joe", store.Which{At: "/", Find: "backup"}, []int64{elsewhere, inside, root}},
+		"in what one wrote":                     {"joe", store.Which{By: "ann", Find: "backup"}, []int64{elsewhere, root}},
+		"in what one wrote, by a reader of all": {"eve", store.Which{By: "ann", Find: "backup"}, []int64{private, elsewhere, root}},
+		"in what was sent to one":               {"eve", store.Which{With: "eve", Find: "Backup"}, []int64{private}},
+		"not by one who cannot read it":         {"joe", store.Which{With: "eve", Find: "Backup"}, nil},
+		"a sign that means more in a pattern":   {"joe", store.Which{At: "/", Find: "0% o"}, []int64{percent}},
+		"two such signs":                        {"joe", store.Which{At: "/", Find: `_b\c`}, []int64{percent}},
+		"such a sign, and nothing else":         {"joe", store.Which{At: "/workspace/x", Find: "_"}, []int64{percent}},
+		"what is nowhere":                       {"joe", store.Which{At: "/", Find: "restore"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, err := c.List(t.Context(), c.id[b.reader], b.which, store.Page{})
+			ok(t, err)
+			if !slices.Equal(ids(l.Items), b.want) || l.Total != len(b.want) {
+				t.Errorf("found %v of %d, want %v", ids(l.Items), l.Total, b.want)
+			}
+		})
+	}
+}
+
+// "since when": what was said since then, and the roots in which something was.
+func TestList_since(t *testing.T) {
+	c := newCast(t)
+	silent, spoken := c.post("ann", atX, "").Item, c.post("ann", atX, "").Item
+	letter := c.post("ann", toEve, "").Item
+	since := c.forward(time.Hour)
+	answer := c.reply("eve", spoken, "yes").Item
+	late := c.reply("ann", letter, "one thing more").Item
+	for name, b := range map[string]struct {
+		which store.Which
+		want  []int64
+	}{
+		"at a path":             {store.Which{At: "/workspace/x"}, []int64{spoken}},
+		"sent to one":           {store.Which{With: "eve"}, []int64{letter}},
+		"written by one":        {store.Which{By: "eve"}, []int64{answer}},
+		"written, and answered": {store.Which{By: "ann"}, []int64{late, letter, spoken}},
+		"found":                 {store.Which{At: "/", Find: "e"}, []int64{answer, spoken}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b.which.Since = since
+			l, err := c.List(t.Context(), c.id["eve"], b.which, store.Page{})
+			ok(t, err)
+			if !slices.Equal(ids(l.Items), b.want) || slices.Contains(ids(l.Items), silent) {
+				t.Errorf("since then %v, want %v", ids(l.Items), b.want)
+			}
+		})
+	}
+}
+
+func TestList_refused(t *testing.T) {
+	c := newCast(t)
+	for name, b := range map[string]struct {
+		which store.Which
+		code  store.Code
+		facts store.Facts
+	}{
+		"nothing asked for": {store.Which{Find: "x"}, store.Invalid, store.Facts{Field: "at", Problem: store.Required}},
+		"two at once":       {store.Which{At: "/", By: "ann"}, store.Invalid, store.Facts{Field: "by", Problem: store.Duplicate}},
+		"no path":           {store.Which{At: "x"}, store.Invalid, store.Facts{Field: "at", Problem: store.Malformed}},
+		"sent to nobody":    {store.Which{With: "nobody"}, store.NoAgent, store.Facts{Field: "with"}},
+		"written by nobody": {store.Which{By: "nobody"}, store.NoAgent, store.Facts{Field: "by"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := c.List(t.Context(), c.id["ann"], b.which, store.Page{})
+			says(t, err, b.code, b.facts)
+		})
+	}
+}
+
+// "`show` prints ... what lies in it as one line each with the last word said to it"
+func TestItem_lastWord(t *testing.T) {
+	c := newCast(t)
+	root := c.post("ann", atX, "").Item
+	if i := c.show("joe", root).Item; i.Count != 0 || i.Last != (store.Word{}) || !i.Said.Equal(c.now()) {
+		t.Errorf("nothing lies in it: %+v", i)
+	}
+	part := c.post("joe", store.Where{Inside: root}, "").Item
+	asked := c.forward(time.Minute)
+	_, err := c.Reply(t.Context(), store.Reply{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, To: part, Text: "first line\nsecond line"})
+	ok(t, err)
+	word := store.Word{Created: asked, Author: "ann/scout", Line: "first line"}
+	c.forward(time.Minute)
+	later := c.reply("eve", root, "wrong").Item
+	c.drop("eve", later) // taken back: it lies there, and says nothing
+	s := c.show("joe", root)
+	if i := s.Item; i.Count != 3 || i.Last != word || !i.Said.Equal(c.now()) {
+		t.Errorf("in the root lie %d, the last word is %+v, said %v, want 3 and %+v", i.Count, i.Last, i.Said, word)
+	}
+	if i := s.Inside[0]; i.ID != part || i.Count != 1 || i.Last != word {
+		t.Errorf("in the part lie %d, the last word is %+v, want 1 and %+v", i.Count, i.Last, word)
+	}
+	titled := c.post("eve", store.Where{Inside: part}, "a text").Item
+	if i := c.show("joe", part).Item; i.Last.Line != "a title" || i.Count != 2 {
+		t.Errorf("after %d the last word is %+v, want its title", titled, i.Last)
 	}
 }
 
@@ -99,12 +238,12 @@ func TestWithAndBy(t *testing.T) {
 	c.post("ann", store.Where{To: []string{"joe"}}, "")
 	answer := c.reply("eve", open, "yes").Item
 	own := c.post("eve", store.Where{Everyone: true}, "").Item
-	with, err := c.With(t.Context(), c.id["eve"], "eve", store.Page{})
+	with, err := c.List(t.Context(), c.id["eve"], store.Which{With: "eve"}, store.Page{})
 	ok(t, err)
 	if !slices.Equal(ids(with.Items), []int64{toEve}) {
 		t.Errorf("with eve lie %v, want %d", ids(with.Items), toEve)
 	}
-	by, err := c.By(t.Context(), c.id["joe"], "eve", store.Page{})
+	by, err := c.List(t.Context(), c.id["joe"], store.Which{By: "eve"}, store.Page{})
 	ok(t, err)
 	if !slices.Equal(ids(by.Items), []int64{own, answer}) {
 		t.Errorf("eve wrote %v, want %d and the answer %d", ids(by.Items), own, answer)
@@ -113,8 +252,12 @@ func TestWithAndBy(t *testing.T) {
 		t.Errorf("the answer in the list: %+v", i)
 	}
 	for _, list := range []func() (store.List, error){
-		func() (store.List, error) { return c.With(t.Context(), c.id["eve"], "nobody", store.Page{}) },
-		func() (store.List, error) { return c.By(t.Context(), c.id["eve"], "nobody", store.Page{}) },
+		func() (store.List, error) {
+			return c.List(t.Context(), c.id["eve"], store.Which{With: "nobody"}, store.Page{})
+		},
+		func() (store.List, error) {
+			return c.List(t.Context(), c.id["eve"], store.Which{By: "nobody"}, store.Page{})
+		},
 	} {
 		_, err := list()
 		refused(t, err, store.NoAgent)
@@ -169,8 +312,12 @@ func TestShow_opens(t *testing.T) {
 	}
 	c.forward(2 * day)
 	for _, list := range []func() (store.List, error){
-		func() (store.List, error) { return c.At(t.Context(), c.id["joe"], "/workspace/x", store.Page{}) },
-		func() (store.List, error) { return c.By(t.Context(), c.id["joe"], "ann", store.Page{}) },
+		func() (store.List, error) {
+			return c.List(t.Context(), c.id["joe"], store.Which{At: "/workspace/x"}, store.Page{})
+		},
+		func() (store.List, error) {
+			return c.List(t.Context(), c.id["joe"], store.Which{By: "ann"}, store.Page{})
+		},
 	} {
 		l, err := list()
 		if err != nil || len(l.Items) < 2 || !l.Items[0].Ends.Equal(start.Add(14*day)) {

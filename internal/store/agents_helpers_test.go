@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -33,7 +34,7 @@ func (h *home) agent(name string, paths ...string) int64 {
 
 func (h *home) agentOn(machine, name string, paths ...string) int64 {
 	h.t.Helper()
-	a, err := h.Register(h.t.Context(), h.on(machine, name), store.Details{Name: name, Description: "works", Paths: paths})
+	a, err := h.Register(h.t.Context(), h.on(machine, name), store.Details{Name: name, Description: "works", Paths: at(paths...)})
 	if err != nil {
 		h.t.Fatalf("register %s: %v", name, err)
 	}
@@ -43,11 +44,20 @@ func (h *home) agentOn(machine, name string, paths ...string) int64 {
 // who is one agent as others see it.
 func (h *home) who(name string) store.Agent {
 	h.t.Helper()
-	all, err := h.Who(h.t.Context(), store.Filter{Name: name})
+	all, err := h.Who(h.t.Context(), rule.User, store.Filter{Name: name})
 	if err != nil || len(all) != 1 {
 		h.t.Fatalf("Who(%q) = %d agents, %v, want one", name, len(all), err)
 	}
 	return all[0]
+}
+
+// at are paths without a working copy.
+func at(paths ...string) []store.Place {
+	all := make([]store.Place, len(paths))
+	for i, p := range paths {
+		all[i].Path = p
+	}
+	return all
 }
 
 func names(all []store.Agent) []string {

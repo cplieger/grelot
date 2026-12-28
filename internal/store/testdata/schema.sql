@@ -3,7 +3,7 @@ CREATE TABLE agents(
   name text not null, -- to show, its last one when somebody else has it now
   description text not null,
   machine integer references machines(id) on delete no action,
-  tool text, session text,
+  environment text, tool text, session text,
   before text, taken_at integer, -- the session that had the name before, and when it lost it
   heard_at integer not null,
   described_at integer not null, reminded_at integer,
@@ -27,6 +27,7 @@ CREATE TABLE asked(
 CREATE TABLE clock(
   only integer primary key check(only = 1),
   ran_at integer not null,
+  mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;
 CREATE TABLE items(
@@ -38,19 +39,20 @@ CREATE TABLE items(
   path text, everyone integer not null default 0 check(everyone in (0, 1)), -- neither, for a root: certain agents
   author integer not null references agents(id) on delete no action, helper text not null default '',
   owner integer references agents(id) on delete no action,
-  title text not null, text text not null,
   document integer not null default 0 check(document in (0, 1)),
   state text check(state in ('idea', 'open', 'done', 'dropped')),
-  result text, first integer not null default 0 check(first in (0, 1)),
+  first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
-  choices text, rows integer, closes_at integer, closes_after integer, closed_at integer,
+  rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
   free_at integer, told_at integer, called_at integer, kept integer not null default 0 check(kept in (0, 1)),
   left_over integer not null default 0 check(left_over in (0, 1)),
   taken_back_at integer,
   created_at integer not null, revision integer not null default 1,
+  -- The long ones last: what stands before them is read without them.
+  choices text, result text, title text not null, text text not null,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
@@ -96,6 +98,7 @@ CREATE TABLE places(
   agent integer not null references agents(id) on delete no action,
   path text, item integer references items(id) on delete cascade,
   wakes integer not null check(wakes in (0, 1)), -- followed, or only worked at
+  copy text, -- the working copy it stands for
   check((path is null) <> (item is null)),
   check(item is null or wakes = 1)
 ) strict;
@@ -104,8 +107,13 @@ CREATE TABLE receivers(
   agent integer not null references agents(id) on delete no action,
   primary key(item, agent)
 ) strict, without rowid;
+CREATE TABLE repositories(
+  path text primary key,
+  address text not null
+) strict, without rowid;
 CREATE INDEX agents_before on agents(machine, before) where before is not null;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
+CREATE INDEX agents_here on agents(machine, tool);
 CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where session is not null;
 CREATE INDEX asked_answer on asked(answer) where answer is not null;
 CREATE INDEX asked_open on asked(who, item) where answered_at is null;
@@ -116,7 +124,7 @@ CREATE INDEX items_ends on items(ends_at) where ends_at is not null;
 CREATE INDEX items_free on items(first desc, id) where state = 'open' and owner is null;
 CREATE INDEX items_owner on items(owner) where owner is not null;
 CREATE INDEX items_parent on items(parent, state) where parent is not null;
-CREATE INDEX items_path on items(path, id) where path is not null;
+CREATE INDEX items_path on items(path, id, said_at) where path is not null;
 CREATE INDEX items_root on items(root);
 CREATE INDEX items_work on items(root, state, finished_at) where state is not null;
 CREATE INDEX moves_item on moves(item);

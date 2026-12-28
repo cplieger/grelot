@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -51,6 +52,7 @@ func TestRefusedSaves(t *testing.T) {
 	id := c.post("ann", toEve, "").Item
 	c.post("ann", atX, "nobody has to read this before it ends")
 	c.forward(1)
+	c.put("update agents set described_at = 1 where id = ?", c.id["works"])
 	text, given := "new", c.give("eve", plenty).Given
 	calls := map[string]func(context.Context) error{
 		"Beat":    func(ctx context.Context) error { _, err := c.Beat(ctx); return err },
@@ -59,6 +61,7 @@ func TestRefusedSaves(t *testing.T) {
 			_, err := c.Register(ctx, store.Session{Machine: 1, Tool: "claude", ID: "new"}, store.Details{Name: "new", Description: "new"})
 			return err
 		},
+		"Standing": func(ctx context.Context) error { _, err := c.Standing(ctx, c.id["works"], true); return err },
 		"Set": func(ctx context.Context) error {
 			_, err := c.Set(ctx, c.id["ann"], store.Details{Name: "new"})
 			return err
@@ -69,8 +72,10 @@ func TestRefusedSaves(t *testing.T) {
 		},
 		"Reachable":   func(ctx context.Context) error { return c.Reachable(ctx, c.session("ann")) },
 		"Unreachable": func(ctx context.Context) error { return c.Unreachable(ctx, c.session("ann")) },
-		"NoReaction":  func(ctx context.Context) error { return c.NoReaction(ctx, c.session("eve"), 1) },
-		"Follow":      func(ctx context.Context) error { return c.Follow(ctx, c.id["ann"], store.Spot{Path: "/new"}) },
+		"NoReaction": func(ctx context.Context) error {
+			return c.NoReaction(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})
+		},
+		"Follow": func(ctx context.Context) error { return c.Follow(ctx, c.id["ann"], store.Spot{Path: "/new"}) },
 		"Unfollow": func(ctx context.Context) error {
 			return c.Unfollow(ctx, c.id["follows"], store.Spot{Path: "/workspace/x"})
 		},
@@ -86,13 +91,15 @@ func TestRefusedSaves(t *testing.T) {
 			_, err := c.Change(ctx, store.Edit{By: c.by("ann"), Item: id, Text: &text})
 			return err
 		},
-		"Drop":     func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id); return err },
-		"Show":     func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id, store.Part{}); return err },
-		"Inbox":    func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
-		"Printed":  func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
-		"Again":    func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },
-		"Wake":     func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows")); return err },
-		"WakeLost": func(ctx context.Context) error { return c.WakeLost(ctx, c.session("eve"), 1) },
+		"Drop":    func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id); return err },
+		"Show":    func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id, store.Part{}); return err },
+		"Inbox":   func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
+		"Printed": func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
+		"Again":   func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },
+		"Wake":    func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows")); return err },
+		"WakeLost": func(ctx context.Context) error {
+			return c.WakeLost(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})
+		},
 	}
 	before := c.dump()
 	undo := storetest.RefuseSaves(t, c.DB(), sqlitestore.ErrFull)
@@ -127,12 +134,16 @@ func TestRefusedSaves(t *testing.T) {
 
 func TestFailedReads(t *testing.T) {
 	c := newCast(t)
+	id := c.post("ann", atX, "").Item
 	broken := errors.New("the disk gives nothing back")
 	calls := map[string]func(context.Context) error{
-		"Who":      func(ctx context.Context) error { _, err := c.Who(ctx, store.Filter{}); return err },
-		"At":       func(ctx context.Context) error { _, err := c.At(ctx, c.id["ann"], "/", store.Page{}); return err },
-		"With":     func(ctx context.Context) error { _, err := c.With(ctx, c.id["ann"], "eve", store.Page{}); return err },
-		"By":       func(ctx context.Context) error { _, err := c.By(ctx, c.id["ann"], "eve", store.Page{}); return err },
+		"Who": func(ctx context.Context) error { _, err := c.Who(ctx, rule.User, store.Filter{}); return err },
+		"List": func(ctx context.Context) error {
+			_, err := c.List(ctx, c.id["ann"], store.Which{At: "/"}, store.Page{})
+			return err
+		},
+		"Look":     func(ctx context.Context) error { _, err := c.Look(ctx, c.by("ann"), id, store.Part{}); return err },
+		"Standing": func(ctx context.Context) error { _, err := c.Standing(ctx, c.id["ann"], true); return err },
 		"Unread":   func(ctx context.Context) error { _, err := c.Unread(ctx, c.id["ann"]); return err },
 		"Sweep":    func(ctx context.Context) error { _, err := c.Sweep(ctx); return err },
 		"EndNames": func(ctx context.Context) error { _, err := c.EndNames(ctx); return err },
@@ -169,7 +180,7 @@ func TestPost_unknownEnd(t *testing.T) {
 			c.stop()
 			c.open()
 			mine := func() int {
-				l, err := c.By(t.Context(), c.id["ann"], "ann", store.Page{})
+				l, err := c.List(t.Context(), c.id["ann"], store.Which{By: "ann"}, store.Page{})
 				ok(t, err)
 				return len(l.Items)
 			}

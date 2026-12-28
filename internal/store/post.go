@@ -43,6 +43,7 @@ type Posted struct {
 	Quiet   []Told   // who finds it in the inbox without being woken
 	Cannot  []string // who is called in it and cannot read it
 	Missing []string // who is called, or would have heard of it, and is not there any more
+	As      Item     // the item as it is now
 	Item    int64
 }
 

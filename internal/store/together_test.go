@@ -72,7 +72,7 @@ func TestWake_Concurrent(t *testing.T) {
 		wg.Go(func() {
 			if wake, err := c.Wake(t.Context(), c.session("eve")); err != nil {
 				t.Error(err)
-			} else if wake != 0 {
+			} else if wake.Number != 0 {
 				wakes.Add(1)
 			}
 		})

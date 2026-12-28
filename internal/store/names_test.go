@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -25,7 +26,7 @@ func TestMachine(t *testing.T) {
 
 func TestRegister(t *testing.T) {
 	h := newHome(t)
-	a, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "bob", Description: "builds", Paths: []string{"/workspace/x", "/workspace/y"}})
+	a, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "bob", Description: "builds", Paths: at("/workspace/x", "/workspace/y")})
 	ok(t, err)
 	if a.Name != "bob" || a.Description != "builds" || a.Machine != "one" || a.Tool != "claude" || !slices.Equal(a.Paths, []string{"/workspace/x", "/workspace/y"}) {
 		t.Errorf("registered as %+v", a)
@@ -38,7 +39,7 @@ func TestRegister(t *testing.T) {
 	}
 
 	h.forward(time.Hour)
-	again, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "bob", Description: "tests", Paths: []string{"/workspace/z"}})
+	again, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "bob", Description: "tests", Paths: at("/workspace/z")})
 	ok(t, err)
 	if again.ID != a.ID || again.Description != "tests" || !slices.Equal(again.Paths, []string{"/workspace/z"}) || !again.Ends.Equal(h.now().Add(day)) {
 		t.Errorf("the same session again: %+v", again)
@@ -62,9 +63,9 @@ func TestRegister_refused(t *testing.T) {
 		"an empty description":          {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid, store.Facts{Field: "description", Problem: store.Required}},
 		"a long description":            {func(_ *store.Session, d *store.Details) { d.Description = strings.Repeat("é", 281) }, store.Invalid, store.Facts{Field: "description", Problem: store.Range, Most: 280, Of: "characters"}},
 		"a description of two lines":    {func(_ *store.Session, d *store.Details) { d.Description = "a\nb" }, store.Invalid, store.Facts{Field: "description", Problem: store.Malformed}},
-		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = []string{"workspace/x"} }, store.Invalid, store.Facts{Field: "paths[0]", Problem: store.Malformed}},
-		"a path with dots":              {func(_ *store.Session, d *store.Details) { d.Paths = []string{"/workspace/../x"} }, store.Invalid, store.Facts{Field: "paths[0]", Problem: store.Malformed}},
-		"a long path":                   {func(_ *store.Session, d *store.Details) { d.Paths = []string{"/" + strings.Repeat("x", 1024)} }, store.Invalid, store.Facts{Field: "paths[0]", Problem: store.Range, Most: 1024, Of: "bytes"}},
+		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = at("workspace/x") }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: store.Malformed}},
+		"a path with dots":              {func(_ *store.Session, d *store.Details) { d.Paths = at("/workspace/../x") }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: store.Malformed}},
+		"a long path":                   {func(_ *store.Session, d *store.Details) { d.Paths = at("/" + strings.Repeat("x", 1024)) }, store.Invalid, store.Facts{Field: "paths[0].path", Problem: store.Range, Most: 1024, Of: "bytes"}},
 		"no session":                    {func(s *store.Session, _ *store.Details) { s.ID = "" }, store.Invalid, store.Facts{Field: "session", Problem: store.Malformed}},
 		"this session has a name":       {func(s *store.Session, _ *store.Details) { s.ID = "bob" }, store.HasName, store.Facts{Name: "bob"}},
 	} {
@@ -84,7 +85,7 @@ func TestRegister_refused(t *testing.T) {
 // days; then others can use it. Another machine cannot have it before that."
 func TestRegister_back(t *testing.T) {
 	const name = "bob"
-	details := store.Details{Name: name, Description: "is back", Paths: []string{"/workspace/new"}}
+	details := store.Details{Name: name, Description: "is back", Paths: at("/workspace/new")}
 	start := newClock().at
 	here := func(free time.Duration) store.Facts {
 		f := store.Facts{Name: name, Here: true, Seen: start}
@@ -232,7 +233,7 @@ func TestSet(t *testing.T) {
 	if a := set(store.Details{Description: "tests"}); a.Description != "tests" || !a.Described.Equal(h.now()) || a.Name != "bob" || !slices.Equal(a.Paths, []string{"/workspace/x"}) {
 		t.Errorf("a new description: %+v", a)
 	}
-	if a := set(store.Details{Paths: []string{"/workspace/y"}}); a.Description != "tests" || !slices.Equal(a.Paths, []string{"/workspace/y"}) {
+	if a := set(store.Details{Paths: at("/workspace/y")}); a.Description != "tests" || !slices.Equal(a.Paths, []string{"/workspace/y"}) {
 		t.Errorf("new paths: %+v", a)
 	}
 	said := h.now()
@@ -240,7 +241,7 @@ func TestSet(t *testing.T) {
 	if a := set(store.Details{Name: "rob"}); !a.Described.Equal(said) {
 		t.Errorf("described %v, want %v: a new name says nothing about what it does", a.Described, said)
 	}
-	if a := set(store.Details{Paths: []string{}}); len(a.Paths) != 0 {
+	if a := set(store.Details{Paths: at()}); len(a.Paths) != 0 {
 		t.Errorf("no paths: %+v", a)
 	}
 	for name, c := range map[string]struct {
@@ -289,7 +290,7 @@ func TestSet_name(t *testing.T) {
 	ok(t, err)
 	refused(t, take("bob"), store.NameTaken)
 	h.forward(time.Second)
-	if all, err := h.Who(t.Context(), store.Filter{Name: "bob"}); err != nil || len(all) != 0 {
+	if all, err := h.Who(t.Context(), rule.User, store.Filter{Name: "bob"}); err != nil || len(all) != 0 {
 		t.Errorf("a day later the old name leads to %v, %v, want nobody", names(all), err)
 	}
 	ok(t, take("bob"))

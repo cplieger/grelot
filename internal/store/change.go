@@ -16,6 +16,7 @@ import (
 type Edit struct {
 	Title *string
 	Text  *string
+	From  string // the [Item.Tag] it was made from, empty for whatever is there
 	By    rule.Who
 	Item  int64
 }
@@ -25,21 +26,14 @@ type Edit struct {
 // had not finds only the new text. Who is called in it and was not woken by it is
 // woken now. It counts as a word.
 func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
-	if e.Title == nil && e.Text == nil {
-		return Posted{}, invalid("", Required)
-	}
-	if e.Title != nil {
-		if err := oneLine("title", *e.Title, rule.MaxTitle); err != nil {
-			return Posted{}, err
-		}
-	}
-	if e.Text != nil {
-		if err := checkText(*e.Text); err != nil {
-			return Posted{}, err
-		}
+	if err := e.check(); err != nil {
+		return Posted{}, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.ownMessage(ctx, e.By, e.Item)
+		if err == nil && e.From != "" {
+			err = w.unchanged(ctx, n.id, e.From)
+		}
 		if err != nil {
 			return Posted{}, err
 		}
@@ -50,12 +44,42 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	})
 }
 
+func (e Edit) check() error {
+	if e.Title == nil && e.Text == nil {
+		return invalid("", Required)
+	}
+	if e.Title != nil {
+		if err := oneLine("title", *e.Title, rule.MaxTitle); err != nil {
+			return err
+		}
+	}
+	if e.Text != nil {
+		return checkText(*e.Text)
+	}
+	return nil
+}
+
+// unchanged refuses a change that was made from another state of an item. Only its
+// author changes a message.
+func (w work) unchanged(ctx context.Context, id int64, tag string) error {
+	now, err := w.as(ctx, id)
+	if err == nil && now.Tag != tag {
+		err = refuse(Newer, Facts{Name: now.Author})
+	}
+	return err
+}
+
 func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 	var title, text string
 	changed, err := scanned(ctx, w, []any{&title, &text}, `update items set title = coalesce(?2, title), text = coalesce(?3, text), revision = revision + 1
 			where id = ?1 and (title <> ?2 or text <> ?3) returning title, text`, n.id, e.Title, e.Text)
-	if err != nil || !changed {
-		return Posted{Item: n.id}, err
+	if err != nil {
+		return Posted{}, err
+	}
+	if !changed {
+		p := Posted{Item: n.id}
+		p.As, err = w.as(ctx, n.id)
+		return p, err
 	}
 	err = w.run(ctx, "update items set said_at = ? where id = ?", w.now, n.root)
 	if err != nil {

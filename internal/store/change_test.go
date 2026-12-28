@@ -49,7 +49,7 @@ func TestChange(t *testing.T) {
 	}
 	for reader, want := range map[string]rule.Why{"eve": rule.Changed, "works": rule.Changed, "joe": rule.Named, "works-above": rule.AtPath} {
 		in := c.inbox(reader, plenty)
-		if len(in.Entries) != 1 || in.Entries[0].Why != want || in.Entries[0].Item.Text != "@eve @joe the new text" || in.Entries[0].Item.Revision != 2 {
+		if len(in.Entries) != 1 || in.Entries[0].Why != want || in.Entries[0].Item.Text != "@eve @joe the new text" || !strings.HasPrefix(in.Entries[0].Item.Tag, "2-") {
 			t.Errorf("%s gets %+v, want the new text once, %s", reader, in.Entries, want)
 		}
 	}

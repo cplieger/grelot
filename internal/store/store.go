@@ -16,12 +16,16 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 )
 
-const fileName = "app"
+const (
+	fileName = "app"
+	newMark  = "lower(hex(randomblob(6)))"
+)
 
 //go:embed tables.sql
 var tables string
@@ -30,7 +34,7 @@ var part = sqlitestore.Part{
 	Name:  fileName,
 	Steps: []sqlitestore.Step{{SQL: tables}},
 	Restored: func(ctx context.Context, _, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, "update clock set restored = 1")
+		_, err := tx.ExecContext(ctx, "update clock set restored = 1, mark = "+newMark)
 		return err
 	},
 }
@@ -65,7 +69,8 @@ type Store struct {
 }
 
 // Open opens the store, moves the deadlines when the server was off, and lets every
-// agent be woken anew: the wakes of before may never have arrived. A folder
+// agent be woken anew: the wakes of before may never have arrived. Nobody can be woken
+// until [Store.Reachable] says so again. A folder
 // without files and without backups is a first start and gets a new store. Its
 // errors are those of the library.
 func Open(ctx context.Context, c Config) (*Store, error) {
@@ -112,6 +117,26 @@ func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
 // Stopped is closed when nobody knows how a save ended. The store then refuses
 // everything until it is opened again.
 func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }
+
+// OnNews calls do with each agent that got news which wakes it, once that is saved.
+// do does not call the store. stop ends it.
+func (s *Store) OnNews(do func(agent int64)) (stop func()) {
+	return s.db.OnSaved(func(all []sqlitestore.Change) {
+		for _, c := range all {
+			if c.Kind != kindNews {
+				continue
+			}
+			for _, key := range c.Keys {
+				if agent, err := strconv.ParseInt(key, 10, 64); err == nil {
+					do(agent)
+				}
+			}
+		}
+	})
+}
+
+// kindNews are the news that wake, each change with the agents they are for.
+const kindNews = "news"
 
 // work is one save or one read. All of it happens at one time.
 type work struct {

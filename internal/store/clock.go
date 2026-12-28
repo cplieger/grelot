@@ -27,7 +27,10 @@ func (w work) start(ctx context.Context) error {
 	if _, err := w.beat(ctx, rule.OffAtStart); err != nil {
 		return err
 	}
-	return w.run(ctx, "update agents set signalled_at = null where signalled_at is not null")
+	if err := w.run(ctx, "update agents set signalled_at = null where signalled_at is not null"); err != nil {
+		return err
+	}
+	return w.run(ctx, "update agents set "+unwatched+" where asleep_at is null and ended_at is null and id > 1", nil, w.now, millis(rule.NameLasts))
 }
 
 func (w work) beat(ctx context.Context, most time.Duration) (off time.Duration, err error) {
@@ -58,8 +61,7 @@ func (w work) beat(ctx context.Context, most time.Duration) (off time.Duration, 
 	if err != nil {
 		return 0, err
 	}
-	return off, w.run(ctx, `insert into clock(only, ran_at) values(1, ?)
-		on conflict do update set ran_at = excluded.ran_at, restored = 0`, w.now)
+	return off, w.run(ctx, "insert into clock(only, ran_at, mark) values(1, ?, "+newMark+") on conflict do update set ran_at = excluded.ran_at, restored = 0", w.now)
 }
 
 // move puts every deadline later by some milliseconds. The end of a root is worked

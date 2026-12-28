@@ -3,10 +3,13 @@
 package store_test
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -22,18 +25,19 @@ func TestWho(t *testing.T) {
 	h.agent("late")
 	for name, c := range map[string]struct {
 		filter store.Filter
+		by     string
 		want   []string
 	}{
-		"everybody, by name":                {store.Filter{}, []string{"above", "at", "below", "beside", "follower", "late"}},
-		"on what lies at a path, all of it": {store.Filter{Path: "/workspace/x"}, []string{"above", "at", "below", "follower"}},
-		"on this machine":                   {store.Filter{Machine: h.machine("two")}, []string{"beside", "follower"}},
-		"both":                              {store.Filter{Machine: h.machine("one"), Path: "/workspace/x"}, []string{"above", "at", "below"}},
-		"one by name":                       {store.Filter{Name: "at"}, []string{"at"}},
-		"a name nobody has":                 {store.Filter{Name: "nobody"}, nil},
-		"the user is no agent":              {store.Filter{Name: "user"}, nil},
+		"everybody, by name":                {store.Filter{}, "at", []string{"above", "at", "below", "beside", "follower", "late"}},
+		"on what lies at a path, all of it": {store.Filter{Path: "/workspace/x"}, "at", []string{"above", "at", "below", "follower"}},
+		"on this machine":                   {store.Filter{Here: true}, "follower", []string{"beside", "follower"}},
+		"both":                              {store.Filter{Here: true, Path: "/workspace/x"}, "at", []string{"above", "at", "below"}},
+		"one by name":                       {store.Filter{Name: "at"}, "at", []string{"at"}},
+		"a name nobody has":                 {store.Filter{Name: "nobody"}, "at", nil},
+		"the user is no agent":              {store.Filter{Name: "user"}, "at", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := h.Who(t.Context(), c.filter)
+			got, err := h.Who(t.Context(), h.who(c.by).ID, c.filter)
 			ok(t, err)
 			if !slices.Equal(names(got), c.want) {
 				t.Errorf("Who() = %q, want %q", names(got), c.want)
@@ -43,7 +47,7 @@ func TestWho(t *testing.T) {
 	h.forward(day - time.Hour)
 	_, err := h.EndNames(t.Context())
 	ok(t, err)
-	all, err := h.Who(t.Context(), store.Filter{})
+	all, err := h.Who(t.Context(), rule.User, store.Filter{})
 	if err != nil || !slices.Equal(names(all), []string{"late"}) {
 		t.Errorf("Who() = %q, %v, want only who is there", names(all), err)
 	}
@@ -71,4 +75,130 @@ func TestFollow_path(t *testing.T) {
 	refused(t, h.Follow(t.Context(), bob, store.Spot{}), store.Invalid)
 	refused(t, h.Follow(t.Context(), bob, store.Spot{Path: "/x", Item: 1}), store.Invalid)
 	refused(t, h.Follow(t.Context(), bob, store.Spot{Item: 99}), store.NoItem)
+}
+
+// "The machine and working copy shown beside each name": what the one who asks has in
+// common with each.
+func TestWho_together(t *testing.T) {
+	h := newHome(t)
+	register := func(machine, name, environment string, places ...store.Place) int64 {
+		t.Helper()
+		a, err := h.Register(t.Context(), h.on(machine, name), store.Details{Name: name, Description: "works", Environment: environment, Paths: places})
+		ok(t, err)
+		return a.ID
+	}
+	x, y := store.Place{Path: "/workspace/x", Copy: "c1"}, store.Place{Path: "/workspace/y", Copy: "c2"}
+	me := register("one", "me", "host", x, y)
+	register("one", "beside", "host", x, store.Place{Path: "/workspace/x/cmd", Copy: "c1"}, store.Place{Path: "/workspace/y", Copy: "c3"})
+	register("one", "in-a-container", "box", store.Place{Path: "/workspace/x", Copy: "c4"}, store.Place{Path: "/workspace/z"})
+	register("one", "says-nothing", "")
+	register("two", "far", "host", store.Place{Path: "/workspace/x", Copy: "c5"})
+	all, err := h.Who(t.Context(), me, store.Filter{})
+	ok(t, err)
+	type common struct {
+		here, environment bool
+		copies            string
+	}
+	want := map[string]common{
+		"me":             {true, true, "/workspace/x /workspace/y"},
+		"beside":         {true, true, "/workspace/x /workspace/x/cmd"},
+		"in-a-container": {true, false, ""},
+		"says-nothing":   {true, false, ""},
+		"far":            {false, false, ""},
+	}
+	for _, a := range all {
+		if got := (common{a.Here, a.SameEnvironment, strings.Join(a.SameCopy, " ")}); got != want[a.Name] {
+			t.Errorf("%s has %+v in common, want %+v", a.Name, got, want[a.Name])
+		}
+	}
+	if a, err := h.Set(t.Context(), me, store.Details{Paths: []store.Place{{Path: "/workspace/x", Copy: "c4"}}}); err != nil || !slices.Equal(a.Paths, []string{"/workspace/x"}) {
+		t.Fatalf("Set() = %+v, %v", a, err)
+	}
+	if all, err = h.Who(t.Context(), me, store.Filter{Name: "in-a-container"}); err != nil || !slices.Equal(all[0].SameCopy, []string{"/workspace/x"}) {
+		t.Errorf("in another copy now: %+v, %v", all, err)
+	}
+}
+
+// R-19: "grelot detects a clash and refuses the second repo".
+func TestRepository(t *testing.T) {
+	h := newHome(t)
+	in := func(path, copy, repository string) []store.Place {
+		return []store.Place{{Path: path, Copy: copy, Repository: repository}}
+	}
+	first := h.agent("first")
+	set := func(agent int64, at []store.Place) error {
+		_, err := h.Set(t.Context(), agent, store.Details{Paths: at})
+		return err
+	}
+	ok(t, set(first, in("/workspace/tools/cmd", "c1", "one.example/tools")))
+	second := h.agentOn("two", "second")
+	clash := store.Facts{Path: "/workspace/tools", Name: "first"}
+	says(t, set(second, in("/workspace/tools", "c2", "two.example/tools")), store.RepositoryTaken, clash)
+	if a := h.who("second"); len(a.Paths) != 0 {
+		t.Errorf("the refused path is there: %q", a.Paths)
+	}
+	_, err := h.Register(t.Context(), h.on("two", "third"), store.Details{Name: "third", Description: "works", Paths: in("/workspace/tools/x", "c2", "two.example/tools")})
+	says(t, err, store.RepositoryTaken, clash)
+	ok(t, set(second, in("/workspace/tools", "c3", "one.example/tools")))        // another copy of the same
+	ok(t, set(second, in("/workspace/tools-of-two", "c2", "two.example/tools"))) // under another name
+	ok(t, set(first, in("/workspace/tools", "c1", "new.example/tools")))         // its own has moved
+	says(t, set(second, in("/workspace/tools", "c3", "one.example/tools")), store.RepositoryTaken, clash)
+	h.end()
+	h.agentOn("two", "second")
+	ok(t, set(second, in("/workspace/tools", "c2", "two.example/tools"))) // nobody is there any more
+	for name, b := range map[string]struct {
+		at    []store.Place
+		facts store.Facts
+	}{
+		"no repository lies there":  {in("/workspace", "c1", "one.example/x"), store.Facts{Field: "paths[0].repository", Problem: store.Unknown}},
+		"nor there":                 {in("/tmp/x", "c1", "one.example/x"), store.Facts{Field: "paths[0].repository", Problem: store.Unknown}},
+		"no copy of it":             {in("/workspace/x", "", "one.example/x"), store.Facts{Field: "paths[0].copy", Problem: store.Required}},
+		"a copy that is too long":   {in("/workspace/x", strings.Repeat("c", 65), ""), store.Facts{Field: "paths[0].copy", Problem: store.Range, Most: 64, Of: "characters"}},
+		"an address over two lines": {in("/workspace/x", "c1", "a\nb"), store.Facts{Field: "paths[0].repository", Problem: store.Malformed}},
+	} {
+		t.Run(name, func(t *testing.T) { says(t, set(second, b.at), store.Invalid, b.facts) })
+	}
+}
+
+// "the name this session's folder probably had": a new session is told whose session
+// on its machine is gone, and where that worked.
+func TestCaller_whoWasHere(t *testing.T) {
+	h := newHome(t)
+	had := func() []store.Had {
+		t.Helper()
+		_, err := h.Caller(t.Context(), h.on("one", "new"))
+		refused(t, err, store.NotRegistered)
+		if e, ok := errors.AsType[*store.Error](err); ok {
+			return e.Had
+		}
+		return nil
+	}
+	_, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "old", Description: "works", Paths: []store.Place{{Path: "/workspace/x", Copy: "c1"}, {Path: "/workspace/x/cmd", Copy: "c1"}, {Path: "/workspace/y"}}})
+	ok(t, err)
+	h.agentOn("two", "far")
+	_, err = h.Register(t.Context(), store.Session{Machine: h.machine("one"), Tool: "codex", ID: "s2"}, store.Details{Name: "other-tool", Description: "works"})
+	ok(t, err)
+	if got := had(); len(got) != 0 {
+		t.Errorf("a moment after they were there: %+v, want none", got)
+	}
+	h.forward(time.Hour)
+	h.agent("watched")
+	h.forward(10 * time.Minute)
+	ok(t, h.Reachable(t.Context(), h.on("one", "watched")))
+	want := store.Had{Name: "old", Copies: []string{"c1"}}
+	is := func(got []store.Had) bool {
+		return len(got) == 1 && got[0].Name == want.Name && slices.Equal(got[0].Copies, want.Copies)
+	}
+	if got := had(); !is(got) {
+		t.Errorf("an hour later: %+v, want %+v", got, want)
+	}
+	ok(t, h.Unreachable(t.Context(), h.on("one", "watched")))
+	h.end()
+	if got := had(); len(got) != 2 || got[0].Name != "watched" || !is(got[1:]) {
+		t.Errorf("after both names have ended: %+v, want watched, which was there last, and %+v", got, want)
+	}
+	h.forward(3 * day)
+	if got := had(); len(got) != 0 {
+		t.Errorf("when nobody can come back: %+v, want none", got)
+	}
 }
