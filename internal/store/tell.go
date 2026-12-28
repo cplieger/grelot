@@ -87,7 +87,7 @@ func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot
 			c.join(people{missing: []string{a.Name}})
 			continue
 		}
-		err = w.run(ctx, "insert into news(agent, item, why, wakes) values(?, ?, ?, ?)", a.ID, id, n.Why, n.Wakes)
+		err = w.addNews(ctx, id, n)
 		if err != nil {
 			return p, err
 		}
@@ -98,6 +98,10 @@ func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot
 	}
 	p.Missing = c.missing
 	return p, w.reckon(ctx, root)
+}
+
+func (w work) addNews(ctx context.Context, item int64, n rule.News) error {
+	return w.run(ctx, "insert into news(agent, item, why, wakes) values(?, ?, ?, ?)", n.Agent, item, n.Why, n.Wakes)
 }
 
 func (p *Posted) add(a Agent, n rule.News, old string) {

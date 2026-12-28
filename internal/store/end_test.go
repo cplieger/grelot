@@ -69,6 +69,18 @@ func TestSweep(t *testing.T) {
 			c.lasts(p.Item, keep)
 		})
 	}
+	t.Run("a changed text or title is a word", func(t *testing.T) {
+		for _, change := range []store.Edit{{Title: new("new")}, {Text: new("new")}} {
+			c := newCast(t)
+			p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 5 * time.Minute})
+			ok(t, err)
+			c.forward(4 * time.Minute)
+			change.By, change.Item = c.by("ann"), p.Item
+			_, err = c.Change(t.Context(), change)
+			ok(t, err)
+			c.lasts(p.Item, 5*time.Minute)
+		}
+	})
 	t.Run("a document and unfinished work do not end", func(t *testing.T) {
 		c := newCast(t)
 		doc, work := c.post("ann", atX, "").Item, c.work(c.post("ann", atX, "").Item, "ann")

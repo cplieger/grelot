@@ -197,6 +197,26 @@ func TestWaking(t *testing.T) {
 			},
 			heard{woken: why{}, quiet: why{}},
 		},
+		"called by a change, one who had it quietly and has read it": {
+			func(c *cast) store.Posted {
+				id := c.post("ann", atX, "hello").Item
+				c.read("works")
+				return c.change("ann", id, "hello @works")
+			},
+			heard{woken: why{"works": rule.Named}, quiet: why{}},
+		},
+		"called by a change, one who had it quietly and has not read it": {
+			func(c *cast) store.Posted {
+				return c.change("ann", c.post("ann", atX, "hello").Item, "hello @works")
+			},
+			heard{woken: why{"works": rule.Named}, quiet: why{}},
+		},
+		"called by a change, one whom it woke before": {
+			func(c *cast) store.Posted {
+				return c.change("ann", c.post("ann", atX, "hello").Item, "hello @follows")
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
 		"somebody called who cannot read it": {
 			func(c *cast) store.Posted {
 				return c.post("ann", store.Where{To: []string{"eve"}}, "what @joe said")

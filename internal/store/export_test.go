@@ -53,7 +53,7 @@ func Lists() map[string]Query {
 		"who follows a path":          {placesAround, []string{"places"}},
 		"who follows an item":         {followersOf, []string{"places"}},
 		"who had it":                  {hadIt, news},
-		"who had read it":             {takeRead, news},
+		"who had read it":             {takeNews, news},
 		"what an end hangs on":        {endFacts, append(items, "asked")},
 		"who has still to read":       {stillToRead, append(news, "receivers")},
 		"what waits for one":          {waiting, append(news, "receivers")},

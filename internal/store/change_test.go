@@ -67,6 +67,14 @@ func TestChange_callsSomebody(t *testing.T) {
 	if got, want := said(p), (heard{woken: why{}, quiet: why{}, cannot: []string{"joe"}, missing: []string{"nobody"}}); !got.equal(want) {
 		t.Errorf("heard by %+v, want %+v", got, want)
 	}
+	quietly := c.post("ann", atX, "text").Item
+	c.change("ann", quietly, "for @works")
+	if !c.wake("works") {
+		t.Error("works had it quietly and is called now, and is not woken")
+	}
+	if in := c.read("works"); len(in.Entries) != 1 || in.Entries[0].Why != rule.Named {
+		t.Errorf("works finds %+v, want it once", in.Entries)
+	}
 	open := c.post("ann", store.Where{Path: "/elsewhere"}, "text").Item
 	if got, want := said(c.change("ann", open, "for @joe")), (heard{woken: why{"joe": rule.Named}, quiet: why{}}); !got.equal(want) {
 		t.Errorf("heard by %+v, want %+v", got, want)

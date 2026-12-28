@@ -22,7 +22,8 @@ type Edit struct {
 
 // Change gives a message another title or text, by its author and within
 // [rule.ChangeWithin]. Who had read it gets it once more, as it reached them. Who
-// had not finds only the new text. Who is called in it only now hears of it.
+// had not finds only the new text. Who is called in it and was not woken by it is
+// woken now. It counts as a word.
 func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	if e.Title == nil && e.Text == nil {
 		return Posted{}, refuse(Invalid, "nothing to change: give a title or a text")
@@ -54,11 +55,11 @@ func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 	if err != nil || !changed {
 		return Posted{Item: n.id}, err
 	}
-	had, err := each[int64](ctx, w, "select agent from news where item = ?", n.id)
+	err = w.run(ctx, "update items set said_at = ? where id = ?", w.now, n.root)
 	if err != nil {
 		return Posted{}, err
 	}
-	again, err := w.readOnce(ctx, n.id, rule.Changed)
+	before, err := w.takeNews(ctx, n.id)
 	if err != nil {
 		return Posted{}, err
 	}
@@ -67,8 +68,40 @@ func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 		return Posted{}, err
 	}
 	called, cannot := rule.Event{By: e.By, Named: calls.who, Readers: n.readers}.Heard()
-	called = slices.DeleteFunc(called, func(n rule.News) bool { return slices.Contains(had, n.Agent) })
-	return w.tell(ctx, n.id, n.root, append(again, called...), cannot, calls)
+	news, kept := reread(before, called)
+	for _, k := range kept {
+		if err := w.addNews(ctx, n.id, k); err != nil {
+			return Posted{}, err
+		}
+	}
+	return w.tell(ctx, n.id, n.root, news, cannot, calls)
+}
+
+// had is one who had an item in its inbox.
+type had struct {
+	rule.News
+	read bool
+}
+
+// reread says who hears of a changed message: who had read it, as it reached them,
+// and who is called in it now without having been woken by it. kept is what becomes
+// of the news of the others, who find only the new text.
+func reread(before []had, called []rule.News) (news, kept []rule.News) {
+	for _, b := range before {
+		i := slices.IndexFunc(called, func(n rule.News) bool { return n.Agent == b.Agent })
+		switch {
+		case i >= 0 && !b.Wakes:
+			continue
+		case i >= 0:
+			called = slices.Delete(called, i, i+1)
+		}
+		if b.read {
+			news = append(news, rule.News{Agent: b.Agent, Why: rule.Changed, Wakes: b.Wakes})
+		} else {
+			kept = append(kept, b.News)
+		}
+	}
+	return append(news, called...), kept
 }
 
 // Drop takes a message back, by its author and within [rule.ChangeWithin]. Its
@@ -83,14 +116,20 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error)
 		if err != nil {
 			return Posted{}, err
 		}
-		again, err := w.readOnce(ctx, id, rule.TakenBack)
+		before, err := w.takeNews(ctx, id)
 		if err == nil {
 			err = w.run(ctx, "delete from news where item = ?", id)
 		}
 		if err != nil {
 			return Posted{}, err
 		}
-		return w.tell(ctx, n.id, n.root, again, nil, people{})
+		var news []rule.News
+		for _, b := range before {
+			if b.read {
+				news = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes})
+			}
+		}
+		return w.tell(ctx, n.id, n.root, news, nil, people{})
 	})
 }
 
@@ -114,15 +153,14 @@ func (w work) ownMessage(ctx context.Context, by rule.Who, id int64) (node, erro
 	return n, err
 }
 
-// readOnce takes the news of an item from those who have read it, and returns what
-// they get in its place.
-func (w work) readOnce(ctx context.Context, id int64, why rule.Why) ([]rule.News, error) {
-	return sqlitestore.All(ctx, w, func(r *sql.Rows) (rule.News, error) {
-		n := rule.News{Why: why}
-		err := r.Scan(&n.Agent, &n.Wakes)
-		return n, err
-	}, takeRead, id, w.now)
+// takeNews takes an item out of the inboxes of all who can still come back, and says
+// how they had it.
+func (w work) takeNews(ctx context.Context, id int64) ([]had, error) {
+	return sqlitestore.All(ctx, w, func(r *sql.Rows) (h had, err error) {
+		err = r.Scan(&h.Agent, &h.Why, &h.Wakes, &h.read)
+		return h, err
+	}, takeNews, id, w.now)
 }
 
-const takeRead = `delete from news where item = ?1 and printed_at is not null
-		and agent in (select id from agents where ended_at is null or ends_at > ?2) returning agent, wakes`
+const takeNews = `delete from news where item = ?1 and agent in (select id from agents where ended_at is null or ends_at > ?2)
+		returning agent, why, wakes, printed_at is not null`
