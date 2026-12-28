@@ -72,6 +72,8 @@ func TestRefusedSaves(t *testing.T) {
 		"NoReaction": func(ctx context.Context) error {
 			return c.NoReaction(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})
 		},
+		"Begin":  func(ctx context.Context) error { return c.Begin(ctx, c.session("eve")) },
+		"Rearm":  func(ctx context.Context) error { return c.Rearm(ctx, c.session("eve"), c.now()) },
 		"Follow": func(ctx context.Context) error { return c.Follow(ctx, c.id["ann"], store.Spot{Path: "/new"}) },
 		"Unfollow": func(ctx context.Context) error {
 			return c.Unfollow(ctx, c.id["follows"], store.Spot{Path: "/workspace/x"})

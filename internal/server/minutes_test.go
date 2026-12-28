@@ -16,6 +16,8 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -195,20 +197,6 @@ func TestWait_minutes(t *testing.T) {
 			l.t.Error("no inbox is open any more, and eve can be woken")
 		}
 	})
-	minutes(t, "the end of the session counts also when nobody could save it", func(l *lab) {
-		l.wait(false)
-		ctx, cancel := context.WithCancel(l.t.Context())
-		cancel()
-		w := httptest.NewRecorder()
-		l.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/lifecycle/report", wire.Report{Event: wire.SessionEnded}).WithContext(ctx))
-		if w.Code < 500 || l.idle("eve") {
-			l.t.Fatalf("the save did not fail: %d", w.Code)
-		}
-		time.Sleep(askAgain + beat)
-		if !l.idle("eve") {
-			l.t.Error("its session has ended, and eve can be woken")
-		}
-	})
 	minutes(t, "the end of the session ends an open inbox", func(l *lab) {
 		code := make(chan int, 1)
 		go func() {
@@ -220,6 +208,93 @@ func TestWait_minutes(t *testing.T) {
 		l.report("eve", wire.SessionEnded)
 		if got := <-code; got != http.StatusGone || !l.idle("eve") {
 			l.t.Errorf("it ended with %d, and eve is idle: %t", got, l.idle("eve"))
+		}
+	})
+}
+
+// full lets no save of the store succeed until the lab opens it again.
+func (l *lab) full(during func()) {
+	l.t.Helper()
+	undo := storetest.RefuseSaves(l.t, l.store.DB(), sqlitestore.ErrFull)
+	defer undo()
+	during()
+}
+
+// refused makes a report that the store cannot take.
+func (l *lab) refused(who string, e wire.Event) {
+	l.t.Helper()
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, l.request(who, "POST", "/api/lifecycle/report", wire.Report{Event: e}))
+	if w.Code != http.StatusServiceUnavailable {
+		l.t.Errorf("%s was not saved, and %s hears %d", e, who, w.Code)
+	}
+}
+
+// "What could not be saved for a session is noted in memory, and the clockwork does it with
+// its next round."
+func TestFull_minutes(t *testing.T) {
+	// inTurn is eve in a turn that a wake began, and gives the wake. Its watcher ended with it.
+	inTurn := func(l *lab) string {
+		l.t.Helper()
+		l.send()
+		wake := l.wait(true).Wake
+		say[wire.Reported](l, "eve", "POST", "/api/lifecycle/report", wire.Report{Event: wire.TurnStarted, Wake: wire.Mark(wake)})
+		return wake
+	}
+	anew := func(l *lab, before string) {
+		l.t.Helper()
+		began := time.Now()
+		if next := l.wait(true).Wake; next == "" || next == before || time.Since(began) > 0 {
+			l.t.Errorf("after %v woken by %q, and before the end by %q: the message is still unread", time.Since(began), next, before)
+		}
+	}
+	minutes(t, "the end of a session", func(l *lab) {
+		first := inTurn(l)
+		l.full(func() { l.refused("eve", wire.SessionEnded) })
+		time.Sleep(askAgain + beat)
+		if !l.idle("eve") {
+			l.t.Error("its session has ended with its turn, and eve can be woken")
+		}
+		l.stands("eve")
+		anew(l, first)
+	})
+	minutes(t, "the end of a session that begins again at once", func(l *lab) {
+		first := inTurn(l)
+		l.full(func() { l.refused("eve", wire.SessionEnded) })
+		l.report("eve", wire.SessionStarted)
+		anew(l, first)
+		time.Sleep(askAgain + beat)
+		if !l.idle("eve") {
+			l.t.Error("no turn runs and nobody watches, and eve can be woken")
+		}
+	})
+	minutes(t, "the beginning of a session", func(l *lab) {
+		first := inTurn(l)
+		l.full(func() {
+			l.refused("eve", wire.SessionEnded)
+			l.refused("eve", wire.SessionStarted)
+		})
+		time.Sleep(beat)
+		anew(l, first)
+	})
+	minutes(t, "the beginning of a turn", func(l *lab) {
+		l.full(func() { l.refused("eve", wire.TurnStarted) })
+	})
+	minutes(t, "a page of the inbox", func(l *lab) {
+		for range 2 {
+			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"eve"}, Title: "for you", Text: wire.Text(strings.Repeat("a", 900))})
+		}
+		l.wait(false)
+		var in wire.Inbox
+		l.full(func() { in = say[wire.Inbox](l, "eve", "GET", "/api/inbox?bytes=1000", nil) })
+		if len(in.News) != 1 || in.Left.Waking != 1 {
+			l.t.Fatalf("a page of %d, and %+v left", len(in.News), in.Left)
+		}
+		say[wire.Said](l, "eve", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(in.Page)})
+		select {
+		case <-l.watch():
+		case <-time.After(beat + time.Second):
+			l.t.Error("what is left has not woken eve within the next round of the clockwork")
 		}
 	})
 }

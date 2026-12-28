@@ -63,6 +63,7 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 	q := c.Query
 	if q.Again {
 		in, err := s.store.Again(ctx, me.as.ID)
+		s.unarmed(me, &in)
 		return inboxOf(&in), err
 	}
 	if q.WaitMS > 0 {
@@ -75,6 +76,7 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 	}
 	s.sessions.gave(me.on, true) // before the store lets the next wake go out
 	in, err := s.store.Inbox(ctx, me.as.ID, cmp.Or(int(q.Bytes), inboxBytes))
+	s.unarmed(me, &in)
 	out := inboxOf(&in)
 	if len(in.Entries) == 0 {
 		s.sessions.gave(me.on, false)
@@ -82,6 +84,13 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 	}
 	out.Page = pageOf(in.Given)
 	return out, nil
+}
+
+// unarmed notes that the store could not let the next wake come with an inbox.
+func (s *Server) unarmed(me *caller, in *store.Inbox) {
+	if in.Unarmed {
+		s.sessions.rearm(me.on, s.now())
+	}
 }
 
 func (s *Server) read(ctx context.Context, me *caller, c call[none, none, wire.Read]) (wire.Said, error) {

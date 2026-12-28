@@ -111,6 +111,23 @@ func TestWake_late(t *testing.T) {
 	}
 }
 
+// An inbox that could only be read lets the next wake come later, and that never puts a
+// wake out of force which went out since.
+func TestRearm(t *testing.T) {
+	c := newCast(t)
+	c.post("ann", toEve, "")
+	first := c.woken("eve")
+	ok(t, c.Rearm(t.Context(), c.session("eve"), c.now().Add(-time.Second)))
+	if got := c.woken("eve"); got.Number != 0 {
+		t.Errorf("woken again by %d: the wake went out after the inbox was read", got.Number)
+	}
+	c.forward(time.Second)
+	ok(t, c.Rearm(t.Context(), c.session("eve"), c.now()))
+	if got := c.woken("eve"); got.Number != first.Number+1 {
+		t.Errorf("the next wake is %d, want %d", got.Number, first.Number+1)
+	}
+}
+
 // A wake whose server stopped before the inbox may never have arrived. It is given
 // once more: "a wake may go out twice", and never is one missing.
 func TestWake_afterAStart(t *testing.T) {

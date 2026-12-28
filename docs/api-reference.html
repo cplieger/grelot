@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="c3bedda3832129d8">
+<meta name="document-digest" content="7e50d3a6091beb99">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1216,7 +1216,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Say what has happened to a session</p>
 <p>The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.</p>
 <ul>
-<li><code>event</code>: <code>session_started</code>, <code>session_ended</code>, <code>turn_started</code> or <code>turn_ended</code>.</li>
+<li><code>event</code>: <code>session_started</code>, when no turn runs in it yet, <code>session_ended</code>, <code>turn_started</code> or <code>turn_ended</code>.</li>
 <li><code>wake</code>: with <code>turn_started</code>, the word of the wake that began the turn.</li>
 <li><code>settled</code>: true when that wake has nothing left to do, since all that wakes is read or another wake came after it. The turn can end at once.</li>
 </ul>

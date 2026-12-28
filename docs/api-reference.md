@@ -1037,7 +1037,7 @@ Say what has happened to a session
 
 The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out\: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.
 
-- `event`\: `session_started`, `session_ended`, `turn_started` or `turn_ended`.
+- `event`\: `session_started`, when no turn runs in it yet, `session_ended`, `turn_started` or `turn_ended`.
 - `wake`\: with `turn_started`, the word of the wake that began the turn.
 - `settled`\: true when that wake has nothing left to do, since all that wakes is read or another wake came after it. The turn can end at once.
 

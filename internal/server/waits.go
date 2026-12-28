@@ -42,7 +42,7 @@ func waitRows() []row {
 			session: true,
 			Name:    "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Say what has happened to a session",
 			Description: explained("The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.",
-				"`event`: `session_started`, `session_ended`, `turn_started` or `turn_ended`.",
+				"`event`: `session_started`, when no turn runs in it yet, `session_ended`, `turn_started` or `turn_ended`.",
 				"`wake`: with `turn_started`, the word of the wake that began the turn.",
 				"`settled`: true when that wake has nothing left to do, since all that wakes is read or another wake came after it. The turn can end at once.",
 			),
@@ -149,7 +149,7 @@ func (s *Server) hold(ctx context.Context, me *caller, c call[none, none, wire.E
 	me.unasked = true
 	n, err := s.store.Unread(ctx, me.as.ID)
 	goesOn := err == nil && !c.Body.Last && n.Waking > 0
-	s.turn(ctx, me.on, goesOn)
+	s.noted(ctx, s.turn(ctx, me.on, goesOn))
 	if err != nil || c.Body.Last {
 		return wire.Held{}, err
 	}
@@ -169,6 +169,11 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 		return out, err
 	}
 	switch event {
+	case wire.SessionStarted:
+		s.sessions.begin(me.on)
+		if err = s.store.Begin(ctx, me.on); !known(err) {
+			s.sessions.rearm(me.on, s.now())
+		}
 	case wire.TurnStarted:
 		if c.Body.Wake != "" {
 			wake, ok := wokenBy(string(c.Body.Wake))
@@ -178,23 +183,24 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 			out.Settled, err = s.store.Settled(ctx, me.on, wake)
 		}
 		if err == nil {
-			s.turn(ctx, me.on, !out.Settled)
+			err = s.turn(ctx, me.on, !out.Settled)
 		}
 	case wire.TurnEnded:
 		me.unasked = true
-		s.turn(ctx, me.on, false)
+		err = s.turn(ctx, me.on, false)
 	}
+	s.noted(ctx, err)
 	return out, err
 }
 
 // turn notes that a turn runs, or none any more.
-func (s *Server) turn(ctx context.Context, on store.Session, runs bool) {
+func (s *Server) turn(ctx context.Context, on store.Session, runs bool) error {
 	s.sessions.turn(on, runs)
-	s.noted(ctx, s.store.Turn(ctx, on, runs))
+	return s.store.Turn(ctx, on, runs)
 }
 
 // noted logs that the store did not take what a session says of itself. The agent counts
-// as idle too early or too late then, and what it asked is answered all the same.
+// as idle too early or too late then.
 func (s *Server) noted(ctx context.Context, err error) {
 	if !known(err) && ctx.Err() == nil {
 		s.log.ErrorContext(ctx, "session.save.failed", "error_type", errorType(err))

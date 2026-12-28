@@ -70,9 +70,10 @@ func (s *Server) pass(ctx context.Context) {
 	s.clock.Set(err == nil)
 }
 
-// tell tells the store whose watcher is gone and which wakes brought no reaction.
+// tell tells the store whose watcher is gone, which wakes brought no reaction, and who can
+// be woken anew.
 func (s *Server) tell(ctx context.Context) error {
-	unwatched, silent := s.sessions.due()
+	unwatched, silent, unarmed := s.sessions.due()
 	var errs []error
 	for on, over := range unwatched {
 		err := s.store.Unreachable(ctx, on, over)
@@ -91,6 +92,14 @@ func (s *Server) tell(ctx context.Context) error {
 		default:
 			errs = append(errs, err)
 		}
+	}
+	for on, since := range unarmed {
+		err := s.store.Rearm(ctx, on, since)
+		if known(err) {
+			s.sessions.armed(on, since)
+			err = nil
+		}
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

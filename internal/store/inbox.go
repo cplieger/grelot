@@ -29,6 +29,8 @@ type Inbox struct {
 	Entries []Entry
 	Given   Given
 	Left    Unread // what the page had no room for
+	// Unarmed says that the store could only read: [Store.Rearm] lets the next wake come.
+	Unarmed bool
 }
 
 // Given says what a page gave out: all that was new, up to a number among the news
@@ -59,7 +61,7 @@ func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error
 			return Inbox{}, err
 		}
 		in, err := w.page(ctx, agent, bytes)
-		in.Given.Agent = agent
+		in.Given.Agent, in.Unarmed = agent, !leave
 		if err == nil {
 			_, err = scanned(ctx, w, []any{&in.Given.Mark, &in.Given.Page}, "select (select mark from clock), page from agents where id = ?", agent)
 		}
@@ -123,7 +125,7 @@ func (s *Store) Again(ctx context.Context, agent int64) (Inbox, error) {
 			return Inbox{}, err
 		}
 		left, err := w.unread(ctx, agent)
-		return Inbox{Entries: page, Left: left}, err
+		return Inbox{Entries: page, Left: left, Unarmed: !leave}, err
 	})
 }
 

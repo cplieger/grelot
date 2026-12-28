@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
@@ -60,6 +61,18 @@ func (s *Store) Settled(ctx context.Context, on Session, wake Wake) (bool, error
 		}
 		settled, _, err := one[bool](ctx, w, "select wake <> ?2 or not "+newsWakes+" from agents where id = ?1", me.ID, wake.Number)
 		return settled, err
+	})
+}
+
+// Rearm lets an agent be woken anew that has asked for its inbox, when that could only be
+// read. until is when it asked: a wake since then stays in force.
+func (s *Store) Rearm(ctx context.Context, on Session, until time.Time) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return err
+		}
+		return w.run(ctx, "update agents set signalled_at = null where id = ? and signalled_at <= ?", me.ID, until.UnixMilli())
 	})
 }
 

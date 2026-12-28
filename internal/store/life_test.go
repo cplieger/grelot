@@ -80,6 +80,34 @@ func TestEndNames(t *testing.T) {
 			t.Error("the name lasts longer than a day without its watcher")
 		}
 	})
+	t.Run("a turn is not idle, and the day begins behind it", func(t *testing.T) {
+		for name, c := range map[string]struct {
+			over  func(*home, store.Session)
+			lasts time.Duration
+		}{
+			"its tool broke down":   {func(*home, store.Session) {}, time.Hour},
+			"it ended":              {func(h *home, on store.Session) { ok(h.t, h.Turn(h.t.Context(), on, false)) }, 50 * time.Minute},
+			"the session has ended": {func(h *home, on store.Session) { ok(h.t, h.Unreachable(h.t.Context(), on, true)) }, 50 * time.Minute},
+		} {
+			t.Run(name, func(t *testing.T) {
+				h := newHome(t)
+				bob, on := h.agent("bob"), h.on("one", "bob")
+				ok(t, h.Turn(t.Context(), on, true))
+				h.forward(50 * time.Minute)
+				c.over(h, on)
+				h.forward(c.lasts - 50*time.Minute + day - time.Second)
+				early, err := h.EndName(t.Context(), bob)
+				ok(t, err)
+				if early.Agent != 0 || ends(h) {
+					t.Error("the name ended before it was idle for a day")
+				}
+				h.forward(time.Second)
+				if !ends(h) {
+					t.Error("the name lasts longer than a day behind the turn")
+				}
+			})
+		}
+	})
 	t.Run("one that was heard after EndNames had looked", func(t *testing.T) {
 		h := newHome(t)
 		bob := h.agent("bob")

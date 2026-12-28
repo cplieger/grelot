@@ -49,6 +49,7 @@ type session struct {
 	woken   time.Time     // when the last wake went out, zero after a reaction
 	started time.Time     // when the watcher did that started last
 	used    time.Time
+	unarmed time.Time // when it asked for its inbox, and the store could only read
 	wake    store.Wake
 	agent   int64
 	gives   int  // how often the last wake went out
@@ -224,13 +225,33 @@ func (s *sessions) holds(on store.Session) (done func()) {
 	return func() { s.of(on, func(o *session) bool { o.reading--; o.left = s.now(); return true }) }
 }
 
+// begin notes that a session has begun: no turn runs in it yet.
+func (s *sessions) begin(on store.Session) {
+	s.of(on, func(o *session) bool { o.turn = time.Time{}; return true })
+}
+
+// rearm notes since when the store owes an agent that it can be woken anew. The
+// clockwork tells it again, until [sessions.armed].
+func (s *sessions) rearm(on store.Session, since time.Time) {
+	s.of(on, func(o *session) bool { o.unarmed = since; return false })
+}
+
+func (s *sessions) armed(on store.Session, since time.Time) {
+	s.of(on, func(o *session) bool {
+		if o.unarmed.Equal(since) {
+			o.unarmed = time.Time{}
+		}
+		return true
+	})
+}
+
 // awake reports whether something is there that can wake the agent.
 func (o *session) awake() bool { return o.newest != nil || o.reading > 0 }
 
 // end notes that a session is over. Its waits end with it.
 func (s *sessions) end(on store.Session) {
 	s.of(on, func(o *session) bool {
-		*o = session{changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, ended: true}
+		*o = session{changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, unarmed: s.now(), ended: true}
 		return true
 	})
 }
@@ -258,15 +279,18 @@ func (s *sessions) tellGone(on store.Session) (tell bool) {
 	return tell
 }
 
-// due are the sessions that nothing can wake any more, with whether they have ended, and
-// the wakes that brought no reaction, until [sessions.settled] says that the store knows
-// of them.
-func (s *sessions) due() (unwatched map[store.Session]bool, silent map[store.Session]store.Wake) {
+// due are the sessions that nothing can wake any more, with whether they have ended, the
+// wakes that brought no reaction, and those that can be woken anew, until
+// [sessions.settled] and [sessions.armed] say that the store knows of them.
+func (s *sessions) due() (unwatched map[store.Session]bool, silent map[store.Session]store.Wake, unarmed map[store.Session]time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	unwatched, silent = map[store.Session]bool{}, map[store.Session]store.Wake{}
+	unwatched, silent, unarmed = map[store.Session]bool{}, map[store.Session]store.Wake{}, map[store.Session]time.Time{}
 	for on, o := range s.all {
+		if !o.unarmed.IsZero() {
+			unarmed[on] = o.unarmed
+		}
 		if !o.awake() && !o.left.IsZero() && !o.away && now.Sub(o.left) >= askAgain {
 			unwatched[on] = o.ended
 		}
@@ -282,7 +306,7 @@ func (s *sessions) due() (unwatched map[store.Session]bool, silent map[store.Ses
 			delete(s.all, on)
 		}
 	}
-	return unwatched, silent
+	return unwatched, silent, unarmed
 }
 
 // settled notes that the store knows of a wake that brought no reaction, and none that
@@ -292,6 +316,9 @@ func (s *sessions) settled(on store.Session, silent store.Wake) (awake bool) {
 		switch {
 		case silent == (store.Wake{}):
 			awake, o.away = o.awake(), !o.awake()
+			if o.ended { // the store has put the last wake out of force as well
+				o.unarmed = time.Time{}
+			}
 			if o.away { // now any watcher is better than none
 				o.started = time.Time{}
 			}

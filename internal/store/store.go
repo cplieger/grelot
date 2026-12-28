@@ -119,6 +119,11 @@ func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, err
 // Close waits for what runs and closes the store.
 func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
 
+// DB is the file, for tests that let it fail or put rows into it that no call can make.
+//
+//deadset:ignore DS1102 -- the tests of internal/server let a save fail with it
+func (s *Store) DB() *sqlitestore.DB { return s.db }
+
 // Stopped is closed when nobody knows how a save ended. The store then refuses
 // everything until it is opened again.
 func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }

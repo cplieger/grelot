@@ -106,11 +106,28 @@ func (s *Store) Unreachable(ctx context.Context, on Session, over bool) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
 		me, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
 		if err == nil && over {
-			err = w.run(ctx, `update agents set turn_ends_at = null, signalled_at = null
-				where id = ? and (turn_ends_at is not null or signalled_at is not null)`, me)
+			err = w.nothingRuns(ctx, me)
 		}
 		return err
 	})
+}
+
+// Begin notes that a session has begun: no turn runs in it, and its agent can be woken
+// anew. That holds also when nobody could save the end of the one before.
+func (s *Store) Begin(ctx context.Context, on Session) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return err
+		}
+		return w.nothingRuns(ctx, me.ID)
+	})
+}
+
+// nothingRuns ends the turn of an agent and puts its last wake out of force.
+func (w work) nothingRuns(ctx context.Context, agent int64) error {
+	return w.run(ctx, "update agents set "+turnOver+`, turn_ends_at = null, signalled_at = null
+		where id = ?1 and (turn_ends_at is not null or signalled_at is not null)`, agent, w.now, millis(rule.NameLasts))
 }
 
 // Turn notes that a turn has begun for the agent of a session, or goes on, and else that
@@ -129,8 +146,12 @@ func (s *Store) Turn(ctx context.Context, on Session, runs bool) error {
 }
 
 func (w work) turn(ctx context.Context, agent int64, ends any) error {
-	return w.run(ctx, "update agents set turn_ends_at = ?2 where id = ?1 and turn_ends_at is not ?2", agent, ends)
+	return w.run(ctx, "update agents set "+turnOver+", turn_ends_at = ?4 where id = ?1 and turn_ends_at is not ?4", agent, w.now, millis(rule.NameLasts), ends)
 }
+
+// turnOver counts the time of a name from the end of its turn at ?2, or from when that
+// counted no longer.
+const turnOver = "ends_at = max(ends_at, min(coalesce(turn_ends_at, 0), ?2) + ?3)"
 
 // unwatched is what changes from ?2 on for one that nothing can wake any more.
 const unwatched = "asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)"
@@ -155,7 +176,7 @@ type Gone struct {
 // messages, paths and follows wait for them.
 func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-		return each[int64](ctx, w, overNames, w.now, millis(rule.OffAfter))
+		return each[int64](ctx, w, overNames, w.now, millis(rule.OffAfter), millis(rule.NameLasts))
 	})
 	var all []Gone
 	for _, id := range due {
@@ -173,7 +194,8 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 // endName ends a name when its time is still over.
 func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	name, over, err := one[string](ctx, w, `update agents set ended_at = ?2, ends_at = ?2 + ?3
-		where id = ?1 and ended_at is null and ends_at <= ?2 returning name`, id, w.now, millis(rule.NameWaits))
+		where id = ?1 and ended_at is null and ends_at <= ?2 and coalesce(turn_ends_at, 0) + ?4 <= ?2 returning name`,
+		id, w.now, millis(rule.NameWaits), millis(rule.NameLasts))
 	if err != nil || !over {
 		return g, err
 	}
@@ -197,5 +219,6 @@ const (
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
 	takenFrom  = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
 	agentsHere = agentFields + "where a.machine = ?1 and a.tool = ?2 and (a.ended_at is null or a.ends_at > ?3) order by a.heard_at desc limit 50"
-	overNames  = "select id from agents where ended_at is null and ends_at <= ?1 and " + beating + " order by ends_at limit 1000"
+	// a turn keeps a name as well, and its 24 hours count from when it does no longer
+	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?3 <= ?1 and " + beating + " order by ends_at limit 1000"
 )

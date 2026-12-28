@@ -10,10 +10,6 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// DB is the file, for tests that let it fail or put rows into it that no call of
-// today can make.
-func (s *Store) DB() *sqlitestore.DB { return s.db }
-
 // SearchLasts has a search end after another time, for the rest of a test.
 func SearchLasts(t testing.TB, d time.Duration) {
 	was := searchLasts
