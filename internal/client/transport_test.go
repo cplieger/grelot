@@ -122,6 +122,7 @@ func TestDo_honoursRetryAfterWithinTheDeadline(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", r.URL.Query().Get("wait"))
+		w.Header().Set("Wire-Version", "1.0")
 		if hits.Add(1) == 1 || r.URL.Query().Get("wait") == "30" {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return

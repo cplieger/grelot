@@ -64,10 +64,18 @@ func TestPost_noAnswer(t *testing.T) {
 	page := func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "<html>bad gateway</html>", http.StatusBadGateway)
 	}
+	inJSON := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}
+	}
 	for name, c := range map[string]struct {
 		instead  http.HandlerFunc
 		restarts bool
 	}{
+		"a proxy answers in JSON": {inJSON(502, `{"code":"bad_gateway"}`), false}, "a proxy says that all is well": {inJSON(200, `{}`), false},
 		"the line breaks": {line, false}, "the line breaks, and the server starts again": {line, true},
 		"a proxy answers": {page, false}, "a proxy answers, and the server starts again": {page, true},
 	} {
@@ -146,4 +154,37 @@ func TestPost_slowLine(t *testing.T) {
 	ann.settings(map[string]any{"server": "http://" + ln.Addr().String(), "token": theKey, "machine": ann.machine()})
 	id := ann.post("/workspace/x", "long", strings.Repeat("1234567\n", 64<<10/8))
 	ann.ok("", "show", "mine").says("1 written by @ann", id+" @ann")
+}
+
+// The program knows an answer of the server by its version.
+func TestServer_everyAnswerHasTheVersion(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	for _, c := range [][3]string{
+		{"GET", "/api/me", ""},
+		{"GET", "/api/version", ""},
+		{"GET", "/api/nothing", ""},
+		{"GET", "/nothing", ""},
+		{"GET", "/", ""},
+		{"PUT", "/api/me", ""},
+		{"GET", "/api//me", ""},
+		{"POST", "/api/register", "{"},
+		{"POST", "/api/items", strings.Repeat("a", 3<<20)},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), c[0], "http://"+s.addr+c[1], strings.NewReader(c[2]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+theKey)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Errorf("%s %s: %v", c[0], c[1], err)
+			continue
+		}
+		resp.Body.Close()
+		if resp.Header.Get("Wire-Version") == "" {
+			t.Errorf("%s %s answers %d without a version", c[0], c[1], resp.StatusCode)
+		}
+	}
 }

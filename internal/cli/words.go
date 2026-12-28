@@ -41,7 +41,7 @@ func (r *run) fail(err error) int {
 		return code
 	}
 	said := map[string]any{"code": "failed"}
-	if no, ok := errors.AsType[*client.RefusedError](err); ok && len(no.Body) > 0 {
+	if no, ok := errors.AsType[*client.RefusedError](err); ok && sentences[no.Code] != nil {
 		_ = json.Unmarshal(no.Body, &said)
 	}
 	said["message"] = text
@@ -61,10 +61,7 @@ func (r *run) words(no *client.RefusedError) string {
 	if words, ok := sentences[no.Code]; ok {
 		return r.say(words, no)
 	}
-	if no.Code == "" {
-		return fmt.Sprintf("what answers at %s is no grelot server (%d): look at server in %s", r.cfg.Server, no.Status, client.ConfigFile(r.ConfigDir))
-	}
-	return cmp.Or(no.Message, "the server refused it") + " (" + no.Code + ")"
+	return cmp.Or(no.Message, "the server refused it, and this program does not know why: `grelot update` gets the one that does")
 }
 
 const (

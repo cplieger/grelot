@@ -77,6 +77,7 @@ func newConnectProxy(t *testing.T, target string) *connectProxy {
 	t.Helper()
 	p := &connectProxy{}
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Wire-Version", "1.0")
 		if r.Method != http.MethodConnect {
 			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
 			return

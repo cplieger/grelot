@@ -103,14 +103,13 @@ type Call struct {
 
 // RefusedError is an answer of the server that says no.
 type RefusedError struct {
-	// Code is empty when something else than grelot has answered, such as a proxy.
 	Code       string  `json:"code"`
 	Message    string  `json:"message"`
 	Reason     string  `json:"reason"`
 	Fields     []Field `json:"fields"`
 	Facts      wire.Facts
 	RetryAfter time.Duration `json:"-"`
-	Body       []byte        `json:"-"` // as it came, without the key, and only with a code
+	Body       []byte        `json:"-"` // as it came, without the key
 	Status     int           `json:"-"` // of HTTP
 	Sent       bool          `json:"-"` // an earlier try, or this one, can have been done
 }
@@ -149,10 +148,12 @@ func Sent(err error) bool {
 }
 
 func (e *UnreachableError) Error() string {
-	if e.status != 0 {
+	switch {
+	case e.status >= 500:
 		return fmt.Sprintf("the server %s cannot be reached: something in front of it answered %d", e.Server, e.status)
-	}
-	if e.failure == failTimeout || e.failure == failDeadline {
+	case e.status != 0:
+		return fmt.Sprintf("what answers at %s is no grelot server (%d): look at server in config.json", e.Server, e.status)
+	case e.failure == failTimeout || e.failure == failDeadline:
 		return fmt.Sprintf("the server %s did not answer in time", e.Server)
 	}
 	return fmt.Sprintf("the server %s cannot be reached: %s", e.Server, e.failure)
@@ -164,10 +165,7 @@ func (e *UnreachableError) Error() string {
 func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 	t := &tries{Call: c, pause: retryDelay, lasts: cmp.Or(c.Timeout, defaultTimeout)}
 	if c.Body != nil {
-		var err error
-		if t.body, err = json.Marshal(c.Body); err != nil {
-			return nil, err
-		}
+		t.body = []byte(plainJSON(c.Body))
 	}
 	all := 1
 	if c.Makes { // there is time for the repeat
@@ -263,23 +261,25 @@ func (a *API) try(ctx context.Context, c *tries, out any) ([]byte, error) {
 	if err != nil {
 		return nil, gone(err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		no := a.refusal(resp, body)
-		if no.Code == "" && no.Status >= 500 {
-			return nil, &UnreachableError{Server: a.server, Sent: true, failure: failProxy, status: no.Status, wait: no.RetryAfter}
-		}
-		return body, no
-	}
 	v := resp.Header.Get(headerWire)
-	switch {
-	case v != "" && !Fits(v):
+	other := &UnreachableError{Server: a.server, Sent: true, failure: failProxy, status: resp.StatusCode, wait: retryAfter(resp.Header.Get("Retry-After"))}
+	switch refused := resp.StatusCode < 200 || resp.StatusCode > 299; {
+	case v == "":
+		return nil, other
+	case refused:
+		if no := a.refusal(resp, body); no.Code != "" {
+			return body, no
+		}
+		return nil, other
+	case !Fits(v):
 		return body, &RefusedError{Code: "wire_mismatch", Status: resp.StatusCode, Sent: true}
 	case out != nil && json.Unmarshal(body, out) != nil:
-		return body, &RefusedError{Status: resp.StatusCode, Sent: true}
+		return nil, other
 	}
 	return body, nil
 }
 
+// headerWire is in every answer of a grelot server, and in none of what stands in front of it.
 const headerWire = "Wire-Version"
 
 // Fits reports whether a program built for [wire.Version] can rely on a server of version v:
@@ -347,9 +347,7 @@ func (a *API) refusal(resp *http.Response, body []byte) *RefusedError {
 	r.Status = resp.StatusCode
 	r.RetryAfter = max(time.Duration(said.RetryAfterMS)*time.Millisecond, retryAfter(resp.Header.Get("Retry-After")))
 	r.Message = a.withoutKey(r.Message)
-	if r.Code != "" {
-		r.Body = a.clean(body)
-	}
+	r.Body = a.clean(body)
 	return r
 }
 

@@ -78,6 +78,19 @@ func TestFail_mayBeSaved(t *testing.T) {
 	}
 }
 
+// A code that has no words is not printed: nobody knows who made it up.
+func TestFail_codeNobodyKnows(t *testing.T) {
+	for _, asJSON := range []bool{false, true} {
+		var said strings.Builder
+		r := newRun(t, "who")
+		r.out, r.errs, r.asJSON = &printer{w: &said}, &printer{w: &said}, asJSON
+		r.fail(&client.RefusedError{Code: "made_up", Status: 400, Body: []byte(`{"code":"made_up","more":"made_up"}`)})
+		if strings.Contains(said.String(), "made_up") || !strings.Contains(said.String(), "grelot update") {
+			t.Errorf("it says %s", said.String())
+		}
+	}
+}
+
 // refusals are the forms in which a code can come.
 func refusals(code string) []*client.RefusedError {
 	now := time.Now()

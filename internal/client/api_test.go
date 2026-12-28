@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -66,6 +67,17 @@ func newTestAPI(t *testing.T, server string) *API {
 func answerJSON(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if w.Header().Get("Wire-Version") == "" {
+			w.Header().Set("Wire-Version", wire.Version)
+		}
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}
+}
+
+// foreign is an answer of something else than grelot: it does not say which version it is.
+func foreign(status int, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, body)
 	}
@@ -81,7 +93,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 	a := newTestAPI(t, f.srv.URL)
 	a.Session, a.As = "alpha:s-1", "scout"
 	var out struct{ OK bool }
-	c := &Call{Method: http.MethodPost, Path: "/api/items/1/change", Query: url.Values{"path": {"/workspace/a b"}}, Body: map[string]string{"title": "hello"}, IfMatch: "r-1", Passive: true}
+	c := &Call{Method: http.MethodPost, Path: "/api/items/1/change", Query: url.Values{"path": {"/workspace/a b"}}, Body: map[string]string{"title": "a & b <c>"}, IfMatch: "r-1", Passive: true}
 	if _, err := a.Do(t.Context(), c, &out); err != nil || !out.OK {
 		t.Fatalf("Do: %v, read %+v", err, out)
 	}
@@ -94,7 +106,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 			t.Errorf("header %s = %q, want %q", k, r.header.Get(k), v)
 		}
 	}
-	if r.method != http.MethodPost || r.uri != "/api/items/1/change?path=%2Fworkspace%2Fa+b" || r.body != `{"title":"hello"}` {
+	if r.method != http.MethodPost || r.uri != "/api/items/1/change?path=%2Fworkspace%2Fa+b" || r.body != `{"title":"a & b <c>"}` {
 		t.Errorf("request = %s %s %s", r.method, r.uri, r.body)
 	}
 }
@@ -189,17 +201,25 @@ func TestDo_refusal(t *testing.T) {
 	if len(no.Fields) != 1 || no.Fields[0].Path != "paths[2]" || no.Fields[0].Range == nil || *no.Fields[0].Range.Max != 64 || !strings.Contains(string(no.Body), `"request_id":"x"`) {
 		t.Errorf("fields %+v, body %s", no.Fields, no.Body)
 	}
-	for name, said := range map[string]string{"a page of a proxy": "<html>", "nothing": "", "another shape": `{"code":7}`, "no object": `[1]`} {
-		f := newFake(t, answerJSON(http.StatusForbidden, said))
-		if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), getMe(), nil); !refusedBy(err, "", http.StatusForbidden) {
-			t.Errorf("%s: err = %#v, want a refusal without a code", name, err)
-		}
-		f = newFake(t, answerJSON(http.StatusBadGateway, said))
+	for name, answer := range map[string]http.HandlerFunc{
+		"a page of a proxy": foreign(502, "<html>"), "nothing": foreign(502, ""), "JSON of a proxy": foreign(502, `{"code":"bad_gateway"}`),
+		"another server": foreign(200, `{}`), "a refusal of another": foreign(403, `{"code":"name_taken"}`), "ours, and unreadable": answerJSON(403, `{"code":7}`),
+	} {
+		f := newFake(t, answer)
 		a := newTestAPI(t, f.srv.URL)
 		a.Once = true
 		_, err := a.Do(t.Context(), getMe(), nil)
-		if gone, ok := errors.AsType[*UnreachableError](err); !ok || !gone.Sent || err.Error() != "the server "+f.srv.URL+" cannot be reached: something in front of it answered 502" {
+		gone, ok := errors.AsType[*UnreachableError](err)
+		if !ok || !gone.Sent {
 			t.Errorf("%s: err = %v, want that the server has not answered", name, err)
+			continue
+		}
+		want := "the server " + f.srv.URL + " cannot be reached: something in front of it answered 502"
+		if gone.status < 500 {
+			want = fmt.Sprintf("what answers at %s is no grelot server (%d): look at server in config.json", f.srv.URL, gone.status)
+		}
+		if err.Error() != want {
+			t.Errorf("%s: err = %v, want %s", name, err, want)
 		}
 	}
 }
@@ -220,21 +240,11 @@ func TestDo_refusalWithoutTheKey(t *testing.T) {
 	}
 }
 
-func refusedBy(err error, code string, status int) bool {
-	no, ok := errors.AsType[*RefusedError](err)
-	return ok && no.Code == code && no.Status == status
-}
-
 // A call that makes something goes out with one key until the server says what became of it:
 // nobody knows whether a try without an answer was saved.
 func TestDo_makesOnce(t *testing.T) {
 	line := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
-	page := func(status int) http.HandlerFunc {
-		return func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(status)
-			_, _ = io.WriteString(w, "<html>")
-		}
-	}
+	page := func(status int) http.HandlerFunc { return foreign(status, "<html>") }
 	saved, no := answerJSON(201, `{"saved":true}`), func(status int, code string) http.HandlerFunc { return answerJSON(status, `{"code":"`+code+`"}`) }
 	for name, c := range map[string]struct {
 		answers []http.HandlerFunc // the last one again and again
@@ -248,6 +258,8 @@ func TestDo_makesOnce(t *testing.T) {
 		"then the server is busy":                {[]http.HandlerFunc{page(502), no(429, "rate_limited"), no(503, "store_unavailable"), saved}, "saved", false, 4, 4},
 		"the first one still runs":               {[]http.HandlerFunc{line, no(409, "idempotency_in_flight"), saved}, "saved", false, 3, 3},
 		"the server does not know":               {[]http.HandlerFunc{no(502, "outcome_unknown"), saved}, "saved", false, 2, 2},
+		"a proxy answers in JSON":                {[]http.HandlerFunc{foreign(502, `{"code":"bad_gateway"}`), foreign(200, `{}`), foreign(404, `{"code":"no_item"}`), saved}, "saved", false, 4, 4},
+		"something else is there":                {[]http.HandlerFunc{foreign(200, `{}`)}, "", true, 4, 20},
 		"a proxy answers to the end":             {[]http.HandlerFunc{page(503)}, "", true, 4, 20},
 		"the first one runs to the end":          {[]http.HandlerFunc{line, no(409, "idempotency_in_flight")}, "idempotency_in_flight", true, 3, 20},
 		"no, behind one that may have arrived":   {[]http.HandlerFunc{page(502), no(403, "not_registered")}, "not_registered", true, 2, 2},
@@ -290,7 +302,7 @@ func TestDo_makesOnce(t *testing.T) {
 
 // The answer's version says whether this program can read it.
 func TestDo_versionsThatDoNotFit(t *testing.T) {
-	for v, fits := range map[string]bool{"": true, "1.0": true, "1.7": true, "2.0": false, "0.9": false, "x": false} {
+	for v, fits := range map[string]bool{"1.0": true, "1.7": true, "2.0": false, "0.9": false, "x": false} {
 		f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 			if v != "" {
 				w.Header().Set("Wire-Version", v)
@@ -307,7 +319,7 @@ func TestDo_versionsThatDoNotFit(t *testing.T) {
 func TestDo_answerThatIsNotJSON(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `not json`))
 	var out struct{}
-	if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), postIt(), &out); !refusedBy(err, "", http.StatusOK) || !Sent(err) {
+	if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), postIt(), &out); !Sent(err) || !strings.Contains(err.Error(), "no grelot server (200)") {
 		t.Errorf("err = %v, want that this is no grelot server, and that one may have the call", err)
 	}
 }
@@ -351,8 +363,8 @@ func TestDo_noRedirectFollowed(t *testing.T) {
 		http.Redirect(w, r, other.URL+"/steal", http.StatusFound)
 	})
 	_, err := newTestAPI(t, f.srv.URL).Do(t.Context(), getMe(), nil)
-	if no, ok := errors.AsType[*RefusedError](err); !ok || no.Status != http.StatusFound {
-		t.Errorf("err = %v, want the 302 as a refusal", err)
+	if err == nil || !strings.Contains(err.Error(), "no grelot server (302)") {
+		t.Errorf("err = %v, want that no grelot server answers there", err)
 	}
 	if hit.Load() {
 		t.Error("the redirect target was called, carrying the bearer")
