@@ -47,6 +47,7 @@ type Posted struct {
 	Cannot  []string // who is called in it and cannot read it
 	Missing []string // who is called, or would have heard of it, and is not there any more
 	Item    Item     // as it is now
+	Again   bool     // this change was saved before, and nothing happened now
 }
 
 // Told is one who hears of an item.

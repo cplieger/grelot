@@ -62,9 +62,12 @@ func (r *run) post(ctx context.Context, args []string) error {
 // makes is the call for a new item. When its line breaks it is sent once more by itself.
 func makes(n wire.NewItem) *client.Call {
 	c := post("/api/items", n)
-	c.Makes, c.Timeout = true, 30*time.Second
+	c.Makes, c.Timeout = true, makeTime
 	return c
 }
+
+// makeTime is how long a call that is known when it comes again may take with its repeats.
+const makeTime = 30 * time.Second
 
 // describe saves what the agent does now. A helper has no description of its own.
 func (r *run) describe(ctx context.Context, desc string) error {
@@ -113,12 +116,12 @@ func (r *run) change(ctx context.Context, args []string) error {
 	if *title != "" {
 		to.Title = (*wire.Line)(title)
 	}
-	c := post(itemPath(id)+"/change", &to)
+	var tag string
 	if m := marked.FindStringSubmatch(text); m != nil {
 		if number(m[1]) != id {
 			return usagef("the file holds item %s, and not %d", m[1], id)
 		}
-		text, c.IfMatch = text[len(m[0]):], m[2]
+		text, tag = text[len(m[0]):], m[2]
 	} else {
 		var now wire.Shown
 		look := get(itemPath(id), "limit", "1")
@@ -126,9 +129,9 @@ func (r *run) change(ctx context.Context, args []string) error {
 		if _, err := r.ask(ctx, look, &now); err != nil {
 			return err
 		}
-		c.IfMatch = now.Item.Revision
+		tag = now.Tag
 	}
-	return r.posts(ctx, c, text, func(*wire.Posted) string { return fmt.Sprintf("Changed %d.", id) })
+	return r.posts(ctx, save(id, tag, &to), text, func(*wire.Posted) string { return fmt.Sprintf("Changed %d.", id) })
 }
 
 func (r *run) drop(ctx context.Context, args []string) error {
@@ -152,7 +155,11 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 		return err
 	}
 	r.out.say("%s", done(&got))
-	r.hearers(&got)
+	if got.Again {
+		r.out.say("Just this was saved already, by a try before.")
+	} else {
+		r.hearers(&got)
+	}
 	if res, err := r.paths(); err == nil {
 		if f, found := res.ScanLocal(ctx, text); found {
 			instead := "put into the text what stands there, or push it"

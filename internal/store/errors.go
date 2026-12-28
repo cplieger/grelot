@@ -40,6 +40,7 @@ type Facts struct {
 	Ended time.Time
 	Until time.Time // until when its agent can come back to the name
 	Taken time.Time
+	Saved time.Time // when Name changed the item
 
 	Field   string            // as the API names it
 	Problem errcode.Code      // one of the field codes

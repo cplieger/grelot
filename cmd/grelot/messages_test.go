@@ -389,7 +389,11 @@ func TestChange(t *testing.T) {
 		}
 		ann.ok("", "change", id, "--file", file).says("Changed " + id)
 		eve.ok("", "show", id).says("| the version is 3\n", "| and more\n").silent("<!--")
-		ann.run("", "change", id, "--file", file).ends(1).says("has saved "+id+" since, and nothing was changed", "`grelot show "+id+"`")
+		ann.ok("", "change", id, "--file", file).says("Changed "+id, "was saved already")
+		if err := os.WriteFile(file, append(b, "\nand otherwise"...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ann.run("", "change", id, "--file", file).ends(1).says("@ann has saved "+id+" at ", ", and nothing was changed", "`grelot show "+id+"`")
 		other := ann.post("/workspace/x", "another", "text")
 		ann.run("", "change", other, "--file", file).ends(2).says("the file holds item " + id)
 
@@ -402,7 +406,7 @@ func TestChange(t *testing.T) {
 			if err := os.WriteFile(file, old, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if r := ann.run("", "change", id, "--file", file); r.code != 1 || !strings.Contains(r.err, "has saved "+id+" since") {
+			if r := ann.run("", "change", id, "--file", file); r.code != 1 || !strings.Contains(r.err, "has saved "+id+" at ") {
 				t.Errorf("%s: an old state is saved over a newer one: %s%s", name, r.out, r.err)
 			}
 		}

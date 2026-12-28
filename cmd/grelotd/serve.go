@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/server"
 	"github.com/cplieger/grelot/internal/store"
@@ -21,6 +23,9 @@ import (
 // seconds.
 const longest = 2 * time.Minute
 
+// keyWait is how long a start waits for the server before it to let go of the key.
+const keyWait = 10 * time.Second
+
 // serve opens the store and answers calls until ctx ends or the store has to be opened
 // again.
 func serve(ctx context.Context, c config, version string) (err error) {
@@ -29,7 +34,12 @@ func serve(ctx context.Context, c config, version string) (err error) {
 		return openError(err)
 	}
 	defer func() { err = errors.Join(err, st.Close(context.WithoutCancel(ctx))) }()
-	srv, err := server.New(server.Config{Store: st, Key: c.key, Version: version})
+	key, err := openKey(ctx, filepath.Join(c.dir, "key", "key"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, key.Close()) }()
+	srv, err := server.New(server.Config{Store: st, Key: c.key, Sealer: key.Sealer(), Version: version})
 	if err != nil {
 		return err
 	}
@@ -68,6 +78,21 @@ func serve(ctx context.Context, c config, version string) (err error) {
 	}})
 	stop()
 	return errors.Join(err, <-clockwork)
+}
+
+// openKey opens the server's own key, which the first start makes. It lies in a folder that is
+// readable for the server alone, and is in no backup.
+func openKey(ctx context.Context, file string) (*sealed.KeyFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, keyWait)
+	defer cancel()
+	key, err := sealed.OpenKeyFile(ctx, file)
+	if err == nil && key.Sealer().KeyIDs().Current == "" {
+		err = key.Create(ctx)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the key in %s cannot be used: %w", filepath.Dir(file), err)
+	}
+	return key, nil
 }
 
 // openError says what to do about a store that does not open.

@@ -56,8 +56,8 @@ func itemRows() []row {
 		}, (*Server).open),
 		answers(row{
 			helpers: true,
-			Name:    "items.change", Method: http.MethodPost, Path: "/items/{id}/change", MaxBody: bodyMost, IfMatch: true, Summary: "Change a message",
-			Description: explained("Gives a message another title or text, by its author and within an hour. If-Match says from which revision. Who had read it gets it once more.",
+			Name:    "items.save", Method: http.MethodPut, Path: "/items/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change a message",
+			Description: explained("Gives a message another title or text, by its author and within an hour. If-Match says from which state, by its tag. Who had read it gets it once more. Sent again with the same tag and the same body after its answer was lost, it is saved once.",
 				"`title`, `text`: what is left out stays as it was.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver},
@@ -121,6 +121,7 @@ func onlyAnswers(b *wire.NewItem) error {
 func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.ChangeItem]) (wire.Posted, error) {
 	p, err := s.store.Change(ctx, store.Edit{
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
+		Attempt: httpwire.Attempt(ctx),
 	})
 	return postedOf(p), err
 }
@@ -170,7 +171,7 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if err != nil {
 		return wire.Shown{}, err
 	}
-	out := wire.Shown{Item: itemOf(&got.Item), Inside: itemsOf(got.Inside)}
+	out := wire.Shown{Item: itemOf(&got.Item), Tag: got.Item.Tag, Inside: itemsOf(got.Inside)}
 	if got.More {
 		out.Next = out.Inside[len(out.Inside)-1].ID
 	}
@@ -190,7 +191,7 @@ func itemsOf(all []store.Item) []wire.Item {
 
 func itemOf(i *store.Item) wire.Item {
 	out := wire.Item{
-		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Title: i.Title, Text: i.Text, Revision: i.Tag,
+		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Title: i.Title, Text: i.Text,
 		Path: i.At.Path, To: i.At.To, Everyone: i.At.Everyone,
 		ID: wire.Number(i.ID), Answers: wire.Number(i.Answers), TextBytes: wire.Count(i.Size), Count: wire.Count(i.Count), TakenBack: i.TakenBack,
 	}
@@ -206,7 +207,7 @@ func itemOf(i *store.Item) wire.Item {
 // postedOf says what became of an item, without the words of it: who wrote them has
 // them.
 func postedOf(p store.Posted) wire.Posted {
-	out := wire.Posted{Item: itemOf(&p.Item), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
+	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	for _, t := range p.Woken {
 		switch {

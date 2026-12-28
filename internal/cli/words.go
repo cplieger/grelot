@@ -98,7 +98,7 @@ var sentences = map[string]any{
 	"too_deep":         "{item} lies on the last of {most} levels. Answer it (`grelot reply {item}`), or post into an item above it",
 	"restored":         "somebody has put a backup back, so this may come again: `grelot inbox`",
 	"search_too_slow":  "there is too much to look through in five seconds. Take a longer path or --since=<time>, or look at what one agent wrote: `grelot show '@<name>' --find='<word>'`",
-	"stale_version":    "@{name} has saved {item} since, and nothing was changed. `grelot show {item}` gives it as it is now",
+	"stale_version":    sentence((*run).stale),
 
 	"key_refused":     "the server does not take this key. Put the right one as token into {config}, or into the file that " + client.EnvTokenFile + " names",
 	"caller_unclear":  sentence(callerUnclear),
@@ -165,6 +165,16 @@ func (r *run) say(words any, no *client.RefusedError) string {
 		"{item}", digits(r.asked.item), "{name}", no.Facts.Name, "{whom}", r.whom(no), "{what}", r.asked.spot,
 		"{since}", at(no.Facts.TakenAt), "{most}", digits(int64(no.Facts.Most)), "{config}", client.ConfigFile(r.ConfigDir),
 	).Replace(text)
+}
+
+// stale says who has changed an item since. Behind a try that may have been done, that can have been
+// oneself.
+func (r *run) stale(no *client.RefusedError) string {
+	text := fmt.Sprintf("@%s has saved %d at %s", no.Facts.Name, r.asked.item, at(no.Facts.SavedAt))
+	if no.Sent {
+		return text
+	}
+	return text + ", and nothing was changed. " + r.toRun("", "show", digits(r.asked.item)) + " gives it as it is now"
 }
 
 func callerUnclear(_ *run, no *client.RefusedError) string {

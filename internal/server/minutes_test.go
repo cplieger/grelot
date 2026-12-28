@@ -16,6 +16,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/store"
@@ -652,7 +653,7 @@ func TestWait_replacedMeanwhile(t *testing.T) {
 // next start, and nobody thinks that the agent has it.
 func TestWait_whileItStops(t *testing.T) {
 	minutes(t, "no wake is taken", func(l *lab) {
-		stops, err := New(Config{Store: l.store, Key: masked.NewSecret("test-key"), Logger: slog.New(slog.DiscardHandler)})
+		stops, err := New(Config{Store: l.store, Key: masked.NewSecret("test-key"), Sealer: sealed.NewEphemeral(), Logger: slog.New(slog.DiscardHandler)})
 		if err != nil {
 			l.t.Fatal(err)
 		}

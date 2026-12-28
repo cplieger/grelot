@@ -153,7 +153,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 				t.Fatalf("%+v %v", got, err)
 			}
 			p := read[wire.Posted](t, got.body)
-			if i := p.Item; got.header.Get("Location") != itemPath(i.ID, "") || i.Path != "/workspace/x" || i.Author != "ann" || i.Revision == "" || i.EndsAt == nil || i.Title != "" || i.Text != "" {
+			if i := p.Item; got.header.Get("Location") != itemPath(i.ID, "") || i.Path != "/workspace/x" || i.Author != "ann" || p.Tag == "" || i.EndsAt == nil || i.Title != "" || i.Text != "" {
 				t.Errorf("at %s: %+v", got.header.Get("Location"), i)
 			}
 			if p.Quiet != 1 || len(p.Woken) != 0 || len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "far" || p.CannotBeWoken[0].Since.IsZero() || !slices.Equal(p.NotThere, []string{"nobody"}) {
@@ -275,12 +275,13 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			c.ann.refused("invalid_path", "GET", "/api/items/x", nil)
 		},
 	},
-	"items.change": {
+	"items.save": {
 		func(t *testing.T, c cast) {
-			i := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Text: "old"}).Item
+			was := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Text: "old"})
+			i := was.Item
 			c.eve.reads()
-			p := ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/change"), wire.ChangeItem{Text: new(wire.Text("new"))}, ifMatch(i.Revision))
-			if len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "eve" || p.Item.Revision == i.Revision {
+			p := ask[wire.Posted](c.ann, "PUT", itemPath(i.ID, ""), wire.ChangeItem{Text: new(wire.Text("new"))}, ifMatch(was.Tag))
+			if len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "eve" || p.Tag == was.Tag || p.Tag != ask[wire.Shown](c.ann, "GET", itemPath(i.ID, ""), nil).Tag {
 				t.Errorf("changed: %+v", p)
 			}
 			if in := c.eve.inbox(); len(in.News) != 1 || in.News[0].Why != "changed" || in.News[0].Item.Text != "new" || in.News[0].Item.Title != "a title" {
@@ -288,16 +289,17 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			}
 		},
 		func(t *testing.T, c cast) {
-			i := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item
+			was := c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			i := was.Item
 			change := wire.ChangeItem{Title: new(wire.Line("new"))}
-			c.eve.refused("not_yours", "POST", itemPath(i.ID, "/change"), change, ifMatch(i.Revision))
-			c.ann.refused("if_match_required", "POST", itemPath(i.ID, "/change"), change)
-			if r := c.ann.refused("stale_version", "POST", itemPath(i.ID, "/change"), change, ifMatch("7"+i.Revision)); r.status != http.StatusPreconditionFailed || r.facts.Name != "ann" {
+			c.eve.refused("not_yours", "PUT", itemPath(i.ID, ""), change, ifMatch(was.Tag))
+			c.ann.refused("if_match_required", "PUT", itemPath(i.ID, ""), change)
+			if r := c.ann.refused("stale_version", "PUT", itemPath(i.ID, ""), change, ifMatch("7"+was.Tag)); r.status != http.StatusPreconditionFailed || r.facts.Name != "ann" || r.facts.SavedAt == nil {
 				t.Errorf("from another state: %+v", r)
 			}
-			c.ann.refused("invalid_body", "POST", itemPath(i.ID, "/change"), wire.ChangeItem{}, ifMatch(i.Revision))
+			c.ann.refused("invalid_body", "PUT", itemPath(i.ID, ""), wire.ChangeItem{}, ifMatch(was.Tag))
 			ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/drop"), nil)
-			c.ann.refused("taken_back", "POST", itemPath(i.ID, "/change"), change, ifMatch(i.Revision))
+			c.ann.refused("taken_back", "PUT", itemPath(i.ID, ""), change, ifMatch(was.Tag))
 		},
 	},
 	"items.drop": {
@@ -497,7 +499,7 @@ func field(t *testing.T, r refusal, path, code string) {
 	}
 }
 
-func ifMatch(revision string) header { return header{"If-Match", `"` + revision + `"`} }
+func ifMatch(tag string) header { return header{"If-Match", `"` + tag + `"`} }
 
 func itoa(n wire.Number) string { return strings.TrimPrefix(itemPath(n, ""), "/api/items/") }
 

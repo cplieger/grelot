@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -42,7 +43,7 @@ func newLab(t *testing.T) *lab {
 	}
 	l := &lab{t: t, log: &bytes.Buffer{}, over: make(chan struct{}), began: time.Now()}
 	l.got.Store("")
-	if l.Server, err = New(Config{Store: st, Key: masked.NewSecret("test-key"), Version: "test", Logger: slog.New(slog.NewJSONHandler(l.log, nil))}); err != nil {
+	if l.Server, err = New(Config{Store: st, Key: masked.NewSecret("test-key"), Sealer: sealed.NewEphemeral(), Version: "test", Logger: slog.New(slog.NewJSONHandler(l.log, nil))}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(t.Context())

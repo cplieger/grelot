@@ -25,13 +25,13 @@ func TestContract(t *testing.T) {
 	l := newLab(t)
 	defer l.end()
 	l.register("ann", "eve")
-	one := l.send().Item
+	one := l.send()
 	page := func() wire.Read {
 		return wire.Read{Page: wire.Mark(say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page)}
 	}
 	wait := wire.Wait{WaitMS: 1}
-	change := l.request("ann", "POST", "/api/items/1/change", wire.ChangeItem{Title: new(wire.Line("new"))})
-	change.Header.Set("If-Match", `"`+one.Revision+`"`)
+	change := l.request("ann", "PUT", "/api/items/1", wire.ChangeItem{Title: new(wire.Line("new"))})
+	change.Header.Set("If-Match", `"`+one.Tag+`"`)
 	seen := map[string]bool{}
 	for _, c := range []struct {
 		row string
@@ -52,7 +52,7 @@ func TestContract(t *testing.T) {
 		{"inbox.get", l.request("eve", "GET", "/api/inbox", nil)},
 		{"inbox.read", l.request("eve", "POST", "/api/inbox/read", page())},
 		{"items.get", l.request("ann", "GET", "/api/items/1", nil)},
-		{"items.change", change},
+		{"items.save", change},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
 		{"inbox.get", l.request("eve", "GET", "/api/inbox?again=true", nil)},

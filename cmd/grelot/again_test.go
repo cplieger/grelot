@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// broken is a proxy in front of a server. The server has the first new item, and its answer
+// broken is a proxy in front of a server. The server has the first new item or change, and its answer
 // never comes: instead answers. then runs in between. A server that is gone is a 502.
 func broken(t *testing.T, s *server, then func(), instead http.HandlerFunc) (addr string, sent *atomic.Int32) {
 	t.Helper()
@@ -32,7 +32,7 @@ func broken(t *testing.T, s *server, then func(), instead http.HandlerFunc) (add
 		t.Fatal(err)
 	}
 	front := &http.Server{ErrorLog: quiet, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/api/items" || sent.Add(1) > 1 {
+		if r.Method != http.MethodPut && (r.Method != http.MethodPost || r.URL.Path != "/api/items") || sent.Add(1) > 1 {
 			proxy.ServeHTTP(w, r)
 			return
 		}
@@ -45,7 +45,7 @@ func broken(t *testing.T, s *server, then func(), instead http.HandlerFunc) (add
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusCreated {
+		if resp.StatusCode >= http.StatusMultipleChoices {
 			t.Errorf("the first one was answered %d", resp.StatusCode)
 		}
 		then()
@@ -115,6 +115,34 @@ func TestPost_noAnswer(t *testing.T) {
 			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
 			ann.run("text", c.args...).ends(1).
 				says("something in front of it answered 502", "Nobody knows whether it was saved: "+c.look, "Send it again only if it is not there")
+		})
+	}
+}
+
+// "A save under If-Match whose answer was lost is sent again by itself and lands once."
+func TestChange_noAnswer(t *testing.T) {
+	t.Parallel()
+	line := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	for name, restarts := range map[string]bool{"the line breaks": false, "the line breaks, and the server starts again": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := start(t, "", "")
+			ann, eve := s.on("", "s-ann").register("ann"), s.on("", "s-eve").register("eve")
+			id := ann.post("@eve", "said", "the old text")
+			eve.ok("", "inbox")
+			addr, sent := broken(t, s, func() {
+				if restarts {
+					s.stop(syscall.SIGKILL)
+					start(t, s.dir, s.addr)
+				}
+			}, line)
+			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
+			ann.ok("the new text", "change", id).says("Changed "+id, "was saved already").silent("Nobody is woken")
+			if sent.Load() != 2 {
+				t.Errorf("it was sent %d times, want twice", sent.Load())
+			}
+			eve.ok("", "inbox").says("the new text")
+			eve.ok("", "inbox").says("nothing new")
 		})
 	}
 }

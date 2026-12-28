@@ -55,7 +55,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 	codeReplaced: {Status: http.StatusGone, Remediation: "A newer watcher of this session has taken over. Stop this one."},
 	codeEnded:    {Status: http.StatusGone, Remediation: "The session has ended. Stop the watcher."},
 
-	httpwire.CodeStaleVersion: {Status: http.StatusPreconditionFailed, Detail: facts, Remediation: "The agent that the detail names has saved it since. Read it again, make the change anew and send its revision."},
+	httpwire.CodeStaleVersion: {Status: http.StatusPreconditionFailed, Detail: facts, Remediation: "The agent that the detail names has saved it since. Read it again, make the change anew and send its tag."},
 }
 
 func init() {
@@ -111,7 +111,7 @@ func fieldsOf(e *store.Error, c errcode.Code) []errcode.Field {
 
 func factsOf(e *store.Error) wire.Facts {
 	f := wire.Facts{
-		SeenAt: moment(e.Seen), FreeAt: moment(e.Free), EndedAt: moment(e.Ended), Until: moment(e.Until), TakenAt: moment(e.Taken),
+		SeenAt: moment(e.Seen), FreeAt: moment(e.Free), EndedAt: moment(e.Ended), Until: moment(e.Until), TakenAt: moment(e.Taken), SavedAt: moment(e.Saved),
 		Name: e.Name, Here: e.Here,
 	}
 	if e.Code == store.TooDeep {

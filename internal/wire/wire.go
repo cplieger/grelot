@@ -277,8 +277,6 @@ type Item struct {
 	Author string `json:"author"`
 	Title  string `json:"title,omitempty"`
 	Text   string `json:"text,omitempty"`
-	// Revision names the state it is in. A change says from which one it was made.
-	Revision string `json:"revision"`
 	// LastWord is the newest thing in it.
 	LastWord  *Word  `json:"last_word,omitempty"`
 	RootTitle string `json:"root_title,omitempty"`
@@ -309,6 +307,8 @@ type Word struct {
 type Posted struct {
 	Answer
 	Item Item `json:"item"`
+	// Tag names the state it is in now.
+	Tag string `json:"tag"`
 	// Woken are those whom it wakes.
 	Woken []string `json:"woken,omitempty"`
 	// CannotBeWoken are those whom it would wake. They find it when they ask.
@@ -321,6 +321,8 @@ type Posted struct {
 	Renamed []Renamed `json:"renamed,omitempty"`
 	// Quiet counts those who find it in their inbox without being woken.
 	Quiet Count `json:"quiet,omitempty"`
+	// Again says that this very change was saved before, and nothing happened now.
+	Again bool `json:"again,omitempty"`
 }
 
 // Idle is an agent that no message can wake.
@@ -348,7 +350,9 @@ type ItemQuery struct {
 // Shown is an item with what lies in it, the oldest first.
 type Shown struct {
 	Answer
-	Item   Item   `json:"item"`
+	Item Item `json:"item"`
+	// Tag names the state it is in. A change says from which one it was made.
+	Tag    string `json:"tag"`
 	Inside []Item `json:"inside,omitempty"`
 	// Next is what to ask for After to go on, left out at the end.
 	Next    Number   `json:"next,omitempty"`
@@ -508,6 +512,8 @@ type Facts struct {
 	Until   *time.Time `json:"until,omitempty"`
 	// TakenAt is when another session took the name.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
+	// SavedAt is when an item was changed last.
+	SavedAt *time.Time `json:"saved_at,omitempty"`
 	Name    string     `json:"name,omitempty"`
 	// Had are the names on this machine whose sessions are gone.
 	Had []Had `json:"had,omitempty"`

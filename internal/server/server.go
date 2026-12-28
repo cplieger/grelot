@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/docs"
@@ -36,6 +37,8 @@ type Config struct {
 	// Logger is slog.Default() when nil. It never gets a title, a text or a key.
 	Logger *slog.Logger
 	Key    masked.Secret
+	// Sealer makes the marks by which a repeat of a save is known, also after a restart.
+	Sealer *sealed.Sealer
 	// Version is the app's.
 	Version string
 }
@@ -81,7 +84,7 @@ func New(c Config) (*Server, error) {
 		bindings = append(bindings, r.bind(s))
 	}
 	s.api, err = httpwire.New(table, bindings,
-		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log),
+		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log), httpwire.WithSealer(c.Sealer),
 		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil })}),
 		httpwire.WithGuard(g), httpwire.WithKeyRate(rate), httpwire.WithHold(newOpen().hold),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string {

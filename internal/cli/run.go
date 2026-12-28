@@ -143,6 +143,12 @@ func post(path string, body any) *client.Call {
 	return &client.Call{Method: http.MethodPost, Path: path, Body: body}
 }
 
+// save is a call that changes an item in the state that its tag names. When its line breaks it is
+// sent once more by itself.
+func save(id int64, tag string, body any) *client.Call {
+	return &client.Call{Method: http.MethodPut, Path: itemPath(id), Body: body, IfMatch: tag, Timeout: makeTime}
+}
+
 func itemPath(id int64) string { return fmt.Sprintf("/api/items/%d", id) }
 
 // status prints the line that every answer begins with: who one is, what is new, whether

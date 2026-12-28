@@ -87,7 +87,7 @@ type Call struct {
 	Body   any // sent as JSON, unless it is nil
 	Method string
 	Path   string // below the server's address, as /api/me
-	// IfMatch is the revision that a change was made from.
+	// IfMatch is the state that a change was made from, by its tag.
 	IfMatch string
 	// Timeout bounds the call with its repeats, 15 seconds when it is 0. The time that its
 	// body takes on a slow line comes on top.
@@ -100,6 +100,10 @@ type Call struct {
 	// Passive says that the program asks by itself, and nobody looks at what comes.
 	Passive bool
 }
+
+// known reports whether the server knows a repeat of the call, and does it once: by its key, or
+// by the state that a change was made from.
+func (c *Call) known() bool { return c.Makes || c.Method == http.MethodPut }
 
 // RefusedError is an answer of the server that says no.
 type RefusedError struct {
@@ -168,8 +172,11 @@ func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 		t.body = []byte(plainJSON(c.Body))
 	}
 	all := 1
-	if c.Makes { // there is time for the repeat
-		t.key, t.lasts, all = `"`+rand.Text()+`"`, t.lasts/2, 2
+	if c.Makes {
+		t.key = `"` + rand.Text() + `"`
+	}
+	if c.known() { // there is time for the repeat
+		t.lasts, all = t.lasts/2, 2
 	}
 	t.lasts += time.Duration(len(t.body)) * time.Second / slowest
 	callCtx, cancel := context.WithTimeout(ctx, time.Duration(all)*t.lasts)
@@ -209,7 +216,7 @@ func (t *tries) again(err error) (wait time.Duration, again bool) {
 	wait, t.pause = jitter(t.pause), min(2*t.pause, retryMost)
 	if gone, ok := errors.AsType[*UnreachableError](err); ok {
 		t.sent = t.sent || gone.Sent
-		again = gone.failure.transient() || t.Makes && gone.failure == failDeadline
+		again = gone.failure.transient() || t.known() && gone.failure == failDeadline
 		return max(gone.wait, wait), again && t.goesOn(!gone.Sent)
 	}
 	no, ok := errors.AsType[*RefusedError](err)
@@ -224,12 +231,12 @@ func (t *tries) again(err error) (wait time.Duration, again bool) {
 	return max(no.RetryAfter, wait), again && t.goesOn(nothingRan[no.Code])
 }
 
-// goesOn reports whether a call may be made once more. One that makes something and may have
-// been done goes on until its time is over: with its key a repeat is safe, and only the answer
-// to it says what became of the first.
+// goesOn reports whether a call may be made once more. One that the server knows again and may
+// have been done goes on until its time is over: a repeat is safe, and only the answer to it says
+// what became of the first.
 func (t *tries) goesOn(nothingDone bool) bool {
 	safe := nothingDone || t.Repeats || t.Method == http.MethodGet
-	return t.Makes && t.sent || safe && t.count < maxAttempts
+	return t.known() && t.sent || safe && t.count < maxAttempts
 }
 
 const codeInFlight = "idempotency_in_flight"

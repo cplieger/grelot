@@ -61,9 +61,6 @@ func TestSentences_everyCode(t *testing.T) {
 // command that shows it, once.
 func TestFail_mayBeSaved(t *testing.T) {
 	for code := range sentences {
-		if code == "stale_version" { // comes only for a change, which goes out once
-			continue
-		}
 		for _, no := range refusals(code) {
 			no.Sent = true
 			for command, look := range map[string]string{cmdPost: "`grelot show mine`", "drop": "`grelot show 12`"} {
@@ -95,7 +92,7 @@ func TestFail_codeNobodyKnows(t *testing.T) {
 func refusals(code string) []*client.RefusedError {
 	now := time.Now()
 	none := &client.RefusedError{Code: code}
-	full := &client.RefusedError{Code: code, Reason: "helper", Facts: wire.Facts{Name: "eve", Here: true, SeenAt: &now, FreeAt: &now, EndedAt: &now, Until: &now, TakenAt: &now, Most: 8}}
+	full := &client.RefusedError{Code: code, Reason: "helper", Facts: wire.Facts{Name: "eve", Here: true, SeenAt: &now, FreeAt: &now, EndedAt: &now, Until: &now, TakenAt: &now, SavedAt: &now, Most: 8}}
 	other := &client.RefusedError{Code: code, Facts: wire.Facts{Name: "ann", SeenAt: &now, FreeAt: &now, Had: []wire.Had{{Name: "old"}}}}
 	had := &client.RefusedError{Code: code, Facts: wire.Facts{Had: []wire.Had{{Name: "old", Copies: []string{"c"}}}}}
 	here := &client.RefusedError{Code: code, Facts: wire.Facts{Name: "ann", Here: true}}

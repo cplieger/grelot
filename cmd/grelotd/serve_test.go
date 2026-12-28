@@ -3,6 +3,7 @@
 package main_test
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -136,13 +137,54 @@ func TestServe_ops(t *testing.T) {
 	}
 }
 
+// "The server makes a key file on its first start, beside the store and readable for itself
+// alone, and never writes it anywhere else."
+func TestServe_key(t *testing.T) {
+	r := start(t, "")
+	file := filepath.Join(r.dir, "key", "key")
+	made, err := os.ReadFile(file)
+	if err != nil || len(made) == 0 {
+		t.Fatalf("no key: %v", err)
+	}
+	for _, p := range []string{file, filepath.Dir(file)} {
+		if info, err := os.Stat(p); err != nil || info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s is open to others: %v %v", p, info, err)
+		}
+	}
+	r.stop()
+	r = start(t, r.dir)
+	r.stop()
+	if now, err := os.ReadFile(file); err != nil || !bytes.Equal(now, made) {
+		t.Errorf("the second start has another key (%v)", err)
+	}
+	secret := bytes.TrimSpace(made[bytes.LastIndexByte(bytes.TrimSpace(made), '\n')+1:])
+	if err := filepath.WalkDir(r.dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || p == file {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if bytes.Contains(b, secret) {
+			t.Errorf("the key stands in %s too", p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("no key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if said := launch(t, "DATA_DIR="+r.dir).fails(1); !strings.Contains(said, "the key in ") {
+		t.Errorf("it says\n%s\nwant that the key cannot be used", said)
+	}
+}
+
 // "No text of a message, no title and no key ever stands in the log."
 func TestLog(t *testing.T) {
 	c := newCast(t)
 	const text, title, word, name = "a-text-of-ann", "a-title-of-ann", "a-word-to-find", "nobody-of-that-name"
-	i := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: title, Text: text}).Item
+	i := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: title, Text: text})
 	c.ann.list("at", "/", "find", word)
-	ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/change"), wire.ChangeItem{Text: new(wire.Text(text + " again"))}, ifMatch(i.Revision))
+	ask[wire.Posted](c.ann, "PUT", itemPath(i.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text(text + " again"))}, ifMatch(i.Tag))
 	c.eve.reads()
 	c.ann.refused("no_agent", "POST", "/api/items", wire.NewItem{To: wire.Names{name}, Title: title, Text: text})
 	c.ann.refused("bad_query", "GET", "/api/items?"+values(word, word), nil)

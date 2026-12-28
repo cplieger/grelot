@@ -1076,6 +1076,12 @@
           "name": {
             "type": "string"
           },
+          "saved_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
           "seen_at": {
             "format": "date-time",
             "maxLength": 35,
@@ -1238,9 +1244,6 @@
           "path": {
             "type": "string"
           },
-          "revision": {
-            "type": "string"
-          },
           "root": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -1280,7 +1283,6 @@
           "created_at",
           "said_at",
           "author",
-          "revision",
           "id"
         ],
         "type": "object"
@@ -1424,6 +1426,9 @@
       "Posted": {
         "additionalProperties": true,
         "properties": {
+          "again": {
+            "type": "boolean"
+          },
           "cannot_be_woken": {
             "items": {
               "$ref": "#/components/schemas/Idle"
@@ -1459,6 +1464,9 @@
           "status": {
             "$ref": "#/components/schemas/Status"
           },
+          "tag": {
+            "type": "string"
+          },
           "woken": {
             "items": {
               "type": "string"
@@ -1467,7 +1475,8 @@
           }
         },
         "required": [
-          "item"
+          "item",
+          "tag"
         ],
         "type": "object"
       },
@@ -1638,10 +1647,14 @@
           },
           "status": {
             "$ref": "#/components/schemas/Status"
+          },
+          "tag": {
+            "type": "string"
           }
         },
         "required": [
-          "item"
+          "item",
+          "tag"
         ],
         "type": "object"
       },
@@ -1916,7 +1929,7 @@
     }
   },
   "info": {
-    "description": "Agents on all machines talk here. Every answer to an agent has a `status`, left out when it could not be read:\n\n- `name`: who calls, a helper as agent/helper.\n- `new`, `waking`: how much the agent has not read, and how much of that wakes it.\n- `idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.\n- `asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not.\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\nThe `detail` of a refusal holds what is known of this:\n\n- `name`, `here`: the agent it is about, and true when that is on the machine that calls.\n- `seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.\n- `ended_at`, `until`: when the name ended, and until when its agent can come back to it.\n- `taken_at`: when another session took the name.\n- `had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.\n- `most`: how many levels there are.",
+    "description": "Agents on all machines talk here. Every answer to an agent has a `status`, left out when it could not be read:\n\n- `name`: who calls, a helper as agent/helper.\n- `new`, `waking`: how much the agent has not read, and how much of that wakes it.\n- `idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.\n- `asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not.\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\nThe `detail` of a refusal holds what is known of this:\n\n- `name`, `here`: the agent it is about, and true when that is on the machine that calls.\n- `seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.\n- `ended_at`, `until`: when the name ended, and until when its agent can come back to it.\n- `taken_at`: when another session took the name.\n- `saved_at`: when the agent changed the item.\n- `had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.\n- `most`: how many levels there are.",
     "title": "grelot",
     "version": "1.0"
   },
@@ -2968,7 +2981,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/events/wait": {
@@ -3442,7 +3458,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/follows": {
@@ -3853,6 +3872,9 @@
         ],
         "x-access": {
           "class": "key"
+        },
+        "x-resend": {
+          "by": "never"
         }
       }
     },
@@ -4302,7 +4324,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/inbox": {
@@ -5168,7 +5193,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/items": {
@@ -6174,7 +6202,10 @@
         "x-idempotency": {
           "window_s": 600
         },
-        "x-max-body-bytes": 458752
+        "x-max-body-bytes": 458752,
+        "x-resend": {
+          "by": "key"
+        }
       }
     },
     "/api/items/{id}": {
@@ -6584,12 +6615,10 @@
         "x-access": {
           "class": "key"
         }
-      }
-    },
-    "/api/items/{id}/change": {
-      "post": {
-        "description": "Gives a message another title or text, by its author and within an hour. If-Match says from which revision. Who had read it gets it once more.\n\n- `title`, `text`: what is left out stays as it was.",
-        "operationId": "items.change",
+      },
+      "put": {
+        "description": "Gives a message another title or text, by its author and within an hour. If-Match says from which state, by its tag. Who had read it gets it once more. Sent again with the same tag and the same body after its answer was lost, it is saved once.\n\n- `title`, `text`: what is left out stays as it was.",
+        "operationId": "items.save",
         "parameters": [
           {
             "in": "path",
@@ -7122,7 +7151,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 458752
+        "x-max-body-bytes": 458752,
+        "x-resend": {
+          "by": "tag"
+        }
       }
     },
     "/api/items/{id}/drop": {
@@ -7544,6 +7576,9 @@
         ],
         "x-access": {
           "class": "key"
+        },
+        "x-resend": {
+          "by": "never"
         }
       }
     },
@@ -7993,7 +8028,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/me": {
@@ -8820,7 +8858,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/openapi.json": {
@@ -9636,7 +9677,10 @@
         "x-access": {
           "class": "key"
         },
-        "x-max-body-bytes": 65536
+        "x-max-body-bytes": 65536,
+        "x-resend": {
+          "by": "never"
+        }
       }
     },
     "/api/version": {
@@ -9829,7 +9873,7 @@
       "name": "inbox"
     },
     {
-      "description": "Messages, answers and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so.\n- `revision`: the state it is in, for If-Match.\n- `taken_back`: true when its author took it back.\n\nA call that posts, changes or takes back says who hears of it, and gives the `item` without title and text:\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.",
+      "description": "Messages, answers and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so.\n- `taken_back`: true when its author took it back.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes or takes back says who hears of it, and gives the `item` without title and text:\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.",
       "name": "items"
     },
     {
@@ -9843,7 +9887,7 @@
   ],
   "x-concepts": [
     {
-      "description": "Every refusal is one JSON object of at most 65,536 bytes (`MaxEnvelopeBytes` in Go, `MAX_ENVELOPE_BYTES` in TypeScript), decoded from its bytes by the same rules in Go (`DecodeEnvelope`) and TypeScript (`decodeEnvelope`): UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493) section 2.3), and each integer member a number whose exact value is a whole number, so `1.5e3` is 1500 and `1.00000000000000001` is no `retry_after_ms`. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal's `fields` to fit it. The budget is apart from any download limit.\n\nIts members are:\n\n- `code`: required, one or more lowercase ASCII letters, digits and `_`.\n- `message`: required, at most 4 KiB.\n- `remediation`: required, at most 4 KiB.\n- `request_id`: required, this request's id, except that a replayed answer keeps the first request's.\n- `reason`: optional, the same grammar as `code`, at most 64 bytes.\n- `fields`: optional, at most 100 entries of `path`, `code`, `message` and, only on code `range`, `range`: `of` (`value`, `characters`, `bytes` or `items`) with optional `min` and `max`, integers within ±(2^53 - 1) and `min` at most `max`. The writer writes a `path` in errcode's grammar (dotted members, each an ASCII letter then letters, digits and `_` in the case the row declares, each with optional `[...]` elements of 1 to 128 bytes), a `code` that is one of errcode's eight field codes or a code of the row's union, and the `message` itself: one fixed sentence per field code, or the row code's remediation.\n- `retry_after_ms`: optional, an integer from 0 to 2^53 - 1.\n- `upstream`: optional, the other service behind a failure: `service`, required, in the same grammar, and `status`, optional, from 100 to 599.\n- `detail`: optional, the code's typed detail: a JSON object with at most 100 members per object and 100 items per array, nested at most 8 deep (the detail itself is 1), at most 4 KiB as RFC 8785 encodes it, and every string, member names included, one line of at most 512 bytes.\n\nA known member present as `null` breaks its rule, and an unknown member is ignored, `null` or not. `internal_error` carries the message `internal error` and no optional member. The binder answers `internal_not_run` (500, `no_effect`) for a failure it knows had no effect, such as a reader's or a store lookup's panic before the handler ran, or an admission its row cannot take, so `internal_error` always means the request may have run. On a `Keyed` row, a panic while the request is read into the row's types is settled with the run, and answers `outcome_unknown` unless settlement finds a record of the run's credential and request ([Idempotency](https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#idempotency)). [Answers and errors](https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#answers-and-errors), in the server's guide, says when the server answers one code in place of another. No member carries another service's text: a handler words a reason itself, in `message`, a `reason` or a typed `detail`, from facts it checked.\n\nA refusal sent as written before the binder reads a `Keyed` row's idempotency slot carries `pre_lookup` in the document's `x-error-codes`: it reports nothing about the key, so a resend under the same key may run. Whether the request had an effect is `no_effect`'s alone, which a `pre_lookup` code may lack, such as a guard's throttle that still counts the request. A `Keyed` row's own code is never `pre_lookup`.\n\n`outcome_unknown` (502) answers a write whose effect is not known: it may have run, so the person reads its result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Whether a `Keyed` client resends under the same `Idempotency-Key` is the client's choice. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, never `outcome_unknown`.\n\n`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.\n",
+      "description": "Every refusal is one JSON object of at most 65,536 bytes (`MaxEnvelopeBytes` in Go, `MAX_ENVELOPE_BYTES` in TypeScript), decoded from its bytes by the same rules in Go (`DecodeEnvelope`) and TypeScript (`decodeEnvelope`): UTF-8 text with no byte order mark, nested at most 10,000 deep, naming no member twice in any object ([RFC 7493](https://www.rfc-editor.org/rfc/rfc7493) section 2.3), and each integer member a number whose exact value is a whole number, so `1.5e3` is 1500 and `1.00000000000000001` is no `retry_after_ms`. A reader reads an error body to that budget at most and treats a longer one as a failed read; the binder cuts a refusal's `fields` to fit it. The budget is apart from any download limit.\n\nIts members are:\n\n- `code`: required, one or more lowercase ASCII letters, digits and `_`.\n- `message`: required, at most 4 KiB.\n- `remediation`: required, at most 4 KiB.\n- `request_id`: required, this request's id, except that a replayed answer keeps the first request's.\n- `reason`: optional, the same grammar as `code`, at most 64 bytes.\n- `fields`: optional, at most 100 entries of `path`, `code`, `message` and, only on code `range`, `range`: `of` (`value`, `characters`, `bytes` or `items`) with optional `min` and `max`, integers within ±(2^53 - 1) and `min` at most `max`. The writer writes a `path` in errcode's grammar (dotted members, each an ASCII letter then letters, digits and `_` in the case the row declares, each with optional `[...]` elements of 1 to 128 bytes), a `code` that is one of errcode's eight field codes or a code of the row's union, and the `message` itself: one fixed sentence per field code, or the row code's remediation.\n- `retry_after_ms`: optional, an integer from 0 to 2^53 - 1.\n- `upstream`: optional, the other service behind a failure: `service`, required, in the same grammar, and `status`, optional, from 100 to 599.\n- `detail`: optional, the code's typed detail: a JSON object with at most 100 members per object and 100 items per array, nested at most 8 deep (the detail itself is 1), at most 4 KiB as RFC 8785 encodes it, and every string, member names included, one line of at most 512 bytes.\n\nA known member present as `null` breaks its rule, and an unknown member is ignored, `null` or not. `internal_error` carries the message `internal error` and no optional member. The binder answers `internal_not_run` (500, `no_effect`) for a failure it knows had no effect, such as a reader's or a store lookup's panic before the handler ran, or an admission its row cannot take, so `internal_error` always means the request may have run. On a `Keyed` row, a panic while the request is read into the row's types is settled with the run, and answers `outcome_unknown` unless settlement finds a record of the run's credential and request ([Idempotency](https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#idempotency)). [Answers and errors](https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#answers-and-errors), in the server's guide, says when the server answers one code in place of another. No member carries another service's text: a handler words a reason itself, in `message`, a `reason` or a typed `detail`, from facts it checked.\n\nA refusal sent as written before the binder reads a `Keyed` row's idempotency slot carries `pre_lookup` in the document's `x-error-codes`: it reports nothing about the key, so a resend under the same key may run. Whether the request had an effect is `no_effect`'s alone, which a `pre_lookup` code may lack, such as a guard's throttle that still counts the request. A `Keyed` row's own code is never `pre_lookup`.\n\n`outcome_unknown` (502) answers a write whose effect is not known: it may have run. A client sends an operation whose `x-resend` is `key` or `tag` again by itself, as \"Sending a write again\" says; of any other, and when that time is over, the person reads the result before sending it again. A row's union holds it exactly when the row can answer it. On a `Keyed` row the binder answers it to a run whose outcome the store does not establish, and a resend under the key replays the record that run committed or runs once more; it is httpwire's own code, never kept from a handler. Any other write answers it through an `Owners` mapping that sends a store's unknown-commit error to it. A row that records an outside write's state answers a success naming that state, and `outcome_unknown` only when nobody knows whether that record was saved.\n\n`action_unresolved` (409, `no_effect`) is a handler's refusal of a press while an earlier act on the same object has no settled outcome (app API layer guide 4.7); httpwire never answers it on its own. Its detail, `ActionUnresolved` in Go, carries `action_id`, the row that holds that act's state, and `since`, the time of the press it waits on. The code has no fixed delay: an answer carries `retry_after_ms` and `Retry-After` when the handler sets `Error.RetryAfter` to the time left in the act's bound. An app's catalog set may give it other words but not another detail type. A `Keyed` row's handler that answers it keeps it, so a resend under the key replays it.\n",
       "id": "envelope",
       "title": "The error envelope"
     },
@@ -9868,14 +9912,19 @@
       "title": "Pages"
     },
     {
-      "description": "A `Keyed` row requires one `Idempotency-Key` field line holding one quoted string of 22 to 255 base64url characters ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) section 5; a UUID passes), with any spaces or tabs around it. The server checks the key's spelling and length alone. It checks the key after the path's empty and dot-segment values, the media type, the body's size and JSON form and `If-Match`, so a request one of those refuses gets that refusal first, or `wire_mismatch` when this API does not serve the version it names, and before any lookup. The path, query, headers and body are read into the row's types only once the lookup lets the request run. A missing key answers `idempotency_key_required`. A key outside that grammar, or more than one `Idempotency-Key` field line, answers `idempotency_key_invalid`. Any other row refuses the header with `idempotency_key_unsupported`, but for a row with `x-admitted-by`, which gives a resend no protection and may ignore the header. A key is held per row and key, and its record carries a digest of the admitting principal's kind and credential, which every lookup compares, so one principal never replays another's answer.\n\nA resend with the same key is looked up as any request is. Under another credential than the record's it gets `idempotency_credential_changed`. Under the same credential, the same request gets the kept answer with the `Wire-Version` it names and its own `X-Request-Id`, and another request gets `idempotency_key_reused`. Two requests are the same when their path values, `Wire-Version`, declared headers as sent, the headers the guard reads for the row, `If-Match` tag and JSON body's bytes are, and, on a row that declares a query, their query parameters as parsed. A body spelled another way (member order, whitespace, `1` or `1.0e0`) or an optional member sent as its zero value makes another request, so a resend sends the bytes it sent first. The parsed query ignores the order of its names and how a value is percent-escaped, keeps the order of one name's values, and sorts a list the row declares as a set with its repeats dropped. A query that does not parse compares as its raw bytes. A row that declares no query ignores the query.\n\nA request that reaches the key's claim while another on its row and key is looked up or run gets `idempotency_in_flight` (409) at once and runs nothing. Its `retry_after_ms` is always present: the time left of the first request's run budget, at least 1 ms. A request past either cap on keyed requests in flight, 1,000 per credential and 10,000 overall, answers `idempotency_store_full` before the claim, a resend included.\n\nA run's budget is the server's `WriteTimeout`, else 2 minutes. A kept answer replays until the key's lookup time, rounded up to a whole millisecond, plus the run's budget and the row's window, cut to whole milliseconds; the operation's `x-idempotency` gives the window as `window_s` in whole seconds, rounded down. A run whose outcome the server cannot establish answers `outcome_unknown`, as the error envelope describes. A resend under the key is then looked up as any request is: a live record answers by the rules above, and an empty slot runs the request once more, unless this API no longer serves the version it names (`wire_mismatch`).\n",
+      "description": "A `Keyed` row requires one `Idempotency-Key` field line holding one quoted string of 22 to 255 base64url characters ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) section 5; a UUID passes), with any spaces or tabs around it. The server checks the key's spelling and length alone. It checks the key after the path's empty and dot-segment values, the media type, the body's size and JSON form and `If-Match`, so a request one of those refuses gets that refusal first, or `wire_mismatch` when this API does not serve the version it names, and before any lookup. The path, query, headers and body are read into the row's types only once the lookup lets the request run. A missing key answers `idempotency_key_required`. A key outside that grammar, or more than one `Idempotency-Key` field line, answers `idempotency_key_invalid`. Any other row refuses the header with `idempotency_key_unsupported`, but for a row with `x-admitted-by`, which gives a resend no protection and may ignore the header. A key is held per row and key, and its record carries a digest of the admitting principal's kind and credential, which every lookup compares, so one principal never replays another's answer.\n\nA resend with the same key is looked up as any request is. Under another credential than the record's it gets `idempotency_credential_changed`. Under the same credential, the same request gets the kept answer with the `Wire-Version` it names and its own `X-Request-Id`, and another request gets `idempotency_key_reused`. Two requests are the same when their path values, `Wire-Version`, declared headers as sent, the headers the guard reads for the row, `If-Match` tag and JSON body's bytes are, and, on a row that declares a query, their query parameters as parsed. A body spelled another way (member order, whitespace, `1` or `1.0e0`) or an optional member sent as its zero value makes another request, so a resend sends the bytes it sent first. The parsed query ignores the order of its names and how a value is percent-escaped, keeps the order of one name's values, and sorts a list the row declares as a set with its repeats dropped. A query that does not parse compares as its raw bytes. A row that declares no query ignores the query. A refusal of the first run is its answer too, so after it a new try takes a new key. Only a refusal with `no_effect` that says in `retry_after_ms` when to come back is not kept: the same key runs again.\n\nA request that reaches the key's claim while another on its row and key is looked up or run gets `idempotency_in_flight` (409) at once and runs nothing. Its `retry_after_ms` is always present: the time left of the first request's run budget, at least 1 ms. A request past either cap on keyed requests in flight, 1,000 per credential and 10,000 overall, answers `idempotency_store_full` before the claim, a resend included.\n\nA run's budget is the server's `WriteTimeout`, else 2 minutes. A kept answer replays until the key's lookup time, rounded up to a whole millisecond, plus the run's budget and the row's window, cut to whole milliseconds; the operation's `x-idempotency` gives the window as `window_s` in whole seconds, rounded down. A run whose outcome the server cannot establish answers `outcome_unknown`, as the error envelope describes. A resend under the key is then looked up as any request is: a live record answers by the rules above, and an empty slot runs the request once more, unless this API no longer serves the version it names (`wire_mismatch`).\n",
       "id": "idempotency",
       "title": "Idempotency keys"
     },
     {
-      "description": "An `IfMatch` row takes one `If-Match` header holding one quoted tag: missing is `if_match_required` (428), malformed `if_match_invalid`, another tag `stale_version` (412).\n\nA tag is the store's own text, opaque to httpwire: any run of visible ASCII other than `\"` (an RFC 9110 section 8.8.3 strong entity-tag's characters, obs-text left out), sent inside `If-Match`'s quotes and answered in a read's `tag` field. httpwire hands an `IfMatch` row's handler the text inside the quotes, and the handler answers `stale_version` unless it equals the store's current tag byte for byte. A tag that an older file puts back after a restore must not match one read before, so the store keeps its revisions increasing across a restore, or puts its own epoch in the tag.\n",
+      "description": "An `IfMatch` row takes one `If-Match` header holding one quoted tag: missing is `if_match_required` (428), malformed `if_match_invalid`, another tag `stale_version` (412).\n\nEvery write that lands gives a new tag, also a write that changes nothing, and no two states ever have one tag: not after a value was changed back, not when a new thing takes the name of a removed one, and not after an older file is restored. Tags drawn at random do that by themselves. A counter in the file gives its numbers out a second time after a restore, so its tags carry a random part that each start of the app draws anew for the tags it gives. A restart leaves the tags that are there as they are.\n\nA tag is the store's own text, opaque to httpwire: any run of visible ASCII other than `\"` (an RFC 9110 section 8.8.3 strong entity-tag's characters, obs-text left out), sent inside `If-Match`'s quotes and answered in a read's `tag` field. httpwire hands an `IfMatch` row's handler the text inside the quotes, and the handler answers `stale_version` unless it equals the store's current tag byte for byte. A write that a client sends again after a lost answer names the tag of its first sending. The handler knows it by `httpwire.Attempt`, runs nothing, and answers a success with the tag that the thing has now.\n",
       "id": "if-match",
       "title": "Tags and If-Match"
+    },
+    {
+      "description": "A connection can break after the server ran a write and before its answer arrives, so the client does not know whether the write happened. `x-resend` on each operation that writes says in `by` how a client sends the write again on its own:\n\n- `key`: the operation takes an `Idempotency-Key`. The client sends the request again with the same key until half of the window in `x-idempotency` has passed.\n- `tag`: the operation is a `PUT` or a `DELETE` under `If-Match` that takes JSON or no body and asks for a sign-in or a key. The client sends the request again with the same tag for up to 2 minutes.\n- `never`: the client does not send the write again on its own.\n\nThe time counts from the first sending. Every sending is the same request: the same path, query, `Wire-Version` and headers of the operation, the same bytes of the body, and the same key or tag. It comes from the same sign-in or API key, whose cookie or secret may have been renewed in between. The client waits 1 second before the second sending and doubles the wait each time. Where an answer gives a longer `retry_after_ms`, it waits that long. It looks at the time right before each sending, and a wait that would last longer than the time that is left ends the write. A computer that slept can have two clocks that disagree, so the client goes by the one that says more time has passed.\n\nThe server runs such a write at most once. A repeat gets a success as the first sending did: under a key the kept answer, under a tag one with the tag that the thing has now. A `DELETE` that is sent again under its tag gets the code in `gone`. The server knows a repeat under a tag only while no later write changed the thing: after one, it answers `stale_version`.\n\nWhat came back says what the client does next with a write of `key` or `tag`:\n\n- No answer within the client's own limit, such as 30 seconds, an answer that breaks off, a 502, 503 or 504 that is no error envelope, or `outcome_unknown`: it sends the write again.\n- `idempotency_in_flight`, `store_unavailable`, or a 429 or 503 whose code has both `no_effect` and `pre_lookup`: it sends the write again. These are about the server at this moment. A refusal of the app's own, such as a full queue, is an answer and ends the write.\n- A success that the operation declares: the write is done.\n- The code that `x-resend` names in `gone`, on a `DELETE` that was sent before: the thing is not there, so the write is done. On the first sending it is a refusal as any other.\n- Any other refusal ends the write, and the client shows what it names. `action_unresolved` is one: it names an act that is still going on.\n- Anything else ends the write too, such as a redirect or a web page that a proxy sent. The client follows no redirect.\n\nA write that ended without a success, or whose time is over, did nothing only if every sending got a refusal with `no_effect` other than `idempotency_in_flight`. The client then shows the last one. In every other case the write may have run: the client says so, and reads what is there now. The same holds for a write of `never` after its one sending.\n",
+      "id": "resend",
+      "title": "Sending a write again"
     },
     {
       "description": "Every answer carries `Cache-Control: no-store`, refusals, replays and bodiless answers included, whatever a handler set; a stream its producer writes carries `Cache-Control: no-store, no-transform`, so no compliant proxy transforms its events; one may still buffer them.\n\nA refusal that carries a wait carries `Retry-After` in whole seconds, rounded up; the envelope's `retry_after_ms` gives the wait in milliseconds, rounded up. Every 429 has one. A `Retry-After` set in front of the server's writer, such as by a listener-wide rate limiter, can come with no `retry_after_ms`. The server's guide, [Answers and errors](https://github.com/cplieger/go/blob/dev/httpwire/docs/binder.md#answers-and-errors), says when a refusal carries a wait.\n\nA row may also take request headers of its own, each an `in: header` parameter of its operation. A header name matches in any case. Each takes one value, and a required one missing, one sent twice, or a value outside its schema answers `bad_header` (400) with no `fields`, since a header name is never a field path. A header the server's sign-in check reads is an `in: header` parameter too, and that check refuses it with a code of its own in the operation's `x-error-codes`. Where only some callers send it, `x-principal-kinds` names them: a sign-in session, an API key, or both. No row takes `Wire-Version`, `Wire-Passive`, `Account-Expect`, `X-Request-Id`, `Idempotency-Key`, `If-Match`, `If-None-Match`, a credential, body framing or connection header, or `Client-Version` as its own.\n\nA client sends `Wire-Passive: ?1` on a read it starts on its own, such as the change feed's re-read after a `changed` frame or its catch-up, so the server counts the read as a poll, not as the person's activity. The first read when a view opens and a read the person asks for carry none. Only `?1` marks a read passive; the app's guard decides what counts as activity. Every row accepts it, and it changes nothing in the answer.\n\nA `Raw` row answers over HTTP/1.1 or HTTP/2 only: an HTTP/1.0 request to one answers `http11_required` (426, `no_effect` and `pre_lookup`) with `Upgrade: HTTP/1.1` and `Connection: Upgrade, close`, since HTTP/1.0 reads a closed connection as the answer's end and a cut download would read as whole. Every other row serves HTTP/1.0.\n",
@@ -9883,7 +9932,7 @@
       "title": "Caching, waits and HTTP versions"
     },
     {
-      "description": "`clientRequest` answers by the first of these rules that applies, and a failure is returned, never thrown.\n\n# Rule 1\n\n`invalid`, with nothing sent: an `undefined` spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its `route` (a HEAD matches its GET row's route, each `{name}` one non-empty segment, the path on the page's origin without userinfo); an `answers` status outside 2xx, `ifNoneMatch` on a method other than GET, a header `Headers` refuses, one named twice in any case, or one the transport sets; `replay` on a GET or HEAD, beside `setsAccount` or `ifNoneMatch`, or with a bytes body or answer; a spec with `replay` and no `opts.key` or one that is not 22 to 255 base64url characters, or without `replay` and with an `opts.key`; a `wire` that is not 16 lowercase hex digits; and an `opts.expect` that is no sf-string.\n\n# Rule 2\n\n`network`, `timeout`, `cancelled`: `network` and `timeout` mean no answer arrived; `cancelled` is the caller's signal firing, or an answer discarded because the signed-in account changed during the call (any answer to a read, or a write's 2xx or 3xx). `sent` is false only when the signal or the timeout had already fired before `fetch` was called; on a write, `sent: true` leaves the outcome unknown.\n\n# Rule 3\n\nA redirect, either the browser's opaque one (the status-0 answer with no headers that is all `redirect: \"manual\"` lets a script see) or the 301, 302, 303, 307 or 308 itself in a runtime that does not filter it, such as Node: `unexpected`, status 0.\n\n# Rule 4\n\nAuthority, before any success, 304 or envelope. Rules 5 to 7 read only an answer carrying a well-formed `Wire-Version`, which on a write must equal the spec's `wire` it sent. An answer with none, a malformed one, two combined (`a, b`), or on a write one other than the spec's `wire`, is `unexpected` with its status, a 304 or an envelope included. The one exception is a write's JSON 409 under another well-formed version whose envelope's code is `wire_mismatch`: the binder answers it before any handler under every version, so it is `http` and the write ran nothing. A well-formed other version on a GET or HEAD is accepted and tells the page a new API version is out. The listener's own refusals in front of the API, such as `non_canonical_path` or `host_not_allowed`, carry the API's version when the app builds its writers with httpwire's `api.Responder()`, so they read as `http` like a row's own.\n\n# Rule 5\n\n304 to a spec carrying `ifNoneMatch` (sent as `If-None-Match`): `{ok: true, status: 304, notModified: true, headers}`, before any success check or body read. A 304 to any other spec is `decode`.\n\n# Rule 6\n\nA 2xx in `spec.answers`: its body is decoded with `decode(body, response.status)`, read as `answers` declares for that status: a `Blob` for `bytes`, the parsed JSON for `json`, `undefined` for `none`, which must be empty. A `types` entry carries no parameters, and the transport compares a media type by type and subtype alone. JSON is read as UTF-8 with a fatal decoder and refused when it names a member twice or holds a number token that rounds onto an integer it does not spell (`9007199254740993`). A wrong media type or a `decode` that throws is `decode`.\n\n# Rule 7\n\nA 4xx or 5xx envelope: `http` when `spec.codes` lists its code and `refused` otherwise, keeping its status, code and envelope. An `http` result also carries the envelope's `upstream` and `detail` when the envelope has them, and never invents one it lacks.\n\n# Rule 8\n\nAny other 4xx or 5xx: `unexpected`, with its status.\n\n# Rule 9\n\nAnything else, such as an undeclared 2xx or a 300: `decode`.\n\n# Body reads that fail\n\nA body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.\n",
+      "description": "`clientRequest` answers by the first of these rules that applies, and a failure is returned, never thrown.\n\n# Rule 1\n\n`invalid`, with nothing sent: an `undefined` spec; a spec whose method and path, as URL parsing resolves it with its dot segments, do not match its `route` (a HEAD matches its GET row's route, each `{name}` one non-empty segment, the path on the page's origin without userinfo); an `answers` status outside 2xx, `ifNoneMatch` on a method other than GET, a header `Headers` refuses, one named twice in any case, or one the transport sets; `replay` on a GET or HEAD, beside `setsAccount` or `ifNoneMatch`, or with a bytes body or answer; a `wire` that is not 16 lowercase hex digits; and an `opts.expect` that is no sf-string.\n\n# Rule 2\n\n`network`, `timeout`, `cancelled`: `network` and `timeout` mean no answer arrived; `cancelled` is the caller's signal firing, or an answer discarded because the signed-in account changed during the call (any answer to a read, or a write's 2xx or 3xx). `sent` is false only when the signal or the timeout had already fired before `fetch` was called; on a write, `sent: true` leaves the outcome unknown.\n\n# Rule 3\n\nA redirect, either the browser's opaque one (the status-0 answer with no headers that is all `redirect: \"manual\"` lets a script see) or the 301, 302, 303, 307 or 308 itself in a runtime that does not filter it, such as Node: `unexpected`, status 0.\n\n# Rule 4\n\nAuthority, before any success, 304 or envelope. Rules 5 to 7 read only an answer carrying a well-formed `Wire-Version`, which on a write must equal the spec's `wire` it sent. An answer with none, a malformed one, two combined (`a, b`), or on a write one other than the spec's `wire`, is `unexpected` with its status, a 304 or an envelope included. The one exception is a write's JSON 409 under another well-formed version whose envelope's code is `wire_mismatch`: the binder answers it before any handler under every version, so it is `http` and the write ran nothing. A well-formed other version on a GET or HEAD is accepted and tells the page a new API version is out. The listener's own refusals in front of the API, such as `non_canonical_path` or `host_not_allowed`, carry the API's version when the app builds its writers with httpwire's `api.Responder()`, so they read as `http` like a row's own.\n\n# Rule 5\n\n304 to a spec carrying `ifNoneMatch` (sent as `If-None-Match`): `{ok: true, status: 304, notModified: true, headers}`, before any success check or body read. A 304 to any other spec is `decode`.\n\n# Rule 6\n\nA 2xx in `spec.answers`: its body is decoded with `decode(body, response.status)`, read as `answers` declares for that status: a `Blob` for `bytes`, the parsed JSON for `json`, `undefined` for `none`, which must be empty. A `types` entry carries no parameters, and the transport compares a media type by type and subtype alone. JSON is read as UTF-8 with a fatal decoder and refused when it names a member twice or holds a number token that rounds onto an integer it does not spell (`9007199254740993`). A wrong media type or a `decode` that throws is `decode`.\n\n# Rule 7\n\nA 4xx or 5xx envelope: `http` when `spec.codes` lists its code and `refused` otherwise, keeping its status, code and envelope. An `http` result also carries the envelope's `upstream` and `detail` when the envelope has them, and never invents one it lacks.\n\n# Rule 8\n\nAny other 4xx or 5xx: `unexpected`, with its status.\n\n# Rule 9\n\nAnything else, such as an undeclared 2xx or a 300: `decode`.\n\n# Body reads that fail\n\nA body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.\n",
       "id": "client-answers",
       "title": "How the TypeScript client reads an answer"
     }
@@ -10167,7 +10216,7 @@
     },
     "stale_version": {
       "no_effect": true,
-      "remediation": "The agent that the detail names has saved it since. Read it again, make the change anew and send its revision.",
+      "remediation": "The agent that the detail names has saved it since. Read it again, make the change anew and send its tag.",
       "status": 412
     },
     "store_damaged": {

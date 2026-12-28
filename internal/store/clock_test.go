@@ -24,7 +24,7 @@ var (
 	facts     = []string{
 		// A repeat comes within minutes, so what is over while the server is off is over.
 		"storewire_answers.expires_at",
-		"items.created_at", "items.begun_at", "items.finished_at", "items.closed_at", "items.told_at", "items.taken_back_at", "asked.answered_at",
+		"items.created_at", "items.begun_at", "items.changed_at", "items.finished_at", "items.closed_at", "items.told_at", "items.taken_back_at", "asked.answered_at",
 		"needs.day_at", "needs.met_at", "needs.dropped_at", "moves.happened_at", "agents.created_at", "agents.described_at", "agents.reminded_at",
 		"agents.heard_at", "agents.asleep_at", "agents.missed_at", "agents.signalled_at", "agents.taken_at", "agents.ended_at", "news.printed_at", "machines.created_at", "clock.ran_at",
 	}

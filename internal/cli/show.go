@@ -253,7 +253,7 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 		return fmt.Errorf("%s is there already, and what you may have changed in it is not thrown away. Name another folder, or delete the file", file)
 	}
 	if err == nil {
-		_, err = fmt.Fprintf(f, "<!-- grelot %d %s -->\n%s", id, got.Item.Revision, got.Item.Text)
+		_, err = fmt.Fprintf(f, "<!-- grelot %d %s -->\n%s", id, got.Tag, got.Item.Text)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}

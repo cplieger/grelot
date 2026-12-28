@@ -93,7 +93,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 	a := newTestAPI(t, f.srv.URL)
 	a.Session, a.As = "alpha:s-1", "scout"
 	var out struct{ OK bool }
-	c := &Call{Method: http.MethodPost, Path: "/api/items/1/change", Query: url.Values{"path": {"/workspace/a b"}}, Body: map[string]string{"title": "a & b <c>"}, IfMatch: "r-1", Passive: true}
+	c := &Call{Method: http.MethodPut, Path: "/api/items/1", Query: url.Values{"path": {"/workspace/a b"}}, Body: map[string]string{"title": "a & b <c>"}, IfMatch: "r-1", Passive: true}
 	if _, err := a.Do(t.Context(), c, &out); err != nil || !out.OK {
 		t.Fatalf("Do: %v, read %+v", err, out)
 	}
@@ -106,7 +106,7 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 			t.Errorf("header %s = %q, want %q", k, r.header.Get(k), v)
 		}
 	}
-	if r.method != http.MethodPost || r.uri != "/api/items/1/change?path=%2Fworkspace%2Fa+b" || r.body != `{"title":"a & b <c>"}` {
+	if r.method != http.MethodPut || r.uri != "/api/items/1?path=%2Fworkspace%2Fa+b" || r.body != `{"title":"a & b <c>"}` {
 		t.Errorf("request = %s %s %s", r.method, r.uri, r.body)
 	}
 }
@@ -114,8 +114,8 @@ func TestDo_sendsTheHeaders(t *testing.T) {
 // How often a call is made when the server cannot take it, or its line breaks.
 func TestDo_repeats(t *testing.T) {
 	const busy, broken = `{"code":"store_unavailable"}`, `{"code":"internal_error"}`
-	repeats, makes := postIt(), postIt()
-	repeats.Repeats, makes.Makes = true, true
+	repeats, makes, changes := postIt(), postIt(), postIt()
+	repeats.Repeats, makes.Makes, changes.Method = true, true, http.MethodPut
 	line := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
 	for name, c := range map[string]struct {
 		call   *Call
@@ -135,6 +135,7 @@ func TestDo_repeats(t *testing.T) {
 		"any other that a proxy answers":           {postIt(), answerJSON(502, "<html>"), false, 1},
 		"any other whose line breaks":              {postIt(), line, false, 1},
 		"one that makes something, and nobody ran": {makes, answerJSON(503, busy), false, 3},
+		"a change from an old state":               {changes, answerJSON(412, `{"code":"stale_version"}`), false, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t, c.answer)

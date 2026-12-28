@@ -52,6 +52,8 @@ CREATE TABLE items(
   left_over integer not null default 0 check(left_over in (0, 1)),
   taken_back_at integer,
   created_at integer not null, revision integer not null default 1,
+  -- the newest change: when, by whom, the state it was made from and the mark of the call
+  changed_at integer, changed_by integer references agents(id) on delete no action, changed_from text, attempt text,
   -- The long ones last: what stands before them is read without them.
   choices text, result text, title text not null, text text not null,
   check((parent is null) = (depth = 0)),

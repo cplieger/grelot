@@ -369,7 +369,7 @@ func TestRestored(t *testing.T) {
 		}
 	}
 	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Text: new("new"), From: tag})
-	says(t, err, store.Newer, store.Facts{Name: "ann"})
+	says(t, err, store.Newer, store.Facts{Name: "ann", Saved: c.now()})
 	if in := c.read("eve"); !slices.Equal(numbers(in), []int64{id}) {
 		t.Errorf("asked again, the inbox holds %v, want %d", numbers(in), id)
 	}
