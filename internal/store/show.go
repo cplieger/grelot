@@ -31,7 +31,7 @@ const (
 	pageLimit = 50
 	pageMost  = 200
 	lineText  = 200  // characters of a text in a list
-	insideMax = 1000 // items in one that is opened
+	insideMax = 5000 // items in one that is opened
 	partText  = 4000 // characters of the text of each of them
 )
 

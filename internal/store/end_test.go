@@ -80,6 +80,22 @@ func TestSweep(t *testing.T) {
 			t.Errorf("%v ended", gone)
 		}
 	})
+	t.Run("work is finished with the last work in it", func(t *testing.T) {
+		c := newCast(t)
+		root := c.work(c.post("ann", atX, "").Item, "ann")
+		task := c.work(c.post("ann", store.Where{Inside: root}, "").Item, "eve")
+		ends := func() time.Time {
+			c.reply("joe", task, "a word")
+			return when(c.home, "select ends_at from items where id = ?", root)
+		}
+		if got := ends(); !got.IsZero() {
+			t.Errorf("with an open task in it, it ends %v", got)
+		}
+		c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), task)
+		if got, want := ends(), c.now().Add(14*day); !got.Equal(want) {
+			t.Errorf("with its only task done it ends %v, want %v", got, want)
+		}
+	})
 	t.Run("nor does an open question", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", atX, "").Item
@@ -108,6 +124,9 @@ func TestSweep_waits(t *testing.T) {
 	t.Run("until each has read it", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item
+		if got := when(c.home, "select ends_at from items where id = ?", id); !got.IsZero() {
+			t.Errorf("it says that it ends %v, but nobody has read it", got)
+		}
 		for range 10 {
 			c.forward(day - time.Minute)
 			c.heard("eve", "joe")

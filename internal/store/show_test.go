@@ -36,6 +36,7 @@ func TestAt(t *testing.T) {
 	below := at("/workspace/x/cmd")
 	at("/workspace/xyz")
 	at("/workspace/x-old")
+	at("/workspace/x0")
 	at("/workspace")
 	c.reply("eve", x, "an answer lies in it, not at the path")
 	newest := at("/workspace/x")
@@ -46,7 +47,7 @@ func TestAt(t *testing.T) {
 	}{
 		"a path and all below it, the newest first": {"/workspace/x", []int64{newest, below, x}},
 		"a path with nothing":                       {"/workspace/y", nil},
-		"all paths":                                 {"/", []int64{root, newest, x + 4, x + 3, x + 2, below, x}},
+		"all paths":                                 {"/", []int64{root, newest, x + 5, x + 4, x + 3, x + 2, below, x}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, err := c.At(t.Context(), c.id["joe"], b.path, store.Page{})
@@ -84,6 +85,9 @@ func TestAt_pages(t *testing.T) {
 	}
 	if !slices.Equal(got, all) {
 		t.Errorf("the pages hold %v, want %v", got, all)
+	}
+	if l, err := c.At(t.Context(), c.id["joe"], "/workspace/x", store.Page{Limit: 7}); err != nil || len(l.Items) != 7 || l.More {
+		t.Errorf("a page that holds all of it: %d items, more: %t, %v", len(l.Items), l.More, err)
 	}
 }
 
