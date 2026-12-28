@@ -175,7 +175,7 @@ func TestMe_takeOverHint(t *testing.T) {
 	t.Run("the live identity under that proc in the caller's environment", func(t *testing.T) {
 		got := hintOf(hintFor(map[string]string{headerEnvironment: sameEnv, headerMachine: sameMachine}, ""))
 		line, _ := got["line"].(string)
-		if got["name"] != "grelot-dev" || got["state"] != "live" || !strings.Contains(line, "grelot register grelot-dev --take-over --ttl") {
+		if got["name"] != "grelot-dev" || got["state"] != "live" || !strings.Contains(line, "grelot register grelot-dev --take-over --paths <path> --desc <what and why> --ttl") {
 			t.Errorf("hint %v, want grelot-dev live with the take-over command", got)
 		}
 	})

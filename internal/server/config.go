@@ -56,6 +56,26 @@ var (
 	keyListenAddr        = envx.K("LISTEN_ADDR")
 )
 
+// exampleToken stood in the example compose.yaml until v1.2.0, so everybody
+// can read it.
+const exampleToken = "change-me-to-a-long-random-string"
+
+// usable refuses a token that everybody can read or no client can send.
+func usable(token string, source envx.SecretSource) error {
+	switch {
+	case token == exampleToken:
+		return fmt.Errorf("%s is still the one from the example, which everybody can read: replace it on the server and in each client's config with a long random string, such as the output of openssl rand -hex 32", keyToken)
+	case httpguts.ValidHeaderFieldValue(token) && textproto.TrimString(token) == token:
+		return nil
+	// grelot clients send the token trimmed and with no control byte, so a
+	// token that differs could never match: every client would get a 401
+	// telling it to fix its own token.
+	case source == envx.SecretSourceFile:
+		return fmt.Errorf("%s_FILE names a file whose token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken)
+	}
+	return fmt.Errorf("%s holds a token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken)
+}
+
 // defaultListenAddr is the port the image exposes.
 const defaultListenAddr = ":9737"
 
@@ -103,14 +123,9 @@ func LoadConfig() (Config, error) {
 		// value or the path, which is the token itself when pasted there by
 		// mistake.
 		errs = append(errs, err)
-	case !httpguts.ValidHeaderFieldValue(token.Reveal()) || textproto.TrimString(token.Reveal()) != token.Reveal():
-		// grelot clients send the token trimmed and with no control byte, so a
-		// token that differs could never match: every client would get a 401
-		// telling it to fix its own token.
-		if source == envx.SecretSourceFile {
-			errs = append(errs, fmt.Errorf("%s_FILE names a file whose token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken))
-		} else {
-			errs = append(errs, fmt.Errorf("%s holds a token a client cannot send as written: write it on one line, with no spaces or tabs around it", keyToken))
+	default:
+		if uerr := usable(token.Reveal(), source); uerr != nil {
+			errs = append(errs, uerr)
 		}
 	}
 	c.Token = token

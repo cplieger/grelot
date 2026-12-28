@@ -44,9 +44,9 @@ services:
     read_only: true
 
     environment:
-      # Replace with a long random string, such as the output of "openssl rand -hex 32".
+      # .env beside this file holds GRELOT_TOKEN=<the output of "openssl rand -hex 32">.
       # Every client sends it. Prefer GRELOT_TOKEN_FILE, naming a mounted secret file.
-      GRELOT_TOKEN: "change-me-to-a-long-random-string"
+      GRELOT_TOKEN: "${GRELOT_TOKEN:?put it into .env, see the README}"
 
     volumes:
       # The store. Every entry in it expires, so losing it loses only recent messages
@@ -60,9 +60,9 @@ services:
       - "9737:9737"
 ```
 
-1. Replace the token with a long random string, for example the output of `openssl rand -hex 32`.
+1. In the folder that holds `compose.yaml`, create the token every client sends: `echo "GRELOT_TOKEN=$(openssl rand -hex 32)" > .env`.
 2. Create the `data` folder and give it to the image's user: `mkdir data && sudo chown 65532:65532 data`.
-3. In the folder that holds `compose.yaml`, run `docker compose up -d`.
+3. Run `docker compose up -d`.
 
 Run `docker logs grelot`. You should see `"msg":"listening"`. If you see `address already in use`, another program on the host uses port 9737, so change the first number of the port mapping.
 

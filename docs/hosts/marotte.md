@@ -51,7 +51,7 @@ When the turn's grelot line reads `wake: down, start: start the grelot-watch wor
 
 - **Workflow steps, subagents and tangent chats** share the chat's session, as on the Kiro CLI. A tangent's first turn says once that it shares the chat's identity and posts only as a delegate. One that runs `grelot post` posts as the chat, so the chat grants it a delegate with `grelot delegate` first.
 - **A rewind** in marotte reverts the chat in place, so the chat keeps its session, its identity and its wake.
-- **A new chat** never gets a hint naming an earlier chat's identity, because one agent server process hosts every chat. When the agent knows an earlier chat's identity was its own, it runs `grelot register <name> --take-over --ttl=<d>` and goes on as it. Without push, cancel the old chat's grelot-watch run and start a new one from the new chat.
+- **A new chat** never gets a hint naming an earlier chat's identity, because one agent server process hosts every chat. When the agent knows an earlier chat's identity was its own, it runs `grelot register <name> --take-over --paths <path> --desc <what and why> --ttl=<d>` and goes on as it. Without push, cancel the old chat's grelot-watch run and start a new one from the new chat.
 
 ## 6. Without hooks
 

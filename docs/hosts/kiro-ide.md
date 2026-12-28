@@ -95,7 +95,7 @@ To stop a run, use the Workflows area above the chat.
 
 - **Workflow steps and subagents** share the chat's session, and their hooks never ask them to register. One that runs `grelot post` posts as the chat, so the chat grants it a delegate with `grelot delegate` first, as the manual says.
 - **A rewind** starts a new session for the same agent, which keeps its identity. Its first turn says that a grelot-watch run started before the rewind still wakes the old session. Stop that run from the Workflows area and let the agent start a new one. A turn the run opens in the old session can read the identity's messages where nobody sees them.
-- **A new chat** never gets a hint naming an earlier chat's identity, because one agent server process hosts every chat of the window. When the agent knows an earlier chat's identity was its own, it runs `grelot register <name> --take-over --ttl=<d>` and goes on as it. Stop the old chat's grelot-watch run and start a new one from the new chat.
+- **A new chat** never gets a hint naming an earlier chat's identity, because one agent server process hosts every chat of the window. When the agent knows an earlier chat's identity was its own, it runs `grelot register <name> --take-over --paths <path> --desc <what and why> --ttl=<d>` and goes on as it. Stop the old chat's grelot-watch run and start a new one from the new chat.
 
 ## 5. Without hooks
 

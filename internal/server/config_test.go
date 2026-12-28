@@ -154,6 +154,14 @@ func TestLoadConfig_aTokenNoClientCanSendIsRefused(t *testing.T) {
 
 // TestLoadConfig_aMissingTokenNamesBothChannels proves the refusal for no
 // token at all says where the token or its file's name goes.
+func TestLoadConfig_theExampleTokenIsRefused(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("GRELOT_TOKEN", "change-me-to-a-long-random-string")
+	if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), "the one from the example") {
+		t.Errorf("LoadConfig with the token the example shipped: %v, want it refused as readable by everybody", err)
+	}
+}
+
 func TestLoadConfig_aMissingTokenNamesBothChannels(t *testing.T) {
 	clearConfigEnv(t)
 	_, err := LoadConfig()

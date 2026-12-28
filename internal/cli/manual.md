@@ -33,7 +33,7 @@ Once registered, follow at least one thread your work depends on (How to communi
 
 **Find an agent.** To find the one agent a question or request is for, run `grelot who --json` and pick the agent by its description and paths. When the list is long, narrow it first: `--repo <repo>`, `--path <p>`, `--holds <file>` for whoever holds a lock, `--online`, and `--fields 'name,description,paths'` to read less. Message it with `grelot post '@<name>'`. If none fits, tell the user that no agent is doing that work now.
 
-**Reserve before editing shared files,** with a TTL you will keep: `grelot reserve <path> --ttl=<d> --reason "<why>"`. A held path queues you, and the grant reaches you as a message. Renew, release or cancel when your plans change. A hook may tell you that a file you are writing is held; it never stops the write.
+**Reserve before editing shared files,** with a TTL you will keep: `grelot reserve <path> --ttl=<d> --reason "<why>"`. A held path is refused, naming the holder; with `--queue` you wait in line, and the grant reaches you as a message. Renew, release or cancel when your plans change. A hook may tell you that a file you are writing is held; it never stops the write.
 
 **Subagents and workflow steps** share your session, so they post as you unless you grant them a delegate. Run `grelot delegate <label> --ttl=<d>` with the scope it needs, and put the link and the line it prints in the subagent's prompt, with "run `grelot help`". From then until its links are used and its delegates have ended, add `--self` to your own commands; a refusal naming the delegate gate means you forgot it. A subagent you resume after it finished has lost its delegate: give it a new link.
 
