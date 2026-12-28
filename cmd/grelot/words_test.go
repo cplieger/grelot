@@ -42,24 +42,24 @@ func TestHelp_everythingIsThereOrComes(t *testing.T) {
 			ann.run("", command).ends(2).says("this version of grelot does not have `" + command + "` yet")
 			continue
 		}
-		for _, option := range regexp.MustCompile(`--([a-z]+)`).FindAllStringSubmatch(rest, -1) {
-			known(t, ann, command, option[1])
+		for _, option := range regexp.MustCompile(`--[a-z]+(=[^\]\s]+)?`).FindAllString(rest, -1) {
+			known(t, ann, command, option)
 		}
 	}
 	if seen < 20 {
 		t.Fatalf("the manual names %d commands", seen)
 	}
-	options := regexp.MustCompile("(?m)^\\| `--([a-z]+)").FindAllStringSubmatch(text, -1)
+	options := regexp.MustCompile("(?m)^\\| `(--[^`]+)`").FindAllStringSubmatch(text, -1)
 	if len(options) != 11 {
 		t.Fatalf("the manual has a table of %d options", len(options))
 	}
 	for _, o := range options {
-		if o[1] != "in" { // only with change
+		if !strings.HasPrefix(o[1], "--in=") { // only with change
 			known(t, ann, "post", o[1])
 		}
 		known(t, ann, "change", o[1])
 	}
-	for command, all := range map[string][]string{"change": {"title", "file"}, "reply": {"file", "choice"}, "post": {"file", "desc"}} {
+	for command, all := range map[string][]string{"change": {"--title", "--file"}, "reply": {"--file", "--choice=yes"}, "post": {"--file", "--desc"}} {
 		for _, o := range all {
 			known(t, ann, command, o)
 		}
@@ -69,12 +69,14 @@ func TestHelp_everythingIsThereOrComes(t *testing.T) {
 	ann.run("").ends(2).says("`grelot help`")
 }
 
-// known fails when a command says that it has no such option, unless it comes later.
+// known fails unless a command takes an option as it stands, or says that it comes later. What
+// it is given beside that is too much, so that it does nothing.
 func known(t *testing.T, a agent, command, option string) {
 	t.Helper()
-	r := a.run("", command, "--"+option)
-	if strings.Contains(r.err, "takes no option") {
-		t.Errorf("grelot %s --%s: %s", command, option, r.err)
+	r := a.run("", command, option, "a", "word", "too", "many").ends(2)
+	name, _, _ := strings.Cut(option, "=")
+	if !strings.Contains(r.err, "one word too many") && !strings.Contains(r.err, "does not have "+name+" with `"+command+"` yet") {
+		t.Errorf("grelot %s %s: %s", command, option, r.err)
 	}
 }
 
@@ -151,6 +153,9 @@ func TestSettings(t *testing.T) {
 	ann.run("", "who").ends(1).says("the server http://127.0.0.1:1 cannot be reached: connection refused").silent(theKey)
 	ann.settings(map[string]any{"server": ann.server, "tokn": theKey})
 	ann.run("", "who").ends(1).says("tokn is no field").silent(theKey)
+	ann.settings(map[string]any{"server": ann.server, "token": theKey, "provider": "kiro-cli"})
+	ann.run("", "who").ends(1).says("provider kiro-cli keeps its session id in KIRO_SESSION_ID")
+	ann.ok("", "--provider=claude-code", "register", "ann", "--desc", "x").says("@ann on ")
 	ann.settings(map[string]any{"server": ann.server, "token": theKey})
 	ann.with("CLAUDE_CODE_SESSION_ID", "").run("", "who").ends(1).says("CLAUDE_CODE_SESSION_ID")
 	ann.ok("", "version").says("grelot client v9.8.7", "grelot server v9.8.7")

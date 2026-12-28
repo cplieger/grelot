@@ -15,10 +15,7 @@ import (
 
 // unsafeWord answers why Codex's Windows command parser refuses word, or ""
 // when it accepts it. It mirrors lower_command_text in codex-rs
-// shell-command/src/command_safety/powershell_tree_sitter.rs: a quoted word
-// is accepted unless a double-quoted one holds $; a bare word is refused
-// for any of $ @ ' " ( ) { } [ ] ; | & > < , or when it starts with a digit
-// and is not a plain integer. A refused word sends the whole command past
+// shell-command/src/command_safety/powershell_tree_sitter.rs. A refused word sends the whole command past
 // the host's allow rules, to an approval or the sandbox.
 //
 // PowerShell also reads a typographic single quote as a plain one, wherever
@@ -98,7 +95,7 @@ func spans(text string) []string {
 }
 
 var (
-	placeholder = regexp.MustCompile(`<[^<>]*>`)
+	placeholder = regexp.MustCompile(`<[^<>]*>(?:,\.\.\.)?`)
 	verb        = regexp.MustCompile(`%d|\{item\}`) // a number. Any other value goes through quoted
 )
 
@@ -144,6 +141,7 @@ func TestCommands_areParseSafe(t *testing.T) {
 	if n < 30 {
 		t.Errorf("found %d commands in the texts", n)
 	}
+	checkSafe(t, "the manual", spans(strings.NewReplacer("[", "", "]", "", `\|`, " ").Replace(manual)))
 	tools, _ := filepath.Glob("../../providers/*.json")
 	for _, name := range tools {
 		b, err := os.ReadFile(name)
