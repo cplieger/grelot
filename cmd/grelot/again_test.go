@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // broken is a proxy in front of a server. The server has the first new item, and its answer
@@ -107,4 +109,41 @@ func TestPost_noAnswer(t *testing.T) {
 				says("something in front of it answered 502", "Nobody knows whether it was saved: "+c.look, "Send it again only if it is not there")
 		})
 	}
+}
+
+// A text of the greatest size, at 4 KB a second.
+func TestPost_slowLine(t *testing.T) {
+	t.Parallel()
+	s := start(t, "", "")
+	ann := s.on("", "s-ann").register("ann")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			from, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			to, err := net.Dial("tcp", s.addr)
+			if err != nil {
+				from.Close()
+				continue
+			}
+			go func() { _, _ = io.Copy(from, to); from.Close() }()
+			go func() {
+				for err == nil {
+					if _, err = io.CopyN(to, from, 400); err == nil {
+						time.Sleep(100 * time.Millisecond)
+					}
+				}
+				to.Close()
+			}()
+		}
+	}()
+	ann.settings(map[string]any{"server": "http://" + ln.Addr().String(), "token": theKey, "machine": ann.machine()})
+	id := ann.post("/workspace/x", "long", strings.Repeat("1234567\n", 64<<10/8))
+	ann.ok("", "show", "mine").says("1 written by @ann", id+" @ann")
 }

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -24,8 +23,11 @@ import (
 const (
 	// defaultTimeout bounds a call with its repeats when it sets none.
 	defaultTimeout = 15 * time.Second
-	// clientTimeout is above every call's own: the longest wait is 55 seconds.
-	clientTimeout = 2 * time.Minute
+	// clientTimeout is above every call's own: the longest text, on the slowest line.
+	clientTimeout = 10 * time.Minute
+	// slowest is how many bytes a second a line carries at the least. A call gets the time
+	// for its size on top.
+	slowest = 2 << 10
 	// maxResponse holds a page of the inbox with a text of 64 KiB, however it is written in
 	// JSON, several times over.
 	maxResponse = 8 << 20
@@ -87,7 +89,8 @@ type Call struct {
 	Path   string // below the server's address, as /api/me
 	// IfMatch is the revision that a change was made from.
 	IfMatch string
-	// Timeout bounds the call with its repeats, 15 seconds when it is 0.
+	// Timeout bounds the call with its repeats, 15 seconds when it is 0. The time that its
+	// body takes on a slow line comes on top.
 	Timeout time.Duration
 	// Repeats says that a second time changes nothing more.
 	Repeats bool
@@ -159,12 +162,20 @@ func (e *UnreachableError) Error() string {
 // answer as it came. A refusal is a *RefusedError, a call without an answer an
 // *UnreachableError, and the end of ctx its own error.
 func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
-	callCtx, cancel := context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout))
-	defer cancel()
-	t := &tries{Call: c, pause: retryDelay}
-	if c.Makes {
-		t.key = `"` + rand.Text() + `"`
+	t := &tries{Call: c, pause: retryDelay, lasts: cmp.Or(c.Timeout, defaultTimeout)}
+	if c.Body != nil {
+		var err error
+		if t.body, err = json.Marshal(c.Body); err != nil {
+			return nil, err
+		}
 	}
+	all := 1
+	if c.Makes { // there is time for the repeat
+		t.key, t.lasts, all = `"`+rand.Text()+`"`, t.lasts/2, 2
+	}
+	t.lasts += time.Duration(len(t.body)) * time.Second / slowest
+	callCtx, cancel := context.WithTimeout(ctx, time.Duration(all)*t.lasts)
+	defer cancel()
 	for {
 		body, err := a.try(callCtx, t, out)
 		if err != nil && ctx.Err() != nil {
@@ -186,7 +197,9 @@ func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 // tries is one call with its repeats.
 type tries struct {
 	*Call
-	key   string // by which the server knows a repeat
+	body  []byte
+	key   string        // by which the server knows a repeat
+	lasts time.Duration // each of them, at most
 	count int
 	pause time.Duration
 	sent  bool // the server may have done it
@@ -230,11 +243,8 @@ var mayHaveRun = map[string]bool{codeInFlight: true, "internal_error": true, "ou
 var nothingRan = map[string]bool{"store_unavailable": true, "accounts_unavailable": true, "internal_not_run": true}
 
 func (a *API) try(ctx context.Context, c *tries, out any) ([]byte, error) {
-	if c.Makes { // leave time for the repeat
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout)/2)
-		defer cancel()
-	}
+	ctx, cancel := context.WithTimeout(ctx, c.lasts)
+	defer cancel()
 	var sent atomic.Bool
 	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sent.Store(true) }}
 	req, err := a.request(httptrace.WithClientTrace(ctx, trace), c)
@@ -291,15 +301,7 @@ func (a *API) request(ctx context.Context, c *tries) (*http.Request, error) {
 	if len(c.Query) > 0 {
 		u += "?" + c.Query.Encode()
 	}
-	var body io.Reader = http.NoBody
-	if c.Body != nil {
-		data, err := json.Marshal(c.Body)
-		if err != nil {
-			return nil, err
-		}
-		body = bytes.NewReader(data)
-	}
-	req, err := http.NewRequestWithContext(ctx, c.Method, u, body)
+	req, err := http.NewRequestWithContext(ctx, c.Method, u, bytes.NewReader(c.body))
 	if err != nil {
 		return nil, err
 	}
