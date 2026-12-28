@@ -78,9 +78,9 @@ func TestWake_Concurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Go(func() {
-			if due, err := c.Wake(t.Context(), c.id["eve"]); err != nil {
+			if wake, err := c.Wake(t.Context(), c.session("eve")); err != nil {
 				t.Error(err)
-			} else if due {
+			} else if wake != 0 {
 				wakes.Add(1)
 			}
 		})

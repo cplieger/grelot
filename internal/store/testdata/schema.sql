@@ -4,11 +4,13 @@ CREATE TABLE agents(
   description text not null,
   machine integer references machines(id) on delete no action,
   tool text, session text,
+  before text, taken_at integer, -- the session that had the name before, and when it lost it
   heard_at integer not null,
   described_at integer not null, reminded_at integer,
   asleep_at integer, -- since when nothing is there to wake it
   missed_at integer, -- the wake that brought no reaction
-  signalled_at integer, -- the wake after which it has not run its inbox
+  wake integer not null default 0, -- the number of its last wake
+  signalled_at integer, -- when that was, until it has run its inbox
   ended_at integer,
   ends_at integer, -- the end of the name, and once it has ended the end of the wait for its agent
   page integer not null default 0, -- the last one its inbox gave out
@@ -101,6 +103,7 @@ CREATE TABLE receivers(
   agent integer not null references agents(id) on delete no action,
   primary key(item, agent)
 ) strict, without rowid;
+CREATE INDEX agents_before on agents(machine, before) where before is not null;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
 CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where session is not null;
 CREATE INDEX asked_answer on asked(answer) where answer is not null;

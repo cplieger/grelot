@@ -61,6 +61,7 @@ func Lists() map[string]Query {
 		"what one owned":              {freeOwned, items},
 		"who has a session":           {agentOf, []string{"agents"}},
 		"who has a name":              {agentNamed, []string{"agents", "names"}},
+		"who had a session":           {takenFrom, []string{"agents"}},
 		"whose name is over":          {overNames, []string{"agents"}},
 		"where one works and follows": {placesOf, []string{"places"}},
 	}

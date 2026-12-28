@@ -60,9 +60,12 @@ type Store struct {
 	set *sqlitestore.Set
 	db  *sqlitestore.DB
 	now func() time.Time
+
+	started int64
 }
 
-// Open opens the store and moves the deadlines when the server was off. A folder
+// Open opens the store, moves the deadlines when the server was off, and lets every
+// agent be woken anew: the wakes of before may never have arrived. A folder
 // without files and without backups is a first start and gets a new store. Its
 // errors are those of the library.
 func Open(ctx context.Context, c Config) (*Store, error) {
@@ -77,8 +80,9 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.started = s.now().UnixMilli()
 	if s.db, err = set.DB(fileName); err == nil {
-		_, err = s.Beat(ctx)
+		err = s.save(ctx, func(ctx context.Context, w work) error { return w.start(ctx) })
 	}
 	if err != nil {
 		return nil, errors.Join(err, s.Close(context.WithoutCancel(ctx)))
@@ -112,7 +116,8 @@ func (s *Store) Stopped() <-chan struct{} { return s.db.Stopped() }
 // work is one save or one read. All of it happens at one time.
 type work struct {
 	*sqlitestore.Tx
-	now int64
+	now     int64
+	started int64 // when the store was opened
 }
 
 // saved is what do returns when all it did is on the disk.
@@ -130,7 +135,7 @@ type during = func(context.Context, func(context.Context, *sqlitestore.Tx) error
 func result[T any](ctx context.Context, s *Store, in during, do func(context.Context, work) (T, error)) (T, error) {
 	var v, none T
 	err := in(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		v, err = do(ctx, work{Tx: tx, now: s.now().UnixMilli()})
+		v, err = do(ctx, work{Tx: tx, now: s.now().UnixMilli(), started: s.started})
 		return err
 	})
 	if err != nil {

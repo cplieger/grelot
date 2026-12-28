@@ -18,6 +18,15 @@ func (s *Store) Beat(ctx context.Context) (off time.Duration, err error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (time.Duration, error) { return w.beat(ctx) })
 }
 
+// start is the first save after the store was opened.
+func (w work) start(ctx context.Context) error {
+	_, err := w.beat(ctx)
+	if err != nil {
+		return err
+	}
+	return w.run(ctx, "update agents set signalled_at = null where signalled_at is not null")
+}
+
 func (w work) beat(ctx context.Context) (off time.Duration, err error) {
 	type row struct {
 		ran      int64

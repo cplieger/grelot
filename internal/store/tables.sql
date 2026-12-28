@@ -13,11 +13,13 @@ create table agents(
   description text not null,
   machine integer references machines(id) on delete no action,
   tool text, session text,
+  before text, taken_at integer, -- the session that had the name before, and when it lost it
   heard_at integer not null,
   described_at integer not null, reminded_at integer,
   asleep_at integer, -- since when nothing is there to wake it
   missed_at integer, -- the wake that brought no reaction
-  signalled_at integer, -- the wake after which it has not run its inbox
+  wake integer not null default 0, -- the number of its last wake
+  signalled_at integer, -- when that was, until it has run its inbox
   ended_at integer,
   ends_at integer, -- the end of the name, and once it has ended the end of the wait for its agent
   page integer not null default 0, -- the last one its inbox gave out
@@ -25,6 +27,7 @@ create table agents(
   check(id = 1 or (machine is not null and tool is not null and ends_at is not null))
 ) strict;
 create unique index agents_session on agents(machine, tool, session) where session is not null;
+create index agents_before on agents(machine, before) where before is not null;
 create index agents_ends on agents(ends_at) where ended_at is null;
 
 -- Whom a name leads to. One key for all, so that nobody gets a name that still leads

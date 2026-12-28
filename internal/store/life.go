@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -15,15 +16,12 @@ const often = 60_000
 // life, and an answer to the wake it had.
 func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
-		me, found, err := w.bySession(ctx, on)
+		me, err := w.caller(ctx, on)
 		if err != nil {
 			return Agent{}, err
 		}
-		if !found || !me.Ended.IsZero() {
-			return Agent{}, ended(me)
-		}
 		err = w.run(ctx, `update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?3
-			where id = ?1 and (heard_at <= ?2 - ?4 or heard_at <= signalled_at)`, me.ID, w.now, millis(rule.NameLasts), often)
+			where id = ?1 and (heard_at <= ?2 - ?4 or heard_at <= signalled_at or missed_at is not null)`, me.ID, w.now, millis(rule.NameLasts), often)
 		if err != nil {
 			return Agent{}, err
 		}
@@ -31,26 +29,52 @@ func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
 	})
 }
 
-// Reachable notes that something is there to wake an agent: its watcher runs, or a
-// push was taken. That is a sign of life too, unless a wake brought no reaction.
-func (s *Store) Reachable(ctx context.Context, agent int64) error {
-	return s.life(ctx, agent, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
+// caller is the agent of a session, refused when it has none, or not any more.
+func (w work) caller(ctx context.Context, on Session) (Agent, error) {
+	me, found, err := w.bySession(ctx, on)
+	if err != nil {
+		return me, err
+	}
+	if found && me.Ended.IsZero() {
+		return me, nil
+	}
+	if !found {
+		var name string
+		var at int64
+		taken, err := scanned(ctx, w, []any{&name, &at}, takenFrom, on.Machine, on.ID)
+		if err != nil {
+			return me, err
+		}
+		if taken {
+			return me, refuse(NoName, "another session on this machine took the name @%s at %s: `grelot register <another name> --desc \"<what you do>\"`", name, clock(time.UnixMilli(at).UTC()))
+		}
+	}
+	return me, ended(me)
+}
+
+// Reachable notes that something is there to wake the agent of a session: its
+// watcher runs, or a push was taken. That is a sign of life too, unless a wake
+// brought no reaction. Like all that is said for a session, it is refused with
+// [NoName] once the name belongs to another one: its watcher can stop then.
+func (s *Store) Reachable(ctx context.Context, on Session) error {
+	return s.life(ctx, on, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
 		where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, millis(rule.NameLasts), often)
 }
 
-// Unreachable notes that nothing is there any more to wake an agent.
-func (s *Store) Unreachable(ctx context.Context, agent int64) error {
-	return s.life(ctx, agent, `update agents set asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
+// Unreachable notes that nothing is there any more to wake the agent of a session.
+func (s *Store) Unreachable(ctx context.Context, on Session) error {
+	return s.life(ctx, on, `update agents set asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
 		where id = ?1 and asleep_at is null`, millis(rule.NameLasts))
 }
 
-// life changes the row of an agent that is there. ?1 is the agent and ?2 the time.
-func (s *Store) life(ctx context.Context, agent int64, query string, more ...any) error {
+// life changes the row of the agent of a session. ?1 is the agent and ?2 the time.
+func (s *Store) life(ctx context.Context, on Session, query string, more ...any) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
-		if _, err := w.living(ctx, agent); err != nil {
+		me, err := w.caller(ctx, on)
+		if err != nil {
 			return err
 		}
-		return w.run(ctx, query, append([]any{agent, w.now}, more...)...)
+		return w.run(ctx, query, append([]any{me.ID, w.now}, more...)...)
 	})
 }
 
@@ -105,5 +129,6 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 const (
 	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
+	takenFrom = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
 	overNames = "select id from agents where ended_at is null and ends_at <= ? order by ends_at limit 1000"
 )

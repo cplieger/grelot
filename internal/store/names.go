@@ -45,7 +45,8 @@ func (s *Store) Machine(ctx context.Context, name string) (int64, error) {
 
 // Register makes a session known under a name. The same session is the same agent
 // again, with all that waits for it. So is another session on the same machine, once
-// nothing can wake the first and it was silent for [rule.SessionQuiet]. A name that
+// nothing can wake the first and that, its last command and the start of the store
+// are [rule.SessionQuiet] ago. A name that
 // has ended waits for its machine for [rule.NameWaits].
 func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, error) {
 	if err := d.check(); err != nil {
@@ -88,7 +89,7 @@ func (w work) agentFor(ctx context.Context, on Session, name string) (held Agent
 	}
 	same = found && held.ID == mine.ID && held.Name == name
 	if found && !same {
-		err = mayTake(held, on, name, w.time())
+		err = w.mayTake(held, on, name)
 	}
 	if err == nil && known && !same {
 		err = w.run(ctx, "update agents set session = null where id = ?", mine.ID)
@@ -101,8 +102,8 @@ func (w work) bySession(ctx context.Context, on Session) (Agent, bool, error) {
 }
 
 // mayTake refuses a session that wants the name of held and is not its agent.
-func mayTake(held Agent, on Session, name string, now time.Time) error {
-	quiet := held.Heard.Add(rule.SessionQuiet)
+func (w work) mayTake(held Agent, on Session, name string) error {
+	quiet := at(max(held.Heard.UnixMilli(), held.Idle.UnixMilli(), w.started)).Add(rule.SessionQuiet)
 	switch {
 	case held.Name != name:
 		return refuse(Taken, "@%s was the name of @%s a short while ago and still leads there: choose another name", name, held.Name)
@@ -112,8 +113,8 @@ func mayTake(held Agent, on Session, name string, now time.Time) error {
 		return refuse(Taken, "@%s is an agent on another machine: choose another name", name)
 	case held.Ended.IsZero() && held.Idle.IsZero():
 		return refuse(Taken, "@%s is at work in another session on this machine, and can be woken there: choose another name. If that session is gone, try again in a few minutes", name)
-	case held.Ended.IsZero() && now.Before(quiet):
-		return refuse(Taken, "@%s was heard a moment ago in another session on this machine: choose another name. If that session is gone, the name is yours from %s on", name, clock(quiet))
+	case held.Ended.IsZero() && w.time().Before(quiet):
+		return refuse(Taken, "@%s was at work in another session on this machine a moment ago: choose another name. If that session is gone, the name is yours from %s on", name, clock(quiet))
 	}
 	return nil
 }
@@ -138,6 +139,7 @@ func (w work) leadTo(ctx context.Context, name string, agent int64) error {
 // wake it anew.
 func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) error {
 	err := w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
+		before = iif(?6, before, session), taken_at = iif(?6, taken_at, ?4),
 		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6 and ended_at is null, signalled_at, null)
 		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts), same)
 	if err == nil && !a.Ended.IsZero() {

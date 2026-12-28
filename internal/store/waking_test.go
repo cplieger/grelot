@@ -36,6 +36,15 @@ func newCast(t testing.TB) *cast {
 	return c
 }
 
+// session is where an agent of the cast speaks from.
+func (c *cast) session(name string) store.Session {
+	machine := int64(1)
+	if name == "far" || name == "near" {
+		machine = 2
+	}
+	return store.Session{Machine: machine, Tool: "claude", ID: name}
+}
+
 func (c *cast) by(name string) rule.Who { return rule.Who{Agent: c.id[name]} }
 
 var atX = store.Where{Path: "/workspace/x"}
@@ -256,7 +265,7 @@ func TestPosted_idle(t *testing.T) {
 	c := newCast(t)
 	registered := c.now()
 	c.forward(time.Hour)
-	ok(t, c.Reachable(t.Context(), c.id["joe"]))
+	ok(t, c.Reachable(t.Context(), c.session("joe")))
 	_, err := c.Set(t.Context(), c.id["joe"], store.Details{Name: "jim"})
 	ok(t, err)
 	p := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "")

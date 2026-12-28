@@ -91,10 +91,35 @@ func TestRegister_back(t *testing.T) {
 		new     bool   // another agent of that name
 	}{
 		"while it can be woken in another session": {
-			func(h *home, id int64) { ok(h.t, h.Reachable(h.t.Context(), id)); h.forward(time.Hour) }, "one", "at work in another session on this machine", false,
+			func(h *home, _ int64) { ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob"))); h.forward(time.Hour) }, "one", "at work in another session on this machine", false,
 		},
 		"heard in another session a moment ago": {
 			func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", "the name is yours from 2026-12-28 09:10 UTC on", false,
+		},
+		"its watcher stopped a moment ago": {
+			func(h *home, _ int64) {
+				ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob")))
+				h.forward(5 * time.Hour)
+				ok(h.t, h.Unreachable(h.t.Context(), h.on("one", "bob")))
+				h.forward(10*time.Minute - time.Second)
+			}, "one", "the name is yours from 2026-12-28 14:10 UTC on", false,
+		},
+		"its watcher stopped ten minutes ago": {
+			func(h *home, _ int64) {
+				ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob")))
+				h.forward(5 * time.Hour)
+				ok(h.t, h.Unreachable(h.t.Context(), h.on("one", "bob")))
+				h.forward(10 * time.Minute)
+			}, "one", "", false,
+		},
+		"the server started a moment ago": {
+			func(h *home, _ int64) {
+				h.stop()
+				h.forward(5 * time.Hour)
+				h.open()
+				h.forward(10*time.Minute - time.Second)
+			},
+			"one", "the name is yours from 2026-12-28 14:10 UTC on", false,
 		},
 		"its session is silent, nothing wakes it": {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "one", "", false},
 		"that, from another machine":              {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "two", "an agent on another machine", false},

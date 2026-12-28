@@ -67,9 +67,9 @@ func TestRefusedSaves(t *testing.T) {
 			_, err := c.Caller(ctx, store.Session{Machine: 1, Tool: "claude", ID: "ann"})
 			return err
 		},
-		"Reachable":   func(ctx context.Context) error { return c.Reachable(ctx, c.id["ann"]) },
-		"Unreachable": func(ctx context.Context) error { return c.Unreachable(ctx, c.id["ann"]) },
-		"NoReaction":  func(ctx context.Context) error { return c.NoReaction(ctx, c.id["ann"]) },
+		"Reachable":   func(ctx context.Context) error { return c.Reachable(ctx, c.session("ann")) },
+		"Unreachable": func(ctx context.Context) error { return c.Unreachable(ctx, c.session("ann")) },
+		"NoReaction":  func(ctx context.Context) error { return c.NoReaction(ctx, c.session("eve"), 1) },
 		"Follow":      func(ctx context.Context) error { return c.Follow(ctx, c.id["ann"], store.Spot{Path: "/new"}) },
 		"Unfollow": func(ctx context.Context) error {
 			return c.Unfollow(ctx, c.id["follows"], store.Spot{Path: "/workspace/x"})
@@ -90,8 +90,8 @@ func TestRefusedSaves(t *testing.T) {
 		"Show":     func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id); return err },
 		"Inbox":    func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
 		"Again":    func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },
-		"Wake":     func(ctx context.Context) error { _, err := c.Wake(ctx, c.id["eve"]); return err },
-		"WakeLost": func(ctx context.Context) error { return c.WakeLost(ctx, c.id["eve"]) },
+		"Wake":     func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows")); return err },
+		"WakeLost": func(ctx context.Context) error { return c.WakeLost(ctx, c.session("eve"), 1) },
 	}
 	before := c.dump()
 	undo := storetest.RefuseSaves(t, c.DB(), sqlitestore.ErrFull)
