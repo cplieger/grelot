@@ -135,9 +135,12 @@ func (s *server) on(home, session string) agent {
 		home = s.t.TempDir()
 	}
 	a := agent{t: s.t, home: home, dir: s.t.TempDir(), server: "http://" + s.addr, env: map[string]string{"CLAUDE_CODE_SESSION_ID": session}}
-	a.settings(map[string]any{"server": a.server, "token": theKey, "machine": filepath.Base(filepath.Dir(home)) + filepath.Base(home)})
+	a.settings(map[string]any{"server": a.server, "token": theKey, "machine": a.machine()})
 	return a
 }
+
+// machine is what the settings call the machine that an agent is on.
+func (a agent) machine() string { return filepath.Base(filepath.Dir(a.home)) + filepath.Base(a.home) }
 
 func (a agent) settings(v any) {
 	a.t.Helper()

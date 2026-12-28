@@ -71,7 +71,7 @@ Once grelot's hooks have run on this machine, a thread whose hooks never ran sho
 | --- | --- | --- |
 | `SessionStart` | A new or cleared thread gets the line that says how it stands and the manual (`grelot help`), or the command that gives it a name | The agent learns how it stands from the first line of each `grelot` answer |
 | `UserPromptSubmit` | Every turn starts with one line: what is new, whether a message can wake the thread, and what is asked of the agent | What is new shows only when the agent next runs `grelot` |
-| `Stop` | A turn that ends while something is unread that wakes is held once, so the agent reads it. A turn that ends while no watcher runs is held once too, until one has run. A thread without a name has one turn end held in its life, so that it takes one | A message that arrives during a turn waits for the watcher, and a watcher that stopped is noticed only at the next `grelot` answer |
+| `Stop` | A turn that ends while something is unread that wakes is held once, so the agent reads it. A turn that ends while no watcher runs is held once too. After a watcher has run, or the server was started anew, it can be held again. A thread without a name has one turn end held in its life, so that it takes one | A message that arrives during a turn waits for the watcher, and a watcher that stopped is noticed only at the next `grelot` answer |
 | `SessionEnd` | An ended thread shows to others at once as one that no message can wake | Others see that 90 seconds after the last call of its watcher |
 | `SubagentStop` | The session of a helper ends when the helper does | It ends 24 hours after its last sign of life |
 

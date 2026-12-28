@@ -37,7 +37,7 @@ const (
 	lineManual    = "The manual is `grelot help`: run it now, it holds every command and rule."
 	lineNoName    = " If that is refused, blocked or against the user's instructions, do the user's task and tell the user."
 	lineAskedOnce = " grelot holds no other turn for it."
-	lineWatcher   = "no watcher runs, so no message can wake you once this turn ends. Start it before you stop: %s. If it cannot run or the user does not want it, stop: grelot holds no turn for it again until it has run."
+	lineWatcher   = "no watcher runs, so no message can wake you once this turn ends. Start it before you stop: %s. If it cannot run or the user does not want it, stop: grelot asks once, and once more after its server was started anew."
 )
 
 // hookCall is one run of grelot hook <tool> <role>.
@@ -100,28 +100,32 @@ func (h *hookCall) touch() {
 }
 
 func (h *hookCall) role(ctx context.Context, name string) error {
-	hs := &h.prov.Hooks
-	switch name {
-	case "session_start":
-		if hs.SessionStart != nil && h.in.Matches(hs.SessionStart.When) {
-			return h.sessionStart(ctx, hs.SessionStart)
-		}
-	case "prompt":
-		if hs.Prompt != nil && h.in.Matches(hs.Prompt.When) {
-			return h.prompt(ctx, hs.Prompt)
-		}
-	case "stop":
-		if hs.Stop != nil && h.in.Matches(hs.Stop.When) {
-			return h.stop(ctx, hs.Stop)
-		}
-	case "turn_end":
-		h.over(ctx, hs.TurnEnd, wire.TurnEnded)
-	case "session_end":
-		h.over(ctx, hs.SessionEnd, wire.SessionEnded)
-	case "subagent_stop":
-		h.helperEnd(ctx, hs.SubagentStop)
+	switch hs := &h.prov.Hooks; {
+	case name == "session_start" && hs.SessionStart != nil:
+		return h.within(ctx, &hs.SessionStart.Role, func(ctx context.Context) error { return h.sessionStart(ctx, hs.SessionStart) })
+	case name == "prompt" && hs.Prompt != nil:
+		return h.within(ctx, &hs.Prompt.Role, func(ctx context.Context) error { return h.prompt(ctx, hs.Prompt) })
+	case name == "stop" && hs.Stop != nil:
+		return h.within(ctx, &hs.Stop.Role, func(ctx context.Context) error { return h.stop(ctx, hs.Stop) })
+	case name == "turn_end" && hs.TurnEnd != nil:
+		return h.within(ctx, &hs.TurnEnd.Role, func(ctx context.Context) error { return h.over(ctx, hs.TurnEnd, wire.TurnEnded) })
+	case name == "session_end" && hs.SessionEnd != nil:
+		return h.within(ctx, &hs.SessionEnd.Role, func(ctx context.Context) error { return h.over(ctx, hs.SessionEnd, wire.SessionEnded) })
+	case name == "subagent_stop" && hs.SubagentStop != nil:
+		return h.within(ctx, &hs.SubagentStop.Role, func(ctx context.Context) error { return h.helperEnd(ctx, hs.SubagentStop) })
 	}
 	return nil
+}
+
+// within runs a hook that has something to do for its input, in the time that the tool gives
+// it: whatever it asks for shares that.
+func (h *hookCall) within(ctx context.Context, role *provider.Role, do func(context.Context) error) error {
+	if !h.in.Matches(role.When) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(role.Budget, provider.DefaultBudget))
+	defer cancel()
+	return do(ctx)
 }
 
 func (h *hookCall) classify(agentID string) hook.Class {
@@ -135,15 +139,8 @@ func (h *hookCall) chat(c hook.Class) string { return h.prov.Name + ":" + cmp.Or
 // none.
 func (h *hookCall) oneShot() bool { return hook.OneShot(h.prov, h.Lookup, h.tree) }
 
-// within bounds what a hook waits for by the budget of its role.
-func within(ctx context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, cmp.Or(budget, provider.DefaultBudget))
-}
-
 // report says what has happened to the session.
-func (h *hookCall) report(ctx context.Context, budget time.Duration, what wire.Report) (got wire.Reported, err error) {
-	ctx, cancel := within(ctx, budget)
-	defer cancel()
+func (h *hookCall) report(ctx context.Context, what wire.Report) (got wire.Reported, err error) {
 	_, err = h.ask(ctx, post("/api/lifecycle/report", what), &got)
 	return got, err
 }
@@ -158,13 +155,11 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 	var err error
 	if role.Source != nil && slices.Contains(role.Source.GoesOn, h.in.String(role.Source.Path)) {
 		var me wire.Me
-		budget, cancel := within(ctx, role.Budget)
-		defer cancel()
-		_, err = h.ask(budget, get("/api/me"), &me)
+		_, err = h.ask(ctx, get("/api/me"), &me)
 		s = me.Status
 	} else {
 		var got wire.Reported
-		got, err = h.report(ctx, role.Budget, wire.Report{Event: wire.SessionStarted})
+		got, err = h.report(ctx, wire.Report{Event: wire.SessionStarted})
 		s = got.Status
 	}
 	if err != nil {
@@ -200,7 +195,7 @@ func (h *hookCall) prompt(ctx context.Context, role *provider.PromptRole) error 
 		return h.emit(role.Outputs.Context, h.forkLine(c))
 	}
 	wake := wakeIn(role, h.in.String(role.Stdin.Prompt))
-	got, err := h.report(ctx, role.Budget, wire.Report{Event: wire.TurnStarted, Wake: wire.Mark(wake)})
+	got, err := h.report(ctx, wire.Report{Event: wire.TurnStarted, Wake: wire.Mark(wake)})
 	switch {
 	case err != nil:
 		return h.emit(role.Outputs.Context, h.failed(err))
@@ -237,8 +232,9 @@ func (h *hookCall) notes(c hook.Class) []string {
 	return notes
 }
 
-// stop is the end of a turn. It is held once while something is unread that wakes, when the
-// watcher has stopped, and once in the life of a session for its name.
+// stop is the end of a turn. It is held once while something is unread that wakes, once while
+// no watcher runs, and once in the life of a session for its name. A run that ends by itself is
+// never held.
 func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	c := h.classify(role.Stdin.AgentID)
 	if c.Kind == hook.Replaced || c.Kind == hook.Child {
@@ -246,67 +242,59 @@ func (h *hookCall) stop(ctx context.Context, role *provider.StopRole) error {
 	}
 	went := h.in.String(role.Stdin.Active)
 	again := went != "" && went != "false" && went != "0"
-	holds := role.Outputs.Block != nil && !again && (role.OncePerTurn || role.Stdin.Active != "")
-	budget, cancel := within(ctx, role.Budget)
-	defer cancel()
+	holds := role.Outputs.Block != nil && !again && (role.OncePerTurn || role.Stdin.Active != "") && !h.oneShot()
 	var got wire.Held
-	_, err := h.ask(budget, post("/api/events/hold", wire.EndOfTurn{Last: !holds}), &got)
-	text := h.holdFor(&got, err, c)
+	_, err := h.ask(ctx, post("/api/events/hold", wire.EndOfTurn{Last: !holds}), &got)
 	switch {
-	case !holds || text == "":
+	case !holds:
 		return nil
-	case err != nil && !nameless(err):
-		return h.emit(role.Outputs.Notice, text)
+	case nameless(err):
+		if !h.marks.First(markAsked, h.chat(c)) {
+			return nil
+		}
+		return h.emit(role.Outputs.Block, h.failed(err)+lineAskedOnce)
+	case err != nil:
+		return h.emit(role.Outputs.Notice, h.failed(err))
 	case role.OncePerTurn && got.Hold: // no hook runs when the turn does end
-		_, _ = h.report(ctx, role.Budget, wire.Report{Event: wire.TurnEnded})
+		_, _ = h.report(ctx, wire.Report{Event: wire.TurnEnded})
 	}
-	return h.emit(role.Outputs.Block, text)
+	return h.emit(role.Outputs.Block, h.heldFor(&got))
 }
 
-// holdFor says why a turn is held, or what went wrong, "" to let it end.
-func (h *hookCall) holdFor(got *wire.Held, err error, c hook.Class) string {
-	door := h.watcher()
-	switch {
-	case nameless(err):
-		if h.oneShot() || !h.marks.First(markAsked, h.chat(c)) {
-			return ""
-		}
-		return h.failed(err) + lineAskedOnce
-	case err != nil:
-		return h.failed(err)
-	case got.Hold && got.Status != nil:
-		return notTheUser + fresh(got.Status) + ": run `grelot inbox` before you stop"
-	case got.Hold:
-		return notTheUser + "something is new: run `grelot inbox` before you stop"
-	case got.WatcherGone && door != nil && door.Start != "" && !h.oneShot():
-		return notTheUser + fmt.Sprintf(lineWatcher, door.Start)
+// heldFor says why a turn is held, "" to let it end.
+func (h *hookCall) heldFor(got *wire.Held) string {
+	var why []string
+	if got.Hold {
+		why = append(why, fresh(cmp.Or(got.Status, &wire.Status{New: 1, Waking: 1}))+": run `grelot inbox` before you stop")
 	}
-	return ""
+	if door := h.watcher(); got.WatcherGone && door != nil && door.Start != "" {
+		why = append(why, fmt.Sprintf(lineWatcher, door.Start))
+	}
+	if len(why) == 0 {
+		return ""
+	}
+	return notTheUser + strings.Join(why, ". And ")
 }
 
 // over reports the end of a turn or of a session, and prints nothing.
-func (h *hookCall) over(ctx context.Context, role *provider.LifecycleRole, e wire.Event) {
-	if role == nil || !h.in.Matches(role.When) {
-		return
-	}
+func (h *hookCall) over(ctx context.Context, role *provider.LifecycleRole, e wire.Event) error {
 	c := h.classify(role.Stdin.AgentID)
 	if c.Kind == hook.Replaced || c.Kind == hook.Child || e == wire.SessionEnded && c.Stdin != "" && c.Stdin != h.own {
-		return
+		return nil
 	}
-	_, _ = h.report(ctx, role.Budget, wire.Report{Event: e})
+	_, _ = h.report(ctx, wire.Report{Event: e})
+	return nil
 }
 
 // helperEnd reports the end of a session that a helper had of its own.
-func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRole) {
-	if role == nil || !h.in.Matches(role.When) {
-		return
-	}
+func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRole) error {
 	id := h.in.String(cmp.Or(role.Stdin.Session, h.prov.Session.Stdin))
 	if id == "" || id == h.own {
-		return
+		return nil
 	}
 	h.session = h.prov.Name + ":" + id
-	_, _ = h.report(ctx, role.Budget, wire.Report{Event: wire.SessionEnded})
+	_, _ = h.report(ctx, wire.Report{Event: wire.SessionEnded})
+	return nil
 }
 
 // nameless reports the refusal of a session that has no name.

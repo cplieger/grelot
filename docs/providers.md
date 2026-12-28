@@ -148,7 +148,7 @@ The request is a `POST` with a 10 second timeout and no redirects. Any 2xx count
 
 The client's watcher, `grelot watch`, waits on the server and hands each wake over through one of these doors. `grelot watch --door <name>` picks one. With no `--door`, it takes the file's first one.
 
-- **`exec`** runs `argv` for each wake, with no shell and no input or output, and goes on. `argv` is required, one template per argument, its first element the program. A run has 10 seconds. The third failure in a row stops the watcher with exit code 1.
+- **`exec`** runs `argv` for each wake, with no shell and no input or output, and goes on. `argv` is required, one template per argument, its first element the program. A run has 10 seconds. One that fails is run again for the same wake after 2 seconds, and once more after 5. When that fails too, the watcher stops with exit code 1.
 - **`stdout`** prints `line` for each wake and goes on, for a tool that reads a background command's output as it comes.
 - **`exit`** prints `line` and exits with 0, for a tool that wakes a session when a background command ends. The session starts the watcher again. A run cut short by SIGINT or SIGTERM prints `idle` and exits with 0 when the door has a `hold`, and otherwise prints `end` and exits with `end_exit`.
 
@@ -178,7 +178,7 @@ A tool's hook file wires each event to `grelot hook <provider> <role>`, and the 
 | --- | --- | --- |
 | `session_start` | A session starts | Prints, as `context`, how the agent stands and the manual. A session without a name gets the command that gives it one instead, and a one-shot run nothing |
 | `prompt` | A turn starts | Prints one line as `context`: what is new, whether a message can wake the agent, and what is asked of it. A turn that a wake has begun ends through `block` before the model runs, when that wake has nothing left to say |
-| `stop` | A turn ends | Holds the turn once with `block` while something is unread that wakes, and once when no watcher runs that could wake the agent. A session without a name is held once in its life, so that it takes one. A one-shot run is never held. Prints a line for the user as `notice` when the server does not answer |
+| `stop` | A turn ends | Holds the turn once with `block` while something is unread that wakes, and once when no watcher runs that could wake the agent, for both reasons in one when both are so. That is said again only after a watcher has run, or after the server was started anew. A session without a name is held once in its life, so that it takes one. A one-shot run is never held. Prints a line for the user as `notice` when the server does not answer |
 | `turn_end` | A turn ends some other way than `stop`, such as an error or an interruption | Tells the server. Prints nothing |
 | `session_end` | A session closes | Tells the server, so that others see that the agent cannot be woken. Prints nothing |
 | `subagent_stop` | A subagent ends that has a session of its own | Tells the server that this session has ended. Prints nothing |

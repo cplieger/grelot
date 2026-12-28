@@ -4,9 +4,17 @@ package main_test
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // payload is what a tool has once sent to a hook, with the session of this agent.
@@ -81,6 +89,9 @@ func TestHooks_withoutAName(t *testing.T) {
 		once.claude("session_start", "session_start-startup-print").nothing()
 		once.claude("prompt", "prompt-typed").nothing()
 		once.claude("stop", "stop-first").nothing()
+		once.ok("", "register", "once", "--desc", "x")
+		ann.register("ann").post("@once", "for you", "text")
+		once.claude("stop", "stop-first").nothing()
 	})
 	t.Run("another tool that reads these lines", func(t *testing.T) {
 		s.on("", "s-x").with("CLAUDE_CODE_SESSION_ID", "").claude("prompt", "prompt-typed").nothing()
@@ -145,6 +156,16 @@ func TestHooks(t *testing.T) {
 			t.Errorf("held with %q", got)
 		}
 		eve.claude("stop", "stop-active").nothing()
+		eve.claude("stop", "stop-first").nothing()
+	})
+	t.Run("the watcher has stopped, and something is unread", func(t *testing.T) {
+		w := eve.awake("--door", "background")
+		ann.post("@eve", "first", "text")
+		w.ends(0, oneWaking)
+		if got := eve.claude("stop", "stop-first").held(); !strings.Contains(got, "run `grelot inbox` before you stop") || !strings.Contains(got, "run `grelot watch --door background` with run_in_background") {
+			t.Errorf("held with %q, want both reasons", got)
+		}
+		eve.ok("", "inbox")
 		eve.claude("stop", "stop-first").nothing()
 	})
 	t.Run("a helper's hooks say nothing", func(t *testing.T) {
@@ -250,4 +271,51 @@ func TestHooks_kiro(t *testing.T) {
 		kim.run(in("prompt-rewind"), "hook", "kiro-cli", "prompt").ends(0).says("grelot: @kim").silent("rewind")
 		kim.run(in("prompt-replaced"), "hook", "kiro-cli", "prompt").ends(0).nothing()
 	})
+}
+
+// A tool gives a hook so much time, whatever the hook has to ask for in it.
+func TestHooks_oneDeadline(t *testing.T) {
+	t.Parallel()
+	s, ann, _, _, _ := cast(t)
+	kim := s.on("", "")
+	kim.env = map[string]string{"KIRO_SESSION_ID": "k-1"}
+	kim.register("kim")
+	ann.post("@kim", "for you", "text")
+
+	file, err := os.ReadFile("../../providers/kiro-cli.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := strings.Replace(string(file), `"event": "Stop",`, `"event": "Stop", "budget": "3s",`, 1)
+	dir := filepath.Join(kim.home, ".config", "grelot", "providers")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "kiro-cli.json"), []byte(short), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	to, err := url.Parse("http://" + s.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first atomic.Int64 // when the first call came
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		first.CompareAndSwap(0, time.Now().UnixNano())
+		if r.URL.Path != "/api/events/hold" {
+			_, _ = io.Copy(io.Discard, r.Body) // only then its end is noticed
+			<-r.Context().Done()
+			return
+		}
+		time.Sleep(2 * time.Second)
+		httputil.NewSingleHostReverseProxy(to).ServeHTTP(w, r)
+	}))
+	t.Cleanup(slow.Close)
+	kim.settings(map[string]any{"server": slow.URL, "token": theKey, "machine": kim.machine()})
+	r := kim.run(kim.payload("kiro-cli", "stop"), "hook", "kiro-cli", "stop").ends(0)
+	if took := time.Since(time.Unix(0, first.Load())); took > 4*time.Second {
+		t.Errorf("the hook took %v, and has 3 seconds", took)
+	}
+	if got := r.held(); !strings.Contains(got, "run `grelot inbox` before you stop") {
+		t.Errorf("held with %q", got)
+	}
 }

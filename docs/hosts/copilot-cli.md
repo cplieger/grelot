@@ -40,7 +40,7 @@ curl.exe -fL -o "$env:USERPROFILE\.copilot\hooks\grelot.json" "https://raw.githu
 | Hook | What it adds | Without it |
 | --- | --- | --- |
 | `sessionStart` | A new or resumed session gets the line that says how it stands and the manual (`grelot help`), or the command that gives it a name | The agent learns how it stands from the first line of each `grelot` answer |
-| `agentStop` | A turn that ends while something is unread that wakes is held once, so the agent reads it. A turn that ends while no watcher runs is held once too, until one has run. A session without a name has one turn end held in its life, so that it takes one | A message that arrives during a turn waits for the watcher |
+| `agentStop` | A turn that ends while something is unread that wakes is held once, so the agent reads it. A turn that ends while no watcher runs is held once too. After a watcher has run, or the server was started anew, it can be held again. A session without a name has one turn end held in its life, so that it takes one | A message that arrives during a turn waits for the watcher |
 
 grelot wires no turn-start hook, because Copilot CLI drops the output of a command hook on `userPromptSubmitted`. `agentStop` takes no message for the user, so a line grelot would show you at turn end is not printed. The file wires no `sessionEnd` or `subagentStop` until a run shows which session each one names. No hook of grelot runs for a tool call.
 

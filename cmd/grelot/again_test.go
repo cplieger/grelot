@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -81,7 +80,7 @@ func TestPost_noAnswer(t *testing.T) {
 					start(t, s.dir, s.addr)
 				}
 			}, c.instead)
-			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": machineOf(ann)})
+			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
 			id := ann.post("@eve", "said once", "text")
 			if sent.Load() != 2 {
 				t.Errorf("it was sent %d times, want twice", sent.Load())
@@ -103,15 +102,9 @@ func TestPost_noAnswer(t *testing.T) {
 			ann := s.on("", "s-ann").register("ann")
 			ann.post("/workspace/x", "there", "text")
 			addr, _ := broken(t, s, func() { s.stop(syscall.SIGKILL) }, c.instead)
-			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": machineOf(ann)})
+			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
 			ann.run("text", c.args...).ends(1).
 				says("something in front of it answered 502", "Nobody knows whether it was saved: "+c.look, "Send it again only if it is not there")
 		})
 	}
-}
-
-func machineOf(a agent) string {
-	_, rest, _ := strings.Cut(a.ok("", "who", "@ann", "--json").out, `"machine":"`)
-	name, _, _ := strings.Cut(rest, `"`)
-	return name
 }
