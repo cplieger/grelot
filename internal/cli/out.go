@@ -1,0 +1,130 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/cplieger/grelot/internal/safetext"
+)
+
+// printer is the one place through which everything goes that grelot prints. No text of
+// another agent moves the cursor, turns the direction of a line or begins one of grelot's
+// own.
+type printer struct {
+	w   io.Writer
+	err error // of the first write that failed: nothing is written behind it
+}
+
+// say prints a line of grelot's own words. What stands in them comes from elsewhere.
+func (p *printer) say(format string, args ...any) { p.write(line(format, args...) + "\n") }
+
+// line is a line of grelot's own words.
+func line(format string, args ...any) string {
+	for i, a := range args {
+		switch v := a.(type) {
+		case string:
+			args[i] = safetext.Line(v)
+		case error:
+			args[i] = safetext.Line(v.Error())
+		}
+	}
+	return fmt.Sprintf(format, args...)
+}
+
+// text prints several lines as they are.
+func (p *printer) text(s string) { p.write(strings.TrimRight(s, "\n") + "\n") }
+
+// quote prints lines that somebody else wrote, each behind a mark.
+func (p *printer) quote(lines []string) {
+	for _, l := range lines {
+		p.write(strings.TrimRight("  | "+safetext.Line(strings.ReplaceAll(l, "\t", "    ")), " ") + "\n")
+	}
+}
+
+// json prints an answer of the server. A letter that must not reach a terminal stands in it
+// by its number.
+func (p *printer) json(body []byte) {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(string(body)) {
+		if safetext.Line(string(r)) != string(r) && r != '\n' {
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	p.write(b.String() + "\n")
+}
+
+func (p *printer) write(s string) {
+	if p.err != nil {
+		return
+	}
+	_, p.err = io.WriteString(p.w, strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		return []rune(safetext.Line(string(r)))[0]
+	}, s))
+}
+
+// lost is the error of a command whose output did not arrive.
+func (p *printer) lost() error {
+	if p.err == nil {
+		return nil
+	}
+	return fmt.Errorf("the output could not be written: %w", p.err)
+}
+
+const dayAndMinute = "2006-01-02 15:04 UTC"
+
+func stamp(t time.Time) string { return t.UTC().Format(dayAndMinute) }
+
+// since is a time in the past with how long that is ago.
+func (r *run) since(t time.Time) string {
+	d := max(r.Now().Sub(t), 0)
+	n, unit := int(d.Minutes()), "minute"
+	switch {
+	case d >= 48*time.Hour:
+		n, unit = int(d.Hours()/24), "day"
+	case d >= 2*time.Hour:
+		n, unit = int(d.Hours()), "hour"
+	}
+	return stamp(t) + " (" + count(n, unit) + ")"
+}
+
+// count is a number with its word, as in "1 day" and "3 days".
+func count(n int, word string) string {
+	if n != 1 {
+		word += "s"
+	}
+	return fmt.Sprintf("%d %s", n, word)
+}
+
+// names are agents as the commands take them.
+func names(all []string) string {
+	if len(all) == 0 {
+		return ""
+	}
+	return "@" + strings.Join(all, ", @")
+}
+
+// short is the beginning of a line.
+func short(s string, most int) string {
+	r := []rune(s)
+	if len(r) <= most {
+		return s
+	}
+	return string(r[:most-1]) + "…"
+}
+
+// firstLine is the first line of a text that says something.
+func firstLine(s string) string {
+	for l := range strings.Lines(s) {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
+}
