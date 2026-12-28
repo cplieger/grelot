@@ -24,7 +24,6 @@ type printer struct {
 // say prints a line of grelot's own words. What stands in them comes from elsewhere.
 func (p *printer) say(format string, args ...any) { p.write(line(format, args...) + "\n") }
 
-// line is a line of grelot's own words.
 func line(format string, args ...any) string {
 	for i, a := range args {
 		switch v := a.(type) {
@@ -37,7 +36,6 @@ func line(format string, args ...any) string {
 	return fmt.Sprintf(format, args...)
 }
 
-// text prints several lines as they are.
 func (p *printer) text(s string) { p.write(strings.TrimRight(s, "\n") + "\n") }
 
 // length is how many characters something has when it is printed.
@@ -92,7 +90,6 @@ func (p *printer) write(s string) {
 	}, s))
 }
 
-// lost is the error of a command whose output did not arrive.
 func (p *printer) lost() error {
 	if p.err == nil {
 		return nil
@@ -173,13 +170,24 @@ func count(n int, word string) string {
 
 // names are agents as the commands take them.
 func names(all []string) string {
-	if len(all) == 0 {
-		return ""
-	}
-	return "@" + strings.Join(all, ", @")
+	return strings.Join(each(all, func(n string) string { return "@" + n }), ", ")
 }
 
-// short is the beginning of a line.
+func each[T any](all []T, word func(T) string) []string {
+	words := make([]string, len(all))
+	for i, v := range all {
+		words[i] = word(v)
+	}
+	return words
+}
+
+// sayAll prints a line with several things in it, and none when there are none.
+func (r *run) sayAll(format string, words []string) {
+	if len(words) > 0 {
+		r.out.say(format, strings.Join(words, ", "))
+	}
+}
+
 func short(s string, most int) string {
 	r := []rune(s)
 	if len(r) <= most {
@@ -188,7 +196,6 @@ func short(s string, most int) string {
 	return string(r[:most-1]) + "…"
 }
 
-// firstLine is the first line of a text that says something.
 func firstLine(s string) string {
 	for l := range strings.Lines(s) {
 		if l = strings.TrimSpace(l); l != "" {

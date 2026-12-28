@@ -4,9 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
-
-	"github.com/cplieger/grelot/internal/provider"
 )
 
 // tokenKey is the server's token variable, whose file form is
@@ -43,18 +40,4 @@ func writeConfig(t *testing.T, content string, mode os.FileMode) string {
 		t.Fatal(err)
 	}
 	return dir
-}
-
-// providerSet loads name, content pairs as one provider layer.
-func providerSet(t *testing.T, kv ...string) *provider.Set {
-	t.Helper()
-	fsys := fstest.MapFS{}
-	for i := 0; i+1 < len(kv); i += 2 {
-		fsys[kv[i]+".json"] = &fstest.MapFile{Data: []byte(kv[i+1])}
-	}
-	s, err := provider.LoadSet(fsys)
-	if err != nil {
-		t.Fatalf("LoadSet: %v", err)
-	}
-	return s
 }

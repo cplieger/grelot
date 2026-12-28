@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,35 +62,37 @@ var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.git
 // system: every dev tag.
 var errNoAsset = errors.New("no client binary")
 
-// Discover asks which version of grelot a server is. That takes no token, and follows no
-// redirect.
-func Discover(ctx context.Context, rt http.RoundTripper, server string) (string, error) {
+// Server is what a server says of itself.
+type Server struct {
+	App string `json:"app"` // its version
+	API string `json:"api"`
+}
+
+// Discover asks a server which version it is. That takes no token, and follows no redirect.
+func Discover(ctx context.Context, rt http.RoundTripper, server string) (says Server, err error) {
 	ctx, cancel := context.WithTimeout(ctx, discoverTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server+"/api/version", http.NoBody)
 	if err != nil {
-		return "", err
+		return says, err
 	}
 	c := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the server %s cannot be reached: %s", server, client.Failure(ctx, err))
+		return says, fmt.Errorf("the server %s cannot be reached: %s", server, client.Failure(ctx, err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the server answered %d when it was asked for its version", resp.StatusCode)
-	}
-	var body struct {
-		App string `json:"app"`
+		return says, fmt.Errorf("the server answered %d when it was asked for its version", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionBody))
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("the server's version cannot be read: %s", client.Failure(ctx, err))
-	case json.Unmarshal(data, &body) != nil || body.App == "":
-		return "", errors.New("the server does not say which version it is")
+		return says, fmt.Errorf("the server's version cannot be read: %s", client.Failure(ctx, err))
+	case json.Unmarshal(data, &says) != nil || says.App == "":
+		return says, errors.New("the server does not say which version it is")
 	}
-	return body.App, nil
+	return says, nil
 }
 
 // Plan is what update does. Only Decide makes one that installs.
@@ -150,6 +153,22 @@ type Updater struct {
 	// system, the release binary it takes, and PID the process.
 	Exe, GOOS, GOARCH string
 	PID               int
+}
+
+// Install puts a plan's program in the place of the one that runs, as [Updater.Install] says.
+func Install(ctx context.Context, plan Plan, rt http.RoundTripper, out io.Writer) (says []string, err error) {
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("grelot cannot find its own program: %w", err)
+	}
+	u := Updater{
+		Transport: rt, Out: out, Release: Release, LookPath: exec.LookPath, Command: exec.CommandContext, Rename: os.Rename, Now: time.Now,
+		Exe: exe, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, PID: os.Getpid(),
+	}
+	return u.Install(ctx, plan)
 }
 
 // redirectError is a redirect a download refuses. It names nothing of the

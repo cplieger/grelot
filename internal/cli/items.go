@@ -138,7 +138,6 @@ func (r *run) more(id wire.Number, what string, from int) string {
 	return r.toRun("", "show", digits(int64(id)), fmt.Sprintf("--more=%s-%d", what, from))
 }
 
-// lies says where an item lies.
 func lies(i *wire.Item) string {
 	var in string
 	if i.In != 0 {
@@ -174,7 +173,6 @@ func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
 	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author, stamp(i.CreatedAt), known), short(first, most), last, short(i.RootTitle, 80)), all
 }
 
-// oneLine shows an item of a list of what lies at a path.
 func (r *run) oneLine(i *wire.Item, path string) {
 	known := ""
 	if i.In != 0 || i.Path != path {

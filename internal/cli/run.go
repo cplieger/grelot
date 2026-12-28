@@ -63,14 +63,13 @@ func (r *run) tree() []proctree.Process {
 	return r.ancestors
 }
 
-// provider is the tool whose shell the command runs in.
 func (r *run) provider() (*provider.Provider, error) {
 	if r.prov != nil {
 		return r.prov, nil
 	}
 	cfg, err := r.config()
 	if err == nil {
-		r.prov, err = client.Choose(r.Providers, r.providerFlag, cfg.Provider, client.Shell{Lookup: r.Lookup, Ancestors: proctree.Names(r.tree())})
+		r.prov, err = r.Providers.Detect(cmp.Or(r.providerFlag, cfg.Provider), r.Lookup, proctree.Names(r.tree()))
 	}
 	return r.prov, err
 }
@@ -89,9 +88,10 @@ func (r *run) calls() (*client.API, error) {
 		if p, err = r.provider(); err != nil {
 			return nil, err
 		}
-		if r.session, err = client.Session(p, r.Lookup); err != nil {
+		if r.session, err = p.SessionID(r.Lookup); err != nil {
 			return nil, err
 		}
+		r.session = p.Name + ":" + r.session
 		// A helper with a session of its own speaks for the agent that started it.
 		if parent := hook.NewMarks(r.ConfigDir, r.Now).Value(hook.MarkParent, r.session); r.helper != "" && parent != "" {
 			r.session = parent
@@ -106,7 +106,6 @@ func (r *run) calls() (*client.API, error) {
 	return a, nil
 }
 
-// ask makes a call whose answer is not the one of the command.
 func (r *run) ask(ctx context.Context, c *client.Call, out any) ([]byte, error) {
 	a, err := r.calls()
 	if err != nil {
@@ -130,7 +129,6 @@ func (r *run) answer(ctx context.Context, c *client.Call, out interface{ Stands(
 	return nil
 }
 
-// get and post are the two forms of most calls.
 func get(path string, query ...string) *client.Call {
 	q := url.Values{}
 	for i := 0; i+1 < len(query); i += 2 {
@@ -192,7 +190,6 @@ func (r *run) isNew(s *wire.Status) string {
 	return fresh(s) + ": `grelot inbox`"
 }
 
-// fresh counts what is new, and how much of it wakes.
 func fresh(s *wire.Status) string {
 	text := fmt.Sprintf("%d new", s.New)
 	switch s.Waking {
@@ -209,12 +206,8 @@ func (r *run) watcher() *provider.Door {
 	if r.prov == nil {
 		return nil
 	}
-	for i := range r.prov.Doors {
-		if d := &r.prov.Doors[i]; d.Transport != provider.TransportHTTP {
-			return d
-		}
-	}
-	return nil
+	d, _ := doorOf(r.prov, "")
+	return d
 }
 
 // hooksLost is what the user has to do when a tool runs grelot's hooks no longer, "" while
@@ -230,7 +223,6 @@ func (r *run) hooksLost() string {
 	return r.prov.Hooks.LostFix
 }
 
-// paths names the files of this machine as others know them.
 func (r *run) paths() (*canon.Resolver, error) {
 	if r.resolver == nil {
 		cfg, err := r.config()

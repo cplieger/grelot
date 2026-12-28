@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// show is grelot show: an item with all that lies in it, or a list.
 func (r *run) show(ctx context.Context, args []string) error {
 	opts := r.flags()
 	since, find := opts.String("since", "", ""), opts.String("find", "", "")
@@ -84,7 +83,6 @@ func (r *run) showList(ctx context.Context, at spot, l listing) (err error) {
 	return r.list(ctx, l.of("by", who, "written by @"+who), l.of("with", who, "sent to @"+who))
 }
 
-// whoIAm is the name of the agent, also for its helper.
 func (r *run) whoIAm(ctx context.Context) ([]string, error) {
 	var got page[wire.Agent]
 	c := get("/api/agents", "limit", "1")
@@ -93,7 +91,6 @@ func (r *run) whoIAm(ctx context.Context) ([]string, error) {
 	return []string{myself(got.Status)}, err
 }
 
-// listing is one list to show.
 type listing struct {
 	which, what       string // the list, by the name and the value of its parameter
 	is                string // in words
@@ -105,7 +102,6 @@ func (l listing) of(which, what, is string) listing {
 	return l
 }
 
-// listed is how many items of a list are shown at once.
 const listed = 50
 
 // list shows lists of items, a line for each. With more only the one that it belongs to.
@@ -197,7 +193,6 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	return nil
 }
 
-// inside shows what lies in an item, a line for each.
 func (r *run) inside(got *wire.Shown, room int) {
 	if len(got.Inside) == 0 {
 		return
@@ -235,19 +230,14 @@ func (r *run) readers(all []wire.Reader) {
 			not = append(not, "@"+a.Name)
 		}
 	}
-	if len(read) > 0 {
-		r.out.say("Read by %s.", strings.Join(read, ", "))
-	}
-	if len(not) > 0 {
-		r.out.say("Not yet read by %s.", strings.Join(not, ", "))
-	}
+	r.sayAll("Read by %s.", read)
+	r.sayAll("Not yet read by %s.", not)
 }
 
 // marked is the first line of a file that show --to wrote: which item it is, and in which
 // state.
 var marked = regexp.MustCompile(`^<!-- grelot (\d+) ([A-Za-z0-9_.:-]+) -->\r?\n`)
 
-// writeOut writes an item as a file into a folder.
 func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 	var got wire.Shown
 	body, err := r.ask(ctx, get(itemPath(id)), &got)

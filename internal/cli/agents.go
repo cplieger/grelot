@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -11,8 +10,6 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// register is grelot register <name>: it makes the session known, or brings back a name that
-// it had.
 func (r *run) register(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var paths list
@@ -34,7 +31,6 @@ func (r *run) register(ctx context.Context, args []string) error {
 	return r.me(ctx, "/api/register", body)
 }
 
-// set is grelot set: what the agent says about itself, new.
 func (r *run) set(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var paths list
@@ -68,14 +64,12 @@ func (r *run) workAt(ctx context.Context, paths list) (wire.Places, error) {
 	return r.placesOf(ctx, paths)
 }
 
-// described is what the agent says it does.
 func (r *run) described(ctx context.Context) (string, error) {
 	var me wire.Me
 	_, err := r.ask(ctx, get("/api/me"), &me)
 	return me.Agent.Description, err
 }
 
-// me makes a call that answers with the agent, and shows it.
 func (r *run) me(ctx context.Context, path string, body any) error {
 	var got wire.Me
 	c := post(path, body)
@@ -90,7 +84,6 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	return nil
 }
 
-// who is grelot who: who is there, on what, and who cannot be woken.
 func (r *run) who(ctx context.Context, args []string) error {
 	rest, err := r.parse(r.flags(), args, 1)
 	if err != nil {
@@ -133,7 +126,6 @@ func (r *run) who(ctx context.Context, args []string) error {
 	return nil
 }
 
-// page is one page of a list.
 type page[T any] struct {
 	wire.Answer
 	NextCursor string `json:"next_cursor,omitempty"`
@@ -141,7 +133,6 @@ type page[T any] struct {
 	Total      int64  `json:"total"`
 }
 
-// agents reads a list of agents to its end.
 func (r *run) agents(ctx context.Context, c *client.Call) (all page[wire.Agent], err error) {
 	for more := true; more; more = all.NextCursor != "" {
 		c.Query.Set("cursor", all.NextCursor)
@@ -155,7 +146,6 @@ func (r *run) agents(ctx context.Context, c *client.Call) (all page[wire.Agent],
 	return all, nil
 }
 
-// agent shows an agent.
 func (r *run) agent(a *wire.Agent, me bool) {
 	head := []string{"@" + a.Name + " on " + a.Machine + " (" + a.Tool + ")"}
 	switch {
@@ -175,37 +165,20 @@ func (r *run) agent(a *wire.Agent, me bool) {
 	}
 	r.out.say("%s", strings.Join(head, " · "))
 	r.out.say("%s", theirs("  does", a.Description))
-	if len(a.Paths) > 0 {
-		r.out.say("  works at: %s", places(a.Paths))
-	}
-	if len(a.Follows) > 0 {
-		r.out.say("  follows: %s", followed(a.Follows))
-	}
-	if len(a.SameCopy) > 0 && !me {
-		r.out.say("  in the same working copy as you: %s", places(a.SameCopy))
+	r.sayAll("  works at: %s", each(a.Paths, shownPath))
+	r.sayAll("  follows: %s", slices.Sorted(slices.Values(each(a.Follows, followed))))
+	if !me {
+		r.sayAll("  in the same working copy as you: %s", each(a.SameCopy, shownPath))
 	}
 }
 
-func places(all []string) string {
-	words := make([]string, len(all))
-	for i, p := range all {
-		words[i] = shownPath(p)
+func followed(s wire.Spot) string {
+	if s.Item != 0 {
+		return digits(int64(s.Item))
 	}
-	return strings.Join(words, ", ")
+	return shownPath(string(s.Path))
 }
 
-func followed(all []wire.Spot) string {
-	words := make([]string, len(all))
-	for i, s := range all {
-		if words[i] = shownPath(string(s.Path)); s.Item != 0 {
-			words[i] = fmt.Sprint(s.Item)
-		}
-	}
-	slices.Sort(words)
-	return strings.Join(words, ", ")
-}
-
-// follow is grelot follow <path|number> [--stop].
 func (r *run) follow(ctx context.Context, args []string) error {
 	fs := r.flags()
 	stop := fs.Bool("stop", false, "")
@@ -234,14 +207,11 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
-	switch {
-	case *stop:
+	if *stop {
 		r.out.say("You do not follow %s any more.", r.asked.spot)
-	default:
+	} else {
 		r.out.say("What is new in %s wakes you from now on.", r.asked.spot)
 	}
-	if len(got.Follows) > 0 {
-		r.out.say("You follow: %s", followed(got.Follows))
-	}
+	r.sayAll("You follow: %s", slices.Sorted(slices.Values(each(got.Follows, followed))))
 	return nil
 }

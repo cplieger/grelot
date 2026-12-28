@@ -17,7 +17,6 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// post is grelot post <where> "<title>": it puts a new item there.
 func (r *run) post(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var keep span
@@ -78,7 +77,6 @@ func (r *run) describe(ctx context.Context, desc string) error {
 	return err
 }
 
-// reply is grelot reply <number>: it says something to an item.
 func (r *run) reply(ctx context.Context, args []string) error {
 	fs := r.flags()
 	file := fs.String("file", "", "")
@@ -95,7 +93,6 @@ func (r *run) reply(ctx context.Context, args []string) error {
 	})
 }
 
-// change is grelot change <number>: another title or text for a message.
 func (r *run) change(ctx context.Context, args []string) error {
 	fs := r.flags()
 	file, title := fs.String("file", "", ""), fs.String("title", "", "")
@@ -134,7 +131,6 @@ func (r *run) change(ctx context.Context, args []string) error {
 	return r.posts(ctx, c, text, func(*wire.Posted) string { return fmt.Sprintf("Changed %d.", id) })
 }
 
-// drop is grelot drop <number>: it takes a message back.
 func (r *run) drop(ctx context.Context, args []string) error {
 	id, err := r.oneItem(ctx, r.flags(), args, 2)
 	if err != nil {
@@ -169,7 +165,6 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 	return nil
 }
 
-// hearers says whom something reaches, and whom it does not.
 func (r *run) hearers(p *wire.Posted) {
 	switch {
 	case len(p.Woken) > 0:
@@ -190,12 +185,8 @@ func (r *run) hearers(p *wire.Posted) {
 			idle = append(idle, "@"+a.Name+" since "+r.since(a.Since))
 		}
 	}
-	if len(idle) > 0 {
-		r.out.say("Cannot be woken: %s. They find this when they look.", strings.Join(idle, ", "))
-	}
-	if len(gone) > 0 {
-		r.out.say("Not there any more: %s. They find this if they come back.", strings.Join(gone, ", "))
-	}
+	r.sayAll("Cannot be woken: %s. They find this when they look.", idle)
+	r.sayAll("Not there any more: %s. They find this if they come back.", gone)
 	if len(p.CannotRead) > 0 {
 		r.out.say("Cannot read it, and does not hear of it: %s. It was sent to others.", names(p.CannotRead))
 	}
@@ -207,7 +198,6 @@ func (r *run) hearers(p *wire.Posted) {
 	}
 }
 
-// oneItem reads a command that begins with the number of an item.
 func (r *run) oneItem(ctx context.Context, fs *flag.FlagSet, args []string, most int) (int64, error) {
 	rest, err := r.parse(fs, args, most)
 	if err != nil {

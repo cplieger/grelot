@@ -107,7 +107,6 @@ func (r *run) inboxJSON(in *wire.Inbox) {
 	show(r)
 }
 
-// showInbox prints a page.
 func (r *run) showInbox(in *wire.Inbox, again bool) {
 	r.status(in.Status)
 	if len(in.News) == 0 {
@@ -132,7 +131,6 @@ func (r *run) showInbox(in *wire.Inbox, again bool) {
 	}
 }
 
-// reasons say why something came.
 var reasons = map[wire.Why]string{
 	"sent": "sent to you", "answered": "answers you", "named": "names you", "keeps": "lies in what is yours",
 	"follows": "you follow this", "added": "added to what you had", wordPath: "new where you work",

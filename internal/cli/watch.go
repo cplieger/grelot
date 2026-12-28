@@ -201,7 +201,6 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// once holds one call open.
 func (w *watcher) once(ctx context.Context, long time.Duration) (got wire.Waited, err error) {
 	w.wait.WaitMS = wire.HoldMS(max(long.Milliseconds(), 1))
 	c := post("/api/events/wait", &w.wait)
@@ -239,7 +238,6 @@ func (w *watcher) wake(ctx context.Context, got wire.Waited) error {
 	return err
 }
 
-// idle ends a watcher with a hold whose time is over.
 func (w *watcher) idle() error {
 	text, err := w.door.RenderIdle(&w.data)
 	if err == nil {
@@ -251,7 +249,6 @@ func (w *watcher) idle() error {
 	return &exitError{exitOK}
 }
 
-// end says why a watcher stops.
 func (w *watcher) end(why string, code int) error {
 	w.data.Line, w.data.Wake = transport.EndLine(why), ""
 	if w.door.Transport == provider.TransportExec {

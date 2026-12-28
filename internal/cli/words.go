@@ -49,7 +49,6 @@ func (r *run) fail(err error) int {
 	return code
 }
 
-// inWords is an error as a sentence without its full stop.
 func (r *run) inWords(err error) string {
 	if no, ok := errors.AsType[*client.RefusedError](err); ok {
 		return r.words(no)
@@ -68,7 +67,6 @@ func (r *run) words(no *client.RefusedError) string {
 	return cmp.Or(no.Message, "the server refused it") + " (" + no.Code + ")"
 }
 
-// The codes that more than the words look at.
 const (
 	codeNoName   = "not_registered"
 	codeTaken    = "taken"
@@ -156,7 +154,6 @@ const (
 	newName  = "`grelot register <repository>-<what you do> --desc='<what you do>' --paths='/workspace/<repository>'`"
 )
 
-// say fills in the words for a code.
 func (r *run) say(words any, no *client.RefusedError) string {
 	if of, ok := words.(sentence); ok {
 		return of(r, no)
@@ -260,7 +257,6 @@ func indexIn(fields []client.Field, name string) (int, bool) {
 	return 0, false
 }
 
-// whom is the agent that nobody is.
 func (r *run) whom(no *client.RefusedError) string {
 	if i, ok := indexIn(no.Fields, "to"); ok && i < len(r.asked.names) {
 		return r.asked.names[i]
@@ -276,7 +272,6 @@ var options = map[string]string{
 	"keep_ms": "--keep", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 }
 
-// wrongFields says which part of the command is wrong.
 func (r *run) wrongFields(no *client.RefusedError) string {
 	wrong := make([]string, 0, len(no.Fields))
 	for _, f := range no.Fields {
@@ -306,7 +301,6 @@ func (r *run) wrongFields(no *client.RefusedError) string {
 	return strings.Join(wrong, "; ")
 }
 
-// at is a time of a refusal.
 func at(t *time.Time) string {
 	if t == nil {
 		return "an unknown time"

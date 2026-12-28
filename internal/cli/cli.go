@@ -65,7 +65,6 @@ const (
 	wordPath     = "path"
 )
 
-// commands are what grelot can be asked to do.
 var commands = map[string]func(*run, context.Context, []string) error{
 	cmdRegister: (*run).register,
 	"set":       (*run).set,
@@ -133,7 +132,6 @@ func (r *run) start(ctx context.Context, args []string) error {
 	return do(r, ctx, args)
 }
 
-// flags are the options that every command takes.
 func (r *run) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet(r.command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -165,7 +163,6 @@ func (r *run) parse(fs *flag.FlagSet, args []string, most int) ([]string, error)
 	return rest, nil
 }
 
-// unknown says what is wrong with an option.
 func (r *run) unknown(fs *flag.FlagSet, err error) error {
 	if errors.Is(err, flag.ErrHelp) {
 		r.out.text(manual)
@@ -228,7 +225,6 @@ func number(s string) int64 {
 	return n
 }
 
-// usageError is a command line that grelot cannot read.
 type usageError string
 
 func (e usageError) Error() string { return string(e) }

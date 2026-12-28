@@ -4,11 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
-	"time"
+	"net/http"
 
 	"github.com/cplieger/grelot/internal/client"
 	"github.com/cplieger/grelot/internal/hook"
@@ -33,16 +29,13 @@ func (r *run) help(_ context.Context, args []string) error {
 	return nil
 }
 
-// versionLasts bounds the one call of grelot version: a person waits for it.
-const versionLasts = 5 * time.Second
-
 // version is grelot version: what this program is, and what the server is. Every line before
 // the one about the server is this program's own: grelot update passes them on.
 func (r *run) version(ctx context.Context, args []string) error {
 	if _, err := r.parse(r.flags(), args, 0); err != nil {
 		return err
 	}
-	server, err := r.serverVersion(ctx)
+	server, _, err := r.discover(ctx)
 	if r.asJSON {
 		return r.outJSON(map[string]string{"client": r.Version, "client_api": wire.Version, "server": server.App, "server_api": server.API})
 	}
@@ -59,25 +52,16 @@ func (r *run) version(ctx context.Context, args []string) error {
 	return nil
 }
 
-type serverVersion struct {
-	API string `json:"api"`
-	App string `json:"app"`
-}
-
-func (r *run) serverVersion(ctx context.Context) (got serverVersion, err error) {
+// discover asks the server which version it is, and gives the way on which it was asked.
+func (r *run) discover(ctx context.Context) (server update.Server, rt *http.Transport, err error) {
 	cfg, err := r.config()
-	if err != nil {
-		return got, err
+	if err == nil {
+		rt, err = client.Transport(r.Lookup)
 	}
-	a, err := client.NewAPI(cfg, r.Lookup)
-	if err != nil {
-		return got, err
+	if err == nil {
+		server, err = update.Discover(ctx, rt, cfg.Server)
 	}
-	a.Once = true
-	c := get("/api/version")
-	c.Timeout = versionLasts
-	_, err = a.Do(ctx, c, &got)
-	return got, err
+	return server, rt, err
 }
 
 // hookFileNotes says which hook files of this tool are older than the program. They ran on
@@ -102,18 +86,11 @@ func (r *run) update(ctx context.Context, args []string) error {
 	if _, err := r.parse(fs, args, 0); err != nil {
 		return err
 	}
-	cfg, err := r.config()
+	server, rt, err := r.discover(ctx)
 	if err != nil {
 		return err
 	}
-	rt, err := client.Transport(r.Lookup)
-	if err != nil {
-		return err
-	}
-	target, err := update.Discover(ctx, rt, cfg.Server)
-	if err != nil {
-		return err
-	}
+	target := server.App
 	plan, err := update.Decide(r.Version, target, *downgrade)
 	if err != nil {
 		return err
@@ -123,7 +100,7 @@ func (r *run) update(ctx context.Context, args []string) error {
 	case plan.Installs() && *check:
 		says[0] = fmt.Sprintf("This is grelot %s, and the server is %s: `grelot update` installs that.", r.Version, target)
 	case plan.Installs():
-		more, err := r.install(ctx, plan, update.Updater{Transport: rt})
+		more, err := update.Install(ctx, plan, rt, r.errs.w)
 		if err != nil {
 			return err
 		}
@@ -136,17 +113,4 @@ func (r *run) update(ctx context.Context, args []string) error {
 		r.out.say("%s", l)
 	}
 	return nil
-}
-
-func (r *run) install(ctx context.Context, plan update.Plan, u update.Updater) ([]string, error) {
-	exe, err := os.Executable()
-	if err == nil {
-		exe, err = filepath.EvalSymlinks(exe)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("grelot cannot find its own program: %w", err)
-	}
-	u.Release, u.LookPath, u.Command, u.Out = update.Release, exec.LookPath, exec.CommandContext, r.errs.w
-	u.Exe, u.GOOS, u.GOARCH, u.PID, u.Rename, u.Now = exe, runtime.GOOS, runtime.GOARCH, os.Getpid(), os.Rename, time.Now
-	return u.Install(ctx, plan)
 }

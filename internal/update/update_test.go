@@ -404,7 +404,8 @@ func TestDiscover(t *testing.T) {
 				tc.answer(w, r)
 			}))
 			t.Cleanup(ts.Close)
-			got, err := Discover(t.Context(), ts.Client().Transport, ts.URL+"/prefix")
+			server, err := Discover(t.Context(), ts.Client().Transport, ts.URL+"/prefix")
+			got := server.App
 			if err != nil {
 				got = err.Error()
 			}

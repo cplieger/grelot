@@ -139,7 +139,6 @@ func (h *hookCall) chat(c hook.Class) string { return h.prov.Name + ":" + cmp.Or
 // none.
 func (h *hookCall) oneShot() bool { return hook.OneShot(h.prov, h.Lookup, h.tree) }
 
-// report says what has happened to the session.
 func (h *hookCall) report(ctx context.Context, what wire.Report) (got wire.Reported, err error) {
 	_, err = h.ask(ctx, post("/api/lifecycle/report", what), &got)
 	return got, err
@@ -175,7 +174,6 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 	return h.emit(role.Outputs.Context, text)
 }
 
-// forkLine is what a second chat beside one that goes on is told once.
 func (h *hookCall) forkLine(c hook.Class) string {
 	if c.Fork && h.marks.First(markFork, h.chat(c)) {
 		return lineFork
@@ -286,7 +284,6 @@ func (h *hookCall) over(ctx context.Context, role *provider.LifecycleRole, e wir
 	return nil
 }
 
-// helperEnd reports the end of a session that a helper had of its own.
 func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRole) error {
 	id := h.in.String(cmp.Or(role.Stdin.Session, h.prov.Session.Stdin))
 	if id == "" || id == h.own {
@@ -297,7 +294,6 @@ func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRol
 	return nil
 }
 
-// nameless reports the refusal of a session that has no name.
 func nameless(err error) bool {
 	no, ok := errors.AsType[*client.RefusedError](err)
 	return ok && (no.Code == codeNoName || no.Code == codeTaken)
@@ -348,10 +344,8 @@ func rendered(out *provider.Output, text string) string {
 	return s
 }
 
-// hookFileKey names a hook file of a tool by its version.
 func hookFileKey(tool string, version int) string { return tool + "\x00" + strconv.Itoa(version) }
 
-// hookFileLine says that a hook file is older than the program.
 func hookFileLine(p *provider.Provider, have int) string {
 	return fmt.Sprintf("grelot: the hook file of %s on this machine is number %d, and this program comes with number %d. Ask the user to put the new one in its place: docs/hosts/%s.md in the grelot repository shows how",
 		p.Name, have, p.Hooks.Version, p.Name)
