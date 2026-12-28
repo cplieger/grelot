@@ -1,0 +1,61 @@
+{
+  "name": "kiro-cli",
+  "evidence": "measured",
+  "detect": {"env": ["KIRO_SESSION_ID"]},
+  "session": {
+    "env": "KIRO_SESSION_ID",
+    "stdin": "session_id",
+    "process": ["kiro-cli", "kiro-cli.exe"],
+    "record": {
+      "dir_env": "KIRO_HOME",
+      "dir_default": "~/.kiro",
+      "glob": "sessions/*/{{.HookSession}}/session.json",
+      "parent": "parentSessionId",
+      "reason": "createdReason",
+      "same_agent": ["rewind"],
+      "same_agent_note": "this chat is a rewind of an earlier session; a grelot-watch run started before the rewind still wakes the old session, which this chat never sees. Ask the user to stop it (ctrl+g, select the run, ctrl+x twice), then start a new one with the start line below."
+    }
+  },
+  "one_shot": {"args": ["--no-interactive", "--output-format=stream-json"]},
+  "doors": [
+    {
+      "name": "workflow",
+      "transport": "exit",
+      "start": "start the grelot-watch workflow (~/.kiro/workflows/grelot-watch.workflow.json)",
+      "asset": "kiro-cli/grelot-watch.workflow.json",
+      "hold": "45s",
+      "line": "{\"outcome\":\"new-activity\",\"cursor\":null,\"payload\":{{json .Line}}}",
+      "idle": "{\"outcome\":\"idle\",\"cursor\":null}",
+      "end": "{\"outcome\":\"terminal-state\",\"cursor\":null,\"payload\":{{json .Line}}}",
+      "end_exit": 0,
+      "notes": "The grelot-watch workflow polls every 10 seconds and runs until the identity ends, another grelot-watch run in the same chat takes over, the server's host push has worked for 2 minutes, or the user cancels the run. Install it in ~/.kiro/workflows/ and the grelot-notifier agent in ~/.kiro/agents/."
+    }
+  ],
+  "hooks": {
+    "session_start": {
+      "event": "SessionStart",
+      "outputs": {
+        "context": {"text": "{{.Context}}"}
+      }
+    },
+    "prompt": {
+      "event": "UserPromptSubmit",
+      "stdin": {"prompt": "prompt"},
+      "outputs": {
+        "context": {"text": "{{.Context}}"}
+      }
+    },
+    "stop": {
+      "event": "Stop",
+      "once_per_turn": true,
+      "outputs": {
+        "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"}
+      }
+    },
+    "session_end": {
+      "event": "SessionEnd",
+      "when": {"reason": ["delete"]}
+    }
+  },
+  "notes": "docs/hosts/kiro-cli.md"
+}

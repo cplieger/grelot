@@ -45,7 +45,7 @@ func LoadServerDir(fsys fs.FS, resolve SecretResolver) (doors *ServerDoors, skip
 	}
 	doors = &ServerDoors{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		p, err := Load(name, files[name])
+		p, err := loadFile(name, files[name])
 		if err != nil {
 			le, ok := errors.AsType[*LoadError](err)
 			if !ok {

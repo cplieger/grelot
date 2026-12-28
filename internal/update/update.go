@@ -44,7 +44,11 @@ const (
 	// staleLock is when a Windows update lock is taken as left behind by
 	// an update that died.
 	staleLock = 10 * time.Minute
+	moveTries = 10
 )
+
+// movePause is how long an update waits before it moves a file once more.
+var movePause = 500 * time.Millisecond
 
 // Release is where the client binaries of a release tag are published:
 // <Release><tag>/<asset>, and <asset>.sha256 beside each.
@@ -53,18 +57,12 @@ const Release = "https://github.com/cplieger/grelot/releases/download/"
 // releaseHosts are the hosts GitHub redirects a release download to.
 var releaseHosts = []string{"objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
-// ErrNotPublic is a server whose GET /api/version answers this caller no
-// version: one from before the route answers 404, and one whose limit this
-// caller's address has spent answers 429, which every client behind one
-// proxy shares. Its GET /v1/version, sent with the token, names it.
-var ErrNotPublic = errors.New("the server's GET /api/version named no version to this client")
-
 // errNoAsset is a version whose release has no client binary for this
 // system: every dev tag.
 var errNoAsset = errors.New("no client binary")
 
-// Discover asks server's GET /api/version, which takes no token, through
-// rt, following no redirect: the version the server names.
+// Discover asks which version of grelot a server is. That takes no token, and follows no
+// redirect.
 func Discover(ctx context.Context, rt http.RoundTripper, server string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, discoverTimeout)
 	defer cancel()
@@ -75,29 +73,23 @@ func Discover(ctx context.Context, rt http.RoundTripper, server string) (string,
 	c := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("grelot update could not reach the server %s: %s", server, client.Failure(ctx, err))
+		return "", fmt.Errorf("the server %s cannot be reached: %s", server, client.Failure(ctx, err))
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound, http.StatusTooManyRequests:
-		return "", ErrNotPublic
-	default:
-		return "", fmt.Errorf("the server answered %d to GET /api/version", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("the server answered %d when it was asked for its version", resp.StatusCode)
 	}
 	var body struct {
-		Version string `json:"version"`
+		App string `json:"app"`
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionBody+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVersionBody))
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("grelot update could not read the answer to GET /api/version: %s", client.Failure(ctx, err))
-	case len(data) > maxVersionBody:
-		return "", fmt.Errorf("the server's answer to GET /api/version is over %d bytes", maxVersionBody)
-	case json.Unmarshal(data, &body) != nil || body.Version == "":
-		return "", errors.New("the server's answer to GET /api/version names no version")
+		return "", fmt.Errorf("the server's version cannot be read: %s", client.Failure(ctx, err))
+	case json.Unmarshal(data, &body) != nil || body.App == "":
+		return "", errors.New("the server does not say which version it is")
 	}
-	return body.Version, nil
+	return body.App, nil
 }
 
 // Plan is what update does for a client of version Current against the
@@ -201,82 +193,78 @@ func (u *Updater) program(name string) string {
 	return name
 }
 
-// Install puts plan's target client in place of Exe: the release's binary
-// when it has one for this system, else a go install of it when go is on
-// PATH. A failure leaves Exe as it was, but for the Windows restore
-// failure, which names the file to put back.
-func (u *Updater) Install(ctx context.Context, plan Plan) error {
+// Install puts plan's target client in place of Exe: the release's binary when it has one for
+// this system, else a go install of it when go is on PATH. The new program runs once before
+// that, and what it says of its own is returned. A failure leaves Exe as it was, but for the
+// Windows restore failure, which names the file to put back.
+func (u *Updater) Install(ctx context.Context, plan Plan) (says []string, err error) {
 	if !plan.Installs() {
-		return errors.New("grelot update has nothing to install")
+		return nil, errors.New("there is nothing to install")
 	}
 	staged, err := u.download(ctx, plan.target)
 	if errors.Is(err, errNoAsset) {
 		staged, err = u.goInstall(ctx, plan.target)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if u.GOOS == windows {
-		return u.replaceAside(staged)
+	says, err = u.try(ctx, staged, plan.target)
+	switch {
+	case err != nil:
+		_ = os.Remove(staged)
+		return nil, fmt.Errorf("the new grelot %s does not run on this machine (%w), so the old one stays", plan.target, err)
+	case u.GOOS == windows:
+		return says, u.replaceAside(staged)
 	}
 	if err := u.Rename(staged, u.Exe); err != nil {
 		_ = os.Remove(staged)
-		return fmt.Errorf("grelot update could not replace %s: %w", u.Exe, err)
+		return nil, fmt.Errorf("%s cannot be replaced: %w", u.Exe, err)
 	}
 	syncDir(filepath.Dir(u.Exe))
-	return nil
+	return says, nil
 }
 
 // serverLine starts the first line grelot version prints from the server's
 // answer; every line before it is the client's own.
 const serverLine = "grelot server "
 
-// Verify runs the installed client's grelot version, with globals before
-// the verb, and answers its local lines, each made safe: those between its
-// first line and its first serverLine, the hook-file notes of the new
-// client's own provider files. No line from the server's on is answered,
-// and a client that prints none, such as one from before hook-file
-// versions, answers no lines. ok is false when the client does not run,
-// its first line is not grelot client <target>, or its output passes
-// maxReport before a serverLine.
-func (u *Updater) Verify(ctx context.Context, target string, globals ...string) (lines []string, ok bool) {
+// try runs a new program's grelot version before it takes the place of the old one. It
+// returns what the program says of its own, between its first line and the one about the
+// server, each line made safe.
+func (u *Updater) try(ctx context.Context, program, target string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, verifyTimeout)
 	defer cancel()
 	out := &cappedBuffer{max: maxReport}
-	cmd := u.Command(ctx, u.Exe, slices.Concat(globals, []string{"version"})...)
+	cmd := u.Command(ctx, program, "version")
 	cmd.Stdout = out
 	cmd.WaitDelay = waitDelay
-	if cmd.Run() != nil {
-		return nil, false
+	if err := cmd.Run(); err != nil {
+		return nil, err
 	}
 	first, rest, _ := strings.Cut(string(out.data), "\n")
-	if first != "grelot client "+target {
-		return nil, false
+	if strings.TrimSpace(first) != "grelot client "+target {
+		return nil, errors.New("it says that it is another version")
 	}
-	local, _, found := strings.Cut("\n"+rest, "\n"+serverLine)
-	if !found {
-		return nil, !out.dropped
+	own, _, _ := strings.Cut("\n"+rest, "\n"+serverLine)
+	var says []string
+	for l := range strings.Lines(own) {
+		if l = safetext.Line(strings.TrimSpace(l)); l != "" {
+			says = append(says, l)
+		}
 	}
-	lines = strings.Split(local, "\n")[1:]
-	for i, line := range lines {
-		lines[i] = safetext.Line(line)
-	}
-	return lines, true
+	return says, nil
 }
 
-// cappedBuffer keeps the first max bytes written to it and drops the rest,
-// noting that it did. It takes every write whole, so the child never sees
-// one fail.
+// cappedBuffer keeps the first max bytes written to it and drops the rest. It takes every
+// write whole, so the child never sees one fail.
 type cappedBuffer struct {
-	data    []byte
-	max     int
-	dropped bool
+	data []byte
+	max  int
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	room := max(b.max-len(b.data), 0)
 	b.data = append(b.data, p[:min(room, len(p))]...)
-	b.dropped = b.dropped || len(p) > room
 	return len(p), nil
 }
 
@@ -403,15 +391,15 @@ func (u *Updater) goInstall(ctx context.Context, target string) (string, error) 
 	})
 }
 
-// stage writes what fill writes into the new file .<exe>.update-<pid>
-// beside Exe, then gives it the running binary's mode and syncs it; the
+// stage writes what fill writes into the new file .update-<pid>-<exe>
+// beside Exe, whose name still ends as a program's does, then gives it the running binary's mode and syncs it; the
 // file is removed when any step fails.
 func (u *Updater) stage(fill func(io.Writer) error) (string, error) {
 	info, err := os.Stat(u.Exe)
 	if err != nil {
 		return "", err
 	}
-	staged := filepath.Join(filepath.Dir(u.Exe), "."+filepath.Base(u.Exe)+".update-"+strconv.Itoa(u.PID))
+	staged := filepath.Join(filepath.Dir(u.Exe), ".update-"+strconv.Itoa(u.PID)+"-"+filepath.Base(u.Exe))
 	f, err := os.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("grelot update could not write beside %s: %w", u.Exe, err)
@@ -446,19 +434,33 @@ func (u *Updater) replaceAside(staged string) error {
 	defer release()
 	removeAsides(dir, name)
 	aside := filepath.Join(dir, name+".old-"+strconv.Itoa(u.PID)+"-"+strconv.FormatInt(u.Now().UnixNano(), 10))
-	if aerr := u.Rename(u.Exe, aside); aerr != nil {
+	if aerr := u.move(u.Exe, aside); aerr != nil {
 		_ = os.Remove(staged)
 		return fmt.Errorf("grelot update could not move %s aside: %w", u.Exe, aerr)
 	}
-	err = u.Rename(staged, u.Exe)
+	err = u.move(staged, u.Exe)
 	if err == nil {
 		return nil
 	}
 	_ = os.Remove(staged)
-	if rerr := u.Rename(aside, u.Exe); rerr != nil {
+	if rerr := u.move(aside, u.Exe); rerr != nil {
 		return fmt.Errorf("grelot update could not put the new client in place (%w) nor the old one back (%w): the old client is %s; restore it with Move-Item -LiteralPath %s -Destination %s", err, rerr, aside, psQuote(aside), psQuote(u.Exe))
 	}
 	return fmt.Errorf("grelot update could not put the new client in place: %w; the old one is back", err)
+}
+
+// move renames a file, and tries for some seconds: a scanner can still hold a program that
+// has just run.
+func (u *Updater) move(from, to string) (err error) {
+	for n := range moveTries {
+		if n > 0 {
+			time.Sleep(movePause)
+		}
+		if err = u.Rename(from, to); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 // psQuote is s as a PowerShell literal string: each of PowerShell's

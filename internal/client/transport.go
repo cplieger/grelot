@@ -17,14 +17,11 @@ import (
 	"time"
 )
 
-// The retry rules of go/httpclient as the client used them: at most three
-// attempts, an equal-jitter backoff from retryDelay that doubles, a
-// Retry-After honoured up to retryAfterCap, and a discarded answer drained
-// up to drainLimit before its connection is reused.
+// The rules for a repeat: at most three attempts, an equal-jitter backoff from retryDelay
+// that doubles, and a Retry-After honoured up to retryAfterCap.
 const (
 	maxAttempts   = 3
 	retryAfterCap = 60 * time.Second
-	drainLimit    = 64 << 10
 )
 
 // newTransport is net/http's documented DefaultTransport, read afresh so no
@@ -61,66 +58,6 @@ func (e *proxyAnswerError) Error() string {
 // one would carry the bearer and the key to another place.
 func refuseRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-// retryTransport sends a request again, up to attempts times in all, when
-// its answer or error is one retry accepts. Only a GET, HEAD, OPTIONS or
-// TRACE, or a request carrying its Idempotency-Key, is sent more than
-// once, and only when its body can be read again.
-type retryTransport struct {
-	next     http.RoundTripper
-	retry    func(context.Context, *http.Response, error) bool
-	attempts int
-	delay    time.Duration
-}
-
-func (rt *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if !rt.canRetry(req) {
-		return rt.next.RoundTrip(req)
-	}
-	ctx := req.Context()
-	backoff := rt.delay
-	for n := 0; ; n++ {
-		try, err := attempt(req, n)
-		if err != nil {
-			return nil, err
-		}
-		resp, err := rt.next.RoundTrip(try)
-		if n == rt.attempts-1 || !rt.retry(ctx, resp, err) {
-			return resp, err
-		}
-		wait := waitBefore(resp, backoff)
-		drain(resp)
-		if err := sleep(ctx, wait); err != nil {
-			return nil, err
-		}
-		backoff *= 2
-	}
-}
-
-// attempt is the request for attempt n, the first one as given and every
-// later one with its body read again.
-func attempt(req *http.Request, n int) (*http.Request, error) {
-	try := req.Clone(req.Context())
-	if n > 0 && req.GetBody != nil {
-		body, err := req.GetBody()
-		if err != nil {
-			return nil, err
-		}
-		try.Body = body
-	}
-	return try, nil
-}
-
-// waitBefore is the wait before the next attempt: the answer's Retry-After
-// when it gives one, else the jittered backoff.
-func waitBefore(resp *http.Response, backoff time.Duration) time.Duration {
-	if resp != nil {
-		if hint := retryAfter(resp.Header.Get("Retry-After")); hint > 0 {
-			return hint
-		}
-	}
-	return jitter(backoff)
-}
-
 // sleep waits d, or answers ctx's error when it ends first, so a wait never
 // runs past the call's deadline.
 func sleep(ctx context.Context, d time.Duration) error {
@@ -135,17 +72,6 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
-}
-
-func (rt *retryTransport) canRetry(req *http.Request) bool {
-	switch req.Method {
-	case "", http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
-	default:
-		if req.Header.Get(headerKey) == "" {
-			return false
-		}
-	}
-	return rt.attempts > 1 && (req.Body == nil || req.Body == http.NoBody || req.GetBody != nil)
 }
 
 // jitter is a wait in [d/2, d], "equal jitter": a floor under the backoff
@@ -186,16 +112,6 @@ func retryAfter(h string) time.Duration {
 	return 0
 }
 
-// drain reads up to drainLimit of a discarded answer and closes it, so its
-// connection can serve the next attempt.
-func drain(resp *http.Response) {
-	if resp == nil || resp.Body == nil {
-		return
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainLimit))
-	_ = resp.Body.Close()
-}
-
 // retryStatus reports whether a server's answer is worth asking again:
 // 408, or a 5xx other than those whose answer repeats (501, 505, 506, 508,
 // 510, 511). A 429 is not: a rate-limited post waits up to a minute, past a
@@ -209,15 +125,6 @@ func retryStatus(code int) bool {
 		return false
 	}
 	return code >= 500 && code <= 599
-}
-
-// retryAnswer is the client's retry rule for a request under ctx: a
-// transient failure, or an answer retryStatus accepts.
-func retryAnswer(ctx context.Context, resp *http.Response, err error) bool {
-	if err != nil {
-		return failureOf(ctx, err).transient()
-	}
-	return resp != nil && retryStatus(resp.StatusCode)
 }
 
 // failure is the class of an error no server answered: what the client

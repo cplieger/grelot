@@ -14,7 +14,7 @@ import (
 // value placed in JSON without json breaks the parse.
 var checkData = Data{
 	Line:      "[grelot:42] \"line\" \\ \n\x01",
-	Seq:       42,
+	Wake:      "42",
 	Session:   "\"session\" \\ \n\x01",
 	Identity:  "\"agent\" \\ \n\x01",
 	DedupeKey: "\"key\" \\ \n\x01",
@@ -49,7 +49,7 @@ func Check(name string, data []byte) error {
 	}
 	for i := range p.Doors {
 		d := &p.Doors[i]
-		key := fmt.Sprintf("doors[%d].", d.index)
+		key := fmt.Sprintf("doors[%d].", i)
 		switch d.Transport {
 		case TransportHTTP:
 			add(key+"body", d.tmpl.body, jsonContentType(d.Headers))

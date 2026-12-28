@@ -24,7 +24,7 @@ func (c *Config) checkMode(file string, info fs.FileInfo) error {
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if perm&0o022 != 0 || !ok || int(st.Uid) != os.Geteuid() {
-		return fmt.Errorf("client config %s holds the token and another user can change it (mode %o); make it yours and run chmod 600 %q", file, perm, file)
+		return fmt.Errorf("it holds the token and another user can change it (mode %o); make it yours and run chmod 600 %q", perm, file)
 	}
 	if perm&0o004 != 0 {
 		c.warning = fmt.Sprintf("client config %s holds the token and everybody on this machine can read it; run chmod 600 %q", file, file)

@@ -1,0 +1,31 @@
+{
+  "name": "copilot-cli",
+  "evidence": "documented",
+  "session": {"stdin": "sessionId", "process": ["copilot", "copilot.exe"]},
+  "one_shot": {"args": ["-p", "--prompt", "--prompt="]},
+  "doors": [
+    {
+      "name": "async-shell",
+      "transport": "exit",
+      "start": "run `grelot watch --door async-shell` with mode async",
+      "notes": "Run the watcher as an attached async shell, never a detached one: a detached shell's exit does not wake the session. While it runs the status line shows Working, and a prompt typed meanwhile can cancel the turn its exit starts."
+    }
+  ],
+  "hooks": {
+    "session_start": {
+      "event": "sessionStart",
+      "context_limit": 10485760,
+      "outputs": {
+        "context": {"text": "{\"additionalContext\":{{json .Context}}}"}
+      }
+    },
+    "stop": {
+      "event": "agentStop",
+      "stdin": {"active": "stop_hook_active"},
+      "outputs": {
+        "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"}
+      }
+    }
+  },
+  "notes": "docs/hosts/copilot-cli.md"
+}

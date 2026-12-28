@@ -1,0 +1,29 @@
+{
+  "name": "antigravity",
+  "evidence": "documented",
+  "session": {"stdin": "conversationId", "process": ["agy", "agy.exe"]},
+  "one_shot": {"args": ["-p", "--print", "--prompt"]},
+  "doors": [
+    {
+      "name": "background-task",
+      "transport": "exit",
+      "start": "run `grelot watch --door background-task` in the background",
+      "notes": "Run the watcher with run_command and a short WaitMsBeforeAsync, so it goes on as a background task. A task whose process holds stdin open can freeze the chat; the watcher closes its stdin."
+    }
+  ],
+  "hooks": {
+    "session_start": {
+      "event": "SessionStart",
+      "outputs": {
+        "context": {"text": "{\"injectSteps\":[{\"systemMessage\":{\"systemMessage\":{{json .Context}}}}]}"}
+      }
+    },
+    "stop": {
+      "event": "Stop",
+      "outputs": {
+        "block": {"text": "{\"decision\":\"continue\",\"reason\":{{json .Reason}}}"}
+      }
+    }
+  },
+  "notes": "docs/hosts/antigravity.md"
+}

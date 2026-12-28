@@ -1,44 +1,37 @@
-// Package transport runs a provider's doors: the server's http push and the
-// watcher's exec, stdout and exit doors. A transport reports an outcome and
-// reads no response body; the agent's read is the proof of delivery.
+// Package transport holds the lines that wake an agent, and what became of one that was sent.
 package transport
 
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 )
 
-// The end reasons the server answers a watcher's wait with.
-const (
-	EndDormant  = "dormant"
-	EndNone     = "none"
-	EndEnded    = "ended"
-	EndReplaced = "replaced"
-	EndRestored = "restored"
-)
+// from is how every such line begins: some tools give it to the agent with the voice of the
+// user.
+const from = "grelot (automated, not the user): "
 
-// endWords are the end reasons a line words as more than the reason.
-var endWords = map[string]string{EndRestored: "host push working again"}
-
-// endReasonRE bounds an end reason to one short lowercase word, so no text but
-// the server's own word can ride into a line a host may deliver with the
-// user's authority.
-var endReasonRE = regexp.MustCompile(`^[a-z]{1,16}$`)
-
-// SignalLine is the one line every door sends for a nudge: seq is the nudge's
-// wake seq and n the count of new messages. It names no thread, path or sender.
-func SignalLine(seq uint64, n int) string {
-	return fmt.Sprintf("[grelot:%d] grelot (automated, not the user): %d new; run grelot inbox", seq, n)
+// SignalLine is the one line for a wake: its word, how much is new and how much of that
+// wakes. It names nobody, and nothing that another agent wrote.
+func SignalLine(wake string, all, waking int) string {
+	return fmt.Sprintf("[grelot:%s] %s%d new, %d waking; run grelot inbox", wake, from, all, waking)
 }
 
-// EndLine is the line a watcher sends before it stops. A reason that is not
-// one lowercase word reads as "unknown".
-func EndLine(reason string) string {
-	if !endReasonRE.MatchString(reason) {
-		reason = "unknown"
+// EndLine is the line of a watcher before it stops, with the reason in words of grelot's own.
+func EndLine(why string) string { return "[grelot:end] " + from + "this watcher stopped: " + why }
+
+var signalRE = regexp.MustCompile(`^\[grelot:([0-9a-z]+-[0-9]+)\] .*: ([0-9]+) new, ([0-9]+) waking; run grelot inbox$`)
+
+// WakeOf is the word of the wake that a line is about, "" for any other text.
+func WakeOf(line string) string {
+	m := signalRE.FindStringSubmatch(line)
+	if m == nil {
+		return ""
 	}
-	if words, ok := endWords[reason]; ok {
-		reason = words
+	all, err1 := strconv.Atoi(m[2])
+	waking, err2 := strconv.Atoi(m[3])
+	if err1 != nil || err2 != nil || SignalLine(m[1], all, waking) != line {
+		return ""
 	}
-	return "[grelot:end] grelot (automated, not the user): this watcher stopped (" + reason + "); run grelot me"
+	return m[1]
 }

@@ -14,13 +14,13 @@ import (
 // The kinds of mark a hook keeps.
 const (
 	markReplaced = "replaced"
-	// MarkOnce is a role's first print for a session, for a role under once.
-	MarkOnce = "once"
 	// MarkHostHooked is a hook run of a host on this machine, keyed by the
 	// provider's name, and MarkSessionHooked one of a session, keyed by the
 	// session as the CLI sends it (<provider>:<id>).
 	MarkHostHooked    = "hooks"
 	MarkSessionHooked = "hooked"
+	// MarkParent holds, for the session of a helper, the one of the agent it helps.
+	MarkParent = "parent"
 )
 
 // markLife is how long a mark is kept after it was last set; a session
@@ -63,24 +63,39 @@ func (m *Marks) Has(kind, key string) bool {
 // When is the time the mark was last set. A mark set over markLife ago is
 // absent, whether or not a write has pruned it yet.
 func (m *Marks) When(kind, key string) (time.Time, bool) {
-	data, err := statefile.Read(m.file(kind, key), 64)
+	t, _, ok := m.read(kind, key)
+	return t, ok
+}
+
+// Value is what the mark was set to, "" for one that is absent.
+func (m *Marks) Value(kind, key string) string {
+	_, value, _ := m.read(kind, key)
+	return value
+}
+
+func (m *Marks) read(kind, key string) (at time.Time, value string, ok bool) {
+	data, err := statefile.Read(m.file(kind, key), 1024)
 	if err != nil || data == nil {
-		return time.Time{}, false
+		return time.Time{}, "", false
 	}
-	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(data)))
-	if err != nil || m.now().Sub(t) > markLife {
-		return time.Time{}, false
+	when, value, _ := strings.Cut(string(data), "\n")
+	at, err = time.Parse(time.RFC3339Nano, when)
+	if err != nil || m.now().Sub(at) > markLife {
+		return time.Time{}, "", false
 	}
-	return t, true
+	return at, strings.TrimSuffix(value, "\n"), true
 }
 
 // Set sets the mark to now and drops the marks not set within markLife.
 // ReadMarks' Set writes nothing.
-func (m *Marks) Set(kind, key string) {
+func (m *Marks) Set(kind, key string) { m.SetTo(kind, key, "") }
+
+// SetTo is Set for a mark that holds something.
+func (m *Marks) SetTo(kind, key, value string) {
 	if m.readOnly {
 		return
 	}
-	_ = statefile.Replace(m.file(kind, key), []byte(m.now().UTC().Format(time.RFC3339Nano)+"\n"))
+	_ = statefile.Replace(m.file(kind, key), []byte(m.now().UTC().Format(time.RFC3339Nano)+"\n"+value+"\n"))
 	m.prune()
 }
 

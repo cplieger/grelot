@@ -1,0 +1,21 @@
+{
+  "name": "cursor",
+  "evidence": "documented",
+  "session": {"stdin": "conversation_id"},
+  "hooks": {
+    "session_start": {
+      "event": "sessionStart",
+      "outputs": {
+        "context": {"text": "{\"additional_context\":{{json .Context}}}"}
+      }
+    },
+    "stop": {
+      "event": "stop",
+      "stdin": {"active": "loop_count"},
+      "outputs": {
+        "block": {"text": "{\"followup_message\":{{json .Reason}}}"}
+      }
+    }
+  },
+  "notes": "docs/hosts/cursor.md"
+}

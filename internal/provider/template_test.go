@@ -8,9 +8,18 @@ import (
 	"testing"
 )
 
-// httpDoor is a file with one http door; extra is spliced into the door.
+// httpDoor is a file with one http door; extra are more of its members.
 func httpDoor(extra string) string {
-	return "name: example\ndoors:\n  - name: push\n    layer: 1\n    transport: http\n" + extra
+	return `{"name": "example", "doors": [{"name": "push", "transport": "http", ` + extra + `}]}`
+}
+
+// quoted is a text as JSON writes it.
+func quoted(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }
 
 func mustLoad(t *testing.T, file string) *Provider {
@@ -45,21 +54,21 @@ func refused(t *testing.T, file, key string, want ...string) {
 }
 
 func TestTemplateJSON(t *testing.T) {
-	p := mustLoad(t, httpDoor("    url: 'https://receiver/notify'\n    body: '{\"text\":{{json .Line}},\"seq\":{{json .Seq}}}'\n"))
+	p := mustLoad(t, httpDoor(`"url": "https://receiver/notify", "body": "{\"text\":{{json .Line}},\"wake\":{{json .Wake}}}"`))
 	line := "a \"quoted\" word\nsecond line\ttab\x01\x1f\\ end \u2028"
-	req, err := p.Doors[0].RenderRequest(&Data{Line: line, Seq: 7})
+	req, err := p.Doors[0].RenderRequest(&Data{Line: line, Wake: "a-7"})
 	if err != nil {
 		t.Fatalf("RenderRequest: %v", err)
 	}
 	var got struct {
 		Text string `json:"text"`
-		Seq  uint64 `json:"seq"`
+		Wake string `json:"wake"`
 	}
 	if err := json.Unmarshal([]byte(req.Body), &got); err != nil {
 		t.Fatalf("body %q is not JSON: %v", req.Body, err)
 	}
-	if got.Text != line || got.Seq != 7 {
-		t.Errorf("decoded %+v, want text %q and seq 7", got, line)
+	if got.Text != line || got.Wake != "a-7" {
+		t.Errorf("decoded %+v, want text %q and wake a-7", got, line)
 	}
 	if strings.ContainsAny(req.Body, "\n\x01\x1f") {
 		t.Errorf("body %q carries a raw control character", req.Body)
@@ -67,7 +76,7 @@ func TestTemplateJSON(t *testing.T) {
 }
 
 func TestTemplatePath(t *testing.T) {
-	p := mustLoad(t, httpDoor("    url: 'http://receiver:9847/api/sessions/{{path .Session}}/notify?id={{path .Identity}}'\n    body: '{}'\n"))
+	p := mustLoad(t, httpDoor(`"url": "http://receiver:9847/api/sessions/{{path .Session}}/notify?id={{path .Identity}}", "body": "{}"`))
 	req, err := p.Doors[0].RenderRequest(&Data{Session: "a/b?c%d", Identity: "x"})
 	if err != nil {
 		t.Fatalf("RenderRequest: %v", err)
@@ -84,7 +93,7 @@ func TestTemplateURLLiteralAuthority(t *testing.T) {
 		{"action in the scheme", "{{.Session}}://receiver/x", "http://"},
 		{"action in the host", "http://{{.Session}}/x", "path and the query"},
 		{"action inside the host", "http://recv{{.Session}}/x", "path and the query"},
-		{"action in the port", "http://receiver:{{.Seq}}/x", "path and the query"},
+		{"action in the port", "http://receiver:{{.Wake}}/x", "path and the query"},
 		{"action right after the host", "http://receiver{{path .Session}}", "path and the query"},
 		{"another scheme", "ftp://receiver/{{.Session}}", "http://"},
 		{"credentials", "http://user:pw@receiver/x", "credentials"},
@@ -92,17 +101,17 @@ func TestTemplateURLLiteralAuthority(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			refused(t, httpDoor("    url: '"+c.url+"'\n    body: '{}'\n"), "doors[0].url", c.want)
+			refused(t, httpDoor(`"body": "{}", "url": `+quoted(c.url)), "doors[0].url", c.want)
 		})
 	}
 	t.Run("actions in the path and the query", func(t *testing.T) {
-		mustLoad(t, httpDoor("    url: 'https://receiver:8443/s/{{path .Session}}?seq={{.Seq}}'\n    body: '{}'\n"))
-		mustLoad(t, httpDoor("    url: 'https://receiver?seq={{.Seq}}'\n    body: '{}'\n"))
+		mustLoad(t, httpDoor(`"url": "https://receiver:8443/s/{{path .Session}}?wake={{.Wake}}", "body": "{}"`))
+		mustLoad(t, httpDoor(`"url": "https://receiver?wake={{.Wake}}", "body": "{}"`))
 	})
 }
 
 func TestTemplateSecret(t *testing.T) {
-	const header = "    url: 'https://receiver/x'\n    body: '{}'\n    headers:\n      Authorization: 'Bearer {{secret \"door_token\"}}'\n      X-Other: '{{secret \"door_token\"}}{{secret \"other_key\"}}'\n      X-Plain: plain\n"
+	const header = `"url": "https://receiver/x", "body": "{}", "headers": {"Authorization": "Bearer {{secret \"door_token\"}}", "X-Other": "{{secret \"door_token\"}}{{secret \"other_key\"}}", "X-Plain": "plain"}`
 	t.Run("names", func(t *testing.T) {
 		p := mustLoad(t, httpDoor(header))
 		if got, want := p.Doors[0].secretNames(), []string{"door_token", "other_key"}; !slices.Equal(got, want) {
@@ -146,13 +155,13 @@ func TestTemplateSecret(t *testing.T) {
 		}
 	})
 	outside := []struct{ name, file, key string }{
-		{"body", httpDoor("    url: 'https://receiver/x'\n    body: '{{secret \"door_token\"}}'\n"), "doors[0].body"},
-		{"url", httpDoor("    url: 'https://receiver/{{secret \"door_token\"}}'\n    body: '{}'\n"), "doors[0].url"},
-		{"exec argv", "name: example\ndoors:\n  - {name: run, layer: 2, transport: exec, argv: [notify, '{{secret \"door_token\"}}']}\n", "doors[0].argv[1]"},
-		{"line", "name: example\ndoors:\n  - {name: out, layer: 2, transport: stdout, line: '{{secret \"door_token\"}}'}\n", "doors[0].line"},
-		{"end", "name: example\ndoors:\n  - {name: out, layer: 2, transport: exit, end: '{{secret \"door_token\"}}'}\n", "doors[0].end"},
-		{"idle", "name: example\ndoors:\n  - {name: out, layer: 2, transport: exit, hold: 45s, idle: '{{secret \"door_token\"}}'}\n", "doors[0].idle"},
-		{"hook output", "name: example\nhooks:\n  stop: {event: Stop, outputs: {block: {text: '{{secret \"door_token\"}}'}}}\n", "hooks.stop.outputs.block.text"},
+		{"body", httpDoor(`"url": "https://receiver/x", "body": "{{secret \"door_token\"}}"`), "doors[0].body"},
+		{"url", httpDoor(`"url": "https://receiver/{{secret \"door_token\"}}", "body": "{}"`), "doors[0].url"},
+		{"exec argv", `{"name": "example", "doors": [{"name": "run", "transport": "exec", "argv": ["notify", "{{secret \"door_token\"}}"]}]}`, "doors[0].argv[1]"},
+		{"line", `{"name": "example", "doors": [{"name": "out", "transport": "stdout", "line": "{{secret \"door_token\"}}"}]}`, "doors[0].line"},
+		{"end", `{"name": "example", "doors": [{"name": "out", "transport": "exit", "end": "{{secret \"door_token\"}}"}]}`, "doors[0].end"},
+		{"idle", `{"name": "example", "doors": [{"name": "out", "transport": "exit", "hold": "45s", "idle": "{{secret \"door_token\"}}"}]}`, "doors[0].idle"},
+		{"hook output", `{"name": "example", "hooks": {"stop": {"event": "Stop", "outputs": {"block": {"text": "{{secret \"door_token\"}}"}}}}}`, "hooks.stop.outputs.block.text"},
 	}
 	for _, c := range outside {
 		t.Run("refused in "+c.name, func(t *testing.T) {
@@ -171,7 +180,7 @@ func TestTemplateSecret(t *testing.T) {
 	}
 	for _, c := range bad {
 		t.Run("refused with "+c.name, func(t *testing.T) {
-			file := httpDoor("    url: 'https://receiver/x'\n    body: '{}'\n    headers: {Authorization: '" + strings.ReplaceAll(c.value, "'", "''") + "'}\n")
+			file := httpDoor(`"url": "https://receiver/x", "body": "{}", "headers": {"Authorization": ` + quoted(c.value) + `}`)
 			refused(t, file, "doors[0].headers.Authorization", "secret")
 		})
 	}
@@ -179,12 +188,12 @@ func TestTemplateSecret(t *testing.T) {
 
 func TestTemplateHeaderValue(t *testing.T) {
 	header := func(value string) string {
-		return httpDoor("    url: 'https://receiver/x'\n    body: '{}'\n    headers: {X-Grelot: " + value + "}\n")
+		return httpDoor(`"url": "https://receiver/x", "body": "{}", "headers": {"X-Grelot": ` + quoted(value) + `}`)
 	}
 	refusedCases := []struct{ name, value string }{
-		{"a literal line break", `"a\r\nX-Injected: 1"`},
-		{"a literal DEL", `"a\x7fb"`},
-		{"a field that can hold a line break", `'{{.Reason}}'`},
+		{"a literal line break", "a\r\nX-Injected: 1"},
+		{"a literal DEL", "a\x7fb"},
+		{"a field that can hold a line break", "{{.Reason}}"},
 	}
 	for _, c := range refusedCases {
 		t.Run("refused with "+c.name, func(t *testing.T) {
@@ -192,14 +201,14 @@ func TestTemplateHeaderValue(t *testing.T) {
 		})
 	}
 	t.Run("a value that renders a line break is not rendered", func(t *testing.T) {
-		p := mustLoad(t, header(`'{{.Session}}'`))
+		p := mustLoad(t, header("{{.Session}}"))
 		_, err := p.Doors[0].RenderRequest(&Data{Session: "s-1\r\nX-Injected: 1"})
 		if err == nil || !strings.Contains(err.Error(), "X-Grelot") || strings.Contains(err.Error(), "s-1") {
 			t.Errorf("RenderRequest = %v, want an error naming the header and not the value", err)
 		}
 	})
 	t.Run("a tab, a field escaped as JSON and a non-ASCII letter load", func(t *testing.T) {
-		p := mustLoad(t, header(`"a\tb {{json .Reason}} \u00e9"`))
+		p := mustLoad(t, header("a\tb {{json .Reason}} \u00e9"))
 		req, err := p.Doors[0].RenderRequest(&Data{Reason: "x\ny"})
 		if err != nil {
 			t.Fatalf("RenderRequest: %v", err)
@@ -217,25 +226,25 @@ func TestTemplateUnknownData(t *testing.T) {
 		{"nested field", `{{.Line.Len}}`, "no nested fields"},
 		{"hook session outside the glob", `{{.HookSession}}`, "only in session.record.glob"},
 		{"unknown function", `{{shell .Line}}`, "not a valid template"},
-		{"a field in a branch the sample skips", `{{if eq .Seq 0}}{{.Bogus}}{{end}}`, ".Bogus is not template data"},
+		{"a field in a branch the sample skips", `{{if eq .Wake ""}}{{.Bogus}}{{end}}`, ".Bogus is not template data"},
 		{"the whole data", `{{.}}`, "one field"},
 		{"the whole data as JSON", `{{json .}}`, "one field"},
 		{"the whole data from the root", `{{json $}}`, "one field"},
 		{"the whole data inside a with", `{{with .Line}}{{$}}{{end}}`, "one field"},
 		{"the whole data in an else", `{{with .Context}}x{{else}}{{.}}{{end}}`, "one field"},
-		{"a field read from the value a with binds", `{{with .Line}}{{.Seq}}{{end}}`, "$.Line"},
+		{"a field read from the value a with binds", `{{with .Line}}{{.Wake}}{{end}}`, "$.Line"},
 		{"a whole-data variable", `{{$d := .}}{{json $d}}`, "one field"},
 	}
 	for _, c := range cases {
 		t.Run(c.name+" in a body", func(t *testing.T) {
-			refused(t, httpDoor("    url: 'https://receiver/x'\n    body: '"+c.text+"'\n"), "doors[0].body", c.want)
+			refused(t, httpDoor(`"url": "https://receiver/x", "body": `+quoted(c.text)), "doors[0].body", c.want)
 		})
 		t.Run(c.name+" in an output", func(t *testing.T) {
-			refused(t, "name: example\nhooks:\n  prompt: {event: P, outputs: {context: {text: '"+c.text+"'}}}\n", "hooks.prompt.outputs.context.text", c.want)
+			refused(t, `{"name": "example", "hooks": {"prompt": {"event": "P", "outputs": {"context": {"text": `+quoted(c.text)+`}}}}}`, "hooks.prompt.outputs.context.text", c.want)
 		})
 	}
 	t.Run("the dot a with rebinds to one field", func(t *testing.T) {
-		p := mustLoad(t, httpDoor("    url: 'https://receiver/x'\n    body: '{{with .Context}}{\"c\":{{json .}}}{{else}}{}{{end}}'\n"))
+		p := mustLoad(t, httpDoor(`"url": "https://receiver/x", "body": "{{with .Context}}{\"c\":{{json .}}}{{else}}{}{{end}}"`))
 		req, err := p.Doors[0].RenderRequest(&Data{Context: "ctx", DedupeKey: "never-rendered"})
 		if err != nil {
 			t.Fatalf("RenderRequest: %v", err)
@@ -243,18 +252,18 @@ func TestTemplateUnknownData(t *testing.T) {
 		if req.Body != `{"c":"ctx"}` {
 			t.Errorf("body = %q, want the context alone", req.Body)
 		}
-		q := mustLoad(t, httpDoor("    url: 'https://receiver/x'\n    body: '{{with .Context}}{{json $.Seq}}{{end}}'\n"))
-		if req, err := q.Doors[0].RenderRequest(&Data{Context: "ctx", Seq: 9}); err != nil || req.Body != "9" {
-			t.Errorf("body = %q, %v; want the root's Seq through $", req.Body, err)
+		q := mustLoad(t, httpDoor(`"url": "https://receiver/x", "body": "{{with .Context}}{{json $.Wake}}{{end}}"`))
+		if req, err := q.Doors[0].RenderRequest(&Data{Context: "ctx", Wake: "9"}); err != nil || req.Body != `"9"` {
+			t.Errorf("body = %q, %v; want the root's Wake through $", req.Body, err)
 		}
 	})
 	t.Run("an error the sample render finds", func(t *testing.T) {
-		refused(t, "name: example\ndoors:\n  - {name: out, layer: 2, transport: stdout, line: '{{index .Line 1000}}'}\n", "doors[0].line", "sample data")
+		refused(t, `{"name": "example", "doors": [{"name": "out", "transport": "stdout", "line": "{{index .Line 1000}}"}]}`, "doors[0].line", "sample data")
 	})
 }
 
 func TestTemplateErrorQuotesNoText(t *testing.T) {
-	_, err := Load("example", []byte(httpDoor("    url: 'https://receiver/x'\n    body: '{}'\n    headers: {Authorization: 'Bearer hunter2 {{'}\n")))
+	_, err := Load("example", []byte(httpDoor(`"url": "https://receiver/x", "body": "{}", "headers": {"Authorization": "Bearer hunter2 {{"}`)))
 	if err == nil {
 		t.Fatal("Load accepted an unclosed action")
 	}
@@ -264,24 +273,24 @@ func TestTemplateErrorQuotesNoText(t *testing.T) {
 }
 
 func TestTemplateDedupeWindow(t *testing.T) {
-	const keyed = "    url: 'https://receiver/x'\n    body: '{\"key\":{{json .DedupeKey}}}'\n"
+	const keyed = `"url": "https://receiver/x", "body": "{\"key\":{{json .DedupeKey}}}"`
 	t.Run("required when a template renders the key", func(t *testing.T) {
 		refused(t, httpDoor(keyed), "doors[0].dedupe_window", "required", ".DedupeKey")
 	})
 	t.Run("required for a key in a header", func(t *testing.T) {
-		refused(t, httpDoor("    url: 'https://receiver/x'\n    body: '{}'\n    headers: {Idempotency-Key: '{{.DedupeKey}}'}\n"), "doors[0].dedupe_window", "required")
+		refused(t, httpDoor(`"url": "https://receiver/x", "body": "{}", "headers": {"Idempotency-Key": "{{.DedupeKey}}"}`), "doors[0].dedupe_window", "required")
 	})
 	t.Run("60s accepted", func(t *testing.T) {
-		mustLoad(t, httpDoor(keyed+"    dedupe_window: 60s\n"))
+		mustLoad(t, httpDoor(keyed+`, "dedupe_window": "60s"`))
 	})
 	t.Run("not required without the key", func(t *testing.T) {
-		mustLoad(t, httpDoor("    url: 'https://receiver/x'\n    body: '{\"text\":{{json .Line}}}'\n"))
+		mustLoad(t, httpDoor(`"url": "https://receiver/x", "body": "{\"text\":{{json .Line}}}"`))
 	})
 }
 
 func TestTemplateGlob(t *testing.T) {
 	record := func(glob string) string {
-		return "name: example\nsession:\n  record: {dir_default: ~/.example, parent: parentId, reason: why, glob: '" + glob + "'}\n"
+		return `{"name": "example", "session": {"record": {"dir_default": "~/.example", "parent": "parentId", "reason": "why", "glob": ` + quoted(glob) + `}}}`
 	}
 	p := mustLoad(t, record("sessions/*/{{.HookSession}}/session.json"))
 	t.Run("one path component", func(t *testing.T) {
@@ -346,7 +355,7 @@ func TestTemplateRender(t *testing.T) {
 		}
 	})
 	t.Run("default line", func(t *testing.T) {
-		q := mustLoad(t, "name: example\ndoors:\n  - {name: out, layer: 2, transport: stdout}\n")
+		q := mustLoad(t, `{"name": "example", "doors": [{"name": "out", "transport": "stdout"}]}`)
 		got, err := q.Doors[0].RenderLine(&data)
 		if err != nil || got != data.Line {
 			t.Errorf("RenderLine = %q, %v; want the line", got, err)

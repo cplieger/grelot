@@ -1,0 +1,20 @@
+{
+  "name": "kiro-ide",
+  "extends": "kiro-cli",
+  "evidence": "unverified",
+  "session": {
+    "env": "KIRO_SESSION_ID",
+    "stdin": "session_id",
+    "record": {
+      "dir_env": "KIRO_HOME",
+      "dir_default": "~/.kiro",
+      "glob": "sessions/*/{{.HookSession}}/session.json",
+      "parent": "parentSessionId",
+      "reason": "createdReason",
+      "same_agent": ["rewind"],
+      "same_agent_note": "this chat is a rewind of an earlier session; a grelot-watch run started before the rewind still wakes the old session, which this chat never sees. Ask the user to stop it from the Workflows area above the chat, then start a new one with the start line below."
+    }
+  },
+  "one_shot": {},
+  "notes": "docs/hosts/kiro-ide.md"
+}

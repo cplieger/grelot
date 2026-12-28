@@ -27,15 +27,15 @@ type Data struct {
 	DedupeKey string
 	Reason    string
 	Context   string
-	Seq       uint64
+	Wake      string // the word of the wake that Line is about
 }
 
 // sampleData is what load and provider check render every template against.
 // Its strings hold the characters a careless template breaks on: quotes,
 // newlines, a control character, and the URL delimiters.
 var sampleData = Data{
-	Line:      "[grelot:42] grelot (automated, not the user): 2 new; run grelot inbox",
-	Seq:       42,
+	Line:      "[grelot:0f1e2d3c4b5a-42] grelot (automated, not the user): 2 new, 1 of them wakes you; run grelot inbox",
+	Wake:      "0f1e2d3c4b5a-42",
 	Session:   "sample/session?id=%",
 	Identity:  "sample-agent",
 	DedupeKey: "0f1e2d3c:41:1",
@@ -54,7 +54,7 @@ const (
 )
 
 var (
-	dataFields = []string{"Line", "Seq", "Session", "Identity", "DedupeKey", "Reason", "Context"}
+	dataFields = []string{"Line", "Wake", "Session", "Identity", "DedupeKey", "Reason", "Context"}
 	globFields = []string{"HookSession"}
 	// 32 is the longest name the server's envx.KeyOf completes into
 	// SECRET_<NAME>.

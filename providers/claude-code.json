@@ -1,0 +1,54 @@
+{
+  "name": "claude-code",
+  "evidence": "measured",
+  "detect": {"env": ["CLAUDE_CODE_SESSION_ID"]},
+  "session": {"env": "CLAUDE_CODE_SESSION_ID", "stdin": "session_id", "process": ["claude", "claude.exe"]},
+  "one_shot": {
+    "env": {"CLAUDE_CODE_ENTRYPOINT": ["sdk-cli"]},
+    "args": ["-p", "--print"]
+  },
+  "doors": [
+    {
+      "name": "background",
+      "transport": "exit",
+      "start": "run `grelot watch --door background` with run_in_background",
+      "notes": "The watcher exits after each nudge, so the session starts it again in the turn the nudge wakes. In an unattended session (a run with -p, the Agent SDK, CI), a background command stops at a time limit: 30 minutes by default, 10 in a -p run given its prompt as text, 2 hours at most."
+    },
+    {
+      "name": "monitor",
+      "transport": "stdout",
+      "start": "`grelot watch --door monitor` under Monitor, timeout_ms 1800000",
+      "notes": "The Monitor tool needs Git Bash on Windows. A Monitor stops at its deadline (5 minutes unless timeout_ms says up to 30), and the session starts it again when its grelot line names this start line."
+    }
+  ],
+  "hooks": {
+    "version": 2,
+    "session_start": {
+      "event": "SessionStart",
+      "source": {"path": "source", "goes_on": ["compact"]},
+      "context_limit": 10000,
+      "outputs": {
+        "context": {"text": "{{.Context}}"}
+      }
+    },
+    "prompt": {
+      "event": "UserPromptSubmit",
+      "stdin": {"prompt": "prompt"},
+      "signal": "(?s)^<task-notification>\\n<task-id>[^<\\n]*</task-id>\\n<summary>Monitor event: [^\\n]*</summary>\\n<event>(?P<line>[^<\\n]*)</event>\\n</task-notification>$",
+      "outputs": {
+        "context": {"text": "{{.Context}}"},
+        "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"}
+      }
+    },
+    "stop": {
+      "event": "Stop",
+      "stdin": {"active": "stop_hook_active"},
+      "outputs": {
+        "block": {"text": "{\"decision\":\"block\",\"reason\":{{json .Reason}}}"},
+        "notice": {"text": "{\"systemMessage\":{{json .Reason}}}"}
+      }
+    },
+    "session_end": {"event": "SessionEnd", "budget": "1s"}
+  },
+  "notes": "docs/hosts/claude-code.md"
+}

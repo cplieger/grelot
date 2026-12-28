@@ -13,9 +13,15 @@ import (
 // pushFile is a provider file with one http door whose header reads the
 // secret door_token.
 func pushFile(name, match string) string {
-	return "name: " + name + "\ndoors:\n  - name: push\n    layer: 1\n    transport: http\n" +
-		"    url: 'https://receiver.example/notify/{{path .Session}}'\n    body: '{\"line\": {{json .Line}}}'\n" +
-		"    headers: {Authorization: 'Bearer {{secret \"door_token\"}}'}\n" + match
+	return `{"name": "` + name + `", "doors": [` + pushDoor(match) + `]}`
+}
+
+func pushDoor(match string) string {
+	if match != "" {
+		match = `, "match": ` + match
+	}
+	return `{"name": "push", "transport": "http", "url": "https://receiver.example/notify/{{path .Session}}", "body": "{\"line\": {{json .Line}}}",
+		"headers": {"Authorization": "Bearer {{secret \"door_token\"}}"}` + match + `}`
 }
 
 // setSecret sets key to value, a blank one included, and unsets key_FILE,
@@ -86,10 +92,10 @@ func doorFiles(doors *ServerDoors) []string {
 func TestLoadServerDir(t *testing.T) {
 	setSecret(t, "SECRET_DOOR_TOKEN", "tok-value-1")
 	t.Run("only http doors, the full schema decoded, extends unresolved", func(t *testing.T) {
-		watcherOnly := "name: watcher\ndetect: {env: [W_ID]}\nsession: {env: W_ID}\n" +
-			"doors:\n  - {name: out, layer: 2, transport: stdout}\nhooks:\n  stop: {event: Stop, outputs: {block: {text: '{{.Reason}}', exit: 2}}}\n"
-		child := "name: child\nextends: nowhere\n" + strings.TrimPrefix(pushFile("child", ""), "name: child\n")
-		mixed := pushFile("mixed", "    match: {host: other}\n") + "  - {name: queue, layer: 2, transport: exec, argv: [notify, '{{.Line}}']}\n"
+		watcherOnly := `{"name": "watcher", "detect": {"env": ["W_ID"]}, "session": {"env": "W_ID"}, "doors": [{"name": "out", "transport": "stdout"}],
+			"hooks": {"stop": {"event": "Stop", "outputs": {"block": {"text": "{{.Reason}}", "exit": 2}}}}}`
+		child := `{"name": "child", "extends": "nowhere", "doors": [` + pushDoor("") + `]}`
+		mixed := `{"name": "mixed", "doors": [` + pushDoor(`{"host": "other"}`) + `, {"name": "queue", "transport": "exec", "argv": ["notify", "{{.Line}}"]}]}`
 		doors, skipped := loadServer(t, files("watcher", watcherOnly, "child", child, "mixed", mixed))
 		if len(skipped) != 0 {
 			t.Fatalf("skipped = %v, want none", skipped)
@@ -121,7 +127,7 @@ func TestLoadServerDir(t *testing.T) {
 		if err := os.WriteFile(target, []byte(pushFile("host", "")), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		mustSymlink(t, target, filepath.Join(dir, "host.yaml"))
+		mustSymlink(t, target, filepath.Join(dir, "host.json"))
 		doors, skipped, err := LoadServerDir(os.DirFS(dir), envResolver)
 		if err != nil {
 			t.Fatalf("LoadServerDir: %v", err)
@@ -142,7 +148,7 @@ func TestLoadServerDirMatch(t *testing.T) {
 	setSecret(t, "SECRET_DOOR_TOKEN", "tok")
 	doors, skipped := loadServer(t, files(
 		"own", pushFile("own", ""),
-		"shared", pushFile("shared", "    match: {provider: inner-cli, host: container-label}\n"),
+		"shared", pushFile("shared", `{"provider": "inner-cli", "host": "container-label"}`),
 	))
 	if len(skipped) != 0 {
 		t.Fatalf("skipped = %v, want none", skipped)
@@ -173,11 +179,11 @@ func TestLoadServerDirConflict(t *testing.T) {
 		first, later string
 		conflict     bool
 	}{
-		{"same provider, both hosts left out", "", "    match: {provider: a-first}\n", true},
-		{"same provider, the later host left out", "    match: {host: h1}\n", "    match: {provider: a-first}\n", true},
-		{"same provider, the earlier host left out", "", "    match: {provider: a-first, host: h1}\n", true},
-		{"same provider and host", "    match: {host: h1}\n", "    match: {provider: a-first, host: h1}\n", true},
-		{"same provider, different hosts", "    match: {host: h1}\n", "    match: {provider: a-first, host: h2}\n", false},
+		{"same provider, both hosts left out", "", `{"provider": "a-first"}`, true},
+		{"same provider, the later host left out", `{"host": "h1"}`, `{"provider": "a-first"}`, true},
+		{"same provider, the earlier host left out", "", `{"provider": "a-first", "host": "h1"}`, true},
+		{"same provider and host", `{"host": "h1"}`, `{"provider": "a-first", "host": "h1"}`, true},
+		{"same provider, different hosts", `{"host": "h1"}`, `{"provider": "a-first", "host": "h2"}`, false},
 		{"different providers", "", "", false},
 	}
 	for _, c := range cases {
@@ -202,7 +208,7 @@ func TestLoadServerDirConflict(t *testing.T) {
 		var later []string
 		for i := range 40 {
 			name := fmt.Sprintf("p%02d", i)
-			fsys[name+".yaml"] = &fstest.MapFile{Data: []byte(pushFile(name, "    match: {provider: shared}\n"))}
+			fsys[name+".json"] = &fstest.MapFile{Data: []byte(pushFile(name, `{"provider": "shared"}`))}
 			if i > 0 {
 				later = append(later, name)
 			}
@@ -216,7 +222,7 @@ func TestLoadServerDirConflict(t *testing.T) {
 		}
 	})
 	t.Run("two doors of one file", func(t *testing.T) {
-		twice := pushFile("twin", "") + "  - name: again\n    layer: 1\n    transport: http\n    url: 'https://receiver.example/x'\n    body: '{}'\n"
+		twice := `{"name": "twin", "doors": [` + pushDoor("") + `, {"name": "again", "transport": "http", "url": "https://receiver.example/x", "body": "{}"}]}`
 		doors, skipped := loadServer(t, files("twin", twice))
 		if len(doors.All()) != 0 || !slices.Equal(skippedNames(skipped), []string{"twin"}) {
 			t.Errorf("doors %v, skipped %v; want twin skipped whole", doorFiles(doors), skipped)
@@ -232,17 +238,17 @@ func TestLoadServerDirSkips(t *testing.T) {
 	unset := strings.Replace(pushFile("unset", ""), "door_token", "unset_token", 1)
 	longName := strings.Replace(pushFile("long-name", ""), "door_token", strings.Repeat("a", 33), 1)
 	cases := []struct {
-		name, file, want string
+		name, provider, file, want string
 	}{
-		{"an unknown key", "name: broken\ncolour: red\ndoors: []\n", "colour"},
-		{"a secret name outside [a-z0-9_]+", badName, "headers.Authorization"},
-		{"a secret name over 32 characters", longName, "1 to 32 characters"},
-		{"an unset secret", unset, "SECRET_UNSET_TOKEN is not set"},
+		{"an unknown key", "broken", `{"name": "broken", "colour": "red", "doors": []}`, "colour"},
+		{"a secret name outside [a-z0-9_]+", "bad-name", badName, "headers.Authorization"},
+		{"a secret name over 32 characters", "long-name", longName, "1 to 32 characters"},
+		{"an unset secret", "unset", unset, "SECRET_UNSET_TOKEN is not set"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			name := strings.TrimPrefix(strings.SplitN(c.file, "\n", 2)[0], "name: ")
-			doors, skipped := loadServer(t, files(name, c.file, "good", pushFile("good", "    match: {host: elsewhere}\n")))
+			name := c.provider
+			doors, skipped := loadServer(t, files(name, c.file, "good", pushFile("good", `{"host": "elsewhere"}`)))
 			if got := doorFiles(doors); !slices.Equal(got, []string{"good/push"}) {
 				t.Errorf("doors = %v, want only good's", got)
 			}

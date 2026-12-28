@@ -4,6 +4,10 @@ package wire
 
 import "time"
 
+// Version is the version of the API that this program was built for. The table of the calls
+// carries the same.
+const Version = "1.0"
+
 // The headers that say who calls.
 const (
 	HeaderMachine = "Grelot-Machine"
@@ -133,6 +137,9 @@ type Answer struct {
 
 // Say puts the status into an answer.
 func (a *Answer) Say(s *Status) { a.Status = s }
+
+// Stands is the status of an answer, nil when it could not be read.
+func (a *Answer) Stands() *Status { return a.Status }
 
 // Place is a path where an agent works.
 type Place struct {

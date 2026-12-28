@@ -14,7 +14,7 @@ import (
 func files(kv ...string) fstest.MapFS {
 	m := fstest.MapFS{}
 	for i := 0; i < len(kv); i += 2 {
-		m[kv[i]+".yaml"] = &fstest.MapFile{Data: []byte(kv[i+1])}
+		m[kv[i]+".json"] = &fstest.MapFile{Data: []byte(kv[i+1])}
 	}
 	return m
 }
@@ -40,23 +40,11 @@ func doorNames(p *Provider) []string {
 	return names
 }
 
-const parentFile = `name: base
-evidence: measured
-notes: docs/base.md
-detect: {env: [BASE_ID]}
-session: {env: BASE_ID, process: [base]}
-doors:
-  - {name: queue, layer: 2, transport: exec, argv: [base, queue]}
-  - {name: watch, layer: 2, transport: exit}
-  - {name: out, layer: 2, transport: stdout}
-hooks:
-  prompt: {event: Prompt}
-  stop: {event: Stop}
-`
+const parentFile = `{"name": "base", "evidence": "measured", "notes": "docs/base.md", "detect": {"env": ["BASE_ID"]}, "session": {"env": "BASE_ID", "process": ["base"]}, "doors": [{"name": "queue", "transport": "exec", "argv": ["base", "queue"]}, {"name": "watch", "transport": "exit"}, {"name": "out", "transport": "stdout"}], "hooks": {"prompt": {"event": "Prompt"}, "stop": {"event": "Stop"}}}`
 
 func TestLoadSetLayers(t *testing.T) {
-	shipped := files("base", parentFile, "other", "name: other\nnotes: shipped\n")
-	user := files("other", "name: other\nnotes: user\n", "extra", "name: extra\n")
+	shipped := files("base", parentFile, "other", `{"name": "other", "notes": "shipped"}`)
+	user := files("other", `{"name": "other", "notes": "user"}`, "extra", `{"name": "extra"}`)
 	s := mustSet(t, shipped, user)
 	t.Run("a later layer replaces by name", func(t *testing.T) {
 		p, err := s.Get("other")
@@ -73,7 +61,7 @@ func TestLoadSetLayers(t *testing.T) {
 		}
 	})
 	t.Run("an invalid user file replaces a valid shipped one", func(t *testing.T) {
-		s := mustSet(t, shipped, files("base", "name: base\nsurprise: 1\n"))
+		s := mustSet(t, shipped, files("base", `{"name": "base", "surprise": 1}`))
 		if _, err := s.Get("base"); err == nil || !strings.Contains(err.Error(), "surprise") {
 			t.Errorf("Get(base) = %v, want the user file's load error", err)
 		}
@@ -86,7 +74,7 @@ func TestLoadSetLayers(t *testing.T) {
 			t.Errorf("Get(nowhere) = %v", err)
 		}
 	})
-	t.Run("only yaml files at the root", func(t *testing.T) {
+	t.Run("only json files at the root", func(t *testing.T) {
 		m := files("base", parentFile)
 		m["base/hooks.json"] = &fstest.MapFile{Data: []byte("{}")}
 		m["README.md"] = &fstest.MapFile{Data: []byte("x")}
@@ -94,13 +82,23 @@ func TestLoadSetLayers(t *testing.T) {
 			t.Errorf("Names = %v, want [base]", got)
 		}
 	})
+	t.Run("a file of version 1 says what to write", func(t *testing.T) {
+		old := fstest.MapFS{"other.yaml": {Data: []byte("name: other\n")}}
+		if _, err := mustSet(t, shipped, old).Get("other"); err == nil || !strings.Contains(err.Error(), "write it as other.json") {
+			t.Errorf("Get(other) = %v, want the file to write", err)
+		}
+		old["other.json"] = files("other", `{"name": "other", "notes": "new"}`)["other.json"]
+		if p, err := mustSet(t, shipped, old).Get("other"); err != nil || p.Notes != "new" {
+			t.Errorf("beside the new file: %+v, %v", p, err)
+		}
+	})
 	t.Run("a symlinked file replaces by name", func(t *testing.T) {
 		dir := t.TempDir()
-		target := filepath.Join(t.TempDir(), "kept.yaml")
-		if err := os.WriteFile(target, []byte("name: other\nnotes: linked\n"), 0o600); err != nil {
+		target := filepath.Join(t.TempDir(), "kept.json")
+		if err := os.WriteFile(target, []byte(`{"name": "other", "notes": "linked"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		mustSymlink(t, target, filepath.Join(dir, "other.yaml"))
+		mustSymlink(t, target, filepath.Join(dir, "other.json"))
 		s, err := LoadSet(shipped, os.DirFS(dir))
 		if err != nil {
 			t.Fatalf("LoadSet: %v", err)
@@ -111,17 +109,17 @@ func TestLoadSetLayers(t *testing.T) {
 	})
 	t.Run("a dangling symlink fails the set", func(t *testing.T) {
 		dir := t.TempDir()
-		mustSymlink(t, filepath.Join(dir, "absent.yaml"), filepath.Join(dir, "other.yaml"))
+		mustSymlink(t, filepath.Join(dir, "absent.json"), filepath.Join(dir, "other.json"))
 		if _, err := LoadSet(shipped, os.DirFS(dir)); err == nil || !strings.Contains(err.Error(), "other") {
 			t.Errorf("LoadSet = %v, want a read error naming other", err)
 		}
 	})
 	t.Run("a directory named like a file is ignored", func(t *testing.T) {
 		dir := t.TempDir()
-		if err := os.Mkdir(filepath.Join(dir, "other.yaml"), 0o700); err != nil {
+		if err := os.Mkdir(filepath.Join(dir, "other.json"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		mustSymlink(t, filepath.Join(dir, "other.yaml"), filepath.Join(dir, "extra.yaml"))
+		mustSymlink(t, filepath.Join(dir, "other.json"), filepath.Join(dir, "extra.json"))
 		s, err := LoadSet(shipped, os.DirFS(dir))
 		if err != nil {
 			t.Fatalf("LoadSet: %v", err)
@@ -142,27 +140,18 @@ func TestLoadSetLayers(t *testing.T) {
 }
 
 func TestLoadSetExtends(t *testing.T) {
-	child := `name: child
-extends: base
-evidence: unverified
-doors:
-  - {name: watch, layer: 2, transport: stdout}
-  - {name: push, layer: 1, transport: http, url: 'http://receiver/x', body: '{}'}
-  - {name: tail, layer: 2, transport: exit}
-hooks:
-  stop: {event: Halt}
-`
+	child := `{"name": "child", "extends": "base", "evidence": "unverified", "doors": [{"name": "watch", "transport": "stdout"}, {"name": "push", "transport": "http", "url": "http://receiver/x", "body": "{}"}, {"name": "tail", "transport": "exit"}], "hooks": {"stop": {"event": "Halt"}}}`
 	s := mustSet(t, files("base", parentFile, "child", child))
 	p, err := s.Get("child")
 	if err != nil {
 		t.Fatalf("Get(child): %v", err)
 	}
-	t.Run("doors merge by name, by layer then inherited first", func(t *testing.T) {
-		if got, want := doorNames(p), []string{"push", "queue", "watch", "out", "tail"}; !slices.Equal(got, want) {
+	t.Run("doors merge by name, inherited first", func(t *testing.T) {
+		if got, want := doorNames(p), []string{"queue", "watch", "out", "push", "tail"}; !slices.Equal(got, want) {
 			t.Errorf("doors = %v, want %v", got, want)
 		}
-		if p.Doors[2].Transport != TransportStdout {
-			t.Errorf("door watch transport = %q, want the child's stdout", p.Doors[2].Transport)
+		if p.Doors[1].Transport != TransportStdout {
+			t.Errorf("door watch transport = %q, want the child's stdout", p.Doors[1].Transport)
 		}
 	})
 	t.Run("a key the child sets replaces the parent's whole", func(t *testing.T) {
@@ -201,7 +190,7 @@ hooks:
 		}
 	})
 	t.Run("an inherited door renders", func(t *testing.T) {
-		argv, err := p.Doors[1].RenderArgv(&Data{})
+		argv, err := p.Doors[0].RenderArgv(&Data{})
 		if err != nil || !slices.Equal(argv, []string{"base", "queue"}) {
 			t.Errorf("RenderArgv = %v, %v", argv, err)
 		}
@@ -209,9 +198,9 @@ hooks:
 }
 
 func TestLoadSetExtendsOneShot(t *testing.T) {
-	oneShotParent := parentFile + "one_shot: {env: {BASE_MODE: [batch]}, args: [--once]}\n"
+	oneShotParent := strings.TrimSuffix(parentFile, "}") + `, "one_shot": {"env": {"BASE_MODE": ["batch"]}, "args": ["--once"]}}`
 	t.Run("args read the inherited session.process", func(t *testing.T) {
-		p, err := mustSet(t, files("base", parentFile, "child", "name: child\nextends: base\none_shot: {args: [--once]}\n")).Get("child")
+		p, err := mustSet(t, files("base", parentFile, "child", `{"name": "child", "extends": "base", "one_shot": {"args": ["--once"]}}`)).Get("child")
 		if err != nil {
 			t.Fatalf("Get(child): %v", err)
 		}
@@ -220,7 +209,7 @@ func TestLoadSetExtendsOneShot(t *testing.T) {
 		}
 	})
 	t.Run("a child that leaves one_shot out inherits it", func(t *testing.T) {
-		p, err := mustSet(t, files("base", oneShotParent, "child", "name: child\nextends: base\n")).Get("child")
+		p, err := mustSet(t, files("base", oneShotParent, "child", `{"name": "child", "extends": "base"}`)).Get("child")
 		if err != nil {
 			t.Fatalf("Get(child): %v", err)
 		}
@@ -229,7 +218,7 @@ func TestLoadSetExtendsOneShot(t *testing.T) {
 		}
 	})
 	t.Run("a child's one_shot replaces the parent's whole", func(t *testing.T) {
-		p, err := mustSet(t, files("base", oneShotParent, "child", "name: child\nextends: base\none_shot: {args: [-q]}\n")).Get("child")
+		p, err := mustSet(t, files("base", oneShotParent, "child", `{"name": "child", "extends": "base", "one_shot": {"args": ["-q"]}}`)).Get("child")
 		if err != nil {
 			t.Fatalf("Get(child): %v", err)
 		}
@@ -238,7 +227,7 @@ func TestLoadSetExtendsOneShot(t *testing.T) {
 		}
 	})
 	t.Run("a session without process under inherited args is refused", func(t *testing.T) {
-		_, err := mustSet(t, files("base", oneShotParent, "child", "name: child\nextends: base\nsession: {env: CHILD_ID}\n")).Get("child")
+		_, err := mustSet(t, files("base", oneShotParent, "child", `{"name": "child", "extends": "base", "session": {"env": "CHILD_ID"}}`)).Get("child")
 		if le, ok := errors.AsType[*LoadError](err); !ok || le.Provider != "child" || le.Key != "one_shot.args" {
 			t.Errorf("Get(child) = %v, want a one_shot.args LoadError for child", err)
 		}
@@ -251,9 +240,9 @@ func TestLoadSetExtendsRefuses(t *testing.T) {
 		layer fstest.MapFS
 		want  string
 	}{
-		{"unknown parent", files("child", "name: child\nextends: nowhere\n"), "extends: no provider nowhere"},
-		{"a chain", files("base", parentFile, "mid", "name: mid\nextends: base\n", "child", "name: child\nextends: mid\n"), "extends: provider mid extends another"},
-		{"an invalid parent", files("base", "name: base\nsurprise: 1\n", "child", "name: child\nextends: base\n"), "extends: provider base is invalid"},
+		{"unknown parent", files("child", `{"name": "child", "extends": "nowhere"}`), "extends: no provider nowhere"},
+		{"a chain", files("base", parentFile, "mid", `{"name": "mid", "extends": "base"}`, "child", `{"name": "child", "extends": "mid"}`), "extends: provider mid extends another"},
+		{"an invalid parent", files("base", `{"name": "base", "surprise": 1}`, "child", `{"name": "child", "extends": "base"}`), "extends: provider base is invalid"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
