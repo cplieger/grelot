@@ -375,3 +375,18 @@ func TestFiles_editedMeanwhile(t *testing.T) {
 		ann.ok("", "show", id, "--to", dir)
 	})
 }
+
+// "`show --to` writes an empty file over the last copy of something that was taken back": it does not.
+func TestShowTo_takenBack(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	id, dir := ann.post("@eve", "计划", "the last copy of it\n"), t.TempDir()
+	file := eve.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
+	was := folder(t, dir)[filepath.Base(file)]
+	ann.doc(id, "a part", "text")
+	ann.ok("", "drop", id)
+	eve.ok("", "show", id, "--to", dir).says(id+" was taken back", "Written: ").silent("Written: " + file)
+	if now := folder(t, dir); now[filepath.Base(file)] != was || len(now) != 2 {
+		t.Errorf("the folder holds %q now", now)
+	}
+}

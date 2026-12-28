@@ -73,7 +73,10 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 	}{Written: []string{}}
 	var file, why string
 	var reasons []string
-	for _, id := range append([]int64{id}, all...) {
+	if !top.Item.TakenBack { // it has no text any more, and a file can be the last copy of it
+		all = append([]int64{id}, all...)
+	}
+	for _, id := range all {
 		file, why, err = r.writeItem(ctx, id, folder)
 		switch {
 		case err != nil:
@@ -119,6 +122,9 @@ func (r *run) documentsIn(ctx context.Context, top *wire.Shown) (all []int64, er
 
 func (r *run) wrote(top *wire.Shown, files []string) {
 	r.status(top.Status)
+	if top.Item.TakenBack {
+		r.out.say("%d was taken back, and is not written.", top.Item.ID)
+	}
 	for _, file := range files {
 		r.out.say("Written: %s", file)
 	}
