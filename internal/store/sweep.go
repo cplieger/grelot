@@ -1,0 +1,53 @@
+//go:build linux
+
+package store
+
+import "context"
+
+// Sweep ends the roots whose time is over, each with all that lies in it and in a
+// save of its own, and returns them.
+func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
+	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
+		return each[int64](ctx, w, "select id from items where ends_at <= ? order by ends_at limit 1000", w.now)
+	})
+	var gone []int64
+	for _, id := range due {
+		var over bool
+		if over, err = saved(ctx, s, func(ctx context.Context, w work) (bool, error) { return w.end(ctx, id) }); err != nil {
+			break
+		}
+		if over {
+			gone = append(gone, id)
+		}
+	}
+	return gone, err
+}
+
+// end ends a root when its time is still over. One with work or a question in it
+// stays whole: what has to be left of those is not written yet.
+func (w work) end(ctx context.Context, root int64) (bool, error) {
+	r, alone, found, err := w.ending(ctx, root)
+	if err != nil || !found {
+		return false, err
+	}
+	if end, ends := r.Ends(); !ends || end.After(w.time()) {
+		return false, w.reckon(ctx, root)
+	}
+	if !alone {
+		return false, nil
+	}
+	return true, w.run(ctx, "delete from items where root = ?", root)
+}
+
+// waitsFor works out anew the ends of what was sent to an agent that has still to
+// read it, when the agent went or came back.
+func (w work) waitsFor(ctx context.Context, agent int64) error {
+	roots, err := each[int64](ctx, w, `select distinct i.root from news n join items i on i.id = n.item join receivers v on v.item = i.root and v.agent = n.agent
+		where n.agent = ? and n.printed_at is null`, agent)
+	for _, root := range roots {
+		if err == nil {
+			err = w.reckon(ctx, root)
+		}
+	}
+	return err
+}

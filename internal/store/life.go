@@ -89,6 +89,9 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	g = Gone{Agent: id, Name: name}
 	g.Free, err = each[int64](ctx, w, `update items set owner = null, begun_at = null, free_at = ?2
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`, id, w.now)
+	if err == nil {
+		err = w.waitsFor(ctx, id)
+	}
 	if err != nil {
 		return g, err
 	}

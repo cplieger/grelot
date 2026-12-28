@@ -133,9 +133,13 @@ func (w work) release(ctx context.Context, name string) error {
 // comeBack gives an agent its new session. Where another was before, nothing wakes
 // this one yet, and what waits for it can wake it anew.
 func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) error {
-	return w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
+	err := w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
 		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6, signalled_at, null)
 		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts), same)
+	if err != nil || a.Ended.IsZero() {
+		return err
+	}
+	return w.waitsFor(ctx, a.ID)
 }
 
 // Set changes what an agent says about itself. What is empty stays, and nil paths
