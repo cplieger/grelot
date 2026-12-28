@@ -3,6 +3,8 @@
 package main_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"maps"
 	"os"
@@ -51,7 +53,7 @@ func write(t *testing.T, file, text string) {
 func apart(t *testing.T, id, file string) (line, text string) {
 	t.Helper()
 	line, text, _ = strings.Cut(file, "\n")
-	if !regexp.MustCompile(`^<!-- grelot ` + id + ` \S+ [0-9a-f]{16} -->$`).MatchString(line) {
+	if !regexp.MustCompile(`^<!-- grelot ` + id + ` \S+ [0-9a-f]{16} [0-9a-f]{16} -->$`).MatchString(line) {
 		t.Fatalf("the first line for item %s is %q", id, line)
 	}
 	return line, text
@@ -221,7 +223,11 @@ func TestShowTo_whatIsThere(t *testing.T) {
 	otherFile := ann.ok("", "show", other, "--to", first).id(`Written: (\S+)`)
 	outside := filepath.Join(t.TempDir(), "outside.md")
 	write(t, outside, "not to be touched")
-	mark := func(tag string) string { return strings.Replace(line, words[3], tag, 1) + "\nthe plan\n" }
+	mark := func(tag string) string { // the second sum is one over all that stands before it
+		says := strings.Join([]string{words[2], tag, words[4]}, " ")
+		sum := sha256.Sum256([]byte(says))
+		return "<!-- grelot " + says + " " + hex.EncodeToString(sum[:8]) + " -->\nthe plan\n"
+	}
 	if err := os.WriteFile(file, []byte(line+"\nthe plan\nmore\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -232,13 +238,14 @@ func TestShowTo_whatIsThere(t *testing.T) {
 		left  string // why it is left, none for a file that is current or written anew
 		now   string // what it holds then
 	}{
-		"an older one":             {mark(count + "-" + epoch), false, "", "the plan\nmore\n"},
-		"a newer one":              {mark("99-" + epoch), false, "", "the plan\n"},
-		"one from before a backup": {mark("1-0123456789ab"), false, "a backup was put back", "the plan\n"},
-		"a file of somebody's own": {"# My notes\n", false, "it is not one that grelot wrote for this item", ""},
-		"the file of another item": {folder(t, first)[filepath.Base(otherFile)], false, "it is not one that grelot wrote for this item", ""},
-		"a link out of the folder": {outside, true, "it is no file, but leads elsewhere", ""},
-		"an empty one":             {"", false, "it is not one that grelot wrote for this item", ""},
+		"an older one":               {mark(count + "-" + epoch), false, "", "the plan\nmore\n"},
+		"a newer one":                {mark("99-" + epoch), false, "", "the plan\n"},
+		"one from before a backup":   {mark("1-0123456789ab"), false, "a backup was put back", "the plan\n"},
+		"one whose line was changed": {strings.Replace(line, words[3], "99-"+epoch, 1) + "\nthe plan\n", false, "its first line was changed", ""},
+		"a file of somebody's own":   {"# My notes\n", false, "it is not one that grelot wrote for this item", ""},
+		"the file of another item":   {folder(t, first)[filepath.Base(otherFile)], false, "it is not one that grelot wrote for this item", ""},
+		"a link out of the folder":   {outside, true, "it is no file, but leads elsewhere", ""},
+		"an empty one":               {"", false, "it is not one that grelot wrote for this item", ""},
 	} {
 		t.Run(what, func(t *testing.T) {
 			dir := t.TempDir()

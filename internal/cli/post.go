@@ -132,27 +132,39 @@ func (r *run) change(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	from, marked := firstOf(c.text)
-	tag := from.tag
-	switch {
-	case !marked:
-		tag, err = r.stateOf(ctx, id, &c)
-	case from.item != id:
-		err = usagef("the file holds item %d, and not %d", from.item, id)
-	default:
-		c.text = c.text[len(from.line):]
-	}
+	from, err := r.fromFile(id, &c)
 	if err != nil {
 		return err
 	}
-	if marked {
-		r.asked.file = c.file
+	if from == nil {
+		var tag string
+		if tag, err = r.stateOf(ctx, id, &c); err == nil {
+			_, err = r.posts(ctx, save(id, tag, &c.ChangeItem), c.text, c.done)
+		}
+		return err
 	}
-	got, err := r.posts(ctx, save(id, tag, &c.ChangeItem), c.text, c.done)
-	if marked && c.file != "" {
-		return r.savedFrom(&c, tag, got, err)
+	r.asked.file = c.file
+	got, err := r.posts(ctx, save(id, from.tag, &c.ChangeItem), c.text, c.done)
+	return r.savedFrom(&c, from.tag, got, err)
+}
+
+// fromFile takes the first line off a text that comes from a file of show --to. It is nil for any
+// other text.
+func (r *run) fromFile(id int64, c *changing) (*origin, error) {
+	if c.file == "" && strings.HasPrefix(c.text, lineBegins) { // it would keep its old first line
+		return nil, usagef("this is the text of a file that grelot wrote: give it with --file=<file>, so that the file can be saved again")
 	}
-	return err
+	from, err := firstOf(c.text)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("the first line of %s was changed, so that nobody knows which state the text is from. Nothing was saved. Write the item out anew: %s", c.file, r.beside(id, c.file))
+	case from == nil:
+		return nil, nil //nolint:nilnil // as firstOf
+	case from.item != id:
+		return nil, usagef("the file holds item %d, and not %d", from.item, id)
+	}
+	c.text = c.text[len(from.line):]
+	return from, nil
 }
 
 // reads takes the text of a change and the place that it names.
@@ -398,7 +410,7 @@ func (r *run) textOf(file string, most int) (string, error) {
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%s cannot be read: %w", what, err)
-	case len(data) >= maxRead(most) || len(text)-lineOf(text) > most:
+	case len(data) >= maxRead(most) || len(firstLines.ReplaceAllString(text, "")) > most:
 		return "", fmt.Errorf("the text has more than %s. Shorten it, or push it and say where it lies", size(most))
 	case strings.TrimSpace(text) == "":
 		return "", errNoText

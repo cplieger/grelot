@@ -52,7 +52,8 @@ func Replace(file string, was, data []byte) (err error) {
 	defer root.Close()
 	afterOpen(dir)
 	same := func() error { return unchanged(root, name, was) }
-	if err := same(); err != nil {
+	err = same()
+	if err != nil {
 		return err
 	}
 	tmp, f, err := createTemp(root, name)

@@ -380,7 +380,7 @@ func TestChange(t *testing.T) {
 			t.Errorf("the file is %s, want %s", file, want)
 		}
 		b, err := os.ReadFile(file)
-		if err != nil || !regexp.MustCompile(`^<!-- grelot `+id+` \S+ \S+ -->\nthe version is 3$`).Match(b) {
+		if err != nil || !regexp.MustCompile(`^<!-- grelot `+id+` \S+ \S+ \S+ -->\nthe version is 3$`).Match(b) {
 			t.Fatalf("the file holds %q, %v", b, err)
 		}
 		if err := os.WriteFile(file, append(b, "\nand more"...), 0o600); err != nil {

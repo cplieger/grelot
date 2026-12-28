@@ -25,22 +25,29 @@ type origin struct {
 	item int64
 }
 
-var firstLines = regexp.MustCompile(`^<!-- grelot (\d+) ([A-Za-z0-9_.:-]+) ([0-9a-f]{16}) -->\r?\n`)
+const lineBegins = "<!-- grelot "
 
-// firstOf reads the first line of a text, where it is such a one.
-func firstOf(text string) (f origin, marked bool) {
-	m := firstLines.FindStringSubmatch(text)
-	if len(m) != 4 {
-		return f, false
+var firstLines = regexp.MustCompile("^" + lineBegins + `(\d+) ([A-Za-z0-9_.:-]+) ([0-9a-f]{16}) ([0-9a-f]{16}) -->\r?\n`)
+
+// errLine is a first line that says something else than show --to has written.
+var errLine = errors.New("its first line was changed")
+
+// firstOf reads the first line of a text, nil where it is not one of ours. A sum over all that it says
+// shows that nobody has written another state or another item into it.
+func firstOf(text string) (*origin, error) {
+	if !strings.HasPrefix(text, lineBegins) {
+		return nil, nil //nolint:nilnil // a text without such a line is no mistake
 	}
-	return origin{line: m[0], item: number(m[1]), tag: m[2], sum: m[3]}, true
+	m := firstLines.FindStringSubmatch(text)
+	if len(m) != 5 || m[4] != sum(m[1]+" "+m[2]+" "+m[3]) {
+		return nil, errLine
+	}
+	return &origin{line: m[0], item: number(m[1]), tag: m[2], sum: m[3]}, nil
 }
 
-// lineOf is how long that line is, 0 without one.
-func lineOf(text string) int { f, _ := firstOf(text); return len(f.line) }
-
 func newLine(id int64, tag, text string) string {
-	return fmt.Sprintf("<!-- grelot %d %s %s -->\n", id, tag, sum(text))
+	says := fmt.Sprintf("%d %s %s", id, tag, sum(text))
+	return lineBegins + says + " " + sum(says) + " -->\n"
 }
 
 // sum is the same for two texts that would be saved as one.
@@ -170,9 +177,11 @@ func (r *run) there(file string, now *wire.Shown) (was []byte, why string, curre
 
 func (r *run) standing(text string, now *wire.Shown, file string) (why string, current bool) {
 	id := int64(now.Item.ID)
-	f, marked := firstOf(text)
+	f, err := firstOf(text)
 	switch {
-	case !marked || f.item != id:
+	case err != nil:
+		return err.Error() + ". " + r.beside(id, file) + " writes what grelot has beside it", false
+	case f == nil || f.item != id:
 		return "it is not one that grelot wrote for this item", false
 	case sum(text[len(f.line):]) != f.sum:
 		return fmt.Sprintf("somebody has changed it and not saved it. %s saves it, and %s writes what grelot has beside it",
@@ -216,8 +225,11 @@ func remarkOnce(file, was, tag, saved string) error {
 		return err
 	}
 	text := string(jsonfile.Text(data))
-	f, marked := firstOf(text)
-	if !marked || f.tag != was {
+	f, err := firstOf(text)
+	if err != nil {
+		return err
+	}
+	if f == nil || f.tag != was {
 		return errors.New("its first line is another one by now")
 	}
 	line := newLine(f.item, tag, saved)
