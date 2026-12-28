@@ -51,7 +51,9 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work or a question, and not a message."},
 	store.TakenBack:       {Status: http.StatusConflict, Remediation: "It was taken back. Post a new one."},
 	store.HourOver:        {Status: http.StatusConflict, Remediation: "A message can be changed or taken back for an hour. Answer it instead: that reaches everybody who had it."},
-	store.TooDeep:         {Status: http.StatusConflict, Detail: facts, Remediation: "It lies as many levels down as there are. Answer it, or put this into an item above."},
+	store.TooDeep:         {Status: http.StatusConflict, Detail: facts, Remediation: "Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above."},
+	store.InItself:        {Status: http.StatusConflict, Remediation: "An item cannot lie in itself, or in something that lies in it."},
+	store.OtherReaders:    {Status: http.StatusConflict, Remediation: "Not exactly the same agents could read it there. What was sent to certain agents stays among them."},
 	store.Restored:        {Status: http.StatusConflict, Remediation: "A backup was put back since. Ask for the inbox again."},
 
 	store.SearchTooSlow: {Status: http.StatusUnprocessableEntity, Remediation: "There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find."},
@@ -91,7 +93,7 @@ func refusal(err error, r *row) error {
 			out.Code = httpwire.CodeBadQuery
 		}
 		out.Fields = fieldsOf(e, e.Problem)
-	case store.NoAgent, store.RepositoryTaken, store.CannotRead:
+	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NoItem:
 		out.Fields = fieldsOf(e, out.Code)
 	case store.Newer:
 		out.Code = httpwire.CodeStaleVersion

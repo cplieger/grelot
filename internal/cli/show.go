@@ -4,12 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -233,51 +228,4 @@ func (r *run) readers(all []wire.Reader) {
 	}
 	r.sayAll("Read by %s.", read)
 	r.sayAll("Not yet read by %s.", not)
-}
-
-// marked is the first line of a file that show --to wrote: which item it is, and in which
-// state.
-var marked = regexp.MustCompile(`^<!-- grelot (\d+) ([A-Za-z0-9_.:-]+) -->\r?\n`)
-
-func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
-	var got wire.Shown
-	body, err := r.ask(ctx, get(itemPath(id)), &got)
-	if err != nil {
-		return err
-	}
-	file := filepath.Join(folder, fmt.Sprintf("%d-%s.md", id, fileName(got.Item.Title)))
-	if err = os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // the caller's own folder, for its own tools
-		return fmt.Errorf("the folder cannot be made: %w", err)
-	}
-	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // as above
-	if errors.Is(err, fs.ErrExist) {
-		return fmt.Errorf("%s is there already, and what you may have changed in it is not thrown away. Name another folder, or delete the file", file)
-	}
-	if err == nil {
-		_, err = fmt.Fprintf(f, "<!-- grelot %d %s -->\n%s", id, got.Tag, got.Item.Text)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("the file cannot be written: %w", err)
-	}
-	if r.asJSON {
-		r.out.json(body)
-		return nil
-	}
-	r.status(got.Status)
-	r.out.say("Written: %s", file)
-	otherwise := fmt.Sprintf("change %d and --file, with the path in the quotes that your shell wants", id)
-	r.out.say("Save it back with %s. Leave its first line as it is.", r.toRun(otherwise, cmdChange, digits(id), opt("file", file)))
-	return nil
-}
-
-// fileName is a title as a part of a file's name on every system.
-func fileName(title string) string {
-	words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
-	})
-	name := strings.Join(words, "-")
-	return strings.Trim(cmp.Or(name[:min(len(name), 60)], "item"), "-")
 }

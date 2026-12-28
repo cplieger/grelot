@@ -40,7 +40,8 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := r.describe(ctx, *desc); err != nil {
+	err = r.describe(ctx, *desc)
+	if err != nil {
 		return err
 	}
 	n := wire.NewItem{
@@ -50,13 +51,14 @@ func (r *run) post(ctx context.Context, args []string) error {
 	for _, name := range at.to {
 		n.To = append(n.To, wire.Name(name))
 	}
-	return r.posts(ctx, makes(n), text, func(p *wire.Posted) string {
+	_, err = r.posts(ctx, makes(n), text, func(p *wire.Posted) string {
 		done := fmt.Sprintf("Posted %d %s.%s", p.Item.ID, lies(&p.Item), isYours(&p.Item))
 		if *desc != "" && r.helper != "" {
 			done += " A helper has no description of its own, so --desc is not kept."
 		}
 		return done
 	})
+	return err
 }
 
 // isYours says of a document of one's own how it is read and saved.
@@ -99,42 +101,85 @@ func (r *run) reply(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return r.posts(ctx, makes(wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text)}), text, func(p *wire.Posted) string {
+	_, err = r.posts(ctx, makes(wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text)}), text, func(p *wire.Posted) string {
 		return fmt.Sprintf("%d answers %d.", p.Item.ID, id)
 	})
+	return err
+}
+
+// changing is a change as its command says it.
+type changing struct {
+	wire.ChangeItem
+	text  string // its first line can name the state that it comes from
+	file  string
+	title string
+	in    string
 }
 
 func (r *run) change(ctx context.Context, args []string) error {
-	fs := r.flags()
-	file, title, doc := fs.String("file", "", ""), fs.String("title", "", ""), fs.Bool("doc", false, "")
+	fs, c := r.flags(), changing{}
+	fs.StringVar(&c.file, "file", "", "")
+	fs.StringVar(&c.title, "title", "", "")
+	fs.StringVar(&c.in, "in", "", "")
+	fs.BoolVar(&c.Document, "doc", false, "")
 	id, err := r.oneItem(ctx, fs, args, 1)
+	if err == nil {
+		err = r.reads(ctx, &c)
+	}
 	if err != nil {
 		return err
 	}
-	to := wire.ChangeItem{Document: *doc}
-	text, err := r.textOf(*file, maxDocument)
-	switch missing := errors.Is(err, errNoText); {
-	case missing && *title == "" && !*doc:
+	from, marked := firstOf(c.text)
+	tag := from.tag
+	switch {
+	case !marked:
+		tag, err = r.stateOf(ctx, id, &c)
+	case from.item != id:
+		err = usagef("the file holds item %d, and not %d", from.item, id)
+	default:
+		c.text = c.text[len(from.line):]
+	}
+	if err != nil {
+		return err
+	}
+	if marked {
+		r.asked.file = c.file
+	}
+	got, err := r.posts(ctx, save(id, tag, &c.ChangeItem), c.text, c.done)
+	if marked && c.file != "" {
+		return r.savedFrom(&c, tag, got, err)
+	}
+	return err
+}
+
+// reads takes the text of a change and the place that it names.
+func (r *run) reads(ctx context.Context, c *changing) (err error) {
+	if c.Path, c.In, err = r.placeOf(ctx, c.in); err != nil {
+		return err
+	}
+	if c.title != "" {
+		c.Title = (*wire.Line)(&c.title)
+	}
+	switch c.text, err = r.textOf(c.file, maxDocument); {
+	case err == nil:
+		c.Text = (*wire.Text)(&c.text)
+	case !errors.Is(err, errNoText):
+		return err
+	case c.ChangeItem == wire.ChangeItem{}:
 		return usagef("%s, or --title='<title>'", errNoText)
-	case err != nil && !missing:
-		return err
-	case !missing:
-		to.Text = (*wire.Text)(&text)
 	}
-	if *title != "" {
-		to.Title = (*wire.Line)(title)
+	return nil
+}
+
+func (c *changing) done(p *wire.Posted) string {
+	done := fmt.Sprintf("Changed %d.", p.Item.ID)
+	if c.Document {
+		done += isYours(&p.Item)
 	}
-	tag, err := r.stateOf(ctx, id, &text)
-	if err != nil {
-		return err
+	if c.in != "" {
+		done += fmt.Sprintf(" It lies %s now.", lies(&p.Item))
 	}
-	return r.posts(ctx, save(id, tag, &to), text, func(p *wire.Posted) string {
-		done := fmt.Sprintf("Changed %d.", id)
-		if *doc {
-			done += isYours(&p.Item)
-		}
-		return done
-	})
+	return done
 }
 
 // take makes a document one's own that nobody has.
@@ -185,7 +230,8 @@ func (r *run) hands(ctx context.Context, item, call string, body any, done func(
 	r.asked.item = number(item)
 	c := post(itemPath(r.asked.item)+call, body)
 	c.Makes, c.Timeout = true, makeTime
-	return r.posts(ctx, c, "", done)
+	_, err := r.posts(ctx, c, "", done)
+	return err
 }
 
 func (r *run) drop(ctx context.Context, args []string) error {
@@ -193,28 +239,35 @@ func (r *run) drop(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return r.posts(ctx, post(itemPath(id)+"/drop", nil), "", func(*wire.Posted) string {
+	_, err = r.posts(ctx, post(itemPath(id)+"/drop", nil), "", func(*wire.Posted) string {
 		return fmt.Sprintf("Taken back: %d. Its answers stay, and a reason is kept only with work.", id)
 	})
+	return err
 }
 
-// stateOf is the state that a change of an item is made from: the one that the first line of its
-// text names, which it takes off, or the one that the item is in now.
-func (r *run) stateOf(ctx context.Context, id int64, text *string) (tag string, err error) {
-	if m := marked.FindStringSubmatch(*text); m != nil {
-		if number(m[1]) != id {
-			return "", usagef("the file holds item %s, and not %d", m[1], id)
-		}
-		*text = (*text)[len(m[0]):]
-		return m[2], nil
+// placeOf is where --in puts an item: at a path, or into another item.
+func (r *run) placeOf(ctx context.Context, in string) (wire.Path, wire.Number, error) {
+	if in == "" {
+		return "", 0, nil
 	}
+	item := r.asked.item
+	at, err := r.spotOf(ctx, in)
+	r.asked.item, r.asked.in = item, at.item
+	if err == nil && len(at.to) > 0 {
+		err = usagef("--in takes a path or the number of an item: what was sent to certain agents stays among them")
+	}
+	return wire.Path(at.path), wire.Number(at.item), err
+}
+
+// stateOf is the state that an item is in now, for a change that names none.
+func (r *run) stateOf(ctx context.Context, id int64, c *changing) (tag string, err error) {
 	var now wire.Shown
 	look := get(itemPath(id), "limit", "1")
 	look.Passive = true
 	if _, err := r.ask(ctx, look, &now); err != nil {
 		return "", err
 	}
-	if now.Item.Document && *text != "" {
+	if now.Item.Document && c.Text != nil {
 		return "", plainText(&now)
 	}
 	return now.Tag, nil
@@ -234,14 +287,14 @@ func plainText(now *wire.Shown) error {
 }
 
 // posts makes a call that posts or changes something, and says who hears of it.
-func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(*wire.Posted) string) error {
+func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(*wire.Posted) string) (*wire.Posted, error) {
 	r.asked.doubt = fmt.Sprintf("Nobody knows whether it was done: look with `grelot show %d`", r.asked.item)
 	if c.Makes && (r.command == cmdPost || r.command == cmdReply) {
 		r.asked.doubt = "Nobody knows whether it was saved: `grelot show mine` lists what you have posted. Send it again only if it is not there"
 	}
 	var got wire.Posted
 	if err := r.answer(ctx, c, &got); err != nil {
-		return err
+		return &got, err
 	}
 	r.out.say("%s", done(&got))
 	switch {
@@ -259,7 +312,7 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 			r.out.say("Agents on other machines cannot read %s: %s.", f.Token, instead)
 		}
 	}
-	return nil
+	return &got, nil
 }
 
 func (r *run) hearers(p *wire.Posted) {
@@ -331,7 +384,7 @@ func (r *run) textOf(file string, most int) (string, error) {
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%s cannot be read: %w", what, err)
-	case len(data) >= maxRead(most) || len(marked.ReplaceAllString(text, "")) > most:
+	case len(data) >= maxRead(most) || len(text)-lineOf(text) > most:
 		return "", fmt.Errorf("the text has more than %s. Shorten it, or push it and say where it lies", size(most))
 	case strings.TrimSpace(text) == "":
 		return "", errNoText

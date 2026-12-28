@@ -22,23 +22,32 @@ type Edit struct {
 	// Attempt is the same for the same change sent again, and for nothing else. Empty for one
 	// that nobody sends again.
 	Attempt  string
+	To       Spot // the path or the item where it lies from now on
 	By       rule.Who
 	Item     int64
 	Document bool // a message becomes a document
 }
 
-// may says whether it is up to whoever sends the change to make it.
-func (e *Edit) may(i rule.Item) rule.No { return i.Belongs(e.By) }
+func (e *Edit) words() bool { return e.Title != nil || e.Text != nil || e.Document }
 
-// Change gives an item another title or text, or makes a document of a message. The same change
-// sent again does nothing, unless another one came in between. A new title or text is a word.
+// may says whether it is up to whoever sends the change to make it.
+func (e *Edit) may(i rule.Item) rule.No {
+	if e.words() {
+		return i.Belongs(e.By)
+	}
+	return i.Move(e.By)
+}
+
+// Change gives an item another title or text, makes a document of a message, or puts it somewhere
+// else. The same change sent again does nothing, unless another one came in between. A new title or
+// text is a word, and so is a new place.
 //
 // Who had read a message gets it once more, as it reached them, and who had not finds only the
 // new text. Who is called in it and was not woken by it is woken now. Of a document hears only
 // who is called in it for the first time, and its owner when the user has saved it.
 func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
-	if e.Title == nil && e.Text == nil && !e.Document {
-		return Posted{}, invalid("", errcode.FieldRequired)
+	if err := e.check(); err != nil {
+		return Posted{}, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.reached(ctx, e.By, e.Item)
@@ -67,11 +76,31 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	})
 }
 
+func (e *Edit) check() error {
+	switch {
+	case e.To.Path != "" && e.To.Item != 0:
+		return invalid("in", errcode.FieldDuplicate)
+	case e.To.Path != "":
+		return checkPath("path", e.To.Path)
+	case e.To.Item == 0 && !e.words():
+		return invalid("", errcode.FieldRequired)
+	}
+	return nil
+}
+
 // allowed says whether an item can be changed in this way now. One that becomes a document is one
 // from here on, so that its text can be a longer one, at any time.
 func (w work) allowed(n *node, e Edit) error {
 	if e.Document && !n.Document && !n.TakenBack {
 		n.Document, n.Owner = true, e.By.Agent
+	}
+	if e.To != (Spot{}) {
+		if err := n.refuse(n.Move(e.By)); err != nil {
+			return err
+		}
+	}
+	if !e.words() {
+		return nil
 	}
 	if err := n.refuse(n.Change(e.By, w.time())); err != nil {
 		return err
@@ -102,7 +131,29 @@ func (w work) lastChange(ctx context.Context, id int64) (c change, err error) {
 	return c, err
 }
 
-func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
+// edit makes the change. Each part of it says who hears of it.
+func (w work) edit(ctx context.Context, n node, e Edit) (p Posted, err error) {
+	err = w.run(ctx, "update items set "+changedNow+" where id = ?1", n.id, w.now, e.By.Agent, orNull(e.From), orNull(e.Attempt))
+	if err == nil && e.words() {
+		p, err = w.reword(ctx, n, e)
+	}
+	if err == nil && e.To != (Spot{}) {
+		var there Posted
+		there, err = w.put(ctx, &n, e.By, e.To)
+		p.Woken, p.Quiet = append(p.Woken, there.Woken...), append(p.Quiet, there.Quiet...)
+	}
+	if err == nil {
+		err = w.reckon(ctx, n.root)
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	p.Item, err = w.as(ctx, n.id)
+	return p, err
+}
+
+// reword gives an item its new title and text, and makes it a document where it becomes one.
+func (w work) reword(ctx context.Context, n node, e Edit) (Posted, error) {
 	var hadTitle, hadText string
 	var was bool // a document
 	_, err := scanned(ctx, w, []any{&hadTitle, &hadText, &was}, "select title, text, document from items where id = ?", n.id)
@@ -110,20 +161,16 @@ func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 		return Posted{}, err
 	}
 	title, text := *cmp.Or(e.Title, &hadTitle), *cmp.Or(e.Text, &hadText)
-	if n.Document && title == "" {
+	switch {
+	case n.Document && title == "":
 		return Posted{}, invalid("title", errcode.FieldRequired)
+	case title == hadTitle && text == hadText && n.Document == was:
+		return Posted{}, nil
 	}
-	err = w.run(ctx, "update items set title = ?2, text = ?3, document = ?8, owner = ?9, keep = iif(?8, null, keep), "+changedNow+" where id = ?1",
-		n.id, title, text, w.now, e.By.Agent, orNull(e.From), orNull(e.Attempt), n.Document, orNull(n.Owner))
-	if err != nil {
-		return Posted{}, err
+	err = w.run(ctx, "update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep) where id = ?1", n.id, title, text, n.Document, orNull(n.Owner))
+	if err == nil {
+		err = w.word(ctx, n.root)
 	}
-	if title == hadTitle && text == hadText && n.Document == was {
-		var p Posted
-		p.Item, err = w.as(ctx, n.id)
-		return p, err
-	}
-	err = w.word(ctx, n.root)
 	if err != nil {
 		return Posted{}, err
 	}
@@ -145,7 +192,7 @@ func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 	if err != nil {
 		return Posted{}, err
 	}
-	return w.tell(ctx, n.id, n.root, news, cannot, calls)
+	return w.told(ctx, n.id, news, cannot, calls)
 }
 
 // word notes that something was said in a root.
@@ -229,8 +276,8 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error)
 			err = n.refuse(n.Change(by, w.time()))
 		}
 		if err == nil {
-			err = w.run(ctx, "update items set title = ?2, text = ?3, taken_back_at = ?4, document = 0, owner = null, free_at = null, "+changedNow+" where id = ?1",
-				id, "", "", w.now, by.Agent, nil, nil)
+			err = w.run(ctx, "update items set taken_back_at = ?2, title = '', text = '', document = 0, owner = null, free_at = null, "+changedNow+" where id = ?1",
+				id, w.now, by.Agent, nil, nil)
 		}
 		if err == nil && n.Document {
 			err = w.word(ctx, n.root)
@@ -279,7 +326,7 @@ func (w work) takeNews(ctx context.Context, id int64) ([]had, error) {
 
 const (
 	// changedNow is what every change of an item leaves behind: a state that it never was in.
-	changedNow = "revision = revision + 1, changed_at = ?4, changed_by = ?5, changed_from = ?6, attempt = ?7"
+	changedNow = "revision = revision + 1, changed_at = ?2, changed_by = ?3, changed_from = ?4, attempt = ?5"
 	lastChange = `select i.revision || '-' || (select mark from clock), coalesce(i.changed_from, ''), coalesce(i.attempt, ''), a.name, coalesce(i.changed_at, i.created_at)
 		from items i join agents a on a.id = coalesce(i.changed_by, i.author) where i.id = ?`
 	takeNews = `delete from news where item = ?1 and agent in (select id from agents where ended_at is null or ends_at > ?2)

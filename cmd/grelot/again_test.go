@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -143,6 +144,19 @@ func TestChange_noAnswer(t *testing.T) {
 			}
 			eve.ok("", "inbox").says("the new text")
 			eve.ok("", "inbox").says("nothing new")
+
+			if restarts {
+				return
+			}
+			sent.Store(1) // the proxy lets all through
+			plan, dir := ann.doc("/workspace/x", "a plan", "one\n"), t.TempDir()
+			file := ann.ok("", "show", plan, "--to", dir).id(`Written: (\S+)`)
+			for _, line := range []string{"two\n", "three\n"} { // each save leaves the line that the next one needs
+				write(t, file, folder(t, dir)[filepath.Base(file)]+line)
+				sent.Store(0)
+				ann.ok("", "change", plan, "--file", file).says("Changed "+plan, "was saved already")
+			}
+			eve.ok("", "show", plan).says("| one\n", "| two\n", "| three\n")
 		})
 	}
 }

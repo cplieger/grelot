@@ -56,6 +56,18 @@ func (r Readers) Can(agent int64) bool {
 	return r.Everybody || agent == User || agent == r.Author || slices.Contains(r.Sent, agent)
 }
 
+// Same reports whether exactly the same agents can read both.
+func (r Readers) Same(o Readers) bool {
+	if r.Everybody || o.Everybody {
+		return r.Everybody && o.Everybody
+	}
+	return r.within(o) && o.within(r)
+}
+
+func (r Readers) within(o Readers) bool {
+	return o.Can(r.Author) && !slices.ContainsFunc(r.Sent, func(agent int64) bool { return !o.Can(agent) })
+}
+
 // Event is an item that is new at a place, inside another item or as an answer.
 // Everybody who may have to hear of it is named, each for the reason they have.
 type Event struct {

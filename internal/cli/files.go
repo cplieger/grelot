@@ -1,0 +1,240 @@
+package cli
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/cplieger/grelot/internal/jsonfile"
+	"github.com/cplieger/grelot/internal/statefile"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// origin is what the first line of a file says that show --to wrote.
+type origin struct {
+	line string // with its end
+	tag  string // the state that the text is from
+	sum  string // of the text
+	item int64
+}
+
+var firstLines = regexp.MustCompile(`^<!-- grelot (\d+) ([A-Za-z0-9_.:-]+) ([0-9a-f]{16}) -->\r?\n`)
+
+// firstOf reads the first line of a text, where it is such a one.
+func firstOf(text string) (f origin, marked bool) {
+	m := firstLines.FindStringSubmatch(text)
+	if len(m) != 4 {
+		return f, false
+	}
+	return origin{line: m[0], item: number(m[1]), tag: m[2], sum: m[3]}, true
+}
+
+// lineOf is how long that line is, 0 without one.
+func lineOf(text string) int { f, _ := firstOf(text); return len(f.line) }
+
+func newLine(id int64, tag, text string) string {
+	return fmt.Sprintf("<!-- grelot %d %s %s -->\n", id, tag, sum(text))
+}
+
+// sum is the same for two texts that would be saved as one.
+func sum(text string) string {
+	s := sha256.Sum256([]byte(strings.ReplaceAll(text, "\r\n", "\n")))
+	return hex.EncodeToString(s[:8])
+}
+
+// writeOut writes an item and each document in it as files into a folder. What somebody has changed
+// in one of them and not saved is never written over.
+func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
+	var top wire.Shown
+	if _, err := r.ask(ctx, get(itemPath(id)), &top); err != nil {
+		return err
+	}
+	all, err := r.documentsIn(ctx, &top)
+	if err != nil {
+		return err
+	}
+	files := struct {
+		Written []string `json:"written"`
+		Left    []string `json:"left,omitempty"`
+	}{Written: []string{}}
+	var file, why string
+	var reasons []string
+	for _, id := range append([]int64{id}, all...) {
+		file, why, err = r.writeItem(ctx, id, folder)
+		switch {
+		case err != nil:
+			return err
+		case why != "":
+			files.Left, reasons = append(files.Left, file), append(reasons, why)
+		default:
+			files.Written = append(files.Written, file)
+		}
+	}
+	if r.asJSON {
+		err = r.outJSON(files)
+	} else {
+		r.wrote(&top, files.Written)
+	}
+	for i, file := range files.Left {
+		r.errs.say("grelot: %s is left as it is: %s", file, reasons[i])
+	}
+	if err == nil && len(files.Left) > 0 {
+		err = &exitError{exitFailed}
+	}
+	return err
+}
+
+// documentsIn are the documents in an opened item, at every level.
+func (r *run) documentsIn(ctx context.Context, top *wire.Shown) (all []int64, err error) {
+	for part := *top; ; {
+		for i := range part.Inside {
+			if part.Inside[i].Document {
+				all = append(all, int64(part.Inside[i].ID))
+			}
+		}
+		if part.Next == 0 {
+			return all, nil
+		}
+		c := get(itemPath(int64(top.Item.ID)), "after", digits(int64(part.Next)))
+		c.Passive, part = true, wire.Shown{}
+		if _, err := r.ask(ctx, c, &part); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (r *run) wrote(top *wire.Shown, files []string) {
+	r.status(top.Status)
+	for _, file := range files {
+		r.out.say("Written: %s", file)
+	}
+	if len(files) == 0 {
+		return
+	}
+	id := digits(int64(top.Item.ID))
+	if name := filepath.Base(files[0]); len(files) > 1 || !strings.HasPrefix(name, id+"-") {
+		id, _, _ = strings.Cut(name, "-")
+	}
+	otherwise := fmt.Sprintf("change %s and --file, with the path in the quotes that your shell wants", id)
+	r.out.say("Save one back with its number, as in %s. Leave its first line as it is.", r.toRun(otherwise, cmdChange, id, opt("file", files[0])))
+}
+
+// writeItem writes one item, and says why it did not when the file there is not one to write over.
+func (r *run) writeItem(ctx context.Context, id int64, folder string) (file, why string, err error) {
+	var got wire.Shown
+	c := get(itemPath(id), "limit", "1")
+	c.Passive = true
+	if _, err = r.ask(ctx, c, &got); err != nil {
+		return "", "", err
+	}
+	file = filepath.Join(folder, fileName(&got.Item))
+	why, current, err := r.there(file, &got)
+	if err != nil || why != "" || current {
+		return file, why, err
+	}
+	if err = statefile.Replace(file, []byte(newLine(id, got.Tag, got.Item.Text)+got.Item.Text)); err != nil {
+		return file, "", fmt.Errorf("%s cannot be written: %w", file, err)
+	}
+	return file, "", nil
+}
+
+// there looks at what lies where an item is to be written: why it has to be left as it is, or that it
+// is current already.
+func (r *run) there(file string, now *wire.Shown) (why string, current bool, err error) {
+	info, err := os.Lstat(file)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "", false, nil
+	case err == nil && !info.Mode().IsRegular():
+		return "it is no file, but leads elsewhere", false, nil
+	}
+	var data []byte
+	if err == nil {
+		data, err = statefile.Read(file, int64(maxRead(maxDocument)))
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("%s cannot be read: %w", file, err)
+	}
+	why, current = r.standing(string(jsonfile.Text(data)), now, file)
+	return why, current, nil
+}
+
+func (r *run) standing(text string, now *wire.Shown, file string) (why string, current bool) {
+	id := int64(now.Item.ID)
+	f, marked := firstOf(text)
+	switch {
+	case !marked || f.item != id:
+		return "it is not one that grelot wrote for this item", false
+	case sum(text[len(f.line):]) != f.sum:
+		return fmt.Sprintf("somebody has changed it and not saved it. %s saves it, and %s writes what grelot has beside it",
+			r.toRun(fmt.Sprintf("change %d with --file", id), cmdChange, digits(id), opt("file", file)), r.beside(id, file)), false
+	case f.tag == now.Tag:
+		return "", true
+	}
+	before, epoch := wire.Tag(f.tag).Parts()
+	count, same := wire.Tag(now.Tag).Parts()
+	if epoch != same {
+		return "a backup was put back into grelot since, so the file can be the newer one. " + r.beside(id, file) + " writes what grelot has beside it", false
+	}
+	return "", before > count
+}
+
+// beside is the command that writes an item into a folder beside a file of it.
+func (r *run) beside(id int64, file string) string {
+	folder := filepath.Join(filepath.Dir(file), digits(id)+"-now")
+	return r.toRun(fmt.Sprintf("show %d with --to and another folder", id), "show", digits(id), opt("to", folder))
+}
+
+// remark gives a file that was saved its new first line, so that it can be saved again. What
+// somebody has written into it since stays, and still counts as not saved.
+func remark(file, was, tag, saved string) error {
+	file, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return err
+	}
+	data, err := statefile.Read(file, int64(maxRead(maxDocument)))
+	if err != nil {
+		return err
+	}
+	text := string(jsonfile.Text(data))
+	f, marked := firstOf(text)
+	if !marked || f.tag != was {
+		return errors.New("its first line is another one by now")
+	}
+	line := newLine(f.item, tag, saved)
+	if strings.HasSuffix(f.line, "\r\n") {
+		line = strings.TrimSuffix(line, "\n") + "\r\n"
+	}
+	return statefile.Replace(file, []byte(line+text[len(f.line):]))
+}
+
+// fileName is the name of the file of an item, right on every system: its number and its title in
+// small letters, digits and hyphens.
+func fileName(i *wire.Item) string {
+	words := strings.FieldsFunc(strings.ToLower(i.Title), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	title, number := cmp.Or(strings.Join(words, "-"), "item"), digits(int64(i.ID))
+	most := 80 - len(number+"-.md")
+	return number + "-" + strings.Trim(title[:min(len(title), most)], "-") + ".md"
+}
+
+// savedFrom gives a file that a change came from its new first line, once the change is saved.
+func (r *run) savedFrom(c *changing, was string, got *wire.Posted, err error) error {
+	if ended, ok := errors.AsType[*exitError](err); err != nil && (!ok || ended.code != exitOK) {
+		return err
+	}
+	if lost := remark(c.file, was, got.Tag, c.text); lost != nil {
+		r.errs.say("grelot: %d is saved, but %s cannot have its new first line: %s. Before you change it again, write it anew: %s",
+			got.Item.ID, c.file, lost, r.beside(int64(got.Item.ID), c.file))
+		return &exitError{exitFailed}
+	}
+	return err
+}

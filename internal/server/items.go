@@ -63,8 +63,9 @@ func itemRows() []row {
 			Description: explained("Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.",
 				"`title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
+				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.InItself, store.OtherReaders, store.TooDeep},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
@@ -140,7 +141,7 @@ func onlyAnswers(b *wire.NewItem) error {
 func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.ChangeItem]) (wire.Posted, error) {
 	p, err := s.store.Change(ctx, store.Edit{
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
-		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document,
+		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document, To: store.Spot{Path: string(c.Body.Path), Item: int64(c.Body.In)},
 	})
 	return postedOf(p), err
 }

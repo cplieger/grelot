@@ -119,7 +119,7 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 			return Posted{}, err
 		}
 		l := leaf{by: r.By, text: r.Text, answers: to.id, parent: to.id, depth: to.depth + 1}
-		if (to.answers != 0 && !to.holds) || to.depth == rule.MaxDepth {
+		if to.answers != 0 && !to.holds && to.parent != 0 || to.depth == rule.MaxDepth { // an answer that was moved can be a root
 			l.parent, l.depth = to.parent, to.depth
 		}
 		p, err := w.add(ctx, to, l, calls)
@@ -191,15 +191,22 @@ func (w work) speaker(ctx context.Context, by rule.Who) (Agent, error) {
 	return w.living(ctx, by.Agent)
 }
 
+// newAt is an item that is new at a path, and those who may have to hear of it.
+func (w work) newAt(ctx context.Context, path string, by rule.Who, named []rule.Who) (e rule.Event, err error) {
+	e = rule.Event{By: by, Named: named, Readers: rule.Readers{Everybody: true}}
+	if e.Follow, err = w.around(ctx, path, true); err == nil {
+		e.Paths, err = w.around(ctx, path, false)
+	}
+	return e, err
+}
+
 // postAt makes a new root.
 func (w work) postAt(ctx context.Context, me Agent, n New, calls people) (Posted, error) {
 	e := rule.Event{By: n.By, Named: calls.who, Readers: rule.Readers{Everybody: true}}
 	var err error
 	switch {
 	case n.Where.Path != "":
-		if e.Follow, err = w.around(ctx, n.Where.Path, true); err == nil {
-			e.Paths, err = w.around(ctx, n.Where.Path, false)
-		}
+		e, err = w.newAt(ctx, n.Where.Path, n.By, calls.who)
 	case n.Where.Everyone:
 		e.Sent, err = each[int64](ctx, w, "select id from agents where id > 1 and ended_at is null order by name")
 	default:
@@ -269,23 +276,29 @@ type leaf struct {
 	document bool
 }
 
+// newIn is an item that is new in another, and those who may have to hear of it.
+func (w work) newIn(ctx context.Context, in node, by rule.Who, named []rule.Who) (rule.Event, error) {
+	above, ids, err := w.above(ctx, in.id)
+	if err != nil {
+		return rule.Event{}, err
+	}
+	e := rule.Event{By: by, Readers: in.readers, Named: named, Keeper: []rule.Who{rule.Keeper(above)}}
+	e.Follow, err = each[int64](ctx, w, followersOf, list(ids))
+	if err == nil && !in.holds && by.Is(in.Author) {
+		e.Had, err = w.had(ctx, in.id)
+	}
+	return e, err
+}
+
 // add puts an item inside another. to is the one it was said to, which is the one
 // it lies in, or lies beside it.
 func (w work) add(ctx context.Context, to node, l leaf, calls people) (Posted, error) {
-	above, ids, err := w.above(ctx, to.id)
+	e, err := w.newIn(ctx, to, l.by, calls.who)
 	if err != nil {
 		return Posted{}, err
 	}
-	e := rule.Event{By: l.by, Readers: to.readers, Named: calls.who, Keeper: []rule.Who{rule.Keeper(above)}}
 	if l.answers != 0 {
 		e.Answered = []rule.Who{to.Author}
-	}
-	e.Follow, err = each[int64](ctx, w, followersOf, list(ids))
-	if err == nil && !to.holds && l.by.Is(to.Author) {
-		e.Had, err = w.had(ctx, to.id)
-	}
-	if err != nil {
-		return Posted{}, err
 	}
 	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner)
 		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null)) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document)

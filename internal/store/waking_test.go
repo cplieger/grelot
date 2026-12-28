@@ -348,6 +348,64 @@ func TestWaking(t *testing.T) {
 			},
 			heard{woken: why{"jim": rule.Given}, quiet: why{}},
 		},
+		"moved to a path": {
+			func(c *cast) store.Posted {
+				id := c.post("ann", store.Where{Path: "/elsewhere"}, "for @eve and @works").Item.ID
+				return c.move("ann", id, store.Spot{Path: "/workspace/x"})
+			},
+			heard{woken: following, quiet: why{"works-above": rule.AtPath}},
+		},
+		"moved to a path where all have had it": {
+			func(c *cast) store.Posted {
+				return c.move("ann", c.post("ann", atX, "").Item.ID, store.Spot{Path: "/workspace/x/cmd"})
+			},
+			heard{woken: why{}, quiet: why{"works-below": rule.AtPath}},
+		},
+		"moved to where it lies already": {
+			func(c *cast) store.Posted {
+				return c.move("ann", c.post("ann", atX, "").Item.ID, store.Spot{Path: "/workspace/x"})
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
+		"moved into something that somebody keeps and another one follows": {
+			func(c *cast) store.Posted {
+				root := c.document("eve", store.Where{Path: "/elsewhere"}, "").ID
+				ok(c.t, c.Follow(c.t.Context(), c.id["far"], store.Spot{Item: root}))
+				return c.move("ann", c.post("ann", store.Where{Path: "/elsewhere"}, "").Item.ID, store.Spot{Item: root})
+			},
+			heard{woken: why{"eve": rule.Keeps, "far": rule.Follows}, quiet: why{}},
+		},
+		"moved into one's own message": {
+			func(c *cast) store.Posted {
+				root := c.post("ann", atX, "@eve").Item.ID
+				return c.move("ann", c.post("ann", store.Where{Path: "/elsewhere"}, "@eve").Item.ID, store.Spot{Item: root})
+			},
+			heard{woken: why{"follows": rule.Added, "follows-above": rule.Added}, quiet: why{"works": rule.Added, "works-above": rule.Added}},
+		},
+		"a document that its owner moves, for who wrote it": {
+			func(c *cast) store.Posted {
+				d := c.document("follows", store.Where{Path: "/elsewhere"}, "").ID
+				c.hand("follows", d, "ann")
+				return c.move("ann", d, store.Spot{Path: "/workspace/x"})
+			},
+			heard{woken: why{"follows-above": rule.Follows}, quiet: atPath},
+		},
+		"moved and changed at once": {
+			func(c *cast) store.Posted {
+				id := c.post("ann", store.Where{Path: "/elsewhere"}, "").Item.ID
+				p, err := c.Change(c.t.Context(), store.Edit{By: c.by("ann"), Item: id, Text: new("for @eve and @follows"), To: store.Spot{Path: "/workspace/x"}})
+				ok(c.t, err)
+				return p
+			},
+			heard{woken: why{"eve": rule.Named, "follows": rule.Named, "follows-above": rule.Follows}, quiet: atPath},
+		},
+		"what is private, moved to the same agents": {
+			func(c *cast) store.Posted {
+				one := c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item.ID
+				return c.move("far", c.post("far", store.Where{To: []string{"ann", "eve"}}, "").Item.ID, store.Spot{Item: one})
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
 		"a private document that calls one who cannot read it": {
 			func(c *cast) store.Posted { return c.save("ann", c.document("ann", toEve, "").ID, "for @joe") },
 			heard{woken: why{}, quiet: why{}, cannot: []string{"joe"}},

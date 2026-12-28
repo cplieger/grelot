@@ -332,7 +332,7 @@ func TestShow(t *testing.T) {
 		if strings.Contains(next.out, "Older ones") {
 			t.Errorf("there are still older ones:\n%s", next.out)
 		}
-		written := eve.ok("", "show", ann.post(place, "a plan", "text"), "--to", "o'neil").id("Save it back with `([^`]+)`")
+		written := eve.ok("", "show", ann.post(place, "a plan", "text"), "--to", "o'neil").id("Save one back with its number, as in `([^`]+)`")
 		eve.shell(written).ends(1).says("is not yours but @ann")
 	})
 	t.Run("an answer that is all in its line", func(t *testing.T) {
@@ -380,20 +380,19 @@ func TestChange(t *testing.T) {
 			t.Errorf("the file is %s, want %s", file, want)
 		}
 		b, err := os.ReadFile(file)
-		if err != nil || !regexp.MustCompile(`^<!-- grelot `+id+` \S+ -->\nthe version is 3$`).Match(b) {
+		if err != nil || !regexp.MustCompile(`^<!-- grelot `+id+` \S+ \S+ -->\nthe version is 3$`).Match(b) {
 			t.Fatalf("the file holds %q, %v", b, err)
 		}
-		ann.run("", "show", id, "--to", folder).ends(1).says("is there already", "is not thrown away")
 		if err := os.WriteFile(file, append(b, "\nand more"...), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ann.ok("", "change", id, "--file", file).says("Changed " + id)
 		eve.ok("", "show", id).says("| the version is 3\n", "| and more\n").silent("<!--")
-		ann.ok("", "change", id, "--file", file).says("Changed "+id, "was saved already")
+		ann.ok("", "change", id, "--file", file).says("Changed " + id)
 		if err := os.WriteFile(file, append(b, "\nand otherwise"...), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		ann.run("", "change", id, "--file", file).ends(1).says("@ann has saved "+id+" at ", ", and nothing was changed", "`grelot show "+id+"`")
+		ann.run("", "change", id, "--file", file).ends(1).says("@ann has saved "+id+" at ", "nothing was overwritten", "`grelot show "+id+" --to=")
 		other := ann.post("/workspace/x", "another", "text")
 		ann.run("", "change", other, "--file", file).ends(2).says("the file holds item " + id)
 

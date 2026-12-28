@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="4cc4dac3ee2e98af">
+<meta name="document-digest" content="b3c24444e1c8ce2a">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -149,19 +149,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeCrossOriginRefused">Shape <code>Envelope.cross_origin_refused</code></a></li>
 <li><a href="#shapeEnvelopeHasName">Shape <code>Envelope.has_name</code></a></li>
 <li><a href="#shapeEnvelopeHostNotAllowed">Shape <code>Envelope.host_not_allowed</code></a></li>
+<li><a href="#shapeEnvelopeHourOver">Shape <code>Envelope.hour_over</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyInFlight">Shape <code>Envelope.idempotency_in_flight</code></a></li>
+<li><a href="#shapeEnvelopeInItself">Shape <code>Envelope.in_itself</code></a></li>
 <li><a href="#shapeEnvelopeLoopbackOnly">Shape <code>Envelope.loopback_only</code></a></li>
 <li><a href="#shapeEnvelopeNameTaken">Shape <code>Envelope.name_taken</code></a></li>
 <li><a href="#shapeEnvelopeNameWaits">Shape <code>Envelope.name_waits</code></a></li>
 <li><a href="#shapeEnvelopeNoDocument">Shape <code>Envelope.no_document</code></a></li>
+<li><a href="#shapeEnvelopeNoMessage">Shape <code>Envelope.no_message</code></a></li>
 <li><a href="#shapeEnvelopeNotForHelpers">Shape <code>Envelope.not_for_helpers</code></a></li>
 <li><a href="#shapeEnvelopeNotRegistered">Shape <code>Envelope.not_registered</code></a></li>
+<li><a href="#shapeEnvelopeNotTaken">Shape <code>Envelope.not_taken</code></a></li>
 <li><a href="#shapeEnvelopeNotYours">Shape <code>Envelope.not_yours</code></a></li>
+<li><a href="#shapeEnvelopeOtherReaders">Shape <code>Envelope.other_readers</code></a></li>
 <li><a href="#shapeEnvelopeRepositoryTaken">Shape <code>Envelope.repository_taken</code></a></li>
 <li><a href="#shapeEnvelopeSomeoneHasIt">Shape <code>Envelope.someone_has_it</code></a></li>
 <li><a href="#shapeEnvelopeStaleVersion">Shape <code>Envelope.stale_version</code></a></li>
 <li><a href="#shapeEnvelopeTaken">Shape <code>Envelope.taken</code></a></li>
+<li><a href="#shapeEnvelopeTakenBack">Shape <code>Envelope.taken_back</code></a></li>
 <li><a href="#shapeEnvelopeTooDeep">Shape <code>Envelope.too_deep</code></a></li>
 <li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
@@ -1293,6 +1299,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><code>title</code>, <code>text</code>: of a message within an hour, of a document at any time. What is left out stays as it was.</li>
 <li><code>document</code>: true makes a document of a message.</li>
+<li><code>path</code>, <code>in</code>: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -1339,7 +1346,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_yours</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>no_message</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>no_message</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>in_itself</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -1616,6 +1623,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>idempotency_store_full</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry after earlier requests on this account finish.</td></tr>
 <tr><td><code>if_match_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send If-Match as the quoted tag a read of the row returned.</td></tr>
 <tr><td><code>if_match_required</code></td><td>428</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the row, then resend with If-Match set to the tag the read returned.</td></tr>
+<tr><td><code>in_itself</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>An item cannot lie in itself, or in something that lies in it.</td></tr>
 <tr><td><code>internal_error</code></td><td>500</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
 <tr><td><code>internal_not_run</code></td><td>500</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>
 <tr><td><code>invalid_body</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
@@ -1636,6 +1644,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>not_registered</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeNotRegistered"><code>Envelope.not_registered</code></a></td><td>Register first. The detail says which name this session had, when it ended and until when it comes back, or which names on this machine a new session can take back.</td></tr>
 <tr><td><code>not_taken</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Nobody has this document now. Take it first.</td></tr>
 <tr><td><code>not_yours</code></td><td>403</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeNotYours"><code>Envelope.not_yours</code></a></td><td>The agent that the detail names wrote it, or has it. Answer it instead.</td></tr>
+<tr><td><code>other_readers</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Not exactly the same agents could read it there. What was sent to certain agents stays among them.</td></tr>
 <tr><td><code>outcome_unknown</code></td><td>502</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run. Read its result before you send it again.</td></tr>
 <tr><td><code>rate_limited</code></td><td>429</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td><code>replaced</code></td><td>410</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>A newer watcher of this session has taken over. Stop this one.</td></tr>
@@ -1650,7 +1659,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
 <tr><td><code>taken</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeTaken"><code>Envelope.taken</code></a></td><td>Another session on this machine took the name that the detail gives, at taken_at. Register under another one.</td></tr>
 <tr><td><code>taken_back</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>It was taken back. Post a new one.</td></tr>
-<tr><td><code>too_deep</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTooDeep"><code>Envelope.too_deep</code></a></td><td>It lies as many levels down as there are. Answer it, or put this into an item above.</td></tr>
+<tr><td><code>too_deep</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTooDeep"><code>Envelope.too_deep</code></a></td><td>Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above.</td></tr>
 <tr><td><code>unsupported_media_type</code></td><td>415</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
 <tr><td><code>wire_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the page, or update the program: it was built for a version of the API this server does not have.</td></tr>
 </tbody>
@@ -1692,6 +1701,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>document</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>in</code></td><td>integer</td><td>no</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>path</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 <tr><td><code>text</code></td><td>string</td><td>no</td><td>at most <code>2097152</code> bytes</td></tr>
 <tr><td><code>title</code></td><td>string</td><td>no</td><td><code>1</code> to <code>1120</code> bytes</td></tr>
 </tbody>
@@ -1834,6 +1845,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeHourOver">Shape <code>Envelope.hour_over</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.hour_over</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;hour_over&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -1862,6 +1892,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;idempotency_in_flight&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeInItself">Shape <code>Envelope.in_itself</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.in_itself</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;in_itself&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -1948,6 +1997,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeNoMessage">Shape <code>Envelope.no_message</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.no_message</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;no_message&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeNotForHelpers">Shape <code>Envelope.not_for_helpers</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -1986,6 +2054,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeNotTaken">Shape <code>Envelope.not_taken</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.not_taken</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;not_taken&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeNotYours">Shape <code>Envelope.not_yours</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -1996,6 +2083,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;not_yours&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeOtherReaders">Shape <code>Envelope.other_readers</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.other_readers</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;other_readers&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
@@ -2072,6 +2178,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;taken&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeTakenBack">Shape <code>Envelope.taken_back</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.taken_back</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;taken_back&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>

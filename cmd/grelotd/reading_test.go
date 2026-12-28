@@ -52,6 +52,7 @@ func TestWhoCanRead(t *testing.T) {
 			}
 		}
 	}
+	own := c.joe.post(wire.NewItem{Path: "/elsewhere", Title: "of joe"})
 	change := wire.ChangeItem{Text: new(wire.Text("x"))}
 	for name, call := range map[string]func(wire.Number) refusal{
 		"opened":    func(id wire.Number) refusal { return c.joe.refused("no_item", "GET", itemPath(id, ""), nil) },
@@ -63,6 +64,12 @@ func TestWhoCanRead(t *testing.T) {
 		"taken":      func(id wire.Number) refusal { return c.joe.refused("no_item", "POST", itemPath(id, "/take"), nil) },
 		"given": func(id wire.Number) refusal {
 			return c.joe.refused("no_item", "POST", itemPath(id, "/give"), wire.GiveItem{To: "joe"})
+		},
+		"moved": func(id wire.Number) refusal {
+			return c.joe.refused("no_item", "PUT", itemPath(id, ""), wire.ChangeItem{Path: "/workspace/x"}, ifMatch("1"))
+		},
+		"made the place of another": func(id wire.Number) refusal {
+			return c.joe.refused("no_item", "PUT", itemPath(own.Item.ID, ""), wire.ChangeItem{In: id}, ifMatch(own.Tag))
 		},
 		"put into": func(id wire.Number) refusal {
 			return c.joe.refused("no_item", "POST", "/api/items", wire.NewItem{In: id, Title: "x"})
@@ -78,7 +85,7 @@ func TestWhoCanRead(t *testing.T) {
 		for _, id := range items {
 			hidden := call(id)
 			hidden.RequestID, none.RequestID = "", ""
-			if hidden.Code != none.Code || hidden.status != none.status || hidden.Message != none.Message || hidden.Remediation != none.Remediation || len(hidden.Detail)+len(hidden.Fields) != 0 {
+			if hidden.Code != none.Code || hidden.status != none.status || hidden.Message != none.Message || hidden.Remediation != none.Remediation || len(hidden.Detail) != 0 || !slices.Equal(hidden.Fields, none.Fields) {
 				t.Errorf("%s: %+v tells that there is an item %d, for none it says %+v", name, hidden, id, none)
 			}
 		}

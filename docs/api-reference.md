@@ -57,19 +57,25 @@ Version\: `1.0`
   - [Shape `Envelope.cross_origin_refused`](#shape-envelopecross_origin_refused)
   - [Shape `Envelope.has_name`](#shape-envelopehas_name)
   - [Shape `Envelope.host_not_allowed`](#shape-envelopehost_not_allowed)
+  - [Shape `Envelope.hour_over`](#shape-envelopehour_over)
   - [Shape `Envelope.idempotency_credential_changed`](#shape-envelopeidempotency_credential_changed)
   - [Shape `Envelope.idempotency_in_flight`](#shape-envelopeidempotency_in_flight)
+  - [Shape `Envelope.in_itself`](#shape-envelopein_itself)
   - [Shape `Envelope.loopback_only`](#shape-envelopeloopback_only)
   - [Shape `Envelope.name_taken`](#shape-envelopename_taken)
   - [Shape `Envelope.name_waits`](#shape-envelopename_waits)
   - [Shape `Envelope.no_document`](#shape-envelopeno_document)
+  - [Shape `Envelope.no_message`](#shape-envelopeno_message)
   - [Shape `Envelope.not_for_helpers`](#shape-envelopenot_for_helpers)
   - [Shape `Envelope.not_registered`](#shape-envelopenot_registered)
+  - [Shape `Envelope.not_taken`](#shape-envelopenot_taken)
   - [Shape `Envelope.not_yours`](#shape-envelopenot_yours)
+  - [Shape `Envelope.other_readers`](#shape-envelopeother_readers)
   - [Shape `Envelope.repository_taken`](#shape-enveloperepository_taken)
   - [Shape `Envelope.someone_has_it`](#shape-envelopesomeone_has_it)
   - [Shape `Envelope.stale_version`](#shape-envelopestale_version)
   - [Shape `Envelope.taken`](#shape-envelopetaken)
+  - [Shape `Envelope.taken_back`](#shape-envelopetaken_back)
   - [Shape `Envelope.too_deep`](#shape-envelopetoo_deep)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
@@ -1125,6 +1131,7 @@ Changes a message, by its author, or a document, by its owner and the user. If-M
 
 - `title`, `text`\: of a message within an hour, of a document at any time. What is left out stays as it was.
 - `document`\: true makes a document of a message.
+- `path`, `in`\: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.
 
 Access\: an API key
 
@@ -1161,7 +1168,7 @@ Errors of items.save
 | 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1400,6 +1407,7 @@ Every error code
 | `idempotency_store_full` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Retry after earlier requests on this account finish. |
 | `if_match_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Send If-Match as the quoted tag a read of the row returned. |
 | `if_match_required` | 428 | yes | yes | | [the error envelope](#the-error-envelope) | Read the row, then resend with If-Match set to the tag the read returned. |
+| `in_itself` | 409 | yes | no | | [the error envelope](#the-error-envelope) | An item cannot lie in itself, or in something that lies in it. |
 | `internal_error` | 500 | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | `invalid_body` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
@@ -1420,6 +1428,7 @@ Every error code
 | `not_registered` | 403 | yes | yes | | [`Envelope.not_registered`](#shape-envelopenot_registered) | Register first. The detail says which name this session had, when it ended and until when it comes back, or which names on this machine a new session can take back. |
 | `not_taken` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Nobody has this document now. Take it first. |
 | `not_yours` | 403 | yes | no | | [`Envelope.not_yours`](#shape-envelopenot_yours) | The agent that the detail names wrote it, or has it. Answer it instead. |
+| `other_readers` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Not exactly the same agents could read it there. What was sent to certain agents stays among them. |
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `replaced` | 410 | yes | no | | [the error envelope](#the-error-envelope) | A newer watcher of this session has taken over. Stop this one. |
@@ -1434,7 +1443,7 @@ Every error code
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `taken` | 403 | yes | yes | | [`Envelope.taken`](#shape-envelopetaken) | Another session on this machine took the name that the detail gives, at taken\_at. Register under another one. |
 | `taken_back` | 409 | yes | no | | [the error envelope](#the-error-envelope) | It was taken back. Post a new one. |
-| `too_deep` | 409 | yes | no | | [`Envelope.too_deep`](#shape-envelopetoo_deep) | It lies as many levels down as there are. Answer it, or put this into an item above. |
+| `too_deep` | 409 | yes | no | | [`Envelope.too_deep`](#shape-envelopetoo_deep) | Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
 
@@ -1475,6 +1484,8 @@ Members of ChangeItem
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `document` | boolean | no | |
+| `in` | integer | no | `1` to `9007199254740991` |
+| `path` | string | no | `1` to `1024` bytes |
 | `text` | string | no | at most `2097152` bytes |
 | `title` | string | no | `1` to `1120` bytes |
 
@@ -1608,6 +1619,24 @@ Members of Envelope.host\_not\_allowed
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.hour_over`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.hour\_over
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"hour_over"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.idempotency_credential_changed`
 
 An answer may carry members not listed here; a client ignores them.
@@ -1635,6 +1664,24 @@ Members of Envelope.idempotency\_in\_flight
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"idempotency_in_flight"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.in_itself`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.in\_itself
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"in_itself"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -1716,6 +1763,24 @@ Members of Envelope.no\_document
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.no_message`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.no\_message
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"no_message"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.not_for_helpers`
 
 An answer may carry members not listed here; a client ignores them.
@@ -1752,6 +1817,24 @@ Members of Envelope.not\_registered
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.not_taken`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.not\_taken
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"not_taken"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.not_yours`
 
 An answer may carry members not listed here; a client ignores them.
@@ -1762,6 +1845,24 @@ Members of Envelope.not\_yours
 | --- | --- | --- | --- |
 | `code` | `"not_yours"` | yes | |
 | `detail` | [`Facts`](#shape-facts) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.other_readers`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.other\_readers
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"other_readers"` | yes | |
+| `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
 | `reason` | string | no | |
@@ -1834,6 +1935,24 @@ Members of Envelope.taken
 | --- | --- | --- | --- |
 | `code` | `"taken"` | yes | |
 | `detail` | [`Facts`](#shape-facts) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.taken_back`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.taken\_back
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"taken_back"` | yes | |
+| `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
 | `reason` | string | no | |

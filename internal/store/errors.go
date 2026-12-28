@@ -3,6 +3,7 @@
 package store
 
 import (
+	"errors"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -33,6 +34,8 @@ const (
 	Newer           errcode.Code = "newer"           // Name has saved it since
 	SearchTooSlow   errcode.Code = "search_too_slow" // it was ended before it had looked through all
 	TooDeep         errcode.Code = "too_deep"        // nothing goes deeper than Most levels
+	InItself        errcode.Code = "in_itself"       // it would lie in itself, or in what lies in it
+	OtherReaders    errcode.Code = "other_readers"   // not exactly the same agents could read it there
 	Restored        errcode.Code = "restored"        // the page or the wake is from before a backup was put back
 )
 
@@ -76,6 +79,14 @@ func (e *Error) Error() string {
 }
 
 func refuse(code errcode.Code, f Facts) error { return &Error{Code: code, Facts: f} }
+
+// within says of a refusal which part of the call it is about.
+func within(err error, field string) error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		e.Field = field
+	}
+	return err
+}
 
 func invalid(field string, p errcode.Code) error {
 	return refuse(Invalid, Facts{Field: field, Problem: p})

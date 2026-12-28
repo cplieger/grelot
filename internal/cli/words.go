@@ -16,6 +16,8 @@ import (
 // asked is what a command has named to the server, which repeats none of it in a refusal.
 type asked struct {
 	item  int64
+	in    int64       // where it is moved to
+	file  string      // that it is saved from
 	name  string      // of an agent
 	names []string    // to whom it was sent
 	paths []placement // where one works
@@ -89,7 +91,9 @@ var sentences = map[string]any{
 	"name_waits":       sentence((*run).nameTaken),
 	"repository_taken": sentence((*run).repositoryTaken),
 	"no_agent":         "nobody is called @{whom}: `grelot who` lists all who are there",
-	"no_item":          "there is no item {item}, or none that you can read",
+	"no_item":          sentence((*run).noItem),
+	"in_itself":        "{item} cannot lie in itself, or in something that lies in it",
+	"other_readers":    "{item} stays where it is: not exactly the same agents could read it there. What was sent to certain agents stays among them",
 	"not_followed":     "you do not follow {what}: `grelot who '@<your name>'` shows what you follow",
 	"not_yours":        "{item} is not yours but @{name}'s. Say it in an answer: `grelot reply {item}`",
 	"not_taken":        "nobody has the document {item} now. Take it first: `grelot take {item}`",
@@ -99,7 +103,7 @@ var sentences = map[string]any{
 	"no_message":       "{item} is work or a question. This version of grelot changes only messages and documents",
 	"taken_back":       "{item} was taken back. Post a new one",
 	"hour_over":        "a message can be changed or taken back for one hour. Answer it: `grelot reply {item}` reaches everybody who had it",
-	"too_deep":         "{item} lies on the last of {most} levels. Answer it (`grelot reply {item}`), or post into an item above it",
+	"too_deep":         sentence((*run).tooDeep),
 	"restored":         "somebody has put a backup back, so this may come again: `grelot inbox`",
 	"search_too_slow":  "there is too much to look through in five seconds. Take a longer path or --since=<time>, or look at what one agent wrote: `grelot show '@<name>' --find='<word>'`",
 	"stale_version":    sentence((*run).stale),
@@ -171,12 +175,31 @@ func (r *run) say(words any, no *client.RefusedError) string {
 	).Replace(text)
 }
 
+func (r *run) noItem(no *client.RefusedError) string {
+	id := r.asked.item
+	if slices.ContainsFunc(no.Fields, func(f client.Field) bool { return f.Path == "in" }) {
+		id = r.asked.in
+	}
+	return fmt.Sprintf("there is no item %d, or none that you can read", id)
+}
+
+func (r *run) tooDeep(no *client.RefusedError) string {
+	if r.command == cmdChange {
+		return fmt.Sprintf("%d would lie too deep there: there are %d levels, counted with all that lies in it", r.asked.item, no.Facts.Most)
+	}
+	return r.say("{item} lies on the last of {most} levels. Answer it (`grelot reply {item}`), or post into an item above it", no)
+}
+
 // stale says who has changed an item since. Behind a try that may have been done, that can have been
 // oneself.
 func (r *run) stale(no *client.RefusedError) string {
 	text := fmt.Sprintf("@%s has saved %d at %s", no.Facts.Name, r.asked.item, at(no.Facts.SavedAt))
-	if no.Sent {
+	switch {
+	case no.Sent:
 		return text
+	case r.asked.file != "":
+		return text + fmt.Sprintf(", after the state that %s comes from, and nothing was overwritten. %s writes it as it is now: put the two together there, and save that file",
+			r.asked.file, r.beside(r.asked.item, r.asked.file))
 	}
 	return text + ", and nothing was changed. " + r.toRun("", "show", digits(r.asked.item)) + " gives it as it is now"
 }
@@ -280,7 +303,7 @@ const aPath = "the path"
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", "title": "the title", "text": "the text",
-	"keep_ms": "--keep", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"keep_ms": "--keep", "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 }
 
 func (r *run) wrongFields(no *client.RefusedError) string {

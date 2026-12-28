@@ -69,6 +69,8 @@ func Lists() map[string]Query {
 		"who had read it":             {takeNews, news},
 		"who changed it last":         {lastChange, items},
 		"who hears of it anew":        {forgetNews, news},
+		"all that is moved":           {moveTree, items},
+		"how deep it goes":            {deepestIn, items},
 		"what an end hangs on":        {endFacts, items},
 		"who has still to read":       {stillToRead, append(news, "receivers")},
 		"what waits for one":          {waiting, append(news, "receivers")},

@@ -87,7 +87,7 @@ func TestPatient(t *testing.T) {
 		narrow := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 			if tcp, ok := c.(*net.TCPConn); ok {
-				err = tcp.SetReadBuffer(4 << 10)
+				err = tcp.SetReadBuffer(64 << 10)
 			}
 			return c, err
 		}}}

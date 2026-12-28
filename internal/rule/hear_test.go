@@ -15,6 +15,29 @@ const (
 	eve
 )
 
+// "Its author counted", and the user can read everything.
+func TestReaders_Same(t *testing.T) {
+	all := rule.Readers{Everybody: true}
+	among := func(author int64, sent ...int64) rule.Readers { return rule.Readers{Author: author, Sent: sent} }
+	for name, c := range map[string]struct {
+		a, b rule.Readers
+		want bool
+	}{
+		"both can be read by all":           {all, all, true},
+		"one can be read by all":            {all, among(ann, bob), false},
+		"the other way round":               {among(ann, bob), among(bob, ann), true},
+		"one more":                          {among(ann, bob), among(ann, bob, cat), false},
+		"another author":                    {among(ann, bob), among(cat, bob), false},
+		"the user wrote it":                 {among(rule.User, ann, bob), among(ann, bob), true},
+		"the user was sent it":              {among(ann, bob, rule.User), among(ann, bob), true},
+		"the author was sent it too, twice": {among(ann, ann, bob, bob), among(bob, ann), true},
+	} {
+		if c.a.Same(c.b) != c.want || c.b.Same(c.a) != c.want {
+			t.Errorf("%s: want %v both ways", name, c.want)
+		}
+	}
+}
+
 func agent(id int64) rule.Who { return rule.Who{Agent: id} }
 func agents(ids ...int64) (w []rule.Who) {
 	for _, id := range ids {

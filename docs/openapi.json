@@ -89,6 +89,17 @@
           "document": {
             "type": "boolean"
           },
+          "in": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
+          },
           "text": {
             "maxLength": 2097152,
             "type": "string",
@@ -408,6 +419,51 @@
         ],
         "type": "object"
       },
+      "Envelope.hour_over": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "hour_over",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.idempotency_credential_changed": {
         "additionalProperties": true,
         "properties": {
@@ -458,6 +514,51 @@
         "properties": {
           "code": {
             "const": "idempotency_in_flight",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.in_itself": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "in_itself",
             "type": "string"
           },
           "detail": {
@@ -678,6 +779,51 @@
         ],
         "type": "object"
       },
+      "Envelope.no_message": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "no_message",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.not_for_helpers": {
         "additionalProperties": true,
         "properties": {
@@ -768,6 +914,51 @@
         ],
         "type": "object"
       },
+      "Envelope.not_taken": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "not_taken",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.not_yours": {
         "additionalProperties": true,
         "properties": {
@@ -777,6 +968,51 @@
           },
           "detail": {
             "$ref": "#/components/schemas/Facts"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.other_readers": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "other_readers",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
           },
           "fields": {
             "items": {
@@ -957,6 +1193,51 @@
           },
           "detail": {
             "$ref": "#/components/schemas/Facts"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.taken_back": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "taken_back",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
           },
           "fields": {
             "items": {
@@ -6732,7 +7013,7 @@
         }
       },
       "put": {
-        "description": "Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.\n\n- `title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.\n- `document`: true makes a document of a message.",
+        "description": "Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.\n\n- `title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.\n- `document`: true makes a document of a message.\n- `path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
         "operationId": "items.save",
         "parameters": [
           {
@@ -7013,22 +7294,49 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "not_taken",
-                        "no_message",
-                        "taken_back",
-                        "hour_over",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "hour_over": "#/components/schemas/Envelope.hour_over",
+                      "in_itself": "#/components/schemas/Envelope.in_itself",
+                      "no_message": "#/components/schemas/Envelope.no_message",
+                      "not_taken": "#/components/schemas/Envelope.not_taken",
+                      "other_readers": "#/components/schemas/Envelope.other_readers",
+                      "taken_back": "#/components/schemas/Envelope.taken_back",
+                      "too_deep": "#/components/schemas/Envelope.too_deep",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_taken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.no_message"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.taken_back"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.hour_over"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.in_itself"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.other_readers"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.too_deep"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
@@ -7038,6 +7346,9 @@
               "no_message",
               "taken_back",
               "hour_over",
+              "in_itself",
+              "other_readers",
+              "too_deep",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -11216,6 +11527,11 @@
       "remediation": "Read the row, then resend with If-Match set to the tag the read returned.",
       "status": 428
     },
+    "in_itself": {
+      "no_effect": true,
+      "remediation": "An item cannot lie in itself, or in something that lies in it.",
+      "status": 409
+    },
     "internal_error": {
       "no_effect": false,
       "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
@@ -11322,6 +11638,11 @@
       "remediation": "The agent that the detail names wrote it, or has it. Answer it instead.",
       "status": 403
     },
+    "other_readers": {
+      "no_effect": true,
+      "remediation": "Not exactly the same agents could read it there. What was sent to certain agents stays among them.",
+      "status": 409
+    },
     "outcome_unknown": {
       "no_effect": false,
       "remediation": "The request may have run. Read its result before you send it again.",
@@ -11397,7 +11718,7 @@
     },
     "too_deep": {
       "no_effect": true,
-      "remediation": "It lies as many levels down as there are. Answer it, or put this into an item above.",
+      "remediation": "Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above.",
       "status": 409
     },
     "unsupported_media_type": {

@@ -1,0 +1,115 @@
+//go:build linux
+
+package store
+
+import (
+	"context"
+	"slices"
+
+	"github.com/cplieger/grelot/internal/rule"
+)
+
+// put gives an item another place, with all that lies in it, and works out anew when the root it
+// lay in ends. Whoever would hear of a new item there and has not had this one hears of it. n lies
+// at the new place from here on.
+func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot) (Posted, error) {
+	var in node
+	if to.Item != 0 {
+		var err error
+		if in, err = w.placeIn(ctx, *n, by, to.Item); err != nil {
+			return Posted{}, err
+		}
+	} else if !n.readers.Everybody { // everybody can read what lies at a path
+		return Posted{}, refuse(OtherReaders, Facts{})
+	}
+	var path string
+	_, err := scanned(ctx, w, []any{&path}, "select coalesce(path, '') from items where id = ?", n.id)
+	if err != nil || n.parent == in.id && path == to.Path { // it lies there already
+		return Posted{}, err
+	}
+	was := n.root
+	n.parent, n.root = in.id, in.root
+	depth := in.depth + 1
+	if in.id == 0 {
+		n.root, depth = n.id, 0
+	}
+	err = w.run(ctx, moveTree, n.id, n.root, depth-n.depth, orNull(in.id), orNull(to.Path))
+	n.depth = depth
+	if err == nil {
+		err = w.run(ctx, "delete from receivers where item = ? and item <> ?", n.id, n.root)
+	}
+	if err == nil {
+		err = w.word(ctx, n.root)
+	}
+	if err == nil {
+		err = w.reckon(ctx, was)
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	return w.tellThere(ctx, n, by, in, to.Path)
+}
+
+// placeIn is the item to put another into. It refuses one that lies in it, one that other agents
+// can read, and one so deep down that something would lie too deep.
+func (w work) placeIn(ctx context.Context, n node, by rule.Who, id int64) (node, error) {
+	in, err := w.item(ctx, by.Agent, id)
+	if err != nil {
+		return in, within(err, "in")
+	}
+	_, above, err := w.above(ctx, in.id)
+	if err != nil {
+		return in, err
+	}
+	deepest, _, err := one[int](ctx, w, deepestIn, n.id)
+	switch {
+	case err != nil:
+		return in, err
+	case slices.Contains(above, n.id):
+		return in, refuse(InItself, Facts{})
+	case !n.readers.Same(in.readers):
+		return in, refuse(OtherReaders, Facts{})
+	case in.depth+1+deepest-n.depth > rule.MaxDepth:
+		return in, refuse(TooDeep, Facts{Most: rule.MaxDepth})
+	}
+	return in, nil
+}
+
+// tellThere tells those of an item that would hear of it if it were new where it lies now, and
+// have not had it. Who wrote it has.
+func (w work) tellThere(ctx context.Context, n *node, by rule.Who, in node, path string) (Posted, error) {
+	var title, text string
+	if _, err := scanned(ctx, w, []any{&title, &text}, "select title, text from items where id = ?", n.id); err != nil {
+		return Posted{}, err
+	}
+	calls, err := w.called(ctx, append(rule.Names(title), rule.Names(text)...))
+	if err != nil {
+		return Posted{}, err
+	}
+	var e rule.Event
+	if in.id != 0 {
+		e, err = w.newIn(ctx, in, by, calls.who)
+	} else {
+		e, err = w.newAt(ctx, path, by, calls.who)
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	had, err := each[int64](ctx, w, "select agent from news where item = ?", n.id)
+	if err != nil {
+		return Posted{}, err
+	}
+	news, _ := e.Heard()
+	news = slices.DeleteFunc(news, func(h rule.News) bool { return h.Agent == n.Author.Agent || slices.Contains(had, h.Agent) })
+	return w.told(ctx, n.id, news, nil, people{})
+}
+
+const (
+	// moveTree puts ?1 with all that lies in it into the root ?2, ?3 levels further down, and ?1
+	// itself into ?4 or at the path ?5. How long a message stays is said by the root.
+	moveTree = `with` + inThis + ` update items set root = ?2, depth = depth + ?3, parent = iif(id = ?1, ?4, parent), path = iif(id = ?1, ?5, null), everyone = 0,
+		keep = iif(id = ?1 and ?4 is null, keep, null), ends_at = null where id in (select id from tree)`
+	deepestIn = `with` + inThis + ` select max(i.depth) from tree cross join items i on i.id = tree.id`
+	// inThis are the item ?1 and all that lies in it.
+	inThis = ` recursive tree(id) as (select ?1 union all select c.id from tree cross join items c on c.parent = tree.id)`
+)

@@ -91,8 +91,8 @@ var commands = map[string]func(*run, context.Context, []string) error{
 // manual is the one of version 2 as a whole.
 var coming = map[string][]string{
 	"done":    nil,
-	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "in"},
-	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "in", "keep"},
+	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes"},
+	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "keep"},
 	cmdReply:  {"choice"},
 }
 

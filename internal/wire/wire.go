@@ -2,7 +2,11 @@
 // that calls it. It imports nothing but Go's own library.
 package wire
 
-import "time"
+import (
+	"strconv"
+	"strings"
+	"time"
+)
 
 // Version is the version of the API that this program was built for. The table of the calls
 // carries the same.
@@ -58,6 +62,17 @@ type Text string
 
 // Bytes is the length of a text, of a document. A message has 64 KiB at most.
 func (Text) Bytes() (lo, hi int) { return 0, 2 << 20 }
+
+// Tag names the state of an item: how often it was changed, a dash, and a mark that is another one
+// after a backup was put back.
+type Tag string
+
+// Parts are the two halves of a tag. Of two with the same mark the higher count is the newer state.
+func (t Tag) Parts() (count int64, mark string) {
+	n, mark, _ := strings.Cut(string(t), "-")
+	count, _ = strconv.ParseInt(n, 10, 64)
+	return count, mark
+}
 
 // Words are what a search looks for, as they stand.
 type Words string
@@ -244,6 +259,9 @@ type NewItem struct {
 type ChangeItem struct {
 	Title *Line `json:"title,omitempty"`
 	Text  *Text `json:"text,omitempty"`
+	// Path or In puts it somewhere else: at a path, or into another item.
+	Path Path   `json:"path,omitempty"`
+	In   Number `json:"in,omitempty"`
 	// Document makes a document of a message.
 	Document bool `json:"document,omitempty"`
 }

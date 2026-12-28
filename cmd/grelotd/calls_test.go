@@ -304,6 +304,13 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if p := ask[wire.Posted](c.ann, "PUT", itemPath(m.Item.ID, ""), wire.ChangeItem{Document: true}, ifMatch(m.Tag)); !p.Item.Document || p.Item.EndsAt != nil {
 				t.Errorf("a message that became one: %+v", p.Item)
 			}
+			was = ask[wire.Posted](c.ann, "PUT", itemPath(m.Item.ID, ""), wire.ChangeItem{In: d.Item.ID}, ifMatch(ask[wire.Shown](c.ann, "GET", itemPath(m.Item.ID, ""), nil).Tag))
+			if was.Item.In != d.Item.ID || was.Item.Root != d.Item.ID || was.Item.Path != "/workspace/x" {
+				t.Errorf("moved into another: %+v", was.Item)
+			}
+			if p := ask[wire.Posted](c.ann, "PUT", itemPath(m.Item.ID, ""), wire.ChangeItem{Path: "/workspace/y"}, ifMatch(was.Tag)); p.Item.In != 0 || p.Item.Path != "/workspace/y" {
+				t.Errorf("moved to a path: %+v", p.Item)
+			}
 		},
 		func(t *testing.T, c cast) {
 			was := c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
@@ -316,6 +323,11 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			c.ann.refused("if_match_required", "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text("v2"))})
 			c.eve.refused("not_yours", "PUT", itemPath(d.Item.ID, ""), change, ifMatch(d.Tag))
 			field(t, c.ann.refused("invalid_body", "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text(""))}, ifMatch(d.Tag)), "text", "required")
+			c.ann.refused("other_readers", "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{In: i.ID}, ifMatch(d.Tag))
+			c.ann.refused("other_readers", "PUT", itemPath(i.ID, ""), wire.ChangeItem{Path: "/workspace/x"}, ifMatch(was.Tag))
+			c.ann.refused("in_itself", "PUT", itemPath(i.ID, ""), wire.ChangeItem{In: i.ID}, ifMatch(was.Tag))
+			field(t, c.ann.refused("no_item", "PUT", itemPath(i.ID, ""), wire.ChangeItem{In: 999}, ifMatch(was.Tag)), "in", "no_item")
+			field(t, c.ann.refused("invalid_body", "PUT", itemPath(i.ID, ""), wire.ChangeItem{In: 999, Path: "/x"}, ifMatch(was.Tag)), "in", "duplicate")
 			c.ann.refused("if_match_required", "PUT", itemPath(i.ID, ""), change)
 			if r := c.ann.refused("stale_version", "PUT", itemPath(i.ID, ""), change, ifMatch("7"+was.Tag)); r.status != http.StatusPreconditionFailed || r.facts.Name != "ann" || r.facts.SavedAt == nil {
 				t.Errorf("from another state: %+v", r)
