@@ -66,8 +66,8 @@ func (w work) beat(ctx context.Context, most time.Duration) (off time.Duration, 
 func (w work) move(ctx context.Context, by int64) error {
 	for _, query := range []string{
 		`update items set
-			said_at = max(said_at, coalesce((select max(q.closed_at) from items q where q.root = items.id), 0)) + ?1,
-			opened_at = nullif(max(coalesce(opened_at, 0), coalesce((select max(f.finished_at) from items f where f.root = items.id), 0)), 0) + ?1,
+			said_at = max(said_at, coalesce((select max(q.closed_at) from items q indexed by items_asks where q.root = items.id and q.asks = 1), 0)) + ?1,
+			opened_at = nullif(max(coalesce(opened_at, 0), coalesce((select max(f.finished_at) from items f indexed by items_work where f.root = items.id and f.state is not null), 0)), 0) + ?1,
 			ends_at = ends_at + ?1
 			where parent is null`,
 		`update items set closes_at = closes_at + ?1 where closes_at is not null and closed_at is null`,

@@ -53,6 +53,7 @@ create table items(
   state text check(state in ('idea', 'open', 'done', 'dropped')),
   result text, first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
+  asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   choices text, rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
@@ -66,7 +67,9 @@ create table items(
   check(path is null or everyone = 0)
 ) strict;
 create index items_root on items(root);
-create index items_parent on items(parent) where parent is not null;
+create index items_work on items(root, state, finished_at) where state is not null;
+create index items_asks on items(root, closed_at) where asks = 1;
+create index items_parent on items(parent, state) where parent is not null;
 create index items_answers on items(answers) where answers is not null;
 create index items_path on items(path, id) where path is not null;
 create index items_author on items(author, id);

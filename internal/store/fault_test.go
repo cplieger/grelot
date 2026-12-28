@@ -87,7 +87,7 @@ func TestRefusedSaves(t *testing.T) {
 			return err
 		},
 		"Drop":     func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id); return err },
-		"Show":     func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id); return err },
+		"Show":     func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id, store.Part{}); return err },
 		"Inbox":    func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
 		"Printed":  func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
 		"Again":    func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },

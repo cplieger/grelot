@@ -26,25 +26,36 @@ type List struct {
 	More  bool
 }
 
+// Part says which of the items in an opened one one wants.
+type Part struct {
+	After int64 // the last number of the part before, 0 for the first part
+	Limit int   // 200 when 0, at most 1,000
+}
+
 // How much of a list one call gives.
 const (
 	pageLimit = 50
 	pageMost  = 200
-	lineText  = 200  // characters of a text in a list
-	insideMax = 5000 // items in one that is opened
-	partText  = 4000 // characters of the text of each of them
+	lineText  = 200 // characters of a text in a list
+	partLimit = 200
+	partMost  = 1000
+	partText  = 4000 // characters of a text in an item that is opened
 )
 
 const (
-	lines   = "select " + itemFields + itemTables + "where " + readable + " and i.id < ?3 "
-	newest  = " order by i.id desc limit ?4"
-	linesAt = lines + "and i.parent is null and (i.path = ?5 or (i.path >= ?6 and i.path < ?7))" + newest
-	linesTo = lines + "and i.parent is null and i.id in (select item from receivers where agent = ?5)" + newest
-	linesBy = lines + "and i.author = ?5" + newest
+	lines = itemFields + itemTables + "where "
+	// The numbers first, from an index: a text is only read for what is on the page.
+	linesAt = "select " + lines + `i.id in (select id from items indexed by items_path
+			where path >= ?5 and path < ?7 and (path = ?5 or path >= ?6) and id < ?3 order by id desc limit ?4)
+		and ` + readable + " order by i.id desc"
+	linesTo = "select " + lines + `i.id in (select r.id from receivers t cross join items r on r.id = t.item
+			where t.agent = ?5 and t.item < ?3 and ` + readable + ` order by t.item desc limit ?4) order by i.id desc`
+	linesBy = "select " + lines + readable + " and i.id < ?3 and i.author = ?5 order by i.id desc limit ?4"
 
-	oneItem   = "select " + itemFields + itemTables + "where " + readable + " and i.id = ?3"
-	allInside = `with recursive below(id) as (select id from items where parent = ?3 union all select c.id from below join items c on c.parent = below.id) select ` +
-		itemFields + itemTables + "where " + readable + " and i.id in (select id from below) order by i.id limit ?4"
+	oneItem    = "select " + lines + readable + " and i.id = ?3"
+	insideRoot = "select " + itemFields + " from items i indexed by items_root" + itemJoins + "where " + readable + " and i.root = ?3 and i.id <> ?3 and i.id > ?5 order by i.id limit ?4"
+	insideItem = "with recursive below(id) as (select id from items where parent = ?3 union all select c.id from below cross join items c on c.parent = below.id) select " +
+		lines + readable + " and i.id in (select id from below) and +i.id > ?5 order by i.id limit ?4"
 )
 
 // At lists what lies at a path and below it.
@@ -96,10 +107,10 @@ func (w work) items(ctx context.Context, query string, args ...any) ([]Item, err
 
 // Shown is an opened item.
 type Shown struct {
-	Inside  []Item // all that lies in it, the oldest first
+	Inside  []Item // a part of what lies in it, the oldest first
 	Readers []Reader
 	Item    Item
-	More    bool // it holds more than Inside has
+	More    bool // more follows after Inside
 }
 
 // Reader is one who has an item in its inbox, or had.
@@ -111,7 +122,7 @@ type Reader struct {
 }
 
 // Show opens an item, which moves the end of finished work.
-func (s *Store) Show(ctx context.Context, by rule.Who, id int64) (Shown, error) {
+func (s *Store) Show(ctx context.Context, by rule.Who, id int64, p Part) (Shown, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Shown, error) {
 		if _, err := w.speaker(ctx, by); err != nil {
 			return Shown{}, err
@@ -126,26 +137,31 @@ func (s *Store) Show(ctx context.Context, by rule.Who, id int64) (Shown, error) 
 		if err != nil {
 			return Shown{}, err
 		}
-		return w.shown(ctx, by.Agent, id)
+		return w.shown(ctx, by.Agent, n, p)
 	})
 }
 
-func (w work) shown(ctx context.Context, reader, id int64) (s Shown, err error) {
-	items, err := w.items(ctx, oneItem, reader, whole, id)
+func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown, err error) {
+	items, err := w.items(ctx, oneItem, reader, whole, n.id)
 	if err != nil || len(items) == 0 {
 		return s, err
 	}
 	s.Item = items[0]
-	if items, err = w.items(ctx, allInside, reader, partText, id, insideMax+1); err != nil {
+	inside := insideItem
+	if n.parent == 0 {
+		inside = insideRoot
+	}
+	limit := min(cmp.Or(max(p.Limit, 0), partLimit), partMost)
+	if items, err = w.items(ctx, inside, reader, partText, n.id, limit+1, p.After); err != nil {
 		return s, err
 	}
-	s.Inside, s.More = items[:min(len(items), insideMax)], len(items) > insideMax
+	s.Inside, s.More = items[:min(len(items), limit)], len(items) > limit
 	s.Readers, err = sqlitestore.All(ctx, w, func(r *sql.Rows) (h Reader, err error) {
 		var read maybe
 		err = r.Scan(&h.Name, &h.Why, &h.Wakes, &read)
 		h.Read = read.Time
 		return h, err
-	}, readersOf, id)
+	}, readersOf, n.id)
 	return s, err
 }
 

@@ -12,8 +12,8 @@ import (
 // today can make.
 func (s *Store) DB() *sqlitestore.DB { return s.db }
 
-// Part is the tables.
-func Part() sqlitestore.Part { return part }
+// Tables is what makes the tables.
+func Tables() sqlitestore.Part { return part }
 
 // EndName ends one name when its time is over, as EndNames does after it has looked
 // which are due.
@@ -42,7 +42,8 @@ func Lists() map[string]Query {
 		"what was sent to one":        {linesTo, append(items, "receivers")},
 		"what one wrote":              {linesBy, append(items, "receivers")},
 		"one item":                    {oneItem, append(items, "receivers")},
-		"what lies in it":             {allInside, append(items, "receivers")},
+		"what lies in a root":         {insideRoot, append(items, "receivers")},
+		"what lies in an item":        {insideItem, append(items, "receivers")},
 		"who has it":                  {readersOf, news},
 		"the inbox":                   {newEntries, append(news, "receivers")},
 		"the last page":               {lastEntries, append(news, "receivers")},
@@ -56,7 +57,7 @@ func Lists() map[string]Query {
 		"who follows an item":         {followersOf, []string{"places"}},
 		"who had it":                  {hadIt, news},
 		"who had read it":             {takeNews, news},
-		"what an end hangs on":        {endFacts, append(items, "asked")},
+		"what an end hangs on":        {endFacts, items},
 		"who has still to read":       {stillToRead, append(news, "receivers")},
 		"what waits for one":          {waiting, append(news, "receivers")},
 		"what is over":                {overRoots, items},

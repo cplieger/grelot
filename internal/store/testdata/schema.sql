@@ -43,6 +43,7 @@ CREATE TABLE items(
   state text check(state in ('idea', 'open', 'done', 'dropped')),
   result text, first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
+  asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   choices text, rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
@@ -109,13 +110,15 @@ CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where sessi
 CREATE INDEX asked_answer on asked(answer) where answer is not null;
 CREATE INDEX asked_open on asked(who, item) where answered_at is null;
 CREATE INDEX items_answers on items(answers) where answers is not null;
+CREATE INDEX items_asks on items(root, closed_at) where asks = 1;
 CREATE INDEX items_author on items(author, id);
 CREATE INDEX items_ends on items(ends_at) where ends_at is not null;
 CREATE INDEX items_free on items(first desc, id) where state = 'open' and owner is null;
 CREATE INDEX items_owner on items(owner) where owner is not null;
-CREATE INDEX items_parent on items(parent) where parent is not null;
+CREATE INDEX items_parent on items(parent, state) where parent is not null;
 CREATE INDEX items_path on items(path, id) where path is not null;
 CREATE INDEX items_root on items(root);
+CREATE INDEX items_work on items(root, state, finished_at) where state is not null;
 CREATE INDEX moves_item on moves(item);
 CREATE INDEX names_agent on names(agent);
 CREATE INDEX needs_item on needs(item);

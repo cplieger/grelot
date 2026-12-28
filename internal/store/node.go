@@ -63,8 +63,9 @@ const (
 			i.taken_back_at is not null, i.created_at, r.author, r.path is not null or r.everyone = 1,
 			(select json_group_array(v.agent) from receivers v where v.item = r.id)
 		from items i join items r on r.id = i.root where i.id = ?`
-	upFrom = `with recursive up(id, parent, n) as (
-			select id, parent, 0 from items where id = ?
-			union all select i.id, i.parent, up.n + 1 from up join items i on i.id = up.parent)
-		select i.id, i.author, i.helper, i.owner, i.state is not null or i.document = 1 from up join items i on i.id = up.id order by up.n`
+	upFrom = `with recursive up(id, parent, n, author, helper, owner, holds) as (
+			select id, parent, 0, author, helper, owner, state is not null or document = 1 from items where id = ?
+			union all select i.id, i.parent, up.n + 1, i.author, i.helper, i.owner, i.state is not null or i.document = 1
+				from up cross join items i on i.id = up.parent)
+		select id, author, helper, owner, holds from up order by n`
 )

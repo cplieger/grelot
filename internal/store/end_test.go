@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -111,7 +110,7 @@ func TestSweep(t *testing.T) {
 	t.Run("nor does an open question", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", atX, "").Item
-		c.put("insert into asked(item, who) values(?, ?)", c.reply("ann", id, "?").Item, rule.User)
+		c.put("update items set asks = 1 where id = ?", c.reply("ann", id, "?").Item)
 		c.reply("eve", id, "hm")
 		c.forward(400 * day)
 		if gone := c.sweep(); len(gone) != 0 {
@@ -275,8 +274,7 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), work)
 	c.reply("eve", work, "good")
 	question := c.post("ann", atX, "").Item
-	c.put("insert into asked(item, who) values(?, ?)", question, c.id["eve"])
-	c.put("update items set closed_at = ? where id = ?", c.now().Add(30*time.Minute).UnixMilli(), question)
+	c.put("update items set asks = 1, closed_at = ? where id = ?", c.now().Add(30*time.Minute).UnixMilli(), question)
 	for range 60 {
 		c.forward(time.Minute)
 		_, err := c.Beat(t.Context())

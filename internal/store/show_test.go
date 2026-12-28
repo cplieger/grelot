@@ -22,7 +22,7 @@ func ids(items []store.Item) []int64 {
 
 func (c *cast) show(by string, id int64) store.Shown {
 	c.t.Helper()
-	s, err := c.Show(c.t.Context(), c.by(by), id)
+	s, err := c.Show(c.t.Context(), c.by(by), id, store.Part{})
 	if err != nil {
 		c.t.Fatalf("%s opens %d: %v", by, id, err)
 	}
@@ -148,9 +148,9 @@ func TestShow(t *testing.T) {
 	if s := c.show("joe", part); s.Item.ID != part || !slices.Equal(ids(s.Inside), []int64{in}) || s.Item.Root != root {
 		t.Errorf("a part holds %v, want %d", ids(s.Inside), in)
 	}
-	_, err := c.Show(t.Context(), c.by("joe"), 99)
+	_, err := c.Show(t.Context(), c.by("joe"), 99, store.Part{})
 	refused(t, err, store.NotFound)
-	_, err = c.Show(t.Context(), rule.Who{Agent: 99}, root)
+	_, err = c.Show(t.Context(), rule.Who{Agent: 99}, root, store.Part{})
 	refused(t, err, store.NoName)
 }
 
@@ -185,6 +185,33 @@ func TestShow_opens(t *testing.T) {
 	}
 	if s := c.show("joe", message); !s.Item.Ends.Equal(start.Add(3 * day)) {
 		t.Errorf("an opened message ends %v, want three days after the last word", s.Item.Ends)
+	}
+}
+
+// What lies in an item comes in pages, so that none of it is out of reach.
+func TestShow_pages(t *testing.T) {
+	c := newCast(t)
+	root := c.post("ann", atX, "").Item
+	part := c.post("ann", store.Where{Inside: root}, "").Item
+	want := map[int64][]int64{root: {part}}
+	for range 6 {
+		id := c.reply("eve", part, "yes").Item
+		want[root], want[part] = append(want[root], id), append(want[part], id)
+	}
+	c.post("ann", atX, "another")
+	for id, all := range want {
+		var got []int64
+		for after, more := int64(0), true; more; {
+			s, err := c.Show(t.Context(), c.by("joe"), id, store.Part{After: after, Limit: 3})
+			ok(t, err)
+			if s.Item.ID != id || len(s.Inside) > 3 || len(s.Inside) == 0 {
+				t.Fatalf("a page of %d holds %v in %d", id, ids(s.Inside), s.Item.ID)
+			}
+			got, after, more = append(got, ids(s.Inside)...), s.Inside[len(s.Inside)-1].ID, s.More
+		}
+		if !slices.Equal(got, all) {
+			t.Errorf("the pages of %d hold %v, want %v", id, got, all)
+		}
 	}
 }
 

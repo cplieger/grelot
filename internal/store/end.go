@@ -54,13 +54,14 @@ func (w work) reckon(ctx context.Context, root int64) error {
 
 const (
 	endFacts = `
-		select exists(select 1 from items i where i.root = r.id and i.state in ('idea', 'open')
-					and not exists(select 1 from items c where c.parent = i.id and c.state is not null))
-				or exists(select 1 from items q join asked a on a.item = q.id where q.root = r.id and q.closed_at is null),
-			(select max(i.finished_at) from items i where i.root = r.id),
-			max(r.said_at, coalesce((select max(q.closed_at) from items q where q.root = r.id), 0)),
+		select exists(select 1 from items i indexed by items_work where i.root = r.id and i.state in ('idea', 'open')
+					and not exists(select 1 from items c indexed by items_parent where c.parent = i.id and c.state is not null))
+				or exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1 and q.closed_at is null),
+			(select max(i.finished_at) from items i indexed by items_work where i.root = r.id and i.state is not null),
+			max(r.said_at, coalesce((select max(q.closed_at) from items q indexed by items_asks where q.root = r.id and q.asks = 1), 0)),
 			r.opened_at, coalesce(r.keep, 0), r.document, r.path is null and r.everyone = 0,
-			not exists(select 1 from items i left join asked a on a.item = i.id where i.root = r.id and (i.state is not null or a.item is not null))
+			not exists(select 1 from items i indexed by items_work where i.root = r.id and i.state is not null)
+				and not exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1)
 		from items r where r.id = ? and r.parent is null`
 	// the news of one agent first: it has less to read than a root can hold
 	stillToRead = `select iif(a.ended_at is null, null, a.ends_at)

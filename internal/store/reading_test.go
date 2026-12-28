@@ -77,7 +77,7 @@ func TestWhoCanRead(t *testing.T) {
 		}},
 		{"opened", func(reader string) (seen []int64) {
 			for _, i := range items {
-				if _, err := c.Show(t.Context(), c.by(reader), i.id); err == nil {
+				if _, err := c.Show(t.Context(), c.by(reader), i.id, store.Part{}); err == nil {
 					seen = append(seen, i.id)
 				} else {
 					refused(t, err, store.NotFound)
@@ -87,7 +87,7 @@ func TestWhoCanRead(t *testing.T) {
 		}},
 		{"opened, in what lies in the root", func(reader string) (seen []int64) {
 			for _, i := range items {
-				if s, err := c.Show(t.Context(), c.by(reader), i.id); err == nil {
+				if s, err := c.Show(t.Context(), c.by(reader), i.id, store.Part{}); err == nil {
 					seen = append(append(seen, s.Item.ID), ids(s.Inside)...)
 				}
 			}
@@ -138,8 +138,8 @@ func TestWhoCanRead(t *testing.T) {
 	}
 	_, err = c.Post(t.Context(), store.New{By: c.by("joe"), Where: store.Where{Inside: private}, Title: "t"})
 	refused(t, err, store.NotFound)
-	_, hidden := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, private)
-	_, none := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, 1000+private)
+	_, hidden := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, private, store.Part{})
+	_, none := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, 1000+private, store.Part{})
 	if hidden.Error() != "there is no item 1 that you can read" || none.Error() != "there is no item 1001 that you can read" {
 		t.Errorf("the refusals are %q and %q: the first must not say that there is one", hidden, none)
 	}

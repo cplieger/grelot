@@ -3,8 +3,12 @@
 package store_test
 
 import (
+	"context"
+	"database/sql"
+	"strings"
 	"testing"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/store"
 )
@@ -12,9 +16,80 @@ import (
 func TestQueries(t *testing.T) {
 	h := newHome(t)
 	storetest.Queries(t, h.DB(), ".")
+	noScan(t, h)
+}
+
+func noScan(t *testing.T, h *home) {
+	t.Helper()
 	for name, q := range store.Lists() {
 		for _, table := range q.Tables {
 			t.Run(name+", "+table, func(t *testing.T) { storetest.NoScan(t, h.DB(), table, q.SQL) })
+		}
+	}
+}
+
+// plan is how SQLite goes about a query.
+func (h *home) plan(query string) string {
+	h.t.Helper()
+	var lines []string
+	err := h.DB().Read(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		lines, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (line string, err error) {
+			var skip any
+			err = r.Scan(&skip, &skip, &skip, &line)
+			return line, err
+		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0")
+		return err
+	})
+	ok(h.t, err)
+	return strings.Join(lines, "\n")
+}
+
+// measured is what SQLite notes about a store of 200,000 items, half of them answers
+// in one root: a table, an index, and how many rows it has for each value.
+const measured = `
+agents|agents_ends|2000 1000
+agents|agents_session|2000 40 40 1
+items|items_answers|100000 100000
+items|items_author|200000 4000 1
+items|items_ends|100000 100000
+items|items_parent|100000 100000 100000
+items|items_path|100000 2500 1
+items|items_root|200000 2
+items|items_work|2000 100 50 2
+names|names|2000 1
+news|news_new|100000 2000 2000 1
+news|news_page|50000 1000 50
+news|sqlite_autoindex_news_1|100000 1 1
+places|places_agent|5000 100
+places|places_path|5000 200 1 1
+receivers|receivers|5000 5 1
+receivers|receivers_agent|5000 100 1`
+
+// The same for a large store, once SQLite has measured it: it changes its mind about
+// the order of things then. An index can also lead to one root and still through all
+// of its answers, so this looks at the plans too.
+func TestQueries_large(t *testing.T) {
+	h := newHome(t)
+	h.put("analyze")
+	h.put("delete from sqlite_stat1")
+	for line := range strings.Lines(strings.TrimSpace(measured)) {
+		f := strings.Split(strings.TrimSpace(line), "|")
+		h.put("insert into sqlite_stat1(tbl, idx, stat) values(?, ?, ?)", f[0], f[1], f[2])
+	}
+	h.stop()
+	h.open() // the numbers are read with the tables
+	noScan(t, h)
+	lists := store.Lists()
+	for name, q := range map[string]struct{ list, want, not string }{
+		"the end of a root looks only at its work and questions": {"what an end hangs on", "items_work", "items_root"},
+		"a list of paths sorts numbers, not texts":               {"what lies at a path", "COVERING INDEX items_path", "SCAN"},
+		"what one wrote comes in order":                          {"what one wrote", "items_author", "B-TREE FOR ORDER BY"},
+		"what was sent to one comes in order":                    {"what was sent to one", "receivers_agent", "SCAN"},
+		"what lies in a root begins where the page does":         {"what lies in a root", "items_root (root=? AND rowid>?)", "B-TREE FOR ORDER BY"},
+		"what lies in an item is looked up by its number":        {"what lies in an item", "i USING INTEGER PRIMARY KEY (rowid=?)", "rowid>?"},
+	} {
+		if plan := h.plan(lists[q.list].SQL); !strings.Contains(plan, q.want) || strings.Contains(plan, q.not) {
+			t.Errorf("%s: want %q and no %q in\n%s", name, q.want, q.not, plan)
 		}
 	}
 }

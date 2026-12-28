@@ -141,7 +141,7 @@ func TestNobody(t *testing.T) {
 		"Reply":    func() error { _, err := c.Reply(t.Context(), store.Reply{To: id, Text: "x"}); return err },
 		"Change":   func() error { _, err := c.Change(t.Context(), store.Edit{Item: id, Text: &text}); return err },
 		"Drop":     func() error { _, err := c.Drop(t.Context(), rule.Who{}, id); return err },
-		"Show":     func() error { _, err := c.Show(t.Context(), rule.Who{}, id); return err },
+		"Show":     func() error { _, err := c.Show(t.Context(), rule.Who{}, id, store.Part{}); return err },
 		"At":       func() error { _, err := c.At(t.Context(), 0, "/", store.Page{}); return err },
 		"With":     func() error { _, err := c.With(t.Context(), 0, "eve", store.Page{}); return err },
 		"By":       func() error { _, err := c.By(t.Context(), 0, "eve", store.Page{}); return err },

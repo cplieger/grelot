@@ -17,7 +17,7 @@ import (
 
 func TestTables(t *testing.T) {
 	h := newHome(t)
-	storetest.Rules(t, store.Part())
+	storetest.Rules(t, store.Tables())
 	storetest.Schema(t, h.DB(), "testdata/schema.sql")
 }
 
@@ -28,7 +28,7 @@ func TestTables_references(t *testing.T) {
 	ok(t, err)
 	db.SetMaxOpenConns(1)
 	defer db.Close()
-	_, err = db.ExecContext(t.Context(), store.Part().Steps[0].SQL)
+	_, err = db.ExecContext(t.Context(), store.Tables().Steps[0].SQL)
 	ok(t, err)
 	var missing string
 	var looked int
