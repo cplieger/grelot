@@ -147,8 +147,7 @@ func (r *run) drop(ctx context.Context, args []string) error {
 // posts makes a call that posts or changes something, and says who hears of it.
 func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(*wire.Posted) string) error {
 	var got wire.Posted
-	printed, err := r.answer(ctx, c, &got)
-	if err != nil || printed {
+	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
 	r.out.say("%s", done(&got))

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -113,20 +114,19 @@ func (r *run) ask(ctx context.Context, c *client.Call, out any) ([]byte, error) 
 	return a.Do(ctx, c, out)
 }
 
-// answer makes the call of the command. It prints the answer as it came where that is
-// wanted, and says then that nothing more is to be printed. Else it begins with how the
-// agent stands.
-func (r *run) answer(ctx context.Context, c *client.Call, out interface{ Stands() *wire.Status }) (printed bool, err error) {
+// answer makes the call of the command, and begins with how the agent stands. Where JSON is
+// wanted, the answer as it came is all, and an *exitError ends the command.
+func (r *run) answer(ctx context.Context, c *client.Call, out interface{ Stands() *wire.Status }) error {
 	body, err := r.ask(ctx, c, out)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if r.asJSON {
 		r.out.json(body)
-		return true, nil
+		return cmp.Or(r.out.lost(), error(&exitError{exitOK}))
 	}
 	r.status(out.Stands())
-	return false, nil
+	return nil
 }
 
 // get and post are the two forms of most calls.

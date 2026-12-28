@@ -99,8 +99,6 @@ const listed = 50
 
 // list shows lists of items, a line for each. With more only the one that it belongs to.
 func (r *run) list(ctx context.Context, all ...listing) error {
-	var answers []*page[wire.Item]
-	var shown []listing
 	bodies := map[string]json.RawMessage{}
 	for _, l := range all {
 		which, cursor, going := strings.Cut(l.more, ".")
@@ -112,24 +110,21 @@ func (r *run) list(ctx context.Context, all ...listing) error {
 		if err != nil {
 			return err
 		}
-		bodies[l.which] = body
-		answers, shown = append(answers, &got), append(shown, l)
-	}
-	if len(answers) == 0 {
-		return usagef("--more takes only what grelot has printed there")
+		if bodies[l.which] = body; !r.asJSON {
+			r.status(got.Status)
+			r.listed(l, &got)
+		}
 	}
 	switch {
-	case r.asJSON && len(all) == 1:
+	case len(bodies) == 0:
+		return usagef("--more takes only what grelot has printed there")
+	case !r.asJSON:
+		return nil
+	case len(all) == 1:
 		r.out.json(bodies[all[0].which])
 		return nil
-	case r.asJSON:
-		return r.outJSON(bodies)
 	}
-	r.status(answers[len(answers)-1].Status)
-	for i, l := range shown {
-		r.listed(l, answers[i])
-	}
-	return nil
+	return r.outJSON(bodies)
 }
 
 func (r *run) listed(l listing, p *page[wire.Item]) {
@@ -171,8 +166,7 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 		c.Query.Set("after", n)
 	}
 	var got wire.Shown
-	printed, err := r.answer(ctx, c, &got)
-	if err != nil || printed {
+	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
 	r.ofOthers(myself(got.Status), append([]wire.Item{got.Item}, got.Inside...))
@@ -247,7 +241,7 @@ var marked = regexp.MustCompile(`^<!-- grelot (\d+) ([A-Za-z0-9_.:-]+) -->\r?\n`
 // writeOut writes an item as a file into a folder.
 func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 	var got wire.Shown
-	printed, err := r.answer(ctx, get(itemPath(id)), &got)
+	body, err := r.ask(ctx, get(itemPath(id)), &got)
 	if err != nil {
 		return err
 	}
@@ -268,10 +262,13 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 	if err != nil {
 		return fmt.Errorf("the file cannot be written: %w", err)
 	}
-	if !printed {
-		r.out.say("Written: %s", file)
-		r.out.say("Save it back with `grelot change %d --file='%s'`. Leave its first line as it is.", id, file)
+	if r.asJSON {
+		r.out.json(body)
+		return nil
 	}
+	r.status(got.Status)
+	r.out.say("Written: %s", file)
+	r.out.say("Save it back with `grelot change %d --file='%s'`. Leave its first line as it is.", id, file)
 	return nil
 }
 

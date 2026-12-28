@@ -99,6 +99,15 @@ func (m *Marks) SetTo(kind, key, value string) {
 	m.prune()
 }
 
+// First reports whether the mark is absent, and sets it.
+func (m *Marks) First(kind, key string) bool {
+	if m.Has(kind, key) {
+		return false
+	}
+	m.Set(kind, key)
+	return true
+}
+
 // Touch sets the mark unless it was set within every, so a caller that runs
 // often writes about once per every, and a mark it keeps touching more
 // often than markLife is never pruned.

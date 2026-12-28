@@ -43,13 +43,11 @@ const (
 // hookCall is one run of grelot hook <tool> <role>.
 type hookCall struct {
 	*run
-	in    hook.Input
-	marks *hook.Marks
-	shell string // the session of the hook's environment, "" when the tool leaves it out
-	own   string // the session that the hook speaks for
-	// printed are the marks to set once the text is out that they are about.
-	printed [][2]string
-	version int // of the hook file that runs this
+	in      hook.Input
+	marks   *hook.Marks
+	shell   string // the session of the hook's environment, "" when the tool leaves it out
+	own     string // the session that the hook speaks for
+	version int    // of the hook file that runs this
 }
 
 // hook runs a hook of a tool. It never fails the tool: what it cannot read, or does not
@@ -184,11 +182,10 @@ func (h *hookCall) sessionStart(ctx context.Context, role *provider.SessionStart
 
 // forkLine is what a second chat beside one that goes on is told once.
 func (h *hookCall) forkLine(c hook.Class) string {
-	if !c.Fork || h.marks.Has(markFork, h.chat(c)) {
-		return ""
+	if c.Fork && h.marks.First(markFork, h.chat(c)) {
+		return lineFork
 	}
-	h.onPrint(markFork, h.chat(c))
-	return lineFork
+	return ""
 }
 
 // prompt begins a turn with one line: how the agent stands. A turn that a wake has begun ends
@@ -231,12 +228,10 @@ func wakeIn(role *provider.PromptRole, prompt string) string {
 // notes are what is said once before the line of a turn.
 func (h *hookCall) notes(c hook.Class) []string {
 	var notes []string
-	if key := hookFileKey(h.prov.Name, h.version); h.version < h.prov.Hooks.Version && !h.marks.Has(markHookNote, key) {
-		h.onPrint(markHookNote, key)
+	if h.version < h.prov.Hooks.Version && h.marks.First(markHookNote, hookFileKey(h.prov.Name, h.version)) {
 		notes = append(notes, hookFileLine(h.prov, h.version))
 	}
-	if rec := h.prov.Session.Record; c.Kind == hook.SameAgent && rec != nil && rec.SameAgentNote != "" && !h.marks.Has(markNote, h.chat(c)) {
-		h.onPrint(markNote, h.chat(c))
+	if rec := h.prov.Session.Record; c.Kind == hook.SameAgent && rec != nil && rec.SameAgentNote != "" && h.marks.First(markNote, h.chat(c)) {
 		notes = append(notes, "grelot: "+rec.SameAgentNote)
 	}
 	return notes
@@ -273,10 +268,9 @@ func (h *hookCall) holdFor(got *wire.Held, err error, c hook.Class) string {
 	door := h.watcher()
 	switch {
 	case nameless(err):
-		if h.marks.Has(markAsked, h.chat(c)) || h.oneShot() {
+		if h.oneShot() || !h.marks.First(markAsked, h.chat(c)) {
 			return ""
 		}
-		h.onPrint(markAsked, h.chat(c))
 		return h.failed(err) + lineAskedOnce
 	case err != nil:
 		return h.failed(err)
@@ -339,9 +333,6 @@ func (h *hookCall) failed(err error) string {
 	return "grelot: " + h.words(no)
 }
 
-// onPrint sets a mark once the text is out.
-func (h *hookCall) onPrint(kind, key string) { h.printed = append(h.printed, [2]string{kind, key}) }
-
 // emit prints a text in the form that the tool reads, and ends with the code it asks for.
 func (h *hookCall) emit(out *provider.Output, text string) error {
 	s := rendered(out, text)
@@ -353,12 +344,6 @@ func (h *hookCall) emit(out *provider.Output, text string) error {
 		p = h.errs
 	}
 	p.text(s)
-	if p.err != nil {
-		return &exitError{exitOK}
-	}
-	for _, m := range h.printed {
-		h.marks.Set(m[0], m[1])
-	}
 	return &exitError{out.Exit}
 }
 

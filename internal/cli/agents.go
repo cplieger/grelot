@@ -81,8 +81,7 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 	var got wire.Me
 	c := post(path, body)
 	c.Repeats = true
-	printed, err := r.answer(ctx, c, &got)
-	if err != nil || printed {
+	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
 	r.agent(&got.Agent, true)
@@ -222,8 +221,7 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	}
 	c.Repeats = true
 	var got wire.Following
-	printed, err := r.answer(ctx, c, &got)
-	if err != nil || printed {
+	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
 	switch {
