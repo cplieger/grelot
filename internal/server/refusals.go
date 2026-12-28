@@ -39,7 +39,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.HasName:         {Status: http.StatusConflict, Detail: facts, Remediation: "This session is an agent already, under the name that the detail gives. Change that name instead."},
 	store.NameTaken:       {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has this name, or had it a short while ago. Choose another one, or wait until free_at if it is given."},
 	store.NameWaits:       {Status: http.StatusConflict, Detail: facts, Remediation: "The name waits for its agent until the time in the detail. Choose another one."},
-	store.RepositoryTaken: {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names works at that path in another repository of the same name. Give one of the two another name on your machine."},
+	store.RepositoryTaken: {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine."},
 	store.NoAgent:         {Status: http.StatusNotFound, Remediation: "Nobody that the field names is there. List the agents."},
 	store.NoItem:          {Status: http.StatusNotFound, Remediation: "There is no such item, or none that you can read."},
 	store.NotFollowed:     {Status: http.StatusNotFound, Remediation: "You do not follow this. Read what you follow at /api/me."},
@@ -79,7 +79,7 @@ func refusal(err error, method string) error {
 			out.Code = httpwire.CodeBadQuery
 		}
 		out.Fields = fieldsOf(e, e.Problem)
-	case store.NoAgent:
+	case store.NoAgent, store.RepositoryTaken:
 		out.Fields = fieldsOf(e, out.Code)
 	case store.Newer:
 		out.Code = httpwire.CodeStaleVersion
@@ -104,7 +104,7 @@ func fieldsOf(e *store.Error, c errcode.Code) []errcode.Field {
 func factsOf(e *store.Error) wire.Facts {
 	f := wire.Facts{
 		SeenAt: moment(e.Seen), FreeAt: moment(e.Free), EndedAt: moment(e.Ended), Until: moment(e.Until), TakenAt: moment(e.Taken),
-		Name: e.Name, Path: e.Path, Here: e.Here,
+		Name: e.Name, Here: e.Here,
 	}
 	if e.Code == store.TooDeep {
 		f.Most = wire.Count(e.Most)

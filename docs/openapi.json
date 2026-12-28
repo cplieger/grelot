@@ -986,9 +986,6 @@
           "name": {
             "type": "string"
           },
-          "path": {
-            "type": "string"
-          },
           "seen_at": {
             "format": "date-time",
             "maxLength": 35,
@@ -9455,7 +9452,7 @@
     },
     "repository_taken": {
       "no_effect": true,
-      "remediation": "The agent that the detail names works at that path in another repository of the same name. Give one of the two another name on your machine.",
+      "remediation": "The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine.",
       "status": 409
     },
     "restored": {

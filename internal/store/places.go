@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"path"
 	"strings"
 
@@ -113,11 +114,17 @@ func (p Place) repository() string {
 
 // workAt makes these the paths an agent works at.
 func (w work) workAt(ctx context.Context, agent int64, at []Place) error {
-	for _, p := range at {
+	said := map[string]string{}
+	for i, p := range at {
+		root, taken := p.repository(), Facts{Field: fmt.Sprintf("paths[%d]", i)}
 		if p.Repository == "" {
 			continue
 		}
-		if err := w.standsFor(ctx, agent, p.repository(), p.Repository); err != nil {
+		if before, twice := said[root]; twice && before != p.Repository {
+			return refuse(RepositoryTaken, taken)
+		}
+		said[root] = p.Repository
+		if err := w.standsFor(ctx, agent, root, p.Repository, taken); err != nil {
 			return err
 		}
 	}
@@ -131,10 +138,11 @@ func (w work) workAt(ctx context.Context, agent int64, at []Place) error {
 
 // standsFor notes which repository a path stands for. While somebody else works there
 // in a copy of another one, it is refused: both would share all that lies at the path.
-func (w work) standsFor(ctx context.Context, agent int64, root, repository string) error {
+func (w work) standsFor(ctx context.Context, agent int64, root, repository string, f Facts) error {
 	other, taken, err := one[string](ctx, w, otherRepository, root, repository, agent, root+"/", root+"0")
 	if err == nil && taken {
-		err = refuse(RepositoryTaken, Facts{Path: root, Name: other})
+		f.Name = other
+		err = refuse(RepositoryTaken, f)
 	}
 	if err != nil {
 		return err

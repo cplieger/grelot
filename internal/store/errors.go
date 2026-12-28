@@ -17,7 +17,7 @@ const (
 	HasName       errcode.Code = "has_name"       // the session is an agent already: Name
 	NameTaken     errcode.Code = "name_taken"     // Name has it, or had it until a while ago: Here, Seen, Free
 	NameWaits     errcode.Code = "name_waits"     // the name waits for its agent: Here, Until
-	// Name works in a copy of another repository at Path.
+	// Name, or with none the same call, has a copy of another repository at Field.
 	RepositoryTaken errcode.Code = "repository_taken"
 	NoAgent         errcode.Code = "no_agent"        // nobody it names is there: Field
 	NoItem          errcode.Code = "no_item"         // there is no such item, or none that the caller can read
@@ -45,7 +45,6 @@ type Facts struct {
 	Problem errcode.Code      // one of the field codes
 	Of      errcode.RangeUnit // what Most counts, when it is larger than that
 	Name    string
-	Path    string
 	Most    int
 	Here    bool // on the caller's machine
 }

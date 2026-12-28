@@ -1106,7 +1106,7 @@ Every error code
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `replaced` | 410 | yes | no | | [the error envelope](#the-error-envelope) | A newer watcher of this session has taken over. Stop this one. |
-| `repository_taken` | 409 | yes | no | | [`Envelope.repository_taken`](#shape-enveloperepository_taken) | The agent that the detail names works at that path in another repository of the same name. Give one of the two another name on your machine. |
+| `repository_taken` | 409 | yes | no | | [`Envelope.repository_taken`](#shape-enveloperepository_taken) | The agent that the detail names works in another repository that has the same path as the one the field names. Without a name another path of this call does. Give one of the two another name on your machine. |
 | `restored` | 409 | yes | no | | [the error envelope](#the-error-envelope) | A backup was put back since. Ask for the inbox again. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `search_too_slow` | 422 | yes | no | | [the error envelope](#the-error-envelope) | There is too much to look through in five seconds. Look below a longer path, for what one agent wrote, or in a list without find. |
@@ -1528,7 +1528,6 @@ Members of Facts
 | `here` | boolean | no | |
 | `most` | integer | no | `0` to `9007199254740991` |
 | `name` | string | no | |
-| `path` | string | no | |
 | `seen_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `taken_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `until` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |

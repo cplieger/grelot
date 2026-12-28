@@ -133,7 +133,7 @@ func TestRepository(t *testing.T) {
 	}
 	ok(t, set(first, in("/workspace/tools/cmd", "c1", "one.example/tools")))
 	second := h.agentOn("two", "second")
-	clash := store.Facts{Path: "/workspace/tools", Name: "first"}
+	clash := store.Facts{Field: "paths[0]", Name: "first"}
 	says(t, set(second, in("/workspace/tools", "c2", "two.example/tools")), store.RepositoryTaken, clash)
 	if a := h.who("second"); len(a.Paths) != 0 {
 		t.Errorf("the refused path is there: %q", a.Paths)
@@ -147,6 +147,14 @@ func TestRepository(t *testing.T) {
 	h.end()
 	h.agentOn("two", "second")
 	ok(t, set(second, in("/workspace/tools", "c2", "two.example/tools"))) // nobody is there any more
+	twice := append(in("/workspace/new/a", "c1", "one.example/new"), store.Place{Path: "/workspace/other", Copy: "c2", Repository: "one.example/other"}, store.Place{Path: "/workspace/new", Copy: "c3", Repository: "two.example/new"})
+	says(t, set(second, twice), store.RepositoryTaken, store.Facts{Field: "paths[2]"})
+	twice[2].Repository = "one.example/new"
+	ok(t, set(second, twice))
+	twice[1].Repository, twice[1].Path = "two.example/tools", "/workspace/tools"
+	ok(t, set(second, twice))
+	third := h.agent("third")
+	says(t, set(third, append(in("/workspace/tools", "c1", "three.example/tools"), twice...)), store.RepositoryTaken, store.Facts{Field: "paths[0]", Name: "second"})
 	for name, b := range map[string]struct {
 		at    []store.Place
 		facts store.Facts

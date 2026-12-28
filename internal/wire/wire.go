@@ -502,7 +502,6 @@ type Facts struct {
 	// TakenAt is when another session took the name.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
 	Name    string     `json:"name,omitempty"`
-	Path    string     `json:"path,omitempty"`
 	// Had are the names on this machine whose sessions are gone.
 	Had []Had `json:"had,omitempty"`
 	// Most is how many levels there are.

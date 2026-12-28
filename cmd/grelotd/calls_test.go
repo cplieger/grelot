@@ -62,7 +62,9 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 				return wire.ChangeMe{Paths: wire.Places{{Path: "/workspace/tools", Copy: wire.Mark(repository), Repository: repository}}}
 			}
 			ask[wire.Me](c.ann, "POST", "/api/me/change", in("r1"))
-			if f := c.eve.refused("repository_taken", "POST", "/api/me/change", in("r2")).facts; f.Path != "/workspace/tools" || f.Name != "ann" {
+			clash := c.eve.refused("repository_taken", "POST", "/api/me/change", in("r2"))
+			field(t, clash, "paths[0]", "repository_taken")
+			if f := clash.facts; f.Name != "ann" {
 				t.Errorf("a second repository of one name: %+v", f)
 			}
 		},
