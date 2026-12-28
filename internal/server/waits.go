@@ -21,7 +21,7 @@ func waitRows() []row {
 		answers(row{
 			session: true,
 			Name:    "events.wait", Method: http.MethodPost, Path: pathWait, Held: true, Summary: "Wait until the agent has to be woken",
-			Description: "The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. A newer watcher of the session ends the older one. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.",
+			Description: "The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.",
 			Codes:       []errcode.Code{codeReplaced, codeEnded},
 		}, (*Server).wait),
 		answers(row{
@@ -40,14 +40,15 @@ func waitRows() []row {
 // wait gives a wake to the newest watcher of a session.
 func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.Wait]) (out wire.Waited, err error) {
 	me.unasked = true
-	if s.sessions.outlook(me.on, nil).ended {
-		return out, &httpwire.Error{Code: codeEnded}
+	w, refused := s.sessions.open(me.on, c.Body.StartedAt)
+	if refused != "" {
+		return out, &httpwire.Error{Code: refused}
 	}
+	defer w.close()
 	if me.as.ID, err = s.store.Reachable(ctx, me.on); err != nil {
 		return out, err
 	}
-	w := s.sessions.open(me.on, me.as.ID)
-	defer w.close()
+	w.wakes(me.as.ID)
 	for deadline := s.now().Add(time.Duration(c.Body.WaitMS) * time.Millisecond); ; {
 		l := s.sessions.outlook(me.on, w)
 		switch {
@@ -56,7 +57,7 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 		case l.replaced:
 			return out, &httpwire.Error{Code: codeReplaced}
 		case l.at.IsZero():
-			out.Wake, err = s.wake(ctx, w, c.Body.Exits)
+			out.Wake, err = s.wake(ctx, w, &c.Body)
 			l.at = deadline
 		}
 		if err != nil || out.Wake != "" || !s.sleep(ctx, l.changed, l.at, deadline) {
@@ -66,21 +67,23 @@ func (s *Server) wait(ctx context.Context, me *caller, c call[none, none, wire.W
 }
 
 // wake gives a wait the wake that is due, as one word, and an empty one without any.
-func (s *Server) wake(ctx context.Context, w *wait, exits bool) (string, error) {
-	wake, err := s.store.Wake(ctx, w.on)
+func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error) {
+	select {
+	case <-s.stopping:
+		return "", nil
+	default:
+	}
+	wake, err := s.store.Wake(ctx, w.on, w.again(string(b.Got)))
 	if err != nil || wake.Number == 0 {
 		return "", err
 	}
-	if !w.give(wake, exits) {
-		s.takeBack(ctx, w, wake)
+	switch w.give(wake, b.Exits) {
+	case 0:
 		return "", nil
-	}
-	s.numbers.wakes.Inc(wakeGiven)
-	if a, ok := ctx.Value(arrivalKey{}).(*arrival); ok {
-		a.lost = func() {
-			s.takeBack(ctx, w, wake)
-			s.numbers.wakes.Inc(wakeLost)
-		}
+	case 1:
+		s.numbers.wakes.Inc(wakeGiven)
+	default:
+		s.numbers.wakes.Inc(wakeAgain)
 	}
 	return wakeOf(wake), nil
 }
@@ -187,31 +190,4 @@ func wokenBy(word string) (store.Wake, bool) {
 		return store.Wake{}, false
 	}
 	return store.Wake{Mark: mark, Number: n[0]}, true
-}
-
-type arrivalKey struct{}
-
-// arrival is told when the answer of a wait did not reach anybody.
-type arrival struct{ lost func() }
-
-// takeBack makes a wake that was not given due again.
-func (s *Server) takeBack(ctx context.Context, w *wait, wake store.Wake) {
-	if err := s.store.WakeLost(context.WithoutCancel(ctx), w.on, wake); err != nil {
-		s.log.ErrorContext(ctx, "wake.lost.failed", "error_type", errorType(err))
-	}
-	w.lost()
-}
-
-// arrives looks whether the answer to a wait went out. net/http holds a short one back
-// until its handler has returned, so it is sent on here.
-func arrives(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a := &arrival{}
-		in := r.WithContext(context.WithValue(r.Context(), arrivalKey{}, a))
-		next.ServeHTTP(w, in)
-		r.Pattern = in.Pattern // for the log and the numbers, which hold r
-		if a.lost != nil && (http.NewResponseController(w).Flush() != nil || r.Context().Err() != nil) {
-			a.lost()
-		}
-	})
 }

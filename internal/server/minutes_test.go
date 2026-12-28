@@ -4,7 +4,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -31,9 +31,20 @@ func minutes(t *testing.T, name string, test func(*lab)) {
 
 const holds = 55 * time.Second
 
+// wait is what the watcher of eve asks, again and again.
 func (l *lab) wait(exits bool) wire.Waited {
 	l.t.Helper()
-	return say[wire.Waited](l, "eve", "POST", "/api/events/wait", wire.Wait{WaitMS: wire.HoldMS(holds.Milliseconds()), Exits: exits})
+	w := l.asks(holds)
+	w.Exits = exits
+	got := say[wire.Waited](l, "eve", "POST", "/api/events/wait", w)
+	if got.Wake != "" {
+		l.got.Store(got.Wake)
+	}
+	return got
+}
+
+func (l *lab) asks(long time.Duration) wire.Wait {
+	return wire.Wait{StartedAt: l.began, WaitMS: wire.HoldMS(long.Milliseconds()), Got: wire.Mark(l.got.Load().(string))}
 }
 
 // watch waits in the background and gives when it was woken.
@@ -215,18 +226,42 @@ func TestNoReaction_minutes(t *testing.T) {
 	})
 }
 
-// deaf is a connection that takes what is written and brings nobody anything.
-type deaf struct{ *httptest.ResponseRecorder }
-
-func (deaf) FlushError() error { return errors.New("nobody is there") }
-
-// "a wake is given once, and counted lost when it could not be handed over"
+// "Is the last one given another, it is given again, with the same number, at most once
+// more."
 func TestWait_neverArrives(t *testing.T) {
-	minutes(t, "the next one gets it", func(l *lab) {
+	// cut makes a call of the watcher whose answer nobody gets, and says what stood in it.
+	cut := func(l *lab) string {
+		l.t.Helper()
+		return say[wire.Waited](l, "eve", "POST", "/api/events/wait", l.asks(time.Second)).Wake
+	}
+	minutes(t, "it is given once more", func(l *lab) {
 		l.send()
-		l.Handler().ServeHTTP(deaf{httptest.NewRecorder()}, l.request("eve", "POST", "/api/events/wait", wire.Wait{WaitMS: 1000}))
-		if got := l.wait(false); got.Wake == "" {
-			l.t.Error("the wake got lost, and there is no other")
+		first := cut(l)
+		if again := cut(l); again == "" || again != first {
+			l.t.Errorf("the wake %q was lost, and the next is %q", first, again)
+		}
+		if third := cut(l); third != "" {
+			l.t.Errorf("a third time: %q", third)
+		}
+		say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil)
+		time.Sleep(confirmed)
+		if next := cut(l); next == "" || next == first {
+			l.t.Errorf("behind an inbox that nobody confirmed the wake is %q, want another one than %q", next, first)
+		}
+	})
+	minutes(t, "not to one that has it", func(l *lab) {
+		l.send()
+		l.wait(false)
+		if got := l.wait(false); got.Wake != "" {
+			l.t.Errorf("a second wake: %q", got.Wake)
+		}
+	})
+	minutes(t, "not after a reaction", func(l *lab) {
+		l.send()
+		cut(l)
+		say[wire.Me](l, "eve", "GET", "/api/me", nil)
+		if got := cut(l); got != "" {
+			l.t.Errorf("eve has called since, and is woken again: %q", got)
 		}
 	})
 }
@@ -282,7 +317,7 @@ func TestSessions_give(t *testing.T) {
 		given     bool
 	}{
 		"nothing happened":              {func(*sessions) {}, true},
-		"a newer wait has come":         {func(s *sessions) { s.open(on, 2) }, false},
+		"a newer wait has come":         {func(s *sessions) { s.open(on, now) }, false},
 		"the session has ended":         {func(s *sessions) { s.end(on) }, false},
 		"a page was given out":          {func(s *sessions) { s.gave(on, true) }, false},
 		"a turn has begun":              {func(s *sessions) { s.turn(on, true) }, false},
@@ -290,13 +325,17 @@ func TestSessions_give(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSessions(func() time.Time { return now })
-			w := s.open(on, 2)
+			w, _ := s.open(on, now)
 			if l := s.outlook(on, w); !l.at.IsZero() || l.replaced || l.ended {
 				t.Fatalf("a new wait: %+v, want that it can ask for a wake", l)
 			}
 			b.meanwhile(s)
-			if got := w.give(store.Wake{Number: 1}, false); got != b.given {
+			wake := store.Wake{Number: 1}
+			if got := w.give(wake, false) == 1; got != b.given {
 				t.Errorf("the wake was given: %t, want %t", got, b.given)
+			}
+			if again := w.again(wakeOf(wake)); again == b.given {
+				t.Errorf("it has to go out once more: %t, and was given: %t", again, b.given)
 			}
 		})
 	}
@@ -312,7 +351,7 @@ func TestInbox_doesNotWake_Concurrent(t *testing.T) {
 				l.t.Fatal("no wake")
 			}
 			next := make(chan wire.Waited, 1)
-			go func() { next <- say[wire.Waited](l, "eve", "POST", "/api/events/wait", wire.Wait{WaitMS: 1000}) }()
+			go func() { next <- say[wire.Waited](l, "eve", "POST", "/api/events/wait", l.asks(time.Second)) }()
 			page := say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page
 			if got := <-next; got.Wake != "" {
 				l.t.Fatalf("round %d: woken by what the page holds", i)
@@ -323,24 +362,59 @@ func TestInbox_doesNotWake_Concurrent(t *testing.T) {
 }
 
 // A wake that the store has given to a wait goes to the newer one that has come
-// meanwhile.
+// meanwhile, under the same number.
 func TestWait_replacedMeanwhile(t *testing.T) {
 	minutes(t, "the newer one wakes", func(l *lab) {
-		on := l.session("eve")
-		eve, err := l.store.Reachable(l.t.Context(), on)
-		if err != nil {
-			l.t.Fatal(err)
-		}
-		older := l.sessions.open(on, eve)
+		older, _ := l.sessions.open(l.session("eve"), l.began)
 		l.send()
-		l.sessions.open(on, eve)
-		if got, err := l.wake(l.t.Context(), older, false); got != "" || err != nil {
-			l.t.Errorf("the older one gets %q, %v", got, err)
+		wake, err := l.store.Wake(l.t.Context(), l.session("eve"), false)
+		if err != nil || wake.Number == 0 {
+			l.t.Fatal(wake, err)
 		}
-		if got := l.wait(false); got.Wake == "" {
-			l.t.Error("the wake is lost for good")
+		woken, began := l.watch(), time.Now()
+		if older.give(wake, false) != 0 {
+			l.t.Error("the older one gets it")
+		}
+		after(l.t, began, woken, 0)
+		if got := l.got.Load(); got != wakeOf(wake) {
+			l.t.Errorf("the newer one got %v, want %v", got, wake)
 		}
 	})
+}
+
+// "each wait carries when its watcher started; one that is older than the newest seen is
+// replaced"
+func TestSessions_open(t *testing.T) {
+	began := time.Now()
+	on := store.Session{Machine: 1, Tool: "claude", ID: "eve"}
+	for name, b := range map[string]struct {
+		before  func(*sessions)
+		refused errcode.Code
+	}{
+		"the first":                     {func(*sessions) {}, ""},
+		"the same one asks again":       {func(s *sessions) { s.open(on, began) }, ""},
+		"it started later":              {func(s *sessions) { s.open(on, began.Add(-1)) }, ""},
+		"a later one waits":             {func(s *sessions) { s.open(on, began.Add(1)) }, codeReplaced},
+		"a later one is about to again": {func(s *sessions) { w, _ := s.open(on, began.Add(1)); w.close() }, codeReplaced},
+		"a later one is gone": {func(s *sessions) {
+			w, _ := s.open(on, began.Add(1))
+			w.close()
+			s.settled(on, store.Wake{})
+		}, ""},
+		"the session has ended": {func(s *sessions) { s.end(on) }, codeEnded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSessions(time.Now)
+			b.before(s)
+			w, refused := s.open(on, began)
+			if refused != b.refused || (w == nil) != (refused != "") {
+				t.Errorf("open() = %v, %q, want %q", w, refused, b.refused)
+			}
+			if w != nil && s.outlook(on, w).replaced {
+				t.Error("it does not serve the session")
+			}
+		})
+	}
 }
 
 // A wait that was about to begin when the end of its session was reported leaves nobody
@@ -350,7 +424,7 @@ func TestWait_endedMeanwhile(t *testing.T) {
 		code := make(chan int, 1)
 		go func() {
 			w := httptest.NewRecorder()
-			l.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", wire.Wait{WaitMS: 1000}))
+			l.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/events/wait", l.asks(time.Second)))
 			code <- w.Code
 		}()
 		synctest.Wait()

@@ -89,7 +89,12 @@ func TestWatcher(t *testing.T) {
 	if got.err != nil || got.Wake == "" || got.Status.Waking != 1 || got.Status.IdleSince != nil {
 		t.Fatalf("the wait ended with %+v, %+v", got, got.Status)
 	}
-	next := c.eve.watch(t.Context(), long)
+	if again := <-c.eve.watch(t.Context(), long); again.Wake != got.Wake { // it names none, so it never got this one
+		t.Fatalf("the wake was lost, and the next is %+v", again)
+	}
+	has := long
+	has.Got = wire.Mark(got.Wake)
+	next := c.eve.watch(t.Context(), has)
 	c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
 	if page := c.eve.inbox(); len(page.News) != 2 {
 		t.Errorf("the inbox holds %v", newsOf(page))
@@ -111,8 +116,11 @@ func TestWatcher_ends(t *testing.T) {
 	c := newCast(t)
 	first := c.eve.watch(t.Context(), long)
 	until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
-	second := c.eve.watch(t.Context(), long)
+	newer := long
+	newer.StartedAt = time.Now()
+	second := c.eve.watch(t.Context(), newer)
 	c.eve.ends(first, "replaced")
+	c.eve.ends(c.eve.watch(t.Context(), long), "replaced") // the older one asks again
 	if !c.ann.watched("eve") {
 		t.Error("the newer watcher runs, and nothing can wake eve")
 	}
@@ -122,12 +130,12 @@ func TestWatcher_ends(t *testing.T) {
 	if c.ann.watched("eve") {
 		t.Error("the session has ended, and eve can be woken")
 	}
-	c.eve.ends(c.eve.watch(t.Context(), long), "ended")
+	c.eve.ends(c.eve.watch(t.Context(), newer), "ended")
 	if c.ann.watched("eve") {
 		t.Error("a watcher that is left of it brought the session back")
 	}
 	c.eve.inbox() // a command does
-	third := c.eve.watch(t.Context(), long)
+	third := c.eve.watch(t.Context(), newer)
 	until(t, "eve can be woken", func() bool { return c.ann.watched("eve") })
 	ask[wire.Me](c.eve, "POST", "/api/me/change", wire.ChangeMe{Name: "eva"})
 	c.ann.post(wire.NewItem{To: wire.Names{"eva"}})

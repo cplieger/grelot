@@ -105,7 +105,7 @@ func (s *Server) Handler() http.Handler {
 				return slog.LevelInfo
 			}),
 		),
-		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()), arrives)
+		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()))
 }
 
 // Stop answers every call that is held open. No new one is held any more.

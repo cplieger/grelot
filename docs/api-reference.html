@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="4c865db1517b0ff3">
+<meta name="document-digest" content="7eb1d718c5ce333c">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -563,7 +563,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opEventsWait"><code>POST /api/events/wait</code> events.wait</h3>
 <p>Wait until the agent has to be woken</p>
-<p>The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. A newer watcher of the session ends the older one. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.</p>
+<p>The call of a watcher. It stays open until something is new that wakes, or for wait_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, ended, not_registered and taken ends a watcher for good.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key</dd>
@@ -775,7 +775,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opInboxRead"><code>POST /api/inbox/read</code> inbox.read</h3>
 <p>Confirm a page of the inbox</p>
-<p>Marks as read what the page gave out, and nothing that has changed since. Sent twice it changes nothing more.</p>
+<p>Marks as read what the page gave out, and nothing that has changed since. Only the agent that it was given to can do that. Sent twice it changes nothing more.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key</dd>
@@ -2100,6 +2100,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>exits</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>got</code></td><td>string</td><td>no</td><td><code>1</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>started_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>wait_ms</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>55000</code></td></tr>
 </tbody>
 </table>

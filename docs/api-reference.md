@@ -479,7 +479,7 @@ Errors of events.hold
 
 Wait until the agent has to be woken
 
-The call of a watcher. It stays open until something is new that wakes, or for wait\_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. A newer watcher of the session ends the older one. Each of the codes replaced, ended, not\_registered and taken ends a watcher for good.
+The call of a watcher. It stays open until something is new that wakes, or for wait\_ms, and then has to be made again. There is one wake until the agent has asked for its inbox. The watcher that started last ends the others. Each of the codes replaced, ended, not\_registered and taken ends a watcher for good.
 
 Access\: an API key
 
@@ -659,7 +659,7 @@ Errors of inbox.get
 
 Confirm a page of the inbox
 
-Marks as read what the page gave out, and nothing that has changed since. Sent twice it changes nothing more.
+Marks as read what the page gave out, and nothing that has changed since. Only the agent that it was given to can do that. Sent twice it changes nothing more.
 
 Access\: an API key
 
@@ -1862,6 +1862,8 @@ Members of Wait
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `exits` | boolean | no | |
+| `got` | string | no | `1` to `64` bytes |
+| `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `wait_ms` | integer | yes | `1` to `55000` |
 
 ### Shape `Waited`

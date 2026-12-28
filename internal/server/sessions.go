@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -45,10 +46,13 @@ type session struct {
 	given   time.Time     // when a page was given out that nobody has confirmed
 	turn    time.Time     // when the turn that runs began
 	woken   time.Time     // when the last wake went out, zero after a reaction
+	started time.Time     // when the watcher did that started last
 	used    time.Time
 	wake    store.Wake
 	agent   int64
+	gives   int  // how often the last wake went out
 	reading int  // calls that hold the inbox open
+	missed  bool // the last wake was for a wait that could not take it any more
 	exited  bool // its watcher ended with the last wake
 	away    bool // the store knows that its watcher is gone
 	told    bool // the agent does
@@ -97,16 +101,29 @@ func (s *sessions) news(agent int64) {
 	}
 }
 
-// open begins a wait for an agent, which serves its session from now on in place of the
-// one before.
-func (s *sessions) open(on store.Session, agent int64) *wait {
-	w := &wait{all: s, on: on}
+// open begins a wait of a watcher that started at a time. It serves its session from now
+// on in place of the one before. It is refused once the session has ended, and while a
+// watcher is there that started later.
+func (s *sessions) open(on store.Session, started time.Time) (w *wait, refused errcode.Code) {
 	s.of(on, func(o *session) bool {
-		o.agent, o.newest = agent, w
-		o.left, o.exited, o.away, o.told = time.Time{}, false, false, false
-		return true
+		switch {
+		case o.ended:
+			refused = codeEnded
+		case started.Before(o.started):
+			refused = codeReplaced
+		default:
+			w = &wait{all: s, on: on}
+			o.newest, o.started = w, started
+			o.left, o.exited, o.away, o.told = time.Time{}, false, false, false
+		}
+		return w != nil
 	})
-	return w
+	return w, refused
+}
+
+// wakes says whom a wait is for.
+func (w *wait) wakes(agent int64) {
+	w.all.of(w.on, func(o *session) bool { o.agent = agent; return false })
 }
 
 // outlook is what a call that is held open does next: end, ask for what is new, or look
@@ -140,25 +157,33 @@ func (o *session) quiet(now time.Time) time.Time {
 	return time.Time{}
 }
 
-// give hands a wake to a wait. It is false when no wake shall go out through it any more:
-// something can have happened since it looked.
-func (w *wait) give(wake store.Wake, exits bool) (given bool) {
+// again reports whether the last wake has to go out once more: a wait could not take it,
+// or the watcher has got another one last, and the agent has not reacted. One that names
+// none may have been started by the wake, so it goes out no third time.
+func (w *wait) again(got string) (again bool) {
 	w.all.of(w.on, func(o *session) bool {
-		now := w.all.now()
-		if given = o.newest == w && !o.ended && o.quiet(now).IsZero(); given {
-			o.wake, o.woken, o.exited = wake, now, exits
-		}
+		again = o.missed || o.gives == 1 && !o.woken.IsZero() && got != wakeOf(o.wake)
 		return false
 	})
-	return given
+	return again
 }
 
-// lost takes back a wake that was not given or did not arrive.
-func (w *wait) lost() {
+// give hands a wake to a wait and says the how-manieth time that was. It is 0 when no
+// wake shall go out through it any more: something can have happened since it looked.
+func (w *wait) give(wake store.Wake, exits bool) (gives int) {
 	w.all.of(w.on, func(o *session) bool {
-		o.woken, o.exited = time.Time{}, false
-		return true
+		if wake != o.wake {
+			o.wake, o.gives = wake, 0
+		}
+		now := w.all.now()
+		o.missed = o.newest != w || o.ended || !o.quiet(now).IsZero()
+		if !o.missed {
+			o.gives++
+			o.woken, o.exited, gives = now, exits, o.gives
+		}
+		return o.missed
 	})
+	return gives
 }
 
 func (w *wait) close() {
@@ -272,6 +297,9 @@ func (s *sessions) settled(on store.Session, silent store.Wake) (watched bool) {
 		switch {
 		case silent == (store.Wake{}):
 			watched, o.away = o.newest != nil, o.newest == nil
+			if o.away { // now any watcher is better than none
+				o.started = time.Time{}
+			}
 		case o.wake == silent:
 			o.woken = time.Time{}
 		}

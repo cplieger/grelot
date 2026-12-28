@@ -422,7 +422,13 @@ type Said struct {
 
 // Wait holds a call of a watcher open.
 type Wait struct {
-	WaitMS HoldMS `json:"wait_ms"`
+	// StartedAt is when the watcher started. The one that started last serves the
+	// session.
+	StartedAt time.Time `json:"started_at"`
+	WaitMS    HoldMS    `json:"wait_ms"`
+	// Got is the last wake the watcher got. One behind it that did not arrive is given
+	// once more.
+	Got Mark `json:"got,omitempty"`
 	// Exits says that the watcher ends with the wake it gets, and that the agent has to
 	// start it again.
 	Exits bool `json:"exits,omitempty"`

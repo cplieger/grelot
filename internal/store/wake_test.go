@@ -18,7 +18,7 @@ func (c *cast) wake(name string) bool { c.t.Helper(); return c.woken(name).Numbe
 
 func (c *cast) woken(name string) store.Wake {
 	c.t.Helper()
-	wake, err := c.Wake(c.t.Context(), c.session(name))
+	wake, err := c.Wake(c.t.Context(), c.session(name), false)
 	ok(c.t, err)
 	return wake
 }
@@ -48,20 +48,40 @@ func TestWake(t *testing.T) {
 	c.inbox("eve", 1100)
 	step("all is read", "eve", false)
 	c.post("ann", toEve, "")
-	wake := c.woken("eve")
-	if wake.Number == 0 {
-		t.Error("something new after that does not wake eve")
-	}
+	step("something is new after that", "eve", true)
 	_, err := c.Again(t.Context(), c.id["eve"])
 	ok(t, err)
 	step("it asked for the last page only", "eve", true)
-	c.inbox("eve", plenty)
-	c.post("ann", toEve, "")
-	wake = c.woken("eve")
-	ok(t, c.WakeLost(t.Context(), c.session("eve"), wake))
-	step("the wake did not reach it", "eve", true)
-	_, err = c.Wake(t.Context(), c.session("nobody"))
+	_, err = c.Wake(t.Context(), c.session("nobody"), false)
 	refused(t, err, store.NotRegistered)
+}
+
+// A wake that nobody got goes out once more under its number, until the agent has asked
+// for its inbox: what is new then is another one.
+func TestWake_again(t *testing.T) {
+	c := newCast(t)
+	again := func(want int64) store.Wake {
+		t.Helper()
+		wake, err := c.Wake(t.Context(), c.session("eve"), true)
+		if err != nil || wake.Number != want {
+			t.Errorf("Wake() = %v, %v, want number %d", wake, err, want)
+		}
+		return wake
+	}
+	again(0)
+	c.post("ann", toEve, "")
+	first := c.woken("eve")
+	if got := again(first.Number); got != first {
+		t.Errorf("%v again is %v", first, got)
+	}
+	given := c.give("eve", plenty)
+	c.post("ann", toEve, "")
+	again(first.Number + 1)
+	c.read("eve")
+	again(0)
+	if len(given.Entries) != 1 {
+		t.Errorf("the page held %d", len(given.Entries))
+	}
 }
 
 // What a watcher says about a wake is for that one, however late it comes.
@@ -78,10 +98,6 @@ func TestWake_late(t *testing.T) {
 		t.Fatalf("the wakes are %v and %v", first, second)
 	}
 	for _, late := range []store.Wake{first, {Mark: first.Mark}} {
-		ok(t, c.WakeLost(t.Context(), c.session("eve"), late))
-		if c.wake("eve") {
-			t.Errorf("wake %v was lost, and there is a second one beside wake %v", late, second)
-		}
 		ok(t, c.NoReaction(t.Context(), c.session("eve"), late))
 		if a := c.who("eve"); !a.Idle.IsZero() {
 			t.Errorf("wake %v brought no reaction, and eve is idle since %v because of wake %v", late, a.Idle, second)
@@ -128,8 +144,7 @@ func TestWake_anotherSession(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"Reachable":   func() error { return c.watched(old) },
 		"Unreachable": func() error { return c.Unreachable(t.Context(), old) },
-		"Wake":        func() error { _, err := c.Wake(t.Context(), old); return err },
-		"WakeLost":    func() error { return c.WakeLost(t.Context(), old, wake) },
+		"Wake":        func() error { _, err := c.Wake(t.Context(), old, true); return err },
 		"NoReaction":  func() error { return c.NoReaction(t.Context(), old, wake) },
 		"Caller":      func() error { _, err := c.Caller(t.Context(), old); return err },
 	} {
@@ -150,7 +165,7 @@ func TestWake_anotherSession(t *testing.T) {
 
 func (c *cast) wokenOn(on store.Session) store.Wake {
 	c.t.Helper()
-	wake, err := c.Wake(c.t.Context(), on)
+	wake, err := c.Wake(c.t.Context(), on, false)
 	if err != nil || wake.Number == 0 {
 		c.t.Fatalf("Wake() = %v, %v, want one", wake, err)
 	}
@@ -168,7 +183,7 @@ func TestWake_back(t *testing.T) {
 			c.end()
 			_, err := c.Register(t.Context(), c.on("one", session), store.Details{Name: "eve", Description: "is back"})
 			ok(t, err)
-			if wake, err := c.Wake(t.Context(), c.session(session)); err != nil || wake.Number == 0 {
+			if wake, err := c.Wake(t.Context(), c.session(session), false); err != nil || wake.Number == 0 {
 				t.Errorf("Wake() = %v, %v: it is not woken by what waits for it", wake, err)
 			}
 		})
@@ -317,7 +332,7 @@ func TestRestored(t *testing.T) {
 	page, wake := c.give("eve", plenty).Given, c.woken("eve")
 	c.stop()
 	c.open()
-	ok(t, c.WakeLost(t.Context(), c.session("eve"), wake)) // a start alone changes nothing about them
+	ok(t, c.NoReaction(t.Context(), c.session("eve"), wake)) // a start alone changes nothing about them
 	backup := filepath.Join(t.TempDir(), "backup.db")
 	ok(t, c.DB().Backup(t.Context(), backup))
 	tag := c.show("ann", id).Item.Tag
@@ -327,7 +342,6 @@ func TestRestored(t *testing.T) {
 	before := c.dump()
 	for name, err := range map[string]error{
 		"Printed":    c.Printed(t.Context(), c.session("eve"), page),
-		"WakeLost":   c.WakeLost(t.Context(), c.session("eve"), wake),
 		"NoReaction": c.NoReaction(t.Context(), c.session("eve"), wake),
 	} {
 		says(t, err, store.Restored, store.Facts{})
@@ -363,7 +377,7 @@ func TestOnNews(t *testing.T) {
 	}
 }
 
-// A wake is settled once the agent has asked for its inbox, and an older one stays so.
+// A wake is settled once nothing that wakes is left to read, or another one was given.
 func TestSettled(t *testing.T) {
 	c := newCast(t)
 	settled := func(what string, wake store.Wake, want bool) {
@@ -375,7 +389,12 @@ func TestSettled(t *testing.T) {
 	c.post("ann", toEve, "")
 	first := c.woken("eve")
 	settled("eve has done nothing", first, false)
-	c.read("eve")
+	c.stop()
+	c.open()
+	settled("the server was started again", first, false)
+	page := c.give("eve", plenty).Given
+	settled("nobody has confirmed its inbox", first, false)
+	ok(t, c.Printed(t.Context(), c.session("eve"), page))
 	settled("it has run its inbox", first, true)
 	c.post("ann", toEve, "")
 	second := c.woken("eve")

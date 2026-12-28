@@ -343,7 +343,9 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 		},
 		func(t *testing.T, c cast) {
 			field(t, c.eve.refused("invalid_body", "POST", "/api/inbox/read", wire.Read{Page: "x"}), "page", "malformed")
-			c.eve.refused("restored", "POST", "/api/inbox/read", wire.Read{Page: "another-0-1-1"})
+			c.eve.refused("restored", "POST", "/api/inbox/read", wire.Read{Page: "another-3-0-1-1"})
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			field(t, c.joe.refused("invalid_body", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(c.eve.inbox().Page)}), "page", "unknown")
 		},
 	},
 	"follows.add": {
@@ -380,10 +382,11 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 				t.Errorf("nothing is new: %+v, %+v", got, got.Status)
 			}
 			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
-			if got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1}); got.Wake == "" || got.Status.Waking != 1 {
+			got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1})
+			if got.Wake == "" || got.Status.Waking != 1 {
 				t.Errorf("something is new: %+v, %+v", got, got.Status)
 			}
-			if got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1}); got.Wake != "" {
+			if got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1, Got: wire.Mark(got.Wake)}); got.Wake != "" {
 				t.Errorf("a second wake: %+v", got)
 			}
 		},

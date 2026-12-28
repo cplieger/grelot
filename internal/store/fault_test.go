@@ -96,10 +96,7 @@ func TestRefusedSaves(t *testing.T) {
 		"Inbox":   func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
 		"Printed": func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
 		"Again":   func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },
-		"Wake":    func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows")); return err },
-		"WakeLost": func(ctx context.Context) error {
-			return c.WakeLost(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})
-		},
+		"Wake":    func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows"), false); return err },
 	}
 	before := c.dump()
 	undo := storetest.RefuseSaves(t, c.DB(), sqlitestore.ErrFull)

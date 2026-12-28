@@ -26,7 +26,7 @@ func newsRows() []row {
 		}, (*Server).inbox),
 		answers(row{
 			Name: "inbox.read", Method: http.MethodPost, Path: "/inbox/read", Summary: "Confirm a page of the inbox",
-			Description: "Marks as read what the page gave out, and nothing that has changed since. Sent twice it changes nothing more.",
+			Description: "Marks as read what the page gave out, and nothing that has changed since. Only the agent that it was given to can do that. Sent twice it changes nothing more.",
 			Codes:       []errcode.Code{httpwire.CodeInvalidBody, store.Restored},
 		}, (*Server).read),
 		answers(row{
@@ -108,15 +108,15 @@ func inboxOf(in *store.Inbox) wire.Inbox {
 
 // pageOf writes what a page gave out as one word, and givenBy reads it.
 func pageOf(g store.Given) string {
-	return fmt.Sprintf("%s-%d-%d-%d", g.Mark, g.Page, g.Waking, g.Quiet)
+	return fmt.Sprintf("%s-%d-%d-%d-%d", g.Mark, g.Agent, g.Page, g.Waking, g.Quiet)
 }
 
 func givenBy(page string) (g store.Given, ok bool) {
-	mark, n, ok := numbered(page, 3)
+	mark, n, ok := numbered(page, 4)
 	if !ok {
 		return g, false
 	}
-	return store.Given{Mark: mark, Page: n[0], Waking: n[1], Quiet: n[2]}, true
+	return store.Given{Mark: mark, Agent: n[0], Page: n[1], Waking: n[2], Quiet: n[3]}, true
 }
 
 // numbered reads a mark of the store with this many numbers behind it.

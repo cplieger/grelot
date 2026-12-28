@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 	"github.com/cplieger/grelot/internal/rule"
@@ -292,4 +293,17 @@ func TestInbox_savedOrNot(t *testing.T) {
 	refused(t, err, store.NotRegistered)
 	_, err = c.Again(t.Context(), 99)
 	refused(t, err, store.NotRegistered)
+}
+
+// "only what was printed counts as read": a page of another agent confirms nothing.
+func TestPrinted_byAnother(t *testing.T) {
+	c := newCast(t)
+	c.post("ann", store.Where{To: []string{"eve", "far"}}, "")
+	page := c.give("eve", plenty).Given
+	before := c.dump()
+	err := c.Printed(t.Context(), c.session("far"), page)
+	says(t, err, store.Invalid, store.Facts{Field: "page", Problem: errcode.FieldUnknown})
+	if c.dump() != before {
+		t.Error("it has changed something all the same")
+	}
 }

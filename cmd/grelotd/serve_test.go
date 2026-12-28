@@ -96,7 +96,7 @@ func TestServe_ops(t *testing.T) {
 	<-eve.watch(t.Context(), long)
 	_, page := get("/metrics")
 	for _, want := range []string{
-		`grelot_build_info{version="v9.8.7-test"} 1`, `grelot_wakes_total{outcome="given"} 1`, `grelot_wakes_total{outcome="lost"} 0`,
+		`grelot_build_info{version="v9.8.7-test"} 1`, `grelot_wakes_total{outcome="given"} 1`, `grelot_wakes_total{outcome="again"} 0`,
 		`grelot_agents{state="awake"} 1`, `grelot_agents{state="idle"} 1`, `grelot_http_requests_total{code="201",route="/api/items"} 1`, "grelot_clock_last_success_timestamp_seconds ",
 	} {
 		if !strings.Contains(page, want) {

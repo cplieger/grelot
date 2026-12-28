@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -34,6 +35,7 @@ type Inbox struct {
 // that wake and to one among the others.
 type Given struct {
 	Mark   string // of the store that gave it
+	Agent  int64  // whose it is
 	Waking int64
 	Quiet  int64
 	Page   int64 // the last page that was printed before this one was given out
@@ -57,6 +59,7 @@ func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error
 			return Inbox{}, err
 		}
 		in, err := w.page(ctx, agent, bytes)
+		in.Given.Agent = agent
 		if err == nil {
 			_, err = scanned(ctx, w, []any{&in.Given.Mark, &in.Given.Page}, "select (select mark from clock), page from agents where id = ?", agent)
 		}
@@ -84,6 +87,9 @@ func (s *Store) Printed(ctx context.Context, on Session, g Given) error {
 			return err
 		}
 		me, err := w.caller(ctx, on)
+		if err == nil && me.ID != g.Agent {
+			err = invalid("page", errcode.FieldUnknown)
+		}
 		if err != nil {
 			return err
 		}

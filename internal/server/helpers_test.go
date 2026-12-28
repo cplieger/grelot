@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/masked"
 	"github.com/cplieger/grelot/internal/store"
@@ -25,6 +27,8 @@ type lab struct {
 	log      *bytes.Buffer
 	end      func()
 	over     chan struct{} // closed when it ends
+	began    time.Time     // when the watcher of eve started
+	got      atomic.Value  // the last wake it got
 	watchers sync.WaitGroup
 }
 
@@ -35,7 +39,8 @@ func newLab(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &lab{t: t, log: &bytes.Buffer{}, over: make(chan struct{})}
+	l := &lab{t: t, log: &bytes.Buffer{}, over: make(chan struct{}), began: time.Now()}
+	l.got.Store("")
 	if l.Server, err = New(Config{Store: st, Key: masked.NewSecret("test-key"), Version: "test", Logger: slog.New(slog.NewJSONHandler(l.log, nil))}); err != nil {
 		t.Fatal(err)
 	}
