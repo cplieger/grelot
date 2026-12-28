@@ -147,6 +147,7 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 		r.out.say("Nothing is %s.", is)
 		return
 	}
+	r.ofOthers(myself(p.Status), p.Items)
 	r.out.say("%d %s, the newest first:", p.Total, is)
 	for i := range p.Items {
 		r.oneLine(&p.Items[i], map[bool]string{true: l.what}[l.which == "at"])
@@ -205,13 +206,14 @@ func (r *run) inside(got *wire.Shown, room int) {
 	next := got.Next
 	for i := range got.Inside {
 		in := &got.Inside[i]
-		about := ""
+		known := ""
 		if in.Answers != 0 && in.Answers != got.Item.ID {
-			about = fmt.Sprintf(", answers %d", in.Answers)
+			known = fmt.Sprintf(", answers %d", in.Answers)
 		}
-		words, all := inOneLine(in, about, 300)
+		in.RootTitle, in.LastWord = "", nil
+		words, all := inOneLine(in, known, 300)
 		if !all {
-			words += fmt.Sprintf(" [`grelot show %d`]", in.ID)
+			words, _ = inOneLine(in, known+fmt.Sprintf(" · whole: `grelot show %d`", in.ID), 300)
 		}
 		if room -= len([]rune(words)); room < 0 && i > 0 {
 			next = got.Inside[i-1].ID

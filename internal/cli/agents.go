@@ -120,6 +120,9 @@ func (r *run) who(ctx context.Context, args []string) error {
 		return r.outJSON(all)
 	}
 	r.status(all.Status)
+	if slices.ContainsFunc(all.Items, func(a wire.Agent) bool { return a.Name != myself(all.Status) }) {
+		r.out.say(othersWrote)
+	}
 	for i := range all.Items {
 		a := &all.Items[i]
 		r.agent(a, a.Name == myself(all.Status))
@@ -171,22 +174,30 @@ func (r *run) agent(a *wire.Agent, me bool) {
 		head = append(head, same)
 	}
 	r.out.say("%s", strings.Join(head, " · "))
-	r.out.say("  does: %s", a.Description)
+	r.out.say("%s", theirs("  does", a.Description))
 	if len(a.Paths) > 0 {
-		r.out.say("  works at: %s", strings.Join(a.Paths, ", "))
+		r.out.say("  works at: %s", places(a.Paths))
 	}
 	if len(a.Follows) > 0 {
 		r.out.say("  follows: %s", followed(a.Follows))
 	}
 	if len(a.SameCopy) > 0 && !me {
-		r.out.say("  in the same working copy as you: %s", strings.Join(a.SameCopy, ", "))
+		r.out.say("  in the same working copy as you: %s", places(a.SameCopy))
 	}
+}
+
+func places(all []string) string {
+	words := make([]string, len(all))
+	for i, p := range all {
+		words[i] = shownPath(p)
+	}
+	return strings.Join(words, ", ")
 }
 
 func followed(all []wire.Spot) string {
 	words := make([]string, len(all))
 	for i, s := range all {
-		if words[i] = string(s.Path); s.Item != 0 {
+		if words[i] = shownPath(string(s.Path)); s.Item != 0 {
 			words[i] = fmt.Sprint(s.Item)
 		}
 	}

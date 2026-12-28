@@ -36,6 +36,7 @@ type run struct {
 	ancestors    []proctree.Process
 	readTree     bool
 	stood        bool // the status line is out
+	warned       bool // it is said what the words of others are
 }
 
 func (r *run) config() (*client.Config, error) {

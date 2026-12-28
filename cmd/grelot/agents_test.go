@@ -28,7 +28,7 @@ func TestRegister(t *testing.T) {
 		if !strings.HasPrefix(r.first(), "grelot: @ann · nothing new · no message can wake you since ") || !strings.Contains(r.first(), "run `grelot watch --door background` with run_in_background") {
 			t.Errorf("the first line is %q: want who, what is new, and how to be woken", r.first())
 		}
-		r.says("@ann on ", "(claude-code)", "does: looks after x", "works at: /workspace/x, /workspace/y", "`grelot help`")
+		r.says("@ann on ", "(claude-code)", "does | looks after x", "works at: /workspace/x, /workspace/y", "`grelot help`")
 	})
 	t.Run("the same session is told which name it has", func(t *testing.T) {
 		ann.run("", "register", "other", "--desc", "x").ends(1).says("you are @ann already", "`grelot set --name=<name>`")
@@ -38,7 +38,7 @@ func TestRegister(t *testing.T) {
 		s.on("", "s-three").run("", "register", "ann", "--desc", "x").ends(1).says("@ann is an agent on another machine", "Choose another")
 	})
 	t.Run("comes back alone with all it had", func(t *testing.T) {
-		ann.ok("", "register", "ann").says("does: looks after x", "works at: /workspace/x, /workspace/y")
+		ann.ok("", "register", "ann").says("does | looks after x", "works at: /workspace/x, /workspace/y")
 	})
 	t.Run("not every word is a name", func(t *testing.T) {
 		s.on(home, "s-two").run("", "register", "everyone", "--desc", "x").ends(1).says("2 to 48 small letters, digits and dashes")
@@ -48,8 +48,8 @@ func TestRegister(t *testing.T) {
 func TestSet(t *testing.T) {
 	t.Parallel()
 	_, ann, eve, _, _ := cast(t)
-	ann.ok("", "set", "--desc", "writes the backup", "--paths", "/workspace/b").says("does: writes the backup", "works at: /workspace/b")
-	ann.ok("", "set", "--desc", "no change").says("does: writes the backup")
+	ann.ok("", "set", "--desc", "writes the backup", "--paths", "/workspace/b").says("does | writes the backup", "works at: /workspace/b")
+	ann.ok("", "set", "--desc", "no change").says("does | writes the backup")
 	ann.run("", "set").ends(2).says("--desc='<what you do>'")
 	ann.ok("", "set", "--name", "anna").says("@anna on ")
 	eve.ok("a text", "post", "@ann", "to the old name", "--desc", "no change").says("Posted ", "to @anna", "@ann is called @anna now")
@@ -62,7 +62,7 @@ func TestWho(t *testing.T) {
 	t.Parallel()
 	_, ann, _, joe, far := cast(t)
 	joe.ok("", "follow", "/workspace/lib")
-	ann.ok("", "who").says("@ann on ", "that is you", "does: works as ann", "@eve on ", "no message can wake it since ", "on your machine", "@far on ", "@joe on ", "works at: /workspace/x", "follows: /workspace/lib")
+	ann.ok("", "who").says("@ann on ", "that is you", "does | works as ann", "@eve on ", "no message can wake it since ", "on your machine", "@far on ", "@joe on ", "works at: /workspace/x", "follows: /workspace/lib")
 	ann.ok("", "who", "/workspace/x/deeper").says("@joe").silent("@far", "@eve")
 	ann.ok("", "who", "@joe").says("@joe").silent("@far", "@eve")
 	ann.ok("", "who", "here").says("@eve", "@joe").silent("@far")
