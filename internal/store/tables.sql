@@ -73,8 +73,9 @@ create table items(
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
   check(path is null or everyone = 0),
-  check(document + (state is not null) + asks <= 1), -- each has a rule of its own for who changes it and when it ends
-  check(document = 0 or keep is null)
+  -- a document, work or a question: each has a rule of its own for who changes it and when it ends
+  check(asks = 0 or (document = 0 and state is null)),
+  check(document = 0 or (keep is null and (state is null or (state = 'dropped' and owner is null))))
 ) strict;
 create index items_root on items(root);
 create index items_work on items(root, state, finished_at) where state is not null;

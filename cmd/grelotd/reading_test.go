@@ -60,8 +60,10 @@ func TestWhoCanRead(t *testing.T) {
 		"changed": func(id wire.Number) refusal {
 			return c.joe.refused("no_item", "PUT", itemPath(id, ""), change, ifMatch("1"))
 		},
-		"taken back": func(id wire.Number) refusal { return c.joe.refused("no_item", "POST", itemPath(id, "/drop"), nil) },
-		"taken":      func(id wire.Number) refusal { return c.joe.refused("no_item", "POST", itemPath(id, "/take"), nil) },
+		"taken back": func(id wire.Number) refusal {
+			return c.joe.refused("no_item", "POST", itemPath(id, "/drop"), wire.DropItem{})
+		},
+		"taken": func(id wire.Number) refusal { return c.joe.refused("no_item", "POST", itemPath(id, "/take"), nil) },
 		"given": func(id wire.Number) refusal {
 			return c.joe.refused("no_item", "POST", itemPath(id, "/give"), wire.GiveItem{To: "joe"})
 		},

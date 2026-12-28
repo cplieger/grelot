@@ -110,7 +110,7 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	if why != "" {
 		head += " · " + why
 	}
-	r.out.say("%s", theirs(head+whose(i), i.RootTitle))
+	r.out.say("%s", theirs(head+whose(i), i.Result, i.RootTitle))
 	if i.TakenBack {
 		r.out.say("  (it was taken back)")
 		return
@@ -139,6 +139,8 @@ func whose(i *wire.Item) string {
 	switch {
 	case !i.Document:
 		return ""
+	case i.State == wire.StateDropped:
+		return fmt.Sprintf(" · a document that @%s dropped, %s: `grelot take %d` brings it back", i.FinishedBy, at(i.FinishedAt), i.ID)
 	case i.Owner == "":
 		return fmt.Sprintf(" · a document that nobody has: `grelot take %d`", i.ID)
 	}
@@ -191,7 +193,7 @@ func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
 		known += fmt.Sprintf(", last @%s, %s", w.Who, stamp(w.At))
 		last = short(w.Line, 100)
 	}
-	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author, stamp(i.CreatedAt), known), short(first, most), last, short(i.RootTitle, 80)), all
+	return theirs(fmt.Sprintf("%d @%s, %s%s", i.ID, i.Author, stamp(i.CreatedAt), known), short(first, most), i.Result, last, short(i.RootTitle, 80)), all
 }
 
 func (r *run) oneLine(i *wire.Item, path string) {

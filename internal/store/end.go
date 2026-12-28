@@ -55,12 +55,12 @@ func (w work) reckon(ctx context.Context, root int64) error {
 const (
 	endFacts = `
 		select exists(select 1 from items i indexed by items_work where i.root = r.id and i.state in ('idea', 'open')
-					and not exists(select 1 from items c indexed by items_parent where c.parent = i.id and c.state is not null))
+					and not exists(select 1 from items c indexed by items_parent where c.parent = i.id and c.state is not null and c.document = 0))
 				or exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1 and q.closed_at is null),
-			(select max(i.finished_at) from items i indexed by items_work where i.root = r.id and i.state is not null),
+			(select max(i.finished_at) from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0),
 			max(r.said_at, coalesce((select max(q.closed_at) from items q indexed by items_asks where q.root = r.id and q.asks = 1), 0)),
-			r.opened_at, coalesce(r.keep, 0), r.document, r.path is null and r.everyone = 0,
-			not exists(select 1 from items i indexed by items_work where i.root = r.id and i.state is not null)
+			r.opened_at, coalesce(r.keep, 0), r.document = 1 and r.state is null, r.path is null and r.everyone = 0,
+			not exists(select 1 from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0)
 				and not exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1)
 		from items r where r.id = ? and r.parent is null`
 	// the news of one agent first: it has less to read than a root can hold

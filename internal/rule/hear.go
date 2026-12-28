@@ -35,6 +35,9 @@ const (
 	Changed   Why = "changed"   // you had it, and it reads differently now
 	TakenBack Why = "takenback" // you had it, and its author took it back
 	Given     Why = "given"     // it is yours now
+	GivenOn   Why = "givenon"   // it was yours, and somebody gave it on
+	Moved     Why = "moved"     // it is yours, and somebody put it somewhere else
+	Dropped   Why = "dropped"   // it was yours, or you had it, and somebody dropped it
 )
 
 // News is what one agent hears of an item.

@@ -70,8 +70,28 @@ func TestTakeAndGive(t *testing.T) {
 	private := ann.ok("text", "post", "@eve", "among us", "--doc", "--desc", "no change").id(`Posted (\d+) `)
 	ann.run("", "give", private, "@joe").ends(1).says("@joe cannot read " + private)
 	joe.run("", "take", private).ends(1).says("there is no item " + private)
-	ann.ok("", "drop", private).says("Taken back: " + private)
-	eve.ok("", "show", private).says("it was taken back").silent("among us")
+	ann.ok("", "drop", private).says("Dropped: " + private)
+	joe.run("", "take", private).ends(1).says("there is no item " + private)
+	eve.ok("", "take", private).says(private + " is yours now")
+}
+
+// "One command never destroys the work of weeks": what was dropped can be read, and whoever takes it
+// brings it back.
+func TestDrop_document(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, joe, _ := cast(t)
+	id := ann.ok("the work of weeks\n", "post", "/workspace/x", "a plan", "--doc", "--desc", "no change").id(`Posted (\d+) `)
+	joe.ok("", "inbox")
+	ann.ok("", "drop", id, "the other plan is the one").says("Dropped: "+id, "can be read until 20", "`grelot take "+id+"` brings it back")
+	eve.ok("", "show", id).says("a document that @ann dropped", "`grelot take "+id+"` brings it back", "| the other plan is the one", "| # a plan", "| the work of weeks")
+	eve.ok("", "show", "/workspace/x").says(id+" @ann", "@ann dropped", "| a plan | the other plan is the one")
+	joe.ok("", "inbox").says("dropped since you had it", "| the work of weeks")
+	for _, args := range [][]string{{"change", id, "--title", "x"}, {"change", id, "--in=/workspace/y"}, {"drop", id}, {"give", id, "@eve"}} {
+		ann.run("", args...).ends(1).says("@ann dropped "+id+" at ", "`grelot take "+id+"` brings it back")
+	}
+	eve.ok("", "take", id).says(id + " is yours now")
+	ann.ok("", "show", id).says("a document of @eve", "| the work of weeks").silent("dropped", "the other plan")
+	ann.run("", "drop", id).ends(1).says(id + " is not yours but @eve's")
 }
 
 // "No list and no inbox prints the whole text of a document: its title, its beginning and the

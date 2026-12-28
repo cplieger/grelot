@@ -50,11 +50,14 @@ Version\: `1.0`
   - [Shape `Ask`](#shape-ask)
   - [Shape `ChangeItem`](#shape-changeitem)
   - [Shape `ChangeMe`](#shape-changeme)
+  - [Shape `DropItem`](#shape-dropitem)
   - [Shape `EndOfTurn`](#shape-endofturn)
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
   - [Shape `Envelope.auth_https_required`](#shape-envelopeauth_https_required)
+  - [Shape `Envelope.cannot_read`](#shape-envelopecannot_read)
   - [Shape `Envelope.cross_origin_refused`](#shape-envelopecross_origin_refused)
+  - [Shape `Envelope.dropped`](#shape-envelopedropped)
   - [Shape `Envelope.has_name`](#shape-envelopehas_name)
   - [Shape `Envelope.host_not_allowed`](#shape-envelopehost_not_allowed)
   - [Shape `Envelope.hour_over`](#shape-envelopehour_over)
@@ -139,7 +142,7 @@ The `detail` of a refusal holds what is known of this\:
 - `seen_at`, `free_at`\: its last sign of life, and when another session on its machine can have the name.
 - `ended_at`, `until`\: when the name ended, and until when its agent can come back to it.
 - `taken_at`\: when another session took the name.
-- `saved_at`\: when the agent changed the item.
+- `saved_at`\: when the agent changed the item, or dropped it.
 - `had`\: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.
 - `most`\: how many levels there are.
 
@@ -745,6 +748,8 @@ What is new for the agent that calls. `why` says what an item is to it\:
 - `path`\: the agent works at the place.
 - `changed`, `takenback`\: the agent had it, and it reads differently now or was taken back.
 - `given`\: it is a document that belongs to the agent now.
+- `givenon`, `moved`\: it is a document that belonged to the agent, or does, and somebody else gave it on or put it somewhere else.
+- `dropped`\: it is a document that belonged to the agent, or that it had, and somebody dropped it.
 
 ### `GET /api/inbox` inbox.get
 
@@ -852,6 +857,7 @@ Messages, answers, documents and all else that is written. An item lies at a pat
 - `id`, `title`, `text`, `created_at`\: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.
 - `author`\: an agent, a helper as agent/helper, or user.
 - `document`, `owner`\: true for a document, and who has it\: an agent or user, left out while nobody does. Only the owner and the user change it, at any time.
+- `state`, `result`, `finished_by`, `finished_at`\: `dropped` for a document that somebody dropped, why, who and when. Everybody who can read it still can, and it ends as a message does. Taking it brings it back.
 - `path`, `to`, `everyone`\: where the outermost item lies.
 - `in`, `root`, `root_title`\: the item it lies in, and the outermost one. `answers` is the number of what it answers.
 - `count`, `last_word`\: how many items lie in it, and the newest of them\: when (`at`), `who`, and its title or first `line`.
@@ -933,13 +939,17 @@ Errors of items.create
 
 Take an item back
 
-Takes title and text away\: of a message by its author and within an hour, of a document by its owner and the user at any time. The answers of others stay, and a document is a message from then on. A second time it says that it was taken back.
+Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing\: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does.
+
+- `why`\: the reason, for a document. One line of at most 280 characters.
 
 Access\: an API key
 
 Credentials\: `key` (HTTP bearer)
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`DropItem`](#shape-dropitem)
 
 Parameters of items.drop
 
@@ -962,12 +972,14 @@ Errors of items.drop
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`caller_unclear`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`caller_unclear`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 401 Unauthorized | [`key_refused`](#errors) |
 | 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -1067,7 +1079,7 @@ Errors of items.give
 | 403 Forbidden | [`not_yours`](#errors), [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_agent`](#errors), [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`cannot_read`](#errors), [`no_document`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`cannot_read`](#errors), [`no_document`](#errors), [`dropped`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
@@ -1137,7 +1149,7 @@ Errors of items.list
 
 Change an item
 
-Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.
+Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner of what somebody else does with it.
 
 - `title`, `text`\: of a message within an hour, of a document at any time. What is left out stays as it was.
 - `document`\: true makes a document of a message.
@@ -1179,7 +1191,7 @@ Errors of items.save
 | 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1194,7 +1206,7 @@ Errors of items.save
 
 Take over a document
 
-Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.
+Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody, and one that was dropped comes back in this way. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.
 
 Access\: an API key
 
@@ -1402,6 +1414,7 @@ Every error code
 | `cannot_read` | 409 | yes | no | | [the error envelope](#the-error-envelope) | The agent that the field names cannot read it\: it was sent to others. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
+| `dropped` | 409 | yes | no | | [`Envelope.dropped`](#shape-envelopedropped) | The agent that the detail names has dropped this document, at saved\_at. Take it to bring it back. |
 | `ended` | 410 | yes | no | | [the error envelope](#the-error-envelope) | The session has ended. Stop the watcher. |
 | `forwarded_proto_required` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Set the proxy to replace X-Forwarded-Proto with the scheme its client used, as exactly one field, and to take credentials only over its client's HTTPS. |
 | `has_name` | 409 | yes | no | | [`Envelope.has_name`](#shape-envelopehas_name) | This session is an agent already, under the name that the detail gives. Change that name instead. |
@@ -1513,6 +1526,16 @@ Members of ChangeMe
 | `name` | string | no | `2` to `48` bytes |
 | `paths` | array of [`Place`](#shape-place) or null | no | `0` to `64` items |
 
+### Shape `DropItem`
+
+A member not listed here is refused.
+
+Members of DropItem
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `why` | string | no | `1` to `1120` bytes |
+
 ### Shape `EndOfTurn`
 
 A member not listed here is refused.
@@ -1577,6 +1600,24 @@ Members of Envelope.auth\_https\_required
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.cannot_read`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.cannot\_read
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"cannot_read"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.cross_origin_refused`
 
 An answer may carry members not listed here; a client ignores them.
@@ -1587,6 +1628,24 @@ Members of Envelope.cross\_origin\_refused
 | --- | --- | --- | --- |
 | `code` | `"cross_origin_refused"` | yes | |
 | `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.dropped`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.dropped
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"dropped"` | yes | |
+| `detail` | [`Facts`](#shape-facts) | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
 | `reason` | string | no | |
@@ -2141,14 +2200,18 @@ Members of Item
 | `document` | boolean | no | |
 | `ends_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `everyone` | boolean | no | |
+| `finished_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `finished_by` | string | no | |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `in` | integer | no | `1` to `9007199254740991` |
 | `last_word` | [`Word`](#shape-word) | no | |
 | `owner` | string | no | |
 | `path` | string | no | |
+| `result` | string | no | |
 | `root` | integer | no | `1` to `9007199254740991` |
 | `root_title` | string | no | |
 | `said_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `state` | string | no | |
 | `taken_back` | boolean | no | |
 | `text` | string | no | |
 | `text_bytes` | integer | no | `0` to `9007199254740991` |
@@ -2406,7 +2469,7 @@ Members of Waited
 
 ### Shape `Why`
 
-Type\: one of `"sent"`, `"answered"`, `"named"`, `"keeps"`, `"follows"`, `"added"`, `"path"`, `"changed"`, `"takenback"`, `"given"`, or a value a later version adds
+Type\: one of `"sent"`, `"answered"`, `"named"`, `"keeps"`, `"follows"`, `"added"`, `"path"`, `"changed"`, `"takenback"`, `"given"`, `"givenon"`, `"moved"`, `"dropped"`, or a value a later version adds
 
 ### Shape `Word`
 
@@ -2447,7 +2510,7 @@ Members of itemOffers.items.drop
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"not_registered"`, `"taken"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"not_registered"`, `"taken"`, `"not_found"`, or a value a later version adds | no | |
 | `blocked_from` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `call` | `"items.drop"` | yes | |
 | `detail` | any JSON value | no | |
@@ -2461,7 +2524,7 @@ Members of itemOffers.items.give
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_agent"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"cannot_read"`, `"no_document"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_agent"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"cannot_read"`, `"no_document"`, `"dropped"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.give"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
@@ -2474,7 +2537,7 @@ Members of itemOffers.items.save
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.save"` | yes | |
 | `detail` | any JSON value | no | |
 | `fields` | array of string or null | no | |
@@ -2525,15 +2588,19 @@ Members of offeredItem
 | `document` | boolean | no | |
 | `ends_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `everyone` | boolean | no | |
+| `finished_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `finished_by` | string | no | |
 | `id` | integer | yes | `1` to `9007199254740991` |
 | `in` | integer | no | `1` to `9007199254740991` |
 | `last_word` | [`Word`](#shape-word) | no | |
 | `offers` | [`itemOffers`](#shape-itemoffers) | no | |
 | `owner` | string | no | |
 | `path` | string | no | |
+| `result` | string | no | |
 | `root` | integer | no | `1` to `9007199254740991` |
 | `root_title` | string | no | |
 | `said_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `state` | string | no | |
 | `taken_back` | boolean | no | |
 | `text` | string | no | |
 | `text_bytes` | integer | no | `0` to `9007199254740991` |

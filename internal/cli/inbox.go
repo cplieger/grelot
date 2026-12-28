@@ -153,6 +153,7 @@ var reasons = map[wire.Why]string{
 	"sent": "sent to you", "answered": "answers you", "named": "names you", "keeps": "lies in what is yours",
 	"follows": "you follow this", "added": "added to what you had", wordPath: "new where you work",
 	"changed": "changed since you had it", "takenback": "taken back since you had it", "given": "yours now",
+	"givenon": "given on by somebody else", "moved": "put somewhere else by somebody", "dropped": "dropped since you had it",
 }
 
 func reason(n *wire.News) string {

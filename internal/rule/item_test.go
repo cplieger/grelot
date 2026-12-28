@@ -18,6 +18,7 @@ func TestItem(t *testing.T) {
 	document := rule.Item{Author: byAnn, Owner: byEve.Agent, Document: true, Created: now.Add(-90 * 24 * time.Hour)}
 	free := rule.Item{Author: byAnn, Document: true, Created: now.Add(-90 * 24 * time.Hour)}
 	taken := rule.Item{Author: byAnn, Created: now, TakenBack: true}
+	dropped := rule.Item{Author: byAnn, Dropped: true, Created: now}
 	work := rule.Item{Author: byAnn, Owner: byAnn.Agent, Work: true, Created: now}
 	for name, c := range map[string]struct {
 		item rule.Item
@@ -25,22 +26,25 @@ func TestItem(t *testing.T) {
 		// what becomes of changing or dropping it, moving, taking and giving
 		change, move, take, give rule.No
 	}{
-		"one's own message":                        {message, byAnn, "", "", rule.NoDocument, rule.NoDocument},
-		"what a helper wrote, for its agent":       {rule.Item{Author: byScout, Created: now}, byAnn, "", "", rule.NoDocument, rule.NoDocument},
-		"what its agent wrote, for a helper":       {message, byScout, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
-		"one's own message, an hour later":         {late, byAnn, rule.HourOver, "", rule.NoDocument, rule.NoDocument},
-		"somebody else's message":                  {message, byEve, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
-		"somebody else's message, for the user":    {message, byUser, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
-		"a document, for its owner":                {document, byEve, "", "", rule.Already, ""},
-		"a document, for a helper of its owner":    {document, rule.Who{Agent: byEve.Agent, Helper: "scout"}, "", "", rule.Already, ""},
-		"a document, for the user":                 {document, byUser, "", "", rule.HasOwner, ""},
-		"a document, for who wrote it":             {document, byAnn, rule.NotYours, "", rule.HasOwner, rule.NotYours},
-		"a document, for anybody else":             {document, byJoe, rule.NotYours, rule.NotYours, rule.HasOwner, rule.NotYours},
-		"a document that nobody has":               {free, byJoe, rule.NotTaken, rule.NotTaken, "", rule.NotTaken},
-		"a document that nobody has, for the user": {free, byUser, "", "", "", ""},
-		"what was taken back":                      {taken, byAnn, rule.WasTakenBack, rule.WasTakenBack, rule.NoDocument, rule.NoDocument},
-		"what somebody else took back":             {taken, byEve, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
-		"work":                                     {work, byAnn, rule.NoMessage, rule.NoMessage, rule.NoDocument, rule.NoDocument},
+		"one's own message":                             {message, byAnn, "", "", rule.NoDocument, rule.NoDocument},
+		"what a helper wrote, for its agent":            {rule.Item{Author: byScout, Created: now}, byAnn, "", "", rule.NoDocument, rule.NoDocument},
+		"what its agent wrote, for a helper":            {message, byScout, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
+		"one's own message, an hour later":              {late, byAnn, rule.HourOver, "", rule.NoDocument, rule.NoDocument},
+		"somebody else's message":                       {message, byEve, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
+		"somebody else's message, for the user":         {message, byUser, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
+		"a document, for its owner":                     {document, byEve, "", "", rule.Already, ""},
+		"a document, for a helper of its owner":         {document, rule.Who{Agent: byEve.Agent, Helper: "scout"}, "", "", rule.Already, ""},
+		"a document, for the user":                      {document, byUser, "", "", rule.HasOwner, ""},
+		"a document, for who wrote it":                  {document, byAnn, rule.NotYours, "", rule.HasOwner, rule.NotYours},
+		"a document, for anybody else":                  {document, byJoe, rule.NotYours, rule.NotYours, rule.HasOwner, rule.NotYours},
+		"a document that nobody has":                    {free, byJoe, rule.NotTaken, rule.NotTaken, "", rule.NotTaken},
+		"a document that nobody has, for the user":      {free, byUser, "", "", "", ""},
+		"what was taken back":                           {taken, byAnn, rule.WasTakenBack, rule.WasTakenBack, rule.NoDocument, rule.NoDocument},
+		"what somebody else took back":                  {taken, byEve, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
+		"work":                                          {work, byAnn, rule.NoMessage, rule.NoMessage, rule.NoDocument, rule.NoDocument},
+		"a document that was dropped, for who wrote it": {dropped, byAnn, rule.WasDropped, rule.WasDropped, "", rule.WasDropped},
+		"a document that was dropped, for anybody":      {dropped, byJoe, rule.WasDropped, rule.WasDropped, "", rule.WasDropped},
+		"a document that was dropped, for the user":     {dropped, byUser, rule.WasDropped, rule.WasDropped, "", rule.WasDropped},
 	} {
 		if got := c.item.Change(c.by, now); got != c.change {
 			t.Errorf("%s: a change is %q, want %q", name, got, c.change)

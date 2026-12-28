@@ -62,24 +62,26 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.save", Method: http.MethodPut, Path: pathItems + "/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change an item",
-			Description: explained("Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.",
+			Description: explained("Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner of what somebody else does with it.",
 				"`title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
 				"`keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.",
 				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.InItself, store.OtherReaders, store.TooDeep},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Dropped, store.InItself, store.OtherReaders, store.TooDeep},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
 			Name:    "items.drop", Method: http.MethodPost, Path: pathItems + "/{id}/drop", Summary: "Take an item back",
-			Description: "Takes title and text away: of a message by its author and within an hour, of a document by its owner and the user at any time. The answers of others stay, and a document is a message from then on. A second time it says that it was taken back.",
-			Codes:       []errcode.Code{store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver},
+			Description: explained("Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does.",
+				"`why`: the reason, for a document. One line of at most 280 characters.",
+			),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Dropped},
 		}, (*Server).drop),
 		once(row{
 			helpers: true,
 			Name:    "items.take", Method: http.MethodPost, Path: pathItems + "/{id}/take", Summary: "Take over a document",
-			Description: "Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.",
+			Description: "Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody, and one that was dropped comes back in this way. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.",
 			Codes:       []errcode.Code{store.NoItem, store.HasOwner, store.NoDocument},
 		}, (*Server).take),
 		once(row{
@@ -88,7 +90,7 @@ func itemRows() []row {
 			Description: explained("Makes a document somebody else's, by its owner or the user, and wakes them. The `tag` stays. Send it with an Idempotency-Key.",
 				"`to`: an agent that can read it, or user. Left out, nobody has it, and others can take it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.NotYours, store.NotTaken, store.CannotRead, store.NoDocument},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.NotYours, store.NotTaken, store.CannotRead, store.NoDocument, store.Dropped},
 		}, (*Server).give),
 	}
 }
@@ -150,8 +152,8 @@ func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, no
 	return postedOf(p), err
 }
 
-func (s *Server) drop(ctx context.Context, me *caller, c call[wire.ItemRef, none, none]) (wire.Posted, error) {
-	p, err := s.store.Drop(ctx, me.who(), int64(c.Params.ID))
+func (s *Server) drop(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.DropItem]) (wire.Posted, error) {
+	p, err := s.store.Drop(ctx, me.who(), int64(c.Params.ID), string(c.Body.Why))
 	return postedOf(p), err
 }
 
@@ -258,7 +260,7 @@ func itemsOf(all []store.Item) []wire.Item {
 
 func itemOf(i *store.Item) wire.Item {
 	out := wire.Item{
-		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Owner: i.Owner, Title: i.Title, Text: i.Text,
+		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Owner: i.Owner, Title: i.Title, State: i.State, Result: i.Result, FinishedBy: i.Finisher, FinishedAt: moment(i.Finished), Text: i.Text,
 		Path: i.At.Path, To: i.At.To, Everyone: i.At.Everyone,
 		ID: wire.Number(i.ID), Answers: wire.Number(i.Answers), TextBytes: wire.Count(i.Size), Count: wire.Count(i.Count), Document: i.Document, TakenBack: i.TakenBack,
 	}

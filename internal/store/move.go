@@ -10,9 +10,9 @@ import (
 )
 
 // put gives an item another place, with all that lies in it, and works out anew when the root it
-// lay in ends. Whoever would hear of a new item there and has not had this one hears of it. n lies
-// at the new place from here on.
-func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot) (Posted, error) {
+// lay in ends. Whoever would hear of a new item there and has not had this one hears of it, and owner.
+// n lies at the new place from here on.
+func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot, owner []rule.News) (Posted, error) {
 	var in node
 	if to.Item != 0 {
 		var err error
@@ -47,7 +47,7 @@ func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot) (Posted, e
 	if err != nil {
 		return Posted{}, err
 	}
-	return w.tellThere(ctx, n, by, in, to.Path)
+	return w.tellThere(ctx, n, by, in, to.Path, owner)
 }
 
 // placeIn is the item to put another into. It refuses one that lies in it, one that other agents
@@ -77,7 +77,7 @@ func (w work) placeIn(ctx context.Context, n node, by rule.Who, id int64) (node,
 
 // tellThere tells those of an item that would hear of it if it were new where it lies now, and
 // have not had it. Who wrote it has.
-func (w work) tellThere(ctx context.Context, n *node, by rule.Who, in node, path string) (Posted, error) {
+func (w work) tellThere(ctx context.Context, n *node, by rule.Who, in node, path string, owner []rule.News) (Posted, error) {
 	var title, text string
 	if _, err := scanned(ctx, w, []any{&title, &text}, "select title, text from items where id = ?", n.id); err != nil {
 		return Posted{}, err
@@ -100,8 +100,14 @@ func (w work) tellThere(ctx context.Context, n *node, by rule.Who, in node, path
 		return Posted{}, err
 	}
 	news, _ := e.Heard()
+	for _, o := range owner {
+		had = append(had, o.Agent)
+	}
 	news = slices.DeleteFunc(news, func(h rule.News) bool { return h.Agent == n.Author.Agent || slices.Contains(had, h.Agent) })
-	return w.told(ctx, n.id, news, nil, people{})
+	if err := w.forget(ctx, n.id, owner); err != nil {
+		return Posted{}, err
+	}
+	return w.told(ctx, n.id, append(owner, news...), nil, people{})
 }
 
 const (

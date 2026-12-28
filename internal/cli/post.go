@@ -255,16 +255,27 @@ func (r *run) hands(ctx context.Context, item, call string, body any, done func(
 }
 
 func (r *run) drop(ctx context.Context, args []string) error {
-	id, err := r.oneItem(ctx, r.flags(), args, 2)
+	rest, err := r.parse(r.flags(), args, 2)
 	if err != nil {
 		return err
 	}
-	_, err = r.posts(ctx, post(itemPath(id)+"/drop", nil), "", func(p *wire.Posted) string {
-		done := fmt.Sprintf("Taken back: %d. Its answers stay, and a reason is kept only with work.", id)
-		if p.Item.Count > 0 && p.Item.EndsAt != nil {
-			done += fmt.Sprintf(" What lies in it ends on %s, unless something is said there.", stamp(*p.Item.EndsAt))
+	var body wire.DropItem
+	if len(rest) == 2 {
+		body.Why, rest = wire.Line(rest[1]), rest[:1]
+	}
+	id, err := r.oneItem(ctx, r.flags(), rest, 1)
+	if err != nil {
+		return err
+	}
+	_, err = r.posts(ctx, post(itemPath(id)+"/drop", body), "", func(p *wire.Posted) string {
+		if p.Item.State != wire.StateDropped {
+			return fmt.Sprintf("Taken back: %d. Its answers stay.", id)
 		}
-		return done
+		until := ""
+		if p.Item.EndsAt != nil {
+			until = " until " + stamp(*p.Item.EndsAt)
+		}
+		return fmt.Sprintf("Dropped: %d. It can be read%s, and `grelot take %d` brings it back.", id, until, id)
 	})
 	return err
 }

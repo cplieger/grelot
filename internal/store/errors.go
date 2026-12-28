@@ -29,6 +29,7 @@ const (
 	CannotRead      errcode.Code = "cannot_read"     // the agent it names could not read it: Field
 	NoDocument      errcode.Code = "no_document"     // it is a message, and nobody can have it
 	NoMessage       errcode.Code = "no_message"      // it is work, or a question
+	Dropped         errcode.Code = "dropped"         // Name dropped the document, at Saved
 	TakenBack       errcode.Code = "taken_back"      // its author took it back
 	HourOver        errcode.Code = "hour_over"       // it can no longer be changed
 	Newer           errcode.Code = "newer"           // Name has saved it since
@@ -47,7 +48,7 @@ type Facts struct {
 	Ended time.Time
 	Until time.Time // until when its agent can come back to the name
 	Taken time.Time
-	Saved time.Time // when Name changed the item
+	Saved time.Time // when Name changed the item, or dropped it
 
 	Field   string            // as the API names it
 	Problem errcode.Code      // one of the field codes

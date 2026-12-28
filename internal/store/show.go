@@ -293,7 +293,7 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 		return s, err
 	}
 	s.Item = items[0]
-	if n.Document {
+	if n.Document || n.Dropped {
 		if s.Item.Text, _, err = one[string](ctx, w, "select text from items where id = ?", n.id); err != nil {
 			return s, err
 		}

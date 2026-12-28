@@ -333,7 +333,7 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 				t.Errorf("from another state: %+v", r)
 			}
 			c.ann.refused("invalid_body", "PUT", itemPath(i.ID, ""), wire.ChangeItem{}, ifMatch(was.Tag))
-			ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/drop"), nil)
+			ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/drop"), wire.DropItem{})
 			c.ann.refused("taken_back", "PUT", itemPath(i.ID, ""), change, ifMatch(was.Tag))
 		},
 	},
@@ -376,8 +376,22 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 		func(t *testing.T, c cast) {
 			id := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Text: "a secret"}).Item.ID
 			c.eve.reads()
-			if p := ask[wire.Posted](c.ann, "POST", itemPath(id, "/drop"), nil); !p.Item.TakenBack || len(p.CannotBeWoken) != 1 {
+			if p := ask[wire.Posted](c.ann, "POST", itemPath(id, "/drop"), wire.DropItem{}); !p.Item.TakenBack || len(p.CannotBeWoken) != 1 {
 				t.Errorf("taken back: %+v", p)
+			}
+			d := c.ann.post(wire.NewItem{Path: "/elsewhere", Text: "the work of weeks", Document: true}).Item.ID
+			dropped := ask[wire.Posted](c.ann, "POST", itemPath(d, "/drop"), wire.DropItem{Why: "it is over"})
+			if i := ask[wire.Shown](c.eve, "GET", itemPath(d, ""), nil).Item; i.Text != "the work of weeks" || i.State != "dropped" || i.Result != "it is over" || i.FinishedBy != "ann" || i.FinishedAt == nil || i.Owner != "" || i.EndsAt == nil || i.TakenBack || dropped.Item.State != "dropped" {
+				t.Errorf("a dropped document is %+v", i)
+			}
+			if got := c.eve.list("at", "/elsewhere").Items[0]; got.State != "dropped" || got.Result != "it is over" {
+				t.Errorf("in a list it is %+v", got)
+			}
+			if r := c.ann.refused("dropped", "POST", itemPath(d, "/drop"), wire.DropItem{}); r.facts.Name != "ann" || r.facts.SavedAt == nil {
+				t.Errorf("dropped twice: %+v", r)
+			}
+			if p := ask[wire.Posted](c.eve, "POST", itemPath(d, "/take"), nil); p.Item.State != "" || p.Item.Result != "" || p.Item.Owner != "eve" || p.Item.EndsAt != nil {
+				t.Errorf("brought back: %+v", p.Item)
 			}
 			if in := c.eve.inbox(); len(in.News) != 1 || in.News[0].Why != "takenback" || !in.News[0].Item.TakenBack || in.News[0].Item.Text != "" {
 				t.Errorf("eve finds %+v", in.News)
@@ -385,10 +399,10 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 		},
 		func(_ *testing.T, c cast) {
 			id := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item.ID
-			c.eve.refused("not_yours", "POST", itemPath(id, "/drop"), nil)
-			ask[wire.Posted](c.ann, "POST", itemPath(id, "/drop"), nil)
-			c.ann.refused("taken_back", "POST", itemPath(id, "/drop"), nil)
-			c.ann.refused("no_item", "POST", "/api/items/99/drop", nil)
+			c.eve.refused("not_yours", "POST", itemPath(id, "/drop"), wire.DropItem{})
+			ask[wire.Posted](c.ann, "POST", itemPath(id, "/drop"), wire.DropItem{})
+			c.ann.refused("taken_back", "POST", itemPath(id, "/drop"), wire.DropItem{})
+			c.ann.refused("no_item", "POST", "/api/items/99/drop", wire.DropItem{})
 		},
 	},
 	"inbox.get": {

@@ -324,13 +324,13 @@ func TestWaking(t *testing.T) {
 		},
 		"a document that is dropped by one it was given to": {
 			func(c *cast) store.Posted {
-				d := c.document("ann", atX, "@eve").ID
+				d := c.document("ann", atX, "@eve and @far").ID
 				c.hand("ann", d, "joe")
 				c.read("joe")
 				c.read("eve")
 				return c.drop("joe", d)
 			},
-			heard{woken: why{"eve": rule.TakenBack}, quiet: why{}},
+			heard{woken: why{"eve": "dropped"}, quiet: why{}},
 		},
 		"a document that the user drops": {
 			func(c *cast) store.Posted {
@@ -338,7 +338,44 @@ func TestWaking(t *testing.T) {
 				c.read("eve")
 				return c.drop("user", d)
 			},
-			heard{woken: why{"ann": rule.TakenBack, "eve": rule.TakenBack}, quiet: why{}},
+			heard{woken: why{"ann": "dropped", "eve": "dropped"}, quiet: why{}},
+		},
+		"a document that the user moves": {
+			func(c *cast) store.Posted {
+				return c.move("user", c.document("ann", atX, "").ID, store.Spot{Path: "/elsewhere"})
+			},
+			heard{woken: why{"ann": "moved"}, quiet: why{}},
+		},
+		"a document that who wrote it moves, for who has it": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				c.hand("ann", d, "eve")
+				return c.move("ann", d, store.Spot{Path: "/elsewhere"})
+			},
+			heard{woken: why{"eve": "moved"}, quiet: why{}},
+		},
+		"a document that the user saves and moves at once": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				p, err := c.Change(c.t.Context(), store.Edit{By: c.by("user"), Item: d, Text: new("as I want it"), To: store.Spot{Path: "/elsewhere"}})
+				ok(c.t, err)
+				return p
+			},
+			heard{woken: why{"ann": rule.Changed}, quiet: why{}},
+		},
+		"a document that the user gives on": {
+			func(c *cast) store.Posted { return c.hand("user", c.document("ann", atX, "").ID, "eve") },
+			heard{woken: why{"ann": "givenon", "eve": rule.Given}, quiet: why{}},
+		},
+		"a document that the user gives to nobody": {
+			func(c *cast) store.Posted { return c.hand("user", c.document("ann", atX, "").ID, "") },
+			heard{woken: why{"ann": "givenon"}, quiet: why{}},
+		},
+		"a document that its owner moves": {
+			func(c *cast) store.Posted {
+				return c.move("ann", c.document("ann", atX, "").ID, store.Spot{Path: "/elsewhere"})
+			},
+			heard{woken: why{}, quiet: why{}},
 		},
 		"a document that is taken": {
 			func(c *cast) store.Posted {

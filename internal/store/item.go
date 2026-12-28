@@ -19,6 +19,10 @@ type Item struct {
 	Ends      time.Time // when its root ends, zero while nothing says so
 	Author    string    // an agent, or a helper as agent/helper
 	Owner     string    // the agent that has it, empty for nobody
+	State     string    // of a document that was dropped: dropped
+	Result    string    // why it was
+	Finisher  string    // and who did it
+	Finished  time.Time // and when
 	Title     string    // empty for an answer
 	Text      string    // in a list only the beginning, and of a document wherever it is not opened
 	RootTitle string
@@ -54,8 +58,8 @@ type Can struct {
 
 // Can says what by can do with the item now.
 func (i *Item) Can(by rule.Who, now time.Time) Can {
-	owner, _, _ := strings.Cut(cmp.Or(i.Owner, i.Author), "/")
-	says := func(no rule.No) error { return because(no, owner) }
+	who, _, _ := strings.Cut(cmp.Or(i.Finisher, i.Owner, i.Author), "/")
+	says := func(no rule.No) error { return because(no, who, i.Finished) }
 	c := Can{Words: says(i.rules.Change(by, now)), Move: says(i.rules.Move(by)), Take: says(i.rules.Take(by)), Give: says(i.rules.Give(by))}
 	if i.Document {
 		c.Owned = i.rules.Take(by) != rule.Already
@@ -81,9 +85,10 @@ type Word struct {
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision || '-' || (select mark from clock),
 		a.name || iif(i.helper = '', '', '/' || i.helper), i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text),
-		i.document, coalesce(o.name, ''), i.taken_back_at is not null, i.created_at, i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
+		i.document, coalesce(o.name, ''), coalesce(i.state, ''), coalesce(i.result, ''), i.finished_at,
+		iif(i.finished_at is null, '', coalesce((select f.name from moves m join agents f on f.id = m.who where m.item = i.id order by m.id desc limit 1), '')), i.taken_back_at is not null, i.created_at, i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id),
-		i.author, i.helper, coalesce(i.owner, 0), i.state is not null or i.asks = 1,
+		i.author, i.helper, coalesce(i.owner, 0), i.document = 0 and i.state is not null or i.asks = 1,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), '')`
 	itemTables = " from items i" + itemJoins
@@ -103,11 +108,11 @@ const (
 
 func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var created, said int64
-	var ends, last maybe
+	var ends, last, finished maybe
 	var to string
 	err = r.Scan(append([]any{
 		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Author, &i.Title, &i.Text, &i.Size,
-		&i.Document, &i.Owner, &i.TakenBack, &created, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
+		&i.Document, &i.Owner, &i.State, &i.Result, &finished, &i.Finisher, &i.TakenBack, &created, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
 		&i.rules.Author.Agent, &i.rules.Author.Helper, &i.rules.Owner, &i.rules.Work,
 		&i.Count, &last, &i.Last.Author, &i.Last.Line,
 	}, more...)...)
@@ -116,6 +121,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	}
 	i.Created, i.Said, i.Ends, i.Last.Created = at(created), at(said), ends.Time, last.Time
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")
-	i.rules.Created, i.rules.Document, i.rules.TakenBack, i.key = i.Created, i.Document, i.TakenBack, i.ID
+	i.Finished, i.rules.Dropped = finished.Time, i.Document && i.State != ""
+	i.rules.Created, i.rules.Document, i.rules.TakenBack, i.key = i.Created, i.Document && i.State == "", i.TakenBack, i.ID
 	return i, err
 }

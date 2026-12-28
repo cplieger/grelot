@@ -5,9 +5,9 @@ package store_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
@@ -137,38 +137,79 @@ func TestGive(t *testing.T) {
 	says(t, err, store.NoAgent, store.Facts{Field: "to"}) // her name has ended: nobody would free it again
 }
 
-// "`drop`, by the owner or the user, at any time: title and text go as with a message, and from
-// then on it is one, so it ends three days after the last word in it."
+// "`drop` takes nothing away at once: the document is dropped, with the reason, belongs to nobody and can
+// still be read; it ends as a message does, three days after the last word, and until then `take` brings
+// it back."
 func TestDrop_document(t *testing.T) {
 	c := newCast(t)
-	d := c.document("ann", atX, "a secret plan").ID
+	d := c.document("ann", atX, "the work of weeks").ID
 	c.reply("eve", d, "a remark of eve")
-	c.read("works")
 	c.hand("ann", d, "joe")
 	c.put("update agents set ends_at = ends_at + ?", (60 * day).Milliseconds())
 	c.forward(30 * day)
-	_, err := c.Drop(t.Context(), c.by("ann"), d)
+	_, err := c.Drop(t.Context(), c.by("ann"), d, "")
 	says(t, err, store.NotYours, store.Facts{Name: "joe"})
-	p := c.drop("joe", d)
-	if got, want := said(p), (heard{woken: why{}, quiet: why{"works": rule.TakenBack}}); !got.equal(want) {
-		t.Errorf("heard by %+v, want %+v", got, want)
-	}
+	_, err = c.Drop(t.Context(), c.by("joe"), d, strings.Repeat("a", 281))
+	says(t, err, store.Invalid, store.Facts{Field: "why", Problem: errcode.FieldRange, Most: 280, Of: errcode.RangeCharacters})
+	when := c.now()
+	_, err = c.Drop(t.Context(), c.by("joe"), d, "there is a better one")
+	ok(t, err)
 	i := c.show("eve", d)
-	if i.Item.Document || i.Item.Owner != "" || !i.Item.TakenBack || i.Item.Text != "" || i.Item.Title != "" || i.Inside[0].Text != "a remark of eve" {
-		t.Errorf("it is %+v with %+v", i.Item, i.Inside)
+	if i.Item.State != "dropped" || i.Item.Result != "there is a better one" || i.Item.Finisher != "joe" || !i.Item.Finished.Equal(when) || i.Item.Owner != "" || i.Item.TakenBack || i.Item.Text != "the work of weeks" || i.Item.Title != "a plan" {
+		t.Errorf("it is %+v", i.Item)
 	}
-	if want := c.now().Add(3 * day); !c.ends(d).Equal(want) {
+	if want := when.Add(3 * day); !c.ends(d).Equal(want) {
 		t.Errorf("it ends at %v, want %v: what others put into it does not go at once", c.ends(d), want)
 	}
-	_, err = c.Take(t.Context(), store.Hand{By: c.by("eve"), Item: d})
-	refused(t, err, store.NoDocument)
-	other := c.document("ann", atX, "").ID
-	c.drop("user", other)
-	c.forward(3*day + time.Minute)
-	gone, err := c.Sweep(t.Context())
-	ok(t, err)
-	slices.Sort(gone)
-	if !slices.Equal(gone, []int64{d, other}) {
-		t.Errorf("%v have ended, want %d and %d", gone, d, other)
+	c.forward(day)
+	for name, try := range map[string]func() error{
+		"changed": func() error {
+			_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: d, Text: new("x")})
+			return err
+		},
+		"moved":         func() error { _, err := c.moved("ann", d, store.Spot{Path: "/workspace/y"}); return err },
+		"dropped again": func() error { _, err := c.Drop(t.Context(), c.by("user"), d, ""); return err },
+		"given": func() error {
+			_, err := c.Give(t.Context(), store.Hand{By: c.by("user"), Item: d, To: "eve"})
+			return err
+		},
+	} {
+		if err := try(); err == nil {
+			t.Errorf("it can be %s", name)
+		} else {
+			says(t, err, store.Dropped, store.Facts{Name: "joe", Saved: when})
+		}
 	}
+	p := c.take("eve", d)
+	if p.Item.State != "" || p.Item.Result != "" || !p.Item.Finished.IsZero() || p.Item.Owner != "eve" || c.show("ann", d).Item.Text != "the work of weeks" || !c.ends(d).IsZero() {
+		t.Errorf("brought back it is %+v, and ends %v", p.Item, c.ends(d))
+	}
+	c.save("eve", d, "goes on")
+
+	private := c.document("ann", toEve, "a secret").ID
+	c.drop("ann", private)
+	_, err = c.Take(t.Context(), store.Hand{By: c.by("joe"), Item: private})
+	refused(t, err, store.NoItem)
+	other := c.document("ann", atX, "").ID
+	c.reply("eve", other, "a remark")
+	c.drop("user", other)
+	c.lasts(other, 3*day)
+}
+
+// A dropped document counts as none: it holds nothing that is put into it, and does not make work of
+// the root it lies in.
+func TestDrop_documentCountsAsNone(t *testing.T) {
+	c := newCast(t)
+	work := c.work(c.post("ann", atX, "").Item.ID, "ann")
+	c.drop("ann", c.document("ann", store.Where{Inside: work}, "").ID)
+	if e := c.ends(work); !e.IsZero() {
+		t.Errorf("the open work ends at %v, since a document in it was dropped", e)
+	}
+	root := c.post("ann", atX, "").Item.ID
+	d := c.document("eve", store.Where{Inside: root}, "").ID
+	c.drop("eve", d)
+	if got, want := said(c.post("joe", store.Where{Inside: d}, "a part")), (heard{woken: why{"ann": rule.Keeps}, quiet: why{}}); !got.equal(want) {
+		t.Errorf("put into it, it is heard by %+v, want %+v", got, want)
+	}
+	c.lasts(root, 3*day)
 }

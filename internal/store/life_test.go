@@ -168,7 +168,7 @@ func TestNobody(t *testing.T) {
 		"Post":     func() error { _, err := c.Post(t.Context(), store.New{Where: atX, Title: "t"}); return err },
 		"Reply":    func() error { _, err := c.Reply(t.Context(), store.Reply{To: id, Text: "x"}); return err },
 		"Change":   func() error { _, err := c.Change(t.Context(), store.Edit{Item: id, Text: &text}); return err },
-		"Drop":     func() error { _, err := c.Drop(t.Context(), rule.Who{}, id); return err },
+		"Drop":     func() error { _, err := c.Drop(t.Context(), rule.Who{}, id, ""); return err },
 		"Show":     func() error { _, err := c.Show(t.Context(), rule.Who{}, id, store.Part{}); return err },
 		"At":       func() error { _, err := c.List(t.Context(), 0, store.Which{At: "/"}, store.Page{}); return err },
 		"With":     func() error { _, err := c.List(t.Context(), 0, store.Which{With: "eve"}, store.Page{}); return err },

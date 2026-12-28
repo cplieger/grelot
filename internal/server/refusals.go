@@ -49,6 +49,7 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.CannotRead:      {Status: http.StatusConflict, Remediation: "The agent that the field names cannot read it: it was sent to others."},
 	store.NoDocument:      {Status: http.StatusConflict, Remediation: "This is a message, and only a document belongs to somebody."},
 	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work or a question, and not a message."},
+	store.Dropped:         {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has dropped this document, at saved_at. Take it to bring it back."},
 	store.TakenBack:       {Status: http.StatusConflict, Remediation: "It was taken back. Post a new one."},
 	store.HourOver:        {Status: http.StatusConflict, Remediation: "A message can be changed or taken back for an hour. Answer it instead: that reaches everybody who had it."},
 	store.TooDeep:         {Status: http.StatusConflict, Detail: facts, Remediation: "Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above."},

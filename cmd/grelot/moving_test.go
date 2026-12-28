@@ -32,7 +32,7 @@ func TestMove(t *testing.T) {
 	// "Please do not lose anything": a document goes with the message that it lies in.
 	ann.ok("", "change", plan, "--in", id).says("It lies in "+id+" at /workspace/x now. It lies in a message, and ends with that on 20", "`grelot change "+plan+" --in=<path>`")
 	ann.ok("text", "post", id, "notes", "--doc", "--desc", "no change").says("It is a document, and yours", "It lies in a message, and ends with that on 20")
-	ann.ok("", "drop", id).says("Taken back: "+id, "What lies in it ends on 20")
+	ann.ok("", "drop", id).says("Taken back: " + id)
 	ann.ok("", "change", plan, "--in=/workspace/y").says("It lies at /workspace/y now.").silent("goes with that")
 
 	id, at := ann.post("/workspace/x", "a frame", "text"), plan

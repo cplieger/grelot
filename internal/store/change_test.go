@@ -27,7 +27,7 @@ func (c *cast) change(by string, id int64, text string) store.Posted {
 
 func (c *cast) drop(by string, id int64) store.Posted {
 	c.t.Helper()
-	p, err := c.Drop(c.t.Context(), c.by(by), id)
+	p, err := c.Drop(c.t.Context(), c.by(by), id, "")
 	if err != nil {
 		c.t.Fatalf("%s drops %d: %v", by, id, err)
 	}
@@ -116,7 +116,7 @@ func TestDrop(t *testing.T) {
 	if !s.Item.TakenBack || s.Item.Text != "" || !slices.Equal(ids(s.Inside), []int64{answer}) || s.Inside[0].Text != "why?" {
 		t.Errorf("it shows %+v with %+v, want no text and the answer", s.Item, s.Inside)
 	}
-	_, err := c.Drop(t.Context(), c.by("ann"), id)
+	_, err := c.Drop(t.Context(), c.by("ann"), id, "")
 	refused(t, err, store.TakenBack)
 	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Text: new(string)})
 	refused(t, err, store.TakenBack)
@@ -153,9 +153,9 @@ func TestChange_refused(t *testing.T) {
 	c.forward(time.Hour + time.Millisecond)
 	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: private, Text: text("x")})
 	refused(t, err, store.HourOver)
-	_, err = c.Drop(t.Context(), c.by("ann"), private)
+	_, err = c.Drop(t.Context(), c.by("ann"), private, "")
 	refused(t, err, store.HourOver)
-	_, err = c.Drop(t.Context(), c.by("eve"), private)
+	_, err = c.Drop(t.Context(), c.by("eve"), private, "")
 	refused(t, err, store.NotYours)
 }
 

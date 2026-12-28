@@ -268,6 +268,14 @@ type ChangeItem struct {
 	Document bool `json:"document,omitempty"`
 }
 
+// StateDropped is the state of what was dropped.
+const StateDropped = "dropped"
+
+// DropItem says why a document is dropped, in one line of at most 280 characters.
+type DropItem struct {
+	Why Line `json:"why,omitempty"`
+}
+
 // GiveItem says who gets a document. Without a name it is left to nobody.
 type GiveItem struct {
 	To Name `json:"to,omitempty"`
@@ -308,8 +316,14 @@ type Item struct {
 	Author string `json:"author"`
 	// Owner is the agent that has a document, or user. Left out while nobody has it.
 	Owner string `json:"owner,omitempty"`
-	Title string `json:"title,omitempty"`
-	Text  string `json:"text,omitempty"`
+	// State is dropped for a document that somebody dropped, then Result says why, and
+	// FinishedBy and FinishedAt who did it and when. Whoever takes it brings it back.
+	State      string     `json:"state,omitempty"`
+	Result     string     `json:"result,omitempty"`
+	FinishedBy string     `json:"finished_by,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Title      string     `json:"title,omitempty"`
+	Text       string     `json:"text,omitempty"`
 	// LastWord is the newest thing in it.
 	LastWord  *Word  `json:"last_word,omitempty"`
 	RootTitle string `json:"root_title,omitempty"`
@@ -437,7 +451,7 @@ type Why string
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given"}
+	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped"}
 }
 
 // Bytes is the length of a reason.
@@ -576,7 +590,7 @@ type Facts struct {
 	Until   *time.Time `json:"until,omitempty"`
 	// TakenAt is when another session took the name.
 	TakenAt *time.Time `json:"taken_at,omitempty"`
-	// SavedAt is when an item was changed last.
+	// SavedAt is when an item was changed last, or dropped.
 	SavedAt *time.Time `json:"saved_at,omitempty"`
 	Name    string     `json:"name,omitempty"`
 	// Had are the names on this machine whose sessions are gone.

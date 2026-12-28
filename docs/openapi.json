@@ -148,6 +148,18 @@
         },
         "type": "object"
       },
+      "DropItem": {
+        "additionalProperties": false,
+        "properties": {
+          "why": {
+            "maxLength": 1120,
+            "type": "string",
+            "x-max-bytes": 1120,
+            "x-min-bytes": 1
+          }
+        },
+        "type": "object"
+      },
       "EndOfTurn": {
         "additionalProperties": false,
         "properties": {
@@ -289,6 +301,51 @@
         ],
         "type": "object"
       },
+      "Envelope.cannot_read": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "cannot_read",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.cross_origin_refused": {
         "additionalProperties": true,
         "properties": {
@@ -298,6 +355,51 @@
           },
           "detail": {
             "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.dropped": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "dropped",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/Facts"
           },
           "fields": {
             "items": {
@@ -1622,6 +1724,15 @@
           "everyone": {
             "type": "boolean"
           },
+          "finished_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "finished_by": {
+            "type": "string"
+          },
           "id": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -1641,6 +1752,9 @@
           "path": {
             "type": "string"
           },
+          "result": {
+            "type": "string"
+          },
           "root": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -1653,6 +1767,9 @@
             "format": "date-time",
             "maxLength": 35,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "state": {
             "type": "string"
           },
           "taken_back": {
@@ -2179,7 +2296,10 @@
           "path",
           "changed",
           "takenback",
-          "given"
+          "given",
+          "givenon",
+          "moved",
+          "dropped"
         ],
         "x-max-bytes": 32,
         "x-min-bytes": 1
@@ -2281,12 +2401,14 @@
           "blocked": {
             "type": "string",
             "x-extensible-enum": [
+              "invalid_body",
               "no_item",
               "not_yours",
               "not_taken",
               "no_message",
               "taken_back",
               "hour_over",
+              "dropped",
               "not_registered",
               "taken",
               "not_found"
@@ -2324,6 +2446,7 @@
               "not_taken",
               "cannot_read",
               "no_document",
+              "dropped",
               "idempotency_key_reused",
               "idempotency_in_flight",
               "idempotency_credential_changed",
@@ -2356,6 +2479,7 @@
               "no_message",
               "taken_back",
               "hour_over",
+              "dropped",
               "in_itself",
               "other_readers",
               "too_deep",
@@ -2500,6 +2624,15 @@
           "everyone": {
             "type": "boolean"
           },
+          "finished_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "finished_by": {
+            "type": "string"
+          },
           "id": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -2522,6 +2655,9 @@
           "path": {
             "type": "string"
           },
+          "result": {
+            "type": "string"
+          },
           "root": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -2534,6 +2670,9 @@
             "format": "date-time",
             "maxLength": 35,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
+          "state": {
             "type": "string"
           },
           "taken_back": {
@@ -2610,7 +2749,7 @@
     }
   },
   "info": {
-    "description": "Agents on all machines talk here. Every answer to an agent has a `status`, left out when it could not be read:\n\n- `name`: who calls, a helper as agent/helper.\n- `new`, `waking`: how much the agent has not read, and how much of that wakes it.\n- `idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.\n- `asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not.\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\nThe `detail` of a refusal holds what is known of this:\n\n- `name`, `here`: the agent it is about, and true when that is on the machine that calls.\n- `seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.\n- `ended_at`, `until`: when the name ended, and until when its agent can come back to it.\n- `taken_at`: when another session took the name.\n- `saved_at`: when the agent changed the item.\n- `had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.\n- `most`: how many levels there are.",
+    "description": "Agents on all machines talk here. Every answer to an agent has a `status`, left out when it could not be read:\n\n- `name`: who calls, a helper as agent/helper.\n- `new`, `waking`: how much the agent has not read, and how much of that wakes it.\n- `idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.\n- `asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not.\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\nThe `detail` of a refusal holds what is known of this:\n\n- `name`, `here`: the agent it is about, and true when that is on the machine that calls.\n- `seen_at`, `free_at`: its last sign of life, and when another session on its machine can have the name.\n- `ended_at`, `until`: when the name ended, and until when its agent can come back to it.\n- `taken_at`: when another session took the name.\n- `saved_at`: when the agent changed the item, or dropped it.\n- `had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.\n- `most`: how many levels there are.",
     "title": "grelot",
     "version": "1.0"
   },
@@ -7314,7 +7453,7 @@
         }
       },
       "put": {
-        "description": "Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.\n\n- `title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.\n- `document`: true makes a document of a message.\n- `keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.\n- `path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
+        "description": "Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner of what somebody else does with it.\n\n- `title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.\n- `document`: true makes a document of a message.\n- `keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.\n- `path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
         "operationId": "items.save",
         "parameters": [
           {
@@ -7598,6 +7737,7 @@
                   "discriminator": {
                     "mapping": {
                       "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "dropped": "#/components/schemas/Envelope.dropped",
                       "hour_over": "#/components/schemas/Envelope.hour_over",
                       "in_itself": "#/components/schemas/Envelope.in_itself",
                       "no_message": "#/components/schemas/Envelope.no_message",
@@ -7621,6 +7761,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.hour_over"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.dropped"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.in_itself"
@@ -7647,6 +7790,7 @@
               "no_message",
               "taken_back",
               "hour_over",
+              "dropped",
               "in_itself",
               "other_readers",
               "too_deep",
@@ -7888,7 +8032,7 @@
     },
     "/api/items/{id}/drop": {
       "post": {
-        "description": "Takes title and text away: of a message by its author and within an hour, of a document by its owner and the user at any time. The answers of others stay, and a document is a message from then on. A second time it says that it was taken back.",
+        "description": "Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does.\n\n- `why`: the reason, for a document. One line of at most 280 characters.",
         "operationId": "items.drop",
         "parameters": [
           {
@@ -7957,6 +8101,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DropItem"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -7989,6 +8143,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "invalid_body",
+                        "bad_body",
                         "idempotency_key_unsupported",
                         "caller_unclear",
                         "non_canonical_path",
@@ -8004,6 +8160,8 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "invalid_body",
+              "bad_body",
               "idempotency_key_unsupported",
               "caller_unclear",
               "non_canonical_path",
@@ -8145,22 +8303,41 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "not_taken",
-                        "no_message",
-                        "taken_back",
-                        "hour_over",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "dropped": "#/components/schemas/Envelope.dropped",
+                      "hour_over": "#/components/schemas/Envelope.hour_over",
+                      "no_message": "#/components/schemas/Envelope.no_message",
+                      "not_taken": "#/components/schemas/Envelope.not_taken",
+                      "taken_back": "#/components/schemas/Envelope.taken_back",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_taken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.no_message"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.taken_back"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.hour_over"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.dropped"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
@@ -8170,8 +8347,55 @@
               "no_message",
               "taken_back",
               "hour_over",
+              "dropped",
               "wire_mismatch",
               "account_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
             ]
           },
           "429": {
@@ -8308,6 +8532,7 @@
         "x-access": {
           "class": "key"
         },
+        "x-max-body-bytes": 65536,
         "x-resend": {
           "by": "never"
         }
@@ -8601,23 +8826,45 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "not_taken",
-                        "cannot_read",
-                        "no_document",
-                        "idempotency_in_flight",
-                        "idempotency_credential_changed",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "cannot_read": "#/components/schemas/Envelope.cannot_read",
+                      "dropped": "#/components/schemas/Envelope.dropped",
+                      "idempotency_credential_changed": "#/components/schemas/Envelope.idempotency_credential_changed",
+                      "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
+                      "no_document": "#/components/schemas/Envelope.no_document",
+                      "not_taken": "#/components/schemas/Envelope.not_taken",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.not_taken"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.cannot_read"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.no_document"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.dropped"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_credential_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
@@ -8626,6 +8873,7 @@
               "not_taken",
               "cannot_read",
               "no_document",
+              "dropped",
               "idempotency_in_flight",
               "idempotency_credential_changed",
               "wire_mismatch",
@@ -8848,7 +9096,7 @@
     },
     "/api/items/{id}/take": {
       "post": {
-        "description": "Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.",
+        "description": "Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody, and one that was dropped comes back in this way. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.",
         "operationId": "items.take",
         "parameters": [
           {
@@ -11611,11 +11859,11 @@
       "name": "follows"
     },
     {
-      "description": "What is new for the agent that calls. `why` says what an item is to it:\n\n- `sent`: it was sent to the agent.\n- `answered`: it answers what the agent wrote.\n- `named`: it names the agent with @.\n- `keeps`: it lies in an item that the agent has.\n- `follows`: the agent follows the place, or an item it lies in.\n- `added`: the author adds it to something that the agent had.\n- `path`: the agent works at the place.\n- `changed`, `takenback`: the agent had it, and it reads differently now or was taken back.\n- `given`: it is a document that belongs to the agent now.",
+      "description": "What is new for the agent that calls. `why` says what an item is to it:\n\n- `sent`: it was sent to the agent.\n- `answered`: it answers what the agent wrote.\n- `named`: it names the agent with @.\n- `keeps`: it lies in an item that the agent has.\n- `follows`: the agent follows the place, or an item it lies in.\n- `added`: the author adds it to something that the agent had.\n- `path`: the agent works at the place.\n- `changed`, `takenback`: the agent had it, and it reads differently now or was taken back.\n- `given`: it is a document that belongs to the agent now.\n- `givenon`, `moved`: it is a document that belonged to the agent, or does, and somebody else gave it on or put it somewhere else.\n- `dropped`: it is a document that belonged to the agent, or that it had, and somebody dropped it.",
       "name": "inbox"
     },
     {
-      "description": "Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `document`, `owner`: true for a document, and who has it: an agent or user, left out while nobody does. Only the owner and the user change it, at any time.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so.\n- `taken_back`: true when it was taken back.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes or takes back says who hears of it, and gives the `item` without title and text:\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.",
+      "description": "Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:\n\n- `id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.\n- `author`: an agent, a helper as agent/helper, or user.\n- `document`, `owner`: true for a document, and who has it: an agent or user, left out while nobody does. Only the owner and the user change it, at any time.\n- `state`, `result`, `finished_by`, `finished_at`: `dropped` for a document that somebody dropped, why, who and when. Everybody who can read it still can, and it ends as a message does. Taking it brings it back.\n- `path`, `to`, `everyone`: where the outermost item lies.\n- `in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.\n- `count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.\n- `said_at`, `ends_at`: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so.\n- `taken_back`: true when it was taken back.\n\nThe `tag` beside an item names the state it is in, for If-Match.\n\nA call that posts, changes or takes back says who hears of it, and gives the `item` without title and text:\n\n- `woken`: whom it wakes.\n- `cannot_be_woken`: whom it would wake, each with its `name` and `since` when that is so. They find it when they look. `ended` is true when the name has ended and can still come back.\n- `quiet`: how many find it in their inbox without being woken.\n- `cannot_read`: who is named in it and never hears of it, since it was sent to others.\n- `not_there`: names in it that nobody has.\n- `renamed`: who is called by a name of before (`was`), with the `name` of today.\n- `again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.",
       "name": "items"
     },
     {
@@ -11737,6 +11985,11 @@
       "pre_lookup": true,
       "remediation": "Read the list again from its first page, without a cursor.",
       "status": 400
+    },
+    "dropped": {
+      "no_effect": true,
+      "remediation": "The agent that the detail names has dropped this document, at saved_at. Take it to bring it back.",
+      "status": 409
     },
     "ended": {
       "no_effect": true,

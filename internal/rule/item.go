@@ -9,6 +9,7 @@ type Item struct {
 	Author    Who
 	Owner     int64 // of a document, 0 while nobody has it
 	Document  bool
+	Dropped   bool // it was a document, and is one again when somebody takes it
 	Work      bool // or a question
 	TakenBack bool
 }
@@ -23,6 +24,7 @@ const (
 	HasOwner     No = "someone_has_it" // somebody else has it
 	NoDocument   No = "no_document"    // only a document has an owner
 	NoMessage    No = "no_message"     // it is work or a question
+	WasDropped   No = "dropped"        // somebody dropped the document
 	WasTakenBack No = "taken_back"     // its author took it back
 	HourOver     No = "hour_over"      // that goes only for so long
 	Already      No = "already"        // it is so, and nothing would change
@@ -47,7 +49,7 @@ func (i Item) Change(by Who, now time.Time) No {
 func (i Item) Move(by Who) No {
 	no := i.Belongs(by)
 	switch {
-	case i.Work, no != "" && !by.Is(i.Author):
+	case i.Work, i.Dropped, no != "" && !by.Is(i.Author):
 		return no
 	case i.TakenBack:
 		return WasTakenBack
@@ -55,9 +57,11 @@ func (i Item) Move(by Who) No {
 	return ""
 }
 
-// Take says whether by can make the item its own.
+// Take says whether by can make the item its own: a document that nobody has, or that was dropped.
 func (i Item) Take(by Who) No {
 	switch {
+	case i.Dropped:
+		return ""
 	case !i.Document:
 		return NoDocument
 	case i.Owner == by.Agent:
@@ -70,7 +74,7 @@ func (i Item) Take(by Who) No {
 
 // Give says whether by can make the item somebody else's, or nobody's.
 func (i Item) Give(by Who) No {
-	if !i.Document {
+	if !i.Document && !i.Dropped {
 		return NoDocument
 	}
 	return i.Belongs(by)
@@ -81,6 +85,8 @@ func (i Item) Belongs(by Who) No {
 	switch {
 	case i.Work:
 		return NoMessage
+	case i.Dropped:
+		return WasDropped
 	case i.Document && (by.Agent == i.Owner || by.Agent == User), !i.Document && by.Is(i.Author):
 		return ""
 	case i.Document && i.Owner == 0:

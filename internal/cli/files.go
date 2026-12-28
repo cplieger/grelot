@@ -95,8 +95,8 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 func (r *run) documentsIn(ctx context.Context, top *wire.Shown) (all []int64, err error) {
 	for part := *top; ; {
 		for i := range part.Inside {
-			if part.Inside[i].Document {
-				all = append(all, int64(part.Inside[i].ID))
+			if in := &part.Inside[i]; in.Document && in.State == "" {
+				all = append(all, int64(in.ID))
 			}
 		}
 		if part.Next == 0 {

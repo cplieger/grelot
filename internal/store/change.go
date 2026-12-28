@@ -46,7 +46,7 @@ func (e *Edit) may(i rule.Item) rule.No {
 //
 // Who had read a message gets it once more, as it reached them, and who had not finds only the
 // new text. Who is called in it and was not woken by it is woken now. Of a document hears only
-// who is called in it for the first time, and its owner when the user has saved it.
+// who is called in it for the first time, and its owner of what somebody else does with it.
 func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	if err := e.check(); err != nil {
 		return Posted{}, err
@@ -150,8 +150,12 @@ func (w work) edit(ctx context.Context, n node, e Edit) (p Posted, err error) {
 		p, err = w.reword(ctx, n, e)
 	}
 	if err == nil && e.To != (Spot{}) {
+		owner := n.hears(e.By, rule.Moved)
+		if slices.ContainsFunc(p.Woken, func(t Told) bool { return t.Agent == n.Owner }) { // of the same change
+			owner = nil
+		}
 		var there Posted
-		there, err = w.put(ctx, &n, e.By, e.To)
+		there, err = w.put(ctx, &n, e.By, e.To, owner)
 		p.Woken, p.Quiet = append(p.Woken, there.Woken...), append(p.Quiet, there.Quiet...)
 	}
 	if err == nil && e.Keep != 0 {
@@ -223,8 +227,8 @@ func (w work) redraft(ctx context.Context, n node, by rule.Who, called []rule.Ne
 		return nil, err
 	}
 	news := slices.DeleteFunc(called, func(c rule.News) bool { return slices.Contains(before, c.Agent) })
-	if by.Agent == rule.User && n.Owner > rule.User && !slices.ContainsFunc(news, func(c rule.News) bool { return c.Agent == n.Owner }) {
-		news = append(news, rule.News{Agent: n.Owner, Why: rule.Changed, Wakes: true})
+	if !slices.ContainsFunc(news, func(c rule.News) bool { return c.Agent == n.Owner }) {
+		news = append(news, n.hears(by, rule.Changed)...)
 	}
 	return news, w.forget(ctx, n.id, news)
 }
@@ -280,27 +284,30 @@ func reread(before []had, called []rule.News) (news, kept []rule.News) {
 	return append(news, called...), kept
 }
 
-// Drop takes an item back, under the rule of a change. Its title and text are gone, and the
-// answers of others stay. Who had read it hears that, as it reached them. Who had not never hears
-// of it. A document is a message from then on, and to drop it is a word: what others have put into
-// it does not go at once with one that lay still for days.
-func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error) {
+// Drop takes a message back: its title and text are gone, and the answers of others stay. Who had
+// read it hears that, as it reached them. Who had not never hears of it. A document loses nothing:
+// see [work.dropDocument].
+func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) (Posted, error) {
+	if reason != "" {
+		if err := oneLine("why", reason, rule.MaxDescription); err != nil {
+			return Posted{}, err
+		}
+	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.reached(ctx, by, id)
 		if err == nil {
 			err = n.refuse(n.Change(by, w.time()))
 		}
-		if err == nil {
-			err = w.run(ctx, "update items set taken_back_at = ?2, title = '', text = '', document = 0, owner = null, free_at = null, "+changedNow+" where id = ?1",
-				id, w.now, by.Agent, nil, nil)
-		}
 		if err == nil && n.Document {
-			err = w.word(ctx, n.root)
+			return w.dropDocument(ctx, n, by, reason)
+		}
+		if err == nil {
+			err = w.run(ctx, "update items set taken_back_at = ?2, title = '', text = '', "+changedNow+" where id = ?1", id, w.now, by.Agent, nil, nil)
 		}
 		if err != nil {
 			return Posted{}, err
 		}
-		news, err := w.recall(ctx, n, by)
+		news, err := w.recall(ctx, id)
 		if err != nil {
 			return Posted{}, err
 		}
@@ -308,23 +315,52 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error)
 	})
 }
 
-// recall takes an item out of every inbox, and says who hears of that: who had read it, and the owner
-// of a document that the user has dropped.
-func (w work) recall(ctx context.Context, n node, by rule.Who) (news []rule.News, err error) {
-	before, err := w.takeNews(ctx, n.id)
-	if n.Document && by.Agent == rule.User {
-		before = append([]had{{Agent: n.Owner, Wakes: true, read: true}}, before...)
+// dropDocument leaves a document to nobody. It is a message from now on, so it ends some time after
+// the last word, and this is one. Until then everybody who can read it still can, and whoever takes
+// it brings it back. Who had read it hears of it, and who had it.
+func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason string) (Posted, error) {
+	err := w.run(ctx, "update items set state = 'dropped', result = ?6, finished_at = ?2, owner = null, free_at = null, "+changedNow+" where id = ?1",
+		n.id, w.now, by.Agent, nil, nil, orNull(reason))
+	if err == nil {
+		err = w.note(ctx, n.id, by, "dropped", reason)
 	}
-	told := []int64{0, by.Agent}
+	if err == nil {
+		err = w.word(ctx, n.root)
+	}
+	owner := n.hears(by, rule.Dropped)
+	if err == nil {
+		err = w.forget(ctx, n.id, append(owner, rule.News{Agent: by.Agent}))
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	news, err := w.rewrite(ctx, n, nil)
+	if err != nil {
+		return Posted{}, err
+	}
+	for i := range news {
+		news[i].Why = rule.Dropped
+	}
+	return w.tell(ctx, n.id, n.root, append(owner, news...), nil, people{})
+}
+
+// note writes down what somebody did with an item.
+func (w work) note(ctx context.Context, item int64, by rule.Who, what, words string) error {
+	return w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", item, w.now, by.Agent, what, words)
+}
+
+// recall takes a message out of every inbox, and says who hears of that.
+func (w work) recall(ctx context.Context, id int64) (news []rule.News, err error) {
+	before, err := w.takeNews(ctx, id)
 	for _, b := range before {
-		if b.read && !slices.Contains(told, b.Agent) {
-			news, told = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes}), append(told, b.Agent)
+		if b.read {
+			news = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes})
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	return news, w.run(ctx, "delete from news where item = ?", n.id)
+	return news, w.run(ctx, "delete from news where item = ?", id)
 }
 
 // reached is an item that one who acts can read.

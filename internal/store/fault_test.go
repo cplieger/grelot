@@ -90,7 +90,7 @@ func TestRefusedSaves(t *testing.T) {
 			_, err := c.Change(ctx, store.Edit{By: c.by("ann"), Item: id, Text: &text})
 			return err
 		},
-		"Drop":    func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id); return err },
+		"Drop":    func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id, ""); return err },
 		"Printed": func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
 		"Wake":    func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows"), false); return err },
 	}

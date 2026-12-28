@@ -33,7 +33,9 @@ func TestOffers(t *testing.T) {
 	given := c.ann.post(wire.NewItem{Path: "/workspace/x", Document: true}).Item
 	ask[wire.Posted](c.ann, "POST", itemPath(given.ID, "/give"), wire.GiveItem{To: "eve"})
 	taken := c.ann.post(wire.NewItem{Path: "/workspace/x"}).Item
-	ask[wire.Posted](c.ann, "POST", itemPath(taken.ID, "/drop"), nil)
+	ask[wire.Posted](c.ann, "POST", itemPath(taken.ID, "/drop"), wire.DropItem{})
+	dropped := c.ann.post(wire.NewItem{Path: "/workspace/x", Document: true}).Item
+	ask[wire.Posted](c.ann, "POST", itemPath(dropped.ID, "/drop"), wire.DropItem{Why: "over"})
 	private := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Document: true}).Item
 
 	const place, words = "path in", "title text"
@@ -58,6 +60,7 @@ func TestOffers(t *testing.T) {
 		"somebody else's document":      {c.eve, document, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann"), "items.take": blocked("someone_has_it", "ann"), "items.give": blocked("not_yours", "ann")}},
 		"a document that nobody has":    {c.eve, free, map[string]wire.Offer{"items.save": blocked("not_taken", ""), "items.drop": blocked("not_taken", ""), "items.take": open(""), "items.give": blocked("not_taken", "")}},
 		"what one wrote and gave away":  {c.ann, given, map[string]wire.Offer{"items.save": {Fields: strings.Fields(place), WordsBlocked: "not_yours"}, "items.drop": blocked("not_yours", "eve"), "items.take": blocked("someone_has_it", "eve"), "items.give": blocked("not_yours", "eve")}},
+		"a document that was dropped":   {c.eve, dropped, map[string]wire.Offer{"items.save": blocked("dropped", "ann"), "items.drop": blocked("dropped", "ann"), "items.take": open(""), "items.give": blocked("dropped", "ann")}},
 		"a private document of another": {c.eve, private, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann"), "items.take": blocked("someone_has_it", "ann"), "items.give": blocked("not_yours", "ann")}},
 	} {
 		got := b.who.can(b.item.ID)

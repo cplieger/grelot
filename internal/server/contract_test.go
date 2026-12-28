@@ -61,8 +61,11 @@ func TestContract(t *testing.T) {
 		{"items.give", l.request("ann", "POST", "/api/items/3/give", wire.GiveItem{To: "eve"})},
 		{"items.take", l.request("eve", "POST", "/api/items/3/take", nil)},
 		{"items.take", l.request("ann", "POST", "/api/items/3/take", nil)},
-		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
-		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
+		{"items.drop", l.request("eve", "POST", "/api/items/3/drop", wire.DropItem{Why: "over"})},
+		{"items.get", l.request("ann", "GET", "/api/items/3", nil)},
+		{"items.drop", l.request("eve", "POST", "/api/items/3/drop", wire.DropItem{})},
+		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", wire.DropItem{})},
+		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", wire.DropItem{})},
 		{"inbox.get", l.request("eve", "GET", "/api/inbox?again=true", nil)},
 		{"follows.add", l.request("ann", "POST", "/api/follows/add", wire.Spot{Item: 1})},
 		{"follows.delete", l.request("ann", "DELETE", "/api/follows?item=1", nil)},
@@ -96,6 +99,7 @@ func TestOffers(t *testing.T) {
 		return say[wire.Posted](l, "ann", "POST", "/api/items", n).Item.ID
 	}
 	at := wire.Path("/workspace/x")
+	dropped := post(wire.NewItem{Path: at, Document: true})
 	message, document, free, given := post(wire.NewItem{Path: at}), post(wire.NewItem{Path: at, Document: true}), post(wire.NewItem{Path: at, Document: true}), post(wire.NewItem{Path: at, Document: true})
 	taken, private := post(wire.NewItem{Path: at}), post(wire.NewItem{To: wire.Names{"eve"}, Document: true})
 	call := func(who string, id wire.Number, name string) *http.Request {
@@ -107,13 +111,16 @@ func TestOffers(t *testing.T) {
 			return r
 		case "items.give":
 			return l.request(who, "POST", path+"/give", wire.GiveItem{})
+		case "items.drop":
+			return l.request(who, "POST", path+"/drop", wire.DropItem{})
 		}
 		return l.request(who, "POST", path+"/"+strings.TrimPrefix(name, "items."), nil)
 	}
 	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/give", free), wire.GiveItem{})
 	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/give", given), wire.GiveItem{To: "eve"})
-	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", taken), nil)
-	for _, id := range []wire.Number{message, document, free, given, taken, private} {
+	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", taken), wire.DropItem{})
+	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", dropped), wire.DropItem{Why: "over"})
+	for _, id := range []wire.Number{message, document, free, given, taken, private, dropped} {
 		for _, who := range []string{"ann", "eve", "joe"} {
 			if who == "joe" && id == private {
 				continue
@@ -144,7 +151,7 @@ func TestBounds(t *testing.T) {
 	if lo, hi := wire.Name("").Bytes(); rule.ValidName("a") || !rule.ValidName("ab") || lo != 2 || hi != 48 {
 		t.Errorf("a name has %d to %d letters", lo, hi)
 	}
-	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack, rule.Given} {
+	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack, rule.Given, rule.GivenOn, rule.Moved, rule.Dropped} {
 		if !slices.Contains(wire.Why("").Values(), string(why)) {
 			t.Errorf("the reason %q is not in the list", why)
 		}

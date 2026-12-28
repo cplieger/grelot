@@ -102,6 +102,7 @@ var sentences = map[string]any{
 	"cannot_read":      "@{whom} cannot read {item}, and never will: what was sent to certain agents stays among them",
 	"no_document":      "{item} is a message, and only a document belongs to somebody. Say it in an answer: `grelot reply {item}`",
 	"no_message":       "{item} is work or a question. This version of grelot changes only messages and documents",
+	"dropped":          sentence((*run).dropped),
 	"taken_back":       "{item} was taken back. Post a new one",
 	"hour_over":        "a message can be changed or taken back for one hour. Answer it: `grelot reply {item}` reaches everybody who had it",
 	"too_deep":         sentence((*run).tooDeep),
@@ -182,6 +183,11 @@ func (r *run) noItem(no *client.RefusedError) string {
 		id = r.asked.in
 	}
 	return fmt.Sprintf("there is no item %d, or none that you can read", id)
+}
+
+func (r *run) dropped(no *client.RefusedError) string {
+	id := digits(r.asked.item)
+	return fmt.Sprintf("@%s dropped %s at %s. %s brings it back", no.Facts.Name, id, at(no.Facts.SavedAt), r.toRun("", cmdTake, id))
 }
 
 func (r *run) tooDeep(no *client.RefusedError) string {
@@ -304,7 +310,7 @@ const aPath = "the path"
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", "title": "the title", "text": "the text",
-	"keep_ms": "--keep", "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"keep_ms": "--keep", "why": "the reason", "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 }
 
 func (r *run) wrongFields(no *client.RefusedError) string {
