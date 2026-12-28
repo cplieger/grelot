@@ -265,6 +265,7 @@ func TestRun_minutes(t *testing.T) {
 			l.t.Fatal(err)
 		}
 		time.Sleep(beat + time.Second)
+		synctest.Wait()
 		w := httptest.NewRecorder()
 		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))
 		if w.Code != http.StatusServiceUnavailable || !strings.Contains(l.log.String(), "clock.pass.failed") {
