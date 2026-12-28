@@ -405,6 +405,96 @@
         ],
         "type": "object"
       },
+      "Envelope.idempotency_credential_changed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "idempotency_credential_changed",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.idempotency_in_flight": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "idempotency_in_flight",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.loopback_only": {
         "additionalProperties": true,
         "properties": {
@@ -2344,6 +2434,29 @@
               "internal_not_run"
             ]
           },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
           "503": {
             "content": {
               "application/json": {
@@ -2352,6 +2465,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable",
                         "accounts_unavailable"
@@ -2366,9 +2480,33 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -2775,6 +2913,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -2788,8 +2927,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -3224,6 +3387,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -3237,8 +3401,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -3611,6 +3799,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -3624,8 +3813,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -4034,6 +4247,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -4047,8 +4261,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -4396,6 +4634,29 @@
               "internal_not_run"
             ]
           },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
           "503": {
             "content": {
               "application/json": {
@@ -4404,6 +4665,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -4417,8 +4679,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -4827,6 +5113,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -4840,8 +5127,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -5257,6 +5568,29 @@
               "internal_not_run"
             ]
           },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
           "503": {
             "content": {
               "application/json": {
@@ -5265,6 +5599,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "sealing_key_unavailable",
                         "accounts_unavailable"
@@ -5279,9 +5614,33 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "sealing_key_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -5299,7 +5658,7 @@
         }
       },
       "post": {
-        "description": "Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Sent twice it is there twice: after a call without an answer, list what you wrote first.\n\n- `path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.\n- `answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.\n- `title`: one line of at most 200 characters.\n- `text`: Markdown, at most 64 KiB. Who is named with @ outside of code and quoted lines is woken.\n- `keep_ms`: how long a message stays after the last word in it, three days when it is left out.",
+        "description": "Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.\n\n- `path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.\n- `answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.\n- `title`: one line of at most 200 characters.\n- `text`: Markdown, at most 64 KiB. Who is named with @ outside of code and quoted lines is woken.\n- `keep_ms`: how long a message stays after the last word in it, three days when it is left out.",
         "operationId": "items.create",
         "parameters": [
           {
@@ -5337,8 +5696,19 @@
           },
           {
             "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 257,
+              "minLength": 24,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
             "name": "Wire-Version",
-            "required": false,
+            "required": true,
             "schema": {
               "maxLength": 13,
               "minLength": 3,
@@ -5402,7 +5772,8 @@
                       "enum": [
                         "invalid_body",
                         "bad_body",
-                        "idempotency_key_unsupported",
+                        "idempotency_key_invalid",
+                        "idempotency_key_required",
                         "caller_unclear",
                         "non_canonical_path",
                         "forwarded_proto_required"
@@ -5419,7 +5790,8 @@
             "x-error-codes": [
               "invalid_body",
               "bad_body",
-              "idempotency_key_unsupported",
+              "idempotency_key_invalid",
+              "idempotency_key_required",
               "caller_unclear",
               "non_canonical_path",
               "forwarded_proto_required"
@@ -5466,13 +5838,13 @@
                   },
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/Envelope.not_for_helpers"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.not_registered"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.taken"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_for_helpers"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.host_not_allowed"
@@ -5492,9 +5864,9 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "not_for_helpers",
               "not_registered",
               "taken",
-              "not_for_helpers",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -5558,6 +5930,8 @@
                   "discriminator": {
                     "mapping": {
                       "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "idempotency_credential_changed": "#/components/schemas/Envelope.idempotency_credential_changed",
+                      "idempotency_in_flight": "#/components/schemas/Envelope.idempotency_in_flight",
                       "too_deep": "#/components/schemas/Envelope.too_deep",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
@@ -5566,6 +5940,12 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/Envelope.too_deep"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_in_flight"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.idempotency_credential_changed"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.wire_mismatch"
@@ -5580,6 +5960,8 @@
             "description": "Conflict",
             "x-error-codes": [
               "too_deep",
+              "idempotency_in_flight",
+              "idempotency_credential_changed",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -5628,6 +6010,29 @@
             "description": "Unsupported Media Type",
             "x-error-codes": [
               "unsupported_media_type"
+            ]
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "idempotency_key_reused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "x-error-codes": [
+              "idempotency_key_reused"
             ]
           },
           "429": {
@@ -5709,7 +6114,9 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
+                        "idempotency_store_full",
                         "accounts_unavailable"
                       ]
                     },
@@ -5722,8 +6129,33 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
+              "idempotency_store_full",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -5738,6 +6170,9 @@
         ],
         "x-access": {
           "class": "key"
+        },
+        "x-idempotency": {
+          "window_s": 600
         },
         "x-max-body-bytes": 458752
       }
@@ -6063,6 +6498,29 @@
               "internal_not_run"
             ]
           },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
           "503": {
             "content": {
               "application/json": {
@@ -6071,6 +6529,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -6084,8 +6543,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -6584,6 +7067,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -6597,8 +7081,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -6982,6 +7490,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -6995,8 +7504,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -7405,6 +7938,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -7418,8 +7952,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -7712,6 +8270,29 @@
               "internal_not_run"
             ]
           },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "outcome_unknown"
+            ]
+          },
           "503": {
             "content": {
               "application/json": {
@@ -7720,6 +8301,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -7733,8 +8315,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -8159,6 +8765,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -8172,8 +8779,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -8950,6 +9581,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "store_damaged",
                         "store_unavailable",
                         "accounts_unavailable"
                       ]
@@ -8963,8 +9595,32 @@
             },
             "description": "Service Unavailable",
             "x-error-codes": [
+              "store_damaged",
               "store_unavailable",
               "accounts_unavailable"
+            ]
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "store_full"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Insufficient Storage",
+            "x-error-codes": [
+              "store_full"
             ]
           }
         },
@@ -9212,6 +9868,11 @@
       "title": "Pages"
     },
     {
+      "description": "A `Keyed` row requires one `Idempotency-Key` field line holding one quoted string of 22 to 255 base64url characters ([RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) section 5; a UUID passes), with any spaces or tabs around it. The server checks the key's spelling and length alone. It checks the key after the path's empty and dot-segment values, the media type, the body's size and JSON form and `If-Match`, so a request one of those refuses gets that refusal first, or `wire_mismatch` when this API does not serve the version it names, and before any lookup. The path, query, headers and body are read into the row's types only once the lookup lets the request run. A missing key answers `idempotency_key_required`. A key outside that grammar, or more than one `Idempotency-Key` field line, answers `idempotency_key_invalid`. Any other row refuses the header with `idempotency_key_unsupported`, but for a row with `x-admitted-by`, which gives a resend no protection and may ignore the header. A key is held per row and key, and its record carries a digest of the admitting principal's kind and credential, which every lookup compares, so one principal never replays another's answer.\n\nA resend with the same key is looked up as any request is. Under another credential than the record's it gets `idempotency_credential_changed`. Under the same credential, the same request gets the kept answer with the `Wire-Version` it names and its own `X-Request-Id`, and another request gets `idempotency_key_reused`. Two requests are the same when their path values, `Wire-Version`, declared headers as sent, the headers the guard reads for the row, `If-Match` tag and JSON body's bytes are, and, on a row that declares a query, their query parameters as parsed. A body spelled another way (member order, whitespace, `1` or `1.0e0`) or an optional member sent as its zero value makes another request, so a resend sends the bytes it sent first. The parsed query ignores the order of its names and how a value is percent-escaped, keeps the order of one name's values, and sorts a list the row declares as a set with its repeats dropped. A query that does not parse compares as its raw bytes. A row that declares no query ignores the query.\n\nA request that reaches the key's claim while another on its row and key is looked up or run gets `idempotency_in_flight` (409) at once and runs nothing. Its `retry_after_ms` is always present: the time left of the first request's run budget, at least 1 ms. A request past either cap on keyed requests in flight, 1,000 per credential and 10,000 overall, answers `idempotency_store_full` before the claim, a resend included.\n\nA run's budget is the server's `WriteTimeout`, else 2 minutes. A kept answer replays until the key's lookup time, rounded up to a whole millisecond, plus the run's budget and the row's window, cut to whole milliseconds; the operation's `x-idempotency` gives the window as `window_s` in whole seconds, rounded down. A run whose outcome the server cannot establish answers `outcome_unknown`, as the error envelope describes. A resend under the key is then looked up as any request is: a live record answers by the rules above, and an empty slot runs the request once more, unless this API no longer serves the version it names (`wire_mismatch`).\n",
+      "id": "idempotency",
+      "title": "Idempotency keys"
+    },
+    {
       "description": "An `IfMatch` row takes one `If-Match` header holding one quoted tag: missing is `if_match_required` (428), malformed `if_match_invalid`, another tag `stale_version` (412).\n\nA tag is the store's own text, opaque to httpwire: any run of visible ASCII other than `\"` (an RFC 9110 section 8.8.3 strong entity-tag's characters, obs-text left out), sent inside `If-Match`'s quotes and answered in a read's `tag` field. httpwire hands an `IfMatch` row's handler the text inside the quotes, and the handler answers `stale_version` unless it equals the store's current tag byte for byte. A tag that an older file puts back after a restore must not match one read before, so the store keeps its revisions increasing across a restore, or puts its own epoch in the tag.\n",
       "id": "if-match",
       "title": "Tags and If-Match"
@@ -9320,11 +9981,44 @@
       "remediation": "Retry over HTTP/1.1 or HTTP/2.",
       "status": 426
     },
+    "idempotency_credential_changed": {
+      "no_effect": true,
+      "remediation": "This key's request was made under an earlier sign-in and was answered there. Check whether the action happened before doing it again.",
+      "status": 409
+    },
+    "idempotency_in_flight": {
+      "no_effect": true,
+      "remediation": "Wait, then resend with the same Idempotency-Key to get the first request's answer.",
+      "status": 409
+    },
+    "idempotency_key_invalid": {
+      "no_effect": true,
+      "pre_lookup": true,
+      "remediation": "Send the key as a quoted string: Idempotency-Key: \"<key>\".",
+      "status": 400
+    },
+    "idempotency_key_required": {
+      "no_effect": true,
+      "pre_lookup": true,
+      "remediation": "Resend with an Idempotency-Key header: Idempotency-Key: \"<key>\".",
+      "status": 400
+    },
+    "idempotency_key_reused": {
+      "no_effect": true,
+      "remediation": "This key was used for a different request, or by this program before it was updated. Read what the first request did; then correct the request and resend it under its own key, or use a new key only for a different action.",
+      "status": 422
+    },
     "idempotency_key_unsupported": {
       "no_effect": true,
       "pre_lookup": true,
       "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
       "status": 400
+    },
+    "idempotency_store_full": {
+      "no_effect": true,
+      "pre_lookup": true,
+      "remediation": "Retry after earlier requests on this account finish.",
+      "status": 503
     },
     "if_match_invalid": {
       "no_effect": true,
@@ -9475,6 +10169,16 @@
       "no_effect": true,
       "remediation": "The agent that the detail names has saved it since. Read it again, make the change anew and send its revision.",
       "status": 412
+    },
+    "store_damaged": {
+      "no_effect": true,
+      "remediation": "The server cannot read its data. Restore a backup, then send the request again.",
+      "status": 503
+    },
+    "store_full": {
+      "no_effect": true,
+      "remediation": "The disk with the server's data is full. Free some space on it, then send the request again.",
+      "status": 507
     },
     "store_unavailable": {
       "no_effect": true,

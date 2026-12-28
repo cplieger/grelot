@@ -225,7 +225,7 @@ func (l *lab) refused(who string, e wire.Event) {
 	l.t.Helper()
 	w := httptest.NewRecorder()
 	l.Handler().ServeHTTP(w, l.request(who, "POST", "/api/lifecycle/report", wire.Report{Event: e}))
-	if w.Code != http.StatusServiceUnavailable {
+	if w.Code != http.StatusInsufficientStorage {
 		l.t.Errorf("%s was not saved, and %s hears %d", e, who, w.Code)
 	}
 }

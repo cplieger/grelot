@@ -5,6 +5,7 @@ package main_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -198,6 +199,10 @@ func (a agent) send(ctx context.Context, method, path string, body any, more ...
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if method == "POST" && path == "/api/items" {
+		req.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
+		req.Header.Set("Wire-Version", wire.Version)
 	}
 	for _, h := range more {
 		if h[1] == "" {

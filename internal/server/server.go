@@ -6,9 +6,13 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -17,6 +21,8 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/masked"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/docs"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
@@ -76,6 +82,7 @@ func New(c Config) (*Server, error) {
 	}
 	s.api, err = httpwire.New(table, bindings,
 		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log),
+		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil })}),
 		httpwire.WithGuard(g), httpwire.WithKeyRate(rate), httpwire.WithHold(newOpen().hold),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string {
 			me, ok := p.Ext().(*caller)
@@ -95,7 +102,7 @@ func New(c Config) (*Server, error) {
 // Handler serves the API with one line in the log for each call but those of a watcher.
 func (s *Server) Handler() http.Handler {
 	wait := prefix + pathWait
-	return httpserver.Chain(s.api,
+	return httpserver.Chain(ownKeys(s.api),
 		httpserver.Logging(
 			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called),
 			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
@@ -107,6 +114,27 @@ func (s *Server) Handler() http.Handler {
 		),
 		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()))
 }
+
+// ownKeys makes the key of a repeat one of its session, so that another one with the same key
+// has made nothing yet. httpwire would refuse it: to it a machine is one caller.
+func ownKeys(next http.Handler) http.Handler {
+	const name = "Idempotency-Key"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if keys := r.Header.Values(name); len(keys) == 1 && keyShape.MatchString(keys[0]) {
+			h := sha256.New()
+			for _, part := range []string{r.Header.Get(wire.HeaderMachine), r.Header.Get(wire.HeaderSession), r.Header.Get(wire.HeaderAs), keys[0]} {
+				fmt.Fprintf(h, "%d:%s", len(part), part)
+			}
+			// not in a copy of the request: the log reads from this one which call it was
+			r.Header = r.Header.Clone()
+			r.Header.Set(name, `"`+base64.RawURLEncoding.EncodeToString(h.Sum(nil))+`"`)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// keyShape is a key as httpwire takes one. It says itself what is wrong with any other.
+var keyShape = regexp.MustCompile(`^"[A-Za-z0-9_-]{22,255}"$`)
 
 // Stop answers every call that is held open. No new one is held any more.
 func (s *Server) Stop() {
@@ -139,9 +167,13 @@ func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
 		}
 		return nil
 	}
+	return me.stands(st)
+}
+
+func (c *caller) stands(st store.Standing) *wire.Status {
 	out := &wire.Status{Name: st.Name, IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking)}
-	if me.helper != "" {
-		out.Name += "/" + me.helper
+	if c.helper != "" {
+		out.Name += "/" + c.helper
 	}
 	if st.Old {
 		out.Asks = []wire.Ask{wire.AskDescription}

@@ -66,13 +66,21 @@ func init() {
 }
 
 // refusal makes an answer of an error of the store.
-func refusal(err error, method string) error {
+func refusal(err error, r *row) error {
 	e, ok := errors.AsType[*store.Error](err)
-	if !ok {
-		return failure(err, method)
+	switch {
+	case ok:
+	case errors.Is(err, sqlitestore.ErrUnknown) && r.Method == http.MethodGet: // a read leaves nothing to find out
+		return &httpwire.Error{Code: httpwire.CodeStoreUnavailable}
+	default:
+		return err
 	}
 	out := &httpwire.Error{Code: e.Code}
-	switch e.Code {
+	switch method := r.Method; e.Code {
+	case store.NotRegistered, store.TakenOver:
+		if r.Keyed { // the name went while the call ran: the guard says it to the next one
+			return &httpwire.Error{Code: httpwire.CodeStoreUnavailable}
+		}
 	case store.Invalid:
 		out.Code = httpwire.CodeInvalidBody
 		if method == http.MethodGet || method == http.MethodDelete {
@@ -113,17 +121,6 @@ func factsOf(e *store.Error) wire.Facts {
 		f.Had = append(f.Had, wire.Had{Name: h.Name, Copies: h.Copies})
 	}
 	return f
-}
-
-// failure is what is said when the store itself fails.
-func failure(err error, method string) error {
-	switch {
-	case errors.Is(err, sqlitestore.ErrUnknown) && method != http.MethodGet:
-		return &httpwire.Error{Code: httpwire.CodeOutcomeUnknown}
-	case errors.Is(err, sqlitestore.ErrUnknown), errors.Is(err, sqlitestore.ErrClosed), errors.Is(err, sqlitestore.ErrBusy), errors.Is(err, sqlitestore.ErrFull):
-		return &httpwire.Error{Code: httpwire.CodeStoreUnavailable}
-	}
-	return err
 }
 
 // errorType names an error in the log. Its text could hold what somebody wrote.

@@ -5,6 +5,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -78,6 +79,10 @@ func (l *lab) request(who, method, path string, body any) *http.Request {
 	r.Header.Set(wire.HeaderSession, "claude:"+who)
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
+	}
+	if method == "POST" && path == "/api/items" {
+		r.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
+		r.Header.Set("Wire-Version", wire.Version)
 	}
 	return r
 }

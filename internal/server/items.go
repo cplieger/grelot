@@ -11,6 +11,8 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -23,7 +25,7 @@ func itemRows() []row {
 		creates(row{
 			helpers: true,
 			Name:    "items.create", Method: http.MethodPost, Path: "/items", MaxBody: bodyMost, Summary: "Post something new, or answer",
-			Description: explained("Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Sent twice it is there twice: after a call without an answer, list what you wrote first.",
+			Description: explained("Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.",
 				"`path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.",
 				"`answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.",
 				"`title`: one line of at most 200 characters.",
@@ -31,7 +33,7 @@ func itemRows() []row {
 				"`keep_ms`: how long a message stays after the last word in it, three days when it is left out.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep},
-		}, (*Server).post, func(p wire.Posted) string { return fmt.Sprintf("%s/items/%d", prefix, p.Item.ID) }),
+		}, (*Server).post),
 		answers(row{
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: "/items", List: true, Summary: "List items, or search",
@@ -69,22 +71,28 @@ func itemRows() []row {
 	}
 }
 
-func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.NewItem]) (wire.Posted, error) {
+// post keeps its answer in the save that makes the item, so that both are there or none.
+func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.NewItem]) (out httpwire.Status[wire.Posted], err error) {
 	b := c.Body
+	last := func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
+		out = httpwire.Status[wire.Posted]{Body: postedOf(p), Location: fmt.Sprintf("%s/items/%d", prefix, p.Item.ID)}
+		out.Body.Say(me.stands(st))
+		return storewire.Keep(ctx, tx, out, nil)
+	}
 	n := store.New{
-		By: me.who(), Title: string(b.Title), Text: string(b.Text), Keep: time.Duration(b.KeepMS) * time.Millisecond,
+		Last: last,
+		By:   me.who(), Title: string(b.Title), Text: string(b.Text), Keep: time.Duration(b.KeepMS) * time.Millisecond,
 		Where: store.Where{Path: string(b.Path), Inside: int64(b.In), Here: b.Here, Everyone: b.Everyone},
 	}
 	for _, name := range b.To {
 		n.Where.To = append(n.Where.To, string(name))
 	}
 	if b.Answers == 0 {
-		return postedOf(s.store.Post(ctx, n))
+		_, err = s.store.Post(ctx, n)
+	} else if err = onlyAnswers(&b); err == nil {
+		_, err = s.store.Reply(ctx, store.Reply{By: n.By, Text: n.Text, To: int64(b.Answers), Last: last})
 	}
-	if err := onlyAnswers(&b); err != nil {
-		return wire.Posted{}, err
-	}
-	return postedOf(s.store.Reply(ctx, store.Reply{By: n.By, Text: n.Text, To: int64(b.Answers)}))
+	return out, err
 }
 
 // onlyAnswers refuses what an answer cannot have, since it lies where what it answers
@@ -111,13 +119,15 @@ func onlyAnswers(b *wire.NewItem) error {
 }
 
 func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.ChangeItem]) (wire.Posted, error) {
-	return postedOf(s.store.Change(ctx, store.Edit{
+	p, err := s.store.Change(ctx, store.Edit{
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
-	}))
+	})
+	return postedOf(p), err
 }
 
 func (s *Server) drop(ctx context.Context, me *caller, c call[wire.ItemRef, none, none]) (wire.Posted, error) {
-	return postedOf(s.store.Drop(ctx, me.who(), int64(c.Params.ID)))
+	p, err := s.store.Drop(ctx, me.who(), int64(c.Params.ID))
+	return postedOf(p), err
 }
 
 type (
@@ -195,10 +205,7 @@ func itemOf(i *store.Item) wire.Item {
 
 // postedOf says what became of an item, without the words of it: who wrote them has
 // them.
-func postedOf(p store.Posted, err error) (wire.Posted, error) {
-	if err != nil {
-		return wire.Posted{}, err
-	}
+func postedOf(p store.Posted) wire.Posted {
 	out := wire.Posted{Item: itemOf(&p.Item), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	for _, t := range p.Woken {
@@ -214,5 +221,5 @@ func postedOf(p store.Posted, err error) (wire.Posted, error) {
 			out.Renamed = append(out.Renamed, wire.Renamed{Was: t.Old, Name: t.Name})
 		}
 	}
-	return out, nil
+	return out
 }

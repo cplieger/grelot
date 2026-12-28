@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire"
 	"github.com/cplieger/grelot/internal/store"
 	"github.com/cplieger/grelot/internal/wire"
 )
@@ -40,17 +41,14 @@ func answers[P, Q, B, A any](r row, h handler[P, Q, B, A]) row {
 	return r
 }
 
-// creates is the same for one that makes something new, which lies at where.
-func creates[P, Q, B, A any](r row, h handler[P, Q, B, A], where func(A) string) row {
+// creates is the same for one that makes something new. A repeat of it gets the answer that
+// its handler has kept, so that has to be whole, with the status in it.
+func creates[P, Q, B, A any](r row, h handler[P, Q, B, httpwire.Status[A]]) row {
+	r.Keyed, r.Status = true, http.StatusCreated
 	r.take(part[P](), part[Q](), part[B](), part[A]())
-	r.Status = http.StatusCreated
 	r.bind = func(s *Server) httpwire.Binding {
 		return httpwire.Bind(r.Name, func(ctx context.Context, c call[P, Q, B]) (httpwire.Status[A], error) {
-			a, err := answer(ctx, s, &r, h, c)
-			if err != nil {
-				return httpwire.Status[A]{}, err
-			}
-			return httpwire.Status[A]{Body: a, Location: where(a)}, nil
+			return answer(ctx, s, &r, h, c)
 		})
 	}
 	return r
@@ -66,9 +64,9 @@ func part[T any]() reflect.Type {
 func (r *row) take(params, query, request, response reflect.Type) {
 	r.Params, r.Query, r.Request, r.Response = params, query, request, response
 	r.Access = httpwire.Access{Class: httpwire.Key, Schemes: []string{schemeKey}}
-	r.Codes = append(slices.Clip(r.Codes), store.NotRegistered, store.TakenOver, httpwire.CodeStoreUnavailable)
-	if r.Method != http.MethodGet {
-		r.Codes = append(r.Codes, httpwire.CodeOutcomeUnknown)
+	r.Owners = []*httpwire.Owner{storewire.Owner()}
+	if !r.Keyed { // behind the look for its key nothing says any more who may call
+		r.Codes = append(slices.Clip(r.Codes), store.NotRegistered, store.TakenOver)
 	}
 }
 
@@ -78,7 +76,7 @@ func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P,
 	a, err := h(s, ctx, me, c)
 	if err != nil {
 		var nothing A
-		return nothing, refusal(err, r.Method)
+		return nothing, refusal(err, r)
 	}
 	if says, ok := any(&a).(interface{ Say(*wire.Status) }); ok {
 		says.Say(s.status(ctx, me))

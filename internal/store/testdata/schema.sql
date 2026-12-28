@@ -112,6 +112,20 @@ CREATE TABLE repositories(
   path text primary key,
   address text not null
 ) strict, without rowid;
+CREATE TABLE storewire_answers(
+  call blob not null primary key check(length(call) = 32),
+  expires_at integer not null,
+  credential blob not null check(length(credential) = 32),
+  request blob not null check(length(request) = 32),
+  status integer not null,
+  code text not null,
+  run_id text not null,
+  content_type text not null,
+  etag text not null,
+  location text not null,
+  retry_after_ms integer not null,
+  body blob not null
+) strict;
 CREATE INDEX agents_before on agents(machine, before) where before is not null;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
 CREATE INDEX agents_here on agents(machine, tool);
@@ -139,3 +153,4 @@ CREATE INDEX places_agent on places(agent);
 CREATE UNIQUE INDEX places_item on places(item, agent) where item is not null;
 CREATE UNIQUE INDEX places_path on places(path, agent, wakes) where path is not null;
 CREATE INDEX receivers_agent on receivers(agent, item);
+CREATE INDEX storewire_answers_expires on storewire_answers(expires_at);

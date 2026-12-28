@@ -103,27 +103,29 @@ func TestBounds(t *testing.T) {
 
 func top64(_, hi int64) int64 { return hi }
 
-// What a caller hears when the store itself fails: never that nothing was saved when
-// nobody knows.
+// What a caller hears when the store itself fails is said by the owner of its errors, but
+// for a read: that can be made again, whatever became of the save before it.
 func TestRefusal_ofTheStore(t *testing.T) {
-	other := errors.New("something else")
 	for name, b := range map[string]struct {
-		err    error
-		method string
-		code   errcode.Code // none for one that is no refusal
+		err  error
+		row  row
+		code errcode.Code // none for one that is handed on as it is
 	}{
-		"nobody knows whether it was saved": {sqlitestore.ErrUnknown, http.MethodPost, httpwire.CodeOutcomeUnknown},
-		"nothing can be read since":         {sqlitestore.ErrUnknown, http.MethodGet, httpwire.CodeStoreUnavailable},
-		"the disk is full":                  {sqlitestore.ErrFull, http.MethodPost, httpwire.CodeStoreUnavailable},
-		"it is closed":                      {sqlitestore.ErrClosed, http.MethodDelete, httpwire.CodeStoreUnavailable},
-		"anything else":                     {other, http.MethodPost, ""},
+		"nobody knows whether it was saved": {err: sqlitestore.ErrUnknown, row: *posting},
+		"nothing can be read since":         {err: sqlitestore.ErrUnknown, row: row{Method: http.MethodGet}, code: httpwire.CodeStoreUnavailable},
+		"the disk is full":                  {err: sqlitestore.ErrFull, row: *posting},
+		"its name went while it ran": {
+			err: &store.Error{Code: store.NotRegistered}, row: row{Method: http.MethodPost, Keyed: true}, code: httpwire.CodeStoreUnavailable,
+		},
 	} {
-		got, ok := errors.AsType[*httpwire.Error](refusal(b.err, b.method))
+		got, ok := errors.AsType[*httpwire.Error](refusal(b.err, &b.row))
 		if ok != (b.code != "") || ok && got.Code != b.code {
 			t.Errorf("%s: %+v, want %q", name, got, b.code)
 		}
 	}
 }
+
+var posting = &row{Method: http.MethodPost}
 
 // Each code of the store has its place in the catalog, or is made into one of the
 // library's.
@@ -142,7 +144,7 @@ func TestCodes(t *testing.T) {
 	}
 	for _, m := range all {
 		c := errcode.Code(m[1])
-		e, ok := errors.AsType[*httpwire.Error](refusal(&store.Error{Code: c}, http.MethodPost))
+		e, ok := errors.AsType[*httpwire.Error](refusal(&store.Error{Code: c}, posting))
 		if !ok {
 			t.Fatalf("%s is no refusal", c)
 		}

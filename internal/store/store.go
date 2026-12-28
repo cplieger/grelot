@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire"
 )
 
 const (
@@ -29,6 +30,10 @@ const (
 
 //go:embed tables.sql
 var tables string
+
+// answers are the kept answers of the calls that make something. They lie in the same file, so
+// that one is saved together with what the call has made.
+var answers = storewire.Part()
 
 var part = sqlitestore.Part{
 	Name:  fileName,
@@ -56,7 +61,7 @@ type Config struct {
 func (c Config) library() sqlitestore.Config {
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Dir, "sqlite-live"), Version: c.Version, Logger: c.Logger,
-		Files: []sqlitestore.File{{Name: fileName, Parts: []sqlitestore.Part{part}}},
+		Files: []sqlitestore.File{{Name: fileName, Parts: []sqlitestore.Part{answers, part}}},
 	}
 }
 
@@ -119,9 +124,7 @@ func create(ctx context.Context, c Config, missing error) (*sqlitestore.Set, err
 // Close waits for what runs and closes the store.
 func (s *Store) Close(ctx context.Context) error { return s.set.Close(ctx) }
 
-// DB is the file, for tests that let it fail or put rows into it that no call can make.
-//
-//deadset:ignore DS1102 -- the tests of internal/server let a save fail with it
+// DB is the file, for the answers that are kept in it.
 func (s *Store) DB() *sqlitestore.DB { return s.db }
 
 // Stopped is closed when nobody knows how a save ended. The store then refuses
