@@ -14,7 +14,7 @@ require (
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.7
 	github.com/cplieger/go/pathinside v1.2.0-dev.4
 	github.com/cplieger/go/slogx v1.2.0-dev.7
-	github.com/cplieger/go/textsafe v1.2.0-dev.3
+	github.com/cplieger/go/textsafe v1.2.0-dev.4
 	go.etcd.io/bbolt v1.5.1
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/net v0.65.0
@@ -24,7 +24,7 @@ require (
 	github.com/cplieger/go/filesafe v1.3.0-dev.24 // indirect
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.24 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.25 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.6 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
