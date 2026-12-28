@@ -17,7 +17,7 @@ func (w work) ending(ctx context.Context, root int64) (r rule.Root, alone, found
 	var finished, opened maybe
 	var said, keep int64
 	var some bool
-	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &some, &alone}, endFacts, root)
+	found, err = scanned(ctx, w, []any{&r.Unfinished, &finished, &said, &opened, &keep, &r.Document, &r.Holds, &some, &alone}, endFacts, root)
 	if err != nil || !found {
 		return r, alone, found, err
 	}
@@ -59,7 +59,8 @@ const (
 				or exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1 and q.closed_at is null),
 			(select max(i.finished_at) from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0),
 			max(r.said_at, coalesce((select max(q.closed_at) from items q indexed by items_asks where q.root = r.id and q.asks = 1), 0)),
-			r.opened_at, coalesce(r.keep, 0), r.document = 1 and r.state is null, r.path is null and r.everyone = 0,
+			r.opened_at, coalesce(r.keep, 0), r.document = 1 and r.state is null,
+			exists(select 1 from items d indexed by items_documents where d.root = r.id and d.document = 1 and d.state is null), r.path is null and r.everyone = 0,
 			not exists(select 1 from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0)
 				and not exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1)
 		from items r where r.id = ? and r.parent is null`

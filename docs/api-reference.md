@@ -861,7 +861,7 @@ Messages, answers, documents and all else that is written. An item lies at a pat
 - `path`, `to`, `everyone`\: where the outermost item lies.
 - `in`, `root`, `root_title`\: the item it lies in, and the outermost one. `answers` is the number of what it answers.
 - `count`, `last_word`\: how many items lie in it, and the newest of them\: when (`at`), `who`, and its title or first `line`.
-- `said_at`, `ends_at`\: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so.
+- `said_at`, `ends_at`\: when the last word was said in it, and when it goes with all that lies in it, left out while nothing says so. A document keeps what it lies in, until it is dropped.
 - `taken_back`\: true when it was taken back.
 
 The `tag` beside an item names the state it is in, for If-Match.

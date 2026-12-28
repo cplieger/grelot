@@ -67,15 +67,7 @@ func isYours(i *wire.Item) string {
 	if !i.Document {
 		return ""
 	}
-	return fmt.Sprintf(" It is a document, and yours: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", i.ID) + goes(i)
-}
-
-// goes warns of a document that lies in a message: it goes with that.
-func goes(i *wire.Item) string {
-	if !i.Document || i.EndsAt == nil {
-		return ""
-	}
-	return fmt.Sprintf(" It lies in a message, and ends with that on %s, unless something is said or saved there. At a path it stays: `grelot change %d --in=<path>`.", stamp(*i.EndsAt), i.ID)
+	return fmt.Sprintf(" It is a document, and yours: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", i.ID)
 }
 
 // makes is the call for a new item. When its line breaks it is sent once more by itself.
@@ -189,9 +181,6 @@ func (c *changing) done(p *wire.Posted) string {
 	}
 	if c.in != "" {
 		done += fmt.Sprintf(" It lies %s now.", lies(&p.Item))
-	}
-	if c.in != "" && !c.Document {
-		done += goes(&p.Item)
 	}
 	if p.Item.Document && c.file == "" && !c.Document {
 		done += fmt.Sprintf(" A file of it from before cannot be saved any more: write it anew before you edit it, with `grelot show %d --to=<folder>`.", p.Item.ID)

@@ -39,6 +39,60 @@ func (c *cast) heard(names ...string) {
 	}
 }
 
+// "A document lies in it: it does not end until that is dropped", at any depth. "The clock begins when
+// the last one is dropped", or put somewhere else.
+func TestSweep_documentInAMessage(t *testing.T) {
+	put := func(c *cast) (root, first, second int64) {
+		root = c.post("ann", atX, "").Item.ID
+		first = c.document("eve", store.Where{Inside: c.reply("eve", root, "a remark").Item.ID}, "the work of weeks").ID
+		second = c.document("ann", store.Where{Inside: root}, "more").ID
+		c.put("update agents set ends_at = ends_at + ?", (90 * day).Milliseconds())
+		c.forward(30 * day)
+		if gone := c.sweep(); len(gone) != 0 || !c.ends(root).IsZero() {
+			c.t.Fatalf("after 30 days %v are gone, and it ends %v", gone, c.ends(root))
+		}
+		return root, first, second
+	}
+	t.Run("dropped", func(t *testing.T) {
+		c := newCast(t)
+		root, first, second := put(c)
+		c.drop("eve", first)
+		if e := c.ends(root); !e.IsZero() {
+			t.Errorf("another document lies in it, and it ends %v", e)
+		}
+		c.drop("ann", second)
+		c.forward(2 * day)
+		c.take("joe", first)
+		c.forward(10 * day)
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Errorf("one was brought back, and %v are gone", gone)
+		}
+		c.drop("joe", first)
+		c.lasts(root, 3*day)
+	})
+	t.Run("moved", func(t *testing.T) {
+		c := newCast(t)
+		root, first, second := put(c)
+		other := c.post("ann", atX, "").Item.ID
+		c.move("eve", first, store.Spot{Item: other})
+		c.move("ann", second, store.Spot{Path: "/workspace/y"})
+		c.lasts(root, 3*day)
+		if gone := c.sweep(); len(gone) != 0 || !c.ends(other).IsZero() || !c.ends(second).IsZero() {
+			t.Errorf("where the documents lie now ends at %v and %v", c.ends(other), c.ends(second))
+		}
+	})
+	t.Run("with work in it", func(t *testing.T) { // "in a work item it goes with the item"
+		c := newCast(t)
+		root := c.work(c.post("ann", atX, "").Item.ID, "ann")
+		c.document("ann", store.Where{Inside: root}, "")
+		c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), root)
+		c.reply("eve", root, "well done")
+		if want := c.now().Add(14 * day); !c.ends(root).Equal(want) {
+			t.Errorf("finished work with a document in it ends at %v, want %v", c.ends(root), want)
+		}
+	})
+}
+
 // "it ends three days after the last word in it, or what `--keep` says", with all
 // that lies in it.
 func TestSweep(t *testing.T) {

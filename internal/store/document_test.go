@@ -190,8 +190,7 @@ func TestDocument_save_Concurrent(t *testing.T) {
 	}
 }
 
-// "A save is a word in the root it lies in, so that a document in a message does not end while
-// somebody writes on it."
+// "A save counts as a word in what it lies in."
 func TestDocument_saveIsAWord(t *testing.T) {
 	c := newCast(t)
 	root := c.post("ann", atX, "").Item.ID
@@ -199,8 +198,8 @@ func TestDocument_saveIsAWord(t *testing.T) {
 	c.forward(20 * time.Hour)
 	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: d.ID, Text: new("v2"), From: d.Tag})
 	ok(t, err)
-	if want := c.now().Add(3 * day); !c.ends(root).Equal(want) {
-		t.Errorf("the message ends at %v, want %v", c.ends(root), want)
+	if said := c.show("ann", root).Item.Said; !said.Equal(c.now()) || !c.ends(root).IsZero() {
+		t.Errorf("the last word in the message is from %v, and it ends %v", said, c.ends(root))
 	}
 }
 

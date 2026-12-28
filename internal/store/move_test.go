@@ -60,7 +60,6 @@ func TestMove(t *testing.T) {
 	}
 	answer := c.reply("eve", top, "an answer").Item.ID
 	c.forward(time.Hour)
-	last := c.now()
 	c.reply("joe", old, "the last word in the old one")
 	other := c.post("eve", store.Where{Path: "/workspace/y"}, "").Item.ID
 	inOther := c.post("eve", store.Where{Inside: other}, "").Item.ID
@@ -75,7 +74,7 @@ func TestMove(t *testing.T) {
 		root  int64
 		count int
 		ends  time.Time
-	}{{old, 1, last.Add(3 * day)}, {other, 202, c.now().Add(3 * day)}} {
+	}{{old, 1, c.now().Add(3 * day)}, {other, 202, time.Time{}}} {
 		if got := c.show("ann", m.root).Item.Count; got != m.count || !c.ends(m.root).Equal(m.ends) {
 			t.Errorf("%d holds %d and ends at %v, want %d and %v", m.root, got, c.ends(m.root), m.count, m.ends)
 		}

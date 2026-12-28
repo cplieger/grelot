@@ -29,14 +29,7 @@ func TestMove(t *testing.T) {
 	ann.run("", "change", private, "--in=/workspace/x").ends(1).says(private+" stays where it is", "stays among them")
 	joe.run("", "change", joe.post("/workspace/x", "of joe", "text"), "--in", private).ends(1).says("there is no item " + private + ", or none that you can read").silent("among us")
 
-	// "Please do not lose anything": a document goes with the message that it lies in.
-	ann.ok("", "change", plan, "--in", id).says("It lies in "+id+" at /workspace/x now. It lies in a message, and ends with that on 20", "`grelot change "+plan+" --in=<path>`")
-	ann.ok("text", "post", id, "notes", "--doc", "--desc", "no change").says("It is a document, and yours", "It lies in a message, and ends with that on 20")
-	ann.ok("", "drop", id).says("Taken back: " + id)
-	ann.ok("", "change", plan, "--in=/workspace/y").says("It lies at /workspace/y now.").silent("goes with that")
-
-	id, at := ann.post("/workspace/x", "a frame", "text"), plan
-	ann.post(id, "a part", "text")
+	at := plan
 	for range 8 {
 		at = ann.post(at, "deeper", "text")
 	}

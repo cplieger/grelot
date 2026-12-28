@@ -12,7 +12,8 @@ type Root struct {
 	Said     time.Time // the last word in it, the end of a question to agents too
 	Unread   []Unread  // those it is private to who have not read all of it
 	Keep     time.Duration
-	Document bool
+	Document bool // it is one that was not dropped
+	Holds    bool // such a document lies in it
 	// Unfinished: open work or an open question lies in it.
 	Unfinished bool
 }
@@ -29,6 +30,8 @@ func (r Root) Ends() (end time.Time, ends bool) {
 		return time.Time{}, false
 	case !r.Finished.IsZero():
 		return later(r.Finished, r.Opened).Add(WorkLasts), true
+	case r.Holds:
+		return time.Time{}, false
 	}
 	end = r.Said.Add(cmp.Or(r.Keep, MessageLasts))
 	for _, u := range r.Unread {

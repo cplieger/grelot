@@ -79,6 +79,7 @@ create table items(
 ) strict;
 create index items_root on items(root);
 create index items_work on items(root, state, finished_at) where state is not null;
+create index items_documents on items(root) where document = 1 and state is null;
 create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;
 create index items_answers on items(answers) where answers is not null;
