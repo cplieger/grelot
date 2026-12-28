@@ -9,8 +9,7 @@ create table machines(
 
 create table agents(
   id integer primary key autoincrement,
-  name text unique, -- null when somebody else can have it
-  last_name text, last_until_at integer, -- the one before, and until when it leads here
+  name text not null, -- to show, its last one when somebody else has it now
   description text not null,
   machine integer references machines(id) on delete no action,
   tool text, session text,
@@ -23,12 +22,19 @@ create table agents(
   ends_at integer, -- the end of the name, and once it has ended the end of the wait for its agent
   page integer not null default 0, -- the last one its inbox gave out
   created_at integer not null,
-  check(name is not null or last_name is not null),
   check(id = 1 or (machine is not null and tool is not null and ends_at is not null))
 ) strict;
 create unique index agents_session on agents(machine, tool, session) where session is not null;
-create index agents_last_name on agents(last_name) where last_name is not null;
 create index agents_ends on agents(ends_at) where ended_at is null;
+
+-- Whom a name leads to. One key for all, so that nobody gets a name that still leads
+-- to somebody else.
+create table names(
+  name text primary key,
+  agent integer not null references agents(id) on delete no action,
+  until_at integer -- of an old name, and of one that waits for its agent; null for the name of today
+) strict, without rowid;
+create index names_agent on names(agent);
 
 create table items(
   id integer primary key autoincrement,

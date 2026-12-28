@@ -31,9 +31,9 @@ type Item struct {
 // characters of a text it gives.
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision,
-		coalesce(a.name, a.last_name) || iif(i.helper = '', '', '/' || i.helper), i.title, substr(i.text, 1, ?2), octet_length(i.text),
+		a.name || iif(i.helper = '', '', '/' || i.helper), i.title, substr(i.text, 1, ?2), octet_length(i.text),
 		i.taken_back_at is not null, i.created_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
-		(select json_group_array(coalesce(s.name, s.last_name) order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id)`
+		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id)`
 	itemTables = ` from items i join items r on r.id = i.root join agents a on a.id = i.author `
 	// readable holds the lists to what rule.Readers says about one item.
 	readable = `(?1 = 1 or r.path is not null or r.everyone = 1 or r.author = ?1

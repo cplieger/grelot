@@ -20,7 +20,7 @@ import (
 // that is counted. facts say when something was. A new column with a time belongs
 // into one of the two.
 var (
-	deadlines = []string{"items.ends_at", "items.said_at", "items.opened_at", "items.closes_at", "items.free_at", "items.called_at", "agents.ends_at", "agents.last_until_at"}
+	deadlines = []string{"items.ends_at", "items.said_at", "items.opened_at", "items.closes_at", "items.free_at", "items.called_at", "agents.ends_at", "names.until_at"}
 	facts     = []string{
 		"items.created_at", "items.begun_at", "items.finished_at", "items.closed_at", "items.told_at", "items.taken_back_at", "asked.answered_at",
 		"needs.day_at", "needs.met_at", "needs.dropped_at", "moves.happened_at", "agents.created_at", "agents.described_at", "agents.reminded_at",
@@ -67,8 +67,9 @@ func (h *home) fill() {
 	h.t.Helper()
 	at := h.now().UnixMilli()
 	h.put(`insert into machines(id, name, created_at) values(1, 'one', ?)`, at)
-	h.put(`insert into agents(id, name, description, last_name, last_until_at, machine, tool, session, heard_at, described_at, asleep_at, ends_at, created_at)
-		values(2, 'bob', '', 'rob', ?1 + 1000, 1, 'claude', 's', ?1, ?1, ?1, ?1 + 2000, ?1)`, at)
+	h.put(`insert into agents(id, name, description, machine, tool, session, heard_at, described_at, asleep_at, ends_at, created_at)
+		values(2, 'bob', '', 1, 'claude', 's', ?1, ?1, ?1, ?1 + 2000, ?1)`, at)
+	h.put(`insert into names(name, agent, until_at) values('bob', 2, null), ('rob', 2, ? + 1000)`, at)
 	h.put(`insert into items(id, root, author, path, title, text, said_at, opened_at, ends_at, closes_at, free_at, called_at, created_at)
 		values(1, 1, 2, '/workspace/x', 't', '', ?1, ?1 + 1, ?1 + 3000, ?1 + 4000, ?1 + 5, ?1 + 6, ?1)`, at)
 }
@@ -79,7 +80,7 @@ func (h *home) times() map[string]time.Duration {
 	start := newClock().now()
 	for _, c := range deadlines {
 		table, column, _ := strings.Cut(c, ".")
-		at := when(h, "select "+column+" from "+table+" order by id desc limit 1")
+		at := when(h, "select max("+column+") from "+table)
 		if at.IsZero() {
 			h.t.Fatalf("%s holds nothing", c)
 		}

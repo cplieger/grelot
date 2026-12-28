@@ -57,7 +57,8 @@ func TestRegister_refused(t *testing.T) {
 		"a word of the commands":        {func(_ *store.Session, d *store.Details) { d.Name = "everyone" }, store.Invalid},
 		"no name":                       {func(_ *store.Session, d *store.Details) { d.Name = "" }, store.Invalid},
 		"a name of a helper":            {func(_ *store.Session, d *store.Details) { d.Name = "eve/scout" }, store.Invalid},
-		"no description":                {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid},
+		"no description":                {func(_ *store.Session, d *store.Details) { d.Description = "" }, store.Invalid},
+		"an empty description":          {func(_ *store.Session, d *store.Details) { d.Description = " " }, store.Invalid},
 		"a long description":            {func(_ *store.Session, d *store.Details) { d.Description = strings.Repeat("é", 281) }, store.Invalid},
 		"a description of two lines":    {func(_ *store.Session, d *store.Details) { d.Description = "a\nb" }, store.Invalid},
 		"a path that is not whole":      {func(_ *store.Session, d *store.Details) { d.Paths = []string{"workspace/x"} }, store.Invalid},
@@ -142,6 +143,28 @@ func TestRegister_back(t *testing.T) {
 	}
 }
 
+// "`grelot register bob` brings it back": just as the refusal says it, and with all
+// that waited.
+func TestRegister_onlyTheName(t *testing.T) {
+	for name, before := range map[string]func(*home){
+		"after its end":     func(h *home) { h.end() },
+		"while it is there": func(h *home) { h.forward(time.Hour) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			bob := h.agent("bob", "/workspace/x")
+			ok(t, h.Follow(t.Context(), bob, store.Spot{Path: "/workspace/lib"}))
+			described := h.now()
+			before(h)
+			a, err := h.Register(t.Context(), h.on("one", "bob"), store.Details{Name: "bob"})
+			ok(t, err)
+			if a.ID != bob || a.Description != "works" || !a.Described.Equal(described) || !slices.Equal(a.Paths, []string{"/workspace/x"}) || !slices.Equal(a.Follows, []string{"/workspace/lib"}) {
+				t.Errorf("it is back as %+v, want what it had", a)
+			}
+		})
+	}
+}
+
 func TestRegister_anotherNameAfterTheEnd(t *testing.T) {
 	h := newHome(t)
 	first := h.agent("bob")
@@ -168,6 +191,11 @@ func TestSet(t *testing.T) {
 	}
 	if a := set(store.Details{Paths: []string{"/workspace/y"}}); a.Description != "tests" || !slices.Equal(a.Paths, []string{"/workspace/y"}) {
 		t.Errorf("new paths: %+v", a)
+	}
+	said := h.now()
+	h.forward(time.Hour)
+	if a := set(store.Details{Name: "rob"}); !a.Described.Equal(said) {
+		t.Errorf("described %v, want %v: a new name says nothing about what it does", a.Described, said)
 	}
 	if a := set(store.Details{Paths: []string{}}); len(a.Paths) != 0 {
 		t.Errorf("no paths: %+v", a)
@@ -223,4 +251,44 @@ func TestSet_name(t *testing.T) {
 		t.Errorf("a day later the old name leads to %v, %v, want nobody", names(all), err)
 	}
 	ok(t, take("bob"))
+}
+
+// "After a change of name the old one leads to its agent for a day, and nobody else
+// gets it in that time": each of them, also when it changes twice in a day.
+func TestSet_nameTwice(t *testing.T) {
+	c := newCast(t)
+	rename := func(to string) {
+		t.Helper()
+		_, err := c.Set(t.Context(), c.id["eve"], store.Details{Name: to})
+		ok(t, err)
+	}
+	leads := func(name, to string) {
+		t.Helper()
+		p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: store.Where{To: []string{name}}, Title: "for you alone"})
+		if err != nil || len(p.Woken) != 1 || p.Woken[0].Agent != c.id["eve"] || p.Woken[0].Name != to {
+			t.Errorf("a message to @%s goes to %+v, %v, want @%s", name, p.Woken, err, to)
+		}
+	}
+	take := func(name string) error {
+		_, err := c.Register(t.Context(), c.on("one", "thief"), store.Details{Name: name, Description: "new"})
+		return err
+	}
+	rename("eva")
+	c.forward(12 * time.Hour)
+	c.heard("ann", "eve")
+	rename("evi")
+	leads("eve", "evi")
+	leads("eva", "evi")
+	refused(t, take("eve"), store.Taken)
+	refused(t, take("eva"), store.Taken)
+	rename("eve") // back to its first name
+	leads("evi", "eve")
+	leads("eva", "eve")
+	c.forward(12 * time.Hour)
+	c.heard("ann", "eve")
+	leads("eva", "eve")
+	refused(t, take("evi"), store.Taken)
+	refused(t, take("eve"), store.Taken)
+	c.forward(12 * time.Hour)
+	ok(t, take("eva"))
 }

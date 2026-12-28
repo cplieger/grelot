@@ -149,4 +149,4 @@ func (w work) shown(ctx context.Context, reader, id int64) (s Shown, err error) 
 	return s, err
 }
 
-const readersOf = `select coalesce(a.name, a.last_name), n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
+const readersOf = `select a.name, n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`

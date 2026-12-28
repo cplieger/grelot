@@ -1,7 +1,6 @@
 CREATE TABLE agents(
   id integer primary key autoincrement,
-  name text unique, -- null when somebody else can have it
-  last_name text, last_until_at integer, -- the one before, and until when it leads here
+  name text not null, -- to show, its last one when somebody else has it now
   description text not null,
   machine integer references machines(id) on delete no action,
   tool text, session text,
@@ -14,7 +13,6 @@ CREATE TABLE agents(
   ends_at integer, -- the end of the name, and once it has ended the end of the wait for its agent
   page integer not null default 0, -- the last one its inbox gave out
   created_at integer not null,
-  check(name is not null or last_name is not null),
   check(id = 1 or (machine is not null and tool is not null and ends_at is not null))
 ) strict;
 CREATE TABLE asked(
@@ -69,6 +67,11 @@ CREATE TABLE moves(
   what text not null check(what in ('taken', 'given', 'free', 'done', 'dropped', 'opened')),
   words text not null default ''
 ) strict;
+CREATE TABLE names(
+  name text primary key,
+  agent integer not null references agents(id) on delete no action,
+  until_at integer -- of an old name, and of one that waits for its agent; null for the name of today
+) strict, without rowid;
 CREATE TABLE needs(
   id integer primary key autoincrement,
   item integer not null references items(id) on delete cascade,
@@ -99,7 +102,6 @@ CREATE TABLE receivers(
   primary key(item, agent)
 ) strict, without rowid;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
-CREATE INDEX agents_last_name on agents(last_name) where last_name is not null;
 CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where session is not null;
 CREATE INDEX asked_answer on asked(answer) where answer is not null;
 CREATE INDEX asked_open on asked(who, item) where answered_at is null;
@@ -112,6 +114,7 @@ CREATE INDEX items_parent on items(parent) where parent is not null;
 CREATE INDEX items_path on items(path, id) where path is not null;
 CREATE INDEX items_root on items(root);
 CREATE INDEX moves_item on moves(item);
+CREATE INDEX names_agent on names(agent);
 CREATE INDEX needs_item on needs(item);
 CREATE INDEX needs_needed on needs(needed) where needed is not null;
 CREATE INDEX news_new on news(agent, wakes desc, id) where printed_at is null;

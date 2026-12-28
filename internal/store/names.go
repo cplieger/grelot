@@ -21,7 +21,8 @@ type Session struct {
 	Machine int64
 }
 
-// Details are what an agent says about itself.
+// Details are what an agent says about itself. What is empty stays as it was, and nil
+// paths do.
 type Details struct {
 	Name        string
 	Description string
@@ -53,17 +54,16 @@ func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, err
 	if !oneLine(on.Tool, 64) || !oneLine(on.ID, 256) || on.Machine == 0 {
 		return Agent{}, refuse(Invalid, "a session needs its machine, its tool and a number of its own")
 	}
-	if d.Paths == nil {
-		d.Paths = []string{}
-	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Agent, error) {
 		a, same, err := w.agentFor(ctx, on, d.Name)
 		switch {
 		case err != nil:
-		case a.ID == 0:
-			a.ID, err = w.newAgent(ctx, on, d.Name)
-		default:
+		case a.ID != 0:
 			err = w.comeBack(ctx, a, on, same)
+		case d.Description == "":
+			err = refuse(Invalid, "nobody has the name @%s: say what you do with --desc, and it is yours", d.Name)
+		default:
+			a.ID, err = w.newAgent(ctx, on, d.Name)
 		}
 		if err != nil {
 			return Agent{}, err
@@ -119,18 +119,18 @@ func mayTake(held Agent, on Session, name string, now time.Time) error {
 }
 
 func (w work) newAgent(ctx context.Context, on Session, name string) (int64, error) {
-	if err := w.release(ctx, name); err != nil {
-		return 0, err
-	}
 	id, _, err := one[int64](ctx, w, `insert into agents(name, description, machine, tool, session, heard_at, described_at, asleep_at, ends_at, created_at)
 		values(?1, '', ?2, ?3, ?4, ?5, ?5, ?5, ?6, ?5) returning id`, name, on.Machine, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts))
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	return id, w.leadTo(ctx, name, id)
 }
 
-// release takes a name that byName does not find from the row that still has it:
-// its agent can no longer come back.
-func (w work) release(ctx context.Context, name string) error {
-	return w.run(ctx, "update agents set last_name = name, last_until_at = null, name = null where name = ?", name)
+// leadTo makes a name the one of an agent. Whoever had it before no longer has:
+// byName had found them.
+func (w work) leadTo(ctx context.Context, name string, agent int64) error {
+	return w.run(ctx, "insert into names(name, agent) values(?, ?) on conflict(name) do update set agent = excluded.agent, until_at = null", name, agent)
 }
 
 // comeBack gives an agent its session, new or as before. After its end, or where
@@ -140,14 +140,17 @@ func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) erro
 	err := w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
 		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6 and ended_at is null, signalled_at, null)
 		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts), same)
+	if err == nil && !a.Ended.IsZero() {
+		err = w.leadTo(ctx, a.Name, a.ID)
+	}
 	if err != nil || a.Ended.IsZero() {
 		return err
 	}
 	return w.waitsFor(ctx, a.ID)
 }
 
-// Set changes what an agent says about itself. What is empty stays, and nil paths
-// do. An earlier name leads to the agent for [rule.OldNameLeads].
+// Set changes what an agent says about itself. A name it had before leads to it for
+// [rule.OldNameLeads].
 func (s *Store) Set(ctx context.Context, agent int64, d Details) (Agent, error) {
 	if d.Name == "" && d.Description == "" && d.Paths == nil {
 		return Agent{}, refuse(Invalid, "nothing to change: say a name, a description or paths")
@@ -157,7 +160,7 @@ func (s *Store) Set(ctx context.Context, agent int64, d Details) (Agent, error) 
 		if err != nil {
 			return Agent{}, err
 		}
-		d.Name, d.Description = cmp.Or(d.Name, me.Name), cmp.Or(d.Description, me.Description)
+		d.Name = cmp.Or(d.Name, me.Name)
 		if err = d.check(); err == nil && d.Name != me.Name {
 			err = w.rename(ctx, agent, d.Name)
 		}
@@ -174,18 +177,23 @@ func (w work) rename(ctx context.Context, agent int64, name string) error {
 		err = refuse(Taken, "@%s belongs to another agent: choose another name", name)
 	}
 	if err == nil {
-		err = w.release(ctx, name)
+		err = w.run(ctx, "update names set until_at = ? where agent = ? and until_at is null", w.now+millis(rule.OldNameLeads), agent)
+	}
+	if err == nil {
+		err = w.leadTo(ctx, name, agent)
 	}
 	if err != nil {
 		return err
 	}
-	return w.run(ctx, "update agents set last_name = name, last_until_at = ?3, name = ?2 where id = ?1", agent, name, w.now+millis(rule.OldNameLeads))
+	return w.run(ctx, "update agents set name = ? where id = ?", name, agent)
 }
 
-// describe saves the description and the paths, nil for those it has.
+// describe saves the description and the paths, where the agent says them.
 func (w work) describe(ctx context.Context, id int64, d Details) (Agent, error) {
-	if err := w.run(ctx, "update agents set description = ?, described_at = ? where id = ?", d.Description, w.now, id); err != nil {
-		return Agent{}, err
+	if d.Description != "" {
+		if err := w.run(ctx, "update agents set description = ?, described_at = ? where id = ?", d.Description, w.now, id); err != nil {
+			return Agent{}, err
+		}
 	}
 	if d.Paths != nil {
 		if err := w.workAt(ctx, id, d.Paths); err != nil {
@@ -219,7 +227,7 @@ func (d *Details) check() error {
 	switch {
 	case !rule.ValidName(d.Name):
 		return refuse(Invalid, "%q cannot be a name: take 2 to 48 small letters, digits and dashes, such as <repository>-<what you do>. user, all, here, everyone and mine are taken", d.Name)
-	case !oneLine(d.Description, rule.MaxDescription):
+	case d.Description != "" && !oneLine(d.Description, rule.MaxDescription):
 		return refuse(Invalid, "say what you do in one line of 1 to %d characters", rule.MaxDescription)
 	}
 	for _, p := range d.Paths {

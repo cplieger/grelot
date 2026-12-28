@@ -35,7 +35,7 @@ type Agent struct {
 // gone reports whether nobody can come back to the name.
 func (a *Agent) gone(now time.Time) bool { return !a.Ended.IsZero() && !a.Ends.After(now) }
 
-const agentFields = `select a.id, coalesce(a.name, a.last_name), a.description, coalesce(a.machine, 0), coalesce(m.name, ''), coalesce(a.tool, ''),
+const agentFields = `select a.id, a.name, a.description, coalesce(a.machine, 0), coalesce(m.name, ''), coalesce(a.tool, ''),
 	a.heard_at, a.described_at, coalesce(a.missed_at, a.asleep_at), a.ended_at, a.ends_at
 	from agents a left join machines m on m.id = a.machine `
 
@@ -46,8 +46,8 @@ func scanAgent(r *sql.Rows) (a Agent, err error) {
 	return a, err
 }
 
-// byName finds who has a name, or had it until a while ago, which nobody else can
-// have meanwhile. One that has ended has it as long as it can come back.
+// byName finds whom a name leads to: who has it, had it until a while ago, or can
+// still come back to it.
 func (w work) byName(ctx context.Context, name string) (Agent, bool, error) {
 	return sqlitestore.One(ctx, w, scanAgent, agentNamed, name, w.now)
 }
@@ -125,10 +125,7 @@ func (f Filter) fit(all []Agent) []Agent {
 }
 
 const (
-	agentNamed = agentFields + `where a.id > 1 and a.id in (
-			select id from agents where name = ?1
-			union all select id from agents where last_name = ?1 and last_until_at > ?2)
-		and (a.ended_at is null or a.ends_at > ?2) limit 1`
+	agentNamed = agentFields + "where a.id = (select agent from names where name = ? and (until_at is null or until_at > ?))"
 	// placesSeen are the places of agents as others see them: that an agent follows
 	// something sent to certain agents is not for the others.
 	placesSeen = `select p.agent, p.path, p.item, p.wakes from places p join agents a on a.id = p.agent

@@ -88,7 +88,10 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 		return g, err
 	}
 	g = Gone{Agent: id, Name: name}
-	g.Free, err = each[int64](ctx, w, freeOwned, id, w.now)
+	err = w.run(ctx, "update names set until_at = ? where agent = ? and until_at is null", w.now+millis(rule.NameWaits), id)
+	if err == nil {
+		g.Free, err = each[int64](ctx, w, freeOwned, id, w.now)
+	}
 	if err == nil {
 		err = w.waitsFor(ctx, id)
 	}
