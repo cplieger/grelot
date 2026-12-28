@@ -49,7 +49,7 @@ func (w work) caller(ctx context.Context, on Session) (Agent, error) {
 			return me, refuse(NoName, "another session on this machine took the name @%s at %s: `grelot register <another name> --desc \"<what you do>\"`", name, clock(time.UnixMilli(at).UTC()))
 		}
 	}
-	return me, ended(me)
+	return me, w.ended(me)
 }
 
 // Reachable notes that something is there to wake the agent of a session: its

@@ -4,6 +4,7 @@ package store_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -184,6 +185,13 @@ func TestCaller(t *testing.T) {
 		t.Error("a command brought the name back: only register does")
 	}
 	refused(t, h.Reachable(t.Context(), h.on("one", "bob")), store.NoName)
+	if err := h.Reachable(t.Context(), h.on("one", "bob")); !strings.Contains(err.Error(), "`grelot register bob` brings it back until 2027-01-01 10:00 UTC") {
+		t.Errorf("the refusal is %q, want the way back in it", err)
+	}
+	h.forward(3 * day)
+	if err := h.Reachable(t.Context(), h.on("one", "bob")); strings.Contains(err.Error(), "brings it back") {
+		t.Errorf("the refusal is %q, and nobody can come back to the name any more", err)
+	}
 }
 
 // "Idle is who cannot be woken: no watcher runs ... since when."

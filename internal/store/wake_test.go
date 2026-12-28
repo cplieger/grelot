@@ -226,6 +226,20 @@ func TestNoReaction(t *testing.T) {
 			t.Errorf("idle since %v, %v, want now", a.Idle, err)
 		}
 	})
+	t.Run("so does one after a start, seconds after the last", func(t *testing.T) {
+		c := newCast(t)
+		ok(t, c.Reachable(t.Context(), c.session("eve")))
+		c.post("ann", toEve, "")
+		last = c.woken("eve")
+		silent(c)
+		c.stop()
+		c.open()
+		c.forward(10 * time.Second)
+		c.heard("eve")
+		if a := c.who("eve"); !a.Idle.IsZero() {
+			t.Errorf("idle since %v, but it is there, and its watcher runs", a.Idle)
+		}
+	})
 	t.Run("a command afterwards ends it", func(t *testing.T) {
 		c, _ := woken(t)
 		c.forward(10 * time.Minute)

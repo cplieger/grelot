@@ -212,14 +212,18 @@ func (w work) living(ctx context.Context, id int64) (Agent, error) {
 	case err != nil:
 		return a, err
 	case !found || !a.Ended.IsZero():
-		return a, ended(a)
+		return a, w.ended(a)
 	}
 	return a, nil
 }
 
-func ended(a Agent) error {
-	if a.Name == "" {
+// ended says why one that acts has no name.
+func (w work) ended(a Agent) error {
+	switch {
+	case a.Name == "":
 		return refuse(NoName, "this session has no name yet: `grelot register <name> --desc \"<what you do>\" --paths <path>,...`")
+	case a.gone(w.time()):
+		return refuse(NoName, "the name @%s ended at %s, too long ago to come back to it: `grelot register <name> --desc \"<what you do>\" --paths <path>,...`", a.Name, clock(a.Ended))
 	}
 	return refuse(NoName, "the name @%s ended at %s, after %d hours without a sign of you: `grelot register %s` brings it back until %s",
 		a.Name, clock(a.Ended), int(rule.NameLasts.Hours()), a.Name, clock(a.Ends))
