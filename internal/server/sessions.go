@@ -7,21 +7,22 @@ import (
 	"time"
 
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
 const (
-	// askAgain is how long a watcher may take between two waits before nothing is there
-	// to wake its agent any more.
+	// askAgain is how long after its last wait nothing is there to wake an agent any
+	// more. The clockwork looks once a minute.
 	askAgain = 90 * time.Second
-	// startAgain is how long it may take before its agent hears that it is gone.
+	// startAgain is how long a watcher may take before its agent hears that it is gone.
 	startAgain = 15 * time.Second
 	// confirmed is how long a page of the inbox waits for its confirmation before what
 	// is on it can wake again.
 	confirmed = 30 * time.Second
-	// turnLasts is how long a turn keeps a wake back: the hook at its end says what is
-	// new. Behind that nobody knows whether it still runs.
-	turnLasts = 5 * time.Minute
+	// turnHolds is how long a turn keeps a wake back: the hook at its end says what is
+	// new. A tool can show one in the middle of a longer turn.
+	turnHolds = 5 * time.Minute
 	// reacts is how long an agent may take to react to a wake, and reactsUnseen how
 	// long when its tool says nothing about turns.
 	reacts       = 5 * time.Minute
@@ -42,7 +43,7 @@ type sessions struct {
 type session struct {
 	changed chan struct{} // closed when a wait has to look again
 	newest  *wait         // the one that serves the session, nil while none is open
-	left    time.Time     // when that ended, zero while it runs and before the first
+	left    time.Time     // when the last thing ended that could wake its agent, zero before the first
 	given   time.Time     // when a page was given out that nobody has confirmed
 	turn    time.Time     // when the turn that runs began
 	woken   time.Time     // when the last wake went out, zero after a reaction
@@ -54,8 +55,8 @@ type session struct {
 	reading int  // calls that hold the inbox open
 	missed  bool // the last wake was for a wait that could not take it any more
 	exited  bool // its watcher ended with the last wake
-	away    bool // the store knows that its watcher is gone
-	told    bool // the agent does
+	away    bool // the store knows that nothing can wake its agent
+	watched bool // its agent has not heard yet that its watcher is gone
 	ended   bool // the session is over
 	turns   bool // its tool says when turns begin and end
 }
@@ -114,7 +115,7 @@ func (s *sessions) open(on store.Session, started time.Time) (w *wait, refused e
 		default:
 			w = &wait{all: s, on: on}
 			o.newest, o.started = w, started
-			o.left, o.exited, o.away, o.told = time.Time{}, false, false, false
+			o.exited, o.away, o.watched = false, false, true
 		}
 		return w != nil
 	})
@@ -146,7 +147,7 @@ func (s *sessions) outlook(on store.Session, w *wait) (l outlook) {
 
 // quiet is until when no wake goes out, zero when one can.
 func (o *session) quiet(now time.Time) time.Time {
-	switch turn, given := o.turn.Add(turnLasts), o.given.Add(confirmed); {
+	switch turn, given := o.turn.Add(turnHolds), o.given.Add(confirmed); {
 	case o.reading > 0:
 		return now.Add(time.Hour) // the end of it is a change
 	case !o.turn.IsZero() && now.Before(turn):
@@ -216,16 +217,20 @@ func (s *sessions) gave(on store.Session, page bool) {
 	})
 }
 
-// holds counts a call that holds the inbox open: it brings what is new itself.
+// holds counts a call that holds the inbox open: it wakes its agent as a watcher does, and
+// brings what is new itself.
 func (s *sessions) holds(on store.Session) (done func()) {
-	s.of(on, func(o *session) bool { o.reading++; return false })
-	return func() { s.of(on, func(o *session) bool { o.reading--; return true }) }
+	s.of(on, func(o *session) bool { o.reading++; o.away = false; return false })
+	return func() { s.of(on, func(o *session) bool { o.reading--; o.left = s.now(); return true }) }
 }
+
+// awake reports whether something is there that can wake the agent.
+func (o *session) awake() bool { return o.newest != nil || o.reading > 0 }
 
 // end notes that a session is over. Its waits end with it.
 func (s *sessions) end(on store.Session) {
 	s.of(on, func(o *session) bool {
-		*o = session{changed: o.changed, used: o.used, agent: o.agent, reading: o.reading, ended: true}
+		*o = session{changed: o.changed, used: o.used, left: s.now(), started: o.started, agent: o.agent, reading: o.reading, ended: true}
 		return true
 	})
 }
@@ -241,49 +246,39 @@ func (s *sessions) turn(on store.Session, runs bool) {
 	})
 }
 
-// gone is since when the watcher of a session is gone, for its own agent, and zero
-// while it runs or may be about to ask again. Nobody knows of one that never ran.
-func (s *sessions) gone(on store.Session) (since time.Time) {
-	s.of(on, func(o *session) bool { since = o.gone(s.now()); return false })
-	return since
-}
-
-func (o *session) gone(now time.Time) time.Time {
-	if o.newest == nil && !o.left.IsZero() && (o.exited || now.Sub(o.left) >= startAgain) {
-		return o.left
-	}
-	return time.Time{}
-}
-
-// tellGone reports once each time that the watcher of a session is gone.
+// tellGone reports once each time that the watcher of a session is gone, long before that
+// counts for others: its agent can start it again. One that may be about to ask again is
+// not gone.
 func (s *sessions) tellGone(on store.Session) (tell bool) {
 	s.of(on, func(o *session) bool {
-		tell = !o.told && !o.gone(s.now()).IsZero()
-		o.told = o.told || tell
+		tell = o.watched && o.newest == nil && (o.exited || s.now().Sub(o.left) >= startAgain)
+		o.watched = o.watched && !tell
 		return false
 	})
 	return tell
 }
 
-// due are the sessions whose watcher has not asked again, and the wakes that brought no
-// reaction, until [sessions.settled] says that the store knows of them.
-func (s *sessions) due() (unwatched []store.Session, silent map[store.Session]store.Wake) {
+// due are the sessions that nothing can wake any more, with whether they have ended, and
+// the wakes that brought no reaction, until [sessions.settled] says that the store knows
+// of them.
+func (s *sessions) due() (unwatched map[store.Session]bool, silent map[store.Session]store.Wake) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	silent = map[store.Session]store.Wake{}
+	unwatched, silent = map[store.Session]bool{}, map[store.Session]store.Wake{}
 	for on, o := range s.all {
-		if o.newest == nil && !o.left.IsZero() && !o.away && now.Sub(o.left) >= askAgain {
-			unwatched = append(unwatched, on)
+		if !o.awake() && !o.left.IsZero() && !o.away && now.Sub(o.left) >= askAgain {
+			unwatched[on] = o.ended
 		}
 		limit := reactsUnseen
 		if o.turns {
 			limit = reacts
 		}
-		if !o.woken.IsZero() && now.Sub(o.woken) >= limit {
+		busy := !o.turn.IsZero() && now.Sub(o.turn) < rule.LongTurn
+		if !o.woken.IsZero() && now.Sub(o.woken) >= limit && !busy {
 			silent[on] = o.wake
 		}
-		if o.newest == nil && o.reading == 0 && now.Sub(o.used) >= forgotten {
+		if !o.awake() && now.Sub(o.used) >= forgotten {
 			delete(s.all, on)
 		}
 	}
@@ -291,12 +286,12 @@ func (s *sessions) due() (unwatched []store.Session, silent map[store.Session]st
 }
 
 // settled notes that the store knows of a wake that brought no reaction, and none that
-// the watcher is gone. It reports whether a watcher runs again since.
-func (s *sessions) settled(on store.Session, silent store.Wake) (watched bool) {
+// nothing can wake the agent. It reports whether something can again since.
+func (s *sessions) settled(on store.Session, silent store.Wake) (awake bool) {
 	s.of(on, func(o *session) bool {
 		switch {
 		case silent == (store.Wake{}):
-			watched, o.away = o.newest != nil, o.newest == nil
+			awake, o.away = o.awake(), !o.awake()
 			if o.away { // now any watcher is better than none
 				o.started = time.Time{}
 			}
@@ -305,5 +300,5 @@ func (s *sessions) settled(on store.Session, silent store.Wake) (watched bool) {
 		}
 		return false
 	})
-	return watched
+	return awake
 }

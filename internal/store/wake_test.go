@@ -143,7 +143,7 @@ func TestWake_anotherSession(t *testing.T) {
 	before := c.dump()
 	for name, call := range map[string]func() error{
 		"Reachable":   func() error { return c.watched(old) },
-		"Unreachable": func() error { return c.Unreachable(t.Context(), old) },
+		"Unreachable": func() error { return c.Unreachable(t.Context(), old, false) },
 		"Wake":        func() error { _, err := c.Wake(t.Context(), old, true); return err },
 		"NoReaction":  func() error { return c.NoReaction(t.Context(), old, wake) },
 		"Caller":      func() error { _, err := c.Caller(t.Context(), old); return err },
@@ -218,7 +218,7 @@ func TestNoReaction(t *testing.T) {
 		}
 		for range 23 {
 			c.forward(time.Hour)
-			ok(t, c.Unreachable(t.Context(), c.session("eve")))
+			ok(t, c.Unreachable(t.Context(), c.session("eve"), false))
 			ok(t, c.watched(c.session("eve")))
 		}
 		if a := c.who("eve"); !a.Idle.Equal(wake) {

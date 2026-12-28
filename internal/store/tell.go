@@ -95,7 +95,7 @@ func (w work) told(ctx context.Context, id int64, news []rule.News, cannot []int
 	for _, n := range news {
 		ids = append(ids, n.Agent)
 	}
-	all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.id in (select value from json_each(?))", list(ids))
+	all, err := sqlitestore.All(ctx, w, w.agent, agentFields+"where a.id in (select value from json_each(?))", list(ids))
 	if err != nil {
 		return p, err
 	}

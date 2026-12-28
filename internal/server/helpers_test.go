@@ -121,6 +121,12 @@ func (l *lab) report(who string, e wire.Event) {
 	say[wire.Reported](l, who, "POST", "/api/lifecycle/report", wire.Report{Event: e})
 }
 
+// stands is what an agent hears of itself.
+func (l *lab) stands(name string) wire.Status {
+	l.t.Helper()
+	return *say[wire.Me](l, name, "GET", "/api/me", nil).Status
+}
+
 // idle reports whether nothing can wake an agent, as others see it.
 func (l *lab) idle(name string) bool {
 	l.t.Helper()

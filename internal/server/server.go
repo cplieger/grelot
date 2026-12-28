@@ -143,9 +143,6 @@ func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
 	if me.helper != "" {
 		out.Name += "/" + me.helper
 	}
-	if out.IdleSince == nil {
-		out.IdleSince = moment(s.sessions.gone(me.on))
-	}
 	if st.Old {
 		out.Asks = []wire.Ask{wire.AskDescription}
 	}

@@ -193,7 +193,7 @@ func TestCaller_whoWasHere(t *testing.T) {
 	if got := had(); !is(got) {
 		t.Errorf("an hour later: %+v, want %+v", got, want)
 	}
-	ok(t, h.Unreachable(t.Context(), h.on("one", "watched")))
+	ok(t, h.Unreachable(t.Context(), h.on("one", "watched"), false))
 	h.end()
 	if got := had(); len(got) != 2 || got[0].Name != "watched" || !is(got[1:]) {
 		t.Errorf("after both names have ended: %+v, want watched, which was there last, and %+v", got, want)

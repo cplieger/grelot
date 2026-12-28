@@ -18,6 +18,7 @@ create table agents(
   described_at integer not null, reminded_at integer,
   asleep_at integer, -- since when nothing is there to wake it
   missed_at integer, -- the wake that brought no reaction
+  turn_ends_at integer, -- of a turn that runs: when it counts no longer
   wake integer not null default 0, -- the number of its last wake
   signalled_at integer, -- when that was, until it has run its inbox
   ended_at integer,

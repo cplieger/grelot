@@ -18,6 +18,9 @@ const (
 	// SessionQuiet is how long a session that nothing can wake has to be silent
 	// before another one on its machine is taken for the same agent.
 	SessionQuiet = 10 * time.Minute
+	// LongTurn is how long a turn keeps its agent from being idle: its end brings what
+	// is new. A tool that broke down in the middle of one never says that it ended.
+	LongTurn = time.Hour
 	// StillTrue is how old a description is when its agent is asked whether it still
 	// holds.
 	StillTrue = 24 * time.Hour

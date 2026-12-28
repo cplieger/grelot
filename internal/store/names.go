@@ -103,18 +103,23 @@ func (w work) agentFor(ctx context.Context, on Session, name string) (held Agent
 }
 
 func (w work) bySession(ctx context.Context, on Session) (Agent, bool, error) {
-	return sqlitestore.One(ctx, w, scanAgent, agentOf, on.Machine, on.Tool, on.ID)
+	return sqlitestore.One(ctx, w, w.agent, agentOf, on.Machine, on.Tool, on.ID)
 }
 
 // canTake reports whether a session that is new on its machine is taken for held.
 func (w work) canTake(held Agent, on Session, name string) bool {
 	return held.Name == name && held.MachineID == on.Machine &&
-		(!held.Ended.IsZero() || !held.Idle.IsZero() && !w.time().Before(w.quiet(held)))
+		(!held.Ended.IsZero() || !held.asleep.IsZero() && !w.time().Before(w.free(held)))
 }
 
-// quiet is when a session that nothing can wake has been silent for long enough.
-func (w work) quiet(a Agent) time.Time {
-	return at(max(a.Heard.UnixMilli(), a.Idle.UnixMilli(), w.started)).Add(rule.SessionQuiet)
+// free is when another session can have the name of one that nothing is there to wake:
+// it has been silent for long enough then, and no turn of it counts.
+func (w work) free(a Agent) time.Time {
+	quiet := at(max(a.Heard.UnixMilli(), a.asleep.UnixMilli(), w.started)).Add(rule.SessionQuiet)
+	if quiet.Before(a.turnEnds) {
+		return a.turnEnds
+	}
+	return quiet
 }
 
 // taken refuses the name that leads to held to somebody on a machine.
@@ -129,8 +134,8 @@ func (w work) taken(ctx context.Context, held Agent, name string, machine int64)
 		f.Free = at(until)
 	case !held.Ended.IsZero():
 		return refuse(NameWaits, Facts{Here: f.Here, Until: held.Ends})
-	case f.Here && !held.Idle.IsZero():
-		f.Free = w.quiet(held)
+	case f.Here && !held.asleep.IsZero():
+		f.Free = w.free(held)
 	}
 	return refuse(NameTaken, f)
 }
@@ -155,7 +160,7 @@ func (w work) leadTo(ctx context.Context, name string, agent int64) error {
 // wake it anew.
 func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) error {
 	err := w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
-		before = iif(?6, before, session), taken_at = iif(?6, taken_at, ?4),
+		before = iif(?6, before, session), taken_at = iif(?6, taken_at, ?4), turn_ends_at = iif(?6 and ended_at is null, turn_ends_at, null),
 		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6 and ended_at is null, signalled_at, null)
 		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts), same)
 	if err == nil && !a.Ended.IsZero() {
@@ -229,7 +234,7 @@ func (w work) describe(ctx context.Context, id int64, d Details) (Agent, error) 
 
 // living is an agent that acts, refused when its name has ended.
 func (w work) living(ctx context.Context, id int64) (Agent, error) {
-	a, found, err := sqlitestore.One(ctx, w, scanAgent, agentFields+"where a.id = ?", id)
+	a, found, err := sqlitestore.One(ctx, w, w.agent, agentFields+"where a.id = ?", id)
 	switch {
 	case err != nil:
 		return a, err

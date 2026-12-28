@@ -70,7 +70,7 @@ func TestEndNames(t *testing.T) {
 				t.Fatal("the name ended although a watcher ran")
 			}
 		}
-		ok(t, h.Unreachable(t.Context(), h.on("one", "bob")))
+		ok(t, h.Unreachable(t.Context(), h.on("one", "bob"), false))
 		h.forward(day - time.Second)
 		if ends(h) {
 			t.Error("the day begins when the watcher stops")
@@ -198,12 +198,98 @@ func TestIdle(t *testing.T) {
 		t.Errorf("idle since %v, but a watcher runs", a.Idle)
 	}
 	stopped := h.forward(time.Hour)
-	ok(t, h.Unreachable(t.Context(), h.on("one", "bob")))
+	ok(t, h.Unreachable(t.Context(), h.on("one", "bob"), false))
 	h.forward(time.Hour)
-	ok(t, h.Unreachable(t.Context(), h.on("one", "bob")))
+	ok(t, h.Unreachable(t.Context(), h.on("one", "bob"), false))
 	_, err := h.Caller(t.Context(), h.on("one", "bob"))
 	ok(t, err)
 	if a := h.who("bob"); !a.Idle.Equal(stopped) {
 		t.Errorf("idle since %v, want %v: a command does not make it wakeable", a.Idle, stopped)
+	}
+}
+
+// "Who works on a long turn is not idle, up to an hour: the end of the turn brings the
+// message."
+func TestTurn(t *testing.T) {
+	for name, c := range map[string]struct {
+		during func(*home, store.Session) // from the beginning of the turn on
+		idle   time.Duration              // since when after the registration, below 0 for not at all
+		free   time.Duration              // when another session can have the name, 0 for now
+	}{
+		"twelve minutes, without a watcher": {
+			func(h *home, _ store.Session) { h.forward(12 * time.Minute) }, -1, time.Hour,
+		},
+		"its watcher went while it ran": {
+			func(h *home, on store.Session) {
+				ok(h.t, h.watched(on))
+				h.forward(55 * time.Minute)
+				ok(h.t, h.Unreachable(h.t.Context(), on, false))
+				h.forward(2 * time.Minute)
+			}, -1, 65 * time.Minute,
+		},
+		"an hour": {
+			func(h *home, _ store.Session) { h.forward(time.Hour) }, 0, 0,
+		},
+		"it goes on": {
+			func(h *home, on store.Session) {
+				h.forward(50 * time.Minute)
+				ok(h.t, h.Turn(h.t.Context(), on, true))
+				h.forward(50 * time.Minute)
+			}, -1, 110 * time.Minute,
+		},
+		"it has ended": {
+			func(h *home, on store.Session) {
+				h.forward(12 * time.Minute)
+				ok(h.t, h.Turn(h.t.Context(), on, false))
+			}, 0, 0,
+		},
+		"the session has": {
+			func(h *home, on store.Session) {
+				h.forward(12 * time.Minute)
+				ok(h.t, h.Unreachable(h.t.Context(), on, true))
+			}, 0, 0,
+		},
+		"the server was started again": {
+			func(h *home, _ store.Session) {
+				h.stop()
+				h.forward(time.Minute)
+				h.open()
+				h.forward(30 * time.Minute)
+			}, -1, time.Hour,
+		},
+		"a wake brought no reaction": {
+			func(h *home, on store.Session) {
+				_, err := h.Post(h.t.Context(), store.New{By: rule.Who{Agent: rule.User}, Where: store.Where{To: []string{"bob"}}, Title: "t"})
+				ok(h.t, err)
+				wake, err := h.Wake(h.t.Context(), on, false)
+				ok(h.t, err)
+				ok(h.t, h.NoReaction(h.t.Context(), on, wake))
+				h.forward(12 * time.Minute)
+			}, -1, time.Hour,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			h.agent("bob")
+			began, on := h.now(), h.on("one", "bob")
+			ok(t, h.Turn(t.Context(), on, true))
+			c.during(h, on)
+			want := time.Time{}
+			if c.idle >= 0 {
+				want = began.Add(c.idle)
+			}
+			if a := h.who("bob"); !a.Idle.Equal(want) {
+				t.Errorf("idle since %v, want %v", a.Idle, want)
+			}
+			_, err := h.Register(t.Context(), h.on("one", "another"), store.Details{Name: "bob"})
+			if c.free == 0 {
+				ok(t, err)
+				if a := h.who("bob"); !a.Idle.Equal(h.now()) {
+					t.Errorf("the one who has the name now is idle since %v, want now", a.Idle)
+				}
+				return
+			}
+			says(t, err, store.NameTaken, store.Facts{Name: "bob", Here: true, Seen: began, Free: began.Add(c.free)})
+		})
 	}
 }

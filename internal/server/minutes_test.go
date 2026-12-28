@@ -89,8 +89,12 @@ func TestWait_minutes(t *testing.T) {
 	})
 	minutes(t, "one that does not ask again is gone", func(l *lab) {
 		l.wait(false)
-		time.Sleep(askAgain + beat)
-		if !l.idle("eve") {
+		time.Sleep(askAgain - time.Second)
+		if l.idle("eve") || l.stands("eve").IdleSince != nil {
+			l.t.Error("a moment later nothing can wake eve")
+		}
+		time.Sleep(beat + time.Second)
+		if !l.idle("eve") || l.stands("eve").IdleSince == nil {
 			l.t.Error("nobody watches any more, and eve can be woken")
 		}
 		if got := say[wire.Held](l, "eve", "POST", "/api/events/hold", wire.EndOfTurn{}); !got.WatcherGone {
@@ -106,7 +110,7 @@ func TestWait_minutes(t *testing.T) {
 		woken := l.watch()
 		l.report("eve", wire.TurnStarted)
 		l.send()
-		after(l.t, began, woken, turnLasts)
+		after(l.t, began, woken, turnHolds)
 	})
 	minutes(t, "or until it ends", func(l *lab) {
 		began := time.Now()
@@ -154,6 +158,42 @@ func TestWait_minutes(t *testing.T) {
 			l.t.Errorf("after %v the inbox holds %+v", time.Since(began), in.News)
 		}
 		after(l.t, began, woken, confirmed) // nobody has confirmed it
+	})
+	minutes(t, "calls that hold the inbox open keep its agent awake", func(l *lab) {
+		for range 5 {
+			done := make(chan struct{})
+			go func() { say[wire.Inbox](l, "eve", "GET", "/api/inbox?wait_ms=55000", nil); close(done) }()
+			synctest.Wait()
+			if l.idle("eve") {
+				l.t.Error("its inbox is open, and eve is idle")
+			}
+			<-done
+			time.Sleep(askAgain - time.Second)
+			if l.idle("eve") {
+				l.t.Error("eve is idle, and only took its time")
+			}
+		}
+		if got := say[wire.Held](l, "eve", "POST", "/api/events/hold", wire.EndOfTurn{}); got.WatcherGone {
+			l.t.Error("a watcher that never ran is gone")
+		}
+		time.Sleep(beat + time.Second)
+		if !l.idle("eve") {
+			l.t.Error("no inbox is open any more, and eve can be woken")
+		}
+	})
+	minutes(t, "the end of the session counts also when nobody could save it", func(l *lab) {
+		l.wait(false)
+		ctx, cancel := context.WithCancel(l.t.Context())
+		cancel()
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, l.request("eve", "POST", "/api/lifecycle/report", wire.Report{Event: wire.SessionEnded}).WithContext(ctx))
+		if w.Code < 500 || l.idle("eve") {
+			l.t.Fatalf("the save did not fail: %d", w.Code)
+		}
+		time.Sleep(askAgain + beat)
+		if !l.idle("eve") {
+			l.t.Error("its session has ended, and eve can be woken")
+		}
 	})
 	minutes(t, "the end of the session ends an open inbox", func(l *lab) {
 		code := make(chan int, 1)
@@ -218,12 +258,18 @@ func TestNoReaction_minutes(t *testing.T) {
 		if l.idle("eve") {
 			l.t.Error("it reacted, and counts as idle")
 		}
-		w := httptest.NewRecorder()
-		l.Metrics().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/metrics", nil))
-		if want := `grelot_wakes_total{outcome="silent"} 0`; !strings.Contains(w.Body.String(), want) {
-			l.t.Errorf("the numbers do not say %s", want)
-		}
+		l.counts(`wakes_total{outcome="silent"} 0`)
 	})
+}
+
+// counts fails unless the numbers say this.
+func (l *lab) counts(want string) {
+	l.t.Helper()
+	w := httptest.NewRecorder()
+	l.Metrics().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/metrics", nil))
+	if !strings.Contains(w.Body.String(), "grelot_"+want) {
+		l.t.Errorf("the numbers do not say %s", want)
+	}
 }
 
 // "Is the last one given another, it is given again, with the same number, at most once
@@ -262,6 +308,52 @@ func TestWait_neverArrives(t *testing.T) {
 		say[wire.Me](l, "eve", "GET", "/api/me", nil)
 		if got := cut(l); got != "" {
 			l.t.Errorf("eve has called since, and is woken again: %q", got)
+		}
+	})
+}
+
+// "An agent whose turn is reported as running and began less than an hour ago is neither
+// idle nor without reaction."
+func TestLongTurn_minutes(t *testing.T) {
+	// taken is what another session hears that wants the name of eve.
+	taken := func(l *lab) int {
+		l.t.Helper()
+		w := httptest.NewRecorder()
+		l.Handler().ServeHTTP(w, l.request("another", "POST", "/api/register", wire.Register{Name: "eve", Description: "works"}))
+		return w.Code
+	}
+	works := func(l *lab, what string) {
+		l.t.Helper()
+		if l.idle("eve") || taken(l) != http.StatusConflict {
+			l.t.Errorf("%s: eve is idle: %t, and another session that wants its name gets %d", what, l.idle("eve"), taken(l))
+		}
+	}
+	minutes(t, "its wake in the middle brought no reaction", func(l *lab) {
+		woken := l.watch()
+		l.report("eve", wire.TurnStarted)
+		l.send()
+		<-woken
+		l.watch()
+		time.Sleep(12*time.Minute - turnHolds)
+		works(l, "after twelve minutes")
+		time.Sleep(47*time.Minute + beat - time.Second)
+		works(l, "just within the hour")
+		l.counts(`wakes_total{outcome="silent"} 0`)
+		time.Sleep(beat + time.Second)
+		if !l.idle("eve") {
+			l.t.Error("behind the hour the tool may have broken down, and eve is not idle")
+		}
+	})
+	minutes(t, "its watcher ended with that", func(l *lab) {
+		l.report("eve", wire.TurnStarted)
+		l.send()
+		for l.wait(true).Wake == "" {
+		}
+		time.Sleep(20 * time.Minute)
+		works(l, "without a watcher")
+		l.report("eve", wire.TurnEnded)
+		if !l.idle("eve") {
+			l.t.Error("its turn is over, no watcher runs, and eve can be woken")
 		}
 	})
 }

@@ -21,7 +21,7 @@ func newsRows() []row {
 	return []row{
 		answers(row{
 			Name: "inbox.get", Method: http.MethodGet, Path: "/inbox", Held: true, Summary: "Read what is new",
-			Description: "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes.",
+			Description: "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.",
 			Codes:       []errcode.Code{codeEnded},
 		}, (*Server).inbox),
 		answers(row{
@@ -53,6 +53,9 @@ func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQ
 	}
 	if q.WaitMS > 0 {
 		defer s.sessions.holds(me.on)() // until the page is noted as given out
+		if _, err := s.store.Reachable(ctx, me.on); err != nil {
+			return wire.Inbox{}, err
+		}
 		if err := s.untilWaking(ctx, me, time.Duration(q.WaitMS)*time.Millisecond); err != nil {
 			return wire.Inbox{}, err
 		}

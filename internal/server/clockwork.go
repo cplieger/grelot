@@ -74,9 +74,9 @@ func (s *Server) pass(ctx context.Context) {
 func (s *Server) tell(ctx context.Context) error {
 	unwatched, silent := s.sessions.due()
 	var errs []error
-	for _, on := range unwatched {
-		err := s.store.Unreachable(ctx, on)
-		if known(err) && s.sessions.settled(on, store.Wake{}) {
+	for on, over := range unwatched {
+		err := s.store.Unreachable(ctx, on, over)
+		if known(err) && s.sessions.settled(on, store.Wake{}) && !over {
 			_, err = s.store.Reachable(ctx, on) // its watcher asked again in the same moment
 		}
 		if !known(err) {

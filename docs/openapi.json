@@ -4072,7 +4072,7 @@
     },
     "/api/inbox": {
       "get": {
-        "description": "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes.",
+        "description": "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.",
         "operationId": "inbox.get",
         "parameters": [
           {
@@ -6988,7 +6988,7 @@
     },
     "/api/lifecycle/report": {
       "post": {
-        "description": "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. The end of a session ends its waits, and anything else the session asks for opens it again.",
+        "description": "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.",
         "operationId": "lifecycle.report",
         "parameters": [
           {

@@ -158,8 +158,8 @@ func TestWatcher_hangsUp(t *testing.T) {
 	}
 }
 
-// The status of an agent whose watcher ends with each wake says so at once, and the hook
-// at the end of the turn tells it one time.
+// An agent whose watcher ends with each wake hears that from the hook at the end of its
+// turn, one time. For all, itself too, it can be woken until the watcher had its time.
 func TestWatcher_exits(t *testing.T) {
 	c := newCast(t)
 	c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
@@ -167,11 +167,8 @@ func TestWatcher_exits(t *testing.T) {
 	if got := <-c.eve.watch(t.Context(), once); got.Wake == "" {
 		t.Fatalf("no wake: %+v", got)
 	}
-	if got := ask[wire.Me](c.eve, "GET", "/api/me", nil); got.Status.IdleSince == nil {
-		t.Error("its watcher has ended, and eve does not hear of it")
-	}
-	if !c.ann.watched("eve") {
-		t.Error("eve is about to start it again, and others hear that nothing can wake it")
+	if got := ask[wire.Me](c.eve, "GET", "/api/me", nil); got.Status.IdleSince != nil || !c.ann.watched("eve") {
+		t.Errorf("eve is about to start it again. It hears %+v, and others that it can be woken: %t", got.Status, c.ann.watched("eve"))
 	}
 	c.eve.reads()
 	for i, want := range []bool{true, false} {
@@ -180,7 +177,6 @@ func TestWatcher_exits(t *testing.T) {
 		}
 	}
 	end := c.eve.watch(t.Context(), once)
-	until(t, "its watcher runs again", func() bool { return ask[wire.Me](c.eve, "GET", "/api/me", nil).Status.IdleSince == nil })
 	c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
 	<-end
 	if got := ask[wire.Held](c.eve, "POST", "/api/events/hold", wire.EndOfTurn{}); !got.WatcherGone {

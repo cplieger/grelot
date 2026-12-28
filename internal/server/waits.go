@@ -31,7 +31,7 @@ func waitRows() []row {
 		answers(row{
 			session: true,
 			Name:    "lifecycle.report", Method: http.MethodPost, Path: "/lifecycle/report", Summary: "Say what has happened to a session",
-			Description: "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. The end of a session ends its waits, and anything else the session asks for opens it again.",
+			Description: "The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.",
 			Codes:       []errcode.Code{store.Restored, httpwire.CodeInvalidBody},
 		}, (*Server).report),
 	}
@@ -90,7 +90,7 @@ func (s *Server) wake(ctx context.Context, w *wait, b *wire.Wait) (string, error
 
 // over is the answer to a wait whose session has ended.
 func (s *Server) over(ctx context.Context, on store.Session) error {
-	if err := s.store.Unreachable(ctx, on); err != nil {
+	if err := s.store.Unreachable(ctx, on, true); err != nil {
 		return err
 	}
 	return &httpwire.Error{Code: codeEnded}
@@ -134,12 +134,11 @@ func (s *Server) untilWaking(ctx context.Context, me *caller, long time.Duration
 func (s *Server) hold(ctx context.Context, me *caller, c call[none, none, wire.EndOfTurn]) (wire.Held, error) {
 	me.unasked = true
 	n, err := s.store.Unread(ctx, me.as.ID)
+	goesOn := err == nil && !c.Body.Last && n.Waking > 0
+	s.turn(ctx, me.on, goesOn)
 	if err != nil || c.Body.Last {
-		s.sessions.turn(me.on, false)
 		return wire.Held{}, err
 	}
-	goesOn := n.Waking > 0
-	s.sessions.turn(me.on, goesOn)
 	return wire.Held{Hold: goesOn, WatcherGone: s.sessions.tellGone(me.on)}, nil
 }
 
@@ -147,7 +146,10 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 	event := c.Body.Event
 	if event == wire.SessionEnded {
 		s.sessions.end(me.on)
-		return out, s.store.Unreachable(ctx, me.on)
+		if err = s.store.Unreachable(ctx, me.on, true); err == nil {
+			s.sessions.settled(me.on, store.Wake{}) // else the clockwork says it again
+		}
+		return out, err
 	}
 	if me.as, err = s.heard(ctx, me.on); err != nil {
 		return out, err
@@ -162,13 +164,22 @@ func (s *Server) report(ctx context.Context, me *caller, c call[none, none, wire
 			out.Settled, err = s.store.Settled(ctx, me.on, wake)
 		}
 		if err == nil {
-			s.sessions.turn(me.on, !out.Settled)
+			s.turn(ctx, me.on, !out.Settled)
 		}
 	case wire.TurnEnded:
 		me.unasked = true
-		s.sessions.turn(me.on, false)
+		s.turn(ctx, me.on, false)
 	}
 	return out, err
+}
+
+// turn notes that a turn runs, or none any more. Where the store does not take that, the
+// agent counts as idle too early or too late, and what it asked is answered all the same.
+func (s *Server) turn(ctx context.Context, on store.Session, runs bool) {
+	s.sessions.turn(on, runs)
+	if err := s.store.Turn(ctx, on, runs); !known(err) && ctx.Err() == nil {
+		s.log.ErrorContext(ctx, "turn.save.failed", "error_type", errorType(err))
+	}
 }
 
 // heard finds the agent of a session that asks for something. That opens the session

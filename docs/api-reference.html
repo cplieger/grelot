@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="7eb1d718c5ce333c">
+<meta name="document-digest" content="35eff829e55b4c09">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -726,7 +726,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What is new for the agent that calls.</p>
 <h3 id="opInboxGet"><code>GET /api/inbox</code> inbox.get</h3>
 <p>Read what is new</p>
-<p>Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes.</p>
+<p>Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key</dd>
@@ -1097,7 +1097,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What the hooks say about a session.</p>
 <h3 id="opLifecycleReport"><code>POST /api/lifecycle/report</code> lifecycle.report</h3>
 <p>Say what has happened to a session</p>
-<p>The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. The end of a session ends its waits, and anything else the session asks for opens it again.</p>
+<p>The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key</dd>

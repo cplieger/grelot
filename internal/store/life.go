@@ -61,7 +61,7 @@ func (w work) caller(ctx context.Context, on Session) (Agent, error) {
 // toComeBack are the names that a new session can take back, who was there last first. The
 // one who asks knows its own working copy, and so which of them was its own.
 func (w work) toComeBack(ctx context.Context, on Session) (had []Had, err error) {
-	all, err := sqlitestore.All(ctx, w, scanAgent, agentsHere, on.Machine, on.Tool, w.now)
+	all, err := sqlitestore.All(ctx, w, w.agent, agentsHere, on.Machine, on.Tool, w.now)
 	for _, a := range all {
 		if err != nil || len(had) == 5 {
 			break
@@ -87,12 +87,35 @@ func (s *Store) Reachable(ctx context.Context, on Session) (int64, error) {
 	})
 }
 
-// Unreachable notes that nothing is there any more to wake the agent of a session.
-func (s *Store) Unreachable(ctx context.Context, on Session) error {
+// Unreachable notes that nothing is there any more to wake the agent of a session. over
+// says that the session has ended, and the turn that ran in it.
+func (s *Store) Unreachable(ctx context.Context, on Session, over bool) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
-		_, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
+		me, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
+		if err == nil && over {
+			err = w.turn(ctx, me, nil)
+		}
 		return err
 	})
+}
+
+// Turn notes that a turn has begun for the agent of a session, or goes on, and else that
+// none runs any more. While one does, for [rule.LongTurn], the agent is not idle.
+func (s *Store) Turn(ctx context.Context, on Session, runs bool) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return err
+		}
+		if runs {
+			return w.turn(ctx, me.ID, w.now+millis(rule.LongTurn))
+		}
+		return w.turn(ctx, me.ID, nil)
+	})
+}
+
+func (w work) turn(ctx context.Context, agent int64, ends any) error {
+	return w.run(ctx, "update agents set turn_ends_at = ?2 where id = ?1 and turn_ends_at is not ?2", agent, ends)
 }
 
 // unwatched is what changes from ?2 on for one that nothing can wake any more.

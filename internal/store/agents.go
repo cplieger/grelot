@@ -37,32 +37,37 @@ type Agent struct {
 	SameEnvironment bool // and beside it in the same container, or in none
 
 	environment string
+	asleep      time.Time // since when nothing is there to wake it, or a wake brought no reaction
+	turnEnds    time.Time // when the turn that runs counts no longer
 }
 
 // gone reports whether nobody can come back to the name.
 func (a *Agent) gone(now time.Time) bool { return !a.Ended.IsZero() && !a.Ends.After(now) }
 
 const agentFields = `select a.id, a.name, a.description, coalesce(a.machine, 0), coalesce(m.name, ''), coalesce(a.environment, ''), coalesce(a.tool, ''),
-	a.created_at, a.heard_at, a.described_at, a.reminded_at, coalesce(a.missed_at, a.asleep_at), a.ended_at, a.ends_at
+	a.created_at, a.heard_at, a.described_at, a.reminded_at, coalesce(a.missed_at, a.asleep_at), a.turn_ends_at, a.ended_at, a.ends_at
 	from agents a left join machines m on m.id = a.machine `
 
-func scanAgent(r *sql.Rows) (a Agent, err error) {
-	var registered, heard, described, reminded, idle, ended, ends maybe
-	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.environment, &a.Tool, &registered, &heard, &described, &reminded, &idle, &ended, &ends)
+func (w work) agent(r *sql.Rows) (a Agent, err error) {
+	var registered, heard, described, reminded, asleep, turnEnds, ended, ends maybe
+	err = r.Scan(&a.ID, &a.Name, &a.Description, &a.MachineID, &a.Machine, &a.environment, &a.Tool, &registered, &heard, &described, &reminded, &asleep, &turnEnds, &ended, &ends)
 	a.Registered, a.Heard, a.Described, a.Reminded = registered.Time, heard.Time, described.Time, reminded.Time
-	a.Idle, a.Ended, a.Ends = idle.Time, ended.Time, ends.Time
+	a.asleep, a.turnEnds, a.Ended, a.Ends = asleep.Time, turnEnds.Time, ended.Time, ends.Time
+	if !w.time().Before(a.turnEnds) {
+		a.Idle = a.asleep
+	}
 	return a, err
 }
 
 // byName finds whom a name leads to: who has it, had it until a while ago, or can
 // still come back to it.
 func (w work) byName(ctx context.Context, name string) (Agent, bool, error) {
-	return sqlitestore.One(ctx, w, scanAgent, agentNamed, name, w.now)
+	return sqlitestore.One(ctx, w, w.agent, agentNamed, name, w.now)
 }
 
 // full is an agent with its places, as it sees itself.
 func (w work) full(ctx context.Context, id int64) (Agent, error) {
-	a, _, err := sqlitestore.One(ctx, w, scanAgent, agentFields+"where a.id = ?", id)
+	a, _, err := sqlitestore.One(ctx, w, w.agent, agentFields+"where a.id = ?", id)
 	if err != nil {
 		return a, err
 	}
@@ -128,7 +133,7 @@ func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error
 // reader may know of.
 func (w work) seenBy(ctx context.Context, reader int64, name string) ([]Agent, error) {
 	if name == "" {
-		all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.ended_at is null and a.id > 1 order by a.name")
+		all, err := sqlitestore.All(ctx, w, w.agent, agentFields+"where a.ended_at is null and a.id > 1 order by a.name")
 		if err != nil {
 			return nil, err
 		}

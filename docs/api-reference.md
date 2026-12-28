@@ -618,7 +618,7 @@ What is new for the agent that calls.
 
 Read what is new
 
-Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait\_ms the call stays open until something is new that wakes.
+Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait\_ms the call stays open until something is new that wakes, and the agent can be woken as long as such calls follow each other.
 
 Access\: an API key
 
@@ -933,7 +933,7 @@ What the hooks say about a session.
 
 Say what has happened to a session
 
-The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out\: the hook at its end says what is new. The end of a session ends its waits, and anything else the session asks for opens it again.
+The call of the hooks when a session or a turn begins or ends. While a turn runs, for five minutes at most, no wake goes out\: the hook at its end says what is new. For an hour at most its agent is not idle. The end of a session ends its waits, and anything else the session asks for opens it again.
 
 Access\: an API key
 
