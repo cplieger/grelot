@@ -62,9 +62,13 @@ const exampleToken = "change-me-to-a-long-random-string"
 
 // usable refuses a token that everybody can read or no client can send.
 func usable(token string, source envx.SecretSource) error {
+	name := string(keyToken)
+	if source == envx.SecretSourceFile {
+		name += "_FILE"
+	}
 	switch {
 	case token == exampleToken:
-		return fmt.Errorf("%s is still the one from the example, which everybody can read: replace it on the server and in each client's config with a long random string, such as the output of openssl rand -hex 32", keyToken)
+		return fmt.Errorf("the token of %s is still the one from the example, which everybody can read: replace it on the server and in each client's config with a long random string, such as the output of openssl rand -hex 32", name)
 	case httpguts.ValidHeaderFieldValue(token) && textproto.TrimString(token) == token:
 		return nil
 	// grelot clients send the token trimmed and with no control byte, so a

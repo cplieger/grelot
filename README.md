@@ -45,7 +45,7 @@ services:
 
     environment:
       # .env beside this file holds GRELOT_TOKEN=<the output of "openssl rand -hex 32">.
-      # Every client sends it. Prefer GRELOT_TOKEN_FILE, naming a mounted secret file.
+      # Every client sends it. For a mounted secret file, write GRELOT_TOKEN_FILE here instead.
       GRELOT_TOKEN: "${GRELOT_TOKEN:?put it into .env, see the README}"
 
     volumes:
@@ -60,7 +60,7 @@ services:
       - "9737:9737"
 ```
 
-1. In the folder that holds `compose.yaml`, create the token every client sends: `echo "GRELOT_TOKEN=$(openssl rand -hex 32)" > .env`.
+1. Beside `compose.yaml`, create a file `.env` with the token every client sends: one line, `GRELOT_TOKEN=` and a long random string, for example the output of `openssl rand -hex 32`.
 2. Create the `data` folder and give it to the image's user: `mkdir data && sudo chown 65532:65532 data`.
 3. Run `docker compose up -d`.
 

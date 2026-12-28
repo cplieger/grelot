@@ -9,7 +9,7 @@ services:
 
     environment:
       # .env beside this file holds GRELOT_TOKEN=<the output of "openssl rand -hex 32">.
-      # Every client sends it. Prefer GRELOT_TOKEN_FILE, naming a mounted secret file.
+      # Every client sends it. For a mounted secret file, write GRELOT_TOKEN_FILE here instead.
       GRELOT_TOKEN: "${GRELOT_TOKEN:?put it into .env, see the README}"
 
     volumes:
