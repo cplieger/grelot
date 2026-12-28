@@ -333,7 +333,7 @@ func TestShow(t *testing.T) {
 			t.Errorf("there are still older ones:\n%s", next.out)
 		}
 		written := eve.ok("", "show", ann.post(place, "a plan", "text"), "--to", "o'neil").id("Save it back with `([^`]+)`")
-		eve.shell(written).ends(1).says("somebody else wrote")
+		eve.shell(written).ends(1).says("is not yours but @ann")
 	})
 	t.Run("an answer that is all in its line", func(t *testing.T) {
 		id := ann.post("@eve", "a question", "text")
@@ -368,7 +368,7 @@ func TestChange(t *testing.T) {
 	eve.ok("", "inbox").says("changed since you had it", "# version 3", "the version is 3")
 	ann.ok("", "change", id, "--title", "version three")
 	ann.ok("", "show", id).says("# version three", "the version is 3")
-	eve.run("mine now", "change", id).ends(1).says("somebody else wrote "+id, "`grelot reply "+id+"`")
+	eve.run("mine now", "change", id).ends(1).says(id+" is not yours but @ann's", "`grelot reply "+id+"`")
 	ann.run("", "change", id).ends(2).says("there is no text", "--title='<title>'")
 	ann.run("text", "change", "999").ends(1).says("there is no item 999")
 
@@ -547,7 +547,7 @@ func TestPost_longText(t *testing.T) {
 	if err := os.WriteFile(file, []byte(strings.Repeat(" ", 300<<10)+"the text"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ann.run("", "change", id, "--title", "another", "--file", file).ends(1).says("more than 64 KiB")
+	ann.run("", "change", id, "--title", "another", "--file", file).ends(1).says("the text is too long: at most 65536 bytes")
 	ann.ok("", "show", id).says("# a title")
 	for _, long := range []string{lines + "8", windows + "8", strings.Repeat(windows, 5)} {
 		ann.run(long, "post", "/workspace/x", "too long", "--desc", "no change").ends(1).says("more than 64 KiB")
@@ -563,5 +563,5 @@ func TestDrop(t *testing.T) {
 	ann.ok("", "drop", id, "it was wrong").says("Taken back: "+id, "@eve")
 	eve.ok("", "show", id).says("its author took it back", answer).silent("a mistake")
 	ann.run("", "drop", id).ends(1).says(id + " was taken back")
-	ann.run("", "drop", answer).ends(1).says("somebody else wrote "+answer, "`grelot reply "+answer+"`")
+	ann.run("", "drop", answer).ends(1).says(answer+" is not yours but @eve's", "`grelot reply "+answer+"`")
 }

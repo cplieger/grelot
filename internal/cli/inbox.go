@@ -152,7 +152,7 @@ func (r *run) showInbox(in *wire.Inbox, again bool) {
 var reasons = map[wire.Why]string{
 	"sent": "sent to you", "answered": "answers you", "named": "names you", "keeps": "lies in what is yours",
 	"follows": "you follow this", "added": "added to what you had", wordPath: "new where you work",
-	"changed": "changed since you had it", "takenback": "taken back since you had it",
+	"changed": "changed since you had it", "takenback": "taken back since you had it", "given": "yours now",
 }
 
 func reason(n *wire.News) string {

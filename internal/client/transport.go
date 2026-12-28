@@ -214,7 +214,7 @@ func failureOf(ctx context.Context, err error) failure { //nolint:gocyclo // one
 	switch {
 	case errors.Is(err, errTooLarge):
 		return failTooLarge
-	case errors.Is(ended, context.Canceled):
+	case errors.Is(ended, context.Canceled) && !errors.Is(context.Cause(ctx), context.DeadlineExceeded):
 		return failCanceled
 	case ended != nil:
 		return failDeadline

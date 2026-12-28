@@ -15,8 +15,9 @@ type Item struct {
 	Said      time.Time // of a root: the last word in it
 	Ends      time.Time // when its root ends, zero while nothing says so
 	Author    string    // an agent, or a helper as agent/helper
+	Owner     string    // the agent that has it, empty for nobody
 	Title     string    // empty for an answer
-	Text      string    // in a list only the beginning
+	Text      string    // in a list only the beginning, and of a document wherever it is not opened
 	RootTitle string
 	Tag       string // names the state it is in
 	At        Where  // where its root lies
@@ -28,6 +29,7 @@ type Item struct {
 	Size      int   // of the whole text, in bytes
 	Depth     int
 	Count     int // how many lie in it
+	Document  bool
 	TakenBack bool
 }
 
@@ -44,13 +46,13 @@ type Word struct {
 // gives.
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision || '-' || (select mark from clock),
-		a.name || iif(i.helper = '', '', '/' || i.helper), i.title, substr(i.text, 1, ?2), octet_length(i.text),
-		i.taken_back_at is not null, i.created_at, i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
+		a.name || iif(i.helper = '', '', '/' || i.helper), i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text),
+		i.document, coalesce(o.name, ''), i.taken_back_at is not null, i.created_at, i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id),
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), '')`
 	itemTables = " from items i" + itemJoins
-	itemJoins  = ` join items r on r.id = i.root join agents a on a.id = i.author
+	itemJoins  = ` join items r on r.id = i.root join agents a on a.id = i.author left join agents o on o.id = i.owner
 		left join items l on l.id = iif(i.parent is null,
 			(select c.id from items c where c.root = i.id and c.id <> i.id and c.taken_back_at is null order by c.id desc limit 1),
 			(with` + inIt + ` select max(c.id) from below cross join items c on c.id = below.id where c.taken_back_at is null))
@@ -70,7 +72,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var to string
 	err = r.Scan(append([]any{
 		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Author, &i.Title, &i.Text, &i.Size,
-		&i.TakenBack, &created, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
+		&i.Document, &i.Owner, &i.TakenBack, &created, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
 		&i.Count, &last, &i.Last.Author, &i.Last.Line,
 	}, more...)...)
 	if err == nil {

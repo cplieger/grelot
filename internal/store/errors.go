@@ -22,8 +22,12 @@ const (
 	NoAgent         errcode.Code = "no_agent"        // nobody it names is there: Field
 	NoItem          errcode.Code = "no_item"         // there is no such item, or none that the caller can read
 	NotFollowed     errcode.Code = "not_followed"    // the agent does not follow this
-	NotYours        errcode.Code = "not_yours"       // somebody else wrote it
-	NoMessage       errcode.Code = "no_message"      // it is work, or a document
+	NotYours        errcode.Code = "not_yours"       // Name has it, or wrote it
+	NotTaken        errcode.Code = "not_taken"       // nobody has it
+	HasOwner        errcode.Code = "someone_has_it"  // Name does
+	CannotRead      errcode.Code = "cannot_read"     // the agent it names could not read it: Field
+	NoDocument      errcode.Code = "no_document"     // it is a message, and nobody can have it
+	NoMessage       errcode.Code = "no_message"      // it is work, or a question
 	TakenBack       errcode.Code = "taken_back"      // its author took it back
 	HourOver        errcode.Code = "hour_over"       // it can no longer be changed
 	Newer           errcode.Code = "newer"           // Name has saved it since

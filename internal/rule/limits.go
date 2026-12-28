@@ -42,6 +42,8 @@ const (
 	MaxTitle = 200
 	// MaxText is a message's length in bytes.
 	MaxText = 64 << 10
+	// MaxDocument is a document's length in bytes.
+	MaxDocument = 2 << 20
 	// MaxDescription is the length in characters of what an agent says it does.
 	MaxDescription = 280
 	// MaxPath is a path's length in bytes.

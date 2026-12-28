@@ -34,6 +34,7 @@ const (
 	AtPath    Why = "path"      // you work at the place
 	Changed   Why = "changed"   // you had it, and it reads differently now
 	TakenBack Why = "takenback" // you had it, and its author took it back
+	Given     Why = "given"     // it is yours now
 )
 
 // News is what one agent hears of an item.

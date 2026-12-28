@@ -287,12 +287,35 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if in := c.eve.inbox(); len(in.News) != 1 || in.News[0].Why != "changed" || in.News[0].Item.Text != "new" || in.News[0].Item.Title != "a title" {
 				t.Errorf("eve finds %+v", in.News)
 			}
+			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: "v1", Document: true})
+			if !d.Item.Document || d.Item.Owner != "ann" {
+				t.Errorf("a document: %+v", d.Item)
+			}
+			large := wire.Text(strings.Repeat("\"\n", 1<<20)) // in JSON each byte is two
+			saved := ask[wire.Posted](c.ann, "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: &large}, ifMatch(d.Tag))
+			if got := ask[wire.Shown](c.eve, "GET", itemPath(d.Item.ID, ""), nil); got.Item.Text != string(large) || got.Tag != saved.Tag || len(saved.Woken)+len(saved.CannotBeWoken) != 0 {
+				t.Errorf("saved, it has %d bytes, and is heard by %+v", len(got.Item.Text), saved)
+			}
+			late := c.ann.refused("stale_version", "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text("v2"))}, ifMatch(d.Tag))
+			if late.facts.Name != "ann" || late.facts.SavedAt == nil {
+				t.Errorf("from the state before: %+v", late)
+			}
+			m := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: "notes"})
+			if p := ask[wire.Posted](c.ann, "PUT", itemPath(m.Item.ID, ""), wire.ChangeItem{Document: true}, ifMatch(m.Tag)); !p.Item.Document || p.Item.EndsAt != nil {
+				t.Errorf("a message that became one: %+v", p.Item)
+			}
 		},
 		func(t *testing.T, c cast) {
 			was := c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
 			i := was.Item
 			change := wire.ChangeItem{Title: new(wire.Line("new"))}
-			c.eve.refused("not_yours", "PUT", itemPath(i.ID, ""), change, ifMatch(was.Tag))
+			if r := c.eve.refused("not_yours", "PUT", itemPath(i.ID, ""), change, ifMatch(was.Tag)); r.facts.Name != "ann" {
+				t.Errorf("somebody else's: %+v", r)
+			}
+			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: "v1", Document: true})
+			c.ann.refused("if_match_required", "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text("v2"))})
+			c.eve.refused("not_yours", "PUT", itemPath(d.Item.ID, ""), change, ifMatch(d.Tag))
+			field(t, c.ann.refused("invalid_body", "PUT", itemPath(d.Item.ID, ""), wire.ChangeItem{Text: new(wire.Text(""))}, ifMatch(d.Tag)), "text", "required")
 			c.ann.refused("if_match_required", "PUT", itemPath(i.ID, ""), change)
 			if r := c.ann.refused("stale_version", "PUT", itemPath(i.ID, ""), change, ifMatch("7"+was.Tag)); r.status != http.StatusPreconditionFailed || r.facts.Name != "ann" || r.facts.SavedAt == nil {
 				t.Errorf("from another state: %+v", r)
@@ -300,6 +323,41 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			c.ann.refused("invalid_body", "PUT", itemPath(i.ID, ""), wire.ChangeItem{}, ifMatch(was.Tag))
 			ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/drop"), nil)
 			c.ann.refused("taken_back", "PUT", itemPath(i.ID, ""), change, ifMatch(was.Tag))
+		},
+	},
+	"items.take": {
+		func(t *testing.T, c cast) {
+			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Document: true})
+			ask[wire.Posted](c.ann, "POST", itemPath(d.Item.ID, "/give"), wire.GiveItem{})
+			if p := ask[wire.Posted](c.eve, "POST", itemPath(d.Item.ID, "/take"), nil); p.Item.Owner != "eve" || p.Tag != d.Tag || p.Status == nil || p.Status.Name != "eve" {
+				t.Errorf("taken: %+v", p)
+			}
+		},
+		func(t *testing.T, c cast) {
+			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Document: true}).Item.ID
+			if r := c.eve.refused("someone_has_it", "POST", itemPath(d, "/take"), nil); r.facts.Name != "ann" {
+				t.Errorf("the refusal says %+v", r.facts)
+			}
+			c.eve.refused("no_document", "POST", itemPath(c.ann.post(wire.NewItem{Path: "/workspace/x"}).Item.ID, "/take"), nil)
+			c.eve.refused("idempotency_key_required", "POST", itemPath(d, "/take"), nil, header{"Idempotency-Key", ""})
+		},
+	},
+	"items.give": {
+		func(t *testing.T, c cast) {
+			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Document: true}).Item.ID
+			p := ask[wire.Posted](c.ann, "POST", itemPath(d, "/give"), wire.GiveItem{To: "eve"})
+			if p.Item.Owner != "eve" || len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "eve" {
+				t.Errorf("given: %+v", p)
+			}
+			if in := c.eve.inbox(); len(in.News) != 1 || in.News[0].Why != "given" || !in.News[0].Woke {
+				t.Errorf("eve finds %+v", in.News)
+			}
+		},
+		func(t *testing.T, c cast) {
+			d := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Document: true}).Item.ID
+			field(t, c.ann.refused("no_agent", "POST", itemPath(d, "/give"), wire.GiveItem{To: "nobody"}), "to", "no_agent")
+			field(t, c.ann.refused("cannot_read", "POST", itemPath(d, "/give"), wire.GiveItem{To: "joe"}), "to", "cannot_read")
+			c.eve.refused("not_yours", "POST", itemPath(d, "/give"), wire.GiveItem{})
 		},
 	},
 	"items.drop": {

@@ -19,10 +19,6 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// longest is how long a call may take to be read and answered. A watcher's lasts 55
-// seconds.
-const longest = 2 * time.Minute
-
 // keyWait is how long a start waits for the server before it to let go of the key.
 const keyWait = 10 * time.Second
 
@@ -60,7 +56,7 @@ func serve(ctx context.Context, c config, version string) (err error) {
 		return err
 	}
 	calls := httpserver.New(srv.Handler(), httpserver.WithSlogErrorLog(slog.LevelWarn))
-	calls.ReadTimeout, calls.WriteTimeout = longest, longest
+	calls.ReadTimeout, calls.WriteTimeout = server.Longest, server.Longest // a document gets more
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	clockwork := make(chan error, 1)

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -81,7 +82,7 @@ func (l *lab) request(who, method, path string, body any) *http.Request {
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	if method == "POST" && path == "/api/items" {
+	if method == "POST" && (path == "/api/items" || strings.HasSuffix(path, "/take") || strings.HasSuffix(path, "/give")) {
 		r.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
 		r.Header.Set("Wire-Version", wire.Version)
 	}

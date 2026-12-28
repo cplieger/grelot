@@ -43,8 +43,12 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.NoAgent:         {Status: http.StatusNotFound, Remediation: "Nobody that the field names is there. List the agents."},
 	store.NoItem:          {Status: http.StatusNotFound, Remediation: "There is no such item, or none that you can read."},
 	store.NotFollowed:     {Status: http.StatusNotFound, Remediation: "You do not follow this. Read what you follow at /api/me."},
-	store.NotYours:        {Status: http.StatusForbidden, Remediation: "Somebody else wrote it. Answer it instead."},
-	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work or a document, and not a message."},
+	store.NotYours:        {Status: http.StatusForbidden, Detail: facts, Remediation: "The agent that the detail names wrote it, or has it. Answer it instead."},
+	store.NotTaken:        {Status: http.StatusConflict, Remediation: "Nobody has this document now. Take it first."},
+	store.HasOwner:        {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has it. Ask for it in an answer."},
+	store.CannotRead:      {Status: http.StatusConflict, Remediation: "The agent that the field names cannot read it: it was sent to others."},
+	store.NoDocument:      {Status: http.StatusConflict, Remediation: "This is a message, and only a document belongs to somebody."},
+	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work or a question, and not a message."},
 	store.TakenBack:       {Status: http.StatusConflict, Remediation: "It was taken back. Post a new one."},
 	store.HourOver:        {Status: http.StatusConflict, Remediation: "A message can be changed or taken back for an hour. Answer it instead: that reaches everybody who had it."},
 	store.TooDeep:         {Status: http.StatusConflict, Detail: facts, Remediation: "It lies as many levels down as there are. Answer it, or put this into an item above."},
@@ -87,7 +91,7 @@ func refusal(err error, r *row) error {
 			out.Code = httpwire.CodeBadQuery
 		}
 		out.Fields = fieldsOf(e, e.Problem)
-	case store.NoAgent, store.RepositoryTaken:
+	case store.NoAgent, store.RepositoryTaken, store.CannotRead:
 		out.Fields = fieldsOf(e, out.Code)
 	case store.Newer:
 		out.Code = httpwire.CodeStaleVersion

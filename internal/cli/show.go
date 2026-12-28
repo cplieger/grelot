@@ -205,6 +205,7 @@ func (r *run) inside(got *wire.Shown, room int) {
 		if in.Answers != 0 && in.Answers != got.Item.ID {
 			known = fmt.Sprintf(", answers %d", in.Answers)
 		}
+		known += whose(in)
 		in.RootTitle, in.LastWord = "", nil
 		words, all := inOneLine(in, known, 300)
 		if !all {

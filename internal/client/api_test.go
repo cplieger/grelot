@@ -174,6 +174,24 @@ func TestDo_neverSent(t *testing.T) {
 	}
 }
 
+// An answer has more time as long as something of it comes: a long document, on a slow line.
+func TestDo_slowAnswer(t *testing.T) {
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Wire-Version", wire.Version)
+		for _, piece := range []string{`{"text":"a`, " plan", " of", " some", " length", `"}`} {
+			_, _ = io.WriteString(w, piece)
+			_ = http.NewResponseController(w).Flush()
+			time.Sleep(100 * time.Millisecond) // the line
+		}
+	})
+	c := getMe()
+	c.Timeout = 300 * time.Millisecond
+	var got struct{ Text string }
+	if _, err := newTestAPI(t, f.srv.URL).Do(t.Context(), c, &got); err != nil || got.Text != "a plan of some length" || len(f.requests()) != 1 {
+		t.Errorf("Do: %v, %q, after %d calls", err, got.Text, len(f.requests()))
+	}
+}
+
 func TestDo_aNewCallHasANewKey(t *testing.T) {
 	f := newFake(t, answerJSON(http.StatusOK, `{}`))
 	a := newTestAPI(t, f.srv.URL)

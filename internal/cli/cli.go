@@ -55,6 +55,8 @@ const (
 	cmdReply    = "reply"
 	cmdRegister = "register"
 	cmdChange   = "change"
+	cmdTake     = "take"
+	cmdGive     = "give"
 )
 
 // Words that stand for a place, and what a path is called everywhere.
@@ -75,6 +77,8 @@ var commands = map[string]func(*run, context.Context, []string) error{
 	cmdReply:    (*run).reply,
 	cmdChange:   (*run).change,
 	"drop":      (*run).drop,
+	cmdTake:     (*run).take,
+	cmdGive:     (*run).give,
 	"follow":    (*run).follow,
 	"watch":     (*run).watch,
 	"update":    (*run).update,
@@ -86,9 +90,9 @@ var commands = map[string]func(*run, context.Context, []string) error{
 // coming are the commands and options of the manual that this version does not have. The
 // manual is the one of version 2 as a whole.
 var coming = map[string][]string{
-	"take": nil, "give": nil, "done": nil,
-	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "doc", "in"},
-	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "doc", "in", "keep"},
+	"done":    nil,
+	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "in"},
+	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "in", "keep"},
 	cmdReply:  {"choice"},
 }
 

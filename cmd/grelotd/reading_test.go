@@ -23,7 +23,8 @@ func TestWhoCanRead(t *testing.T) {
 	if !slices.Equal(answer.CannotRead, []string{"joe", "far"}) {
 		t.Errorf("named in it, and cannot read it: %+v", answer)
 	}
-	items := []wire.Number{root.ID, inside.ID, answer.Item.ID}
+	document := c.ann.post(wire.NewItem{In: root.ID, Title: word + " plan", Text: word, Document: true}).Item
+	items := []wire.Number{root.ID, inside.ID, answer.Item.ID, document.ID}
 	ask[wire.Following](c.eve, "POST", "/api/follows/add", wire.Spot{Item: inside.ID})
 
 	lists := map[string]string{
@@ -59,6 +60,10 @@ func TestWhoCanRead(t *testing.T) {
 			return c.joe.refused("no_item", "PUT", itemPath(id, ""), change, ifMatch("1"))
 		},
 		"taken back": func(id wire.Number) refusal { return c.joe.refused("no_item", "POST", itemPath(id, "/drop"), nil) },
+		"taken":      func(id wire.Number) refusal { return c.joe.refused("no_item", "POST", itemPath(id, "/take"), nil) },
+		"given": func(id wire.Number) refusal {
+			return c.joe.refused("no_item", "POST", itemPath(id, "/give"), wire.GiveItem{To: "joe"})
+		},
 		"put into": func(id wire.Number) refusal {
 			return c.joe.refused("no_item", "POST", "/api/items", wire.NewItem{In: id, Title: "x"})
 		},
@@ -79,13 +84,13 @@ func TestWhoCanRead(t *testing.T) {
 		}
 	}
 
-	if got := c.eve.list("with", "eve", "find", word); !slices.Equal(ids(got.Items), []wire.Number{answer.Item.ID, inside.ID, root.ID}) {
+	if got := c.eve.list("with", "eve", "find", word); !slices.Equal(ids(got.Items), []wire.Number{document.ID, answer.Item.ID, inside.ID, root.ID}) {
 		t.Errorf("eve finds %v", ids(got.Items))
 	}
 	if got := ask[wire.Shown](c.eve, "GET", itemPath(root.ID, ""), nil); !slices.Equal(ids(got.Inside), items[1:]) {
 		t.Errorf("eve opens it and sees %v", ids(got.Inside))
 	}
-	if got := c.eve.reads(); !slices.Equal(got, []wire.Number{root.ID, answer.Item.ID}) {
+	if got := c.eve.reads(); !slices.Equal(got, []wire.Number{root.ID, answer.Item.ID, document.ID}) {
 		t.Errorf("eve has %v", got)
 	}
 }

@@ -21,7 +21,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var keep span
 	fs.Var(&keep, "keep", "")
-	file, desc := fs.String("file", "", ""), fs.String("desc", "", "")
+	file, desc, doc := fs.String("file", "", ""), fs.String("desc", "", ""), fs.Bool("doc", false, "")
 	rest, err := r.parse(fs, args, 2)
 	if err != nil {
 		return err
@@ -36,7 +36,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	text, err := r.textOf(*file)
+	text, err := r.textOf(*file, map[bool]int{false: maxText, true: maxDocument}[*doc])
 	if err != nil {
 		return err
 	}
@@ -45,18 +45,26 @@ func (r *run) post(ctx context.Context, args []string) error {
 	}
 	n := wire.NewItem{
 		Path: wire.Path(at.path), In: wire.Number(at.item), Here: at.word == wordHere, Everyone: at.word == wordEveryone,
-		Title: wire.Line(rest[1]), Text: wire.Text(text), KeepMS: wire.KeepMS(time.Duration(keep).Milliseconds()),
+		Title: wire.Line(rest[1]), Text: wire.Text(text), KeepMS: wire.KeepMS(time.Duration(keep).Milliseconds()), Document: *doc,
 	}
 	for _, name := range at.to {
 		n.To = append(n.To, wire.Name(name))
 	}
 	return r.posts(ctx, makes(n), text, func(p *wire.Posted) string {
-		done := fmt.Sprintf("Posted %d %s.", p.Item.ID, lies(&p.Item))
+		done := fmt.Sprintf("Posted %d %s.%s", p.Item.ID, lies(&p.Item), isYours(&p.Item))
 		if *desc != "" && r.helper != "" {
 			done += " A helper has no description of its own, so --desc is not kept."
 		}
 		return done
 	})
+}
+
+// isYours says of a document of one's own how it is read and saved.
+func isYours(i *wire.Item) string {
+	if !i.Document {
+		return ""
+	}
+	return fmt.Sprintf(" It is a document, and yours: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", i.ID)
 }
 
 // makes is the call for a new item. When its line breaks it is sent once more by itself.
@@ -87,7 +95,7 @@ func (r *run) reply(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	text, err := r.textOf(*file)
+	text, err := r.textOf(*file, maxText)
 	if err != nil {
 		return err
 	}
@@ -98,15 +106,15 @@ func (r *run) reply(ctx context.Context, args []string) error {
 
 func (r *run) change(ctx context.Context, args []string) error {
 	fs := r.flags()
-	file, title := fs.String("file", "", ""), fs.String("title", "", "")
+	file, title, doc := fs.String("file", "", ""), fs.String("title", "", ""), fs.Bool("doc", false, "")
 	id, err := r.oneItem(ctx, fs, args, 1)
 	if err != nil {
 		return err
 	}
-	var to wire.ChangeItem
-	text, err := r.textOf(*file)
+	to := wire.ChangeItem{Document: *doc}
+	text, err := r.textOf(*file, maxDocument)
 	switch missing := errors.Is(err, errNoText); {
-	case missing && *title == "":
+	case missing && *title == "" && !*doc:
 		return usagef("%s, or --title='<title>'", errNoText)
 	case err != nil && !missing:
 		return err
@@ -116,22 +124,68 @@ func (r *run) change(ctx context.Context, args []string) error {
 	if *title != "" {
 		to.Title = (*wire.Line)(title)
 	}
-	var tag string
-	if m := marked.FindStringSubmatch(text); m != nil {
-		if number(m[1]) != id {
-			return usagef("the file holds item %s, and not %d", m[1], id)
+	tag, err := r.stateOf(ctx, id, &text)
+	if err != nil {
+		return err
+	}
+	return r.posts(ctx, save(id, tag, &to), text, func(p *wire.Posted) string {
+		done := fmt.Sprintf("Changed %d.", id)
+		if *doc {
+			done += isYours(&p.Item)
 		}
-		text, tag = text[len(m[0]):], m[2]
-	} else {
-		var now wire.Shown
-		look := get(itemPath(id), "limit", "1")
-		look.Passive = true
-		if _, err := r.ask(ctx, look, &now); err != nil {
+		return done
+	})
+}
+
+// take makes a document one's own that nobody has.
+func (r *run) take(ctx context.Context, args []string) error {
+	fs := r.flags()
+	rest, err := r.parse(fs, args, 1)
+	if err != nil {
+		return err
+	}
+	if len(rest) == 0 || number(rest[0]) == 0 {
+		return usagef("this version of grelot takes over only documents, by their number: `grelot take <number>`. The next free task comes with work")
+	}
+	return r.hands(ctx, rest[0], "/take", nil, func(p *wire.Posted) string {
+		return fmt.Sprintf("%d is yours now: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", p.Item.ID, p.Item.ID)
+	})
+}
+
+// give hands a document on, or leaves it to nobody.
+func (r *run) give(ctx context.Context, args []string) error {
+	rest, err := r.parse(r.flags(), args, 2)
+	if err != nil {
+		return err
+	}
+	if len(rest) == 0 || number(rest[0]) == 0 || len(rest) == 2 && !strings.HasPrefix(rest[1], "@") {
+		return usagef("name the number of a document, and who gets it: `grelot give <number> '@<name>'`. Without a name others can take it")
+	}
+	var to wire.GiveItem
+	if len(rest) == 2 {
+		at, err := r.spotOf(ctx, rest[1])
+		if err != nil {
 			return err
 		}
-		tag = now.Tag
+		if len(at.to) > 1 {
+			return usagef("one alone can have a document: name one agent")
+		}
+		to.To = wire.Name(at.to[0])
 	}
-	return r.posts(ctx, save(id, tag, &to), text, func(*wire.Posted) string { return fmt.Sprintf("Changed %d.", id) })
+	return r.hands(ctx, rest[0], "/give", &to, func(p *wire.Posted) string {
+		if p.Item.Owner == "" {
+			return fmt.Sprintf("Nobody has %d now. Whoever goes on with it takes it: `grelot take %d`.", p.Item.ID, p.Item.ID)
+		}
+		return fmt.Sprintf("%d is @%s's now.", p.Item.ID, p.Item.Owner)
+	})
+}
+
+// hands makes a call that gives a document another owner.
+func (r *run) hands(ctx context.Context, item, call string, body any, done func(*wire.Posted) string) error {
+	r.asked.item = number(item)
+	c := post(itemPath(r.asked.item)+call, body)
+	c.Makes, c.Timeout = true, makeTime
+	return r.posts(ctx, c, "", done)
 }
 
 func (r *run) drop(ctx context.Context, args []string) error {
@@ -144,10 +198,45 @@ func (r *run) drop(ctx context.Context, args []string) error {
 	})
 }
 
+// stateOf is the state that a change of an item is made from: the one that the first line of its
+// text names, which it takes off, or the one that the item is in now.
+func (r *run) stateOf(ctx context.Context, id int64, text *string) (tag string, err error) {
+	if m := marked.FindStringSubmatch(*text); m != nil {
+		if number(m[1]) != id {
+			return "", usagef("the file holds item %s, and not %d", m[1], id)
+		}
+		*text = (*text)[len(m[0]):]
+		return m[2], nil
+	}
+	var now wire.Shown
+	look := get(itemPath(id), "limit", "1")
+	look.Passive = true
+	if _, err := r.ask(ctx, look, &now); err != nil {
+		return "", err
+	}
+	if now.Item.Document && *text != "" {
+		return "", plainText(&now)
+	}
+	return now.Tag, nil
+}
+
+// plainText refuses a text for a document that names no state it was made from. Whoever cannot
+// change the document hears that first.
+func plainText(now *wire.Shown) error {
+	switch id, owner := now.Item.ID, now.Item.Owner; owner {
+	case "":
+		return &client.RefusedError{Code: "not_taken"}
+	case myself(now.Status):
+		return fmt.Errorf("%d is a document. So that nothing newer is lost, it is saved only from the file that `grelot show %d --to=<folder>` writes", id, id)
+	default:
+		return &client.RefusedError{Code: "not_yours", Facts: wire.Facts{Name: owner}}
+	}
+}
+
 // posts makes a call that posts or changes something, and says who hears of it.
 func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(*wire.Posted) string) error {
 	r.asked.doubt = fmt.Sprintf("Nobody knows whether it was done: look with `grelot show %d`", r.asked.item)
-	if c.Makes {
+	if c.Makes && (r.command == cmdPost || r.command == cmdReply) {
 		r.asked.doubt = "Nobody knows whether it was saved: `grelot show mine` lists what you have posted. Send it again only if it is not there"
 	}
 	var got wire.Posted
@@ -155,9 +244,10 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 		return err
 	}
 	r.out.say("%s", done(&got))
-	if got.Again {
+	switch {
+	case got.Again:
 		r.out.say("Just this was saved already, by a try before.")
-	} else {
+	case r.command != cmdTake && (r.command != cmdGive || got.Item.Owner != ""):
 		r.hearers(&got)
 	}
 	if res, err := r.paths(); err == nil {
@@ -217,28 +307,32 @@ func (r *run) oneItem(ctx context.Context, fs *flag.FlagSet, args []string, most
 	return at.item, err
 }
 
+// How long the text of a message can be, and of a document.
 const (
-	maxText = 64 << 10
-	// maxRead is more than a text of maxText can take: in UTF-16 and with the line ends of
-	// Windows it has four times its size, and a first line that names its item.
-	maxRead = 4*maxText + 1<<10
+	maxText     = 64 << 10
+	maxDocument = 2 << 20
 )
+
+// maxRead is more than a text of so many bytes can take: in UTF-16 and with the line ends of
+// Windows it has four times its size, and a first line that names its item.
+func maxRead(most int) int { return 4*most + 1<<10 }
 
 var errNoText = usageError("there is no text: give it on stdin, as in `echo '<text>' | grelot ...`, or with --file=<file>")
 
-// textOf is the text of a command, from a file or from stdin. It waits for nobody to type.
-func (r *run) textOf(file string) (string, error) {
+// textOf is the text of a command, of so many bytes at most, from a file or from stdin. It waits
+// for nobody to type.
+func (r *run) textOf(file string, most int) (string, error) {
 	from, what := r.piped, "stdin"
 	if file != "" {
-		from, what = func() ([]byte, error) { return readText(file) }, "the file"
+		from, what = func(most int) ([]byte, error) { return readText(file, most) }, "the file"
 	}
-	data, err := from()
+	data, err := from(maxRead(most))
 	text := strings.ReplaceAll(string(jsonfile.Text(data)), "\r\n", "\n")
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%s cannot be read: %w", what, err)
-	case len(data) >= maxRead || len(marked.ReplaceAllString(text, "")) > maxText:
-		return "", errors.New("the text has more than 64 KiB. Shorten it, or push it and say where it lies")
+	case len(data) >= maxRead(most) || len(marked.ReplaceAllString(text, "")) > most:
+		return "", fmt.Errorf("the text has more than %s. Shorten it, or push it and say where it lies", size(most))
 	case strings.TrimSpace(text) == "":
 		return "", errNoText
 	case !utf8.ValidString(text):
@@ -247,13 +341,21 @@ func (r *run) textOf(file string) (string, error) {
 	return text, nil
 }
 
-func readText(file string) ([]byte, error) {
+// size is a number of bytes in words.
+func size(bytes int) string {
+	if bytes >= 1<<20 {
+		return fmt.Sprintf("%.3g MiB", float64(bytes)/(1<<20))
+	}
+	return fmt.Sprintf("%d KiB", (bytes+1<<10-1)>>10)
+}
+
+func readText(file string, most int) ([]byte, error) {
 	f, err := os.Open(file) //nolint:gosec // the caller names its own file
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, maxRead))
+	return io.ReadAll(io.LimitReader(f, int64(most)))
 }
 
 // firstByte is how long something may take to arrive on stdin. Some tools leave it open, and
@@ -261,13 +363,13 @@ func readText(file string) ([]byte, error) {
 var firstByte = 10 * time.Second
 
 // piped reads stdin, and nothing from a terminal.
-func (r *run) piped() ([]byte, error) {
+func (r *run) piped(most int) ([]byte, error) {
 	if f, ok := r.Stdin.(*os.File); ok {
 		if info, err := f.Stat(); err != nil || info.Mode()&os.ModeCharDevice != 0 {
 			return nil, nil
 		}
 	}
-	in, began := bufio.NewReader(io.LimitReader(r.Stdin, maxRead)), make(chan struct{})
+	in, began := bufio.NewReader(io.LimitReader(r.Stdin, int64(most))), make(chan struct{})
 	go func() { _, _ = in.Peek(1); close(began) }()
 	select {
 	case <-began:

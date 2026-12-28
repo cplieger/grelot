@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -23,18 +24,20 @@ import (
 const (
 	// defaultTimeout bounds a call with its repeats when it sets none.
 	defaultTimeout = 15 * time.Second
-	// clientTimeout is above every call's own: the longest text, on the slowest line.
-	clientTimeout = 10 * time.Minute
+	// clientTimeout is above every call's own: the longest document, on the slowest line.
+	clientTimeout = 2 * time.Hour
 	// slowest is how many bytes a second a line carries at the least. A call gets the time
 	// for its size on top.
 	slowest = 2 << 10
-	// maxResponse holds a page of the inbox with a text of 64 KiB, however it is written in
-	// JSON, several times over.
-	maxResponse = 8 << 20
+	// maxResponse holds the longest document, however it is written in JSON, with what lies in it.
+	maxResponse = 32 << 20
 	// retryDelay is the first pause before a repeat, and retryMost the longest. A command
 	// waits for it.
 	retryDelay = 250 * time.Millisecond
 	retryMost  = 2 * time.Second
+	// leastTry is how much time has to be left for one more try. One with less would only hide what
+	// the last one has said.
+	leastTry = time.Second
 )
 
 // API makes the calls of one command.
@@ -179,14 +182,13 @@ func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 		t.lasts, all = t.lasts/2, 2
 	}
 	t.lasts += time.Duration(len(t.body)) * time.Second / slowest
-	callCtx, cancel := context.WithTimeout(ctx, time.Duration(all)*t.lasts)
-	defer cancel()
+	until := time.Now().Add(time.Duration(all) * t.lasts)
 	for {
-		body, err := a.try(callCtx, t, out)
+		body, err := a.try(ctx, t, min(t.lasts, time.Until(until)), out)
 		if err != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if wait, again := t.again(err); again && !a.Once && sleep(callCtx, wait) == nil {
+		if wait, again := t.again(err); again && !a.Once && wait+leastTry < time.Until(until) && sleep(ctx, wait) == nil {
 			continue
 		}
 		if gone, ok := errors.AsType[*UnreachableError](err); ok {
@@ -247,9 +249,25 @@ var mayHaveRun = map[string]bool{codeInFlight: true, "internal_error": true, "ou
 // nothingRan are the refusals of a server that will do it in a moment.
 var nothingRan = map[string]bool{"store_unavailable": true, "accounts_unavailable": true, "internal_not_run": true}
 
-func (a *API) try(ctx context.Context, c *tries, out any) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.lasts)
-	defer cancel()
+// flow is an answer that has more time as long as something of it comes.
+type flow struct {
+	io.Reader
+	over *time.Timer
+}
+
+func (f *flow) Read(p []byte) (int, error) {
+	n, err := f.Reader.Read(p)
+	if n > 0 {
+		f.over.Reset(defaultTimeout)
+	}
+	return n, err
+}
+
+func (a *API) try(ctx context.Context, c *tries, lasts time.Duration, out any) ([]byte, error) {
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	over := time.AfterFunc(lasts, func() { end(context.DeadlineExceeded) })
+	defer over.Stop()
 	var sent atomic.Bool
 	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sent.Store(true) }}
 	req, err := a.request(httptrace.WithClientTrace(ctx, trace), c)
@@ -264,7 +282,7 @@ func (a *API) try(ctx context.Context, c *tries, out any) ([]byte, error) {
 		return nil, gone(err)
 	}
 	defer resp.Body.Close()
-	body, err := readLimited(resp.Body, maxResponse)
+	body, err := readLimited(&flow{resp.Body, over}, maxResponse)
 	if err != nil {
 		return nil, gone(err)
 	}

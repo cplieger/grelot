@@ -69,6 +69,12 @@ func (c *cast) reply(by string, to int64, text string) store.Posted {
 	return p
 }
 
+// save gives a document another text.
+func (c *cast) save(by string, id int64, text string) store.Posted {
+	c.t.Helper()
+	return c.change(by, id, text)
+}
+
 // work turns an item into open work with an owner, as a later part will.
 func (c *cast) work(id int64, owner string) int64 {
 	c.t.Helper()
@@ -246,6 +252,105 @@ func TestWaking(t *testing.T) {
 				return c.reply("eve", p.Item.ID, "@ann/scout good")
 			},
 			heard{woken: why{"ann": rule.Answered}, quiet: why{}},
+		},
+		"a new document at a path": {
+			func(c *cast) store.Posted {
+				p, err := c.Post(c.t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "a plan", Text: "@eve", Document: true})
+				ok(c.t, err)
+				return p
+			},
+			heard{woken: with(following, why{"eve": rule.Named}), quiet: atPath},
+		},
+		"a document, answered": {
+			func(c *cast) store.Posted { return c.reply("eve", c.document("ann", atX, "").ID, "why?") },
+			heard{woken: why{"ann": rule.Answered}, quiet: why{}},
+		},
+		"something added to one's own document": {
+			func(c *cast) store.Posted { return c.reply("ann", c.document("ann", atX, "@eve").ID, "a remark") },
+			heard{woken: why{}, quiet: why{}},
+		},
+		"put inside a document that somebody else has now": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				c.put("update items set owner = ? where id = ?", c.id["joe"], d)
+				return c.reply("eve", c.post("far", store.Where{Inside: d}, "").Item.ID, "yes")
+			},
+			heard{woken: why{"far": rule.Answered, "joe": rule.Keeps}, quiet: why{}},
+		},
+		"a document that is saved, for those who had it": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "for @eve").ID
+				c.read("eve")
+				return c.save("ann", d, "a new text for @eve")
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
+		"a document that is saved, and calls somebody for the first time": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "for @eve").ID
+				c.read("works")
+				return c.save("ann", d, "for @eve, @works, @joe, @follows and @nobody")
+			},
+			heard{woken: why{"works": rule.Named, "joe": rule.Named, "follows": rule.Named}, quiet: why{}, missing: []string{"nobody"}},
+		},
+		"a document that calls again whom it called before": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				c.save("ann", d, "for @eve")
+				c.save("ann", d, "for nobody")
+				return c.save("ann", d, "for @eve")
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
+		"a document that the user saves": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				c.save("user", d, "as I want it")
+				return c.save("user", d, "as I want it, @eve")
+			},
+			heard{woken: why{"ann": rule.Changed, "eve": rule.Named}, quiet: why{}},
+		},
+		"a document that is given to somebody": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				c.read("works")
+				return c.hand("ann", d, "works")
+			},
+			heard{woken: why{"works": rule.Given}, quiet: why{}},
+		},
+		"a document that is given to nobody": {
+			func(c *cast) store.Posted { return c.hand("ann", c.document("ann", atX, "").ID, "") },
+			heard{woken: why{}, quiet: why{}},
+		},
+		"a document that is taken": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "").ID
+				c.hand("ann", d, "")
+				return c.take("eve", d)
+			},
+			heard{woken: why{}, quiet: why{}},
+		},
+		"a private document that is given": {
+			func(c *cast) store.Posted {
+				return c.hand("ann", c.document("ann", store.Where{To: []string{"eve", "far"}}, "").ID, "far")
+			},
+			heard{woken: why{"far": rule.Given}, quiet: why{}},
+		},
+		"a document that is given to the user": {
+			func(c *cast) store.Posted { return c.hand("ann", c.document("ann", atX, "").ID, "user") },
+			heard{woken: why{"user": rule.Given}, quiet: why{}},
+		},
+		"a document that is given by an old name": {
+			func(c *cast) store.Posted {
+				_, err := c.Set(c.t.Context(), c.id["joe"], store.Details{Name: "jim"})
+				ok(c.t, err)
+				return c.hand("ann", c.document("ann", atX, "").ID, "joe")
+			},
+			heard{woken: why{"jim": rule.Given}, quiet: why{}},
+		},
+		"a private document that calls one who cannot read it": {
+			func(c *cast) store.Posted { return c.save("ann", c.document("ann", toEve, "").ID, "for @joe") },
+			heard{woken: why{}, quiet: why{}, cannot: []string{"joe"}},
 		},
 		"one whose name has ended is not at the path any more, but gets what is for it": {
 			func(c *cast) store.Posted {

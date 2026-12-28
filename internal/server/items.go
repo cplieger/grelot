@@ -17,26 +17,29 @@ import (
 	"github.com/cplieger/grelot/internal/wire"
 )
 
-// bodyMost lets a text of 64 KiB through however it is written in JSON.
-const bodyMost = 6*64<<10 + 64<<10
+const pathItems = "/items"
+
+// bodyMost lets a document of 2 MiB through however it is written in JSON.
+const bodyMost = 6*2<<20 + 64<<10
 
 func itemRows() []row {
 	return []row{
 		creates(row{
 			helpers: true,
-			Name:    "items.create", Method: http.MethodPost, Path: "/items", MaxBody: bodyMost, Summary: "Post something new, or answer",
+			Name:    "items.create", Method: http.MethodPost, Path: pathItems, MaxBody: bodyMost, Summary: "Post something new, or answer",
 			Description: explained("Wakes those it is sent to, those who follow the place, and those it names with @ in its title or text. An answer wakes who wrote what it answers, who has the item it lies in, and who follows that. Send each with an Idempotency-Key of its own. Sent again with the same one within ten minutes, also after a restart of the server, it is there once and gets the first answer. A key counts for the session and the helper that sent it.",
 				"`path`, `to`, `here`, `everyone`, `in`: where it lies. Just one is given: a path, the names of agents, all agents on the same machine, everyone, or the number of an item to put it in.",
 				"`answers`: the number of what it answers. It lies where that lies then, and none of the fields above is given, nor a title.",
 				"`title`: one line of at most 200 characters.",
-				"`text`: Markdown, at most 64 KiB. Who is named with @ outside of code and quoted lines is woken.",
+				"`text`: Markdown, at most 64 KiB, or 2 MiB for a document. Who is named with @ outside of code and quoted lines is woken.",
 				"`keep_ms`: how long a message stays after the last word in it, three days when it is left out.",
+				"`document`: true for a document. Whoever posts it has it, for a helper its agent.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep},
 		}, (*Server).post),
 		answers(row{
 			helpers: true,
-			Name:    "items.list", Method: http.MethodGet, Path: "/items", List: true, Summary: "List items, or search",
+			Name:    "items.list", Method: http.MethodGet, Path: pathItems, List: true, Summary: "List items, or search",
 			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
 				"`at`, `with`, `by`, `everyone`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, or true for what was sent to everyone.",
 				"`find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.",
@@ -46,7 +49,7 @@ func itemRows() []row {
 		}, (*Server).items),
 		answers(row{
 			helpers: true,
-			Name:    "items.get", Method: http.MethodGet, Path: "/items/{id}", Summary: "Open an item",
+			Name:    "items.get", Method: http.MethodGet, Path: pathItems + "/{id}", Summary: "Open an item",
 			Description: explained("Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.",
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end.",
@@ -56,18 +59,33 @@ func itemRows() []row {
 		}, (*Server).open),
 		answers(row{
 			helpers: true,
-			Name:    "items.save", Method: http.MethodPut, Path: "/items/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change a message",
-			Description: explained("Gives a message another title or text, by its author and within an hour. If-Match says from which state, by its tag. Who had read it gets it once more. Sent again with the same tag and the same body after its answer was lost, it is saved once.",
-				"`title`, `text`: what is left out stays as it was.",
+			Name:    "items.save", Method: http.MethodPut, Path: pathItems + "/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change an item",
+			Description: explained("Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.",
+				"`title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.",
+				"`document`: true makes a document of a message.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
-			Name:    "items.drop", Method: http.MethodPost, Path: "/items/{id}/drop", Summary: "Take a message back",
-			Description: "Takes title and text away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back.",
-			Codes:       []errcode.Code{store.NoItem, store.NotYours, store.NoMessage, store.TakenBack, store.HourOver},
+			Name:    "items.drop", Method: http.MethodPost, Path: pathItems + "/{id}/drop", Summary: "Take an item back",
+			Description: "Takes title and text away: of a message by its author and within an hour, of a document by its owner and the user at any time. The answers of others stay, and a document is a message from then on. A second time it says that it was taken back.",
+			Codes:       []errcode.Code{store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver},
 		}, (*Server).drop),
+		once(row{
+			helpers: true,
+			Name:    "items.take", Method: http.MethodPost, Path: pathItems + "/{id}/take", Summary: "Take over a document",
+			Description: "Makes a document that nobody has the one of the agent that calls. It has nobody when the name of its owner has ended, or when it was given to nobody. When somebody has it, the refusal says who. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.",
+			Codes:       []errcode.Code{store.NoItem, store.HasOwner, store.NoDocument},
+		}, (*Server).take),
+		once(row{
+			helpers: true,
+			Name:    "items.give", Method: http.MethodPost, Path: pathItems + "/{id}/give", Summary: "Give a document to somebody",
+			Description: explained("Makes a document somebody else's, by its owner or the user, and wakes them. The `tag` stays. Send it with an Idempotency-Key.",
+				"`to`: an agent that can read it, or user. Left out, nobody has it, and others can take it.",
+			),
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.NotYours, store.NotTaken, store.CannotRead, store.NoDocument},
+		}, (*Server).give),
 	}
 }
 
@@ -81,7 +99,7 @@ func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.N
 	}
 	n := store.New{
 		Last: last,
-		By:   me.who(), Title: string(b.Title), Text: string(b.Text), Keep: time.Duration(b.KeepMS) * time.Millisecond,
+		By:   me.who(), Title: string(b.Title), Text: string(b.Text), Keep: time.Duration(b.KeepMS) * time.Millisecond, Document: b.Document,
 		Where: store.Where{Path: string(b.Path), Inside: int64(b.In), Here: b.Here, Everyone: b.Everyone},
 	}
 	for _, name := range b.To {
@@ -110,6 +128,7 @@ func onlyAnswers(b *wire.NewItem) error {
 		{"everyone", b.Everyone, errcode.FieldDuplicate},
 		{"title", b.Title != "", errcode.FieldUnknown},
 		{"keep_ms", b.KeepMS != 0, errcode.FieldUnknown},
+		{"document", b.Document, errcode.FieldUnknown},
 	} {
 		if f.given {
 			return &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: []errcode.Field{{Path: f.name, Code: f.problem}}}
@@ -121,7 +140,7 @@ func onlyAnswers(b *wire.NewItem) error {
 func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.ChangeItem]) (wire.Posted, error) {
 	p, err := s.store.Change(ctx, store.Edit{
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
-		Attempt: httpwire.Attempt(ctx),
+		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document,
 	})
 	return postedOf(p), err
 }
@@ -129,6 +148,26 @@ func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, no
 func (s *Server) drop(ctx context.Context, me *caller, c call[wire.ItemRef, none, none]) (wire.Posted, error) {
 	p, err := s.store.Drop(ctx, me.who(), int64(c.Params.ID))
 	return postedOf(p), err
+}
+
+func (s *Server) take(ctx context.Context, me *caller, c call[wire.ItemRef, none, none]) (wire.Posted, error) {
+	return handed(ctx, me, store.Hand{Item: int64(c.Params.ID)}, s.store.Take)
+}
+
+func (s *Server) give(ctx context.Context, me *caller, c call[wire.ItemRef, none, wire.GiveItem]) (wire.Posted, error) {
+	return handed(ctx, me, store.Hand{Item: int64(c.Params.ID), To: string(c.Body.To)}, s.store.Give)
+}
+
+// handed keeps its answer in the save that gives a document another owner.
+func handed(ctx context.Context, me *caller, h store.Hand, do func(context.Context, store.Hand) (store.Posted, error)) (out wire.Posted, err error) {
+	h.By = me.who()
+	h.Last = func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, st store.Standing) error {
+		out = postedOf(p)
+		out.Say(me.stands(st))
+		return storewire.Keep(ctx, tx, out, nil)
+	}
+	_, err = do(ctx, h)
+	return out, err
 }
 
 type (
@@ -191,9 +230,9 @@ func itemsOf(all []store.Item) []wire.Item {
 
 func itemOf(i *store.Item) wire.Item {
 	out := wire.Item{
-		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Title: i.Title, Text: i.Text,
+		CreatedAt: i.Created, SaidAt: i.Said, EndsAt: moment(i.Ends), Author: i.Author, Owner: i.Owner, Title: i.Title, Text: i.Text,
 		Path: i.At.Path, To: i.At.To, Everyone: i.At.Everyone,
-		ID: wire.Number(i.ID), Answers: wire.Number(i.Answers), TextBytes: wire.Count(i.Size), Count: wire.Count(i.Count), TakenBack: i.TakenBack,
+		ID: wire.Number(i.ID), Answers: wire.Number(i.Answers), TextBytes: wire.Count(i.Size), Count: wire.Count(i.Count), Document: i.Document, TakenBack: i.TakenBack,
 	}
 	if i.Parent != 0 {
 		out.In, out.Root, out.RootTitle = wire.Number(i.Parent), wire.Number(i.Root), i.RootTitle

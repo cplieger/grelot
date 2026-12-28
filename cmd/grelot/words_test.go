@@ -33,7 +33,7 @@ func TestHelp_everythingIsThereOrComes(t *testing.T) {
 	if got := ann.ok("", "help").out; got != text {
 		t.Errorf("grelot help prints %d bytes, and the manual has %d", len(got), len(text))
 	}
-	later := []string{"take", "give", "done"}
+	later := []string{"done"}
 	seen := 0
 	for _, m := range regexp.MustCompile("`grelot ([a-z]+)([^`]*)`").FindAllStringSubmatch(text, -1) {
 		command, rest := m[1], m[2]
@@ -131,7 +131,7 @@ func TestJSON(t *testing.T) {
 	for want, r := range map[string]result{
 		"no grelot server (403)": behind.run("", "who", "--json").ends(1),
 		"name the place":         ann.run("", "post", "--json").ends(2),
-		"does not have `take`":   ann.run("", "--json", "take").ends(2),
+		"does not have `done`":   ann.run("", "--json", "done").ends(2),
 	} {
 		var said struct{ Code, Message string }
 		if err := json.Unmarshal([]byte(r.out), &said); err != nil || said.Code == "" || !strings.Contains(said.Message, want) || r.err != "" || strings.Contains(r.out, theKey) {

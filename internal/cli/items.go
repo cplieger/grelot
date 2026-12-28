@@ -110,21 +110,39 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	if why != "" {
 		head += " · " + why
 	}
-	r.out.say("%s", theirs(head, i.RootTitle))
+	r.out.say("%s", theirs(head+whose(i), i.RootTitle))
 	if i.TakenBack {
 		r.out.say("  (its author took it back)")
 		return
 	}
 	lines, _ := linesOf(i)
+	cut := int(i.TextBytes) > len(i.Text) // only the beginning is there, and its last line may be a part of one
+	if cut && len(lines) > 1 {
+		lines = lines[:len(lines)-1]
+	}
 	if from >= len(lines) {
 		from = 0
 	}
 	rest := lines[from:]
 	n := fitting(rest, room)
 	r.out.quote(rest[:n])
-	if left := len(rest) - n; left > 0 {
+	switch left := len(rest) - n; {
+	case cut:
+		r.out.say("  This is the beginning, of %s. It goes on: %s", size(int(i.TextBytes)), r.more(i.ID, moreLine, from+n))
+	case left > 0:
 		r.out.say("  %s more: %s", count(left, "line"), r.more(i.ID, moreLine, from+n))
 	}
+}
+
+// whose says of a document who has it.
+func whose(i *wire.Item) string {
+	switch {
+	case !i.Document:
+		return ""
+	case i.Owner == "":
+		return fmt.Sprintf(" · a document that nobody has: `grelot take %d`", i.ID)
+	}
+	return " · a document of @" + i.Owner
 }
 
 // What --more goes on with: a line of a text, or what lies behind an item in another.
@@ -184,6 +202,7 @@ func (r *run) oneLine(i *wire.Item, path string) {
 	if i.Count > 0 {
 		known += fmt.Sprintf(" · %d in it", i.Count)
 	}
+	known += whose(i)
 	line, _ := inOneLine(i, known, 200)
 	r.out.say("%s", line)
 }

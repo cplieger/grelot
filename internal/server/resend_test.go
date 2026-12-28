@@ -17,8 +17,8 @@ import (
 )
 
 // resend plays a client whose answer to a write is lost, against a server that starts again in
-// between. made is what is there before.
-func resend(t *testing.T, made func(*lab), w *httpwiretest.Rewrite) {
+// between. made is what is there before, and l the server that runs now.
+func resend(t *testing.T, l *lab, made func(*lab), w *httpwiretest.Rewrite) {
 	t.Helper()
 	dir, key := t.TempDir(), sealed.NewEphemeral()
 	var open *store.Store
@@ -42,8 +42,8 @@ func resend(t *testing.T, made func(*lab), w *httpwiretest.Rewrite) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if first {
-			made(&lab{Server: s, t: t})
+		if l.Server = s; first {
+			made(l)
 		}
 		return s.api
 	}
@@ -68,10 +68,14 @@ func TestResend(t *testing.T) {
 		return with(asks("ann", method, path, body), wire.HeaderAs, "scout")
 	}
 	twoMachines := func(l *lab) {
-		l.register("ann")
+		l.register("ann", "eve")
 		r := with(l.request("ann", "POST", "/api/register", wire.Register{Name: "far", Description: "works"}), wire.HeaderMachine, "two")
 		httpwiretest.Contract(l.t, l.api, []httpwiretest.Case{{Row: "agents.register", Request: r}})
 		say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a title", Text: "a text"})
+		for range 2 {
+			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a plan", Text: "a text", Document: true})
+		}
+		say[wire.Posted](l, "ann", "POST", "/api/items/3/give", wire.GiveItem{})
 	}
 	onAnotherMachine := func(r *http.Request) *http.Request { return with(r, wire.HeaderMachine, "two") }
 	reads := []*http.Request{asks("ann", "GET", "/api/items/1", nil), asks("ann", "GET", "/api/items?by=ann", nil), asks("ann", "GET", "/api/items?at=/workspace/x", nil)}
@@ -86,11 +90,23 @@ func TestResend(t *testing.T) {
 			Change: asks("ann", "POST", "/api/items", wire.NewItem{Answers: 1, Text: "said otherwise"}),
 			Other:  onAnotherMachine, Reads: reads,
 		},
+		"a document that is given": {
+			Write:  asks("ann", "POST", "/api/items/2/give", wire.GiveItem{To: "eve"}),
+			Change: asks("ann", "POST", "/api/items/2/give", wire.GiveItem{To: "far"}),
+			Other:  onAnotherMachine, Reads: append([]*http.Request{asks("ann", "GET", "/api/items/2", nil), asks("eve", "GET", "/api/inbox", nil)}, reads...),
+		},
+		"a document that is taken": {
+			Write: asks("eve", "POST", "/api/items/3/take", nil),
+			Other: func(r *http.Request) *http.Request {
+				return with(with(r, wire.HeaderMachine, "two"), wire.HeaderSession, "claude:ann")
+			},
+			Reads: []*http.Request{asks("ann", "GET", "/api/items/3", nil)},
+		},
 	} {
-		t.Run(name, func(t *testing.T) { resend(t, twoMachines, w) })
+		t.Run(name, func(t *testing.T) { resend(t, &lab{t: t}, twoMachines, w) })
 	}
 	t.Run("a change of a message", func(t *testing.T) {
-		resend(t, func(l *lab) {
+		resend(t, &lab{t: t}, func(l *lab) {
 			l.register("ann")
 			r := with(l.request("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a title", Text: "a text"}), wire.HeaderAs, "scout")
 			httpwiretest.Contract(l.t, l.api, []httpwiretest.Case{{Row: "items.create", Request: r}})
@@ -100,6 +116,20 @@ func TestResend(t *testing.T) {
 			Other:  func(r *http.Request) *http.Request { return with(r, wire.HeaderAs, "") }, // an agent speaks for its helper
 			Reads:  reads,
 			Beside: []*http.Request{scouts("POST", "/api/items", wire.NewItem{Answers: 1, Text: "an answer"})},
+		})
+	})
+	t.Run("a document that is saved", func(t *testing.T) {
+		l := &lab{t: t}
+		resend(t, l, func(l *lab) {
+			l.register("ann", "eve")
+			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a plan", Text: "a text", Document: true})
+		}, &httpwiretest.Rewrite{
+			Write:  asks("ann", "PUT", "/api/items/1", wire.ChangeItem{Text: new(wire.Text("another text, @eve"))}),
+			Change: asks("ann", "PUT", "/api/items/1", wire.ChangeItem{Text: new(wire.Text("a third text"))}),
+			Other:  func(r *http.Request) *http.Request { return with(r, wire.HeaderAs, "scout") },
+			Reads:  append([]*http.Request{asks("eve", "GET", "/api/items/1", nil), asks("eve", "GET", "/api/inbox", nil)}, reads[1:]...),
+			Beside: []*http.Request{asks("eve", "POST", "/api/items", wire.NewItem{Answers: 1, Text: "a remark"}), asks("ann", "POST", "/api/items/1/take", nil)},
+			Revoke: func() { say[wire.Posted](l, "ann", "POST", "/api/items/1/give", wire.GiveItem{To: "eve"}) },
 		})
 	})
 }

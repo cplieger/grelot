@@ -65,12 +65,16 @@ create table items(
   created_at integer not null, revision integer not null default 1,
   -- the newest change: when, by whom, the state it was made from and the mark of the call
   changed_at integer, changed_by integer references agents(id) on delete no action, changed_from text, attempt text,
+  -- what lists and inboxes show of a document, so that none of them reads all of it
+  beginning text generated always as (iif(document = 1, substr(text, 1, 4000), null)) stored,
   -- The long ones last: what stands before them is read without them.
   choices text, result text, title text not null, text text not null,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
-  check(path is null or everyone = 0)
+  check(path is null or everyone = 0),
+  check(document + (state is not null) + asks <= 1), -- each has a rule of its own for who changes it and when it ends
+  check(document = 0 or keep is null)
 ) strict;
 create index items_root on items(root);
 create index items_work on items(root, state, finished_at) where state is not null;

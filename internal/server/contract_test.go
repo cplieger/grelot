@@ -53,6 +53,11 @@ func TestContract(t *testing.T) {
 		{"inbox.read", l.request("eve", "POST", "/api/inbox/read", page())},
 		{"items.get", l.request("ann", "GET", "/api/items/1", nil)},
 		{"items.save", change},
+		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a plan", Document: true})},
+		{"items.give", l.request("ann", "POST", "/api/items/3/give", wire.GiveItem{})},
+		{"items.give", l.request("ann", "POST", "/api/items/3/give", wire.GiveItem{To: "eve"})},
+		{"items.take", l.request("eve", "POST", "/api/items/3/take", nil)},
+		{"items.take", l.request("ann", "POST", "/api/items/3/take", nil)},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
 		{"inbox.get", l.request("eve", "GET", "/api/inbox?again=true", nil)},
@@ -82,7 +87,7 @@ func TestBounds(t *testing.T) {
 	top := func(_, hi int) int { return hi }
 	for name, b := range map[string]struct{ says, rule int }{
 		"a path":        {top(wire.Path("").Bytes()), rule.MaxPath},
-		"a text":        {top(wire.Text("").Bytes()), rule.MaxText},
+		"a text":        {top(wire.Text("").Bytes()), rule.MaxDocument},
 		"a title":       {top(wire.Line("").Bytes()) / 4, max(rule.MaxTitle, rule.MaxDescription)},
 		"an open item":  {int(top64(wire.Limit(0).Range())), 1000},
 		"one more path": {top(wire.Places{}.Count()), 64},
@@ -94,7 +99,7 @@ func TestBounds(t *testing.T) {
 	if lo, hi := wire.Name("").Bytes(); rule.ValidName("a") || !rule.ValidName("ab") || lo != 2 || hi != 48 {
 		t.Errorf("a name has %d to %d letters", lo, hi)
 	}
-	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack} {
+	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack, rule.Given} {
 		if !slices.Contains(wire.Why("").Values(), string(why)) {
 			t.Errorf("the reason %q is not in the list", why)
 		}

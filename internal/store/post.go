@@ -30,6 +30,8 @@ type New struct {
 	Where Where
 	Keep  time.Duration // how long a message stays after the last word in it, when not [rule.MessageLasts]
 	Last  Last
+	// Document: it is no message but a document, and its author has it.
+	Document bool
 }
 
 // Reply is something to say to an item.
@@ -93,7 +95,7 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 	if in.depth == rule.MaxDepth {
 		return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
 	}
-	return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, parent: in.id, depth: in.depth + 1}, calls)
+	return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, document: n.Document, parent: in.id, depth: in.depth + 1}, calls)
 }
 
 // Reply says something to an item. An answer to an answer lies beside it.
@@ -101,7 +103,7 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 	if strings.TrimSpace(r.Text) == "" {
 		return Posted{}, invalid("text", errcode.FieldRequired)
 	}
-	if err := checkText(r.Text); err != nil {
+	if err := checkText(r.Text, false); err != nil {
 		return Posted{}, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
@@ -138,10 +140,10 @@ func (n *New) check() error {
 	switch {
 	case n.Keep < 0:
 		return invalid("keep_ms", errcode.FieldMalformed)
-	case n.Keep > 0 && n.Where.Inside != 0: // it stays as long as what it lies in
+	case n.Keep > 0 && (n.Where.Inside != 0 || n.Document): // it stays as long as what it lies in, or until it is dropped
 		return invalid("keep_ms", errcode.FieldUnknown)
 	}
-	return checkText(n.Text)
+	return checkText(n.Text, n.Document)
 }
 
 // check refuses all but one place.
@@ -167,10 +169,14 @@ func (at Where) check() error {
 	return nil
 }
 
-func checkText(s string) error {
+func checkText(s string, document bool) error {
+	most := rule.MaxText
+	if document {
+		most = rule.MaxDocument
+	}
 	switch {
-	case len(s) > rule.MaxText:
-		return tooLong("text", rule.MaxText, errcode.RangeBytes)
+	case len(s) > most:
+		return tooLong("text", most, errcode.RangeBytes)
 	case !utf8.ValidString(s), strings.ContainsRune(s, 0): // SQLite cuts a text at a zero
 		return invalid("text", errcode.FieldMalformed)
 	}
@@ -203,8 +209,8 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls people) (Posted
 	if err != nil {
 		return Posted{}, err
 	}
-	id, _, err := one[int64](ctx, w, `insert into items(root, author, helper, path, everyone, title, text, keep, said_at, created_at)
-		values(0, ?, ?, ?, ?, ?, ?, ?, ?8, ?8) returning id`, n.By.Agent, n.By.Helper, orNull(n.Where.Path), n.Where.Everyone, n.Title, n.Text, orNull(millis(n.Keep)), w.now)
+	id, _, err := one[int64](ctx, w, `insert into items(root, author, helper, path, everyone, title, text, keep, said_at, created_at, document, owner)
+		values(0, ?1, ?, ?, ?, ?, ?, ?, ?8, ?8, ?9, iif(?9, ?1, null)) returning id`, n.By.Agent, n.By.Helper, orNull(n.Where.Path), n.Where.Everyone, n.Title, n.Text, orNull(millis(n.Keep)), w.now, n.Document)
 	if err == nil {
 		err = w.run(ctx, "update items set root = id where id = ?", id)
 	}
@@ -254,12 +260,13 @@ func (w work) receivers(ctx context.Context, me Agent, to Where, calls *people) 
 
 // leaf is an item to be put inside another.
 type leaf struct {
-	by      rule.Who
-	title   string
-	text    string
-	parent  int64
-	answers int64
-	depth   int
+	by       rule.Who
+	title    string
+	text     string
+	parent   int64
+	answers  int64
+	depth    int
+	document bool
 }
 
 // add puts an item inside another. to is the one it was said to, which is the one
@@ -271,19 +278,19 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (Posted, e
 	}
 	e := rule.Event{By: l.by, Readers: to.readers, Named: calls.who, Keeper: []rule.Who{rule.Keeper(above)}}
 	if l.answers != 0 {
-		e.Answered = []rule.Who{to.author}
+		e.Answered = []rule.Who{to.Author}
 	}
 	e.Follow, err = each[int64](ctx, w, followersOf, list(ids))
-	if err == nil && !to.holds && l.by.Is(to.author) {
+	if err == nil && !to.holds && l.by.Is(to.Author) {
 		e.Had, err = w.had(ctx, to.id)
 	}
 	if err != nil {
 		return Posted{}, err
 	}
-	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at)
-		values(?, ?, ?, ?, ?, ?, ?, ?, ?9, ?9) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now)
+	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner)
+		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null)) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document)
 	if err == nil {
-		err = w.run(ctx, "update items set said_at = ? where id = ?", w.now, to.root)
+		err = w.word(ctx, to.root)
 	}
 	if err != nil {
 		return Posted{}, err

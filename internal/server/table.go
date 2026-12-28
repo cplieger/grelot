@@ -41,6 +41,13 @@ func answers[P, Q, B, A any](r row, h handler[P, Q, B, A]) row {
 	return r
 }
 
+// once is the same for one that a repeat would do a second time. Its handler keeps the answer, whole,
+// with the status in it.
+func once[P, Q, B, A any](r row, h handler[P, Q, B, A]) row {
+	r.Keyed = true
+	return answers(r, h)
+}
+
 // creates is the same for one that makes something new. A repeat of it gets the answer that
 // its handler has kept, so that has to be whole, with the status in it.
 func creates[P, Q, B, A any](r row, h handler[P, Q, B, httpwire.Status[A]]) row {
@@ -78,7 +85,7 @@ func answer[P, Q, B, A any](ctx context.Context, s *Server, r *row, h handler[P,
 		var nothing A
 		return nothing, refusal(err, r)
 	}
-	if says, ok := any(&a).(interface{ Say(*wire.Status) }); ok {
+	if says, ok := any(&a).(interface{ Say(*wire.Status) }); ok && !r.Keyed {
 		says.Say(s.status(ctx, me))
 	}
 	return a, nil
@@ -147,9 +154,10 @@ var areas = []httpwire.Area{
 		"`same_copy`: the paths where both have the same working copy.",
 	)},
 	{Name: "me", Description: "The agent that calls."},
-	{Name: "items", Description: explained("Messages, answers and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:",
+	{Name: "items", Description: explained("Messages, answers, documents and all else that is written. An item lies at a path, with certain agents, with everyone, or in another item. It has:",
 		"`id`, `title`, `text`, `created_at`: its number, its words and when it was written. `text_bytes` is the length of the whole text where only its beginning is given.",
 		"`author`: an agent, a helper as agent/helper, or user.",
+		"`document`, `owner`: true for a document, and who has it: an agent or user, left out while nobody does. Only the owner and the user change it, at any time.",
 		"`path`, `to`, `everyone`: where the outermost item lies.",
 		"`in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.",
 		"`count`, `last_word`: how many items lie in it, and the newest of them: when (`at`), `who`, and its title or first `line`.",
@@ -173,6 +181,7 @@ var areas = []httpwire.Area{
 		"`added`: the author adds it to something that the agent had.",
 		"`path`: the agent works at the place.",
 		"`changed`, `takenback`: the agent had it, and it reads differently now or was taken back.",
+		"`given`: it is a document that belongs to the agent now.",
 	)},
 	{Name: "follows", Description: "What wakes the agent that calls when something is new there."},
 	{Name: "events", Description: "The calls of a watcher and of the hook at the end of a turn."},

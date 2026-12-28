@@ -162,6 +162,8 @@ func TestEveryCommand_byWhom(t *testing.T) {
 		{[]string{"reply"}, noKey, noName, works, true},
 		{[]string{"change", "--title", "another"}, noKey, noName, works, true},
 		{[]string{"drop"}, noKey, noName, works, true},
+		{[]string{"take"}, noKey, noName, "is a message", true},
+		{[]string{"give"}, noKey, noName, "is a message", true},
 		{[]string{"follow", "/workspace/x"}, noKey, noName, notIt, false},
 		{[]string{"follow", "/workspace/x", "--stop"}, noKey, noName, notIt, false},
 		{[]string{"watch"}, noKey, noName, "a helper has no inbox of its own", false},

@@ -53,6 +53,7 @@ type Server struct {
 	api      *httpwire.API
 	stopping chan struct{}
 	endNews  func()
+	guard    *guard
 	key      httpserver.StaticTokenVerifier
 	machines sync.Map // the number of each machine by its name
 	clock    *health.Status
@@ -77,16 +78,16 @@ func New(c Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &guard{s: s, rows: map[string]row{}}
+	s.guard = &guard{s: s, rows: map[string]row{}}
 	var bindings []httpwire.Binding
 	for _, r := range rows() {
-		g.rows[r.Name] = r
+		s.guard.rows[r.Name] = r
 		bindings = append(bindings, r.bind(s))
 	}
 	s.api, err = httpwire.New(table, bindings,
 		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log), httpwire.WithSealer(c.Sealer),
 		httpwire.WithIdempotency(httpwire.IdempotencyOptions{Store: storewire.Answers(func(string) (*sqlitestore.DB, error) { return s.store.DB(), nil })}),
-		httpwire.WithGuard(g), httpwire.WithKeyRate(rate), httpwire.WithHold(newOpen().hold),
+		httpwire.WithGuard(s.guard), httpwire.WithKeyRate(rate), httpwire.WithHold(newOpen().hold),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string {
 			me, ok := p.Ext().(*caller)
 			if !ok {
@@ -105,7 +106,7 @@ func New(c Config) (*Server, error) {
 // Handler serves the API with one line in the log for each call but those of a watcher.
 func (s *Server) Handler() http.Handler {
 	wait := prefix + pathWait
-	return httpserver.Chain(ownKeys(s.api),
+	return httpserver.Chain(s.patient(ownKeys(s.api)),
 		httpserver.Logging(
 			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called),
 			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {

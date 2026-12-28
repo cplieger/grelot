@@ -8,36 +8,43 @@ import (
 	"database/sql"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// Edit is a new title or text for a message. What is nil stays.
+// Edit is what changes about an item. What is nil or not set stays.
 type Edit struct {
 	Title *string
 	Text  *string
 	From  string // the [Item.Tag] it was made from, empty for whatever is there
 	// Attempt is the same for the same change sent again, and for nothing else. Empty for one
 	// that nobody sends again.
-	Attempt string
-	By      rule.Who
-	Item    int64
+	Attempt  string
+	By       rule.Who
+	Item     int64
+	Document bool // a message becomes a document
 }
 
-// Change gives a message another title or text, by its author and within
-// [rule.ChangeWithin]. Who had read it gets it once more, as it reached them. Who
-// had not finds only the new text. Who is called in it and was not woken by it is
-// woken now. It counts as a word. The same change sent again does nothing, unless
-// another one came in between.
+// may says whether it is up to whoever sends the change to make it.
+func (e *Edit) may(i rule.Item) rule.No { return i.Belongs(e.By) }
+
+// Change gives an item another title or text, or makes a document of a message. The same change
+// sent again does nothing, unless another one came in between. A new title or text is a word.
+//
+// Who had read a message gets it once more, as it reached them, and who had not finds only the
+// new text. Who is called in it and was not woken by it is woken now. Of a document hears only
+// who is called in it for the first time, and its owner when the user has saved it.
 func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
-	if err := e.check(); err != nil {
-		return Posted{}, err
+	if e.Title == nil && e.Text == nil && !e.Document {
+		return Posted{}, invalid("", errcode.FieldRequired)
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
-		n, err := w.ownMessage(ctx, e.By, e.Item)
+		n, err := w.reached(ctx, e.By, e.Item)
+		if err == nil {
+			err = n.refuse(e.may(n.Item))
+		}
 		if err != nil {
 			return Posted{}, err
 		}
@@ -50,32 +57,37 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 			p.Item, err = w.as(ctx, n.id)
 			return p, err
 		}
-		if err = n.inTime(w.time()); err == nil && e.From != "" && e.From != last.tag {
+		if err = w.allowed(&n, e); err == nil && e.From != "" && e.From != last.tag {
 			err = refuse(Newer, Facts{Name: last.by, Saved: at(last.at)})
 		}
 		if err != nil {
 			return Posted{}, err
 		}
-		if n.answers != 0 && e.Text != nil && strings.TrimSpace(*e.Text) == "" {
-			return Posted{}, invalid("text", errcode.FieldRequired)
-		}
 		return w.edit(ctx, n, e)
 	})
 }
 
-func (e Edit) check() error {
-	if e.Title == nil && e.Text == nil {
-		return invalid("", errcode.FieldRequired)
+// allowed says whether an item can be changed in this way now. One that becomes a document is one
+// from here on, so that its text can be a longer one, at any time.
+func (w work) allowed(n *node, e Edit) error {
+	if e.Document && !n.Document && !n.TakenBack {
+		n.Document, n.Owner = true, e.By.Agent
+	}
+	if err := n.refuse(n.Change(e.By, w.time())); err != nil {
+		return err
 	}
 	if e.Title != nil {
 		if err := oneLine("title", *e.Title, rule.MaxTitle); err != nil {
 			return err
 		}
 	}
-	if e.Text != nil {
-		return checkText(*e.Text)
+	switch {
+	case e.Text == nil:
+		return nil
+	case (n.answers != 0 || n.Document) && strings.TrimSpace(*e.Text) == "":
+		return invalid("text", errcode.FieldRequired)
 	}
-	return nil
+	return checkText(*e.Text, n.Document)
 }
 
 // change is the last one that was made to an item: the state it left and the one it was made
@@ -92,40 +104,91 @@ func (w work) lastChange(ctx context.Context, id int64) (c change, err error) {
 
 func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 	var hadTitle, hadText string
-	_, err := scanned(ctx, w, []any{&hadTitle, &hadText}, "select title, text from items where id = ?", n.id)
+	var was bool // a document
+	_, err := scanned(ctx, w, []any{&hadTitle, &hadText, &was}, "select title, text, document from items where id = ?", n.id)
 	if err != nil {
 		return Posted{}, err
 	}
 	title, text := *cmp.Or(e.Title, &hadTitle), *cmp.Or(e.Text, &hadText)
-	err = w.run(ctx, "update items set title = ?2, text = ?3, "+changedNow+" where id = ?1", n.id, title, text, w.now, e.By.Agent, orNull(e.From), orNull(e.Attempt))
-	if err == nil && title == hadTitle && text == hadText {
-		var now Item
-		now, err = w.as(ctx, n.id)
-		return Posted{Item: now}, err
+	if n.Document && title == "" {
+		return Posted{}, invalid("title", errcode.FieldRequired)
+	}
+	err = w.run(ctx, "update items set title = ?2, text = ?3, document = ?8, owner = ?9, keep = iif(?8, null, keep), "+changedNow+" where id = ?1",
+		n.id, title, text, w.now, e.By.Agent, orNull(e.From), orNull(e.Attempt), n.Document, orNull(n.Owner))
+	if err != nil {
+		return Posted{}, err
+	}
+	if title == hadTitle && text == hadText && n.Document == was {
+		var p Posted
+		p.Item, err = w.as(ctx, n.id)
+		return p, err
+	}
+	err = w.word(ctx, n.root)
+	if err != nil {
+		return Posted{}, err
+	}
+	names := append(rule.Names(title), rule.Names(text)...)
+	if n.Document {
+		before := append(rule.Names(hadTitle), rule.Names(hadText)...)
+		names = slices.DeleteFunc(names, func(name string) bool { return slices.Contains(before, name) })
+	}
+	calls, err := w.called(ctx, names)
+	if err != nil {
+		return Posted{}, err
+	}
+	news, cannot := rule.Event{By: e.By, Named: calls.who, Readers: n.readers}.Heard()
+	if n.Document {
+		news, err = w.redraft(ctx, n, e.By, news)
+	} else {
+		news, err = w.rewrite(ctx, n, news)
 	}
 	if err != nil {
 		return Posted{}, err
 	}
-	err = w.run(ctx, "update items set said_at = ? where id = ?", w.now, n.root)
+	return w.tell(ctx, n.id, n.root, news, cannot, calls)
+}
+
+// word notes that something was said in a root.
+func (w work) word(ctx context.Context, root int64) error {
+	return w.run(ctx, "update items set said_at = ? where id = ?", w.now, root)
+}
+
+// redraft says who hears that a document was saved, of those it calls now and did not call in the
+// state before.
+func (w work) redraft(ctx context.Context, n node, by rule.Who, called []rule.News) ([]rule.News, error) {
+	before, err := each[int64](ctx, w, "select agent from news where item = ? and why = ?", n.id, rule.Named)
 	if err != nil {
-		return Posted{}, err
+		return nil, err
 	}
+	news := slices.DeleteFunc(called, func(c rule.News) bool { return slices.Contains(before, c.Agent) })
+	if by.Agent == rule.User && n.Owner > rule.User && !slices.ContainsFunc(news, func(c rule.News) bool { return c.Agent == n.Owner }) {
+		news = append(news, rule.News{Agent: n.Owner, Why: rule.Changed, Wakes: true})
+	}
+	return news, w.forget(ctx, n.id, news)
+}
+
+// forget takes an item out of the inboxes of those who hear of it anew.
+func (w work) forget(ctx context.Context, id int64, news []rule.News) error {
+	agents := make([]int64, len(news))
+	for i := range news {
+		agents[i] = news[i].Agent
+	}
+	return w.run(ctx, forgetNews, id, list(agents))
+}
+
+// rewrite says who hears that a message was changed, of those it calls now.
+func (w work) rewrite(ctx context.Context, n node, called []rule.News) ([]rule.News, error) {
 	before, err := w.takeNews(ctx, n.id)
 	if err != nil {
-		return Posted{}, err
+		return nil, err
 	}
-	calls, err := w.called(ctx, append(rule.Names(title), rule.Names(text)...))
-	if err != nil {
-		return Posted{}, err
-	}
-	called, cannot := rule.Event{By: e.By, Named: calls.who, Readers: n.readers}.Heard()
 	news, kept := reread(before, called)
 	for _, k := range kept {
 		if err := w.addNews(ctx, n.id, k); err != nil {
-			return Posted{}, err
+			return nil, err
 		}
 	}
-	return w.tell(ctx, n.id, n.root, news, cannot, calls)
+	return news, nil
 }
 
 // had is one who had an item in its inbox.
@@ -155,63 +218,54 @@ func reread(before []had, called []rule.News) (news, kept []rule.News) {
 	return append(news, called...), kept
 }
 
-// Drop takes a message back, by its author and within [rule.ChangeWithin]. Its
-// title and text are gone, and the answers of others stay. Who had read it hears
-// that, as it reached them. Who had not never hears of it.
+// Drop takes an item back, under the rule of a change. Its title and text are gone, and the
+// answers of others stay. Who had read it hears that, as it reached them. Who had not never hears
+// of it. A document is a message from then on, and to drop it is a word: what others have put into
+// it does not go at once with one that lay still for days.
 func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
-		n, err := w.ownMessage(ctx, by, id)
+		n, err := w.reached(ctx, by, id)
 		if err == nil {
-			err = n.inTime(w.time())
+			err = n.refuse(n.Change(by, w.time()))
 		}
 		if err == nil {
-			err = w.run(ctx, "update items set title = ?2, text = ?3, taken_back_at = ?4, "+changedNow+" where id = ?1", id, "", "", w.now, by.Agent, nil, nil)
+			err = w.run(ctx, "update items set title = ?2, text = ?3, taken_back_at = ?4, document = 0, owner = null, free_at = null, "+changedNow+" where id = ?1",
+				id, "", "", w.now, by.Agent, nil, nil)
+		}
+		if err == nil && n.Document {
+			err = w.word(ctx, n.root)
 		}
 		if err != nil {
 			return Posted{}, err
 		}
-		before, err := w.takeNews(ctx, id)
-		if err == nil {
-			err = w.run(ctx, "delete from news where item = ?", id)
-		}
+		news, err := w.recall(ctx, id)
 		if err != nil {
 			return Posted{}, err
-		}
-		var news []rule.News
-		for _, b := range before {
-			if b.read {
-				news = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes})
-			}
 		}
 		return w.tell(ctx, n.id, n.root, news, nil, people{})
 	})
 }
 
-// ownMessage is a message of the one who asks for it.
-func (w work) ownMessage(ctx context.Context, by rule.Who, id int64) (node, error) {
+// recall takes an item out of every inbox, and says who hears of that.
+func (w work) recall(ctx context.Context, id int64) (news []rule.News, err error) {
+	before, err := w.takeNews(ctx, id)
+	for _, b := range before {
+		if b.read {
+			news = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes})
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return news, w.run(ctx, "delete from news where item = ?", id)
+}
+
+// reached is an item that one who acts can read.
+func (w work) reached(ctx context.Context, by rule.Who, id int64) (node, error) {
 	if _, err := w.speaker(ctx, by); err != nil {
 		return node{}, err
 	}
-	n, err := w.item(ctx, by.Agent, id)
-	switch {
-	case err != nil:
-	case n.holds:
-		err = refuse(NoMessage, Facts{})
-	case !by.Is(n.author):
-		err = refuse(NotYours, Facts{})
-	}
-	return n, err
-}
-
-// inTime refuses a change of a message that comes too late.
-func (n *node) inTime(now time.Time) error {
-	switch {
-	case n.takenBack:
-		return refuse(TakenBack, Facts{})
-	case now.Sub(at(n.created)) > rule.ChangeWithin:
-		return refuse(HourOver, Facts{})
-	}
-	return nil
+	return w.item(ctx, by.Agent, id)
 }
 
 // takeNews takes an item out of the inboxes of all who can still come back, and says
@@ -230,4 +284,5 @@ const (
 		from items i join agents a on a.id = coalesce(i.changed_by, i.author) where i.id = ?`
 	takeNews = `delete from news where item = ?1 and agent in (select id from agents where ended_at is null or ends_at > ?2)
 		returning agent, why, wakes, printed_at is not null`
+	forgetNews = "delete from news where item = ?1 and agent in (select value from json_each(?2))"
 )

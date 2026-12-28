@@ -56,8 +56,8 @@ func (Line) Bytes() (lo, hi int) { return 1, 1120 }
 // Text is the text of an item, in Markdown.
 type Text string
 
-// Bytes is the length of a text.
-func (Text) Bytes() (lo, hi int) { return 0, 64 << 10 }
+// Bytes is the length of a text, of a document. A message has 64 KiB at most.
+func (Text) Bytes() (lo, hi int) { return 0, 2 << 20 }
 
 // Words are what a search looks for, as they stand.
 type Words string
@@ -234,14 +234,23 @@ type NewItem struct {
 	Title Line `json:"title,omitempty"`
 	// Text wakes those it names with @.
 	Text Text `json:"text,omitempty"`
-	// KeepMS is for what lies in no other item: three days when it is left out.
+	// KeepMS is for a message that lies in no other item: three days when it is left out.
 	KeepMS KeepMS `json:"keep_ms,omitempty"`
+	// Document says that it is one, and no message.
+	Document bool `json:"document,omitempty"`
 }
 
-// ChangeItem is another title or text for a message. What is left out stays.
+// ChangeItem is what changes about an item. What is left out stays.
 type ChangeItem struct {
 	Title *Line `json:"title,omitempty"`
 	Text  *Text `json:"text,omitempty"`
+	// Document makes a document of a message.
+	Document bool `json:"document,omitempty"`
+}
+
+// GiveItem says who gets a document. Without a name it is left to nobody.
+type GiveItem struct {
+	To Name `json:"to,omitempty"`
 }
 
 // ItemRef names an item.
@@ -275,8 +284,10 @@ type Item struct {
 	To     []string   `json:"to,omitempty"`
 	// Author is an agent, a helper as agent/helper, or user.
 	Author string `json:"author"`
-	Title  string `json:"title,omitempty"`
-	Text   string `json:"text,omitempty"`
+	// Owner is the agent that has a document, or user. Left out while nobody has it.
+	Owner string `json:"owner,omitempty"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
 	// LastWord is the newest thing in it.
 	LastWord  *Word  `json:"last_word,omitempty"`
 	RootTitle string `json:"root_title,omitempty"`
@@ -285,12 +296,13 @@ type Item struct {
 	In      Number `json:"in,omitempty"`
 	Root    Number `json:"root,omitempty"`
 	Answers Number `json:"answers,omitempty"`
-	// TextBytes is how long the whole text is: a list and what lies in an item give
-	// only its beginning.
+	// TextBytes is how long the whole text is. A list and what lies in an item give
+	// only its beginning, and an inbox does of a document.
 	TextBytes Count `json:"text_bytes,omitempty"`
 	// Count is how many items lie in it, at any depth.
 	Count     Count `json:"count,omitempty"`
 	Everyone  bool  `json:"everyone,omitempty"`
+	Document  bool  `json:"document,omitempty"`
 	TakenBack bool  `json:"taken_back,omitempty"`
 }
 
@@ -373,7 +385,7 @@ type Why string
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback"}
+	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given"}
 }
 
 // Bytes is the length of a reason.
