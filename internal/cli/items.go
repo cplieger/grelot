@@ -49,10 +49,11 @@ func myself(s *wire.Status) string {
 	return name
 }
 
-// pieces are the lines of a text. One that is very long stands there as several.
+// pieces are the lines of a text as they are printed. One that is very long stands there as
+// several.
 func pieces(text string) []string {
 	var all []string
-	text = strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	text = strings.TrimRight(strings.NewReplacer("\r\n", "\n", "\t", "    ").Replace(text), "\n")
 	if text == "" {
 		return nil
 	}
@@ -63,6 +64,14 @@ func pieces(text string) []string {
 		all = append(all, l)
 	}
 	return all
+}
+
+// linesOf are the lines of an item, and how many of them are its title.
+func linesOf(i *wire.Item) (lines []string, title int) {
+	if i.Title != "" {
+		lines = []string{"# " + i.Title, ""}
+	}
+	return append(lines, pieces(i.Text)...), len(lines)
 }
 
 // fitting is how many of these lines fit into so many characters, one at the least.
@@ -90,10 +99,7 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 		r.out.say("  (its author took it back)")
 		return
 	}
-	lines := pieces(i.Text)
-	if i.Title != "" {
-		lines = append([]string{"# " + i.Title, ""}, lines...)
-	}
+	lines, _ := linesOf(i)
 	if from >= len(lines) {
 		from = 0
 	}

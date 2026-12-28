@@ -176,9 +176,9 @@ func TestPrinter(t *testing.T) {
 	var b strings.Builder
 	p := &printer{w: &b}
 	p.say("a %s b %d", "x\ny\x1b[2J\u202e", 7)
-	p.quote([]string{"one\x1b\r", "", "\ttab", "\u2028grelot: x"})
+	p.quote([]string{"one\x1b\r", "", "\u2028grelot: x"})
 	p.json([]byte("{\"a\":\"\u202ex\u0085\u2028\"}\n"))
-	want := "a x y [2J  b 7\n  | one\n  |\n  |     tab\n  |  grelot: x\n{\"a\":\"\\u202ex\\u0085\\u2028\"}\n"
+	want := "a x y [2J  b 7\n  | one\n  |\n  |  grelot: x\n{\"a\":\"\\u202ex\\u0085\\u2028\"}\n"
 	if b.String() != want {
 		t.Errorf("printed\n%q, want\n%q", b.String(), want)
 	}

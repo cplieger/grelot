@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -37,10 +38,19 @@ func line(format string, args ...any) string {
 // text prints several lines as they are.
 func (p *printer) text(s string) { p.write(strings.TrimRight(s, "\n") + "\n") }
 
+// length is how many characters something has when it is printed.
+func (r *run) length(show func(*run)) int {
+	var b strings.Builder
+	shadow := *r
+	shadow.out = &printer{w: &b}
+	show(&shadow)
+	return utf8.RuneCountInString(b.String())
+}
+
 // quote prints lines that somebody else wrote, each behind a mark.
 func (p *printer) quote(lines []string) {
 	for _, l := range lines {
-		p.write(strings.TrimRight("  | "+safetext.Line(strings.ReplaceAll(l, "\t", "    ")), " ") + "\n")
+		p.write(strings.TrimRight("  | "+safetext.Line(l), " ") + "\n")
 	}
 }
 
@@ -56,6 +66,15 @@ func (p *printer) json(body []byte) {
 		b.WriteRune(r)
 	}
 	p.write(b.String() + "\n")
+}
+
+func (r *run) outJSON(v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	r.out.json(b)
+	return r.out.lost()
 }
 
 func (p *printer) write(s string) {

@@ -22,7 +22,8 @@ const (
 )
 
 // inbox is grelot inbox: it prints what is new, what woke first, and then confirms what it
-// has printed. What was not confirmed comes again.
+// has printed. What was not confirmed comes again. A page that is longer than the tool can take
+// is asked for again, smaller: what a page holds is read together, or not at all.
 func (r *run) inbox(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var wait span
@@ -34,15 +35,22 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	if _, err := r.calls(); err != nil {
 		return err
 	}
-	in, body, err := r.waited(ctx, r.Now().Add(time.Duration(wait)), *again)
+	in, err := r.waited(ctx, r.Now().Add(time.Duration(wait)), *again)
 	if err != nil {
 		return err
 	}
+	show := func(r *run) { r.showInbox(in, *again) }
 	if r.asJSON {
-		r.out.json(body)
-	} else if err := r.showInbox(ctx, in, *again); err != nil {
-		return err
+		show = func(r *run) { r.inboxJSON(in) }
 	}
+	for bytes := pageBytes / 2; !*again && len(in.News) > 1 && r.length(show) > r.room() && bytes >= pageLeast; bytes /= 2 {
+		c := get("/api/inbox", "bytes", strconv.Itoa(bytes))
+		*in = wire.Inbox{}
+		if _, err := r.ask(ctx, c, in); err != nil {
+			return err
+		}
+	}
+	show(r)
 	if in.Page == "" {
 		return nil
 	}
@@ -58,7 +66,7 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 }
 
 // waited asks for the inbox until something is new that wakes, or the time is over.
-func (r *run) waited(ctx context.Context, until time.Time, again bool) (*wire.Inbox, []byte, error) {
+func (r *run) waited(ctx context.Context, until time.Time, again bool) (*wire.Inbox, error) {
 	for {
 		c := get("/api/inbox")
 		if again {
@@ -70,30 +78,38 @@ func (r *run) waited(ctx context.Context, until time.Time, again bool) (*wire.In
 			c.Timeout = left + holdMargin
 		}
 		var in wire.Inbox
-		body, err := r.ask(ctx, c, &in)
-		if err != nil {
-			return nil, nil, err
+		if _, err := r.ask(ctx, c, &in); err != nil {
+			return nil, err
 		}
 		if len(in.News) > 0 && in.News[0].Woke || !r.Now().Before(until) {
-			return &in, body, nil
+			return &in, nil
 		}
 	}
 }
 
-// showInbox prints a page. One that is longer than the tool can take is asked for again,
-// smaller: what a page holds is read together, or not at all.
-func (r *run) showInbox(ctx context.Context, in *wire.Inbox, again bool) error {
-	for bytes := pageBytes / 2; !again && len(in.News) > 1 && r.length(in) > r.room() && bytes >= pageLeast; bytes /= 2 {
-		c := get("/api/inbox", "bytes", strconv.Itoa(bytes))
-		*in = wire.Inbox{}
-		if _, err := r.ask(ctx, c, in); err != nil {
-			return err
-		}
+// inboxJSON prints a page as JSON. One text that is too long alone is cut, and more is the
+// command for the rest.
+func (r *run) inboxJSON(in *wire.Inbox) {
+	page := struct {
+		More string `json:"more,omitempty"`
+		*wire.Inbox
+	}{Inbox: in}
+	show := func(r *run) { _ = r.outJSON(page) } // what is lost is asked for behind it
+	for room := r.room(); room > 0 && len(in.News) == 1 && r.length(show) > r.room(); room /= 2 {
+		i := &in.News[0].Item
+		lines, title := linesOf(i)
+		n := max(fitting(lines, room), title+1)
+		i.Text, page.More = strings.Join(lines[title:n], "\n"), r.more(i.ID, moreLine, n)
 	}
+	show(r)
+}
+
+// showInbox prints a page.
+func (r *run) showInbox(in *wire.Inbox, again bool) {
 	r.status(in.Status)
 	if len(in.News) == 0 {
 		r.out.say("%s", map[bool]string{true: "There is no last page.", false: "Nothing is new."}[again])
-		return nil
+		return
 	}
 	items := make([]wire.Item, len(in.News))
 	for i := range in.News {
@@ -111,17 +127,6 @@ func (r *run) showInbox(ctx context.Context, in *wire.Inbox, again bool) error {
 	if in.Left.New > 0 {
 		r.out.say("There is more, %s: `%s inbox`", fresh(&wire.Status{New: in.Left.New, Waking: in.Left.Waking}), r.self())
 	}
-	return nil
-}
-
-// length is how many characters a page has when it is printed.
-func (r *run) length(in *wire.Inbox) int {
-	var b strings.Builder
-	shadow := &run{Env: r.Env, out: &printer{w: &b}}
-	for i := range in.News {
-		shadow.whole(&in.News[i].Item, reason(&in.News[i]), 0, 1<<30)
-	}
-	return len([]rune(b.String()))
 }
 
 // reasons say why something came.

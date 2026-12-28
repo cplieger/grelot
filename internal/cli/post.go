@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/jsonfile"
 	"github.com/cplieger/grelot/internal/wire"
 )
 
@@ -221,8 +222,9 @@ func (r *run) oneItem(ctx context.Context, fs *flag.FlagSet, args []string, most
 
 const (
 	maxText = 64 << 10
-	// maxRead lets a text that is too long be told from one that is not.
-	maxRead = maxText + 1<<10
+	// maxRead is more than a text of maxText can take: in UTF-16 and with the line ends of
+	// Windows it has four times its size, and a first line that names its item.
+	maxRead = 4*maxText + 1<<10
 )
 
 var errNoText = usageError("there is no text: give it on stdin, as in `echo '<text>' | grelot ...`, or with --file=<file>")
@@ -234,7 +236,7 @@ func (r *run) textOf(file string) (string, error) {
 		from, what = func() ([]byte, error) { return readText(file) }, "the file"
 	}
 	data, err := from()
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	text := strings.ReplaceAll(string(jsonfile.Text(data)), "\r\n", "\n")
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%s cannot be read: %w", what, err)
@@ -242,7 +244,7 @@ func (r *run) textOf(file string) (string, error) {
 		return "", errNoText
 	case !utf8.ValidString(text):
 		return "", errors.New("the text is not UTF-8. Save it so, and send it again")
-	case len(marked.ReplaceAllString(text, "")) > maxText:
+	case len(data) >= maxRead || len(marked.ReplaceAllString(text, "")) > maxText:
 		return "", errors.New("the text has more than 64 KiB. Shorten it, or push it and say where it lies")
 	}
 	return text, nil

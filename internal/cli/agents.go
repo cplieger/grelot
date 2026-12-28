@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -234,12 +233,4 @@ func (r *run) follow(ctx context.Context, args []string) error {
 		r.out.say("You follow: %s", followed(got.Follows))
 	}
 	return nil
-}
-
-func (r *run) outJSON(v any) error {
-	b, err := json.Marshal(v)
-	if err == nil {
-		r.out.json(b)
-	}
-	return err
 }

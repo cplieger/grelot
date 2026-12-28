@@ -4,6 +4,7 @@ package main_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -131,6 +132,49 @@ func TestInbox(t *testing.T) {
 		}
 		if seen != all {
 			t.Errorf("%d of %d parts were printed", seen, all)
+		}
+	})
+	t.Run("as JSON too", func(t *testing.T) {
+		seen := map[string]bool{}
+		for range 9 {
+			ann.post("@eve", "part", strings.Repeat("\"quoted\"\n", 900))
+		}
+		ann.post("@eve", "alone", strings.Repeat("\"quoted\"\n", 6_000))
+		for range 11 {
+			r := eve.ok("", "inbox", "--json")
+			if n := len([]rune(r.out)); n > 30_000 {
+				t.Errorf("a page has %d characters", n)
+			}
+			var page struct {
+				News []struct {
+					Item struct {
+						ID    int
+						Title string
+					}
+				}
+				More string
+			}
+			if err := json.Unmarshal([]byte(r.out), &page); err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range page.News {
+				seen[fmt.Sprint(n.Item.ID)] = true
+				if (page.More != "") != (n.Item.Title == "alone") || page.More != "" && !regexp.MustCompile(`^grelot show `+fmt.Sprint(n.Item.ID)+` --more=line-\d+$`).MatchString(page.More) {
+					t.Errorf("behind %q stands %q", n.Item.Title, page.More)
+				}
+			}
+			if len(page.News) == 0 {
+				break
+			}
+		}
+		if len(seen) != 10 {
+			t.Errorf("%d of 10 were printed", len(seen))
+		}
+	})
+	t.Run("a tab takes the room that it is printed with", func(t *testing.T) {
+		ann.post("@eve", "a table", strings.Repeat(strings.Repeat("\t", 9)+"x\n", 2_000))
+		if n := len([]rune(eve.ok("", "inbox").out)); n > 30_000 {
+			t.Errorf("a page has %d characters", n)
 		}
 	})
 	t.Run("one that is too long for a page comes in parts", func(t *testing.T) {
@@ -297,7 +341,51 @@ func TestChange(t *testing.T) {
 		ann.run("", "change", id, "--file", file).ends(1).says("has saved "+id+" since, and nothing was changed", "`grelot show "+id+"`")
 		other := ann.post("/workspace/x", "another", "text")
 		ann.run("", "change", other, "--file", file).ends(2).says("the file holds item " + id)
+
+		// A file of Windows begins with a mark, and can be UTF-16.
+		wide := []byte{0xff, 0xfe}
+		for _, r := range string(b) {
+			wide = append(wide, byte(r), 0)
+		}
+		for name, old := range map[string][]byte{"with a mark": append([]byte("\ufeff"), b...), "in UTF-16": wide} {
+			if err := os.WriteFile(file, old, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if r := ann.run("", "change", id, "--file", file); r.code != 1 || !strings.Contains(r.err, "has saved "+id+" since") {
+				t.Errorf("%s: an old state is saved over a newer one: %s%s", name, r.out, r.err)
+			}
+		}
+		ann.ok("\ufefffrom Windows\r\n", "change", id)
+		eve.ok("", "show", id).says("| from Windows\n").silent("\ufeff")
 	})
+}
+
+// "The text has at most 64 KiB": what arrives is all of it, whatever its line ends, and a
+// longer one is refused.
+func TestPost_longText(t *testing.T) {
+	t.Parallel()
+	_, ann, eve, _, _ := cast(t)
+	lines := strings.Repeat("1234567\n", 64<<10/8)
+	windows := strings.ReplaceAll(lines, "\n", "\r\n")
+	file := filepath.Join(ann.dir, "long.md")
+	if err := os.WriteFile(file, []byte(windows), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]string{
+		"with the line ends of Linux":          ann.post("/workspace/x", "one", lines),
+		"with those of Windows":                ann.post("/workspace/x", "two", windows),
+		"with those of Windows, out of a file": ann.post("/workspace/x", "three", "", "--file", file),
+	} {
+		var got struct {
+			Item struct{ Text string }
+		}
+		if err := json.Unmarshal([]byte(eve.ok("", "show", id, "--json").out), &got); err != nil || got.Item.Text != lines {
+			t.Errorf("%s: %d of %d bytes have arrived: %v", name, len(got.Item.Text), len(lines), err)
+		}
+	}
+	for _, long := range []string{lines + "8", windows + "8", strings.Repeat(windows, 5)} {
+		ann.run(long, "post", "/workspace/x", "too long", "--desc", "no change").ends(1).says("more than 64 KiB")
+	}
 }
 
 func TestDrop(t *testing.T) {
