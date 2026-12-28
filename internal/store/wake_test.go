@@ -3,12 +3,14 @@
 package store_test
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -353,6 +355,25 @@ func TestRestored(t *testing.T) {
 	says(t, err, store.Newer, store.Facts{Name: "ann"})
 	if in := c.read("eve"); !slices.Equal(numbers(in), []int64{id}) {
 		t.Errorf("asked again, the inbox holds %v, want %d", numbers(in), id)
+	}
+}
+
+// A backup that somebody has changed is not put back: a trigger in it would act on what is
+// in the store.
+func TestRestored_foreign(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", toEve, "").Item.ID
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	c.put("create trigger more after insert on machines begin update agents set machine = new.id; end")
+	ok(t, c.DB().Backup(t.Context(), backup))
+	c.put("drop trigger more")
+	c.stop()
+	if err := store.Restore(t.Context(), store.Config{Dir: c.dir, Version: "test"}, backup); !errors.Is(err, sqlitestore.ErrForeign) {
+		t.Errorf("Restore() = %v, want ErrForeign", err)
+	}
+	c.open()
+	if got := c.show("ann", id); got.Item.ID != id {
+		t.Errorf("the store is another one now: %+v", got)
 	}
 }
 

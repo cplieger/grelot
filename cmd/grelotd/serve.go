@@ -80,6 +80,7 @@ func openError(err error) error {
 		{sqlitestore.ErrNetworkFolder, "the folder is on a network, where the store does not work: give it one on a disk of this machine"},
 		{sqlitestore.ErrMissing, "the store is gone, and something is left of it: put the file or the disk back, or empty the folder to begin anew"},
 		{sqlitestore.ErrNewer, "a newer grelot has written the store: start that version"},
+		{sqlitestore.ErrForeign, "somebody has changed this backup: put another one back"},
 	} {
 		if errors.Is(err, known.is) {
 			return fmt.Errorf("%s (%w)", known.says, err)
