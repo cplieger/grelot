@@ -21,7 +21,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 )
 
-const fileName = "grelot"
+const fileName = "app"
 
 //go:embed tables.sql
 var tables string

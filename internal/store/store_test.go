@@ -63,7 +63,7 @@ func TestOpen_firstStart(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := os.Stat(filepath.Join(dir, "sqlite-live", "grelot.db")); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, "sqlite-live", "app.db")); err != nil {
 			t.Error(err)
 		}
 	})
@@ -83,7 +83,7 @@ func TestOpen_firstStart(t *testing.T) {
 	})
 	t.Run("the log is there, so the file is lost", func(t *testing.T) {
 		dir := t.TempDir()
-		touch(t, dir, "sqlite-live", "grelot.db-wal")
+		touch(t, dir, "sqlite-live", "app.db-wal")
 		if err := open(t, dir); !errors.Is(err, sqlitestore.ErrMissing) {
 			t.Errorf("Open() = %v, want ErrMissing", err)
 		}
@@ -97,7 +97,7 @@ func TestOpen_firstStart(t *testing.T) {
 	t.Run("a damaged file", func(t *testing.T) {
 		h := newHome(t)
 		h.stop()
-		if err := os.WriteFile(filepath.Join(h.dir, "sqlite-live", "grelot.db"), []byte("no database"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(h.dir, "sqlite-live", "app.db"), []byte("no database"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := open(t, h.dir); !errors.Is(err, sqlitestore.ErrDamaged) {
