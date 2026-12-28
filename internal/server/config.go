@@ -62,7 +62,7 @@ const exampleToken = "change-me-to-a-long-random-string"
 
 // usable refuses a token that everybody can read or no client can send.
 func usable(token string, source envx.SecretSource) error {
-	name := string(keyToken)
+	name := keyToken.String()
 	if source == envx.SecretSourceFile {
 		name += "_FILE"
 	}
