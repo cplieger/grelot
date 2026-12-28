@@ -288,12 +288,16 @@ func (w work) show(ctx context.Context, by rule.Who, id int64, p Part, opens boo
 }
 
 func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown, err error) {
-	items, err := w.items(ctx, oneItem, reader, whole, n.id)
+	most := whole
+	if p.After != 0 { // who goes on has the text
+		most = partText
+	}
+	items, err := w.items(ctx, oneItem, reader, most, n.id)
 	if err != nil || len(items) == 0 {
 		return s, err
 	}
 	s.Item = items[0]
-	if n.Document || n.Dropped {
+	if (n.Document || n.Dropped) && p.After == 0 {
 		if s.Item.Text, _, err = one[string](ctx, w, "select text from items where id = ?", n.id); err != nil {
 			return s, err
 		}

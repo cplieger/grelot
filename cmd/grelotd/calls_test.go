@@ -270,7 +270,13 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 				t.Errorf("the rest: %v, next %d", ids(rest.Inside), rest.Next)
 			}
 		},
-		func(_ *testing.T, c cast) {
+		func(t *testing.T, c cast) {
+			for _, document := range []bool{false, true} {
+				long := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: wire.Text(strings.Repeat("a", 60_000)), Document: document}).Item.ID
+				if i := ask[wire.Shown](c.ann, "GET", itemPath(long, "?after=1"), nil).Item; len(i.Text) != 4000 || i.TextBytes != 60_000 {
+					t.Errorf("a later part of what lies in it comes with %d bytes of its text, and says %d", len(i.Text), i.TextBytes)
+				}
+			}
 			c.ann.refused("no_item", "GET", "/api/items/99", nil)
 			c.ann.refused("invalid_path", "GET", "/api/items/x", nil)
 		},

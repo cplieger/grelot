@@ -77,7 +77,7 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 		all = append([]int64{id}, all...)
 	}
 	for _, id := range all {
-		file, why, err = r.writeItem(ctx, id, folder)
+		file, why, err = r.writeItem(ctx, id, &top, folder)
 		switch {
 		case err != nil:
 			return err
@@ -140,15 +140,18 @@ func (r *run) wrote(top *wire.Shown, files []string) {
 }
 
 // writeItem writes one item, and says why it did not when the file there is not one to write over.
-func (r *run) writeItem(ctx context.Context, id int64, folder string) (file, why string, err error) {
-	var got wire.Shown
-	c := get(itemPath(id), "limit", "1")
-	c.Passive = true
-	if _, err = r.ask(ctx, c, &got); err != nil {
-		return "", "", err
+// The text of the one that was opened is there already.
+func (r *run) writeItem(ctx context.Context, id int64, top *wire.Shown, folder string) (file, why string, err error) {
+	got := top
+	if id != int64(top.Item.ID) {
+		c := get(itemPath(id), "limit", "1")
+		c.Passive, got = true, &wire.Shown{}
+		if _, err = r.ask(ctx, c, got); err != nil {
+			return "", "", err
+		}
 	}
 	file = filepath.Join(folder, fileName(&got.Item.Item))
-	was, why, current, err := r.there(file, &got)
+	was, why, current, err := r.there(file, got)
 	if err != nil || why != "" || current {
 		return file, why, err
 	}

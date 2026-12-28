@@ -994,7 +994,7 @@ Gives the item, all that lies in it, the oldest first, and who has read it. It c
 
 - `offers`\: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.
 - `inside`\: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.
-- `next`\: what to send as `after` to go on, left out at the end.
+- `next`\: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.
 - `readers`\: who has it in the inbox, or had\: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.
 
 Access\: an API key

@@ -310,10 +310,13 @@ func (r *run) placeOf(ctx context.Context, in string) (wire.Path, wire.Number, e
 	return wire.Path(at.path), wire.Number(at.item), err
 }
 
+// behindAll is behind the last item that can lie in another: whoever goes on there gets no whole text.
+const behindAll = "9007199254740991"
+
 // stateOf is the state that an item is in now, for a change that names none.
 func (r *run) stateOf(ctx context.Context, id int64, c *changing) (tag string, err error) {
 	var now wire.Shown
-	look := get(itemPath(id), "limit", "1")
+	look := get(itemPath(id), "after", behindAll)
 	look.Passive = true
 	if _, err := r.ask(ctx, look, &now); err != nil {
 		return "", err

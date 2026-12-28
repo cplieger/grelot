@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -282,20 +283,62 @@ func TestShowTo_whatIsThere(t *testing.T) {
 	ann.run("", "change", other, "--file", file).ends(2).says("the file holds item " + id + ", and not " + other)
 }
 
-// A document of 2 MiB: posted, written and saved.
+// A document of 2 MiB to the byte: posted, written, saved and compared whole.
 func TestShowTo_large(t *testing.T) {
 	t.Parallel()
-	_, ann, _, _, _ := cast(t)
-	text := strings.Repeat("a line of the plan, and \"quotes\"\n", 2<<20/33)
-	id, dir := ann.doc("/workspace/x", "a plan", text), t.TempDir()
+	_, ann, eve, _, _ := cast(t)
+	const most = 2 << 20
+	text := strings.Repeat("a line of the plan, and \"quotes\"\n", most/33+1)
+	id, dir := ann.doc("/workspace/x", "a plan", text[:most]), t.TempDir()
 	file := ann.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
 	line, got := apart(t, id, folder(t, dir)[filepath.Base(file)])
-	if got != text {
-		t.Fatalf("the file has %d bytes of %d", len(got), len(text))
+	if got != text[:most] {
+		t.Fatalf("the file has %d bytes of %d", len(got), most)
 	}
-	write(t, file, line+"\n"+text[:len(text)-34]+"the end\n")
+	saved := "the new beginning\n" + text[:most-len("the new beginning\nthe new end\n")] + "the new end\n"
+	write(t, file, line+"\n"+saved)
 	ann.ok("", "change", id, "--file", file).says("Changed " + id)
-	ann.ok("", "show", id, "--to", t.TempDir()).says("Written: ")
+	other := t.TempDir()
+	eve.ok("", "show", id, "--to", other)
+	if _, got := apart(t, id, folder(t, other)[filepath.Base(file)]); len(saved) != most || got != saved {
+		t.Errorf("another one finds %d bytes, and %d were saved", len(got), len(saved))
+	}
+	write(t, file, folder(t, dir)[filepath.Base(file)]+"a")
+	ann.run("", "change", id, "--file", file).ends(1).says("the text has more than 2 MiB")
+}
+
+// "A new first line that cannot be written: exit 1, and the text is still there."
+func TestChange_lineCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	for name, then := range map[string]func(t *testing.T, file, mine string){
+		"somebody has put another line there": func(t *testing.T, file, mine string) { write(t, file, "another line\n"+mine) },
+		"a folder lies there": func(t *testing.T, file, mine string) {
+			if err := os.Rename(file, file+".mine"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(file, "x"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := start(t, "", "")
+			ann := s.on("", "s-ann").register("ann")
+			id, dir := ann.doc("/workspace/x", "a plan", "one\n"), t.TempDir()
+			file := ann.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
+			write(t, file, folder(t, dir)[filepath.Base(file)]+"two\n")
+			addr, _ := broken(t, s, func() { then(t, file, "one\ntwo\n") }, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
+			ann.run("", "change", id, "--file", file).ends(1).
+				says("Changed "+id, id+" is saved, but "+file+" cannot have its new first line", "write it anew: `grelot show "+id+" --to=")
+			ann.ok("", "show", id).says("| one\n", "| two\n")
+			all := folder(t, dir)
+			if left := all[filepath.Base(file)] + all[filepath.Base(file)+".mine"]; !strings.Contains(left, "one\ntwo\n") {
+				t.Errorf("the text is gone: %q", all)
+			}
+		})
+	}
 }
 
 // meanwhile lets somebody edit a file just when grelot is about to put another one in its place: the
@@ -388,5 +431,24 @@ func TestShowTo_takenBack(t *testing.T) {
 	eve.ok("", "show", id, "--to", dir).says(id+" was taken back", "Written: ").silent("Written: " + file)
 	if now := folder(t, dir); now[filepath.Base(file)] != was || len(now) != 2 {
 		t.Errorf("the folder holds %q now", now)
+	}
+}
+
+// "The text comes once", however much lies in an item, and not at all where nobody looks at it.
+func TestShowTo_theTextComesOnce(t *testing.T) {
+	t.Parallel()
+	s, ann, _, _, _ := cast(t)
+	ann, l := ann.watched(s)
+	const size = 1 << 20
+	id := ann.doc("/workspace/x", "a plan", strings.Repeat("a line of the plan\n", size/19))
+	ann.doc(id, "a part", "short")
+	l.bytes.Store(0)
+	ann.ok("", "show", id, "--to", t.TempDir()).says("Written: ", "Written: ")
+	if got := l.bytes.Swap(0); got < size || got > size*3/2 {
+		t.Errorf("writing it out brings %d bytes, and it has %d", got, size)
+	}
+	ann.ok("", "change", id, "--title", "the plan")
+	if got := l.bytes.Swap(0); got > 100<<10 {
+		t.Errorf("a new title brings %d bytes", got)
 	}
 }
