@@ -20,8 +20,12 @@ const (
 	SessionQuiet = 10 * time.Minute
 	// ChangeWithin is how long a message can be changed or taken back.
 	ChangeWithin = time.Hour
-	// OffAfter is the gap between two beats from which on the server was off.
+	// OffAfter is the gap between two beats of a running server from which on it
+	// stood still. It beats once a minute.
 	OffAfter = 10 * time.Minute
+	// OffAtStart is the gap between the last beat and a start from which on it was
+	// off.
+	OffAtStart = 2 * time.Minute
 )
 
 // How large things are.

@@ -95,11 +95,12 @@ func TestBeat(t *testing.T) {
 		return maps.EqualFunc(before, after, func(b, a time.Duration) bool { return a-b == by })
 	}
 	for name, c := range map[string]struct{ off, moves time.Duration }{
-		"a minute":                  {time.Minute, 0},
-		"ten minutes":               {10 * time.Minute, 0},
-		"more than ten minutes":     {10*time.Minute + time.Second, 10*time.Minute + time.Second},
-		"five days":                 {5 * day, 5 * day},
-		"a clock that was set back": {-time.Hour, 0},
+		"a minute":                           {time.Minute, 0},
+		"two minutes":                        {2 * time.Minute, 0},
+		"more than two minutes":              {2*time.Minute + time.Second, 2*time.Minute + time.Second},
+		"five days":                          {5 * day, 5 * day},
+		"the clock was set back":             {-time.Hour, -time.Hour},
+		"the clock was set back by a minute": {-time.Minute, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHome(t)
@@ -132,11 +133,45 @@ func TestBeat(t *testing.T) {
 			t.Errorf("before: %v\nafter: %v", before, after)
 		}
 	})
-	t.Run("a machine that slept", func(t *testing.T) {
+	for name, c := range map[string]struct{ off, moves time.Duration }{
+		"a machine that slept":       {3 * time.Hour, 3 * time.Hour},
+		"one that was only slow":     {10 * time.Minute, 0},
+		"a clock that was put back":  {-3 * time.Hour, -3 * time.Hour},
+		"a clock that was corrected": {-10 * time.Minute, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			h.fill()
+			before := h.times()
+			h.forward(c.off)
+			if got, err := h.Beat(t.Context()); err != nil || got != c.moves {
+				t.Errorf("Beat() = %v, %v, want %v", got, err, c.moves)
+			}
+			if after := h.times(); !moved(before, after, c.moves) {
+				t.Errorf("before: %v\nafter: %v\nwant each %v later", before, after, c.moves)
+			}
+		})
+	}
+	t.Run("a clock that was a year ahead for a while", func(t *testing.T) {
 		h := newHome(t)
-		h.forward(3 * time.Hour)
-		if got, err := h.Beat(t.Context()); err != nil || got != 3*time.Hour {
-			t.Errorf("Beat() = %v, %v, want 3h", got, err)
+		h.fill()
+		before := h.times()
+		h.agent("eve")
+		for _, jump := range []time.Duration{365 * day, -365 * day} {
+			h.forward(jump)
+			_, err := h.Beat(t.Context())
+			ok(t, err)
+			if jump > 0 {
+				_, err = h.Caller(t.Context(), h.on("one", "eve"))
+				ok(t, err)
+			}
+		}
+		if after := h.times(); after["items.ends_at"] != before["items.ends_at"] || after["names.until_at"] != before["names.until_at"] {
+			t.Errorf("before: %v\nafter: %v", before, after)
+		}
+		h.forward(time.Hour)
+		if a, err := h.Caller(t.Context(), h.on("one", "eve")); err != nil || !a.Ends.Equal(h.now().Add(day)) || !a.Heard.Equal(h.now()) {
+			t.Errorf("eve was heard at %v, and its name ends %v, %v, want a day from %v", a.Heard, a.Ends, err, h.now())
 		}
 	})
 }
@@ -145,7 +180,7 @@ func TestBeat(t *testing.T) {
 func TestBeat_restoredBackup(t *testing.T) {
 	for name, c := range map[string]struct{ later, moves time.Duration }{
 		"five minutes later":        {5 * time.Minute, 5 * time.Minute},
-		"a clock that was set back": {-5 * time.Minute, 0},
+		"a clock that was set back": {-5 * time.Minute, -5 * time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHome(t)

@@ -11,23 +11,23 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// Beat notes that the server runs, once a minute. When it was off for longer than
-// [rule.OffAfter] since the last beat, or the store is a restored backup, every
-// deadline moves by that time, which Beat returns.
+// Beat notes that the server runs, once a minute. When the clock went further than
+// [rule.OffAfter] since the last beat, or back by as much, every deadline moves by
+// that time, which Beat returns.
 func (s *Store) Beat(ctx context.Context) (off time.Duration, err error) {
-	return saved(ctx, s, func(ctx context.Context, w work) (time.Duration, error) { return w.beat(ctx) })
+	return saved(ctx, s, func(ctx context.Context, w work) (time.Duration, error) { return w.beat(ctx, rule.OffAfter) })
 }
 
-// start is the first save after the store was opened.
+// start is the first save after the store was opened. A restored backup moves its
+// deadlines whatever its age.
 func (w work) start(ctx context.Context) error {
-	_, err := w.beat(ctx)
-	if err != nil {
+	if _, err := w.beat(ctx, rule.OffAtStart); err != nil {
 		return err
 	}
 	return w.run(ctx, "update agents set signalled_at = null where signalled_at is not null")
 }
 
-func (w work) beat(ctx context.Context) (off time.Duration, err error) {
+func (w work) beat(ctx context.Context, most time.Duration) (off time.Duration, err error) {
 	type row struct {
 		ran      int64
 		restored bool
@@ -48,7 +48,7 @@ func (w work) beat(ctx context.Context) (off time.Duration, err error) {
 		return 0, err
 	}
 	gap := time.Duration(w.now-last.ran) * time.Millisecond
-	if found && gap > 0 && (gap > rule.OffAfter || last.restored) {
+	if found && (gap.Abs() > most || last.restored) {
 		off = gap
 		err = w.move(ctx, millis(off))
 	}

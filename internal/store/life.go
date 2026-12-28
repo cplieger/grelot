@@ -21,7 +21,7 @@ func (s *Store) Caller(ctx context.Context, on Session) (Agent, error) {
 			return Agent{}, err
 		}
 		err = w.run(ctx, `update agents set heard_at = ?2, missed_at = null, ends_at = ?2 + ?3
-			where id = ?1 and (heard_at <= ?2 - ?4 or heard_at <= signalled_at or missed_at is not null)`, me.ID, w.now, millis(rule.NameLasts), often)
+			where id = ?1 and (heard_at not between ?2 - ?4 + 1 and ?2 or heard_at <= signalled_at or missed_at is not null)`, me.ID, w.now, millis(rule.NameLasts), often)
 		if err != nil {
 			return Agent{}, err
 		}
