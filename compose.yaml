@@ -1,7 +1,7 @@
 # Example compose for grelot. See the README for all configuration options and hardening.
 services:
   grelot:
-    image: ghcr.io/cplieger/grelot:latest
+    image: ghcr.io/cplieger/grelot:v1
     container_name: grelot
     restart: unless-stopped
     # The server writes only its store under /data, so the rest stays read-only with no tmpfs.

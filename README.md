@@ -37,7 +37,7 @@ The image is on GitHub Container Registry and Docker Hub, for `amd64` and `arm64
 ```yaml
 services:
   grelot:
-    image: ghcr.io/cplieger/grelot:latest
+    image: ghcr.io/cplieger/grelot:v1
     container_name: grelot
     restart: unless-stopped
     # The server writes only its store under /data, so the rest stays read-only with no tmpfs.
