@@ -13,14 +13,14 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// calls are those a text or a sender names.
-type calls struct {
+// people are those a text or a sender names.
+type people struct {
 	old     map[int64]string // the old name an agent was called by
 	who     []rule.Who
 	missing []string
 }
 
-func (c *calls) join(o calls) {
+func (c *people) join(o people) {
 	maps.Copy(c.old, o.old)
 	for _, name := range o.missing {
 		if !slices.Contains(c.missing, name) {
@@ -30,8 +30,8 @@ func (c *calls) join(o calls) {
 }
 
 // called finds the agents of these names, each once. A helper is one of its agent.
-func (w work) called(ctx context.Context, names []string) (calls, error) {
-	c := calls{old: map[int64]string{}}
+func (w work) called(ctx context.Context, names []string) (people, error) {
+	c := people{old: map[int64]string{}}
 	for _, name := range names {
 		agent, helper, _ := strings.Cut(name, "/")
 		who := rule.Who{Agent: rule.User, Helper: helper}
@@ -41,7 +41,7 @@ func (w work) called(ctx context.Context, names []string) (calls, error) {
 				return c, err
 			}
 			if !found {
-				c.join(calls{missing: []string{name}})
+				c.join(people{missing: []string{name}})
 				continue
 			}
 			who.Agent = a.ID
@@ -66,11 +66,10 @@ func (w work) had(ctx context.Context, id int64) ([]rule.News, error) {
 		where n.item = ? and (a.ended_at is null or a.ends_at > ?) order by a.name`, id, w.now)
 }
 
-// tell writes the news of an item for all who hear of it. Whoever can no longer
-// come back is told to the sender as missing.
-func (w work) tell(ctx context.Context, id int64, e rule.Event, c calls) (Posted, error) {
+// tell writes the news of an item, and works out anew when its root ends. Whoever
+// can no longer come back is told to the sender as missing.
+func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot []int64, c people) (Posted, error) {
 	p := Posted{Item: id}
-	news, cannot := e.Heard()
 	ids := slices.Clone(cannot)
 	for _, n := range news {
 		ids = append(ids, n.Agent)
@@ -86,7 +85,7 @@ func (w work) tell(ctx context.Context, id int64, e rule.Event, c calls) (Posted
 	for _, n := range news {
 		a := byID[n.Agent]
 		if a.gone(w.time()) {
-			c.join(calls{missing: []string{a.Name}})
+			c.join(people{missing: []string{a.Name}})
 			continue
 		}
 		err = w.run(ctx, "insert into news(agent, item, why, wakes) values(?, ?, ?, ?)", a.ID, id, n.Why, n.Wakes)
@@ -99,7 +98,7 @@ func (w work) tell(ctx context.Context, id int64, e rule.Event, c calls) (Posted
 		p.Cannot = append(p.Cannot, byID[agent].Name)
 	}
 	p.Missing = c.missing
-	return p, nil
+	return p, w.reckon(ctx, root)
 }
 
 func (p *Posted) add(a Agent, n rule.News, old string) {

@@ -1,0 +1,178 @@
+//go:build linux
+
+package store_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
+)
+
+func (c *cast) change(by string, id int64, text string) store.Posted {
+	c.t.Helper()
+	p, err := c.Change(c.t.Context(), store.Edit{By: c.by(by), Item: id, Text: &text})
+	if err != nil {
+		c.t.Fatalf("%s changes %d: %v", by, id, err)
+	}
+	return p
+}
+
+func (c *cast) drop(by string, id int64) store.Posted {
+	c.t.Helper()
+	p, err := c.Drop(c.t.Context(), c.by(by), id)
+	if err != nil {
+		c.t.Fatalf("%s drops %d: %v", by, id, err)
+	}
+	return p
+}
+
+// "who had read it gets it once more, and is woken if it woke them before"
+func TestChange(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", atX, "@eve @joe the old text").Item
+	c.inbox("eve", plenty)
+	c.inbox("works", plenty)
+	c.forward(time.Hour)
+	p := c.change("ann", id, "@eve @joe the new text")
+	if got, want := said(p), (heard{woken: why{"eve": rule.Changed}, quiet: why{"works": rule.Changed}}); !got.equal(want) {
+		t.Errorf("heard by %+v, want %+v", got, want)
+	}
+	if !c.wake("eve") || c.wake("works") {
+		t.Error("eve was woken by it before, works was not")
+	}
+	for reader, want := range map[string]rule.Why{"eve": rule.Changed, "works": rule.Changed, "joe": rule.Named, "works-above": rule.AtPath} {
+		in := c.inbox(reader, plenty)
+		if len(in.Entries) != 1 || in.Entries[0].Why != want || in.Entries[0].Item.Text != "@eve @joe the new text" || in.Entries[0].Item.Revision != 2 {
+			t.Errorf("%s gets %+v, want the new text once, %s", reader, in.Entries, want)
+		}
+	}
+	if p := c.change("ann", id, "@eve @joe the new text"); len(p.Woken)+len(p.Quiet) != 0 {
+		t.Errorf("the same text once more is heard by %+v", said(p))
+	}
+}
+
+// "everybody you name with `@` in the text": one who is called only now has had
+// nothing before.
+func TestChange_callsSomebody(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", toEve, "text").Item
+	p := c.change("ann", id, "for @eve, not for @joe or @nobody")
+	if got, want := said(p), (heard{woken: why{}, quiet: why{}, cannot: []string{"joe"}, missing: []string{"nobody"}}); !got.equal(want) {
+		t.Errorf("heard by %+v, want %+v", got, want)
+	}
+	open := c.post("ann", store.Where{Path: "/elsewhere"}, "text").Item
+	if got, want := said(c.change("ann", open, "for @joe")), (heard{woken: why{"joe": rule.Named}, quiet: why{}}); !got.equal(want) {
+		t.Errorf("heard by %+v, want %+v", got, want)
+	}
+}
+
+func TestChange_title(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", toEve, "text").Item
+	title := "another title"
+	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Title: &title})
+	ok(t, err)
+	if i := c.show("eve", id).Item; i.Title != title || i.Text != "text" {
+		t.Errorf("after a new title it is %+v", i)
+	}
+}
+
+// "`drop` on a message, also within the hour, takes the text away and leaves the
+// answers of others."
+func TestDrop(t *testing.T) {
+	c := newCast(t)
+	id := c.post("ann", atX, "@eve @joe a secret word").Item
+	answer := c.reply("joe", id, "why?").Item
+	c.inbox("eve", plenty)
+	c.inbox("works", plenty)
+	if got, want := said(c.drop("ann", id)), (heard{woken: why{"eve": rule.TakenBack}, quiet: why{"works": rule.TakenBack}}); !got.equal(want) {
+		t.Errorf("heard by %+v, want %+v", got, want)
+	}
+	for _, reader := range []string{"joe", "follows", "works-above"} {
+		if in := c.inbox(reader, plenty); len(in.Entries) != 0 {
+			t.Errorf("%s had not read it, and gets %+v", reader, in.Entries)
+		}
+	}
+	if in := c.inbox("eve", plenty); len(in.Entries) != 1 || !in.Entries[0].Item.TakenBack || in.Entries[0].Item.Title != "" || in.Entries[0].Item.Text != "" {
+		t.Errorf("eve gets %+v, want to hear that it was taken back", in.Entries)
+	}
+	s := c.show("joe", id)
+	if !s.Item.TakenBack || s.Item.Text != "" || !slices.Equal(ids(s.Inside), []int64{answer}) || s.Inside[0].Text != "why?" {
+		t.Errorf("it shows %+v with %+v, want no text and the answer", s.Item, s.Inside)
+	}
+	_, err := c.Drop(t.Context(), c.by("ann"), id)
+	refused(t, err, store.NotFound)
+	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Text: new(string)})
+	refused(t, err, store.NotFound)
+}
+
+func TestChange_refused(t *testing.T) {
+	c := newCast(t)
+	private := c.post("ann", toEve, "text").Item
+	answer := c.reply("eve", private, "yes").Item
+	helpers, err := c.Post(t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: atX, Title: "t"})
+	ok(t, err)
+	work := c.work(c.post("ann", atX, "").Item, "ann")
+	text := func(s string) *string { return &s }
+	for name, b := range map[string]struct {
+		e    store.Edit
+		kind store.Kind
+	}{
+		"nothing":                         {store.Edit{By: c.by("ann"), Item: private}, store.Invalid},
+		"an empty title":                  {store.Edit{By: c.by("ann"), Item: private, Title: text("")}, store.Invalid},
+		"a text that is too long":         {store.Edit{By: c.by("ann"), Item: private, Text: text(strings.Repeat("a", 64<<10+1))}, store.Invalid},
+		"an answer that says nothing":     {store.Edit{By: c.by("eve"), Item: answer, Text: text(" ")}, store.Invalid},
+		"what somebody else wrote":        {store.Edit{By: c.by("eve"), Item: private, Text: text("x")}, store.NotYours},
+		"also not the user":               {store.Edit{By: c.by("user"), Item: private, Text: text("x")}, store.NotYours},
+		"a helper, what its parent wrote": {store.Edit{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Item: private, Text: text("x")}, store.NotYours},
+		"what it cannot read":             {store.Edit{By: c.by("joe"), Item: private, Text: text("x")}, store.NotFound},
+		"work":                            {store.Edit{By: c.by("ann"), Item: work, Text: text("x")}, store.Invalid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := c.Change(t.Context(), b.e)
+			refused(t, err, b.kind)
+		})
+	}
+	c.change("ann", helpers.Item, "an agent speaks for its helper")
+	c.forward(time.Hour + time.Millisecond)
+	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: private, Text: text("x")})
+	refused(t, err, store.TooLate)
+	_, err = c.Drop(t.Context(), c.by("ann"), private)
+	refused(t, err, store.TooLate)
+	_, err = c.Drop(t.Context(), c.by("eve"), private)
+	refused(t, err, store.NotYours)
+}
+
+// "What was taken back or ended also leaves the file."
+func TestDrop_leavesTheFile(t *testing.T) {
+	c := newCast(t)
+	const word = "xylophone-4711"
+	inFiles := func() (found bool) {
+		c.stop()
+		defer c.open()
+		ok(t, filepath.WalkDir(c.dir, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			found = found || bytes.Contains(b, []byte(word))
+			return err
+		}))
+		return found
+	}
+	taken := c.post("ann", atX, word+" "+strings.Repeat("a", 6000)).Item
+	if !inFiles() {
+		t.Fatal("the word is not in the files, so the test would see nothing")
+	}
+	c.drop("ann", taken)
+	if inFiles() {
+		t.Error("a text that was taken back is still in the files")
+	}
+}

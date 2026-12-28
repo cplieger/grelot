@@ -150,7 +150,7 @@ func (w work) speaker(ctx context.Context, by rule.Who) (Agent, error) {
 }
 
 // postAt makes a new root.
-func (w work) postAt(ctx context.Context, me Agent, n New, calls calls) (Posted, error) {
+func (w work) postAt(ctx context.Context, me Agent, n New, calls people) (Posted, error) {
 	e := rule.Event{By: n.By, Named: calls.who, Readers: rule.Readers{Everybody: true}}
 	var err error
 	switch {
@@ -178,11 +178,8 @@ func (w work) postAt(ctx context.Context, me Agent, n New, calls calls) (Posted,
 	if err != nil {
 		return Posted{}, err
 	}
-	p, err := w.tell(ctx, id, e, calls)
-	if err != nil {
-		return Posted{}, err
-	}
-	return p, w.reckon(ctx, id)
+	news, cannot := e.Heard()
+	return w.tell(ctx, id, id, news, cannot, calls)
 }
 
 // around lists who follows a path or something above it, or who works there.
@@ -192,7 +189,7 @@ func (w work) around(ctx context.Context, path string, follows bool) ([]int64, e
 }
 
 // receivers are the certain agents that something is sent to.
-func (w work) receivers(ctx context.Context, me Agent, to Where, calls *calls) ([]int64, error) {
+func (w work) receivers(ctx context.Context, me Agent, to Where, calls *people) ([]int64, error) {
 	if to.Here {
 		if me.ID == rule.User {
 			return nil, refuse(Invalid, "the user is on no machine: name the agents")
@@ -230,7 +227,7 @@ type leaf struct {
 
 // add puts an item inside another. to is the one it was said to, which is the one
 // it lies in, or lies beside it.
-func (w work) add(ctx context.Context, to node, l leaf, calls calls) (Posted, error) {
+func (w work) add(ctx context.Context, to node, l leaf, calls people) (Posted, error) {
 	above, ids, err := w.above(ctx, to.id)
 	if err != nil {
 		return Posted{}, err
@@ -255,9 +252,6 @@ func (w work) add(ctx context.Context, to node, l leaf, calls calls) (Posted, er
 	if err != nil {
 		return Posted{}, err
 	}
-	p, err := w.tell(ctx, id, e, calls)
-	if err != nil {
-		return Posted{}, err
-	}
-	return p, w.reckon(ctx, to.root)
+	news, cannot := e.Heard()
+	return w.tell(ctx, id, to.root, news, cannot, calls)
 }
