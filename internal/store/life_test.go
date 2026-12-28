@@ -79,6 +79,16 @@ func TestEndNames(t *testing.T) {
 			t.Error("the name lasts longer than a day without its watcher")
 		}
 	})
+	t.Run("one that was heard after EndNames had looked", func(t *testing.T) {
+		h := newHome(t)
+		bob := h.agent("bob")
+		h.forward(day)
+		_, err := h.Caller(t.Context(), h.on("one", "bob"))
+		ok(t, err)
+		if gone, err := h.EndName(t.Context(), bob); err != nil || gone.Agent != 0 || !h.who("bob").Ended.IsZero() {
+			t.Errorf("EndName() = %+v, %v, want nothing: bob was heard just now", gone, err)
+		}
+	})
 	t.Run("the user's never does", func(t *testing.T) {
 		h := newHome(t)
 		h.forward(400 * day)

@@ -142,25 +142,28 @@ func TestBeat(t *testing.T) {
 
 // "or on a restored backup": also when the backup is only minutes old.
 func TestBeat_restoredBackup(t *testing.T) {
-	h := newHome(t)
-	h.fill()
-	before := h.times()
-	backup := filepath.Join(t.TempDir(), "backup.db")
-	if err := h.DB().Backup(t.Context(), backup); err != nil {
-		t.Fatal(err)
-	}
-	h.forward(5 * time.Minute)
-	h.stop()
-	if err := store.Restore(t.Context(), store.Config{Dir: h.dir, Version: "test"}, backup); err != nil {
-		t.Fatal(err)
-	}
-	h.open()
-	for c, was := range before {
-		if got := h.times()[c]; got != was+5*time.Minute {
-			t.Errorf("%s moved by %v, want 5m", c, got-was)
-		}
-	}
-	if got, err := h.Beat(t.Context()); err != nil || got != 0 {
-		t.Errorf("the next beat = %v, %v, want 0", got, err)
+	for name, c := range map[string]struct{ later, moves time.Duration }{
+		"five minutes later":        {5 * time.Minute, 5 * time.Minute},
+		"a clock that was set back": {-5 * time.Minute, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHome(t)
+			h.fill()
+			before := h.times()
+			backup := filepath.Join(t.TempDir(), "backup.db")
+			ok(t, h.DB().Backup(t.Context(), backup))
+			h.forward(c.later)
+			h.stop()
+			ok(t, store.Restore(t.Context(), store.Config{Dir: h.dir, Version: "test"}, backup))
+			h.open()
+			for column, was := range before {
+				if got := h.times()[column]; got != was+c.moves {
+					t.Errorf("%s moved by %v, want %v", column, got-was, c.moves)
+				}
+			}
+			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
+				t.Errorf("the next beat = %v, %v, want 0", got, err)
+			}
+		})
 	}
 }

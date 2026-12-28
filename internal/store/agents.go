@@ -46,13 +46,13 @@ func scanAgent(r *sql.Rows) (a Agent, err error) {
 	return a, err
 }
 
-// byName finds who has a name, or had it until a while ago. One that has ended
-// has it as long as it can come back.
+// byName finds who has a name, or had it until a while ago, which nobody else can
+// have meanwhile. One that has ended has it as long as it can come back.
 func (w work) byName(ctx context.Context, name string) (Agent, bool, error) {
 	return sqlitestore.One(ctx, w, scanAgent, agentNamed, name, w.now)
 }
 
-// full is an agent with its places.
+// full is an agent with its places, as it sees itself.
 func (w work) full(ctx context.Context, id int64) (Agent, error) {
 	a, _, err := sqlitestore.One(ctx, w, scanAgent, agentFields+"where a.id = ?", id)
 	if err != nil {
@@ -104,15 +104,13 @@ func (s *Store) Who(ctx context.Context, f Filter) ([]Agent, error) {
 			if err != nil || !found {
 				return nil, err
 			}
-			if a, err = w.full(ctx, a.ID); err != nil {
-				return nil, err
-			}
-			return f.fit([]Agent{a}), nil
+			all := []Agent{a}
+			err = w.places(ctx, all, placesSeen+" and p.agent = ? order by p.path, p.item", a.ID)
+			return f.fit(all), err
 		}
 		all, err := sqlitestore.All(ctx, w, scanAgent, agentFields+"where a.ended_at is null and a.id > 0 order by a.name")
 		if err == nil {
-			err = w.places(ctx, all, `select p.agent, p.path, p.item, p.wakes from agents a join places p on p.agent = a.id
-				where a.ended_at is null order by p.path, p.item`)
+			err = w.places(ctx, all, placesSeen+" and a.ended_at is null order by p.path, p.item")
 		}
 		return f.fit(all), err
 	})
@@ -130,6 +128,10 @@ const (
 	agentNamed = agentFields + `where a.id > 0 and a.id in (
 			select id from agents where name = ?1
 			union all select id from agents where last_name = ?1 and last_until_at > ?2)
-		and (a.ended_at is null or a.ends_at > ?2) order by a.name is not ?1 limit 1`
+		and (a.ended_at is null or a.ends_at > ?2) limit 1`
+	// placesSeen are the places of agents as others see them: that an agent follows
+	// something sent to certain agents is not for the others.
+	placesSeen = `select p.agent, p.path, p.item, p.wakes from places p join agents a on a.id = p.agent
+		where (p.item is null or exists(select 1 from items i join items r on r.id = i.root where i.id = p.item and (r.path is not null or r.everyone = 1)))`
 	placesOf = "select agent, path, item, wakes from places where agent = ? order by path, item"
 )

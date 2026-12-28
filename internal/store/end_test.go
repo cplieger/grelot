@@ -150,8 +150,14 @@ func TestSweep_waits(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", toEve, "").Item
 		c.end()
+		if got, want := when(c.home, "select ends_at from items where id = ?", id), c.now().Add(3*day); !got.Equal(want) {
+			t.Errorf("while eve is gone it ends %v, want %v", got, want)
+		}
 		c.forward(2 * day)
 		c.agent("eve")
+		if got := when(c.home, "select ends_at from items where id = ?", id); !got.IsZero() {
+			t.Errorf("eve is back, and it ends %v", got)
+		}
 		for range 5 {
 			c.forward(day - time.Minute)
 			c.heard("eve")
@@ -203,6 +209,9 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	work := c.post("ann", atX, "").Item
 	c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), work)
 	c.reply("eve", work, "good")
+	question := c.post("ann", atX, "").Item
+	c.put("insert into asked(item, who) values(?, ?)", question, c.id["eve"])
+	c.put("update items set closed_at = ? where id = ?", c.now().Add(30*time.Minute).UnixMilli(), question)
 	for range 60 {
 		c.forward(time.Minute)
 		_, err := c.Beat(t.Context())
@@ -218,6 +227,9 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	}
 	if got, want := when(c.home, "select ends_at from items where id = ?", work), c.now().Add(14*day-time.Hour); !got.Equal(want) {
 		t.Errorf("the work ends %v, want %v", got, want)
+	}
+	if got, want := c.show("eve", question).Item.Ends, c.now().Add(3*day-30*time.Minute); !got.Equal(want) {
+		t.Errorf("the question ends %v, want %v: its end counts as a word in it", got, want)
 	}
 	c.lasts(message, 3*day-time.Hour)
 }

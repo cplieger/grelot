@@ -28,6 +28,7 @@ func TestPost_refused(t *testing.T) {
 		"a title of two lines":              {func(n *store.New) { n.Title = "a\nb" }, store.Invalid},
 		"a text over 64 KiB":                {func(n *store.New) { n.Text = strings.Repeat("a", 64<<10+1) }, store.Invalid},
 		"a text that is none":               {func(n *store.New) { n.Text = "\xff" }, store.Invalid},
+		"a text with a zero in it":          {func(n *store.New) { n.Text = "a\x00b" }, store.Invalid},
 		"to nobody who is there":            {func(n *store.New) { n.Where = store.Where{To: []string{"nobody", "none"}} }, store.NotFound},
 		"into an item that is not there":    {func(n *store.New) { n.Where = store.Where{Inside: 99} }, store.NotFound},
 		"here, where nobody else is":        {func(n *store.New) { n.By.Agent, n.Where = alone, store.Where{Here: true} }, store.NotFound},
@@ -55,7 +56,7 @@ func TestPost_refused(t *testing.T) {
 
 func TestPost_toSome(t *testing.T) {
 	c := newCast(t)
-	p := c.post("ann", store.Where{To: []string{"nobody", "eve", "eve"}}, "")
+	p := c.post("ann", store.Where{To: []string{"nobody", "eve", "eve/scout", "eve"}}, "")
 	if !slices.Equal(p.Missing, []string{"nobody"}) || len(p.Woken) != 1 {
 		t.Errorf("one of two is there: %+v", p)
 	}

@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -135,8 +136,11 @@ func (n *New) check() error {
 }
 
 func checkText(s string) error {
-	if len(s) > rule.MaxText || !utf8.ValidString(s) {
-		return refuse(Invalid, "a message is a text of at most %d KiB, and this has %d: put it into a file and say where that lies", rule.MaxText>>10, len(s)>>10)
+	switch {
+	case len(s) > rule.MaxText:
+		return refuse(Invalid, "a text has at most %d KiB, and this one has %d: put it into a file and say where that lies", rule.MaxText>>10, len(s)>>10)
+	case !utf8.ValidString(s), strings.ContainsRune(s, 0): // SQLite cuts a text at a zero
+		return refuse(Invalid, "this is no text: it holds bytes that are no letters")
 	}
 	return nil
 }
@@ -207,9 +211,11 @@ func (w work) receivers(ctx context.Context, me Agent, to Where, calls *people) 
 		return nil, refuse(NotFound, "nobody is called @%s: `grelot who` lists all agents", strings.Join(to.To, ", @"))
 	}
 	calls.join(named)
-	ids := make([]int64, len(named.who))
-	for i, who := range named.who {
-		ids[i] = who.Agent
+	var ids []int64
+	for _, who := range named.who { // an agent and its helper are one receiver
+		if !slices.Contains(ids, who.Agent) {
+			ids = append(ids, who.Agent)
+		}
 	}
 	return ids, nil
 }

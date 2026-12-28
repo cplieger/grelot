@@ -54,6 +54,24 @@ func TestWake(t *testing.T) {
 	refused(t, err, store.NoName)
 }
 
+// What waited for an agent whose name had ended can wake it when it is back, also
+// when it had a wake before.
+func TestWake_back(t *testing.T) {
+	for name, session := range map[string]string{"in its session": "eve", "in another": "another"} {
+		t.Run(name, func(t *testing.T) {
+			c := newCast(t)
+			c.post("ann", toEve, "")
+			c.wake("eve")
+			c.end()
+			_, err := c.Register(t.Context(), c.on("one", session), store.Details{Name: "eve", Description: "is back"})
+			ok(t, err)
+			if !c.wake("eve") {
+				t.Error("it is not woken by what waits for it")
+			}
+		})
+	}
+}
+
 // "a wake brought no reaction. From that moment the 24 hours count, also when a
 // forgotten watcher still runs."
 func TestNoReaction(t *testing.T) {
@@ -81,6 +99,7 @@ func TestNoReaction(t *testing.T) {
 		}
 		for range 23 {
 			c.forward(time.Hour)
+			ok(t, c.Unreachable(t.Context(), c.id["eve"]))
 			ok(t, c.Reachable(t.Context(), c.id["eve"]))
 		}
 		if a := c.who("eve"); !a.Idle.Equal(wake) {
@@ -93,6 +112,15 @@ func TestNoReaction(t *testing.T) {
 			t.Error("the forgotten watcher kept the name")
 		}
 	})
+	t.Run("back after its end, nothing is there to wake it yet", func(t *testing.T) {
+		c, _ := woken(t)
+		silent(c) // its watcher runs on
+		c.end()
+		a, err := c.Register(t.Context(), c.on("one", "eve"), store.Details{Name: "eve", Description: "is back"})
+		if err != nil || !a.Idle.Equal(c.now()) {
+			t.Errorf("idle since %v, %v, want now", a.Idle, err)
+		}
+	})
 	t.Run("a command afterwards ends it", func(t *testing.T) {
 		c, _ := woken(t)
 		c.forward(10 * time.Minute)
@@ -102,6 +130,14 @@ func TestNoReaction(t *testing.T) {
 		ok(t, err)
 		if a := c.who("eve"); !a.Idle.IsZero() || !a.Ends.Equal(c.now().Add(day)) {
 			t.Errorf("idle since %v, ends %v: it is there, and its watcher runs", a.Idle, a.Ends)
+		}
+	})
+	t.Run("its inbox ends it", func(t *testing.T) {
+		c, _ := woken(t)
+		silent(c)
+		c.inbox("eve", plenty)
+		if a := c.who("eve"); !a.Idle.IsZero() {
+			t.Errorf("idle since %v, but it ran its inbox", a.Idle)
 		}
 	})
 	t.Run("it reacted, seconds after its last command", func(t *testing.T) {

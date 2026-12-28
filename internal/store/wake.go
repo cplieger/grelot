@@ -26,12 +26,12 @@ func (s *Store) WakeLost(ctx context.Context, agent int64) error {
 	return s.save(ctx, func(ctx context.Context, w work) error { return w.armed(ctx, agent) })
 }
 
-// armed lets the next wake come.
+// armed lets the next wake come. A wake that was missed is settled with it.
 func (w work) armed(ctx context.Context, agent int64) error {
 	if _, err := w.living(ctx, agent); err != nil {
 		return err
 	}
-	return w.run(ctx, "update agents set signalled_at = null where id = ? and signalled_at is not null", agent)
+	return w.run(ctx, "update agents set signalled_at = null, missed_at = null where id = ? and signalled_at is not null", agent)
 }
 
 // NoReaction notes that an agent did nothing after its wake. No message can wake
@@ -42,8 +42,6 @@ func (s *Store) NoReaction(ctx context.Context, agent int64) error {
 		where id = ?1 and missed_at is null and heard_at <= signalled_at`, millis(rule.NameLasts))
 }
 
-const (
-	takeWake = `update agents set signalled_at = ?2 where id = ?1 and signalled_at is null
+const takeWake = `update agents set signalled_at = ?2 where id = ?1 and signalled_at is null
 			and exists(select 1 from news n join items i on i.id = n.item join items r on r.id = i.root
 				where n.agent = ?1 and n.printed_at is null and n.wakes = 1 and ` + readable + `) returning id`
-)

@@ -119,7 +119,19 @@ func TestWhoCanRead(t *testing.T) {
 		}
 	}
 	refused(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: inside}), store.NotFound)
-	_, err := c.Post(t.Context(), store.New{By: c.by("joe"), Where: store.Where{Inside: private}, Title: "t"})
+	ok(t, c.Follow(t.Context(), c.id["eve"], store.Spot{Item: inside}))
+	ok(t, c.Follow(t.Context(), c.id["eve"], store.Spot{Item: here}))
+	everybody, err := c.Who(t.Context(), store.Filter{})
+	ok(t, err)
+	for _, a := range append(everybody, c.who("eve")) {
+		if a.Name == "eve" && !slices.Equal(a.FollowsItem, []int64{here}) {
+			t.Errorf("others see that eve follows %v, want only %d: the other is private", a.FollowsItem, here)
+		}
+	}
+	if me, err := c.Caller(t.Context(), c.on("one", "eve")); err != nil || !slices.Equal(me.FollowsItem, []int64{inside, here}) {
+		t.Errorf("eve itself sees that it follows %v, %v", me.FollowsItem, err)
+	}
+	_, err = c.Post(t.Context(), store.New{By: c.by("joe"), Where: store.Where{Inside: private}, Title: "t"})
 	refused(t, err, store.NotFound)
 	_, hidden := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, private)
 	_, none := c.Show(t.Context(), rule.Who{Agent: c.id["joe"]}, 1000+private)

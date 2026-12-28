@@ -109,7 +109,5 @@ func (p *Posted) add(a Agent, n rule.News, old string) {
 	}
 }
 
-const (
-	hadIt = `select n.agent, n.wakes from news n join agents a on a.id = n.agent
+const hadIt = `select n.agent, n.wakes from news n join agents a on a.id = n.agent
 		where n.item = ? and (a.ended_at is null or a.ends_at > ?) order by a.name`
-)

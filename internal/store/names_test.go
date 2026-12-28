@@ -86,20 +86,28 @@ func TestRegister_back(t *testing.T) {
 	for title, c := range map[string]struct {
 		before  func(*home, int64)
 		machine string
-		back    bool // the same agent again; false: refused
-		new     bool // another agent of that name
+		says    string // the reason of the refusal, empty for none
+		new     bool   // another agent of that name
 	}{
-		"while it can be woken in another session":     {func(h *home, id int64) { ok(h.t, h.Reachable(h.t.Context(), id)); h.forward(time.Hour) }, "one", false, false},
-		"heard in another session a moment ago":        {func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", false, false},
-		"its session is gone, nothing wakes it":        {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "one", true, false},
-		"from another machine":                         {func(h *home, _ int64) { h.forward(time.Minute) }, "two", false, false},
-		"after its end":                                {func(h *home, _ int64) { h.end() }, "one", true, false},
-		"after its end, from another machine":          {func(h *home, _ int64) { h.end() }, "two", false, false},
-		"almost three days after its end":              {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "one", true, false},
-		"almost three days, from another machine":      {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "two", false, false},
-		"three days after its end":                     {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "one", false, true},
-		"three days after its end, from another":       {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "two", false, true},
-		"three days after, with the server off before": {func(h *home, _ int64) { h.end(); h.forward(3 * day); h.stop(); h.open() }, "two", false, false},
+		"while it can be woken in another session": {
+			func(h *home, id int64) { ok(h.t, h.Reachable(h.t.Context(), id)); h.forward(time.Hour) }, "one", "at work in another session on this machine", false,
+		},
+		"heard in another session a moment ago": {
+			func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", "the name is yours from 2026-12-28 09:10 UTC on", false,
+		},
+		"its session is silent, nothing wakes it": {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "one", "", false},
+		"that, from another machine":              {func(h *home, _ int64) { h.forward(10 * time.Minute) }, "two", "an agent on another machine", false},
+		"after its end":                           {func(h *home, _ int64) { h.end() }, "one", "", false},
+		"after its end, from another machine": {
+			func(h *home, _ int64) { h.end() }, "two", "on another machine, which can come back until 2027-01-01 09:00 UTC", false,
+		},
+		"almost three days after its end":        {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "one", "", false},
+		"almost three days, from another":        {func(h *home, _ int64) { h.end(); h.forward(3*day - time.Second) }, "two", "another machine", false},
+		"three days after its end":               {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "one", "", true},
+		"three days after its end, from another": {func(h *home, _ int64) { h.end(); h.forward(3 * day) }, "two", "", true},
+		"three days, all of them with the server off": {
+			func(h *home, _ int64) { h.end(); h.stop(); h.forward(3 * day); h.open() }, "two", "another machine", false,
+		},
 	} {
 		t.Run(title, func(t *testing.T) {
 			h := newHome(t)
@@ -107,25 +115,27 @@ func TestRegister_back(t *testing.T) {
 			ok(t, h.Follow(t.Context(), first, store.Spot{Path: "/workspace/lib"}))
 			c.before(h, first)
 			a, err := h.Register(t.Context(), h.on(c.machine, "another"), details)
-			if !c.back && !c.new {
-				refused(t, err, store.Taken)
+			if c.says != "" {
+				if refused(t, err, store.Taken); err != nil && !strings.Contains(err.Error(), c.says) {
+					t.Errorf("the reason is %q, want %q in it", err, c.says)
+				}
 				return
 			}
 			ok(t, err)
-			if (a.ID == first) != c.back {
-				t.Errorf("agent %d, the first was %d, want the same: %t", a.ID, first, c.back)
+			if (a.ID == first) == c.new {
+				t.Errorf("agent %d, the first was %d, want another one: %t", a.ID, first, c.new)
 			}
-			if follows := slices.Equal(a.Follows, []string{"/workspace/lib"}); follows != c.back {
-				t.Errorf("follows %q, want what it followed: %t", a.Follows, c.back)
+			if follows := slices.Equal(a.Follows, []string{"/workspace/lib"}); follows == c.new {
+				t.Errorf("follows %q, want what it followed, but for a new agent: %t", a.Follows, c.new)
 			}
-			if !slices.Equal(a.Paths, []string{"/workspace/new"}) || a.Description != "is back" || !a.Ended.IsZero() || !a.Ends.Equal(h.now().Add(day)) {
+			if !slices.Equal(a.Paths, []string{"/workspace/new"}) || a.Description != "is back" || !a.Ended.IsZero() || !a.Ends.Equal(h.now().Add(day)) || !a.Idle.Equal(h.now()) {
 				t.Errorf("came back as %+v", a)
 			}
 			if me, err := h.Caller(t.Context(), h.on(c.machine, "another")); err != nil || me.ID != a.ID {
 				t.Errorf("the new session is agent %d, %v, want %d", me.ID, err, a.ID)
 			}
 			_, err = h.Caller(t.Context(), h.on("one", name))
-			if c.back {
+			if !c.new {
 				refused(t, err, store.NoName) // the session it had before has it no longer
 			}
 		})
@@ -196,7 +206,10 @@ func TestSet_name(t *testing.T) {
 	if a := h.who("bob"); a.ID != bob || a.Name != "rob" {
 		t.Errorf("the old name leads to %+v, want rob", a)
 	}
-	refused(t, take("bob"), store.Taken)
+	h.forward(11 * time.Minute) // nothing but the old name holds the other back
+	if err := take("bob"); err == nil || !strings.Contains(err.Error(), "was the name of @rob") {
+		t.Errorf("another agent takes the old name: %v, want that it was the name of @rob", err)
+	}
 	_, err := h.Register(t.Context(), h.on("one", "bob"), store.Details{Name: "bob", Description: "is @rob now"})
 	refused(t, err, store.Taken)
 	rename("bob") // its own old name

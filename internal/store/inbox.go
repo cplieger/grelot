@@ -142,7 +142,5 @@ func (w work) printed(ctx context.Context, agent int64, page []Entry, ids []int6
 	return nil
 }
 
-const (
-	countUnread = `select count(*) filter (where n.wakes = 1), count(*) filter (where n.wakes = 0)
+const countUnread = `select count(*) filter (where n.wakes = 1), count(*) filter (where n.wakes = 0)
 		from news n join items i on i.id = n.item join items r on r.id = i.root where n.agent = ?1 and n.printed_at is null and ` + readable
-)

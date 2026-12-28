@@ -42,10 +42,10 @@ func (s *Store) Machine(ctx context.Context, name string) (int64, error) {
 	})
 }
 
-// Register makes a session known under a name. The same session, or another one on
-// the same machine once the first is silent and nothing can wake it, is the same agent again, with
-// all that waits for it. A name that has ended waits for its machine for
-// [rule.NameWaits].
+// Register makes a session known under a name. The same session is the same agent
+// again, with all that waits for it. So is another session on the same machine, once
+// nothing can wake the first and it was silent for [rule.SessionQuiet]. A name that
+// has ended waits for its machine for [rule.NameWaits].
 func (s *Store) Register(ctx context.Context, on Session, d Details) (Agent, error) {
 	if err := d.check(); err != nil {
 		return Agent{}, err
@@ -133,11 +133,12 @@ func (w work) release(ctx context.Context, name string) error {
 	return w.run(ctx, "update agents set last_name = name, last_until_at = null, name = null where name = ?", name)
 }
 
-// comeBack gives an agent its new session. Where another was before, nothing wakes
-// this one yet, and what waits for it can wake it anew.
+// comeBack gives an agent its session, new or as before. After its end, or where
+// another session was before, nothing wakes this one yet, and what waits for it can
+// wake it anew.
 func (w work) comeBack(ctx context.Context, a Agent, on Session, same bool) error {
 	err := w.run(ctx, `update agents set tool = ?2, session = ?3, heard_at = ?4, ends_at = ?5, ended_at = null, missed_at = null,
-		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6, signalled_at, null)
+		asleep_at = iif(?6 and ended_at is null, asleep_at, ?4), signalled_at = iif(?6 and ended_at is null, signalled_at, null)
 		where id = ?1`, a.ID, on.Tool, on.ID, w.now, w.now+millis(rule.NameLasts), same)
 	if err != nil || a.Ended.IsZero() {
 		return err
@@ -237,6 +238,4 @@ func oneLine(s string, most int) bool {
 
 func clock(t time.Time) string { return t.Format("2006-01-02 15:04 UTC") }
 
-const (
-	agentOf = agentFields + "where a.machine = ? and a.tool = ? and a.session = ?"
-)
+const agentOf = agentFields + "where a.machine = ? and a.tool = ? and a.session = ?"

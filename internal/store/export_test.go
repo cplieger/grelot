@@ -15,6 +15,12 @@ func (s *Store) DB() *sqlitestore.DB { return s.db }
 // Part is the tables.
 func Part() sqlitestore.Part { return part }
 
+// EndName ends one name when its time is over, as EndNames does after it has looked
+// which are due.
+func (s *Store) EndName(ctx context.Context, id int64) (Gone, error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (Gone, error) { return w.endName(ctx, id) })
+}
+
 // Restore puts a backup in the place of the file.
 func Restore(ctx context.Context, c Config, backup string) error {
 	return sqlitestore.Restore(ctx, c.library(), sqlitestore.Restoring{File: fileName, Backup: backup})
