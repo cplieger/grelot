@@ -16,7 +16,8 @@ import (
 // /workspace/x.
 type cast struct {
 	*home
-	id map[string]int64
+	id       map[string]int64
+	one, two int64 // the machines
 }
 
 func newCast(t testing.TB) *cast {
@@ -33,14 +34,15 @@ func newCast(t testing.TB) *cast {
 	c.id["far"] = c.agentOn("two", "far", "/workspace/xyz")
 	ok(t, c.Follow(t.Context(), c.id["follows"], store.Spot{Path: "/workspace/x"}))
 	ok(t, c.Follow(t.Context(), c.id["follows-above"], store.Spot{Path: "/workspace"}))
+	c.one, c.two = c.machine("one"), c.machine("two")
 	return c
 }
 
 // session is where an agent of the cast speaks from.
 func (c *cast) session(name string) store.Session {
-	machine := int64(1)
+	machine := c.one
 	if name == "far" || name == "near" {
-		machine = 2
+		machine = c.two
 	}
 	return store.Session{Machine: machine, Tool: "claude", ID: name}
 }

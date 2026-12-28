@@ -46,6 +46,8 @@ func Lists() map[string]Query {
 		"who has it":                  {readersOf, news},
 		"the inbox":                   {newEntries, append(news, "receivers")},
 		"the last page":               {lastEntries, append(news, "receivers")},
+		"what was printed":            {readNews, []string{"news", "agents"}},
+		"what is private":             {privateRoots, items},
 		"the counts":                  {countUnread, append(news, "receivers")},
 		"a wake":                      {takeWake, append(news, "receivers")},
 		"an item for the rules":       {ruleItem, append(items, "receivers")},

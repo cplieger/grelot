@@ -42,7 +42,12 @@ func (w work) end(ctx context.Context, root int64) (bool, error) {
 // waitsFor works out anew the ends of what is private to an agent that has still to
 // read something in it, when the agent went or came back.
 func (w work) waitsFor(ctx context.Context, agent int64) error {
-	roots, err := each[int64](ctx, w, waiting, agent)
+	return w.reckonAll(ctx, waiting, agent)
+}
+
+// reckonAll works out anew the ends of the roots that a query finds.
+func (w work) reckonAll(ctx context.Context, query string, args ...any) error {
+	roots, err := each[int64](ctx, w, query, args...)
 	for _, root := range roots {
 		if err == nil {
 			err = w.reckon(ctx, root)

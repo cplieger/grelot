@@ -51,7 +51,7 @@ func TestRefusedSaves(t *testing.T) {
 	c := newCast(t)
 	id := c.post("ann", toEve, "").Item
 	c.forward(1)
-	text := "new"
+	text, given := "new", c.give("eve", plenty).Given
 	calls := map[string]func(context.Context) error{
 		"Beat":    func(ctx context.Context) error { _, err := c.Beat(ctx); return err },
 		"Machine": func(ctx context.Context) error { _, err := c.Machine(ctx, "new"); return err },
@@ -89,6 +89,7 @@ func TestRefusedSaves(t *testing.T) {
 		"Drop":     func(ctx context.Context) error { _, err := c.Drop(ctx, c.by("ann"), id); return err },
 		"Show":     func(ctx context.Context) error { _, err := c.Show(ctx, c.by("ann"), id); return err },
 		"Inbox":    func(ctx context.Context) error { _, err := c.Inbox(ctx, c.id["eve"], plenty); return err },
+		"Printed":  func(ctx context.Context) error { return c.Printed(ctx, c.session("eve"), given) },
 		"Again":    func(ctx context.Context) error { _, err := c.Again(ctx, c.id["eve"]); return err },
 		"Wake":     func(ctx context.Context) error { _, err := c.Wake(ctx, c.session("follows")); return err },
 		"WakeLost": func(ctx context.Context) error { return c.WakeLost(ctx, c.session("eve"), 1) },

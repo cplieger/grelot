@@ -26,7 +26,15 @@ type Unread struct {
 // Inbox is a page of what is new for an agent, what woke it first.
 type Inbox struct {
 	Entries []Entry
+	Given   Given
 	Left    Unread // what the page had no room for
+}
+
+// Given says what a page gave out: all that was new, up to a number among the news
+// that wake and to one among the others.
+type Given struct {
+	Waking int64
+	Quiet  int64
 }
 
 // entryCost is what an entry takes in a page beside its title and text.
@@ -39,28 +47,52 @@ const (
 )
 
 // Inbox gives out what is new for an agent, up to this many bytes and at least one
-// item. What it gives out is read from then on, and the next wake is armed.
+// item, and arms the next wake. It gives the same again until [Store.Printed] says
+// that the agent has it.
 func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Inbox, error) {
 		if err := w.armed(ctx, agent); err != nil {
 			return Inbox{}, err
 		}
-		page, ids, err := w.page(ctx, agent, bytes)
+		in, err := w.page(ctx, agent, bytes)
 		if err != nil {
 			return Inbox{}, err
 		}
-		if len(ids) > 0 {
-			err = w.printed(ctx, agent, page, ids)
+		in.Left, err = w.unread(ctx, agent)
+		for _, e := range in.Entries {
+			if e.Wakes {
+				in.Left.Waking--
+			} else {
+				in.Left.Quiet--
+			}
 		}
-		if err != nil {
-			return Inbox{}, err
-		}
-		left, err := w.unread(ctx, agent)
-		return Inbox{Entries: page, Left: left}, err
+		return in, err
 	})
 }
 
-// Again gives the last page once more, without what has changed or ended since.
+// Printed notes that a page of its inbox was printed for the agent of a session. All
+// of it that is still new is read now, but not what has changed since it was given
+// out: that is news again.
+func (s *Store) Printed(ctx context.Context, on Session, g Given) error {
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return err
+		}
+		read, err := each[int64](ctx, w, readNews, me.ID, w.now, g.Waking, g.Quiet)
+		if err != nil || len(read) == 0 {
+			return err
+		}
+		err = w.run(ctx, "update agents set page = page + 1 where id = ?", me.ID)
+		if err != nil {
+			return err
+		}
+		return w.reckonAll(ctx, privateRoots, list(read)) // they may have waited for this one
+	})
+}
+
+// Again gives the last page that was printed once more, without what has changed or
+// ended since.
 func (s *Store) Again(ctx context.Context, agent int64) (Inbox, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Inbox, error) {
 		if err := w.armed(ctx, agent); err != nil {
@@ -95,23 +127,28 @@ func (w work) unread(ctx context.Context, agent int64) (n Unread, err error) {
 
 // page reads what is new until the bytes are used up. It keeps the order, so a
 // large item is not passed over.
-func (w work) page(ctx context.Context, agent int64, bytes int) (page []Entry, ids []int64, err error) {
+func (w work) page(ctx context.Context, agent int64, bytes int) (in Inbox, err error) {
 	rows, err := w.QueryContext(ctx, newEntries, agent, whole)
 	if err != nil {
-		return nil, nil, err
+		return in, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		e, id, err := scanEntry(rows)
 		if err != nil {
-			return nil, nil, err
+			return in, err
 		}
-		if bytes -= len(e.Item.Title) + len(e.Item.Text) + entryCost; bytes < 0 && len(page) > 0 {
+		if bytes -= len(e.Item.Title) + len(e.Item.Text) + entryCost; bytes < 0 && len(in.Entries) > 0 {
 			break
 		}
-		page, ids = append(page, e), append(ids, id)
+		in.Entries = append(in.Entries, e)
+		if e.Wakes {
+			in.Given.Waking = id
+		} else {
+			in.Given.Quiet = id
+		}
 	}
-	return page, ids, rows.Err()
+	return in, rows.Err()
 }
 
 func scanEntry(r *sql.Rows) (e Entry, news int64, err error) {
@@ -119,28 +156,12 @@ func scanEntry(r *sql.Rows) (e Entry, news int64, err error) {
 	return e, news, err
 }
 
-// printed marks a page as read. What was sent to certain agents may have waited
-// for this one.
-func (w work) printed(ctx context.Context, agent int64, page []Entry, ids []int64) error {
-	n, _, err := one[int64](ctx, w, "update agents set page = page + 1 where id = ? returning page", agent)
-	if err == nil {
-		err = w.run(ctx, "update news set printed_at = ?, page = ? where id in (select value from json_each(?))", w.now, n, list(ids))
-	}
-	if err != nil {
-		return err
-	}
-	done := map[int64]bool{}
-	for _, e := range page {
-		if e.Item.At.Path != "" || e.Item.At.Everyone || done[e.Item.Root] {
-			continue
-		}
-		done[e.Item.Root] = true
-		if err := w.reckon(ctx, e.Item.Root); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+const (
+	readNews = `update news set printed_at = ?2, page = (select page + 1 from agents where id = ?1)
+		where agent = ?1 and printed_at is null and id <= iif(wakes = 1, ?3, ?4) returning item`
+	privateRoots = `select distinct r.id from items i join items r on r.id = i.root
+		where i.id in (select value from json_each(?)) and r.path is null and r.everyone = 0`
+)
 
 const countUnread = `select count(*) filter (where n.wakes = 1), count(*) filter (where n.wakes = 0)
 		from news n join items i on i.id = n.item join items r on r.id = i.root where n.agent = ?1 and n.printed_at is null and ` + readable

@@ -13,61 +13,50 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// Twenty posts and five inboxes at the same time: nothing is lost, and nothing is
-// given out twice.
+// Twenty posts and five inboxes at the same time: nothing is lost, and nothing that
+// was printed is given out again.
 func TestTogether_Concurrent(t *testing.T) {
 	c := newCast(t)
 	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var posted, given []int64
-	failed := func(err error) bool {
+	posted := make([]int64, 20)
+	for i := range posted {
+		wg.Go(func() {
+			p, err := c.Post(t.Context(), store.New{By: c.by([]string{"ann", "far"}[i%2]), Where: store.Where{Everyone: true}, Title: fmt.Sprint(i)})
+			if err != nil {
+				t.Error(err)
+			}
+			posted[i] = p.Item
+		})
+	}
+	readers := []string{"eve", "joe", "works", "follows", "works-above"}
+	given := make([][]int64, len(readers))
+	read := func(i int) {
+		in, err := c.Inbox(t.Context(), c.id[readers[i]], 500)
+		if err == nil {
+			err = c.Printed(t.Context(), c.session(readers[i]), in.Given)
+		}
 		if err != nil {
 			t.Error(err)
 		}
-		return err != nil
+		given[i] = append(given[i], numbers(in)...)
 	}
-	read := func() {
-		in, err := c.Inbox(t.Context(), c.id["eve"], 500)
-		if failed(err) {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		given = append(given, numbers(in)...)
-	}
-	for i := range 20 {
-		wg.Go(func() {
-			where := toEve
-			if i%2 == 0 {
-				where = store.Where{Everyone: true}
-			}
-			p, err := c.Post(t.Context(), store.New{By: c.by([]string{"ann", "joe", "works", "far"}[i%4]), Where: where, Title: fmt.Sprint(i)})
-			if failed(err) {
-				return
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			posted = append(posted, p.Item)
-		})
-	}
-	for range 5 {
+	for i := range readers {
 		wg.Go(func() {
 			for range 8 {
-				read()
+				read(i)
 			}
 		})
 	}
 	wg.Wait()
-	for range 20 {
-		read()
-	}
 	slices.Sort(posted)
-	slices.Sort(given)
-	if len(posted) != 20 || !slices.Equal(posted, given) {
-		t.Errorf("posted %v, given out %v", posted, given)
-	}
-	if n := c.unread("eve"); n != (store.Unread{}) {
-		t.Errorf("unread: %+v", n)
+	for i, name := range readers {
+		for range 20 {
+			read(i)
+		}
+		slices.Sort(given[i])
+		if !slices.Equal(posted, given[i]) {
+			t.Errorf("posted %v, and %s got %v", posted, name, given[i])
+		}
 	}
 }
 

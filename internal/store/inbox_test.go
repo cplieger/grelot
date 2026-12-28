@@ -16,7 +16,8 @@ import (
 
 const plenty = 1 << 20
 
-func (c *cast) inbox(name string, bytes int) store.Inbox {
+// give is a page of an inbox that nobody has printed yet.
+func (c *cast) give(name string, bytes int) store.Inbox {
 	c.t.Helper()
 	in, err := c.Inbox(c.t.Context(), c.id[name], bytes)
 	if err != nil {
@@ -25,7 +26,20 @@ func (c *cast) inbox(name string, bytes int) store.Inbox {
 	return in
 }
 
-// read is an inbox that was printed.
+func (c *cast) printed(name string, g store.Given) {
+	c.t.Helper()
+	ok(c.t, c.Printed(c.t.Context(), c.session(name), g))
+}
+
+// inbox is a page that was printed.
+func (c *cast) inbox(name string, bytes int) store.Inbox {
+	c.t.Helper()
+	in := c.give(name, bytes)
+	c.printed(name, in.Given)
+	return in
+}
+
+// read is all that is new for one, printed.
 func (c *cast) read(name string) store.Inbox { c.t.Helper(); return c.inbox(name, plenty) }
 
 func (c *cast) unread(name string) store.Unread {
@@ -120,6 +134,109 @@ func TestInbox_pages(t *testing.T) {
 	}
 }
 
+// "only what was printed counts as read": a page that nobody printed is given again,
+// and one that was printed never is.
+func TestPrinted(t *testing.T) {
+	same := func(t *testing.T, what string, in store.Inbox, want ...int64) {
+		t.Helper()
+		if !slices.Equal(numbers(in), want) {
+			t.Errorf("%s holds %v, want %v", what, numbers(in), want)
+		}
+	}
+	long := strings.Repeat("a", 1000)
+	t.Run("a page that never arrived", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item
+		c.forward(time.Minute)
+		c.give("eve", plenty)
+		if n := c.unread("eve"); n.Waking != 1 {
+			t.Errorf("unread: %+v, but nothing was printed", n)
+		}
+		if r := c.show("ann", id).Readers; len(r) != 1 || !r[0].Read.IsZero() {
+			t.Errorf("ann sees that eve has read it: %+v", r)
+		}
+		c.stop()
+		c.open()
+		in := c.give("eve", plenty)
+		same(t, "the page after a start", in, id)
+		c.printed("eve", in.Given)
+		same(t, "the next page", c.give("eve", plenty))
+		if r := c.show("ann", id).Readers; !r[0].Read.Equal(c.now()) {
+			t.Errorf("ann does not see that eve has read it: %+v", r)
+		}
+	})
+	t.Run("just what that page gave out", func(t *testing.T) {
+		c := newCast(t)
+		one, two := c.post("ann", atX, "@works "+long).Item, c.post("ann", atX, "@works "+long).Item
+		quiet := c.post("ann", atX, long).Item
+		first := c.give("works", 1500)
+		same(t, "the first page", first, one)
+		all := c.give("works", plenty)
+		same(t, "a longer one", all, one, two, quiet)
+		late, lateQuiet := c.post("ann", atX, "@works").Item, c.post("ann", atX, "").Item
+		c.printed("works", first.Given)
+		same(t, "after the first was printed, the inbox", c.give("works", plenty), two, late, quiet, lateQuiet)
+		c.printed("works", all.Given)
+		same(t, "after the longer one was printed, the inbox", c.give("works", plenty), late, lateQuiet)
+	})
+	t.Run("printed twice", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item
+		in := c.inbox("eve", plenty)
+		next := c.post("ann", toEve, "").Item
+		c.printed("eve", in.Given)
+		same(t, "the inbox", c.give("eve", plenty), next)
+		again, err := c.Again(t.Context(), c.id["eve"])
+		ok(t, err)
+		same(t, "the last page", again, id)
+	})
+	t.Run("a text that changed before it was printed stays new", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "old").Item
+		in := c.give("eve", plenty)
+		c.change("ann", id, "new")
+		c.printed("eve", in.Given)
+		if in := c.give("eve", plenty); len(in.Entries) != 1 || in.Entries[0].Item.Text != "new" {
+			t.Errorf("the inbox holds %+v, want the new text", in.Entries)
+		}
+	})
+	t.Run("a private message stays until then", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item
+		for range 4 {
+			c.forward(day - time.Minute)
+			c.heard("ann", "eve")
+		}
+		in := c.give("eve", plenty)
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Fatal("it went before eve had it printed")
+		}
+		c.printed("eve", in.Given)
+		if gone := c.sweep(); !slices.Equal(gone, []int64{id}) {
+			t.Errorf("%v ended, want %d", gone, id)
+		}
+	})
+	t.Run("a session that has the name no longer", func(t *testing.T) {
+		c := newCast(t)
+		id := c.post("ann", toEve, "").Item
+		in := c.give("eve", plenty)
+		c.forward(time.Hour)
+		_, err := c.Register(t.Context(), c.session("eve-2"), store.Details{Name: "eve"})
+		ok(t, err)
+		refused(t, c.Printed(t.Context(), c.session("eve"), in.Given), store.NoName)
+		same(t, "the inbox of the new session", c.give("eve", plenty), id)
+	})
+	t.Run("the first call arms the next wake", func(t *testing.T) {
+		c := newCast(t)
+		c.post("ann", toEve, "")
+		c.wake("eve")
+		c.give("eve", plenty)
+		if !c.wake("eve") {
+			t.Error("the page never arrived, and nothing wakes eve")
+		}
+	})
+}
+
 // "`--again` prints that page once more."
 func TestAgain(t *testing.T) {
 	c := newCast(t)
@@ -140,7 +257,9 @@ func TestAgain(t *testing.T) {
 	if n := c.unread("eve"); n.Waking != 1 {
 		t.Errorf("unread: %+v, want 1: the page before is no news", n)
 	}
-	c.inbox("eve", 1500)
+	in := c.give("eve", 1500)
+	again(one) // nobody has printed the other
+	c.printed("eve", in.Given)
 	again(two)
 	c.inbox("eve", 1500) // holds nothing
 	again(two)

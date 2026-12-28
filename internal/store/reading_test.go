@@ -59,7 +59,14 @@ func TestWhoCanRead(t *testing.T) {
 	count := map[string]int{}
 	for reader := range c.id {
 		count[reader] = c.unread(reader).Waking + c.unread(reader).Quiet
-		inbox[reader] = numbers(c.inbox(reader, plenty))
+		in := c.give(reader, plenty)
+		inbox[reader] = numbers(in)
+		if reader == "user" { // has no session: a later part says when the page has shown it
+			c.put("update news set printed_at = 1, page = 1 where agent = ?", rule.User)
+			c.put("update agents set page = 1 where id = ?", rule.User)
+			continue
+		}
+		c.printed(reader, in.Given)
 	}
 	ways := []way{
 		{"its inbox", func(reader string) []int64 { return inbox[reader] }},
