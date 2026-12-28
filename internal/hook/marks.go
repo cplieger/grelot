@@ -73,8 +73,11 @@ func (m *Marks) Value(kind, key string) string {
 	return value
 }
 
+// maxMark is more than a mark holds.
+const maxMark = 1024
+
 func (m *Marks) read(kind, key string) (at time.Time, value string, ok bool) {
-	data, err := statefile.Read(m.file(kind, key), 1024)
+	data, err := statefile.Read(m.file(kind, key), maxMark)
 	if err != nil || data == nil {
 		return time.Time{}, "", false
 	}
@@ -95,7 +98,10 @@ func (m *Marks) SetTo(kind, key, value string) {
 	if m.readOnly {
 		return
 	}
-	_ = statefile.Replace(m.file(kind, key), []byte(m.now().UTC().Format(time.RFC3339Nano)+"\n"+value+"\n"))
+	file := m.file(kind, key)
+	if was, err := statefile.Read(file, maxMark); err == nil { // when somebody else sets it just now, it is set
+		_ = statefile.Replace(file, was, []byte(m.now().UTC().Format(time.RFC3339Nano)+"\n"+value+"\n"))
+	}
 	m.prune()
 }
 

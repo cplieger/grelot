@@ -135,35 +135,37 @@ func (r *run) writeItem(ctx context.Context, id int64, folder string) (file, why
 		return "", "", err
 	}
 	file = filepath.Join(folder, fileName(&got.Item.Item))
-	why, current, err := r.there(file, &got)
+	was, why, current, err := r.there(file, &got)
 	if err != nil || why != "" || current {
 		return file, why, err
 	}
-	if err = statefile.Replace(file, []byte(newLine(id, got.Tag, got.Item.Text)+got.Item.Text)); err != nil {
+	switch err = statefile.Replace(file, was, []byte(newLine(id, got.Tag, got.Item.Text)+got.Item.Text)); {
+	case errors.Is(err, statefile.ErrChanged):
+		return file, err.Error(), nil
+	case err != nil:
 		return file, "", fmt.Errorf("%s cannot be written: %w", file, err)
 	}
 	return file, "", nil
 }
 
-// there looks at what lies where an item is to be written: why it has to be left as it is, or that it
-// is current already.
-func (r *run) there(file string, now *wire.Shown) (why string, current bool, err error) {
+// there looks at what lies where an item is to be written, nil for nothing: why it has to be left as it
+// is, or that it is current already.
+func (r *run) there(file string, now *wire.Shown) (was []byte, why string, current bool, err error) {
 	info, err := os.Lstat(file)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "", false, nil
+		return nil, "", false, nil
 	case err == nil && !info.Mode().IsRegular():
-		return "it is no file, but leads elsewhere", false, nil
+		return nil, "it is no file, but leads elsewhere", false, nil
 	}
-	var data []byte
 	if err == nil {
-		data, err = statefile.Read(file, int64(maxRead(maxDocument)))
+		was, err = statefile.Read(file, int64(maxRead(maxDocument)))
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("%s cannot be read: %w", file, err)
+		return nil, "", false, fmt.Errorf("%s cannot be read: %w", file, err)
 	}
-	why, current = r.standing(string(jsonfile.Text(data)), now, file)
-	return why, current, nil
+	why, current = r.standing(string(jsonfile.Text(was)), now, file)
+	return was, why, current, nil
 }
 
 func (r *run) standing(text string, now *wire.Shown, file string) (why string, current bool) {
@@ -193,8 +195,18 @@ func (r *run) beside(id int64, file string) string {
 }
 
 // remark gives a file that was saved its new first line, so that it can be saved again. What
-// somebody has written into it since stays, and still counts as not saved.
-func remark(file, was, tag, saved string) error {
+// somebody has written into it since stays, and still counts as not saved, also when they write just
+// now: then it takes what stands there by then.
+func remark(file, was, tag, saved string) (err error) {
+	for range 2 {
+		if err = remarkOnce(file, was, tag, saved); !errors.Is(err, statefile.ErrChanged) {
+			return err
+		}
+	}
+	return err
+}
+
+func remarkOnce(file, was, tag, saved string) error {
 	file, err := filepath.EvalSymlinks(file)
 	if err != nil {
 		return err
@@ -212,7 +224,7 @@ func remark(file, was, tag, saved string) error {
 	if strings.HasSuffix(f.line, "\r\n") {
 		line = strings.TrimSuffix(line, "\n") + "\r\n"
 	}
-	return statefile.Replace(file, []byte(line+text[len(f.line):]))
+	return statefile.Replace(file, data, []byte(line+text[len(f.line):]))
 }
 
 // fileName is the name of the file of an item, right on every system: its number and its title in

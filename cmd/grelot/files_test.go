@@ -290,3 +290,81 @@ func TestShowTo_large(t *testing.T) {
 	ann.ok("", "change", id, "--file", file).says("Changed " + id)
 	ann.ok("", "show", id, "--to", t.TempDir()).says("Written: ")
 }
+
+// meanwhile lets somebody edit a file just when grelot is about to put another one in its place: the
+// new one lies beside it already. It says whether the edit came in time.
+func meanwhile(t *testing.T, file string, edit func()) (inTime func() bool) {
+	t.Helper()
+	stop, done := make(chan struct{}), make(chan bool, 1)
+	beside := func() bool {
+		all, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".*.tmp"))
+		return len(all) > 0
+	}
+	go func() {
+		for {
+			select {
+			case <-stop:
+				done <- false
+				return
+			default:
+			}
+			if beside() {
+				edit()
+				done <- beside()
+				return
+			}
+		}
+	}()
+	return func() bool { close(stop); return <-done }
+}
+
+// "An edit made while grelot replaces the file is written over": it is not, neither when the file is
+// written anew nor when it gets its new first line.
+func TestFiles_editedMeanwhile(t *testing.T) {
+	t.Parallel()
+	_, ann, _, _, _ := cast(t)
+	text := strings.Repeat("a line of the plan\n", 1<<20/19)
+	add := func(t *testing.T, file, more string) {
+		f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY, 0)
+		if err == nil {
+			_, err = f.WriteString(more)
+			f.Close()
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	t.Run("written anew", func(t *testing.T) {
+		id, dir, other := ann.doc("/workspace/x", "a plan", text), t.TempDir(), t.TempDir()
+		file := ann.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
+		newer := ann.ok("", "show", id, "--to", other).id(`Written: (\S+)`)
+		add(t, newer, "newer\n")
+		ann.ok("", "change", id, "--file", newer)
+		inTime := meanwhile(t, file, func() { add(t, file, "my edit\n") })
+		r := ann.run("", "show", id, "--to", dir)
+		if !inTime() {
+			t.Skip("the edit came too late to be in the way")
+		}
+		r.ends(1).says(file+" is left as it is", "somebody has changed it")
+		if _, got := apart(t, id, folder(t, dir)[filepath.Base(file)]); got != text+"my edit\n" {
+			t.Errorf("the file ends with %q", got[len(got)-30:])
+		}
+	})
+	t.Run("given its new first line", func(t *testing.T) {
+		id, dir := ann.doc("/workspace/x", "a plan", text), t.TempDir()
+		file := ann.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
+		add(t, file, "saved\n")
+		inTime := meanwhile(t, file, func() { add(t, file, "my edit\n") })
+		r := ann.run("", "change", id, "--file", file)
+		if !inTime() {
+			t.Skip("the edit came too late to be in the way")
+		}
+		r.ends(0)
+		if _, got := apart(t, id, folder(t, dir)[filepath.Base(file)]); got != text+"saved\nmy edit\n" {
+			t.Errorf("the file ends with %q", got[len(got)-30:])
+		}
+		ann.run("", "show", id, "--to", dir).ends(1).says("somebody has changed it and not saved it")
+		ann.ok("", "change", id, "--file", file).says("Changed " + id)
+		ann.ok("", "show", id, "--to", dir)
+	})
+}

@@ -4,6 +4,7 @@
 package statefile
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -22,18 +23,24 @@ var errTooLarge = errors.New("statefile: file exceeds its size limit")
 // errNotRegular is a target or a read that is not a regular file.
 var errNotRegular = errors.New("not a regular file")
 
+// ErrChanged is a file that is no longer what the caller has seen there.
+var ErrChanged = errors.New("somebody has changed it meanwhile")
+
 // afterOpen runs once Replace holds its folder open; tests swap the folder
 // there.
 var afterOpen = func(string) {}
 
-// Replace writes data to file atomically, creating missing directories. Off
+// Replace writes data to file atomically, creating missing directories, where
+// the file still holds what the caller has seen: was, or nil for a file that
+// was not there. It looks right before the new file takes the place, each
+// time it tries, and else leaves all as it is with ErrChanged. Off
 // Windows the file is mode 0600 and new directories 0700; on Windows they
 // inherit the directory's ACL. A link or anything but a regular file at
 // file is refused, never replaced. Every step after the folder is opened
 // goes through that open folder, so a folder swapped for a link meanwhile
 // cannot move the write. It is not cancellable: callers write it best
 // effort inside an answer they have already received.
-func Replace(file string, data []byte) (err error) {
+func Replace(file string, was, data []byte) (err error) {
 	dir, name := filepath.Split(file)
 	if dir == "" {
 		dir = "."
@@ -44,12 +51,9 @@ func Replace(file string, data []byte) (err error) {
 	}
 	defer root.Close()
 	afterOpen(dir)
-	switch info, statErr := root.Lstat(name); {
-	case errors.Is(statErr, fs.ErrNotExist):
-	case statErr != nil:
-		return statErr
-	case !info.Mode().IsRegular():
-		return fmt.Errorf("statefile: the target is %w (%s), so it is not replaced", errNotRegular, info.Mode().Type())
+	same := func() error { return unchanged(root, name, was) }
+	if err := same(); err != nil {
+		return err
 	}
 	tmp, f, err := createTemp(root, name)
 	if err != nil {
@@ -70,10 +74,38 @@ func Replace(file string, data []byte) (err error) {
 	if err != nil {
 		return err
 	}
-	if renameErr := rename(root, tmp, name); renameErr != nil {
+	if renameErr := rename(root, tmp, name, same); renameErr != nil {
 		return renameErr
 	}
 	return syncDir(root)
+}
+
+// unchanged checks that name is a regular file that holds was, or that there
+// is none when was is nil.
+func unchanged(root *os.Root, name string, was []byte) error {
+	info, err := root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) && was == nil:
+		return nil
+	case errors.Is(err, fs.ErrNotExist):
+		return ErrChanged
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("statefile: the target is %w (%s), so it is not replaced", errNotRegular, info.Mode().Type())
+	case was == nil:
+		return ErrChanged
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	now, err := io.ReadAll(io.LimitReader(f, int64(len(was))+1))
+	if err == nil && !bytes.Equal(now, was) {
+		err = ErrChanged
+	}
+	return err
 }
 
 // openFolder opens dir, creating its missing folders (0700 off Windows)
