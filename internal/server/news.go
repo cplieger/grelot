@@ -1,0 +1,137 @@
+//go:build linux
+
+package server
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+func newsRows() []row {
+	return []row{
+		answers(row{
+			Name: "inbox.get", Method: http.MethodGet, Path: "/inbox", Held: true, Summary: "Read what is new",
+			Description: "Gives what is new for the agent, what woke it first. It counts as read when the page is confirmed, and comes again until then. With wait_ms the call stays open until something is new that wakes.",
+			Codes:       codes(codeEnded),
+		}, (*Server).inbox),
+		answers(row{
+			Name: "inbox.read", Method: http.MethodPost, Path: "/inbox/read", Summary: "Confirm a page of the inbox",
+			Description: "Marks as read what the page gave out, and nothing that has changed since. Sent twice it changes nothing more.",
+			Codes:       codes(httpwire.CodeInvalidBody, store.Restored),
+		}, (*Server).read),
+		answers(row{
+			Name: "follows.add", Method: http.MethodPost, Path: "/follows/add", Summary: "Follow a path or an item",
+			Description: "What is new there wakes the agent from now on. Sent twice it changes nothing more.",
+			Codes:       codes(httpwire.CodeInvalidBody, store.NoItem),
+		}, (*Server).follow),
+		answers(row{
+			Name: "follows.delete", Method: http.MethodDelete, Path: "/follows", Summary: "Stop following",
+			Description: "What is new at a path where the agent works still comes, without waking it.",
+			Codes:       codes(httpwire.CodeBadQuery, store.NotFollowed),
+		}, (*Server).unfollow),
+	}
+}
+
+// inboxBytes is how much of an inbox is given out when nobody says how much.
+const inboxBytes = 24_000
+
+func (s *Server) inbox(ctx context.Context, me *caller, c call[none, wire.InboxQuery, none]) (wire.Inbox, error) {
+	q := c.Query
+	if q.Again {
+		in, err := s.store.Again(ctx, me.as.ID)
+		return inboxOf(&in), err
+	}
+	if q.WaitMS > 0 {
+		defer s.sessions.holds(me.on, me.as.ID)() // until the page is noted as given out
+		if err := s.untilWaking(ctx, me, time.Duration(q.WaitMS)*time.Millisecond); err != nil {
+			return wire.Inbox{}, err
+		}
+	}
+	in, err := s.store.Inbox(ctx, me.as.ID, cmp.Or(int(q.Bytes), inboxBytes))
+	if err != nil {
+		return wire.Inbox{}, err
+	}
+	s.sessions.gave(me.on, len(in.Entries) > 0)
+	out := inboxOf(&in)
+	if len(in.Entries) > 0 {
+		out.Page = pageOf(in.Given)
+	}
+	return out, nil
+}
+
+func (s *Server) read(ctx context.Context, me *caller, c call[none, none, wire.Read]) (wire.Said, error) {
+	given, ok := givenBy(string(c.Body.Page))
+	if !ok {
+		return wire.Said{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: []errcode.Field{{Path: "page", Code: errcode.FieldMalformed}}}
+	}
+	err := s.store.Printed(ctx, me.on, given)
+	if err == nil {
+		s.sessions.gave(me.on, false)
+	}
+	return wire.Said{}, err
+}
+
+func (s *Server) follow(ctx context.Context, me *caller, c call[none, none, wire.Spot]) (wire.Following, error) {
+	return s.following(ctx, me, s.store.Follow(ctx, me.as.ID, spotOf(c.Body)))
+}
+
+func (s *Server) unfollow(ctx context.Context, me *caller, c call[none, wire.Spot, none]) (wire.Following, error) {
+	return s.following(ctx, me, s.store.Unfollow(ctx, me.as.ID, spotOf(c.Query)))
+}
+
+func (s *Server) following(ctx context.Context, me *caller, err error) (wire.Following, error) {
+	if err == nil {
+		me.as, err = s.store.Caller(ctx, me.on)
+	}
+	return wire.Following{Follows: spotsOf(&me.as)}, err
+}
+
+func spotOf(s wire.Spot) store.Spot { return store.Spot{Path: string(s.Path), Item: int64(s.Item)} }
+
+func inboxOf(in *store.Inbox) wire.Inbox {
+	out := wire.Inbox{Left: wire.Left{New: wire.Count(in.Left.Waking + in.Left.Quiet), Waking: wire.Count(in.Left.Waking)}}
+	for i := range in.Entries {
+		e := &in.Entries[i]
+		out.News = append(out.News, wire.News{Item: itemOf(&e.Item), Why: wire.Why(e.Why), Woke: e.Wakes})
+	}
+	return out
+}
+
+// pageOf writes what a page gave out as one word, and givenBy reads it.
+func pageOf(g store.Given) string {
+	return fmt.Sprintf("%s-%d-%d-%d", g.Mark, g.Page, g.Waking, g.Quiet)
+}
+
+func givenBy(page string) (g store.Given, ok bool) {
+	mark, n, ok := numbered(page, 3)
+	if !ok {
+		return g, false
+	}
+	return store.Given{Mark: mark, Page: n[0], Waking: n[1], Quiet: n[2]}, true
+}
+
+// numbered reads a mark of the store with this many numbers behind it.
+func numbered(word string, count int) (mark string, n []int64, ok bool) {
+	parts := strings.Split(word, "-")
+	if len(parts) != count+1 {
+		return "", nil, false
+	}
+	for _, p := range parts[1:] {
+		v, err := strconv.ParseInt(p, 10, 64)
+		if err != nil || v < 0 {
+			return "", nil, false
+		}
+		n = append(n, v)
+	}
+	return parts[0], n, true
+}

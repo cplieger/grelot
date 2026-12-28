@@ -78,31 +78,33 @@ func (w work) toComeBack(ctx context.Context, on Session) (had []Had, err error)
 // Reachable notes that something is there to wake the agent of a session: its
 // watcher runs, or a push was taken. That is a sign of life too, unless a wake
 // brought no reaction. Like all that is said for a session, it is refused with
-// [TakenOver] once the name belongs to another one: its watcher can stop then.
-func (s *Store) Reachable(ctx context.Context, on Session) error {
-	return s.life(ctx, on, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
-		where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, millis(rule.NameLasts), often)
+// [TakenOver] once the name belongs to another one: its watcher can stop then. It
+// returns the agent.
+func (s *Store) Reachable(ctx context.Context, on Session) (int64, error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (int64, error) {
+		return w.life(ctx, on, `update agents set asleep_at = null, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)
+			where id = ?1 and (asleep_at is not null or (missed_at is null and ends_at <= ?2 + ?3 - ?4))`, millis(rule.NameLasts), often)
+	})
 }
 
 // Unreachable notes that nothing is there any more to wake the agent of a session.
 func (s *Store) Unreachable(ctx context.Context, on Session) error {
-	return s.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
+	return s.save(ctx, func(ctx context.Context, w work) error {
+		_, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
+		return err
+	})
 }
 
 // unwatched is what changes from ?2 on for one that nothing can wake any more.
 const unwatched = "asleep_at = ?2, ends_at = iif(missed_at is null, ?2 + ?3, ends_at)"
 
 // life changes the row of the agent of a session. ?1 is the agent and ?2 the time.
-func (s *Store) life(ctx context.Context, on Session, query string, more ...any) error {
-	return s.save(ctx, func(ctx context.Context, w work) error { return w.life(ctx, on, query, more...) })
-}
-
-func (w work) life(ctx context.Context, on Session, query string, more ...any) error {
+func (w work) life(ctx context.Context, on Session, query string, more ...any) (agent int64, err error) {
 	me, err := w.caller(ctx, on)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return w.run(ctx, query, append([]any{me.ID, w.now}, more...)...)
+	return me.ID, w.run(ctx, query, append([]any{me.ID, w.now}, more...)...)
 }
 
 // Gone is a name that has ended.

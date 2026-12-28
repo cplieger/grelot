@@ -64,7 +64,7 @@ func TestEndNames(t *testing.T) {
 		h := newHome(t)
 		h.agent("bob")
 		for range 72 {
-			ok(t, h.Reachable(t.Context(), h.on("one", "bob")))
+			ok(t, h.watched(h.on("one", "bob")))
 			h.forward(time.Hour)
 			if ends(h) {
 				t.Fatal("the name ended although a watcher ran")
@@ -184,16 +184,16 @@ func TestCaller(t *testing.T) {
 		t.Error("a command brought the name back: only register does")
 	}
 	ended := h.now()
-	says(t, h.Reachable(t.Context(), h.on("one", "bob")), store.NotRegistered, store.Facts{Name: "bob", Ended: ended, Until: ended.Add(3 * day)})
+	says(t, h.watched(h.on("one", "bob")), store.NotRegistered, store.Facts{Name: "bob", Ended: ended, Until: ended.Add(3 * day)})
 	h.forward(3 * day)
-	says(t, h.Reachable(t.Context(), h.on("one", "bob")), store.NotRegistered, store.Facts{Name: "bob", Ended: ended}) // too late to come back
+	says(t, h.watched(h.on("one", "bob")), store.NotRegistered, store.Facts{Name: "bob", Ended: ended}) // too late to come back
 }
 
 // "Idle is who cannot be woken: no watcher runs ... since when."
 func TestIdle(t *testing.T) {
 	h := newHome(t)
 	h.agent("bob")
-	ok(t, h.Reachable(t.Context(), h.on("one", "bob")))
+	ok(t, h.watched(h.on("one", "bob")))
 	if a := h.who("bob"); !a.Idle.IsZero() {
 		t.Errorf("idle since %v, but a watcher runs", a.Idle)
 	}

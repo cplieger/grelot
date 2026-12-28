@@ -67,7 +67,7 @@ func TestWake(t *testing.T) {
 // What a watcher says about a wake is for that one, however late it comes.
 func TestWake_late(t *testing.T) {
 	c := newCast(t)
-	ok(t, c.Reachable(t.Context(), c.session("eve")))
+	ok(t, c.watched(c.session("eve")))
 	c.post("ann", toEve, "")
 	first := c.woken("eve")
 	c.inbox("eve", plenty)
@@ -113,12 +113,12 @@ func TestWake_afterAStart(t *testing.T) {
 func TestWake_anotherSession(t *testing.T) {
 	c := newCast(t)
 	old, now := c.session("eve"), c.session("eve-2")
-	ok(t, c.Reachable(t.Context(), old))
+	ok(t, c.watched(old))
 	c.post("ann", toEve, "")
 	wake := c.woken("eve")
 	ok(t, c.NoReaction(t.Context(), old, wake))
 	c.forward(time.Hour)
-	ok(t, c.Reachable(t.Context(), old)) // it runs, and nobody listens
+	ok(t, c.watched(old)) // it runs, and nobody listens
 	taken := c.now()
 	_, err := c.Register(t.Context(), now, store.Details{Name: "eve"})
 	ok(t, err)
@@ -126,7 +126,7 @@ func TestWake_anotherSession(t *testing.T) {
 	wake = c.wokenOn(now)
 	before := c.dump()
 	for name, call := range map[string]func() error{
-		"Reachable":   func() error { return c.Reachable(t.Context(), old) },
+		"Reachable":   func() error { return c.watched(old) },
 		"Unreachable": func() error { return c.Unreachable(t.Context(), old) },
 		"Wake":        func() error { _, err := c.Wake(t.Context(), old); return err },
 		"WakeLost":    func() error { return c.WakeLost(t.Context(), old, wake) },
@@ -142,7 +142,7 @@ func TestWake_anotherSession(t *testing.T) {
 	if a := c.who("eve"); !a.Idle.Equal(taken) {
 		t.Errorf("eve is idle since %v, want since its new session began: only the old watcher runs", a.Idle)
 	}
-	ok(t, c.Reachable(t.Context(), now))
+	ok(t, c.watched(now))
 	if a := c.who("eve"); !a.Idle.IsZero() {
 		t.Error("the watcher of the new session does not count")
 	}
@@ -182,7 +182,7 @@ func TestNoReaction(t *testing.T) {
 	woken := func(t *testing.T) (*cast, time.Time) {
 		t.Helper()
 		c := newCast(t)
-		ok(t, c.Reachable(t.Context(), c.session("eve")))
+		ok(t, c.watched(c.session("eve")))
 		c.forward(time.Hour)
 		c.post("ann", toEve, "")
 		if last = c.woken("eve"); last.Number == 0 {
@@ -204,7 +204,7 @@ func TestNoReaction(t *testing.T) {
 		for range 23 {
 			c.forward(time.Hour)
 			ok(t, c.Unreachable(t.Context(), c.session("eve")))
-			ok(t, c.Reachable(t.Context(), c.session("eve")))
+			ok(t, c.watched(c.session("eve")))
 		}
 		if a := c.who("eve"); !a.Idle.Equal(wake) {
 			t.Errorf("idle since %v, want %v: the watcher is a forgotten one", a.Idle, wake)
@@ -227,13 +227,13 @@ func TestNoReaction(t *testing.T) {
 	})
 	t.Run("so does one after a start, seconds after the last", func(t *testing.T) {
 		c := newCast(t)
-		ok(t, c.Reachable(t.Context(), c.session("eve")))
+		ok(t, c.watched(c.session("eve")))
 		c.post("ann", toEve, "")
 		last = c.woken("eve")
 		silent(c)
 		c.stop()
 		c.open()
-		ok(t, c.Reachable(t.Context(), c.session("eve")))
+		ok(t, c.watched(c.session("eve")))
 		c.forward(10 * time.Second)
 		c.heard("eve")
 		if a := c.who("eve"); !a.Idle.IsZero() {
@@ -261,7 +261,7 @@ func TestNoReaction(t *testing.T) {
 	})
 	t.Run("it reacted, seconds after its last command", func(t *testing.T) {
 		c := newCast(t)
-		ok(t, c.Reachable(t.Context(), c.session("eve")))
+		ok(t, c.watched(c.session("eve")))
 		c.post("ann", toEve, "")
 		last = c.woken("eve")
 		c.forward(10 * time.Second)
@@ -281,7 +281,7 @@ func TestNoReaction(t *testing.T) {
 	t.Run("there was no wake", func(t *testing.T) {
 		c := newCast(t)
 		last = store.Wake{Mark: get[string](c.home, "select mark from clock")}
-		ok(t, c.Reachable(t.Context(), c.session("eve")))
+		ok(t, c.watched(c.session("eve")))
 		if a := silent(c); !a.Idle.IsZero() {
 			t.Errorf("idle since %v, but nothing woke it", a.Idle)
 		}
@@ -293,7 +293,7 @@ func TestStart_nobodyIsWatched(t *testing.T) {
 	c := newCast(t)
 	asleep := c.now()
 	c.forward(time.Hour)
-	ok(t, c.Reachable(t.Context(), c.session("eve")))
+	ok(t, c.watched(c.session("eve")))
 	c.stop()
 	start := c.forward(time.Minute)
 	c.open()
@@ -303,7 +303,7 @@ func TestStart_nobodyIsWatched(t *testing.T) {
 	if a := c.who("joe"); !a.Idle.Equal(asleep) {
 		t.Errorf("joe never had a watcher, and is idle since %v, want %v", a.Idle, asleep)
 	}
-	ok(t, c.Reachable(t.Context(), c.session("eve")))
+	ok(t, c.watched(c.session("eve")))
 	if a := c.who("eve"); !a.Idle.IsZero() {
 		t.Errorf("its watcher asked again, and eve is idle since %v", a.Idle)
 	}

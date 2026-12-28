@@ -33,8 +33,6 @@ type Query struct {
 }
 
 // Lists are the queries that run with every call, whatever the size of the store.
-// The delete of a root is not among them: NoScan takes the small table that SQLite
-// makes for a trigger there for one of ours.
 func Lists() map[string]Query {
 	items, news := []string{"items"}, []string{"items", "news"}
 	return map[string]Query{
@@ -66,6 +64,7 @@ func Lists() map[string]Query {
 		"who has still to read":       {stillToRead, append(news, "receivers")},
 		"what waits for one":          {waiting, append(news, "receivers")},
 		"what is over":                {overRoots, items},
+		"the end of a root":           {endRoot, append(items, "news", "places", "receivers", "asked", "needs", "moves")},
 		"what one owned":              {freeOwned, items},
 		"who has a session":           {agentOf, []string{"agents"}},
 		"who can come back":           {agentsHere, []string{"agents"}},

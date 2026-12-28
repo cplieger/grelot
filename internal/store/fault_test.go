@@ -70,7 +70,7 @@ func TestRefusedSaves(t *testing.T) {
 			_, err := c.Caller(ctx, store.Session{Machine: 1, Tool: "claude", ID: "ann"})
 			return err
 		},
-		"Reachable":   func(ctx context.Context) error { return c.Reachable(ctx, c.session("ann")) },
+		"Reachable":   func(ctx context.Context) error { _, err := c.Reachable(ctx, c.session("ann")); return err },
 		"Unreachable": func(ctx context.Context) error { return c.Unreachable(ctx, c.session("ann")) },
 		"NoReaction": func(ctx context.Context) error {
 			return c.NoReaction(ctx, c.session("eve"), store.Wake{Mark: given.Mark, Number: 1})

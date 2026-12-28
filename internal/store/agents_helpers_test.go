@@ -41,6 +41,13 @@ func (h *home) agentOn(machine, name string, paths ...string) int64 {
 	return a.ID
 }
 
+// watched says that a watcher runs in a session.
+func (h *home) watched(on store.Session) error {
+	h.t.Helper()
+	_, err := h.Reachable(h.t.Context(), on)
+	return err
+}
+
 // who is one agent as others see it.
 func (h *home) who(name string) store.Agent {
 	h.t.Helper()

@@ -1,0 +1,103 @@
+//go:build linux
+
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/grelot/internal/store"
+)
+
+const beat = time.Minute
+
+// Healthz answers whether the clockwork runs, and can save. It may miss two beats.
+func (s *Server) Healthz() http.Handler {
+	lease := health.Lease{Interval: beat, Cycles: 3}.Duration()
+	return health.CheckHandler(
+		health.Check{Signal: s.clock, Reason: "the store does not take what is new"},
+		health.Check{Signal: s.clock.Fresh(lease), Reason: "names and messages do not end in time"},
+	)
+}
+
+// ErrStopped is what Run ends with when nobody knows how a save ended. The store has
+// to be opened again.
+var ErrStopped = errors.New("nobody knows whether the last save is on the disk: the store has to be opened again")
+
+// Run lets the time pass for the store until ctx ends: once a minute it notes that the
+// server runs, ends names and messages whose time is over, and tells the store whom no
+// watcher can wake.
+func (s *Server) Run(ctx context.Context) error {
+	t := time.NewTicker(beat)
+	defer t.Stop()
+	for {
+		s.pass(ctx)
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			return nil
+		case <-s.store.Stopped():
+			return ErrStopped
+		}
+	}
+}
+
+func (s *Server) pass(ctx context.Context) {
+	off, err := s.store.Beat(ctx)
+	if off != 0 {
+		s.log.InfoContext(ctx, "clock.gap.moved", "seconds", off.Seconds())
+	}
+	names, nameErr := s.store.EndNames(ctx)
+	for _, n := range names {
+		s.log.InfoContext(ctx, "names.name.ended", "name", n.Name)
+	}
+	roots, rootErr := s.store.Sweep(ctx)
+	if len(roots) > 0 {
+		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
+	}
+	err = errors.Join(err, nameErr, rootErr, s.tell(ctx))
+	switch {
+	case ctx.Err() != nil: // the server stops
+		return
+	case err != nil:
+		s.log.ErrorContext(ctx, "clock.pass.failed", "error", err.Error())
+	default:
+		s.numbers.passed.Set(float64(s.now().Unix()))
+	}
+	s.clock.Set(err == nil)
+}
+
+// tell tells the store whose watcher is gone and which wakes brought no reaction.
+func (s *Server) tell(ctx context.Context) error {
+	unwatched, silent := s.sessions.due()
+	var errs []error
+	for _, on := range unwatched {
+		err := s.store.Unreachable(ctx, on)
+		if known(err) && s.sessions.settled(on, store.Wake{}) {
+			_, err = s.store.Reachable(ctx, on) // its watcher asked again in the same moment
+		}
+		if !known(err) {
+			errs = append(errs, err)
+		}
+	}
+	for on, wake := range silent {
+		switch err := s.store.NoReaction(ctx, on, wake); {
+		case known(err):
+			s.sessions.settled(on, wake)
+			s.numbers.wakes.Inc(wakeSilent)
+		default:
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// known reports whether the store has taken what it was told, or refused it since the
+// session has its name no longer.
+func known(err error) bool {
+	_, refused := errors.AsType[*store.Error](err)
+	return err == nil || refused
+}

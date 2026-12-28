@@ -1,0 +1,118 @@
+//go:build linux
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// lab is a server without a network, on a store of its own.
+type lab struct {
+	*Server
+	t        *testing.T
+	log      *bytes.Buffer
+	end      func()
+	over     chan struct{} // closed when it ends
+	watchers sync.WaitGroup
+}
+
+// newLab builds a server with its clockwork. end stops both, as a bubble has to.
+func newLab(t *testing.T) *lab {
+	t.Helper()
+	st, err := store.Open(t.Context(), store.Config{Dir: t.TempDir(), Version: "test", Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &lab{t: t, log: &bytes.Buffer{}, over: make(chan struct{})}
+	if l.Server, err = New(Config{Store: st, Key: masked.NewSecret("test-key"), Version: "test", Logger: slog.New(slog.NewJSONHandler(l.log, nil))}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- l.Run(ctx) }()
+	l.end = func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		close(l.over)
+		l.Stop()
+		l.watchers.Wait()
+		if err := st.Close(context.WithoutCancel(ctx)); err != nil {
+			t.Error(err)
+		}
+	}
+	return l
+}
+
+func (l *lab) request(who, method, path string, body any) *http.Request {
+	l.t.Helper()
+	var sent io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			l.t.Fatal(err)
+		}
+		sent = bytes.NewReader(b)
+	}
+	r := httptest.NewRequestWithContext(l.t.Context(), method, path, sent)
+	r.Header.Set("Authorization", "Bearer test-key")
+	r.Header.Set(wire.HeaderMachine, "one")
+	r.Header.Set(wire.HeaderSession, "claude:"+who)
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	return r
+}
+
+// say makes a call for the agent whose session has its name.
+func say[T any](l *lab, who, method, path string, body any) T {
+	l.t.Helper()
+	w := httptest.NewRecorder()
+	l.Handler().ServeHTTP(w, l.request(who, method, path, body))
+	var v T
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code >= 300 {
+		l.t.Fatalf("%s %s of %s: %d %v\n%s", method, path, who, w.Code, err, w.Body)
+	}
+	return v
+}
+
+func (l *lab) register(names ...string) {
+	l.t.Helper()
+	for _, name := range names {
+		say[wire.Me](l, name, "POST", "/api/register", wire.Register{Name: wire.Name(name), Description: "works"})
+	}
+}
+
+// send sends something from ann to eve.
+func (l *lab) send() wire.Posted {
+	l.t.Helper()
+	return say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"eve"}, Title: "for you"})
+}
+
+func (l *lab) report(who string, e wire.Event) {
+	l.t.Helper()
+	say[wire.Reported](l, who, "POST", "/api/lifecycle/report", wire.Report{Event: e})
+}
+
+// idle reports whether nothing can wake an agent, as others see it.
+func (l *lab) idle(name string) bool {
+	l.t.Helper()
+	p := say[agentsPage](l, "ann", "GET", "/api/agents?name="+name, nil)
+	if len(p.Items) != 1 {
+		l.t.Fatalf("%d agents are called %s", len(p.Items), name)
+	}
+	return p.Items[0].IdleSince != nil
+}

@@ -1,0 +1,187 @@
+//go:build linux
+
+// Package server is grelot's API: the table of its calls, who may make them, and the
+// waits of the watchers that are held open.
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/masked"
+	"github.com/cplieger/grelot/docs"
+	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// Config is what a server is built from.
+type Config struct {
+	Store *store.Store
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
+	// Logger is slog.Default() when nil. It never gets a title, a text or a key.
+	Logger *slog.Logger
+	Key    masked.Secret
+	// Version is the app's.
+	Version string
+}
+
+// Server answers the calls. Build it with New, and have Run running while it serves.
+type Server struct {
+	store    *store.Store
+	now      func() time.Time
+	log      *slog.Logger
+	sessions *sessions
+	numbers  *numbers
+	api      *httpwire.API
+	stopping chan struct{}
+	endNews  func()
+	key      httpserver.StaticTokenVerifier
+	machines sync.Map // the number of each machine by its name
+	clock    *health.Status
+}
+
+// New builds the server of an open store.
+func New(c Config) (*Server, error) {
+	s := &Server{store: c.Store, now: c.Now, log: c.Logger, key: httpserver.NewStaticTokenVerifier(c.Key), stopping: make(chan struct{})}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.log == nil {
+		s.log = slog.Default()
+	}
+	s.sessions, s.numbers, s.clock = newSessions(s.now), newNumbers(s, c.Version), health.NewStatus(health.WithLogger(s.log))
+	table, err := Table()
+	if err != nil {
+		return nil, err
+	}
+	// A session makes some calls at once when it starts, and many can start at once.
+	rate, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{Burst: 1000, Interval: 5 * time.Millisecond})
+	if err != nil {
+		return nil, err
+	}
+	g := &guard{s: s, rows: map[string]row{}}
+	var bindings []httpwire.Binding
+	for _, r := range rows() {
+		g.rows[r.Name] = r
+		bindings = append(bindings, r.bind(s))
+	}
+	s.api, err = httpwire.New(table, bindings,
+		httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference), httpwire.WithAppVersion(c.Version), httpwire.WithLogger(s.log),
+		httpwire.WithGuard(g), httpwire.WithKeyRate(rate), httpwire.WithHold(newOpen().hold),
+		httpwire.WithCursorOwner(func(p httpwire.Principal) string {
+			me, ok := p.Ext().(*caller)
+			if !ok {
+				return ""
+			}
+			return "agent:" + strconv.FormatInt(me.as.ID, 10)
+		}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	s.endNews = s.store.OnNews(s.sessions.news)
+	return s, nil
+}
+
+// Handler serves the API with one line in the log for each call but those of a watcher.
+func (s *Server) Handler() http.Handler {
+	wait := prefix + pathWait
+	return httpserver.Chain(s.api,
+		httpserver.Logging(
+			httpserver.WithLogger(s.log), httpserver.WithRecordRouteMetric(s.numbers.called),
+			httpserver.WithLogLevel(func(r *http.Request, status int) slog.Level {
+				if r.URL.Path == wait && status < http.StatusBadRequest {
+					return slog.LevelDebug
+				}
+				return slog.LevelInfo
+			}),
+		),
+		httpserver.Recoverer(), httpserver.SecurityHeaders(), httpserver.CanonicalPaths(s.api.Responder()), arrives)
+}
+
+// Stop answers every call that is held open. No new one is held any more.
+func (s *Server) Stop() {
+	close(s.stopping)
+	s.endNews()
+}
+
+// machine is the number of a machine by its name.
+func (s *Server) machine(ctx context.Context, name string) (int64, error) {
+	if id, ok := s.machines.Load(name); ok {
+		return id.(int64), nil //nolint:errcheck,forcetypeassert // only numbers are stored
+	}
+	id, err := s.store.Machine(ctx, name)
+	if err == nil {
+		s.machines.Store(name, id)
+	}
+	return id, err
+}
+
+// status is what every answer to an agent begins with. It is nil when it cannot be
+// read: what the call has done is done all the same.
+func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
+	if me.as.ID == 0 {
+		return nil
+	}
+	st, err := s.store.Standing(ctx, me.as.ID, !me.unasked)
+	if err != nil {
+		if _, ended := errors.AsType[*store.Error](err); !ended && ctx.Err() == nil {
+			s.log.ErrorContext(ctx, "status.read.failed", "error_type", errorType(err))
+		}
+		return nil
+	}
+	out := &wire.Status{Name: st.Name, IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking)}
+	if me.helper != "" {
+		out.Name += "/" + me.helper
+	}
+	if out.IdleSince == nil {
+		out.IdleSince = moment(s.sessions.gone(me.on))
+	}
+	if st.Old {
+		out.Asks = []wire.Ask{wire.AskDescription}
+	}
+	return out
+}
+
+// open counts the calls that are held open.
+type open struct {
+	by  map[string]int // the credential
+	all int
+	mu  sync.Mutex
+}
+
+const (
+	openMost    = 2000
+	openMostFor = 500 // one machine
+)
+
+func newOpen() *open { return &open{by: map[string]int{}} }
+
+func (o *open) hold(r *http.Request) (release func(), refusal *httpwire.Error) {
+	who := httpwire.PrincipalOf(r.Context()).Credential()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.all >= openMost || o.by[who] >= openMostFor {
+		return nil, &httpwire.Error{Code: httpwire.CodeHeldLimit}
+	}
+	o.all++
+	o.by[who]++
+	return func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		o.all--
+		o.by[who]--
+		if o.by[who] == 0 {
+			delete(o.by, who)
+		}
+	}, nil
+}

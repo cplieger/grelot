@@ -4,6 +4,9 @@
 !go.mod
 !go.sum
 !cmd/grelotd/
+!docs/openapi.go
+!docs/openapi.json
+!docs/api-reference.html
 !internal/
 !LICENSE
 !NOTICE

@@ -102,14 +102,14 @@ func TestRegister_back(t *testing.T) {
 		new     bool // another agent of that name
 	}{
 		"while it can be woken in another session": {
-			func(h *home, _ int64) { ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob"))); h.forward(time.Hour) }, "one", store.NameTaken, here(0), false,
+			func(h *home, _ int64) { ok(h.t, h.watched(h.on("one", "bob"))); h.forward(time.Hour) }, "one", store.NameTaken, here(0), false,
 		},
 		"heard in another session a moment ago": {
 			func(h *home, _ int64) { h.forward(10*time.Minute - time.Second) }, "one", store.NameTaken, here(10 * time.Minute), false,
 		},
 		"its watcher stopped a moment ago": {
 			func(h *home, _ int64) {
-				ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob")))
+				ok(h.t, h.watched(h.on("one", "bob")))
 				h.forward(5 * time.Hour)
 				ok(h.t, h.Unreachable(h.t.Context(), h.on("one", "bob")))
 				h.forward(10*time.Minute - time.Second)
@@ -117,7 +117,7 @@ func TestRegister_back(t *testing.T) {
 		},
 		"its watcher stopped ten minutes ago": {
 			func(h *home, _ int64) {
-				ok(h.t, h.Reachable(h.t.Context(), h.on("one", "bob")))
+				ok(h.t, h.watched(h.on("one", "bob")))
 				h.forward(5 * time.Hour)
 				ok(h.t, h.Unreachable(h.t.Context(), h.on("one", "bob")))
 				h.forward(10 * time.Minute)

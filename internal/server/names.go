@@ -1,0 +1,148 @@
+//go:build linux
+
+package server
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+func nameRows() []row {
+	return []row{
+		answers(row{
+			session: true,
+			Name:    "agents.register", Method: http.MethodPost, Path: "/register", Summary: "Make a session known under a name",
+			Description: "The same session is the same agent again, with all that waits for it. So is another session on the same machine, once nothing can wake the first one and it was silent for ten minutes. A name that has ended comes back within three days, on its machine. Sent twice it changes nothing more.",
+			Codes:       codes(httpwire.CodeInvalidBody, store.HasName, store.NameTaken, store.NameWaits, store.RepositoryTaken),
+		}, (*Server).register),
+		answers(row{
+			Name: "me.get", Method: http.MethodGet, Path: "/me", Summary: "Read who one is",
+			Description: "Gives the agent that calls, with its paths and all that it follows.",
+		}, (*Server).me),
+		answers(row{
+			Name: "me.change", Method: http.MethodPost, Path: "/me/change", Summary: "Change what one says about oneself",
+			Description: "The name of before leads to the agent for a day. Sent twice it changes nothing more.",
+			Codes:       codes(httpwire.CodeInvalidBody, store.NameTaken, store.NameWaits, store.RepositoryTaken),
+		}, (*Server).changeMe),
+		answers(row{
+			helpers: true,
+			Name:    "agents.list", Method: http.MethodGet, Path: "/agents", List: true, Summary: "List the agents",
+			Description: "Lists the agents that are there, by name. One asked for by name is given also when its name has ended, while it can come back.",
+			Codes:       codes(httpwire.CodeBadQuery),
+		}, (*Server).agents),
+	}
+}
+
+func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wire.Register]) (wire.Me, error) {
+	b := c.Body
+	a, err := s.store.Register(ctx, me.on, store.Details{
+		Name: string(b.Name), Description: string(b.Description), Environment: string(b.Environment), Paths: placesOf(b.Paths),
+	})
+	if err != nil {
+		return wire.Me{}, err
+	}
+	me.as = a
+	s.sessions.back(me.on)
+	return wire.Me{Agent: agentOf(&a)}, nil
+}
+
+func (s *Server) me(_ context.Context, me *caller, _ call[none, none, none]) (wire.Me, error) {
+	return wire.Me{Agent: agentOf(&me.as)}, nil
+}
+
+func (s *Server) changeMe(ctx context.Context, me *caller, c call[none, none, wire.ChangeMe]) (wire.Me, error) {
+	b := c.Body
+	a, err := s.store.Set(ctx, me.as.ID, store.Details{Name: string(b.Name), Description: string(b.Description), Paths: placesOf(b.Paths)})
+	return wire.Me{Agent: agentOf(&a)}, err
+}
+
+type (
+	agentsQuery struct {
+		httpwire.Page
+		wire.AgentsQuery
+	}
+	agentsPage struct {
+		wire.Answer
+		httpwire.List[wire.Agent]
+	}
+)
+
+func (s *Server) agents(ctx context.Context, me *caller, c call[none, agentsQuery, none]) (agentsPage, error) {
+	at, back, err := c.OpenCursor(nil)
+	if err != nil {
+		return agentsPage{}, err
+	}
+	q := c.Query
+	all, err := s.store.Who(ctx, me.as.ID, store.Filter{Name: string(q.Name), Path: string(q.Path), Here: q.Here})
+	if err != nil {
+		return agentsPage{}, err
+	}
+	begin, _ := slices.BinarySearchFunc(all, string(at), func(a store.Agent, name string) int { return strings.Compare(a.Name, name) })
+	switch {
+	case back:
+		begin = max(0, begin-c.Limit)
+	case len(at) > 0 && begin < len(all) && all[begin].Name == string(at):
+		begin++
+	}
+	page := agentsPage{Total: int64(len(all)), Offset: int64(begin)}
+	for i := range all[begin:min(begin+c.Limit, len(all))] {
+		page.Items = append(page.Items, agentOf(&all[begin+i]))
+	}
+	return page, seal(&c, &page.List, string(at), func(a wire.Agent) string { return a.Name })
+}
+
+// seal gives a page the cursors to the one before and the one behind it. from is where
+// it began, for a page with nothing on it.
+func seal[Q, T any](c *call[none, Q, none], l *httpwire.List[T], from string, at func(T) string) (err error) {
+	first, last := from, from
+	if n := len(l.Items); n > 0 {
+		first, last = at(l.Items[0]), at(l.Items[n-1])
+	}
+	if l.Offset > 0 {
+		l.PrevCursor, err = c.SealPrev([]byte(first))
+	}
+	if err == nil && l.Offset+int64(len(l.Items)) < l.Total {
+		l.NextCursor, err = c.SealNext([]byte(last))
+	}
+	return err
+}
+
+func placesOf(all wire.Places) []store.Place {
+	if all == nil {
+		return nil
+	}
+	out := make([]store.Place, len(all))
+	for i, p := range all {
+		out[i] = store.Place{Path: string(p.Path), Copy: string(p.Copy), Repository: string(p.Repository)}
+	}
+	return out
+}
+
+func agentOf(a *store.Agent) wire.Agent {
+	out := wire.Agent{
+		RegisteredAt: a.Registered, IdleSince: moment(a.Idle), EndedAt: moment(a.Ended),
+		Name: a.Name, Description: a.Description, Machine: a.Machine, Tool: a.Tool,
+		Paths: a.Paths, Follows: spotsOf(a), SameCopy: a.SameCopy, Here: a.Here, SameEnvironment: a.SameEnvironment,
+	}
+	if !a.Ended.IsZero() {
+		out.Until = moment(a.Ends)
+	}
+	return out
+}
+
+func spotsOf(a *store.Agent) []wire.Spot {
+	all := make([]wire.Spot, 0, len(a.Follows)+len(a.FollowsItem))
+	for _, p := range a.Follows {
+		all = append(all, wire.Spot{Path: wire.Path(p)})
+	}
+	for _, id := range a.FollowsItem {
+		all = append(all, wire.Spot{Item: wire.Number(id)})
+	}
+	return all
+}

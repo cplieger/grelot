@@ -25,7 +25,7 @@ func TestStanding(t *testing.T) {
 	if got := stands(); got != want {
 		t.Errorf("without a watcher it stands so: %+v, want %+v", got, want)
 	}
-	ok(t, c.Reachable(t.Context(), c.session("works")))
+	ok(t, c.watched(c.session("works")))
 	c.read("works")
 	if got := stands(); got != (store.Standing{Name: "works"}) {
 		t.Errorf("with a watcher and nothing new: %+v", got)

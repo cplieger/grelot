@@ -287,7 +287,7 @@ func TestPosted_idle(t *testing.T) {
 	c := newCast(t)
 	registered := c.now()
 	c.forward(time.Hour)
-	ok(t, c.Reachable(t.Context(), c.session("joe")))
+	ok(t, c.watched(c.session("joe")))
 	_, err := c.Set(t.Context(), c.id["joe"], store.Details{Name: "jim"})
 	ok(t, err)
 	p := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "")

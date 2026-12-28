@@ -53,7 +53,24 @@ func (s *Store) ofWake(ctx context.Context, on Session, wake Wake, query string,
 		if err := w.marked(ctx, wake.Mark); err != nil {
 			return err
 		}
-		return w.life(ctx, on, query, append([]any{wake.Number}, more...)...)
+		_, err := w.life(ctx, on, query, append([]any{wake.Number}, more...)...)
+		return err
+	})
+}
+
+// Settled reports whether an agent has asked for its inbox since it had a wake, or had
+// another one.
+func (s *Store) Settled(ctx context.Context, on Session, wake Wake) (bool, error) {
+	return seen(ctx, s, func(ctx context.Context, w work) (bool, error) {
+		if err := w.marked(ctx, wake.Mark); err != nil {
+			return false, err
+		}
+		me, err := w.caller(ctx, on)
+		if err != nil {
+			return false, err
+		}
+		settled, _, err := one[bool](ctx, w, "select signalled_at is null or wake <> ? from agents where id = ?", wake.Number, me.ID)
+		return settled, err
 	})
 }
 

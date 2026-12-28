@@ -184,7 +184,7 @@ func TestCaller_whoWasHere(t *testing.T) {
 	h.forward(time.Hour)
 	h.agent("watched")
 	h.forward(10 * time.Minute)
-	ok(t, h.Reachable(t.Context(), h.on("one", "watched")))
+	ok(t, h.watched(h.on("one", "watched")))
 	want := store.Had{Name: "old", Copies: []string{"c1"}}
 	is := func(got []store.Had) bool {
 		return len(got) == 1 && got[0].Name == want.Name && slices.Equal(got[0].Copies, want.Copies)

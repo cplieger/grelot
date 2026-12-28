@@ -1,0 +1,161 @@
+//go:build linux
+
+package main_test
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// fails waits for a program that has to end by itself, and gives what it said.
+func (r *running) fails(code int) string {
+	r.t.Helper()
+	select {
+	case err := <-r.done:
+		if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != code {
+			r.t.Errorf("it ended with %v, want %d:\n%s", err, code, r.log)
+		}
+	case <-time.After(20 * time.Second):
+		r.t.Errorf("it runs:\n%s", r.log)
+	}
+	return r.log.String()
+}
+
+func TestServe_refused(t *testing.T) {
+	r := start(t, "")
+	for name, b := range map[string]struct {
+		env  []string
+		says []string
+	}{
+		"a second server on one folder": {[]string{"DATA_DIR=" + r.dir}, []string{"another grelot server has this folder open"}},
+		"no key":                        {[]string{"GRELOT_TOKEN="}, []string{"GRELOT_TOKEN"}},
+		"a key that cannot be sent":     {[]string{"GRELOT_TOKEN=not to be shown"}, []string{"GRELOT_TOKEN holds a key that no program can send"}},
+		"no whole path":                 {[]string{"DATA_DIR=not-to-be-shown"}, []string{"DATA_DIR has to be a whole path"}},
+		"one port for both":             {[]string{"PLAIN_LISTEN_ADDR=:1", "OPS_LISTEN_ADDR=:1"}, []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"a port that is taken":          {[]string{"DATA_DIR=" + t.TempDir(), "PLAIN_LISTEN_ADDR=" + strings.TrimPrefix(r.url, "http://")}, []string{"PLAIN_LISTEN_ADDR", "port already in use"}},
+		"a store that is gone": {
+			[]string{"DATA_DIR=" + broken(t)}, []string{"the store is gone, and something is left of it"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			said := launch(t, append([]string{"DATA_DIR=" + filepath.Join(t.TempDir(), "data")}, b.env...)...).fails(1)
+			for _, want := range b.says {
+				if !strings.Contains(said, want) {
+					t.Errorf("it says\n%s\nwant %q in it", said, want)
+				}
+			}
+			if strings.Contains(said, "to be shown") || strings.Contains(said, "to-be-shown") {
+				t.Errorf("it shows what was set:\n%s", said)
+			}
+		})
+	}
+	r.register("ann") // the first one is not bothered
+}
+
+// broken is a folder whose store is lost.
+func broken(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := errors.Join(os.Mkdir(filepath.Join(dir, "backups"), 0o700), os.WriteFile(filepath.Join(dir, "backups", "one.db"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestServe_ops(t *testing.T) {
+	r := start(t, "")
+	get := func(path string) (int, string) {
+		t.Helper()
+		resp, err := http.Get(r.ops + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(b)
+	}
+	until(t, "the clockwork runs", func() bool { code, _ := get("/healthz"); return code == http.StatusOK })
+	if code, _ := get("/readyz"); code != http.StatusOK {
+		t.Errorf("/readyz answers %d", code)
+	}
+	ann, eve := r.register("ann"), r.register("eve")
+	ann.post(wire.NewItem{To: wire.Names{"eve"}})
+	<-eve.watch(t.Context(), long)
+	_, page := get("/metrics")
+	for _, want := range []string{
+		`grelot_build_info{version="v9.8.7-test"} 1`, `grelot_wakes_total{outcome="given"} 1`, `grelot_wakes_total{outcome="lost"} 0`,
+		`grelot_agents{state="awake"} 1`, `grelot_agents{state="idle"} 1`, `grelot_http_requests_total{code="201",route="/api/items"} 1`, "grelot_clock_last_success_timestamp_seconds ",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("/metrics does not say %s", want)
+		}
+	}
+	command := func(env string, args ...string) (int, string) {
+		t.Helper()
+		c := exec.Command(program, args...)
+		c.Env = []string{env}
+		out, err := c.CombinedOutput()
+		exit, failed := errors.AsType[*exec.ExitError](err)
+		if err != nil && !failed {
+			t.Fatal(err)
+		}
+		if failed {
+			return exit.ExitCode(), string(out)
+		}
+		return 0, string(out)
+	}
+	at := "OPS_LISTEN_ADDR=" + strings.TrimPrefix(r.ops, "http://")
+	if code, out := command(at, "health"); code != 0 {
+		t.Errorf("health: %d %s", code, out)
+	}
+	if code, out := command(at, "version"); code != 0 || out != "v9.8.7-test\n" {
+		t.Errorf("version: %d %q", code, out)
+	}
+	if code, out := command(at, "sing"); code != 2 || !strings.HasPrefix(out, "usage: ") {
+		t.Errorf("an unknown command: %d %q", code, out)
+	}
+	r.stop()
+	if code, out := command(at, "health"); code != 1 || out == "" {
+		t.Errorf("health of a server that has stopped: %d %q", code, out)
+	}
+	if !strings.Contains(r.log.String(), `"msg":"server.stopped"`) {
+		t.Errorf("it does not say that it has stopped:\n%s", r.log)
+	}
+}
+
+// "No text of a message, no title and no key ever stands in the log."
+func TestLog(t *testing.T) {
+	c := newCast(t)
+	const text, title, word, name = "a-text-of-ann", "a-title-of-ann", "a-word-to-find", "nobody-of-that-name"
+	i := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: title, Text: text}).Item
+	c.ann.list("at", "/", "find", word)
+	ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/change"), wire.ChangeItem{Text: new(wire.Text(text + " again"))}, ifMatch(i.Revision))
+	c.eve.reads()
+	c.ann.refused("no_agent", "POST", "/api/items", wire.NewItem{To: wire.Names{name}, Title: title, Text: text})
+	c.ann.refused("bad_query", "GET", "/api/items?"+values(word, word), nil)
+	c.ann.refused("invalid_body", "POST", "/api/items", []string{text})
+	c.ann.refused("key_refused", "GET", "/api/me", nil, header{"Authorization", "Bearer " + word})
+	c.stop()
+	said := c.log.String()
+	if !strings.Contains(said, `"path":"/api/items"`) {
+		t.Fatalf("the log does not name the calls, so the test would see nothing:\n%s", said)
+	}
+	for _, secret := range []string{text, title, word, name, theKey} {
+		if strings.Contains(said, secret) {
+			t.Errorf("the log holds %q", secret)
+		}
+	}
+}

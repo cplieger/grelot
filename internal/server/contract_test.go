@@ -1,0 +1,168 @@
+//go:build linux
+
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"testing"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/rule"
+	"github.com/cplieger/grelot/internal/store"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// Every answer has the shape that the table says, bounds and lists of values included.
+func TestContract(t *testing.T) {
+	l := newLab(t)
+	defer l.end()
+	l.register("ann", "eve")
+	one := l.send().Item
+	page := func() wire.Read {
+		return wire.Read{Page: wire.Mark(say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page)}
+	}
+	wait := wire.Wait{WaitMS: 1}
+	change := l.request("ann", "POST", "/api/items/1/change", wire.ChangeItem{Title: new(wire.Line("new"))})
+	change.Header.Set("If-Match", `"`+one.Revision+`"`)
+	seen := map[string]bool{}
+	for _, c := range []struct {
+		row string
+		r   *http.Request
+	}{
+		{"agents.register", l.request("joe", "POST", "/api/register", wire.Register{Name: "joe", Description: "x", Environment: "e", Paths: wire.Places{{Path: "/workspace/x", Copy: "c", Repository: "r"}}})},
+		{"agents.register", l.request("new", "POST", "/api/register", wire.Register{Name: "joe"})},
+		{"me.get", l.request("ann", "GET", "/api/me", nil)},
+		{"me.get", l.request("new", "GET", "/api/me", nil)},
+		{"me.change", l.request("ann", "POST", "/api/me/change", wire.ChangeMe{Name: "eve"})},
+		{"me.change", l.request("ann", "POST", "/api/me/change", wire.ChangeMe{Name: "anna"})},
+		{"agents.list", l.request("ann", "GET", "/api/agents?limit=1", nil)},
+		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"eve"}, Title: "@nobody", Text: "@joe"})},
+		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{Title: "t"})},
+		{"items.list", l.request("ann", "GET", "/api/items?by=ann&limit=1", nil)},
+		{"items.list", l.request("ann", "GET", "/api/items", nil)},
+		{"events.wait", l.request("eve", "POST", "/api/events/wait", wait)},
+		{"inbox.get", l.request("eve", "GET", "/api/inbox", nil)},
+		{"inbox.read", l.request("eve", "POST", "/api/inbox/read", page())},
+		{"items.get", l.request("ann", "GET", "/api/items/1", nil)},
+		{"items.change", change},
+		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
+		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", nil)},
+		{"inbox.get", l.request("eve", "GET", "/api/inbox?again=true", nil)},
+		{"follows.add", l.request("ann", "POST", "/api/follows/add", wire.Spot{Item: 1})},
+		{"follows.delete", l.request("ann", "DELETE", "/api/follows?item=1", nil)},
+		{"follows.delete", l.request("ann", "DELETE", "/api/follows?item=1", nil)},
+		{"events.hold", l.request("eve", "POST", "/api/events/hold", wire.EndOfTurn{})},
+		{"lifecycle.report", l.request("eve", "POST", "/api/lifecycle/report", wire.Report{Event: wire.SessionEnded})},
+		{"events.wait", l.request("eve", "POST", "/api/events/wait", wait)},
+		{"document.version", l.request("ann", "GET", "/api/version", nil)},
+		{"document.get", l.request("ann", "GET", "/api/openapi.json", nil)},
+		{"document.reference", l.request("ann", "GET", "/api/reference", nil)},
+		{"document.api_catalog", l.request("ann", "GET", "/.well-known/api-catalog", nil)},
+	} {
+		seen[c.row] = true
+		httpwiretest.Contract(t, l.api, []httpwiretest.Case{{Row: c.row, Request: c.r}})
+	}
+	for _, e := range l.api.Table().Endpoints {
+		if !seen[e.Name] {
+			t.Errorf("%s has no case", e.Name)
+		}
+	}
+}
+
+// The bodies say how long things can be, and the rules that hold are those of the store.
+func TestBounds(t *testing.T) {
+	top := func(_, hi int) int { return hi }
+	for name, b := range map[string]struct{ says, rule int }{
+		"a path":        {top(wire.Path("").Bytes()), rule.MaxPath},
+		"a text":        {top(wire.Text("").Bytes()), rule.MaxText},
+		"a title":       {top(wire.Line("").Bytes()) / 4, max(rule.MaxTitle, rule.MaxDescription)},
+		"an open item":  {int(top64(wire.Limit(0).Range())), 1000},
+		"one more path": {top(wire.Places{}.Count()), 64},
+	} {
+		if b.says != b.rule {
+			t.Errorf("%s: a body says %d, the rule %d", name, b.says, b.rule)
+		}
+	}
+	if lo, hi := wire.Name("").Bytes(); rule.ValidName("a") || !rule.ValidName("ab") || lo != 2 || hi != 48 {
+		t.Errorf("a name has %d to %d letters", lo, hi)
+	}
+	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack} {
+		if !slices.Contains(wire.Why("").Values(), string(why)) {
+			t.Errorf("the reason %q is not in the list", why)
+		}
+	}
+}
+
+func top64(_, hi int64) int64 { return hi }
+
+// What a caller hears when the store itself fails: never that nothing was saved when
+// nobody knows.
+func TestRefusal_ofTheStore(t *testing.T) {
+	other := errors.New("something else")
+	for name, b := range map[string]struct {
+		err    error
+		method string
+		code   errcode.Code // none for one that is no refusal
+	}{
+		"nobody knows whether it was saved": {sqlitestore.ErrUnknown, http.MethodPost, httpwire.CodeOutcomeUnknown},
+		"nothing can be read since":         {sqlitestore.ErrUnknown, http.MethodGet, httpwire.CodeStoreUnavailable},
+		"the disk is full":                  {sqlitestore.ErrFull, http.MethodPost, httpwire.CodeStoreUnavailable},
+		"it is closed":                      {sqlitestore.ErrClosed, http.MethodDelete, httpwire.CodeStoreUnavailable},
+		"anything else":                     {other, http.MethodPost, ""},
+	} {
+		got, ok := errors.AsType[*httpwire.Error](refusal(b.err, b.method))
+		if ok != (b.code != "") || ok && got.Code != b.code {
+			t.Errorf("%s: %+v, want %q", name, got, b.code)
+		}
+	}
+}
+
+// Each code of the store has its place in the catalog, or is made into one of the
+// library's.
+func TestCodes(t *testing.T) {
+	table, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := os.ReadFile("../store/errors.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := regexp.MustCompile(` Code += "([a-z_]+)"`).FindAllSubmatch(source, -1)
+	if len(all) < 17 {
+		t.Fatalf("the store has %d codes", len(all))
+	}
+	for _, m := range all {
+		c := store.Code(m[1])
+		e, ok := errors.AsType[*httpwire.Error](refusal(&store.Error{Code: c}, http.MethodPost))
+		if !ok {
+			t.Fatalf("%s is no refusal", c)
+		}
+		if _, known := table.Catalog.Lookup(e.Code); !known {
+			t.Errorf("%s has no entry in the catalog", c)
+		}
+	}
+}
+
+func FuzzGivenBy_roundtrip(f *testing.F) {
+	for _, s := range []string{"", "a-1-2-3", "a-1-2", "a--1-2-3", "a-1-2-3-4", "-0-0-0", "a-01-2-3", "a-9223372036854775808-1-1", url.QueryEscape("a-1-2-3")} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		g, ok := givenBy(s)
+		if !ok {
+			return
+		}
+		if again, ok := givenBy(pageOf(g)); !ok || again != g || g.Page < 0 || g.Waking < 0 || g.Quiet < 0 {
+			t.Errorf("%q is %+v, and written again %+v", s, g, again)
+		}
+	})
+}

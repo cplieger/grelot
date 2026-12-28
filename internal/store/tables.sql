@@ -30,6 +30,7 @@ create unique index agents_session on agents(machine, tool, session) where sessi
 create index agents_here on agents(machine, tool);
 create index agents_before on agents(machine, before) where before is not null;
 create index agents_ends on agents(ends_at) where ended_at is null;
+insert into agents(id, name, description, heard_at, described_at, created_at) values(1, 'user', '', 0, 0, 0);
 
 -- Whom a name leads to. One key for all, so that nobody gets a name that still leads
 -- to somebody else.

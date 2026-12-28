@@ -1,0 +1,543 @@
+//go:build linux
+
+package main_test
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/grelot/internal/server"
+	"github.com/cplieger/grelot/internal/wire"
+)
+
+// cast is a server with some agents.
+type cast struct {
+	*running
+	ann, eve, joe, far agent
+}
+
+func newCast(t *testing.T) cast {
+	t.Helper()
+	r := start(t, "")
+	return cast{
+		running: r, ann: r.register("ann"), eve: r.register("eve", "/workspace/x"), joe: r.register("joe"),
+		far: r.on("two", "far").register("far"),
+	}
+}
+
+// calls are the calls of the table, each with one that works and one that is refused for
+// a reason of its own.
+var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
+	"agents.register": {
+		func(t *testing.T, c cast) {
+			got := ask[wire.Me](c.on("two", "new"), "POST", "/api/register", wire.Register{
+				Name: "new", Description: "builds", Environment: "host", Paths: wire.Places{{Path: "/workspace/x", Copy: "c1", Repository: "r1"}},
+			})
+			a := got.Agent
+			if a.Name != "new" || a.Description != "builds" || a.Machine != "two" || a.Tool != "claude" || !slices.Equal(a.Paths, []string{"/workspace/x"}) || a.IdleSince == nil || a.RegisteredAt.IsZero() {
+				t.Errorf("registered as %+v", a)
+			}
+			if s := got.Status; s == nil || s.Name != "new" || s.New != 0 || s.IdleSince == nil || !s.IdleSince.Equal(*a.IdleSince) {
+				t.Errorf("it stands so: %+v", s)
+			}
+		},
+		func(t *testing.T, c cast) {
+			taken := c.on("two", "new").refused("name_taken", "POST", "/api/register", wire.Register{Name: "ann", Description: "x"})
+			if f := taken.facts; f.Name != "ann" || f.Here || f.SeenAt == nil || f.FreeAt != nil || taken.status != http.StatusConflict {
+				t.Errorf("the name of one on another machine: %+v", taken)
+			}
+			if f := c.on("one", "new").refused("name_taken", "POST", "/api/register", wire.Register{Name: "ann"}).facts; !f.Here || f.FreeAt == nil {
+				t.Errorf("the name of another session here: %+v", f)
+			}
+			if f := c.ann.refused("has_name", "POST", "/api/register", wire.Register{Name: "bob", Description: "x"}).facts; f.Name != "ann" {
+				t.Errorf("a session with a name: %+v", f)
+			}
+			field(t, c.on("one", "new").refused("invalid_body", "POST", "/api/register", wire.Register{Name: "bob"}), "description", "required")
+			field(t, c.on("one", "new").refused("invalid_body", "POST", "/api/register", wire.Register{Name: "user", Description: "x"}), "name", "malformed")
+			field(t, c.on("one", "new").refused("invalid_body", "POST", "/api/register", wire.Register{Name: "bob", Description: "x", Paths: wire.Places{{Path: "/a"}, {Path: "a"}}}), "paths[1].path", "malformed")
+			in := func(repository wire.Address) wire.ChangeMe {
+				return wire.ChangeMe{Paths: wire.Places{{Path: "/workspace/tools", Copy: wire.Mark(repository), Repository: repository}}}
+			}
+			ask[wire.Me](c.ann, "POST", "/api/me/change", in("r1"))
+			if f := c.eve.refused("repository_taken", "POST", "/api/me/change", in("r2")).facts; f.Path != "/workspace/tools" || f.Name != "ann" {
+				t.Errorf("a second repository of one name: %+v", f)
+			}
+		},
+	},
+	"me.get": {
+		func(t *testing.T, c cast) {
+			ask[wire.Following](c.eve, "POST", "/api/follows/add", wire.Spot{Path: "/workspace/lib"})
+			a := ask[wire.Me](c.eve, "GET", "/api/me", nil).Agent
+			if a.Name != "eve" || !slices.Equal(a.Paths, []string{"/workspace/x"}) || !slices.Equal(a.Follows, []wire.Spot{{Path: "/workspace/lib"}}) {
+				t.Errorf("eve is %+v", a)
+			}
+		},
+		func(t *testing.T, c cast) {
+			if r := c.on("one", "nobody").refused("not_registered", "GET", "/api/me", nil); r.status != http.StatusForbidden || r.facts.Name != "" || len(r.facts.Had) != 0 {
+				t.Errorf("a session without a name: %+v", r)
+			}
+		},
+	},
+	"me.change": {
+		func(t *testing.T, c cast) {
+			a := ask[wire.Me](c.eve, "POST", "/api/me/change", wire.ChangeMe{Name: "eva", Description: "tests", Paths: wire.Places{}})
+			if a.Agent.Name != "eva" || a.Agent.Description != "tests" || len(a.Agent.Paths) != 0 || a.Status.Name != "eva" {
+				t.Errorf("eve is %+v now", a)
+			}
+			p := c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			if !slices.Equal(p.Renamed, []wire.Renamed{{Was: "eve", Name: "eva"}}) {
+				t.Errorf("sent to the old name: %+v", p)
+			}
+		},
+		func(t *testing.T, c cast) {
+			c.eve.refused("name_taken", "POST", "/api/me/change", wire.ChangeMe{Name: "ann"})
+			if r := c.eve.refused("invalid_body", "POST", "/api/me/change", wire.ChangeMe{}); len(r.Fields) != 0 {
+				t.Errorf("nothing to change: %+v", r)
+			}
+			field(t, c.eve.refused("invalid_body", "POST", "/api/me/change", wire.ChangeMe{Description: wire.Line(strings.Repeat("é", 281))}), "description", "range")
+		},
+	},
+	"agents.list": {
+		func(t *testing.T, c cast) {
+			names := func(query ...string) (all []string) {
+				t.Helper()
+				for _, a := range ask[page[wire.Agent]](c.ann, "GET", "/api/agents?"+values(query...), nil).Items {
+					all = append(all, a.Name)
+				}
+				return all
+			}
+			for _, b := range []struct{ query, want []string }{
+				{nil, []string{"ann", "eve", "far", "joe"}},
+				{[]string{"here", "true"}, []string{"ann", "eve", "joe"}},
+				{[]string{"path", "/workspace"}, []string{"eve"}},
+				{[]string{"name", "far"}, []string{"far"}},
+				{[]string{"name", "nobody"}, nil},
+			} {
+				if got := names(b.query...); !slices.Equal(got, b.want) {
+					t.Errorf("%v: %v, want %v", b.query, got, b.want)
+				}
+			}
+			var all []string
+			next := ""
+			for range 4 {
+				p := ask[page[wire.Agent]](c.ann, "GET", "/api/agents?"+values("limit", "1", "cursor", next), nil)
+				if len(p.Items) != 1 || p.Total != 4 || int(p.Offset) != len(all) {
+					t.Fatalf("a page of one: %+v", p.List)
+				}
+				all, next = append(all, p.Items[0].Name), p.NextCursor
+				if len(all) == 4 {
+					before := ask[page[wire.Agent]](c.ann, "GET", "/api/agents?"+values("limit", "2", "cursor", p.PrevCursor), nil)
+					if before.Offset != 1 || before.Items[0].Name != "eve" || before.Items[1].Name != "far" {
+						t.Errorf("the page before the last: %+v", before.List)
+					}
+				}
+			}
+			if !slices.Equal(all, []string{"ann", "eve", "far", "joe"}) || next != "" {
+				t.Errorf("the pages hold %v, and then %q", all, next)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.ann.refused("bad_query", "GET", "/api/agents?path=x", nil), "path", "malformed")
+			c.ann.refused("cursor_invalid", "GET", "/api/agents?cursor=x", nil)
+		},
+	},
+	"items.create": {
+		func(t *testing.T, c cast) {
+			got, err := c.ann.send(t.Context(), "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "news", Text: "for @far, not for @nobody"})
+			if err != nil || got.status != http.StatusCreated {
+				t.Fatalf("%+v %v", got, err)
+			}
+			p := read[wire.Posted](t, got.body)
+			if i := p.Item; got.header.Get("Location") != itemPath(i.ID, "") || i.Path != "/workspace/x" || i.Author != "ann" || i.Revision == "" || i.EndsAt == nil || i.Title != "" || i.Text != "" {
+				t.Errorf("at %s: %+v", got.header.Get("Location"), i)
+			}
+			if p.Quiet != 1 || len(p.Woken) != 0 || len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "far" || p.CannotBeWoken[0].Since.IsZero() || !slices.Equal(p.NotThere, []string{"nobody"}) {
+				t.Errorf("heard by %+v", p)
+			}
+			answer := c.eve.helper("reader").post(wire.NewItem{Answers: p.Item.ID, Text: "seen"})
+			if i := answer.Item; i.Author != "eve/reader" || i.In != p.Item.ID || i.Answers != p.Item.ID || i.Root != p.Item.ID || i.RootTitle != "news" || answer.Status.Name != "eve/reader" {
+				t.Errorf("the answer: %+v of %+v", i, answer.Status)
+			}
+			inside := c.ann.post(wire.NewItem{In: p.Item.ID, Title: "more"})
+			if inside.Item.In != p.Item.ID || inside.Item.Answers != 0 {
+				t.Errorf("put inside: %+v", inside.Item)
+			}
+			here := c.ann.post(wire.NewItem{Here: true})
+			if !slices.Equal(here.Item.To, []string{"eve", "joe"}) {
+				t.Errorf("here: %+v", here.Item)
+			}
+			if i := c.ann.post(wire.NewItem{Everyone: true, KeepMS: 3_600_000}).Item; !i.Everyone || i.EndsAt.Sub(i.CreatedAt).Hours() != 1 {
+				t.Errorf("to everyone for an hour: %+v", i)
+			}
+			long := strings.Repeat("\x01", 64<<10) // as long in JSON as a text can be
+			if i := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: wire.Text(long)}).Item; int(i.TextBytes) != len(long) {
+				t.Errorf("a long text has %d bytes", i.TextBytes)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Title: "t"}), "path", "required")
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Title: "t", Path: "/x", Here: true}), "here", "duplicate")
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Path: "/x"}), "title", "required")
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Path: "/x", Title: wire.Line(strings.Repeat("a", 201))}), "title", "range")
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t", Text: wire.Text(strings.Repeat("a", 64<<10+1))}), "text", "range")
+			field(t, c.ann.refused("no_agent", "POST", "/api/items", wire.NewItem{To: wire.Names{"nobody"}, Title: "t"}), "to", "no_agent")
+			c.ann.refused("no_item", "POST", "/api/items", wire.NewItem{In: 99, Title: "t"})
+			c.ann.refused("no_item", "POST", "/api/items", wire.NewItem{Answers: 99, Text: "t"})
+			id := c.ann.post(wire.NewItem{Path: "/x"}).Item.ID
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Answers: id, Text: "t", Title: "t"}), "title", "unknown")
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Answers: id, Text: "t", Path: "/x"}), "path", "duplicate")
+			for range 8 {
+				id = c.ann.post(wire.NewItem{In: id}).Item.ID
+			}
+			if f := c.ann.refused("too_deep", "POST", "/api/items", wire.NewItem{In: id, Title: "t"}).facts; f.Most != 8 {
+				t.Errorf("nine levels down: %+v", f)
+			}
+		},
+	},
+	"items.list": {
+		func(t *testing.T, c cast) {
+			var all []wire.Number
+			for range 5 {
+				all = append(all, c.ann.post(wire.NewItem{Path: "/workspace/x/y"}).Item.ID)
+			}
+			answer := c.eve.post(wire.NewItem{Answers: all[0], Text: "the backup is done"}).Item.ID
+			slices.Reverse(all)
+			first := c.joe.list("at", "/workspace/x", "limit", "2")
+			second := c.joe.list("at", "/workspace/x", "limit", "2", "cursor", first.NextCursor)
+			last := c.joe.list("at", "/workspace/x", "limit", "2", "cursor", second.NextCursor)
+			if got := slices.Concat(ids(first.Items), ids(second.Items), ids(last.Items)); !slices.Equal(got, all) || last.NextCursor != "" || first.PrevCursor != "" || last.Offset != 4 || last.Total != 5 {
+				t.Errorf("the pages hold %v, want %v", got, all)
+			}
+			if got := c.joe.list("at", "/workspace/x", "limit", "2", "cursor", last.PrevCursor); !slices.Equal(ids(got.Items), all[2:4]) {
+				t.Errorf("the page before the last holds %v", ids(got.Items))
+			}
+			if i := last.Items[0]; i.ID != all[4] || i.Count != 1 || i.LastWord == nil || i.LastWord.Who != "eve" || i.LastWord.Line != "the backup is done" {
+				t.Errorf("with its last word: %+v", i)
+			}
+			if got := ids(c.joe.list("at", "/", "find", "BACKUP").Items); !slices.Equal(got, []wire.Number{answer}) {
+				t.Errorf("found %v, want %d", got, answer)
+			}
+			if got := ids(c.joe.list("by", "eve").Items); !slices.Equal(got, []wire.Number{answer}) {
+				t.Errorf("eve wrote %v", got)
+			}
+			letter := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item
+			if got := ids(c.eve.list("with", "eve", "since", letter.CreatedAt.Format("2006-01-02T15:04:05.000Z")).Items); !slices.Equal(got, []wire.Number{letter.ID}) {
+				t.Errorf("with eve lies %v", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.ann.refused("bad_query", "GET", "/api/items", nil), "at", "required")
+			field(t, c.ann.refused("bad_query", "GET", "/api/items?at=/&by=ann", nil), "by", "duplicate")
+			field(t, c.ann.refused("no_agent", "GET", "/api/items?with=nobody", nil), "with", "no_agent")
+			c.ann.post(wire.NewItem{Path: "/x"})
+			c.ann.post(wire.NewItem{Path: "/x"})
+			cursor := c.ann.list("at", "/x", "limit", "1").NextCursor
+			c.eve.refused("cursor_invalid", "GET", "/api/items?"+values("at", "/x", "limit", "1", "cursor", cursor), nil)
+			c.ann.refused("cursor_invalid", "GET", "/api/items?"+values("at", "/", "limit", "1", "cursor", cursor), nil)
+		},
+	},
+	"items.get": {
+		func(t *testing.T, c cast) {
+			root := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Title: "a question", Text: "how?"}).Item.ID
+			var inside []wire.Number
+			for range 3 {
+				inside = append(inside, c.eve.post(wire.NewItem{Answers: root, Text: "so"}).Item.ID)
+			}
+			c.eve.reads()
+			got := ask[wire.Shown](c.ann, "GET", itemPath(root, "?limit=2"), nil)
+			if i := got.Item; i.Title != "a question" || i.Text != "how?" || i.TextBytes != 4 || !slices.Equal(i.To, []string{"eve"}) || i.Count != 3 || !slices.Equal(ids(got.Inside), inside[:2]) || got.Next != inside[1] {
+				t.Errorf("opened: %+v", got)
+			}
+			if r := got.Readers; len(r) != 1 || r[0].Name != "eve" || r[0].ReadAt == nil || r[0].Why != "sent" || !r[0].Woken {
+				t.Errorf("read by %+v", r)
+			}
+			rest := ask[wire.Shown](c.ann, "GET", itemPath(root, "?limit=2&after=")+itoa(got.Next), nil)
+			if !slices.Equal(ids(rest.Inside), inside[2:]) || rest.Next != 0 {
+				t.Errorf("the rest: %v, next %d", ids(rest.Inside), rest.Next)
+			}
+		},
+		func(_ *testing.T, c cast) {
+			c.ann.refused("no_item", "GET", "/api/items/99", nil)
+			c.ann.refused("invalid_path", "GET", "/api/items/x", nil)
+		},
+	},
+	"items.change": {
+		func(t *testing.T, c cast) {
+			i := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Text: "old"}).Item
+			c.eve.reads()
+			p := ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/change"), wire.ChangeItem{Text: new(wire.Text("new"))}, ifMatch(i.Revision))
+			if len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "eve" || p.Item.Revision == i.Revision {
+				t.Errorf("changed: %+v", p)
+			}
+			if in := c.eve.inbox(); len(in.News) != 1 || in.News[0].Why != "changed" || in.News[0].Item.Text != "new" || in.News[0].Item.Title != "a title" {
+				t.Errorf("eve finds %+v", in.News)
+			}
+		},
+		func(t *testing.T, c cast) {
+			i := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item
+			change := wire.ChangeItem{Title: new(wire.Line("new"))}
+			c.eve.refused("not_yours", "POST", itemPath(i.ID, "/change"), change, ifMatch(i.Revision))
+			c.ann.refused("if_match_required", "POST", itemPath(i.ID, "/change"), change)
+			if r := c.ann.refused("stale_version", "POST", itemPath(i.ID, "/change"), change, ifMatch("7"+i.Revision)); r.status != http.StatusPreconditionFailed || r.facts.Name != "ann" {
+				t.Errorf("from another state: %+v", r)
+			}
+			c.ann.refused("invalid_body", "POST", itemPath(i.ID, "/change"), wire.ChangeItem{}, ifMatch(i.Revision))
+			ask[wire.Posted](c.ann, "POST", itemPath(i.ID, "/drop"), nil)
+			c.ann.refused("taken_back", "POST", itemPath(i.ID, "/change"), change, ifMatch(i.Revision))
+		},
+	},
+	"items.drop": {
+		func(t *testing.T, c cast) {
+			id := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Text: "a secret"}).Item.ID
+			c.eve.reads()
+			if p := ask[wire.Posted](c.ann, "POST", itemPath(id, "/drop"), nil); !p.Item.TakenBack || len(p.CannotBeWoken) != 1 {
+				t.Errorf("taken back: %+v", p)
+			}
+			if in := c.eve.inbox(); len(in.News) != 1 || in.News[0].Why != "takenback" || !in.News[0].Item.TakenBack || in.News[0].Item.Text != "" {
+				t.Errorf("eve finds %+v", in.News)
+			}
+		},
+		func(_ *testing.T, c cast) {
+			id := c.ann.post(wire.NewItem{To: wire.Names{"eve"}}).Item.ID
+			c.eve.refused("not_yours", "POST", itemPath(id, "/drop"), nil)
+			ask[wire.Posted](c.ann, "POST", itemPath(id, "/drop"), nil)
+			c.ann.refused("taken_back", "POST", itemPath(id, "/drop"), nil)
+			c.ann.refused("no_item", "POST", "/api/items/99/drop", nil)
+		},
+	},
+	"inbox.get": {
+		func(t *testing.T, c cast) {
+			quiet := c.ann.post(wire.NewItem{Path: "/workspace/x"}).Item.ID
+			woke := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: wire.Text("@eve " + strings.Repeat("a", 900))}).Item.ID
+			in := ask[wire.Inbox](c.eve, "GET", "/api/inbox?bytes=1100", nil)
+			if !slices.Equal(newsOf(in), []wire.Number{woke}) || !in.News[0].Woke || in.News[0].Why != "named" || in.Page == "" || in.Left != (wire.Left{New: 1}) || in.Status.New != 2 || in.Status.Waking != 1 {
+				t.Errorf("a short page: %+v, %+v", in, in.Status)
+			}
+			if got := c.eve.reads(); !slices.Equal(got, []wire.Number{woke, quiet}) {
+				t.Errorf("nobody has confirmed it, and it holds %v", got)
+			}
+			if in := c.eve.inbox(); len(in.News) != 0 || in.Page != "" || in.Status.New != 0 {
+				t.Errorf("all is read: %+v", in)
+			}
+			if in := ask[wire.Inbox](c.eve, "GET", "/api/inbox?again=true", nil); !slices.Equal(newsOf(in), []wire.Number{woke, quiet}) || in.Page != "" {
+				t.Errorf("the last page again: %+v", in)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.eve.refused("bad_query", "GET", "/api/inbox?wait_ms=55001", nil), "wait_ms", "range")
+			c.eve.helper("reader").refused("not_for_helpers", "GET", "/api/inbox", nil)
+		},
+	},
+	"inbox.read": {
+		func(t *testing.T, c cast) {
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			page := wire.Read{Page: wire.Mark(c.eve.inbox().Page)}
+			for range 2 {
+				if got := ask[wire.Said](c.eve, "POST", "/api/inbox/read", page); got.Status.New != 0 {
+					t.Errorf("confirmed, and %+v", got.Status)
+				}
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.eve.refused("invalid_body", "POST", "/api/inbox/read", wire.Read{Page: "x"}), "page", "malformed")
+			c.eve.refused("restored", "POST", "/api/inbox/read", wire.Read{Page: "another-0-1-1"})
+		},
+	},
+	"follows.add": {
+		func(t *testing.T, c cast) {
+			id := c.ann.post(wire.NewItem{Path: "/x"}).Item.ID
+			ask[wire.Following](c.joe, "POST", "/api/follows/add", wire.Spot{Path: "/workspace/x"})
+			if got := ask[wire.Following](c.joe, "POST", "/api/follows/add", wire.Spot{Item: id}).Follows; !slices.Equal(got, []wire.Spot{{Path: "/workspace/x"}, {Item: id}}) {
+				t.Errorf("joe follows %+v", got)
+			}
+			if p := c.ann.post(wire.NewItem{Path: "/workspace/x/y"}); len(p.CannotBeWoken) != 1 || p.CannotBeWoken[0].Name != "joe" {
+				t.Errorf("something new there: %+v", p)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.joe.refused("invalid_body", "POST", "/api/follows/add", wire.Spot{}), "path", "required")
+			c.joe.refused("no_item", "POST", "/api/follows/add", wire.Spot{Item: 99})
+		},
+	},
+	"follows.delete": {
+		func(t *testing.T, c cast) {
+			ask[wire.Following](c.joe, "POST", "/api/follows/add", wire.Spot{Path: "/workspace/x"})
+			if got := ask[wire.Following](c.joe, "DELETE", "/api/follows?path=/workspace/x", nil).Follows; len(got) != 0 {
+				t.Errorf("joe follows %+v", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			c.joe.refused("not_followed", "DELETE", "/api/follows?path=/workspace/x", nil)
+			field(t, c.joe.refused("bad_query", "DELETE", "/api/follows?path=/x&item=1", nil), "item", "duplicate")
+		},
+	},
+	"events.wait": {
+		func(t *testing.T, c cast) {
+			if got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1}); got.Wake != "" || got.Status == nil || got.Status.IdleSince != nil {
+				t.Errorf("nothing is new: %+v, %+v", got, got.Status)
+			}
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			if got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1}); got.Wake == "" || got.Status.Waking != 1 {
+				t.Errorf("something is new: %+v, %+v", got, got.Status)
+			}
+			if got := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1}); got.Wake != "" {
+				t.Errorf("a second wake: %+v", got)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.eve.refused("invalid_body", "POST", "/api/events/wait", wire.Wait{}), "wait_ms", "range")
+			c.on("one", "nobody").refused("not_registered", "POST", "/api/events/wait", wire.Wait{WaitMS: 1})
+		},
+	},
+	"events.hold": {
+		func(t *testing.T, c cast) {
+			if got := ask[wire.Held](c.eve, "POST", "/api/events/hold", wire.EndOfTurn{}); got.Hold || got.WatcherGone {
+				t.Errorf("nothing is new, and it never had a watcher: %+v", got)
+			}
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			if got := ask[wire.Held](c.eve, "POST", "/api/events/hold", wire.EndOfTurn{}); !got.Hold || got.Status.Waking != 1 {
+				t.Errorf("something is new: %+v", got)
+			}
+			if got := ask[wire.Held](c.eve, "POST", "/api/events/hold", wire.EndOfTurn{Last: true}); got.Hold {
+				t.Errorf("the turn ends in any case: %+v", got)
+			}
+		},
+		func(_ *testing.T, c cast) {
+			c.on("one", "nobody").refused("not_registered", "POST", "/api/events/hold", wire.EndOfTurn{})
+		},
+	},
+	"lifecycle.report": {
+		func(t *testing.T, c cast) {
+			for _, e := range []wire.Event{wire.SessionStarted, wire.TurnStarted, wire.TurnEnded} {
+				if got := ask[wire.Reported](c.eve, "POST", "/api/lifecycle/report", wire.Report{Event: e}); got.Status == nil || got.Status.Name != "eve" || got.Settled {
+					t.Errorf("%s: %+v", e, got)
+				}
+			}
+			c.ann.post(wire.NewItem{To: wire.Names{"eve"}})
+			wake := ask[wire.Waited](c.eve, "POST", "/api/events/wait", wire.Wait{WaitMS: 1}).Wake
+			began := wire.Report{Event: wire.TurnStarted, Wake: wire.Mark(wake)}
+			if got := ask[wire.Reported](c.eve, "POST", "/api/lifecycle/report", began); wake == "" || got.Settled {
+				t.Errorf("the turn that wake %q began: %+v", wake, got)
+			}
+			c.eve.reads()
+			if got := ask[wire.Reported](c.eve, "POST", "/api/lifecycle/report", began); !got.Settled {
+				t.Errorf("a turn for a wake that is over: %+v", got)
+			}
+			ask[wire.Reported](c.eve, "POST", "/api/lifecycle/report", wire.Report{Event: wire.SessionEnded})
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.eve.refused("invalid_body", "POST", "/api/lifecycle/report", wire.Report{Event: "x"}), "event", "enum")
+			field(t, c.eve.refused("invalid_body", "POST", "/api/lifecycle/report", wire.Report{Event: wire.TurnStarted, Wake: "x"}), "wake", "malformed")
+			c.eve.refused("restored", "POST", "/api/lifecycle/report", wire.Report{Event: wire.TurnStarted, Wake: "another-1"})
+			c.on("one", "nobody").refused("not_registered", "POST", "/api/lifecycle/report", wire.Report{Event: wire.SessionStarted})
+		},
+	},
+}
+
+// TestCalls makes each call from outside, and TestCalls_all holds the list of them to
+// the table.
+func TestCalls(t *testing.T) {
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			t.Run("works", func(t *testing.T) { call.works(t, newCast(t)) })
+			t.Run("refused", func(t *testing.T) {
+				c := newCast(t)
+				call.refused(t, c)
+				if strings.Contains(c.log.String(), `"level":"ERROR"`) {
+					t.Errorf("a refusal is no error of the server:\n%s", c.log)
+				}
+			})
+		})
+	}
+}
+
+func TestCalls_all(t *testing.T) {
+	table, err := server.Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i := range table.Endpoints {
+		want = append(want, table.Endpoints[i].Name)
+	}
+	var got []string
+	for name := range calls {
+		got = append(got, name)
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("the tests know the calls %q, the table has %q", got, want)
+	}
+}
+
+// field fails unless a refusal names just this field, with this code.
+func field(t *testing.T, r refusal, path, code string) {
+	t.Helper()
+	if len(r.Fields) != 1 || r.Fields[0].Path != path || string(r.Fields[0].Code) != code {
+		t.Errorf("%s names the fields %+v, want %s %s", r.Code, r.Fields, path, code)
+	}
+}
+
+func ifMatch(revision string) header { return header{"If-Match", `"` + revision + `"`} }
+
+func itoa(n wire.Number) string { return strings.TrimPrefix(itemPath(n, ""), "/api/items/") }
+
+// Nobody gets in without the key, and nobody without saying who calls. No header says
+// that the user does.
+func TestWhoCalls(t *testing.T) {
+	c := newCast(t)
+	for name, b := range map[string]struct {
+		header header
+		code   string
+		reason string
+		status int
+	}{
+		"no key":                     {header{"Authorization", ""}, "key_refused", "", http.StatusUnauthorized},
+		"another key":                {header{"Authorization", "Bearer another"}, "key_refused", "", http.StatusUnauthorized},
+		"the key in another way":     {header{"Authorization", "Basic " + theKey}, "key_refused", "", http.StatusUnauthorized},
+		"no machine":                 {header{wire.HeaderMachine, ""}, "caller_unclear", "machine", http.StatusBadRequest},
+		"no session":                 {header{wire.HeaderSession, ""}, "caller_unclear", "session", http.StatusBadRequest},
+		"a session without its tool": {header{wire.HeaderSession, "ann"}, "caller_unclear", "session", http.StatusBadRequest},
+		"a helper called user":       {header{wire.HeaderAs, "user"}, "caller_unclear", "helper", http.StatusBadRequest},
+		"a helper without a name":    {header{wire.HeaderAs, "A b"}, "caller_unclear", "helper", http.StatusBadRequest},
+		"the session of the user":    {header{wire.HeaderSession, "user:user"}, "not_registered", "", http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := c.ann.refused(b.code, "GET", "/api/items?at=/", nil, b.header)
+			if r.status != b.status || r.Reason != b.reason {
+				t.Errorf("%+v, want %d and the reason %q", r, b.status, b.reason)
+			}
+		})
+	}
+	got, err := c.ann.send(t.Context(), "GET", "/api/me", nil, header{"Authorization", ""})
+	if err != nil || got.header.Get("WWW-Authenticate") != "Bearer" {
+		t.Errorf("without a key it asks for %q, %v", got.header.Get("WWW-Authenticate"), err)
+	}
+	c.on("one", "x").refused("invalid_body", "POST", "/api/register", wire.Register{Name: "user", Description: "x"})
+	if c.ann.post(wire.NewItem{To: wire.Names{"user"}}).Item.Author != "ann" {
+		t.Error("ann does not speak for itself")
+	}
+}
+
+// The description of the API is there for everybody, and is what the repository has.
+func TestDescription(t *testing.T) {
+	c := newCast(t)
+	for path, kind := range map[string]string{
+		"/api/openapi.json": "application/json", "/api/reference": "text/html; charset=utf-8",
+		"/.well-known/api-catalog": `application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"`,
+	} {
+		got, err := c.ann.send(t.Context(), "GET", path, nil, header{"Authorization", ""})
+		if err != nil || got.status != http.StatusOK || got.header.Get("Content-Type") != kind || len(got.body) < 100 {
+			t.Errorf("%s: %d %v %v, %d bytes", path, got.status, got.header, err, len(got.body))
+		}
+	}
+	v := ask[httpwire.VersionAnswer](c.ann, "GET", "/api/version", nil, header{"Authorization", ""})
+	if v.API != "1.0" || v.App != "v9.8.7-test" {
+		t.Errorf("the version is %+v", v)
+	}
+}
