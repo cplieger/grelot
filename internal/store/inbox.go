@@ -43,7 +43,7 @@ type Given struct {
 	Page   int64 // the last page that was printed before this one was given out
 }
 
-// entryCost is what an entry takes in a page beside its title and text.
+// entryCost is what an entry takes in a page beside its title, its text and its receivers.
 const entryCost = 100
 
 const (
@@ -156,6 +156,9 @@ func (w work) page(ctx context.Context, agent int64, bytes int) (in Inbox, err e
 		e, id, err := scanEntry(rows)
 		if err != nil {
 			return in, err
+		}
+		for _, name := range e.Item.At.To {
+			bytes -= len(name) + len(`"",`)
 		}
 		if bytes -= len(e.Item.Title) + len(e.Item.Text) + entryCost; bytes < 0 && len(in.Entries) > 0 {
 			break

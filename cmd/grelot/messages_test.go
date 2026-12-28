@@ -7,9 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -150,7 +152,11 @@ func TestInbox(t *testing.T) {
 		for range 9 {
 			ann.post("@eve", "part", strings.Repeat("\"quoted\"\n", 900))
 		}
-		ann.post("@eve", "alone", strings.Repeat("\"quoted\"\n", 6_000))
+		var alone []string
+		for i := range 5_000 {
+			alone = append(alone, fmt.Sprintf("\"line %d\"", i))
+		}
+		ann.post("@eve", "alone", strings.Join(alone, "\n"))
 		for range 11 {
 			r := eve.ok("", "inbox", "--json")
 			if n := len([]rune(r.out)); n > 30_000 {
@@ -159,8 +165,8 @@ func TestInbox(t *testing.T) {
 			var page struct {
 				News []struct {
 					Item struct {
-						ID    int
-						Title string
+						ID          int
+						Title, Text string
 					}
 				}
 				More string
@@ -170,8 +176,25 @@ func TestInbox(t *testing.T) {
 			}
 			for _, n := range page.News {
 				seen[fmt.Sprint(n.Item.ID)] = true
-				if (page.More != "") != (n.Item.Title == "alone") || page.More != "" && !regexp.MustCompile(`^grelot show `+fmt.Sprint(n.Item.ID)+` --more=line-\d+$`).MatchString(page.More) {
+				if (page.More != "") != (n.Item.Title == "alone") {
 					t.Errorf("behind %q stands %q", n.Item.Title, page.More)
+				}
+				if page.More == "" {
+					continue
+				}
+				got := strings.Split(n.Item.Text, "\n")
+				for more := page.More; more != ""; {
+					rest := eve.shell(more).ends(0).out
+					for _, l := range regexp.MustCompile(`(?m)^  \| (.*)$`).FindAllStringSubmatch(rest, -1) {
+						got = append(got, l[1])
+					}
+					more = ""
+					if next := regexp.MustCompile("more: `([^`]+)`").FindStringSubmatch(rest); next != nil {
+						more = next[1]
+					}
+				}
+				if !slices.Equal(got, alone) {
+					t.Errorf("the parts have %d lines, and the text has %d, or they are others", len(got), len(alone))
 				}
 			}
 			if len(page.News) == 0 {
@@ -423,6 +446,76 @@ func TestLists_wordsOfOthers(t *testing.T) {
 	}
 }
 
+// "An item that was sent to a hundred agents": their names take room too.
+func TestInbox_manyReceivers(t *testing.T) {
+	t.Parallel()
+	s, ann, eve, joe, _ := cast(t)
+	to := []string{"@eve", "@joe"}
+	for i := range 98 {
+		name := fmt.Sprintf("%s-%02d", strings.Repeat("a", 40), i)
+		to = append(to, "@"+name)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+s.addr+"/api/register", strings.NewReader(`{"name":"`+name+`","description":"one of many"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range map[string]string{"Authorization": "Bearer " + theKey, "Content-Type": "application/json", "Grelot-Machine": "crowd", "Grelot-Session": "claude-code:" + name} {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", name, resp.StatusCode)
+		}
+	}
+	all := map[string]bool{}
+	for i := range 8 {
+		all[ann.post(strings.Join(to, ","), fmt.Sprintf("to all %d", i), "text")] = true
+	}
+	eve.ok("", "inbox").says(" to @eve, @joe, @", " and 95 others, ", "# to all 0", "There is more, ")
+	eve.ok("", "inbox").says("# to all 7").silent("There is more, ")
+
+	for range 9 {
+		r := joe.ok("", "inbox", "--json")
+		if n := len([]rune(r.out)); n > 30_000 {
+			t.Errorf("a page has %d characters", n)
+		}
+		var page struct {
+			News []struct{ Item struct{ ID int } }
+		}
+		if err := json.Unmarshal([]byte(r.out), &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range page.News {
+			delete(all, fmt.Sprint(n.Item.ID))
+		}
+	}
+	if len(all) > 0 {
+		t.Errorf("never printed: %v", all)
+	}
+
+	// A tool that takes less than the names alone.
+	file, err := os.ReadFile("../../providers/claude-code.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(joe.home, ".config", "grelot", "providers")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	small := strings.Replace(string(file), `"name": "claude-code",`, `"name": "claude-code", "output_limit": 2000,`, 1)
+	if err := os.WriteFile(filepath.Join(dir, "claude-code.json"), []byte(small), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	last := ann.post(strings.Join(to, ","), "the last", "text")
+	joe.run("", "inbox", "--json").ends(1).says("longer than your tool takes", "`grelot show "+last+"`")
+	if r := joe.ok("", "inbox").says("# the last"); len([]rune(r.out)) > 2_000 {
+		t.Errorf("it has %d characters", len([]rune(r.out)))
+	}
+}
+
 // "The text has at most 64 KiB": what arrives is all of it, whatever its line ends, and a
 // longer one is refused.
 func TestPost_longText(t *testing.T) {
@@ -446,6 +539,12 @@ func TestPost_longText(t *testing.T) {
 			t.Errorf("%s: %d of %d bytes have arrived: %v", name, len(got.Item.Text), len(lines), err)
 		}
 	}
+	id := ann.post("/workspace/x", "a title", "a text")
+	if err := os.WriteFile(file, []byte(strings.Repeat(" ", 300<<10)+"the text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ann.run("", "change", id, "--title", "another", "--file", file).ends(1).says("more than 64 KiB")
+	ann.ok("", "show", id).says("# a title")
 	for _, long := range []string{lines + "8", windows + "8", strings.Repeat(windows, 5)} {
 		ann.run(long, "post", "/workspace/x", "too long", "--desc", "no change").ends(1).says("more than 64 KiB")
 	}

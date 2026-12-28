@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,8 +23,8 @@ const (
 )
 
 // inbox is grelot inbox: it prints what is new, what woke first, and then confirms what it
-// has printed. What was not confirmed comes again. A page that is longer than the tool can take
-// is asked for again, smaller: what a page holds is read together, or not at all.
+// has printed. What was not confirmed comes again. What a page holds
+// is read together, or not at all.
 func (r *run) inbox(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var wait span
@@ -46,10 +47,8 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	if r.asJSON {
 		show = func(r *run) { r.inboxJSON(in) }
 	}
-	for bytes := pageBytes / 2; !*again && len(in.News) > 1 && r.length(show) > r.room() && bytes >= pageLeast; bytes /= 2 {
-		c := get("/api/inbox", "bytes", strconv.Itoa(bytes))
-		*in = wire.Inbox{}
-		if _, err := r.ask(ctx, c, in); err != nil {
+	if !*again {
+		if err := r.fits(ctx, in, show); err != nil {
 			return err
 		}
 	}
@@ -66,6 +65,23 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 		return fmt.Errorf("the server does not know that you have read this, so it comes again (%w)", err)
 	}
 	return nil
+}
+
+// fits asks for a page again, smaller, until the tool can take it. What is longer all the same is
+// refused, for it would count as read.
+func (r *run) fits(ctx context.Context, in *wire.Inbox, show func(*run)) error {
+	for bytes := pageBytes / 2; len(in.News) > 1 && r.length(show) > r.room() && bytes >= pageLeast; bytes /= 2 {
+		c := get("/api/inbox", "bytes", strconv.Itoa(bytes))
+		*in = wire.Inbox{}
+		if _, err := r.ask(ctx, c, in); err != nil {
+			return err
+		}
+	}
+	if in.Page == "" || r.length(show) <= r.room()+roomBeside {
+		return nil
+	}
+	return fmt.Errorf("what is new is longer than your tool takes, so nothing is printed, and nothing counts as read. Run %s without --json, or look with %s",
+		r.toRun("", cmdInbox), r.toRun("", "show", digits(int64(in.News[0].Item.ID))))
 }
 
 // waited asks for the inbox until something is new that wakes, or the time is over.
@@ -92,11 +108,13 @@ func (r *run) waited(ctx context.Context, until time.Time, again bool) (*wire.In
 
 // inboxJSON prints a page as JSON. One text that is too long alone is cut, and more is the
 // command for the rest.
-func (r *run) inboxJSON(in *wire.Inbox) {
+func (r *run) inboxJSON(given *wire.Inbox) {
+	in := *given // which is measured first and printed then
+	in.News = slices.Clone(in.News)
 	page := struct {
 		More string `json:"more,omitempty"`
 		*wire.Inbox
-	}{Inbox: in}
+	}{Inbox: &in}
 	show := func(r *run) { _ = r.outJSON(page) } // what is lost is asked for behind it
 	for room := r.room(); room > 0 && len(in.News) == 1 && r.length(show) > r.room(); room /= 2 {
 		i := &in.News[0].Item

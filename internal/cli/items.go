@@ -152,6 +152,9 @@ func lies(i *wire.Item) string {
 	case i.Everyone:
 		return in + "to everyone"
 	}
+	if more := len(i.To) - 5; more > 0 { // it can be a hundred
+		return in + "to " + names(i.To[:5]) + " and " + count(more, "other")
+	}
 	return in + "to " + names(i.To)
 }
 

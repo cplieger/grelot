@@ -230,12 +230,12 @@ func (r *run) textOf(file string) (string, error) {
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("%s cannot be read: %w", what, err)
+	case len(data) >= maxRead || len(marked.ReplaceAllString(text, "")) > maxText:
+		return "", errors.New("the text has more than 64 KiB. Shorten it, or push it and say where it lies")
 	case strings.TrimSpace(text) == "":
 		return "", errNoText
 	case !utf8.ValidString(text):
 		return "", errors.New("the text is not UTF-8. Save it so, and send it again")
-	case len(data) >= maxRead || len(marked.ReplaceAllString(text, "")) > maxText:
-		return "", errors.New("the text has more than 64 KiB. Shorten it, or push it and say where it lies")
 	}
 	return text, nil
 }
