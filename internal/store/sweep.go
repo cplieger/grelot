@@ -2,13 +2,18 @@
 
 package store
 
-import "context"
+import (
+	"context"
+
+	"github.com/cplieger/grelot/internal/rule"
+)
 
 // Sweep ends the roots whose time is over, each with all that lies in it and in a
-// save of its own, and returns them.
+// save of its own, and returns them. Like [Store.EndNames] it finds nothing while the
+// last beat is further away than [rule.OffAfter]: the next one moves every deadline.
 func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-		return each[int64](ctx, w, overRoots, w.now)
+		return each[int64](ctx, w, overRoots, w.now, millis(rule.OffAfter))
 	})
 	var gone []int64
 	for _, id := range due {
@@ -59,6 +64,6 @@ func (w work) reckonAll(ctx context.Context, query string, args ...any) error {
 const (
 	waiting = `select distinct i.root from news n join items i on i.id = n.item join items r on r.id = i.root
 		where n.agent = ? and n.printed_at is null and r.path is null and r.everyone = 0`
-	overRoots = "select id from items where ends_at <= ? order by ends_at limit 1000"
+	overRoots = "select id from items where ends_at <= ?1 and " + beating + " order by ends_at limit 1000"
 	endRoot   = "delete from items where root = ?"
 )

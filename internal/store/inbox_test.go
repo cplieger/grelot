@@ -264,6 +264,15 @@ func TestAgain(t *testing.T) {
 	again(two)
 	c.inbox("eve", 1500) // holds nothing
 	again(two)
+
+	three, four := c.post("ann", toEve, strings.Repeat("a", 1000)).Item, c.post("ann", toEve, "").Item
+	short, long := c.give("eve", 1100), c.give("eve", plenty)
+	c.printed("eve", short.Given)
+	again(three)
+	c.printed("eve", long.Given)
+	again(three, four) // all that the page gave out, also what was read before
+	c.printed("eve", short.Given)
+	again(three, four)
 }
 
 func TestInbox_savedOrNot(t *testing.T) {

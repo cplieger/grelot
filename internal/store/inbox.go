@@ -35,6 +35,7 @@ type Inbox struct {
 type Given struct {
 	Waking int64
 	Quiet  int64
+	Page   int64 // the last page that was printed before this one was given out
 }
 
 // entryCost is what an entry takes in a page beside its title and text.
@@ -55,6 +56,9 @@ func (s *Store) Inbox(ctx context.Context, agent int64, bytes int) (Inbox, error
 			return Inbox{}, err
 		}
 		in, err := w.page(ctx, agent, bytes)
+		if err == nil {
+			in.Given.Page, _, err = one[int64](ctx, w, "select page from agents where id = ?", agent)
+		}
 		if err != nil {
 			return Inbox{}, err
 		}
@@ -83,7 +87,10 @@ func (s *Store) Printed(ctx context.Context, on Session, g Given) error {
 		if err != nil || len(read) == 0 {
 			return err
 		}
-		err = w.run(ctx, "update agents set page = page + 1 where id = ?", me.ID)
+		err = w.run(ctx, rereadNews, me.ID, g.Waking, g.Quiet, g.Page)
+		if err == nil {
+			err = w.run(ctx, "update agents set page = page + 1 where id = ?", me.ID)
+		}
 		if err != nil {
 			return err
 		}
@@ -159,6 +166,9 @@ func scanEntry(r *sql.Rows) (e Entry, news int64, err error) {
 const (
 	readNews = `update news set printed_at = ?2, page = (select page + 1 from agents where id = ?1)
 		where agent = ?1 and printed_at is null and id <= iif(wakes = 1, ?3, ?4) returning item`
+	// what another page gave out as well, and was printed since
+	rereadNews = `update news set page = (select page + 1 from agents where id = ?1)
+		where agent = ?1 and page > ?4 and id <= iif(wakes = 1, ?2, ?3)`
 	privateRoots = `select distinct r.id from items i join items r on r.id = i.root
 		where i.id in (select value from json_each(?)) and r.path is null and r.everyone = 0`
 )

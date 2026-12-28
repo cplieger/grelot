@@ -107,7 +107,7 @@ func TestBeat(t *testing.T) {
 			h.fill()
 			before := h.times()
 			h.stop()
-			h.forward(c.off)
+			h.clock.forward(c.off)
 			h.open()
 			if after := h.times(); !moved(before, after, c.moves) {
 				t.Errorf("before: %v\nafter: %v\nwant each %v later", before, after, c.moves)
@@ -122,7 +122,7 @@ func TestBeat(t *testing.T) {
 		h.fill()
 		before := h.times()
 		for range 30 {
-			h.forward(time.Minute)
+			h.clock.forward(time.Minute)
 			if got, err := h.Beat(t.Context()); err != nil || got != 0 {
 				t.Fatalf("Beat() = %v, %v, want 0", got, err)
 			}
@@ -143,7 +143,7 @@ func TestBeat(t *testing.T) {
 			h := newHome(t)
 			h.fill()
 			before := h.times()
-			h.forward(c.off)
+			h.clock.forward(c.off)
 			if got, err := h.Beat(t.Context()); err != nil || got != c.moves {
 				t.Errorf("Beat() = %v, %v, want %v", got, err, c.moves)
 			}
@@ -158,7 +158,7 @@ func TestBeat(t *testing.T) {
 		before := h.times()
 		h.agent("eve")
 		for _, jump := range []time.Duration{365 * day, -365 * day} {
-			h.forward(jump)
+			h.clock.forward(jump)
 			_, err := h.Beat(t.Context())
 			ok(t, err)
 			if jump > 0 {
@@ -169,7 +169,7 @@ func TestBeat(t *testing.T) {
 		if after := h.times(); after["items.ends_at"] != before["items.ends_at"] || after["names.until_at"] != before["names.until_at"] {
 			t.Errorf("before: %v\nafter: %v", before, after)
 		}
-		h.forward(time.Hour)
+		h.clock.forward(time.Hour)
 		if a, err := h.Caller(t.Context(), h.on("one", "eve")); err != nil || !a.Ends.Equal(h.now().Add(day)) || !a.Heard.Equal(h.now()) {
 			t.Errorf("eve was heard at %v, and its name ends %v, %v, want a day from %v", a.Heard, a.Ends, err, h.now())
 		}
@@ -188,7 +188,7 @@ func TestBeat_restoredBackup(t *testing.T) {
 			before := h.times()
 			backup := filepath.Join(t.TempDir(), "backup.db")
 			ok(t, h.DB().Backup(t.Context(), backup))
-			h.forward(c.later)
+			h.clock.forward(c.later)
 			h.stop()
 			ok(t, store.Restore(t.Context(), store.Config{Dir: h.dir, Version: "test"}, backup))
 			h.open()
@@ -202,4 +202,33 @@ func TestBeat_restoredBackup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Whatever looks for what is over before the beat has seen the jump finds nothing.
+func TestBeat_comesFirst(t *testing.T) {
+	c := newCast(t)
+	long := c.post("ann", atX, "").Item
+	soon, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 5 * time.Minute})
+	ok(t, err)
+	nothing := func(when string) {
+		t.Helper()
+		if gone, err := c.EndNames(t.Context()); err != nil || len(gone) != 0 {
+			t.Errorf("%s: EndNames() = %v, %v, want nobody", when, gone, err)
+		}
+		if gone := c.sweep(); len(gone) != 0 {
+			t.Errorf("%s: %v ended", when, gone)
+		}
+	}
+	c.clock.forward(30 * day)
+	nothing("the clock jumped")
+	off, err := c.Beat(t.Context())
+	if err != nil || off != 30*day {
+		t.Fatalf("Beat() = %v, %v, want 30 days", off, err)
+	}
+	nothing("the beat has moved the deadlines")
+	c.clock.forward(10 * time.Minute) // as late as a beat of a running server can be
+	if gone := c.sweep(); !slices.Equal(gone, []int64{soon.Item}) {
+		t.Errorf("%v ended, want %d", gone, soon.Item)
+	}
+	c.lasts(long, 3*day-10*time.Minute)
 }

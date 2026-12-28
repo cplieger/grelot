@@ -32,6 +32,9 @@ func TestTogether_Concurrent(t *testing.T) {
 	given := make([][]int64, len(readers))
 	read := func(i int) {
 		in, err := c.Inbox(t.Context(), c.id[readers[i]], 500)
+		if n, err := c.Unread(t.Context(), c.id[readers[i]]); err != nil || n.Waking+n.Quiet < len(in.Entries) {
+			t.Errorf("%d are unread before the page with %d is printed, %v", n.Waking+n.Quiet, len(in.Entries), err)
+		}
 		if err == nil {
 			err = c.Printed(t.Context(), c.session(readers[i]), in.Given)
 		}

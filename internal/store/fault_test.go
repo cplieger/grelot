@@ -104,7 +104,13 @@ func TestRefusedSaves(t *testing.T) {
 			t.Errorf("%s has stored something:\n%s\nbefore:\n%s", name, after, before)
 		}
 	}
+	undo()
+	if after := c.dump(); after != before {
+		t.Error("something was stored although every save failed")
+	}
 	c.forward(400 * day)
+	before = c.dump()
+	undo = storetest.RefuseSaves(t, c.DB(), sqlitestore.ErrFull)
 	for name, call := range map[string]func(context.Context) (int, error){
 		"Sweep":    func(ctx context.Context) (int, error) { gone, err := c.Sweep(ctx); return len(gone), err },
 		"EndNames": func(ctx context.Context) (int, error) { gone, err := c.EndNames(ctx); return len(gone), err },

@@ -89,7 +89,7 @@ type Gone struct {
 // messages, paths and follows wait for them.
 func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
-		return each[int64](ctx, w, overNames, w.now)
+		return each[int64](ctx, w, overNames, w.now, millis(rule.OffAfter))
 	})
 	var all []Gone
 	for _, id := range due {
@@ -130,5 +130,5 @@ const (
 	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
 	takenFrom = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
-	overNames = "select id from agents where ended_at is null and ends_at <= ? order by ends_at limit 1000"
+	overNames = "select id from agents where ended_at is null and ends_at <= ?1 and " + beating + " order by ends_at limit 1000"
 )

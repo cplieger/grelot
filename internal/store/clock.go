@@ -18,6 +18,9 @@ func (s *Store) Beat(ctx context.Context) (off time.Duration, err error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (time.Duration, error) { return w.beat(ctx, rule.OffAfter) })
 }
 
+// beating says that the last beat is no further away from ?1 than ?2.
+const beating = "(select abs(?1 - ran_at) <= ?2 from clock)"
+
 // start is the first save after the store was opened. A restored backup moves its
 // deadlines whatever its age.
 func (w work) start(ctx context.Context) error {

@@ -45,6 +45,16 @@ type home struct {
 	dir string
 }
 
+// forward lets time pass while the server runs, which beats all the while.
+func (h *home) forward(d time.Duration) time.Time {
+	h.t.Helper()
+	at := h.clock.forward(d)
+	if h.Store != nil {
+		h.put("update clock set ran_at = ?", at.UnixMilli())
+	}
+	return at
+}
+
 func newHome(t testing.TB) *home {
 	t.Helper()
 	h := &home{clock: newClock(), t: t, dir: filepath.Join(t.TempDir(), "data")}
