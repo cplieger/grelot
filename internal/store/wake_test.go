@@ -313,7 +313,7 @@ func TestStart_nobodyIsWatched(t *testing.T) {
 // something else by now.
 func TestRestored(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", toEve, "").Item
+	id := c.post("ann", toEve, "").Item.ID
 	page, wake := c.give("eve", plenty).Given, c.woken("eve")
 	c.stop()
 	c.open()
@@ -346,7 +346,7 @@ func TestOnNews(t *testing.T) {
 	c := newCast(t)
 	heard := make(chan int64, 10)
 	stop := c.OnNews(func(agent int64) { heard <- agent })
-	id := c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item
+	id := c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item.ID
 	c.post("ann", store.Where{Path: "/workspace"}, "") // works-above has it quietly, follows-above is woken
 	c.change("ann", id, "for @eve and @joe")           // joe cannot read it
 	stop()
@@ -361,4 +361,28 @@ func TestOnNews(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("told of %v, want %v", got, want)
 	}
+}
+
+// A wake is settled once the agent has asked for its inbox, and an older one stays so.
+func TestSettled(t *testing.T) {
+	c := newCast(t)
+	settled := func(what string, wake store.Wake, want bool) {
+		t.Helper()
+		if got, err := c.Settled(t.Context(), c.session("eve"), wake); err != nil || got != want {
+			t.Errorf("%s: settled %t, %v, want %t", what, got, err, want)
+		}
+	}
+	c.post("ann", toEve, "")
+	first := c.woken("eve")
+	settled("eve has done nothing", first, false)
+	c.read("eve")
+	settled("it has run its inbox", first, true)
+	c.post("ann", toEve, "")
+	second := c.woken("eve")
+	settled("the first, after another one", first, true)
+	settled("the other one", second, false)
+	_, err := c.Settled(t.Context(), c.session("eve"), store.Wake{Mark: "another", Number: 1})
+	refused(t, err, store.Restored)
+	_, err = c.Settled(t.Context(), c.session("nobody"), second)
+	refused(t, err, store.NotRegistered)
 }

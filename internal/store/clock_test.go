@@ -207,7 +207,7 @@ func TestBeat_restoredBackup(t *testing.T) {
 // Whatever looks for what is over before the beat has seen the jump finds nothing.
 func TestBeat_comesFirst(t *testing.T) {
 	c := newCast(t)
-	long := c.post("ann", atX, "").Item
+	long := c.post("ann", atX, "").Item.ID
 	soon, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 5 * time.Minute})
 	ok(t, err)
 	nothing := func(when string) {
@@ -227,8 +227,8 @@ func TestBeat_comesFirst(t *testing.T) {
 	}
 	nothing("the beat has moved the deadlines")
 	c.clock.forward(10 * time.Minute) // as late as a beat of a running server can be
-	if gone := c.sweep(); !slices.Equal(gone, []int64{soon.Item}) {
-		t.Errorf("%v ended, want %d", gone, soon.Item)
+	if gone := c.sweep(); !slices.Equal(gone, []int64{soon.Item.ID}) {
+		t.Errorf("%v ended, want %d", gone, soon.Item.ID)
 	}
 	c.lasts(long, 3*day-10*time.Minute)
 }

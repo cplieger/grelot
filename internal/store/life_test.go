@@ -134,7 +134,7 @@ func TestEndNames_free(t *testing.T) {
 // 0 is nobody. A caller that forgets to say who acts is never taken for the user.
 func TestNobody(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", toEve, "").Item
+	id := c.post("ann", toEve, "").Item.ID
 	text := "x"
 	for name, call := range map[string]func() error{
 		"Post":     func() error { _, err := c.Post(t.Context(), store.New{Where: atX, Title: "t"}); return err },

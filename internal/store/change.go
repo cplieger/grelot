@@ -78,9 +78,8 @@ func (w work) edit(ctx context.Context, n node, e Edit) (Posted, error) {
 		return Posted{}, err
 	}
 	if !changed {
-		p := Posted{Item: n.id}
-		p.As, err = w.as(ctx, n.id)
-		return p, err
+		now, err := w.as(ctx, n.id)
+		return Posted{Item: now}, err
 	}
 	err = w.run(ctx, "update items set said_at = ? where id = ?", w.now, n.root)
 	if err != nil {

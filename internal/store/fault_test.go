@@ -49,7 +49,7 @@ func (h *home) dump() string {
 // is stored.
 func TestRefusedSaves(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", toEve, "").Item
+	id := c.post("ann", toEve, "").Item.ID
 	c.post("ann", atX, "nobody has to read this before it ends")
 	c.forward(1)
 	c.put("update agents set described_at = 1 where id = ?", c.id["works"])
@@ -134,7 +134,7 @@ func TestRefusedSaves(t *testing.T) {
 
 func TestFailedReads(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", atX, "").Item
+	id := c.post("ann", atX, "").Item.ID
 	broken := errors.New("the disk gives nothing back")
 	calls := map[string]func(context.Context) error{
 		"Who": func(ctx context.Context) error { _, err := c.Who(ctx, rule.User, store.Filter{}); return err },
@@ -145,6 +145,7 @@ func TestFailedReads(t *testing.T) {
 		"Look":     func(ctx context.Context) error { _, err := c.Look(ctx, c.by("ann"), id, store.Part{}); return err },
 		"Standing": func(ctx context.Context) error { _, err := c.Standing(ctx, c.id["ann"], true); return err },
 		"Unread":   func(ctx context.Context) error { _, err := c.Unread(ctx, c.id["ann"]); return err },
+		"Settled":  func(ctx context.Context) error { _, err := c.Settled(ctx, c.session("ann"), store.Wake{}); return err },
 		"Sweep":    func(ctx context.Context) error { _, err := c.Sweep(ctx); return err },
 		"EndNames": func(ctx context.Context) error { _, err := c.EndNames(ctx); return err },
 	}
@@ -166,7 +167,7 @@ func TestPost_unknownEnd(t *testing.T) {
 			storetest.LoseTrack(t, c.DB(), stored)
 			n := store.New{By: c.by("ann"), Where: toEve, Title: "once"}
 			p, err := c.Post(t.Context(), n)
-			if !errors.Is(err, sqlitestore.ErrUnknown) || p.Item != 0 {
+			if !errors.Is(err, sqlitestore.ErrUnknown) || p.Item.ID != 0 {
 				t.Fatalf("Post() = %+v, %v, want ErrUnknown and nothing else", p, err)
 			}
 			select {

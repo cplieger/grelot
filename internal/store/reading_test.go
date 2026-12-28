@@ -23,20 +23,20 @@ func TestWhoCanRead(t *testing.T) {
 	}
 	some := map[string]bool{"ann": reads, "eve": reads, "user": reads, "joe": not, "follows": not}
 	all := map[string]bool{"ann": reads, "eve": reads, "user": reads, "joe": reads, "follows": reads}
-	private := c.post("ann", store.Where{To: []string{"eve"}}, "@joe").Item
-	inside := c.post("eve", store.Where{Inside: private}, "").Item
-	here := c.post("far", store.Where{Everyone: true}, "").Item
+	private := c.post("ann", store.Where{To: []string{"eve"}}, "@joe").Item.ID
+	inside := c.post("eve", store.Where{Inside: private}, "").Item.ID
+	here := c.post("far", store.Where{Everyone: true}, "").Item.ID
 	items := map[string]item{
 		"sent to certain agents":        {private, some},
 		"put inside that":               {inside, some},
-		"an answer in that":             {c.reply("ann", inside, "@joe").Item, some},
+		"an answer in that":             {c.reply("ann", inside, "@joe").Item.ID, some},
 		"to everyone":                   {here, all},
-		"at a path":                     {c.post("ann", atX, "").Item, all},
-		"an answer to what lies at one": {c.reply("ann", here, "yes").Item, all},
+		"at a path":                     {c.post("ann", atX, "").Item.ID, all},
+		"an answer to what lies at one": {c.reply("ann", here, "yes").Item.ID, all},
 	}
 	alone := c.agentOn("two", "near")
 	c.id["near"] = alone
-	items["here"] = item{c.post("far", store.Where{Here: true}, "").Item, map[string]bool{"far": reads, "near": reads, "user": reads, "ann": not, "eve": not}}
+	items["here"] = item{c.post("far", store.Where{Here: true}, "").Item.ID, map[string]bool{"far": reads, "near": reads, "user": reads, "ann": not, "eve": not}}
 
 	// Whatever goes wrong elsewhere, nobody gets news of what it cannot read.
 	for _, i := range items {
@@ -173,7 +173,7 @@ func TestWhoCanRead(t *testing.T) {
 // One that cannot read an item is not woken by news of it.
 func TestWhoCanRead_wake(t *testing.T) {
 	c := newCast(t)
-	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item
+	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
 	c.put("insert into news(agent, item, why, wakes) values(?, ?, 'planted', 1)", c.id["joe"], private)
 	if c.wake("joe") {
 		t.Error("joe was woken by what it cannot read")

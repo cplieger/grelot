@@ -16,7 +16,7 @@ import (
 func TestPost_refused(t *testing.T) {
 	c := newCast(t)
 	alone := c.agentOn("three", "alone")
-	inside := c.post("ann", atX, "").Item
+	inside := c.post("ann", atX, "").Item.ID
 	for name, b := range map[string]struct {
 		change func(*store.New)
 		code   errcode.Code
@@ -62,7 +62,7 @@ func TestPost_toSome(t *testing.T) {
 	if !slices.Equal(p.Missing, []string{"nobody"}) || len(p.Woken) != 1 {
 		t.Errorf("one of two is there: %+v", p)
 	}
-	if n := get[int64](c.home, "select count(*) from receivers where item = ?", p.Item); n != 1 {
+	if n := get[int64](c.home, "select count(*) from receivers where item = ?", p.Item.ID); n != 1 {
 		t.Errorf("%d receivers, want 1", n)
 	}
 }
@@ -90,14 +90,14 @@ func (s spot) is(root, parent, answers int64, depth int) bool {
 // most."
 func TestReply_flat(t *testing.T) {
 	c := newCast(t)
-	root := c.post("ann", atX, "").Item
-	one := c.reply("eve", root, "yes").Item
-	two := c.reply("joe", one, "no").Item
-	three := c.reply("eve", two, "why").Item
-	inside := c.post("joe", store.Where{Inside: root}, "").Item
-	in := c.reply("eve", inside, "yes").Item
-	task := c.work(c.reply("eve", root, "somebody should").Item, "joe")
-	ofTask := c.reply("ann", task, "good").Item
+	root := c.post("ann", atX, "").Item.ID
+	one := c.reply("eve", root, "yes").Item.ID
+	two := c.reply("joe", one, "no").Item.ID
+	three := c.reply("eve", two, "why").Item.ID
+	inside := c.post("joe", store.Where{Inside: root}, "").Item.ID
+	in := c.reply("eve", inside, "yes").Item.ID
+	task := c.work(c.reply("eve", root, "somebody should").Item.ID, "joe")
+	ofTask := c.reply("ann", task, "good").Item.ID
 	for name, b := range map[string]struct {
 		id, parent, answers int64
 		depth               int
@@ -116,14 +116,14 @@ func TestReply_flat(t *testing.T) {
 	}
 	at := root
 	for range 8 {
-		at = c.post("ann", store.Where{Inside: at}, "").Item
+		at = c.post("ann", store.Where{Inside: at}, "").Item.ID
 	}
 	if got := c.lies(at); got.depth != 8 {
 		t.Fatalf("eight levels down is %d", got.depth)
 	}
 	_, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: store.Where{Inside: at}, Title: "t"})
 	says(t, err, store.TooDeep, store.Facts{Most: 8})
-	last := c.reply("eve", at, "can still be answered").Item
+	last := c.reply("eve", at, "can still be answered").Item.ID
 	if got := c.lies(last); !got.is(root, *c.lies(at).parent, at, 8) {
 		t.Errorf("an answer to the last level lies at %+v, want beside it", got)
 	}
@@ -131,8 +131,8 @@ func TestReply_flat(t *testing.T) {
 
 func TestReply_refused(t *testing.T) {
 	c := newCast(t)
-	open := c.post("ann", atX, "").Item
-	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item
+	open := c.post("ann", atX, "").Item.ID
+	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
 	for name, b := range map[string]struct {
 		r    store.Reply
 		code errcode.Code

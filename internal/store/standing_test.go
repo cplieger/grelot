@@ -5,6 +5,8 @@ package store_test
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -70,7 +72,7 @@ func TestStanding_asksOnce(t *testing.T) {
 // answer is kept together with what the call has done, or neither is.
 func TestLast(t *testing.T) {
 	c := newCast(t)
-	root := c.post("eve", atX, "").Item
+	root := c.post("eve", atX, "").Item.ID
 	c.forward(day)
 	c.heard("ann", "eve")
 	broken := errors.New("the answer cannot be kept")
@@ -84,7 +86,7 @@ func TestLast(t *testing.T) {
 	} {
 		before := c.dump()
 		p, err := post(func(context.Context, *sqlitestore.Tx, store.Posted, store.Standing) error { return broken })
-		if !errors.Is(err, broken) || p.Item != 0 || c.dump() != before {
+		if !errors.Is(err, broken) || p.Item.ID != 0 || c.dump() != before {
 			t.Errorf("%s: %+v, %v, want the error alone and nothing stored", name, p, err)
 		}
 		var lies bool
@@ -92,10 +94,32 @@ func TestLast(t *testing.T) {
 		var stands store.Standing
 		p, err = post(func(ctx context.Context, tx *sqlitestore.Tx, p store.Posted, s store.Standing) error {
 			saw, stands = p, s
-			return tx.QueryRowContext(ctx, "select exists(select 1 from items where id = ?)", p.Item).Scan(&lies)
+			return tx.QueryRowContext(ctx, "select exists(select 1 from items where id = ?)", p.Item.ID).Scan(&lies)
 		})
-		if err != nil || !lies || saw.Item != p.Item || saw.As.Tag != p.As.Tag || !stands.Old || stands.Name == "" {
+		if err != nil || !lies || saw.Item.ID != p.Item.ID || saw.Item.Tag != p.Item.Tag || !stands.Old || stands.Name == "" {
 			t.Errorf("%s: it saw %+v of %+v, there: %t, %v, want %+v and the question about an old description", name, saw, stands, lies, err, p)
 		}
+	}
+}
+
+// Five answers at the same time ask one agent once.
+func TestStanding_Concurrent(t *testing.T) {
+	h := newHome(t)
+	bob := h.agent("bob")
+	h.forward(day)
+	var asked atomic.Int64
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			if st, err := h.Standing(t.Context(), bob, true); err != nil {
+				t.Error(err)
+			} else if st.Old {
+				asked.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := asked.Load(); n != 1 {
+		t.Errorf("bob was asked %d times, want once", n)
 	}
 }

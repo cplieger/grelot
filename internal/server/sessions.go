@@ -44,7 +44,7 @@ type session struct {
 	left    time.Time     // when that ended, zero while it runs and before the first
 	given   time.Time     // when a page was given out that nobody has confirmed
 	turn    time.Time     // when the turn that runs began
-	woken   time.Time     // when the last wake went out, zero once it is settled
+	woken   time.Time     // when the last wake went out, zero after a reaction
 	used    time.Time
 	wake    store.Wake
 	agent   int64
@@ -171,16 +171,19 @@ func (w *wait) close() {
 }
 
 // back notes that a session is there, and whose it is: whatever it asks for opens it
-// again.
+// again, and is a reaction to the wake it had.
 func (s *sessions) back(on store.Session, agent int64) {
-	s.of(on, func(o *session) bool { o.ended, o.agent = false, agent; return false })
+	s.of(on, func(o *session) bool {
+		o.ended, o.agent, o.woken = false, agent, time.Time{}
+		return false
+	})
 }
 
 // gave notes that a page of the inbox is given out, or that none waits for its
-// confirmation any more. Either settles the last wake.
+// confirmation any more.
 func (s *sessions) gave(on store.Session, page bool) {
 	s.of(on, func(o *session) bool {
-		o.woken, o.given = time.Time{}, time.Time{}
+		o.given = time.Time{}
 		if page {
 			o.given = s.now()
 		}

@@ -183,7 +183,7 @@ func postedOf(p store.Posted, err error) (wire.Posted, error) {
 	if err != nil {
 		return wire.Posted{}, err
 	}
-	out := wire.Posted{Item: itemOf(&p.As), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
+	out := wire.Posted{Item: itemOf(&p.Item), Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	for _, t := range p.Woken {
 		switch {

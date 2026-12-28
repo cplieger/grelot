@@ -3,9 +3,11 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -113,6 +115,23 @@ func TestWait_minutes(t *testing.T) {
 		say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil)
 		after(l.t, began, woken, confirmed)
 	})
+	minutes(t, "behind a page that was confirmed the next news wakes at once", func(l *lab) {
+		l.send()
+		l.wait(false)
+		page := say[wire.Inbox](l, "eve", "GET", "/api/inbox", nil).Page
+		say[wire.Said](l, "eve", "POST", "/api/inbox/read", wire.Read{Page: wire.Mark(page)})
+		woken := l.watch()
+		began := time.Now()
+		l.send()
+		after(l.t, began, woken, 0)
+	})
+	minutes(t, "a session that registers again is no longer over", func(l *lab) {
+		l.report("eve", wire.SessionEnded)
+		l.register("eve")
+		if got := l.wait(false); got.Status == nil {
+			l.t.Errorf("its watcher ends with %+v", got)
+		}
+	})
 	minutes(t, "an open inbox brings the news itself", func(l *lab) {
 		woken := l.watch()
 		read := make(chan wire.Inbox, 1)
@@ -188,6 +207,11 @@ func TestNoReaction_minutes(t *testing.T) {
 		if l.idle("eve") {
 			l.t.Error("it reacted, and counts as idle")
 		}
+		w := httptest.NewRecorder()
+		l.Metrics().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/metrics", nil))
+		if want := `grelot_wakes_total{outcome="silent"} 0`; !strings.Contains(w.Body.String(), want) {
+			l.t.Errorf("the numbers do not say %s", want)
+		}
 	})
 }
 
@@ -235,6 +259,17 @@ func TestRun_minutes(t *testing.T) {
 				t.Errorf("minutes after it has stopped: %d", got)
 			}
 		})
+	})
+	minutes(t, "and on the store", func(l *lab) {
+		if err := l.store.Close(context.WithoutCancel(l.t.Context())); err != nil {
+			l.t.Fatal(err)
+		}
+		time.Sleep(beat + time.Second)
+		w := httptest.NewRecorder()
+		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(l.log.String(), "clock.pass.failed") {
+			l.t.Errorf("a store that takes nothing: %d\n%s", w.Code, l.log)
+		}
 	})
 }
 

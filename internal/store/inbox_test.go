@@ -60,10 +60,10 @@ func numbers(in store.Inbox) []int64 {
 // "`inbox` prints what woke first."
 func TestInbox_order(t *testing.T) {
 	c := newCast(t)
-	quiet1 := c.post("ann", atX, "").Item
-	woke1 := c.post("ann", atX, "@works").Item
-	quiet2 := c.post("ann", atX, "").Item
-	woke2 := c.post("ann", store.Where{To: []string{"works"}}, "").Item
+	quiet1 := c.post("ann", atX, "").Item.ID
+	woke1 := c.post("ann", atX, "@works").Item.ID
+	quiet2 := c.post("ann", atX, "").Item.ID
+	woke2 := c.post("ann", store.Where{To: []string{"works"}}, "").Item.ID
 	if n := c.unread("works"); n != (store.Unread{Waking: 2, Quiet: 2}) {
 		t.Errorf("unread: %+v, want 2 that wake and 2 that do not", n)
 	}
@@ -89,24 +89,24 @@ func TestInbox_entry(t *testing.T) {
 	ok(t, err)
 	posted := c.now()
 	c.forward(time.Minute)
-	answer := c.reply("eve", root.Item, "@joe the answer").Item
+	answer := c.reply("eve", root.Item.ID, "@joe the answer").Item.ID
 	in := c.inbox("joe", plenty)
 	if len(in.Entries) != 2 {
 		t.Fatalf("the inbox holds %v", numbers(in))
 	}
 	q := in.Entries[0]
-	if i := q.Item; i.Author != "ann/scout" || i.Title != "the question" || i.Text != text || i.Size != len(text) || !i.Created.Equal(posted) || i.Parent != 0 || i.Root != root.Item || q.Why != rule.Sent || !q.Wakes {
+	if i := q.Item; i.Author != "ann/scout" || i.Title != "the question" || i.Text != text || i.Size != len(text) || !i.Created.Equal(posted) || i.Parent != 0 || i.Root != root.Item.ID || q.Why != rule.Sent || !q.Wakes {
 		t.Errorf("the question is %+v", q)
 	}
 	if at := q.Item.At; at.Path != "" || at.Everyone || !slices.Equal(at.To, []string{"eve", "joe"}) {
 		t.Errorf("it was sent to %+v, want eve and joe", at)
 	}
 	a := in.Entries[1]
-	if i := a.Item; i.ID != answer || i.Author != "eve" || i.Title != "" || i.Text != "@joe the answer" || i.Parent != root.Item || i.Answers != root.Item || i.RootTitle != "the question" || a.Why != rule.Named {
+	if i := a.Item; i.ID != answer || i.Author != "eve" || i.Title != "" || i.Text != "@joe the answer" || i.Parent != root.Item.ID || i.Answers != root.Item.ID || i.RootTitle != "the question" || a.Why != rule.Named {
 		t.Errorf("the answer is %+v", a)
 	}
 	at := c.post("ann", atX, "@joe")
-	if i := c.inbox("joe", plenty).Entries[0].Item; i.At.Path != "/workspace/x" || len(i.At.To) != 0 || i.ID != at.Item {
+	if i := c.inbox("joe", plenty).Entries[0].Item; i.At.Path != "/workspace/x" || len(i.At.To) != 0 || i.ID != at.Item.ID {
 		t.Errorf("at a path: %+v", i)
 	}
 }
@@ -116,10 +116,10 @@ func TestInbox_pages(t *testing.T) {
 	c := newCast(t)
 	var ids []int64
 	for range 5 {
-		ids = append(ids, c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item)
+		ids = append(ids, c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item.ID)
 	}
-	large := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 9000)).Item
-	small := c.post("ann", store.Where{To: []string{"eve"}}, "").Item
+	large := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 9000)).Item.ID
+	small := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
 	for i, want := range [][]int64{{ids[0], ids[1]}, {ids[2], ids[3]}, {ids[4]}, {large}, {small}, {}} {
 		in := c.inbox("eve", 2500)
 		if !slices.Equal(numbers(in), want) {
@@ -146,7 +146,7 @@ func TestPrinted(t *testing.T) {
 	long := strings.Repeat("a", 1000)
 	t.Run("a page that never arrived", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.forward(time.Minute)
 		c.give("eve", plenty)
 		if n := c.unread("eve"); n.Waking != 1 {
@@ -167,14 +167,14 @@ func TestPrinted(t *testing.T) {
 	})
 	t.Run("just what that page gave out", func(t *testing.T) {
 		c := newCast(t)
-		old := c.post("ann", atX, long).Item // quiet, and older than what wakes
-		one, two := c.post("ann", atX, "@works "+long).Item, c.post("ann", atX, "@works "+long).Item
-		quiet := c.post("ann", atX, long).Item
+		old := c.post("ann", atX, long).Item.ID // quiet, and older than what wakes
+		one, two := c.post("ann", atX, "@works "+long).Item.ID, c.post("ann", atX, "@works "+long).Item.ID
+		quiet := c.post("ann", atX, long).Item.ID
 		first := c.give("works", 1500)
 		same(t, "the first page", first, one)
 		all := c.give("works", plenty)
 		same(t, "a longer one", all, one, two, old, quiet)
-		late, lateQuiet := c.post("ann", atX, "@works").Item, c.post("ann", atX, "").Item
+		late, lateQuiet := c.post("ann", atX, "@works").Item.ID, c.post("ann", atX, "").Item.ID
 		c.printed("works", first.Given)
 		same(t, "after the first was printed, the inbox", c.give("works", plenty), two, late, old, quiet, lateQuiet)
 		c.printed("works", all.Given)
@@ -182,9 +182,9 @@ func TestPrinted(t *testing.T) {
 	})
 	t.Run("printed twice", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		in := c.inbox("eve", plenty)
-		next := c.post("ann", toEve, "").Item
+		next := c.post("ann", toEve, "").Item.ID
 		c.printed("eve", in.Given)
 		same(t, "the inbox", c.give("eve", plenty), next)
 		again, err := c.Again(t.Context(), c.id["eve"])
@@ -193,7 +193,7 @@ func TestPrinted(t *testing.T) {
 	})
 	t.Run("a text that changed before it was printed stays new", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "old").Item
+		id := c.post("ann", toEve, "old").Item.ID
 		in := c.give("eve", plenty)
 		c.change("ann", id, "new")
 		c.printed("eve", in.Given)
@@ -203,7 +203,7 @@ func TestPrinted(t *testing.T) {
 	})
 	t.Run("a private message stays until then", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		for range 4 {
 			c.forward(day - time.Minute)
 			c.heard("ann", "eve")
@@ -219,7 +219,7 @@ func TestPrinted(t *testing.T) {
 	})
 	t.Run("a session that has the name no longer", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		in := c.give("eve", plenty)
 		c.forward(time.Hour)
 		_, err := c.Register(t.Context(), c.session("eve-2"), store.Details{Name: "eve"})
@@ -250,8 +250,8 @@ func TestAgain(t *testing.T) {
 		}
 	}
 	again()
-	one := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item
-	two := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item
+	one := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item.ID
+	two := c.post("ann", store.Where{To: []string{"eve"}}, strings.Repeat("a", 1000)).Item.ID
 	c.inbox("eve", 1500)
 	again(one)
 	again(one)
@@ -265,7 +265,7 @@ func TestAgain(t *testing.T) {
 	c.inbox("eve", 1500) // holds nothing
 	again(two)
 
-	three, four := c.post("ann", toEve, strings.Repeat("a", 1000)).Item, c.post("ann", toEve, "").Item
+	three, four := c.post("ann", toEve, strings.Repeat("a", 1000)).Item.ID, c.post("ann", toEve, "").Item.ID
 	short, long := c.give("eve", 1100), c.give("eve", plenty)
 	c.printed("eve", short.Given)
 	again(three)
@@ -277,7 +277,7 @@ func TestAgain(t *testing.T) {
 
 func TestInbox_savedOrNot(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", store.Where{To: []string{"eve"}}, "").Item
+	id := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
 	undo := storetest.RefuseSaves(t, c.DB(), sqlitestore.ErrFull)
 	if in, err := c.Inbox(t.Context(), c.id["eve"], plenty); err == nil || len(in.Entries) != 0 {
 		t.Errorf("Inbox() = %v, %v, want the error alone: what is not marked is not given out", numbers(in), err)

@@ -32,7 +32,7 @@ func (c *cast) show(by string, id int64) store.Shown {
 
 func TestAt(t *testing.T) {
 	c := newCast(t)
-	at := func(path string) int64 { return c.post("ann", store.Where{Path: path}, "").Item }
+	at := func(path string) int64 { return c.post("ann", store.Where{Path: path}, "").Item.ID }
 	x := at("/workspace/x")
 	below := at("/workspace/x/cmd")
 	at("/workspace/xyz")
@@ -66,7 +66,7 @@ func TestAt_pages(t *testing.T) {
 	c := newCast(t)
 	var all, got []int64
 	for range 7 {
-		all = append(all, c.post("ann", atX, strings.Repeat("é", 5000)).Item)
+		all = append(all, c.post("ann", atX, strings.Repeat("é", 5000)).Item.ID)
 	}
 	slices.Reverse(all)
 	page := store.Page{Limit: 3}
@@ -120,11 +120,11 @@ func TestList_find(t *testing.T) {
 		t.Helper()
 		p, err := c.Post(t.Context(), store.New{By: c.by(by), Where: where, Title: title, Text: text})
 		ok(t, err)
-		return p.Item
+		return p.Item.ID
 	}
 	root := put("ann", atX, "The nightly backup", "")
 	put("ann", atX, "another", "nothing")
-	inside := c.reply("eve", put("ann", atX, "a question", ""), "it lies in backup-2").Item
+	inside := c.reply("eve", put("ann", atX, "a question", ""), "it lies in backup-2").Item.ID
 	elsewhere := put("ann", store.Where{Path: "/workspace/xyz"}, "backup", "")
 	private := put("ann", toEve, "for you", "the BACKUP is gone")
 	percent := put("eve", atX, `100% of a_b\c`, "")
@@ -157,11 +157,11 @@ func TestList_find(t *testing.T) {
 // "since when": what was said since then, and the roots in which something was.
 func TestList_since(t *testing.T) {
 	c := newCast(t)
-	silent, spoken := c.post("ann", atX, "").Item, c.post("ann", atX, "").Item
-	letter := c.post("ann", toEve, "").Item
+	silent, spoken := c.post("ann", atX, "").Item.ID, c.post("ann", atX, "").Item.ID
+	letter := c.post("ann", toEve, "").Item.ID
 	since := c.forward(time.Hour)
-	answer := c.reply("eve", spoken, "yes").Item
-	late := c.reply("ann", letter, "one thing more").Item
+	answer := c.reply("eve", spoken, "yes").Item.ID
+	late := c.reply("ann", letter, "one thing more").Item.ID
 	for name, b := range map[string]struct {
 		which store.Which
 		want  []int64
@@ -206,17 +206,17 @@ func TestList_refused(t *testing.T) {
 // "`show` prints ... what lies in it as one line each with the last word said to it"
 func TestItem_lastWord(t *testing.T) {
 	c := newCast(t)
-	root := c.post("ann", atX, "").Item
+	root := c.post("ann", atX, "").Item.ID
 	if i := c.show("joe", root).Item; i.Count != 0 || i.Last != (store.Word{}) || !i.Said.Equal(c.now()) {
 		t.Errorf("nothing lies in it: %+v", i)
 	}
-	part := c.post("joe", store.Where{Inside: root}, "").Item
+	part := c.post("joe", store.Where{Inside: root}, "").Item.ID
 	asked := c.forward(time.Minute)
 	_, err := c.Reply(t.Context(), store.Reply{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, To: part, Text: "first line\nsecond line"})
 	ok(t, err)
 	word := store.Word{Created: asked, Author: "ann/scout", Line: "first line"}
 	c.forward(time.Minute)
-	later := c.reply("eve", root, "wrong").Item
+	later := c.reply("eve", root, "wrong").Item.ID
 	c.drop("eve", later) // taken back: it lies there, and says nothing
 	s := c.show("joe", root)
 	if i := s.Item; i.Count != 3 || i.Last != word || !i.Said.Equal(c.now()) {
@@ -225,7 +225,7 @@ func TestItem_lastWord(t *testing.T) {
 	if i := s.Inside[0]; i.ID != part || i.Count != 1 || i.Last != word {
 		t.Errorf("in the part lie %d, the last word is %+v, want 1 and %+v", i.Count, i.Last, word)
 	}
-	titled := c.post("eve", store.Where{Inside: part}, "a text").Item
+	titled := c.post("eve", store.Where{Inside: part}, "a text").Item.ID
 	if i := c.show("joe", part).Item; i.Last.Line != "a title" || i.Count != 2 {
 		t.Errorf("after %d the last word is %+v, want its title", titled, i.Last)
 	}
@@ -234,11 +234,11 @@ func TestItem_lastWord(t *testing.T) {
 // "what an agent wrote and has"
 func TestWithAndBy(t *testing.T) {
 	c := newCast(t)
-	open := c.post("ann", atX, "").Item
-	toEve := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item
+	open := c.post("ann", atX, "").Item.ID
+	toEve := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item.ID
 	c.post("ann", store.Where{To: []string{"joe"}}, "")
-	answer := c.reply("eve", open, "yes").Item
-	own := c.post("eve", store.Where{Everyone: true}, "").Item
+	answer := c.reply("eve", open, "yes").Item.ID
+	own := c.post("eve", store.Where{Everyone: true}, "").Item.ID
 	with, err := c.List(t.Context(), c.id["eve"], store.Which{With: "eve"}, store.Page{})
 	ok(t, err)
 	if !slices.Equal(ids(with.Items), []int64{toEve}) {
@@ -267,10 +267,10 @@ func TestWithAndBy(t *testing.T) {
 
 func TestShow(t *testing.T) {
 	c := newCast(t)
-	root := c.post("ann", atX, "@eve "+strings.Repeat("long ", 2000)).Item
-	one := c.reply("eve", root, "yes").Item
-	part := c.post("joe", store.Where{Inside: root}, "").Item
-	in := c.reply("ann", part, "deeper").Item
+	root := c.post("ann", atX, "@eve "+strings.Repeat("long ", 2000)).Item.ID
+	one := c.reply("eve", root, "yes").Item.ID
+	part := c.post("joe", store.Where{Inside: root}, "").Item.ID
+	in := c.reply("ann", part, "deeper").Item.ID
 	c.post("ann", atX, "another")
 	read := c.forward(time.Minute)
 	c.inbox("eve", plenty)
@@ -302,11 +302,11 @@ func TestShow(t *testing.T) {
 // finished work, and not that of a message.
 func TestShow_opens(t *testing.T) {
 	c := newCast(t)
-	message := c.post("ann", atX, "").Item
+	message := c.post("ann", atX, "").Item.ID
 	start := c.now()
-	work := c.post("ann", atX, "").Item
+	work := c.post("ann", atX, "").Item.ID
 	c.put("update items set state = 'done', finished_at = ?2 where id = ?1", work, start.UnixMilli())
-	part := c.reply("eve", work, "good").Item // works out the end anew
+	part := c.reply("eve", work, "good").Item.ID // works out the end anew
 	ends := func(id int64) time.Time { return when(c.home, "select ends_at from items where id = ?", id) }
 	if got := ends(work); !got.Equal(start.Add(14 * day)) {
 		t.Fatalf("the work ends %v, want two weeks after it was finished", got)
@@ -342,11 +342,11 @@ func TestShow_opens(t *testing.T) {
 // What lies in an item comes in pages, so that none of it is out of reach.
 func TestShow_pages(t *testing.T) {
 	c := newCast(t)
-	root := c.post("ann", atX, "").Item
-	part := c.post("ann", store.Where{Inside: root}, "").Item
+	root := c.post("ann", atX, "").Item.ID
+	part := c.post("ann", store.Where{Inside: root}, "").Item.ID
 	want := map[int64][]int64{root: {part}}
 	for range 6 {
-		id := c.reply("eve", part, "yes").Item
+		id := c.reply("eve", part, "yes").Item.ID
 		want[root], want[part] = append(want[root], id), append(want[part], id)
 	}
 	c.post("ann", atX, "another")
@@ -368,7 +368,7 @@ func TestShow_pages(t *testing.T) {
 
 func TestFollow_item(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", atX, "").Item
+	id := c.post("ann", atX, "").Item.ID
 	ok(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: id}))
 	ok(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: id}))
 	if a := c.who("joe"); !slices.Equal(a.FollowsItem, []int64{id}) {

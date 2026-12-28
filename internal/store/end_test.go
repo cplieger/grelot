@@ -44,10 +44,10 @@ func (c *cast) heard(names ...string) {
 func TestSweep(t *testing.T) {
 	t.Run("three days after the last word", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", atX, "").Item
-		other := c.post("ann", atX, "").Item
+		id := c.post("ann", atX, "").Item.ID
+		other := c.post("ann", atX, "").Item.ID
 		c.forward(2 * day)
-		inside := c.post("eve", store.Where{Inside: id}, "").Item
+		inside := c.post("eve", store.Where{Inside: id}, "").Item.ID
 		c.reply("joe", inside, "the last word")
 		ok(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: inside}))
 		c.lasts(other, day)
@@ -64,8 +64,8 @@ func TestSweep(t *testing.T) {
 			p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: keep})
 			ok(t, err)
 			c.forward(time.Hour)
-			c.reply("eve", p.Item, "a word")
-			c.lasts(p.Item, keep)
+			c.reply("eve", p.Item.ID, "a word")
+			c.lasts(p.Item.ID, keep)
 		})
 	}
 	t.Run("a changed text or title is a word", func(t *testing.T) {
@@ -74,15 +74,15 @@ func TestSweep(t *testing.T) {
 			p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 5 * time.Minute})
 			ok(t, err)
 			c.forward(4 * time.Minute)
-			change.By, change.Item = c.by("ann"), p.Item
+			change.By, change.Item = c.by("ann"), p.Item.ID
 			_, err = c.Change(t.Context(), change)
 			ok(t, err)
-			c.lasts(p.Item, 5*time.Minute)
+			c.lasts(p.Item.ID, 5*time.Minute)
 		}
 	})
 	t.Run("a document and unfinished work do not end", func(t *testing.T) {
 		c := newCast(t)
-		doc, work := c.post("ann", atX, "").Item, c.work(c.post("ann", atX, "").Item, "ann")
+		doc, work := c.post("ann", atX, "").Item.ID, c.work(c.post("ann", atX, "").Item.ID, "ann")
 		c.put("update items set document = 1 where id = ?", doc)
 		c.reply("eve", doc, "good")
 		c.reply("eve", work, "good")
@@ -93,8 +93,8 @@ func TestSweep(t *testing.T) {
 	})
 	t.Run("work is finished with the last work in it", func(t *testing.T) {
 		c := newCast(t)
-		root := c.work(c.post("ann", atX, "").Item, "ann")
-		task := c.work(c.post("ann", store.Where{Inside: root}, "").Item, "eve")
+		root := c.work(c.post("ann", atX, "").Item.ID, "ann")
+		task := c.work(c.post("ann", store.Where{Inside: root}, "").Item.ID, "eve")
 		ends := func() time.Time {
 			c.reply("joe", task, "a word")
 			return when(c.home, "select ends_at from items where id = ?", root)
@@ -109,8 +109,8 @@ func TestSweep(t *testing.T) {
 	})
 	t.Run("nor does an open question", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", atX, "").Item
-		c.put("update items set asks = 1 where id = ?", c.reply("ann", id, "?").Item)
+		id := c.post("ann", atX, "").Item.ID
+		c.put("update items set asks = 1 where id = ?", c.reply("ann", id, "?").Item.ID)
 		c.reply("eve", id, "hm")
 		c.forward(400 * day)
 		if gone := c.sweep(); len(gone) != 0 {
@@ -119,7 +119,7 @@ func TestSweep(t *testing.T) {
 	})
 	t.Run("nothing of finished work is lost yet", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", atX, "").Item
+		id := c.post("ann", atX, "").Item.ID
 		c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), id)
 		c.reply("eve", id, "good")
 		c.forward(400 * day)
@@ -134,7 +134,7 @@ func TestSweep(t *testing.T) {
 func TestSweep_waits(t *testing.T) {
 	t.Run("until each has read it", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item
+		id := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item.ID
 		if got := when(c.home, "select ends_at from items where id = ?", id); !got.IsZero() {
 			t.Errorf("it says that it ends %v, but nobody has read it", got)
 		}
@@ -156,7 +156,7 @@ func TestSweep_waits(t *testing.T) {
 	})
 	t.Run("also for the last word in it", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.inbox("eve", plenty)
 		c.reply("ann", id, "one thing more")
 		c.forward(day - time.Minute)
@@ -172,15 +172,15 @@ func TestSweep_waits(t *testing.T) {
 	})
 	t.Run("until one that is gone can no longer come back", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.end() // eve gave no sign for a day
 		c.lasts(id, 3*day)
 	})
 	t.Run("also for its author, when the answer came after it had gone", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.read("eve")
-		answer := c.reply("eve", id, "yes").Item
+		answer := c.reply("eve", id, "yes").Item.ID
 		c.forward(day)
 		c.heard("eve")
 		_, err := c.EndNames(t.Context())
@@ -204,7 +204,7 @@ func TestSweep_waits(t *testing.T) {
 	})
 	t.Run("and no longer than its author can come back", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.read("eve")
 		c.reply("eve", id, "yes")
 		c.end()
@@ -212,7 +212,7 @@ func TestSweep_waits(t *testing.T) {
 	})
 	t.Run("one that came back still has to read it", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.end()
 		if got, want := when(c.home, "select ends_at from items where id = ?", id), c.now().Add(3*day); !got.Equal(want) {
 			t.Errorf("while eve is gone it ends %v, want %v", got, want)
@@ -238,13 +238,13 @@ func TestSweep_waits(t *testing.T) {
 	})
 	t.Run("not for what was taken back", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", toEve, "").Item
+		id := c.post("ann", toEve, "").Item.ID
 		c.drop("ann", id)
 		c.lasts(id, 3*day)
 	})
 	t.Run("not at a path, nor with everyone", func(t *testing.T) {
 		c := newCast(t)
-		id := c.post("ann", store.Where{Everyone: true}, "@eve").Item
+		id := c.post("ann", store.Where{Everyone: true}, "@eve").Item.ID
 		c.lasts(id, 3*day)
 	})
 }
@@ -253,7 +253,7 @@ func TestSweep_waits(t *testing.T) {
 // moment comes before it or after it.
 func TestSweep_asksAgain(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", atX, "").Item
+	id := c.post("ann", atX, "").Item.ID
 	c.forward(3 * day)
 	c.reply("eve", id, "just in time")
 	c.put("update items set ends_at = ? where id = ?", c.now().UnixMilli(), id) // as the sweep saw it a moment ago
@@ -269,11 +269,11 @@ func TestSweep_asksAgain(t *testing.T) {
 // also when the end is worked out anew afterwards.
 func TestSweep_afterTheServerWasOff(t *testing.T) {
 	c := newCast(t)
-	message := c.post("ann", toEve, "").Item
-	work := c.post("ann", atX, "").Item
+	message := c.post("ann", toEve, "").Item.ID
+	work := c.post("ann", atX, "").Item.ID
 	c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), work)
 	c.reply("eve", work, "good")
-	question := c.post("ann", atX, "").Item
+	question := c.post("ann", atX, "").Item.ID
 	c.put("update items set asks = 1, closed_at = ? where id = ?", c.now().Add(30*time.Minute).UnixMilli(), question)
 	for range 60 {
 		c.forward(time.Minute)

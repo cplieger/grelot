@@ -25,7 +25,7 @@ func nameRows() []row {
 		answers(row{
 			Name: "me.get", Method: http.MethodGet, Path: "/me", Summary: "Read who one is",
 			Description: "Gives the agent that calls, with its paths and all that it follows.",
-		}, (*Server).me),
+		}, readMe),
 		answers(row{
 			Name: "me.change", Method: http.MethodPost, Path: "/me/change", Summary: "Change what one says about oneself",
 			Description: "The name of before leads to the agent for a day. Sent twice it changes nothing more.",
@@ -53,7 +53,7 @@ func (s *Server) register(ctx context.Context, me *caller, c call[none, none, wi
 	return wire.Me{Agent: agentOf(&a)}, nil
 }
 
-func (s *Server) me(_ context.Context, me *caller, _ call[none, none, none]) (wire.Me, error) {
+func readMe(_ *Server, _ context.Context, me *caller, _ call[none, none, none]) (wire.Me, error) {
 	return wire.Me{Agent: agentOf(&me.as)}, nil
 }
 

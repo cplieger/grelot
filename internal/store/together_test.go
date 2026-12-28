@@ -25,7 +25,7 @@ func TestTogether_Concurrent(t *testing.T) {
 			if err != nil {
 				t.Error(err)
 			}
-			posted[i] = p.Item
+			posted[i] = p.Item.ID
 		})
 	}
 	readers := []string{"eve", "joe", "works", "follows", "works-above"}

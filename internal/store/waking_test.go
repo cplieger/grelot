@@ -146,62 +146,62 @@ func TestWaking(t *testing.T) {
 			heard{woken: why{"ann": rule.Sent, "eve": rule.Sent, "joe": rule.Sent, "works": rule.Sent, "works-above": rule.Sent, "works-below": rule.Sent, "follows": rule.Sent, "follows-above": rule.Sent}, quiet: why{}},
 		},
 		"an answer wakes who wrote the item, and nobody by the path": {
-			func(c *cast) store.Posted { return c.reply("eve", c.post("ann", atX, "").Item, "yes") },
+			func(c *cast) store.Posted { return c.reply("eve", c.post("ann", atX, "").Item.ID, "yes") },
 			heard{woken: why{"ann": rule.Answered}, quiet: why{}},
 		},
 		"an answer to an answer wakes both, and who is called": {
 			func(c *cast) store.Posted {
-				return c.reply("joe", c.reply("eve", c.post("ann", atX, "").Item, "yes").Item, "no, @far")
+				return c.reply("joe", c.reply("eve", c.post("ann", atX, "").Item.ID, "yes").Item.ID, "no, @far")
 			},
 			heard{woken: why{"eve": rule.Answered, "ann": rule.Keeps, "far": rule.Named}, quiet: why{}},
 		},
 		"put inside a message": {
 			func(c *cast) store.Posted {
-				return c.post("eve", store.Where{Inside: c.post("ann", atX, "").Item}, "a part")
+				return c.post("eve", store.Where{Inside: c.post("ann", atX, "").Item.ID}, "a part")
 			},
 			heard{woken: why{"ann": rule.Keeps}, quiet: why{}},
 		},
 		"put inside work that somebody owns": {
 			func(c *cast) store.Posted {
-				return c.post("eve", store.Where{Inside: c.work(c.post("ann", atX, "").Item, "joe")}, "a part")
+				return c.post("eve", store.Where{Inside: c.work(c.post("ann", atX, "").Item.ID, "joe")}, "a part")
 			},
 			heard{woken: why{"joe": rule.Keeps}, quiet: why{}},
 		},
 		"an answer in a task of a larger work wakes the owner of the task": {
 			func(c *cast) store.Posted {
-				root := c.work(c.post("ann", atX, "").Item, "ann")
-				task := c.work(c.post("ann", store.Where{Inside: root}, "").Item, "joe")
-				return c.reply("far", c.reply("eve", task, "how?").Item, "so")
+				root := c.work(c.post("ann", atX, "").Item.ID, "ann")
+				task := c.work(c.post("ann", store.Where{Inside: root}, "").Item.ID, "joe")
+				return c.reply("far", c.reply("eve", task, "how?").Item.ID, "so")
 			},
 			heard{woken: why{"eve": rule.Answered, "joe": rule.Keeps}, quiet: why{}},
 		},
 		"who follows an item hears of what is put deep into it": {
 			func(c *cast) store.Posted {
-				root := c.post("ann", atX, "").Item
+				root := c.post("ann", atX, "").Item.ID
 				ok(c.t, c.Follow(c.t.Context(), c.id["far"], store.Spot{Item: root}))
-				return c.reply("joe", c.post("eve", store.Where{Inside: root}, "").Item, "yes")
+				return c.reply("joe", c.post("eve", store.Where{Inside: root}, "").Item.ID, "yes")
 			},
 			heard{woken: why{"eve": rule.Answered, "ann": rule.Keeps, "far": rule.Follows}, quiet: why{}},
 		},
 		"something added to one's own message": {
-			func(c *cast) store.Posted { return c.reply("ann", c.post("ann", atX, "@eve").Item, "it was wrong") },
+			func(c *cast) store.Posted { return c.reply("ann", c.post("ann", atX, "@eve").Item.ID, "it was wrong") },
 			heard{woken: why{"follows": rule.Added, "follows-above": rule.Added, "eve": rule.Added}, quiet: why{"works": rule.Added, "works-above": rule.Added}},
 		},
 		"something added to one's own answer reaches who had the answer": {
 			func(c *cast) store.Posted {
-				return c.reply("eve", c.reply("eve", c.post("ann", atX, "").Item, "yes").Item, "or no")
+				return c.reply("eve", c.reply("eve", c.post("ann", atX, "").Item.ID, "yes").Item.ID, "or no")
 			},
 			heard{woken: why{"ann": rule.Keeps}, quiet: why{}},
 		},
 		"one's own work is no message": {
 			func(c *cast) store.Posted {
-				return c.reply("ann", c.work(c.post("ann", atX, "").Item, "ann"), "half done")
+				return c.reply("ann", c.work(c.post("ann", atX, "").Item.ID, "ann"), "half done")
 			},
 			heard{woken: why{}, quiet: why{}},
 		},
 		"called by a change, one who had it quietly and has read it": {
 			func(c *cast) store.Posted {
-				id := c.post("ann", atX, "hello").Item
+				id := c.post("ann", atX, "hello").Item.ID
 				c.read("works")
 				return c.change("ann", id, "hello @works")
 			},
@@ -209,13 +209,13 @@ func TestWaking(t *testing.T) {
 		},
 		"called by a change, one who had it quietly and has not read it": {
 			func(c *cast) store.Posted {
-				return c.change("ann", c.post("ann", atX, "hello").Item, "hello @works")
+				return c.change("ann", c.post("ann", atX, "hello").Item.ID, "hello @works")
 			},
 			heard{woken: why{"works": rule.Named}, quiet: why{}},
 		},
 		"called by a change, one whom it woke before": {
 			func(c *cast) store.Posted {
-				return c.change("ann", c.post("ann", atX, "hello").Item, "hello @follows")
+				return c.change("ann", c.post("ann", atX, "hello").Item.ID, "hello @follows")
 			},
 			heard{woken: why{}, quiet: why{}},
 		},
@@ -227,7 +227,7 @@ func TestWaking(t *testing.T) {
 		},
 		"an answer among certain agents": {
 			func(c *cast) store.Posted {
-				return c.reply("eve", c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item, "yes @joe @far")
+				return c.reply("eve", c.post("ann", store.Where{To: []string{"eve", "far"}}, "").Item.ID, "yes @joe @far")
 			},
 			heard{woken: why{"ann": rule.Answered, "far": rule.Named}, quiet: why{}, cannot: []string{"joe"}},
 		},
@@ -243,13 +243,13 @@ func TestWaking(t *testing.T) {
 			func(c *cast) store.Posted {
 				p, err := c.Post(c.t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: store.Where{Path: "/elsewhere"}, Title: "found"})
 				ok(c.t, err)
-				return c.reply("eve", p.Item, "@ann/scout good")
+				return c.reply("eve", p.Item.ID, "@ann/scout good")
 			},
 			heard{woken: why{"ann": rule.Answered}, quiet: why{}},
 		},
 		"one whose name has ended is not at the path any more, but gets what is for it": {
 			func(c *cast) store.Posted {
-				item := c.post("eve", atX, "").Item
+				item := c.post("eve", atX, "").Item.ID
 				c.forward(day)
 				_, err := c.Caller(c.t.Context(), c.on("one", "ann"))
 				ok(c.t, err)
@@ -262,7 +262,7 @@ func TestWaking(t *testing.T) {
 		},
 		"one that can no longer come back is told as gone": {
 			func(c *cast) store.Posted {
-				item := c.post("eve", atX, "").Item
+				item := c.post("eve", atX, "").Item.ID
 				c.forward(day)
 				_, err := c.Caller(c.t.Context(), c.on("one", "ann"))
 				ok(c.t, err)

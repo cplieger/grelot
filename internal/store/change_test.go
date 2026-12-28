@@ -37,7 +37,7 @@ func (c *cast) drop(by string, id int64) store.Posted {
 // "who had read it gets it once more, and is woken if it woke them before"
 func TestChange(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", atX, "@eve @joe the old text").Item
+	id := c.post("ann", atX, "@eve @joe the old text").Item.ID
 	c.inbox("eve", plenty)
 	c.inbox("works", plenty)
 	c.forward(time.Hour)
@@ -63,12 +63,12 @@ func TestChange(t *testing.T) {
 // nothing before.
 func TestChange_callsSomebody(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", toEve, "text").Item
+	id := c.post("ann", toEve, "text").Item.ID
 	p := c.change("ann", id, "for @eve, not for @joe or @nobody")
 	if got, want := said(p), (heard{woken: why{}, quiet: why{}, cannot: []string{"joe"}, missing: []string{"nobody"}}); !got.equal(want) {
 		t.Errorf("heard by %+v, want %+v", got, want)
 	}
-	quietly := c.post("ann", atX, "text").Item
+	quietly := c.post("ann", atX, "text").Item.ID
 	c.change("ann", quietly, "for @works")
 	if !c.wake("works") {
 		t.Error("works had it quietly and is called now, and is not woken")
@@ -76,7 +76,7 @@ func TestChange_callsSomebody(t *testing.T) {
 	if in := c.read("works"); len(in.Entries) != 1 || in.Entries[0].Why != rule.Named {
 		t.Errorf("works finds %+v, want it once", in.Entries)
 	}
-	open := c.post("ann", store.Where{Path: "/elsewhere"}, "text").Item
+	open := c.post("ann", store.Where{Path: "/elsewhere"}, "text").Item.ID
 	if got, want := said(c.change("ann", open, "for @joe")), (heard{woken: why{"joe": rule.Named}, quiet: why{}}); !got.equal(want) {
 		t.Errorf("heard by %+v, want %+v", got, want)
 	}
@@ -84,7 +84,7 @@ func TestChange_callsSomebody(t *testing.T) {
 
 func TestChange_title(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", toEve, "text").Item
+	id := c.post("ann", toEve, "text").Item.ID
 	title := "another title"
 	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: id, Title: &title})
 	ok(t, err)
@@ -97,8 +97,8 @@ func TestChange_title(t *testing.T) {
 // answers of others."
 func TestDrop(t *testing.T) {
 	c := newCast(t)
-	id := c.post("ann", atX, "@eve @joe a secret word").Item
-	answer := c.reply("joe", id, "why?").Item
+	id := c.post("ann", atX, "@eve @joe a secret word").Item.ID
+	answer := c.reply("joe", id, "why?").Item.ID
 	c.inbox("eve", plenty)
 	c.inbox("works", plenty)
 	if got, want := said(c.drop("ann", id)), (heard{woken: why{"eve": rule.TakenBack}, quiet: why{"works": rule.TakenBack}}); !got.equal(want) {
@@ -124,11 +124,11 @@ func TestDrop(t *testing.T) {
 
 func TestChange_refused(t *testing.T) {
 	c := newCast(t)
-	private := c.post("ann", toEve, "text").Item
-	answer := c.reply("eve", private, "yes").Item
+	private := c.post("ann", toEve, "text").Item.ID
+	answer := c.reply("eve", private, "yes").Item.ID
 	helpers, err := c.Post(t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: atX, Title: "t"})
 	ok(t, err)
-	work := c.work(c.post("ann", atX, "").Item, "ann")
+	work := c.work(c.post("ann", atX, "").Item.ID, "ann")
 	text := func(s string) *string { return &s }
 	for name, b := range map[string]struct {
 		e    store.Edit
@@ -149,7 +149,7 @@ func TestChange_refused(t *testing.T) {
 			refused(t, err, b.code)
 		})
 	}
-	c.change("ann", helpers.Item, "an agent speaks for its helper")
+	c.change("ann", helpers.Item.ID, "an agent speaks for its helper")
 	c.forward(time.Hour + time.Millisecond)
 	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: private, Text: text("x")})
 	refused(t, err, store.HourOver)
@@ -176,7 +176,7 @@ func TestDrop_leavesTheFile(t *testing.T) {
 		}))
 		return found
 	}
-	taken := c.post("ann", atX, word+" "+strings.Repeat("a", 6000)).Item
+	taken := c.post("ann", atX, word+" "+strings.Repeat("a", 6000)).Item.ID
 	if !inFiles() {
 		t.Fatal("the word is not in the files, so the test would see nothing")
 	}

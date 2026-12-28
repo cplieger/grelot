@@ -23,9 +23,9 @@ func (s *Server) Healthz() http.Handler {
 	)
 }
 
-// ErrStopped is what Run ends with when nobody knows how a save ended. The store has
+// errStopped is what Run ends with when nobody knows how a save ended. The store has
 // to be opened again.
-var ErrStopped = errors.New("nobody knows whether the last save is on the disk: the store has to be opened again")
+var errStopped = errors.New("nobody knows whether the last save is on the disk: the store has to be opened again")
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
 // server runs, ends names and messages whose time is over, and tells the store whom no
@@ -40,7 +40,7 @@ func (s *Server) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-s.store.Stopped():
-			return ErrStopped
+			return errStopped
 		}
 	}
 }

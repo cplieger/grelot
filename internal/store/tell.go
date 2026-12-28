@@ -76,7 +76,7 @@ func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot
 	if err != nil {
 		return p, err
 	}
-	p.As, err = w.as(ctx, id)
+	p.Item, err = w.as(ctx, id)
 	return p, err
 }
 
@@ -90,7 +90,7 @@ func (w work) as(ctx context.Context, id int64) (Item, error) {
 }
 
 func (w work) told(ctx context.Context, id int64, news []rule.News, cannot []int64, c people) (Posted, error) {
-	p := Posted{Item: id}
+	var p Posted
 	ids := slices.Clone(cannot)
 	for _, n := range news {
 		ids = append(ids, n.Agent)
