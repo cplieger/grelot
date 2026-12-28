@@ -328,7 +328,7 @@ func TestInstall_triesTheNewOne(t *testing.T) {
 func TestInstallRefusesAPlanThatInstallsNothing(t *testing.T) {
 	u, _ := newUpdater(t, release(t, nil), "linux")
 	same, _ := Decide(target, target, false)
-	for _, p := range []Plan{{Current: "v1.2.0", target: target}, same} {
+	for _, p := range []Plan{{target: target}, same} {
 		if _, err := u.Install(t.Context(), p); err == nil || err.Error() != "there is nothing to install" {
 			t.Errorf("Install(%+v) = %v, want a refusal", p, err)
 		}
@@ -340,7 +340,7 @@ func TestDecide(t *testing.T) {
 	for _, tc := range []struct {
 		current, target string
 		downgrade       bool
-		want            string // "install", "downgrade", "none", else in the refusal
+		want            string // "install", "none", else in the refusal
 	}{
 		{"v1.2.0", "v1.3.0", false, "install"},
 		{"v1.3.0-dev.4", "v1.3.0", false, "install"},
@@ -351,9 +351,9 @@ func TestDecide(t *testing.T) {
 		{"v1.3.0", "v1.3.0-dev.9", true, "none"},
 		{"v1.3.0-dev.9", "v1.3.0-dev.4", false, "--downgrade"},
 		{"v1.3.0", "v1.2.9", false, "--downgrade"},
-		{"v1.3.0", "v1.2.9", true, "downgrade"},
+		{"v1.3.0", "v1.2.9", true, "install"},
 		{"dev", "v1.3.0", false, "cannot order"},
-		{"dev", "v1.3.0", true, "downgrade"},
+		{"dev", "v1.3.0", true, "install"},
 		{"v1.2.0", "dev", true, "not a release tag"},
 		{"v1.2.0", "v1.3.1-0.20261201120000-abcdef123456", true, "not a release tag"},
 		{"v1.2.0", "v1.3.0+dirty", true, "not a release tag"},
@@ -363,11 +363,9 @@ func TestDecide(t *testing.T) {
 			var want Plan
 			switch tc.want {
 			case "install":
-				want = Plan{Current: tc.current, target: tc.target, install: true}
-			case "downgrade":
-				want = Plan{Current: tc.current, target: tc.target, Downgrade: true, install: true}
+				want = Plan{target: tc.target, install: true}
 			case "none":
-				want = Plan{Current: tc.current, target: tc.target}
+				want = Plan{target: tc.target}
 			default:
 				if err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Errorf("%+v, %v; want a refusal naming %q", p, err, tc.want)

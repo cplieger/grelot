@@ -169,7 +169,7 @@ func (r *run) hearers(p *wire.Posted) {
 	switch {
 	case len(p.Woken) > 0:
 		r.out.say("Woken: %s.", names(p.Woken))
-	case p.Quiet == 0 && len(p.CannotBeWoken) == 0:
+	case r.command != cmdChange && p.Quiet == 0 && len(p.CannotBeWoken) == 0:
 		r.out.say("Nobody hears of it now.")
 	default:
 		r.out.say("Nobody is woken.")

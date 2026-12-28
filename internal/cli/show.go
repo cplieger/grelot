@@ -202,8 +202,8 @@ func (r *run) inside(got *wire.Shown, room int) {
 		if in.Answers != 0 && in.Answers != got.Item.ID {
 			about = fmt.Sprintf(", answers %d", in.Answers)
 		}
-		words, shown := inOneLine(in, about, 300)
-		if int(in.TextBytes) > shown {
+		words, all := inOneLine(in, about, 300)
+		if !all {
 			words += fmt.Sprintf(" [`grelot show %d`]", in.ID)
 		}
 		if room -= len([]rune(words)); room < 0 && i > 0 {

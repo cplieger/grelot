@@ -240,6 +240,11 @@ func TestShow(t *testing.T) {
 		eve.run("", "show", "@ann,@joe").ends(2)
 		eve.run("", "show", one, "--more", "x-y").ends(2)
 	})
+	t.Run("an answer that is all in its line", func(t *testing.T) {
+		id := ann.post("@eve", "a question", "text")
+		eve.reply(id, "yes\n")
+		ann.ok("", "show", id).says("In it:", "@eve, ", ": yes\n")
+	})
 }
 
 func TestReply(t *testing.T) {

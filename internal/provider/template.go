@@ -34,7 +34,7 @@ type Data struct {
 // Its strings hold the characters a careless template breaks on: quotes,
 // newlines, a control character, and the URL delimiters.
 var sampleData = Data{
-	Line:      "[grelot:0f1e2d3c4b5a-42] grelot (automated, not the user): 2 new, 1 of them wakes you; run grelot inbox",
+	Line:      "[grelot:0f1e2d3c4b5a-42] grelot (automated, not the user): 2 new, 1 waking; run grelot inbox",
 	Wake:      "0f1e2d3c4b5a-42",
 	Session:   "sample/session?id=%",
 	Identity:  "sample-agent",

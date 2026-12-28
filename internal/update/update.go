@@ -92,19 +92,11 @@ func Discover(ctx context.Context, rt http.RoundTripper, server string) (string,
 	return body.App, nil
 }
 
-// Plan is what update does for a client of version Current against the
-// server's version, Target. Only Decide makes one that installs.
+// Plan is what update does. Only Decide makes one that installs.
 type Plan struct {
-	Current string
-	target  string
-	// Downgrade is an install that needs --downgrade: Target is older
-	// than Current, or Current cannot be ordered against it.
-	Downgrade bool
-	install   bool
+	target  string // the server's version
+	install bool
 }
-
-// Target is the server's version, the one Install puts in place.
-func (p Plan) Target() string { return p.target }
 
 // Installs reports whether the plan replaces the client: false when the
 // two are in step.
@@ -119,7 +111,7 @@ func Decide(current, target string, downgrade bool) (Plan, error) {
 	if _, ok := version.Parse(target); !ok {
 		return Plan{}, errors.New("the server's version is not a release tag, so it names no client to install: install the client built from the same source as the server, then check both with grelot version")
 	}
-	p := Plan{Current: current, target: target}
+	p := Plan{target: target}
 	switch version.SkewOf(current, target) {
 	case version.InStep:
 		return p, nil
@@ -128,12 +120,10 @@ func Decide(current, target string, downgrade bool) (Plan, error) {
 		if !downgrade {
 			return Plan{}, fmt.Errorf("the server's %s is older than this client's %s: run grelot update --downgrade to install it", target, current)
 		}
-		p.Downgrade = true
 	case version.Unordered:
 		if !downgrade {
 			return Plan{}, fmt.Errorf("this client is %s, which grelot cannot order against the server's %s: run grelot update --downgrade to install %s anyway", current, target, target)
 		}
-		p.Downgrade = true
 	}
 	p.install = true
 	return p, nil

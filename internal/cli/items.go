@@ -149,14 +149,14 @@ func lies(i *wire.Item) string {
 	return in + "to " + names(i.To)
 }
 
-// inOneLine is an item in a line, with something said about it, and how much of it the line
-// has.
-func inOneLine(i *wire.Item, about string, most int) (words string, shown int) {
+// inOneLine is an item in a line, with something said about it, and whether that is all of it.
+func inOneLine(i *wire.Item, about string, most int) (words string, all bool) {
 	first := cmp.Or(i.Title, firstLine(i.Text), "(no text)")
+	all = i.Title == "" && int(i.TextBytes) <= len(first)+1 && short(first, most) == first // 1 is its end of line
 	if i.TakenBack {
-		first = "(taken back)"
+		first, all = "(taken back)", true
 	}
-	return fmt.Sprintf("%d @%s, %s%s: %s", i.ID, i.Author, stamp(i.CreatedAt), about, short(first, most)), len(first)
+	return fmt.Sprintf("%d @%s, %s%s: %s", i.ID, i.Author, stamp(i.CreatedAt), about, short(first, most)), all
 }
 
 // oneLine shows an item of a list.
