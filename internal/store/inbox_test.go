@@ -167,15 +167,16 @@ func TestPrinted(t *testing.T) {
 	})
 	t.Run("just what that page gave out", func(t *testing.T) {
 		c := newCast(t)
+		old := c.post("ann", atX, long).Item // quiet, and older than what wakes
 		one, two := c.post("ann", atX, "@works "+long).Item, c.post("ann", atX, "@works "+long).Item
 		quiet := c.post("ann", atX, long).Item
 		first := c.give("works", 1500)
 		same(t, "the first page", first, one)
 		all := c.give("works", plenty)
-		same(t, "a longer one", all, one, two, quiet)
+		same(t, "a longer one", all, one, two, old, quiet)
 		late, lateQuiet := c.post("ann", atX, "@works").Item, c.post("ann", atX, "").Item
 		c.printed("works", first.Given)
-		same(t, "after the first was printed, the inbox", c.give("works", plenty), two, late, quiet, lateQuiet)
+		same(t, "after the first was printed, the inbox", c.give("works", plenty), two, late, old, quiet, lateQuiet)
 		c.printed("works", all.Given)
 		same(t, "after the longer one was printed, the inbox", c.give("works", plenty), late, lateQuiet)
 	})

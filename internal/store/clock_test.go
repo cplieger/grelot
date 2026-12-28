@@ -179,8 +179,8 @@ func TestBeat(t *testing.T) {
 // "or on a restored backup": also when the backup is only minutes old.
 func TestBeat_restoredBackup(t *testing.T) {
 	for name, c := range map[string]struct{ later, moves time.Duration }{
-		"five minutes later":        {5 * time.Minute, 5 * time.Minute},
-		"a clock that was set back": {-5 * time.Minute, -5 * time.Minute},
+		"a minute later":            {time.Minute, time.Minute},
+		"a clock that was set back": {-time.Minute, -time.Minute},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHome(t)
