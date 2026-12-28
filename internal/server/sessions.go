@@ -169,8 +169,8 @@ func (w *wait) again(got string) (again bool) {
 	return again
 }
 
-// give hands a wake to a wait and says the how-manieth time that was. It is 0 when no
-// wake shall go out through it any more: something can have happened since it looked.
+// give hands a wake to a wait and says how often it has gone out now. It is 0 when no wake
+// shall go out through this one any more: something can have happened since it looked.
 func (w *wait) give(wake store.Wake, exits bool) (gives int) {
 	w.all.of(w.on, func(o *session) bool {
 		if wake != o.wake {
