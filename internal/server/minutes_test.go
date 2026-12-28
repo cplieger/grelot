@@ -396,6 +396,35 @@ func TestStatus_asks(t *testing.T) {
 	})
 }
 
+// "Only calls that really wait count": whoever has too many of them open can still read
+// its inbox.
+func TestHold_minutes(t *testing.T) {
+	minutes(t, "a machine with all its waits open", func(l *lab) {
+		code := func(path string) int {
+			w := httptest.NewRecorder()
+			l.Handler().ServeHTTP(w, l.request("ann", "GET", path, nil))
+			return w.Code
+		}
+		for range openMostFor {
+			go code("/api/inbox?wait_ms=55000")
+		}
+		synctest.Wait()
+		if got := code("/api/inbox?wait_ms=1"); got != http.StatusTooManyRequests {
+			l.t.Errorf("one more that waits: %d", got)
+		}
+		for range 3 {
+			if got := code("/api/inbox"); got != http.StatusOK {
+				l.t.Errorf("one that only reads: %d", got)
+			}
+		}
+		time.Sleep(holds)
+		synctest.Wait()
+		if got := code("/api/inbox?wait_ms=1"); got != http.StatusOK {
+			l.t.Errorf("afterwards: %d", got)
+		}
+	})
+}
+
 func TestRun_minutes(t *testing.T) {
 	minutes(t, "a message goes when its time is over", func(l *lab) {
 		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "short", KeepMS: 60_000})

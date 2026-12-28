@@ -163,7 +163,11 @@ const (
 
 func newOpen() *open { return &open{by: map[string]int{}} }
 
+// hold counts one that waits. An inbox that is only read does not.
 func (o *open) hold(r *http.Request) (release func(), refusal *httpwire.Error) {
+	if r.Method == http.MethodGet && !r.URL.Query().Has("wait_ms") {
+		return func() {}, nil
+	}
 	who := httpwire.PrincipalOf(r.Context()).Credential()
 	o.mu.Lock()
 	defer o.mu.Unlock()
