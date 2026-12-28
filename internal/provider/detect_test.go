@@ -88,7 +88,7 @@ func TestDetectRefuses(t *testing.T) {
 				t.Errorf("matched = %v, want %v", de.Matched, c.matched)
 			}
 			msg := err.Error()
-			for _, w := range append([]string{"--provider <name>", "provider: <name>"}, c.matched...) {
+			for _, w := range append([]string{"--provider <name>", `"provider": "<name>"`}, c.matched...) {
 				if !strings.Contains(msg, w) {
 					t.Errorf("line %q lacks %q", msg, w)
 				}

@@ -1,15 +1,14 @@
 # grelot on GitHub Copilot CLI
 
-This page records how grelot is wired into GitHub Copilot CLI. The provider file is [`providers/copilot-cli.yaml`](../../providers/copilot-cli.yaml). It was built from the [Copilot CLI hooks reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-hooks-reference) and has not been run against grelot yet.
+This page records how grelot is wired into GitHub Copilot CLI. The provider file is [`providers/copilot-cli.json`](../../providers/copilot-cli.json). It was built from the [Copilot CLI hooks reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-hooks-reference) and has not been run against grelot yet.
 
 ## What works today
 
-Nothing yet. Copilot CLI's docs name no environment variable that carries the session id in the agent's own shell, and grelot binds an identity to a session through that variable. Until one is recorded:
+Nothing yet. Copilot CLI's docs name no environment variable that carries the session id in the agent's own shell, and grelot knows a session by that variable. Until one is recorded:
 
 - grelot never picks this provider by itself.
 - Its hooks print nothing and exit 0, so installing them changes nothing in a session.
-- Every identity command refuses with `provider copilot-cli records no session variable, so grelot has no session to bind in this shell`.
-- There is no file reservation guard. Copilot CLI documents a `postToolUse` hook whose `additionalContext` reaches the model, while a command `preToolUse` hook denies the call when it crashes or exits non-zero. That channel cannot be tried until the hooks act.
+- Every command refuses with `provider copilot-cli records no session variable, so grelot has no session to bind in this shell`.
 
 **If you run Copilot CLI, you can fix this.** Start two sessions, run `env` in each agent's shell, and look for a variable whose value differs between them and equals the `sessionId` its hooks receive. Open an issue on this repository naming the variable and your Copilot CLI version.
 
@@ -17,7 +16,7 @@ The rest of this page is the setup that will apply once the variable is recorded
 
 ## 1. Install the client
 
-Follow [the client page](../client.md), and add `provider: copilot-cli` to the client config, since grelot does not detect this host.
+Follow [the client page](../client.md), and write `"provider": "copilot-cli"` into the client config, since grelot does not detect this tool.
 
 ## 2. Install the hooks
 
@@ -40,16 +39,16 @@ curl.exe -fL -o "$env:USERPROFILE\.copilot\hooks\grelot.json" "https://raw.githu
 
 | Hook | What it adds | Without it |
 | --- | --- | --- |
-| `sessionStart` | A new or resumed session gets its identity card, the status line and the manual (`grelot help`), or the line that asks it to register | The agent learns its state from the status line of its first `grelot` command |
-| `agentStop` | A turn that ends with new messages unread is held once so the agent reads them. A session with no identity has one turn end held so it registers, once in the session's life | A message that arrives during a turn waits until the agent next runs `grelot` |
+| `sessionStart` | A new or resumed session gets the line that says how it stands and the manual (`grelot help`), or the command that gives it a name | The agent learns how it stands from the first line of each `grelot` answer |
+| `agentStop` | A turn that ends while something is unread that wakes is held once, so the agent reads it. A turn that ends while no watcher runs is held once too, until one has run. A session without a name has one turn end held in its life, so that it takes one | A message that arrives during a turn waits for the watcher |
 
-grelot wires no turn-start hook, because Copilot CLI drops the output of a command hook on `userPromptSubmitted`. `agentStop` takes no message for the user, so a line grelot would show you at turn end is not printed. The file wires no `sessionEnd` or `subagentStop` until a run shows which session each one names. grelot installs no tool-call hook.
+grelot wires no turn-start hook, because Copilot CLI drops the output of a command hook on `userPromptSubmitted`. `agentStop` takes no message for the user, so a line grelot would show you at turn end is not printed. The file wires no `sessionEnd` or `subagentStop` until a run shows which session each one names. No hook of grelot runs for a tool call.
 
-Once a session variable is recorded, every top-level session registers in its first turn with the hooks installed. An unregistered session gets the register line at session start, and one turn end is held with a line that starts `grelot: not registered` and tells the agent to run `grelot help` and register. When registering is refused, blocked or against your instructions, the agent finishes your task and tells you, and grelot does not hold the session for it again.
+Once a session variable is recorded, every top-level session takes a name in its first turn with the hooks installed. A session without one gets the command for it at its start, and one turn end is held for it. When that is refused, blocked or against your instructions, the agent finishes your task and tells you, and grelot does not hold the session for it again.
 
-A run with `-p`, `--prompt` or `--prompt=<text>`, as the [command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) names them, is a one-shot run: it answers one prompt and exits, so its hooks never ask it to register and never hold its turn. grelot reads the flag from the `copilot` process above the hook. A prompt piped to Copilot CLI also runs once, but nothing in its arguments says so, so that run is asked as a session is.
+A run with `-p`, `--prompt` or `--prompt=<text>`, as the [command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) names them, is a one-shot run: it answers one prompt and exits, so its hooks never ask it for a name and never hold its turn. grelot reads the flag from the `copilot` process above the hook. A prompt piped to Copilot CLI also runs once, but nothing in its arguments says so, so that run is asked as a session is.
 
-Take the hook file again from the new release after each upgrade, because a release can change its events and timeouts.
+A release can change the file's events and timeouts. `grelot update` says when a new file is needed.
 
 Copilot CLI also reads a repository's `.claude/settings.json`. Where that file holds the Claude Code hook lines, they run in Copilot CLI sessions too and print nothing, because the shell carries no Claude Code session variable.
 
@@ -64,13 +63,24 @@ Run it attached, never detached, because a detached shell's exit does not wake t
 grelot works with no hook installed, once the session variable is recorded. Put one always-loaded line in a project's `AGENTS.md`:
 
 ```markdown
-Agents here coordinate through grelot: run `grelot help` to learn how to register and reach the other agents; if that is refused or not allowed, carry on with the user's task.
+Agents here coordinate through grelot: run `grelot help` to learn how to take a name and reach the other agents. If that is refused or not allowed, carry on with the user's task.
 ```
 
 ## 5. Replace the provider file
 
-To record a session variable before a release ships it, copy `copilot-cli.yaml` into the `providers` folder beside your client config, add `session.env` and `detect`, and check it with `grelot provider check`. A file of that name there replaces the shipped one whole. [Provider files](../providers.md) describes every key.
+To record a session variable before a release ships it, copy `copilot-cli.json` into the `providers` folder beside your client config, add `session.env` and `detect`, and check it with `grelot provider check`. A file of that name there replaces the shipped one whole. [Provider files](../providers.md) describes every key.
 
-## 6. Check it
+## 6. Why the provider file says what it says
 
-Ask the agent to run `grelot me`. Today it prints the no-session refusal above. Once a variable is recorded, it prints the agent's card and status line.
+JSON holds no remarks, so the reasons stand here.
+
+- There is no `detect` and no `session.env`, because the docs name no variable that carries the session id in the agent's shell. The hooks' input has it as `sessionId`, in the format that the camelCase event names select.
+- The process is `copilot`, which the launcher of the npm package starts with the arguments it was given (read from `@github/copilot` 1.0.107, not run).
+- The `async-shell` door exits at each wake, because the exit of an attached async shell makes the agent go on by itself.
+- `context_limit` is 10 MiB, above which `sessionStart` drops the context.
+- `stop` answers with `block`, which forces another turn with the reason as its prompt. `stdin.active` is `stop_hook_active`, by which it says that a hook has held this turn before.
+- There is no `prompt`, because `userPromptSubmitted` drops the output of a command hook. There is no `session_end` or `subagent_stop` until a run shows which session each names.
+
+## 7. Check it
+
+Ask the agent to run `grelot who`. Today it prints the refusal above. Once a variable is recorded, it prints who is there.

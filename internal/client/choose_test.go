@@ -46,7 +46,7 @@ func TestChoose_noMatchIsTheDetectLine(t *testing.T) {
 	if _, ok := errors.AsType[*provider.DetectError](err); !ok {
 		t.Fatalf("err = %v, want a *provider.DetectError", err)
 	}
-	for _, want := range []string{"matched alpha, beta", "provider broken invalid", "--provider <name>", "provider: <name>"} {
+	for _, want := range []string{"matched alpha, beta", "provider broken invalid", "--provider <name>", `"provider": "<name>"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to name %q", err, want)
 		}
