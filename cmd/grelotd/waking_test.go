@@ -261,8 +261,9 @@ func TestStop_andStart(t *testing.T) {
 	}
 }
 
-// Ten watchers, twenty posts and inboxes that are read meanwhile, and a stop in the
-// middle of a second round: nobody gets anything twice or misses anything.
+// Ten watchers, twenty posts and inboxes that are read when a wake says so, and a stop in
+// the middle of a second round: nobody gets anything twice or misses anything, or has
+// something to read and is not woken.
 func TestTogether_Concurrent(t *testing.T) {
 	r := start(t, "")
 	names := make(wire.Names, 10)
@@ -279,10 +280,27 @@ func TestTogether_Concurrent(t *testing.T) {
 		got = make([][]wire.Number, len(agents))
 		for i, a := range agents {
 			readers.Go(func() {
-				for {
-					w := <-a.watch(t.Context(), wire.Wait{WaitMS: 200})
-					if w.err != nil {
+				var last wire.Mark
+				for late := false; ; {
+					w := <-a.watch(t.Context(), wire.Wait{WaitMS: 1000, Got: last})
+					switch {
+					case w.err != nil || w.status != http.StatusOK:
 						return // the server has stopped
+					case w.Wake != "":
+						last, late = wire.Mark(w.Wake), false
+					case w.Status.Waking == 0:
+						select {
+						case <-stop:
+							return
+						default:
+							continue
+						}
+					case late:
+						t.Errorf("%s has %d to read that wake it, and nothing did for a second", a.session, w.Status.Waking)
+						return
+					default: // it can have come in this moment
+						late = true
+						continue
 					}
 					page, err := a.send(t.Context(), "GET", "/api/inbox", nil)
 					if err != nil || page.status != http.StatusOK {
@@ -295,25 +313,20 @@ func TestTogether_Concurrent(t *testing.T) {
 						}
 					}
 					got[i] = append(got[i], newsOf(in)...)
-					select {
-					case <-stop:
-						if len(in.News) == 0 {
-							return
-						}
-					default:
-					}
 				}
 			})
 		}
-		for i := range 20 {
+		for range 4 {
 			writers.Go(func() {
-				got, err := author.send(t.Context(), "POST", "/api/items", wire.NewItem{To: names, Title: wire.Line(fmt.Sprint(i, " for all"))})
-				if err != nil || got.status != http.StatusCreated {
-					return
+				for i := range 5 {
+					got, err := author.send(t.Context(), "POST", "/api/items", wire.NewItem{To: names, Title: wire.Line(fmt.Sprint(i, " for all"))})
+					if err != nil || got.status != http.StatusCreated {
+						return
+					}
+					mu.Lock()
+					posted = append(posted, read[wire.Posted](t, got.body).Item.ID)
+					mu.Unlock()
 				}
-				mu.Lock()
-				defer mu.Unlock()
-				posted = append(posted, read[wire.Posted](t, got.body).Item.ID)
 			})
 		}
 		writers.Wait()
