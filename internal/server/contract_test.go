@@ -4,11 +4,13 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/go/errcode"
@@ -47,6 +49,7 @@ func TestContract(t *testing.T) {
 		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{To: wire.Names{"eve"}, Title: "@nobody", Text: "@joe"})},
 		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{Title: "t"})},
 		{"items.list", l.request("ann", "GET", "/api/items?by=ann&limit=1", nil)},
+		{"items.list", l.request("ann", "GET", "/api/items?mine=true&offers=true", nil)},
 		{"items.list", l.request("ann", "GET", "/api/items", nil)},
 		{"events.wait", l.request("eve", "POST", "/api/events/wait", wait)},
 		{"inbox.get", l.request("eve", "GET", "/api/inbox", nil)},
@@ -79,6 +82,48 @@ func TestContract(t *testing.T) {
 		if !seen[e.Name] {
 			t.Errorf("%s has no case", e.Name)
 		}
+	}
+}
+
+// "Used by the call that does it and by the answer that offers it": each call that is blocked
+// answers what the offer has said.
+func TestOffers(t *testing.T) {
+	l := newLab(t)
+	defer l.end()
+	l.register("ann", "eve", "joe")
+	post := func(n wire.NewItem) wire.Number {
+		n.Title = "a title"
+		return say[wire.Posted](l, "ann", "POST", "/api/items", n).Item.ID
+	}
+	at := wire.Path("/workspace/x")
+	message, document, free, given := post(wire.NewItem{Path: at}), post(wire.NewItem{Path: at, Document: true}), post(wire.NewItem{Path: at, Document: true}), post(wire.NewItem{Path: at, Document: true})
+	taken, private := post(wire.NewItem{Path: at}), post(wire.NewItem{To: wire.Names{"eve"}, Document: true})
+	call := func(who string, id wire.Number, name string) *http.Request {
+		path := fmt.Sprintf("/api/items/%d", id)
+		switch name {
+		case "items.save":
+			r := l.request(who, "PUT", path, wire.ChangeItem{Path: "/workspace/y"})
+			r.Header.Set("If-Match", `"1"`)
+			return r
+		case "items.give":
+			return l.request(who, "POST", path+"/give", wire.GiveItem{})
+		}
+		return l.request(who, "POST", path+"/"+strings.TrimPrefix(name, "items."), nil)
+	}
+	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/give", free), wire.GiveItem{})
+	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/give", given), wire.GiveItem{To: "eve"})
+	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", taken), nil)
+	for _, id := range []wire.Number{message, document, free, given, taken, private} {
+		for _, who := range []string{"ann", "eve", "joe"} {
+			if who == "joe" && id == private {
+				continue
+			}
+			got := say[shown](l, who, "GET", fmt.Sprintf("/api/items/%d", id), nil)
+			httpwiretest.Offers(t, l.Handler(), got.Item.Offers, func(name string) *http.Request { return call(who, id, name) })
+		}
+	}
+	if strings.Contains(l.log.String(), `"level":"ERROR"`) {
+		t.Errorf("an offer was left out:\n%s", l.log)
 	}
 }
 

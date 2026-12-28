@@ -112,7 +112,7 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	}
 	r.out.say("%s", theirs(head+whose(i), i.RootTitle))
 	if i.TakenBack {
-		r.out.say("  (its author took it back)")
+		r.out.say("  (it was taken back)")
 		return
 	}
 	lines, _ := linesOf(i)

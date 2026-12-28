@@ -49,6 +49,8 @@ func Lists() map[string]Query {
 		"what is found with everyone": {findEveryone, items},
 		"what one wrote":              {listBy, append(items, "receivers")},
 		"what is found by one":        {findBy, append(items, "receivers")},
+		"what is one's own":           {listMine, items},
+		"what is found of one's own":  {findMine, items},
 		"a page of items":             {theseItems, append(items, "receivers")},
 		"one item":                    {oneItem, append(items, "receivers")},
 		"what lies in a root":         {insideRoot, append(items, "receivers")},

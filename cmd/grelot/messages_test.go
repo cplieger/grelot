@@ -298,7 +298,7 @@ func TestShow(t *testing.T) {
 	t.Run("an agent, and oneself", func(t *testing.T) {
 		eve.ok("", "show", "@ann").says("4 written by @ann", "for eve", "not here", "Nothing is sent to @ann")
 		joe.ok("", "show", "@ann").says("3 written by @ann").silent("for eve")
-		eve.ok("", "show", "mine").says("1 written by @eve", answer, "1 sent to @eve", private)
+		eve.ok("", "show", "mine").says("1 yours", answer).silent(private + " @")
 	})
 	t.Run("a longer list goes on", func(t *testing.T) {
 		for i := range 60 {
@@ -560,7 +560,7 @@ func TestDrop(t *testing.T) {
 	eve.ok("", "inbox")
 	answer := eve.reply(id, "really?")
 	ann.ok("", "drop", id, "it was wrong").says("Taken back: "+id, "@eve")
-	eve.ok("", "show", id).says("its author took it back", answer).silent("a mistake")
+	eve.ok("", "show", id).says("it was taken back", answer).silent("a mistake")
 	ann.run("", "drop", id).ends(1).says(id + " was taken back")
 	ann.run("", "drop", answer).ends(1).says(answer+" is not yours but @eve's", "`grelot reply "+answer+"`")
 }

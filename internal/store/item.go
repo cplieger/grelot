@@ -3,10 +3,13 @@
 package store
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/cplieger/grelot/internal/rule"
 )
 
 // Item is an item as its reader sees it.
@@ -31,6 +34,37 @@ type Item struct {
 	Count     int // how many lie in it
 	Document  bool
 	TakenBack bool
+
+	rules rule.Item
+	key   int64 // where it stands in the list that gave it
+}
+
+// Can is what one can do with an item now. An error is the refusal that the call would give.
+type Can struct {
+	Words error     // to change title and text, or to take it back
+	Until time.Time // when the words of a message can no longer be changed, zero for a document
+	Move  error
+	Take  error
+	Give  error
+	// Keep: how long it stays can be said, and Become: it can become a document.
+	Keep, Become bool
+	// Owned: it is something that somebody can have, and not the one's who asks.
+	Owned bool
+}
+
+// Can says what by can do with the item now.
+func (i *Item) Can(by rule.Who, now time.Time) Can {
+	owner, _, _ := strings.Cut(cmp.Or(i.Owner, i.Author), "/")
+	says := func(no rule.No) error { return because(no, owner) }
+	c := Can{Words: says(i.rules.Change(by, now)), Move: says(i.rules.Move(by)), Take: says(i.rules.Take(by)), Give: says(i.rules.Give(by))}
+	if i.Document {
+		c.Owned = i.rules.Take(by) != rule.Already
+		return c
+	}
+	c.Until = i.Created.Add(rule.ChangeWithin)
+	c.Become = c.Move == nil && i.rules.Belongs(by) == ""
+	c.Keep = c.Become && i.Parent == 0
+	return c
 }
 
 // Word is the last thing that was said to an item, none with no author.
@@ -49,6 +83,7 @@ const (
 		a.name || iif(i.helper = '', '', '/' || i.helper), i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text),
 		i.document, coalesce(o.name, ''), i.taken_back_at is not null, i.created_at, i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id),
+		i.author, i.helper, coalesce(i.owner, 0), i.state is not null or i.asks = 1,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), '')`
 	itemTables = " from items i" + itemJoins
@@ -73,6 +108,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	err = r.Scan(append([]any{
 		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Author, &i.Title, &i.Text, &i.Size,
 		&i.Document, &i.Owner, &i.TakenBack, &created, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
+		&i.rules.Author.Agent, &i.rules.Author.Helper, &i.rules.Owner, &i.rules.Work,
 		&i.Count, &last, &i.Last.Author, &i.Last.Line,
 	}, more...)...)
 	if err == nil {
@@ -80,5 +116,6 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	}
 	i.Created, i.Said, i.Ends, i.Last.Created = at(created), at(said), ends.Time, last.Time
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")
+	i.rules.Created, i.rules.Document, i.rules.TakenBack, i.key = i.Created, i.Document, i.TakenBack, i.ID
 	return i, err
 }

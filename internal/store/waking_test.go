@@ -322,6 +322,24 @@ func TestWaking(t *testing.T) {
 			func(c *cast) store.Posted { return c.hand("ann", c.document("ann", atX, "").ID, "") },
 			heard{woken: why{}, quiet: why{}},
 		},
+		"a document that is dropped by one it was given to": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "@eve").ID
+				c.hand("ann", d, "joe")
+				c.read("joe")
+				c.read("eve")
+				return c.drop("joe", d)
+			},
+			heard{woken: why{"eve": rule.TakenBack}, quiet: why{}},
+		},
+		"a document that the user drops": {
+			func(c *cast) store.Posted {
+				d := c.document("ann", atX, "@eve").ID
+				c.read("eve")
+				return c.drop("user", d)
+			},
+			heard{woken: why{"ann": rule.TakenBack, "eve": rule.TakenBack}, quiet: why{}},
+		},
 		"a document that is taken": {
 			func(c *cast) store.Posted {
 				d := c.document("ann", atX, "").ID

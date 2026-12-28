@@ -44,6 +44,7 @@ func (r *run) fail(err error) int {
 	}
 	said := map[string]any{"code": "failed"}
 	if no, ok := errors.AsType[*client.RefusedError](err); ok && sentences[no.Code] != nil {
+		said["code"] = no.Code
 		_ = json.Unmarshal(no.Body, &said)
 	}
 	said["message"] = text
@@ -312,10 +313,12 @@ func (r *run) wrongFields(no *client.RefusedError) string {
 		root, _, _ := strings.Cut(f.Path, "[")
 		root, _, _ = strings.Cut(root, ".")
 		what := cmp.Or(options[root], root)
-		switch f.Code {
-		case "required":
+		switch {
+		case root == "keep_ms" && f.Code == "unknown":
+			what += " is for a message that lies in no other item: what lies in one stays as long as that, and a document until it is dropped"
+		case f.Code == "required":
 			what += " is missing"
-		case "range":
+		case f.Code == "range":
 			if f.Range != nil && f.Range.Max != nil {
 				what += fmt.Sprintf(" is too long: at most %d %s", *f.Range.Max, f.Range.Of)
 			} else {

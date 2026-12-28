@@ -96,7 +96,7 @@ func TestPost_noAnswer(t *testing.T) {
 			if sent.Load() != 2 {
 				t.Errorf("it was sent %d times, want twice", sent.Load())
 			}
-			ann.ok("", "show", "mine").says("1 written by @ann", id+" @ann")
+			ann.ok("", "show", "mine").says("1 yours", id+" @ann")
 		})
 	}
 	for name, c := range map[string]struct {
@@ -195,7 +195,7 @@ func TestPost_slowLine(t *testing.T) {
 	}()
 	ann.settings(map[string]any{"server": "http://" + ln.Addr().String(), "token": theKey, "machine": ann.machine()})
 	id := ann.post("/workspace/x", "long", strings.Repeat("1234567\n", 64<<10/8))
-	ann.ok("", "show", "mine").says("1 written by @ann", id+" @ann")
+	ann.ok("", "show", "mine").says("1 yours", id+" @ann")
 }
 
 // The program knows an answer of the server by its version.

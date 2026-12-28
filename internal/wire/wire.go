@@ -262,6 +262,8 @@ type ChangeItem struct {
 	// Path or In puts it somewhere else: at a path, or into another item.
 	Path Path   `json:"path,omitempty"`
 	In   Number `json:"in,omitempty"`
+	// KeepMS is for a message that lies in no other item.
+	KeepMS KeepMS `json:"keep_ms,omitempty"`
 	// Document makes a document of a message.
 	Document bool `json:"document,omitempty"`
 }
@@ -277,13 +279,15 @@ type ItemRef struct {
 }
 
 // ItemsQuery says which items one asks for: those at a path and below it, those that
-// were sent to an agent or to everyone, or those an agent wrote. Just one of these is
-// given.
+// were sent to an agent or to everyone, those an agent wrote, or one's own. Just one of
+// these is given.
 type ItemsQuery struct {
 	At       Path `json:"at,omitempty"`
 	With     Name `json:"with,omitempty"`
 	By       Name `json:"by,omitempty"`
 	Everyone bool `json:"everyone,omitempty"`
+	// Mine gives the documents that one has, and then what one has written.
+	Mine bool `json:"mine,omitempty"`
 	// Find gives only what has this in its title or text, also what lies in others.
 	Find Words `json:"find,omitempty"`
 	// Since gives only what was said, or was said something to, since then.
@@ -322,6 +326,36 @@ type Item struct {
 	Everyone  bool  `json:"everyone,omitempty"`
 	Document  bool  `json:"document,omitempty"`
 	TakenBack bool  `json:"taken_back,omitempty"`
+}
+
+// OfferedItem is an item with what the one who asks can do with it now.
+type OfferedItem struct {
+	Item
+	Offers []Offer `json:"offers,omitempty"`
+}
+
+// Offer is a call that can be made on an item now, or cannot: then Blocked is the code that it
+// would answer. With BlockedFrom it can until then.
+type Offer struct {
+	BlockedFrom *time.Time `json:"blocked_from,omitempty"`
+	WordsUntil  *time.Time `json:"words_until,omitempty"`
+	Detail      *Facts     `json:"detail,omitempty"`
+	Call        string     `json:"call"`
+	Blocked     string     `json:"blocked,omitempty"`
+	// Fields are what a change can hold. WordsUntil is until when title and text are among them,
+	// and WordsBlocked why they are not.
+	WordsBlocked string   `json:"words_blocked,omitempty"`
+	Fields       []string `json:"fields,omitempty"`
+}
+
+// Blocked is why a call cannot be made on the item now, nil when it can.
+func (i *OfferedItem) Blocked(call string) *Offer {
+	for o := range i.Offers {
+		if i.Offers[o].Call == call && i.Offers[o].Blocked != "" && i.Offers[o].BlockedFrom == nil {
+			return &i.Offers[o]
+		}
+	}
+	return nil
 }
 
 // Word is something that was said.
@@ -380,7 +414,7 @@ type ItemQuery struct {
 // Shown is an item with what lies in it, the oldest first.
 type Shown struct {
 	Answer
-	Item Item `json:"item"`
+	Item OfferedItem `json:"item"`
 	// Tag names the state it is in. A change says from which one it was made.
 	Tag    string `json:"tag"`
 	Inside []Item `json:"inside,omitempty"`

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -66,7 +67,15 @@ func isYours(i *wire.Item) string {
 	if !i.Document {
 		return ""
 	}
-	return fmt.Sprintf(" It is a document, and yours: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", i.ID)
+	return fmt.Sprintf(" It is a document, and yours: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", i.ID) + goes(i)
+}
+
+// goes warns of a document that lies in a message: it goes with that.
+func goes(i *wire.Item) string {
+	if !i.Document || i.EndsAt == nil {
+		return ""
+	}
+	return fmt.Sprintf(" It lies in a message, and ends with that on %s, unless something is said or saved there. At a path it stays: `grelot change %d --in=<path>`.", stamp(*i.EndsAt), i.ID)
 }
 
 // makes is the call for a new item. When its line breaks it is sent once more by itself.
@@ -114,6 +123,7 @@ type changing struct {
 	file  string
 	title string
 	in    string
+	keep  span
 }
 
 func (r *run) change(ctx context.Context, args []string) error {
@@ -122,6 +132,7 @@ func (r *run) change(ctx context.Context, args []string) error {
 	fs.StringVar(&c.title, "title", "", "")
 	fs.StringVar(&c.in, "in", "", "")
 	fs.BoolVar(&c.Document, "doc", false, "")
+	fs.Var(&c.keep, "keep", "")
 	id, err := r.oneItem(ctx, fs, args, 1)
 	if err == nil {
 		err = r.reads(ctx, &c)
@@ -157,7 +168,7 @@ func (r *run) reads(ctx context.Context, c *changing) (err error) {
 	if c.Path, c.In, err = r.placeOf(ctx, c.in); err != nil {
 		return err
 	}
-	if c.title != "" {
+	if c.KeepMS = wire.KeepMS(time.Duration(c.keep).Milliseconds()); c.title != "" {
 		c.Title = (*wire.Line)(&c.title)
 	}
 	switch c.text, err = r.textOf(c.file, maxDocument); {
@@ -178,6 +189,15 @@ func (c *changing) done(p *wire.Posted) string {
 	}
 	if c.in != "" {
 		done += fmt.Sprintf(" It lies %s now.", lies(&p.Item))
+	}
+	if c.in != "" && !c.Document {
+		done += goes(&p.Item)
+	}
+	if p.Item.Document && c.file == "" && !c.Document {
+		done += fmt.Sprintf(" A file of it from before cannot be saved any more: write it anew before you edit it, with `grelot show %d --to=<folder>`.", p.Item.ID)
+	}
+	if c.keep != 0 && p.Item.EndsAt != nil {
+		done += " It ends on " + stamp(*p.Item.EndsAt) + ", unless something is said to it."
 	}
 	return done
 }
@@ -239,8 +259,12 @@ func (r *run) drop(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.posts(ctx, post(itemPath(id)+"/drop", nil), "", func(*wire.Posted) string {
-		return fmt.Sprintf("Taken back: %d. Its answers stay, and a reason is kept only with work.", id)
+	_, err = r.posts(ctx, post(itemPath(id)+"/drop", nil), "", func(p *wire.Posted) string {
+		done := fmt.Sprintf("Taken back: %d. Its answers stay, and a reason is kept only with work.", id)
+		if p.Item.Count > 0 && p.Item.EndsAt != nil {
+			done += fmt.Sprintf(" What lies in it ends on %s, unless something is said there.", stamp(*p.Item.EndsAt))
+		}
+		return done
 	})
 	return err
 }
@@ -267,23 +291,13 @@ func (r *run) stateOf(ctx context.Context, id int64, c *changing) (tag string, e
 	if _, err := r.ask(ctx, look, &now); err != nil {
 		return "", err
 	}
-	if now.Item.Document && c.Text != nil {
-		return "", plainText(&now)
+	switch no := now.Item.Blocked("items.save"); {
+	case no != nil:
+		return "", &client.RefusedError{Code: no.Blocked, Facts: *cmp.Or(no.Detail, &wire.Facts{})}
+	case now.Item.Document && c.Text != nil:
+		return "", fmt.Errorf("%d is a document. So that nothing newer is lost, it is saved only from the file that `grelot show %d --to=<folder>` writes", id, id)
 	}
 	return now.Tag, nil
-}
-
-// plainText refuses a text for a document that names no state it was made from. Whoever cannot
-// change the document hears that first.
-func plainText(now *wire.Shown) error {
-	switch id, owner := now.Item.ID, now.Item.Owner; owner {
-	case "":
-		return &client.RefusedError{Code: "not_taken"}
-	case myself(now.Status):
-		return fmt.Errorf("%d is a document. So that nothing newer is lost, it is saved only from the file that `grelot show %d --to=<folder>` writes", id, id)
-	default:
-		return &client.RefusedError{Code: "not_yours", Facts: wire.Facts{Name: owner}}
-	}
 }
 
 // posts makes a call that posts or changes something, and says who hears of it.

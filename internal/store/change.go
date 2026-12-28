@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/sqlitestore"
@@ -24,6 +25,7 @@ type Edit struct {
 	Attempt  string
 	To       Spot // the path or the item where it lies from now on
 	By       rule.Who
+	Keep     time.Duration // how long a message stays after the last word in it
 	Item     int64
 	Document bool // a message becomes a document
 }
@@ -32,15 +34,15 @@ func (e *Edit) words() bool { return e.Title != nil || e.Text != nil || e.Docume
 
 // may says whether it is up to whoever sends the change to make it.
 func (e *Edit) may(i rule.Item) rule.No {
-	if e.words() {
+	if e.words() || e.Keep != 0 {
 		return i.Belongs(e.By)
 	}
 	return i.Move(e.By)
 }
 
 // Change gives an item another title or text, makes a document of a message, or puts it somewhere
-// else. The same change sent again does nothing, unless another one came in between. A new title or
-// text is a word, and so is a new place.
+// else, or says how long it stays. The same change sent again does nothing, unless another one came
+// in between. A new title or text is a word, and so is a new place.
 //
 // Who had read a message gets it once more, as it reached them, and who had not finds only the
 // new text. Who is called in it and was not woken by it is woken now. Of a document hears only
@@ -78,11 +80,13 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 
 func (e *Edit) check() error {
 	switch {
+	case e.Keep < 0:
+		return invalid("keep_ms", errcode.FieldMalformed)
 	case e.To.Path != "" && e.To.Item != 0:
 		return invalid("in", errcode.FieldDuplicate)
 	case e.To.Path != "":
 		return checkPath("path", e.To.Path)
-	case e.To.Item == 0 && !e.words():
+	case e.To.Item == 0 && e.Keep == 0 && !e.words():
 		return invalid("", errcode.FieldRequired)
 	}
 	return nil
@@ -94,10 +98,13 @@ func (w work) allowed(n *node, e Edit) error {
 	if e.Document && !n.Document && !n.TakenBack {
 		n.Document, n.Owner = true, e.By.Agent
 	}
-	if e.To != (Spot{}) {
+	if e.To != (Spot{}) || e.Keep != 0 {
 		if err := n.refuse(n.Move(e.By)); err != nil {
 			return err
 		}
+	}
+	if e.Keep != 0 && (n.Document || e.To.Item != 0 || e.To.Path == "" && n.parent != 0) {
+		return invalid("keep_ms", errcode.FieldUnknown)
 	}
 	if !e.words() {
 		return nil
@@ -105,6 +112,11 @@ func (w work) allowed(n *node, e Edit) error {
 	if err := n.refuse(n.Change(e.By, w.time())); err != nil {
 		return err
 	}
+	return e.fits(n)
+}
+
+// fits says whether the new title and text can be the ones of an item.
+func (e *Edit) fits(n *node) error {
 	if e.Title != nil {
 		if err := oneLine("title", *e.Title, rule.MaxTitle); err != nil {
 			return err
@@ -141,6 +153,9 @@ func (w work) edit(ctx context.Context, n node, e Edit) (p Posted, err error) {
 		var there Posted
 		there, err = w.put(ctx, &n, e.By, e.To)
 		p.Woken, p.Quiet = append(p.Woken, there.Woken...), append(p.Quiet, there.Quiet...)
+	}
+	if err == nil && e.Keep != 0 {
+		err = w.run(ctx, "update items set keep = ? where id = ?", millis(e.Keep), n.id)
 	}
 	if err == nil {
 		err = w.reckon(ctx, n.root)
@@ -285,7 +300,7 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error)
 		if err != nil {
 			return Posted{}, err
 		}
-		news, err := w.recall(ctx, id)
+		news, err := w.recall(ctx, n, by)
 		if err != nil {
 			return Posted{}, err
 		}
@@ -293,18 +308,23 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64) (Posted, error)
 	})
 }
 
-// recall takes an item out of every inbox, and says who hears of that.
-func (w work) recall(ctx context.Context, id int64) (news []rule.News, err error) {
-	before, err := w.takeNews(ctx, id)
+// recall takes an item out of every inbox, and says who hears of that: who had read it, and the owner
+// of a document that the user has dropped.
+func (w work) recall(ctx context.Context, n node, by rule.Who) (news []rule.News, err error) {
+	before, err := w.takeNews(ctx, n.id)
+	if n.Document && by.Agent == rule.User {
+		before = append([]had{{Agent: n.Owner, Wakes: true, read: true}}, before...)
+	}
+	told := []int64{0, by.Agent}
 	for _, b := range before {
-		if b.read {
-			news = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes})
+		if b.read && !slices.Contains(told, b.Agent) {
+			news, told = append(news, rule.News{Agent: b.Agent, Why: rule.TakenBack, Wakes: b.Wakes}), append(told, b.Agent)
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	return news, w.run(ctx, "delete from news where item = ?", id)
+	return news, w.run(ctx, "delete from news where item = ?", n.id)
 }
 
 // reached is an item that one who acts can read.

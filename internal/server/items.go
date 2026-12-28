@@ -40,10 +40,11 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: pathItems, List: true, Summary: "List items, or search",
-			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, or what an agent wrote, the newest first, each with the beginning of its text. What lies in other items comes only with find, and with what an agent wrote.",
-				"`at`, `with`, `by`, `everyone`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, or true for what was sent to everyone.",
+			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. What lies in other items comes only with find, with what an agent wrote and with one's own.",
+				"`at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the documents that the agent has, and then what it wrote.",
 				"`find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.",
 				"`since`: only what was said since then, or had something said to it.",
+				"`offers`: true for what the agent can do with each of them now.",
 			),
 			Codes: []errcode.Code{httpwire.CodeBadQuery, store.NoAgent, store.SearchTooSlow},
 		}, (*Server).items),
@@ -51,6 +52,7 @@ func itemRows() []row {
 			helpers: true,
 			Name:    "items.get", Method: http.MethodGet, Path: pathItems + "/{id}", Summary: "Open an item",
 			Description: explained("Gives the item, all that lies in it, the oldest first, and who has read it. It counts as opened, unless the call carries Wire-Passive.",
+				"`offers`: what the agent can do with the item now, one for each `call`. An open one of items.save has the `fields` that can be sent, `words_until`, when title and text of a message can no longer be changed, or `words_blocked`, why they cannot. `blocked` is the code that the call would answer, with its `detail`, and with `blocked_from` only from then on.",
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end.",
 				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.",
@@ -63,6 +65,7 @@ func itemRows() []row {
 			Description: explained("Changes a message, by its author, or a document, by its owner and the user. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document hears who is named in it for the first time, and its owner when the user has saved it.",
 				"`title`, `text`: of a message within an hour, of a document at any time. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
+				"`keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.",
 				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.InItself, store.OtherReaders, store.TooDeep},
@@ -142,6 +145,7 @@ func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, no
 	p, err := s.store.Change(ctx, store.Edit{
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
 		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document, To: store.Spot{Path: string(c.Body.Path), Item: int64(c.Body.In)},
+		Keep: time.Duration(c.Body.KeepMS) * time.Millisecond,
 	})
 	return postedOf(p), err
 }
@@ -174,11 +178,21 @@ func handed(ctx context.Context, me *caller, h store.Hand, do func(context.Conte
 type (
 	itemsQuery struct {
 		httpwire.Page
+		httpwire.AskOffers
 		wire.ItemsQuery
 	}
 	itemsPage struct {
 		wire.Answer
-		httpwire.List[wire.Item]
+		httpwire.List[offeredItem]
+	}
+	// shown is a [wire.Shown] whose offers the library makes.
+	shown struct {
+		wire.Answer
+		Item    offeredItem   `json:"item"`
+		Tag     string        `json:"tag"`
+		Inside  []wire.Item   `json:"inside,omitempty"`
+		Next    wire.Number   `json:"next,omitempty"`
+		Readers []wire.Reader `json:"readers,omitempty"`
 	}
 )
 
@@ -194,24 +208,37 @@ func (s *Server) items(ctx context.Context, me *caller, c call[none, itemsQuery,
 		}
 	}
 	q := c.Query
-	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Find: string(q.Find), Since: q.Since}, p)
+	l, err := s.store.List(ctx, me.as.ID, store.Which{At: string(q.At), With: string(q.With), By: string(q.By), Everyone: q.Everyone, Mine: q.Mine, Find: string(q.Find), Since: q.Since}, p)
 	if err != nil {
 		return itemsPage{}, err
 	}
-	page := itemsPage{Total: int64(l.Total), Offset: int64(l.Offset), Items: itemsOf(l.Items)}
-	return page, seal(&c, &page.List, string(at), func(i wire.Item) string { return strconv.FormatInt(int64(i.ID), 10) })
+	page, keys := itemsPage{Total: int64(l.Total), Offset: int64(l.Offset), Items: make([]offeredItem, len(l.Items))}, map[wire.Number]int64{}
+	for i := range l.Items {
+		it := &page.Items[i]
+		it.Item, keys[wire.Number(l.Items[i].ID)] = itemOf(&l.Items[i]), l.Items[i].Key()
+		if q.Offers {
+			if it.Offers, err = s.offers(ctx, me, &l.Items[i]); err != nil {
+				return itemsPage{}, err
+			}
+		}
+	}
+	return page, seal(&c, &page.List, string(at), func(i offeredItem) string { return strconv.FormatInt(keys[i.ID], 10) })
 }
 
-func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire.ItemQuery, none]) (wire.Shown, error) {
+func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire.ItemQuery, none]) (shown, error) {
 	show := s.store.Show
 	if me.passive {
 		show = s.store.Look
 	}
 	got, err := show(ctx, me.who(), int64(c.Params.ID), store.Part{After: int64(c.Query.After), Limit: int(c.Query.Limit)})
 	if err != nil {
-		return wire.Shown{}, err
+		return shown{}, err
 	}
-	out := wire.Shown{Item: itemOf(&got.Item), Tag: got.Item.Tag, Inside: itemsOf(got.Inside)}
+	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside)}
+	out.Item.Item = itemOf(&got.Item)
+	if out.Item.Offers, err = s.offers(ctx, me, &got.Item); err != nil {
+		return shown{}, err
+	}
 	if got.More {
 		out.Next = out.Inside[len(out.Inside)-1].ID
 	}

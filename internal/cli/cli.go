@@ -92,7 +92,7 @@ var commands = map[string]func(*run, context.Context, []string) error{
 var coming = map[string][]string{
 	"done":    nil,
 	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes"},
-	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "keep"},
+	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes"},
 	cmdReply:  {"choice"},
 }
 

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,11 +26,12 @@ type Which struct {
 	By       string // the same
 	Find     string // only what has this in its title or text, also inside the roots
 	Everyone bool
+	Mine     bool // the documents that the reader has, and then what it wrote
 }
 
 // Page says which part of a list one wants.
 type Page struct {
-	From  int64 // the last number of the page before, 0 for the first page
+	From  int64 // the [Item.Key] of the last one of the page before, 0 for the first page
 	Limit int   // 50 when 0, at most 200
 	Back  bool  // the page before that begins with From
 }
@@ -68,6 +70,9 @@ const (
 
 	atPath = "path >= ?5 and path < ?7 and (path = ?5 or path >= ?6)"
 	found  = " and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\')"
+	// the documents that one has come first: what a list is ordered by is their number and this
+	first = 1 << 52
+	mine  = "select i.id + iif(i.document = 1 and i.owner = ?1, 1 << 52, 0) from (select id from items where author = ?1 union select id from items where owner = ?1 and document = 1) m cross join items i on i.id = m.id "
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " order by id limit -1) r"
 	forAll   = "items indexed by items_everyone where everyone = 1"
@@ -81,6 +86,8 @@ const (
 	listEveryone = "with" + hits + "select id from " + forAll + " and said_at >= ?8" + tail
 	findEveryone = "with" + hits + "select i.id from (select id from " + forAll + " order by id limit -1) r" + inRoot + "where true" + found + tail
 	listBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and i.said_at >= ?8 and " + readable + tail
+	listMine     = "with" + hits + mine + "where i.said_at >= ?8" + tail
+	findMine     = "with" + hits + mine + "where true" + found + tail
 	findBy       = "with" + hits + "select i.id from items i join items r on r.id = i.root where i.author = ?5 and " + readable + found + tail
 )
 
@@ -129,18 +136,43 @@ func (s *Store) list(ctx context.Context, reader int64, which Which, p Page) (Li
 			l, ids, err = w.numbers(ctx, query, reader, Page{From: math.MaxInt64, Limit: p.Limit}, args)
 		}
 		if err == nil {
-			l.Items, err = w.items(ctx, theseItems, list(ids), lineText)
+			l.Items, err = w.items(ctx, theseItems, list(numbersOf(ids)), lineText)
+		}
+		if which.Mine {
+			documentsFirst(l.Items, reader)
 		}
 		return l, err
 	})
 }
+
+// documentsFirst puts the documents that an agent has before all else.
+func documentsFirst(all []Item, agent int64) {
+	for i := range all {
+		if all[i].Document && all[i].rules.Owner == agent {
+			all[i].key += first
+		}
+	}
+	slices.SortFunc(all, func(a, b Item) int { return cmp.Compare(b.key, a.key) })
+}
+
+// numbersOf are the items that the keys of a list stand for.
+func numbersOf(keys []int64) []int64 {
+	ids := make([]int64, len(keys))
+	for i, key := range keys {
+		ids[i] = key &^ first
+	}
+	return ids
+}
+
+// Key is where an item stands in the list that gave it, for [Page.From].
+func (i *Item) Key() int64 { return i.key }
 
 func (which Which) check() error {
 	place := ""
 	for _, p := range []struct {
 		name  string
 		given bool
-	}{{"at", which.At != ""}, {"with", which.With != ""}, {"by", which.By != ""}, {"everyone", which.Everyone}} {
+	}{{"at", which.At != ""}, {"with", which.With != ""}, {"by", which.By != ""}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
 		switch {
 		case !p.given:
 		case place != "":
@@ -166,6 +198,9 @@ func (w work) listing(ctx context.Context, which Which) (query string, args []an
 	}
 	if which.Everyone {
 		return either(which.Find, listEveryone, findEveryone), []any{nil, nil, nil, since, find}, nil
+	}
+	if which.Mine {
+		return either(which.Find, listMine, findMine), []any{nil, nil, nil, since, find}, nil
 	}
 	if which.At != "" {
 		below := strings.TrimSuffix(which.At, "/")

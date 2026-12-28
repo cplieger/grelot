@@ -60,12 +60,10 @@ func (r *run) moment(since string) (string, error) {
 
 // showList shows what lies at a place, what was sent to everyone, or what an agent wrote and
 // was sent.
-func (r *run) showList(ctx context.Context, at spot, l listing) (err error) {
+func (r *run) showList(ctx context.Context, at spot, l listing) error {
 	switch {
 	case at.word == wordMine:
-		if at.to, err = r.whoIAm(ctx); err != nil {
-			return err
-		}
+		return r.list(ctx, l.of(wordMine, "true", "yours"))
 	case at.word == wordEveryone:
 		return r.list(ctx, l.of(wordEveryone, "true", "sent to everyone"))
 	case len(at.to) == 0:
@@ -76,14 +74,6 @@ func (r *run) showList(ctx context.Context, at spot, l listing) (err error) {
 	who := at.to[0]
 	r.asked.name = who
 	return r.list(ctx, l.of("by", who, "written by @"+who), l.of("with", who, "sent to @"+who))
-}
-
-func (r *run) whoIAm(ctx context.Context) ([]string, error) {
-	var got page[wire.Agent]
-	c := get("/api/agents", "limit", "1")
-	c.Passive = true
-	_, err := r.ask(ctx, c, &got)
-	return []string{myself(got.Status)}, err
 }
 
 type listing struct {
@@ -139,14 +129,18 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 		return
 	}
 	r.ofOthers(myself(p.Status), p.Items)
-	r.out.say("%d %s, the newest first:", p.Total, is)
+	order := "the newest first"
+	if l.which == wordMine {
+		order = "your documents and then what you have posted, " + order
+	}
+	r.out.say("%d %s, %s:", p.Total, is, order)
 	for i := range p.Items {
 		r.oneLine(&p.Items[i], map[bool]string{true: l.what}[l.which == "at"])
 	}
 	if p.NextCursor == "" {
 		return
 	}
-	place := map[string]string{"at": l.what, "by": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone}[l.which]
+	place := map[string]string{"at": l.what, "by": "@" + l.what, "with": "@" + l.what, wordEveryone: wordEveryone, wordMine: wordMine}[l.which]
 	since, more := opt("since", l.since), opt("more", l.which+"."+p.NextCursor)
 	otherwise := strings.Join(strings.Fields("this command once more, with "+since+" "+more), " ")
 	r.out.say("Older ones: %s", r.toRun(otherwise, "show", quoted(place), opt("find", l.find), since, more))
@@ -168,7 +162,7 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
-	r.ofOthers(myself(got.Status), append([]wire.Item{got.Item}, got.Inside...))
+	r.ofOthers(myself(got.Status), append([]wire.Item{got.Item.Item}, got.Inside...))
 	room := r.room()
 	if what != moreItem {
 		why := ""
@@ -178,7 +172,7 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 		if len(got.Inside) > 0 {
 			room /= 2
 		}
-		r.whole(&got.Item, why, from, room)
+		r.whole(&got.Item.Item, why, from, room)
 	}
 	if what == moreLine {
 		return nil

@@ -134,7 +134,7 @@ func (r *run) writeItem(ctx context.Context, id int64, folder string) (file, why
 	if _, err = r.ask(ctx, c, &got); err != nil {
 		return "", "", err
 	}
-	file = filepath.Join(folder, fileName(&got.Item))
+	file = filepath.Join(folder, fileName(&got.Item.Item))
 	why, current, err := r.there(file, &got)
 	if err != nil || why != "" || current {
 		return file, why, err

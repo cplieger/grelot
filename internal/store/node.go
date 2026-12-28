@@ -26,12 +26,15 @@ type node struct {
 }
 
 // refuse is the refusal for a reason of the rules, nil when there is none.
-func (n *node) refuse(no rule.No) error {
+func (n *node) refuse(no rule.No) error { return because(no, n.owner) }
+
+// because is the refusal for a reason of the rules about an item that an agent has, or wrote.
+func because(no rule.No, owner string) error {
 	switch no {
 	case "":
 		return nil
 	case rule.NotYours, rule.HasOwner:
-		return refuse(errcode.Code(no), Facts{Name: n.owner})
+		return refuse(errcode.Code(no), Facts{Name: owner})
 	}
 	return refuse(errcode.Code(no), Facts{})
 }

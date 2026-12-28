@@ -24,14 +24,22 @@ func TestDocument(t *testing.T) {
 	ann.run("another text", "change", id).ends(1).
 		says(id + " is a document. So that nothing newer is lost, it is saved only from the file that `grelot show " + id + " --to=<folder>` writes")
 	ann.ok("", "show", id).says("a document of @ann", "| # Aim", "In it:", "I would begin with the end").silent("another text")
-	ann.ok("", "change", id, "--title", "the plan").says("Changed " + id)
+	ann.ok("", "change", id, "--title", "the plan").says("Changed "+id, "A file of it from before cannot be saved any more", "`grelot show "+id+" --to=<folder>`")
 	joe.ok("", "show", "/workspace/x").says("a document of @ann", "| the plan")
 
 	message := ann.post("/workspace/x", "notes", "what I found")
 	ann.ok("", "change", message, "--doc").says("Changed "+message, "It is a document, and yours")
 	ann.ok("", "show", message).says("a document of @ann", "| what I found").silent("goes 20")
+	ann.ok("", "show", "mine").says("2 yours, your documents and then what you have posted", message+" @ann", id+" @ann")
+	ann.run("", "change", message, "--keep=14d").ends(1).says("--keep is for a message that lies in no other item")
+	short := ann.post("/workspace/x", "short", "text")
+	ann.ok("", "change", short, "--keep=14d").says("Changed "+short+". It ends on 20", "unless something is said to it")
+	eve.run("", "change", short, "--keep=1d").ends(1).says(short + " is not yours but @ann's")
+	if r := eve.run("", "change", short, "--keep=1d", "--json").ends(1); !strings.Contains(r.out, `"code":"not_yours"`) {
+		t.Errorf("as JSON it says %s", r.out)
+	}
 	ann.run("", "post", "/workspace/x", "t", "--doc", "--desc", "no change").ends(2).says("there is no text")
-	ann.run("text", "post", "/workspace/x", "t", "--doc", "--keep=3d", "--desc", "no change").ends(1).says("--keep is not one that the server takes")
+	ann.run("text", "post", "/workspace/x", "t", "--doc", "--keep=3d", "--desc", "no change").ends(1).says("--keep is for a message that lies in no other item")
 }
 
 // "Others can take over your documents." "Hands your document on; without a name it is free for
@@ -63,7 +71,7 @@ func TestTakeAndGive(t *testing.T) {
 	ann.run("", "give", private, "@joe").ends(1).says("@joe cannot read " + private)
 	joe.run("", "take", private).ends(1).says("there is no item " + private)
 	ann.ok("", "drop", private).says("Taken back: " + private)
-	eve.ok("", "show", private).says("its author took it back").silent("among us")
+	eve.ok("", "show", private).says("it was taken back").silent("among us")
 }
 
 // "No list and no inbox prints the whole text of a document: its title, its beginning and the
@@ -76,7 +84,7 @@ func TestDocument_long(t *testing.T) {
 		fmt.Fprintf(&b, "line %d of it\n", i)
 	}
 	ann.ok(b.String(), "post", "@eve", "a long plan", "--doc", "--desc", "no change").says("Posted ", "and yours")
-	for what, r := range map[string]result{"the inbox": eve.ok("", "inbox"), "the inbox as JSON": eve.ok("", "inbox", "--again", "--json"), "a list": eve.ok("", "show", "mine")} {
+	for what, r := range map[string]result{"the inbox": eve.ok("", "inbox"), "the inbox as JSON": eve.ok("", "inbox", "--again", "--json"), "a list": eve.ok("", "show", "@ann")} {
 		if len(r.out) > 8_000 || !strings.Contains(r.out, "a long plan") {
 			t.Errorf("%s prints %d bytes", what, len(r.out))
 		}
