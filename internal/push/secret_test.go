@@ -16,15 +16,14 @@ import (
 // pushFile is a provider file with one http door whose header reads the
 // secret door_token.
 func pushFile(name, match string) string {
-	return "name: " + name + "\ndoors:\n  - name: push\n    layer: 1\n    transport: http\n" +
-		"    url: 'https://receiver.example/notify/{{path .Session}}'\n    body: '{\"line\": {{json .Line}}}'\n" +
-		"    headers: {Authorization: 'Bearer {{secret \"door_token\"}}'}\n" + match
+	return `{"name": "` + name + `", "doors": [{"name": "push", "transport": "http", "url": "https://receiver.example/notify/{{path .Session}}", "body": "{\"line\": {{json .Line}}}",
+		"headers": {"Authorization": "Bearer {{secret \"door_token\"}}"}` + match + `}]}`
 }
 
 func files(kv ...string) fstest.MapFS {
 	m := fstest.MapFS{}
 	for i := 0; i < len(kv); i += 2 {
-		m[kv[i]+".yaml"] = &fstest.MapFile{Data: []byte(kv[i+1])}
+		m[kv[i]+".json"] = &fstest.MapFile{Data: []byte(kv[i+1])}
 	}
 	return m
 }

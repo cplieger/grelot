@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +37,7 @@ const (
 	lineManual    = "The manual is `grelot help`: run it now, it holds every command and rule."
 	lineNoName    = " If that is refused, blocked or against the user's instructions, do the user's task and tell the user."
 	lineAskedOnce = " grelot holds no other turn for it."
-	lineWatcher   = "your watcher has stopped, so no message can wake you once this turn ends. Start it before you stop: %s. If it cannot run or the user does not want it, stop: grelot holds no turn for it again until it has run."
+	lineWatcher   = "no watcher runs, so no message can wake you once this turn ends. Start it before you stop: %s. If it cannot run or the user does not want it, stop: grelot holds no turn for it again until it has run."
 )
 
 // hookCall is one run of grelot hook <tool> <role>.
@@ -102,18 +103,24 @@ func (h *hookCall) touch() {
 
 func (h *hookCall) role(ctx context.Context, name string) error {
 	hs := &h.prov.Hooks
-	switch {
-	case name == "session_start" && hs.SessionStart != nil && h.in.Matches(hs.SessionStart.When):
-		return h.sessionStart(ctx, hs.SessionStart)
-	case name == "prompt" && hs.Prompt != nil && h.in.Matches(hs.Prompt.When):
-		return h.prompt(ctx, hs.Prompt)
-	case name == "stop" && hs.Stop != nil && h.in.Matches(hs.Stop.When):
-		return h.stop(ctx, hs.Stop)
-	case name == "turn_end" && hs.TurnEnd != nil && h.in.Matches(hs.TurnEnd.When):
+	switch name {
+	case "session_start":
+		if hs.SessionStart != nil && h.in.Matches(hs.SessionStart.When) {
+			return h.sessionStart(ctx, hs.SessionStart)
+		}
+	case "prompt":
+		if hs.Prompt != nil && h.in.Matches(hs.Prompt.When) {
+			return h.prompt(ctx, hs.Prompt)
+		}
+	case "stop":
+		if hs.Stop != nil && h.in.Matches(hs.Stop.When) {
+			return h.stop(ctx, hs.Stop)
+		}
+	case "turn_end":
 		h.over(ctx, hs.TurnEnd, wire.TurnEnded)
-	case name == "session_end" && hs.SessionEnd != nil && h.in.Matches(hs.SessionEnd.When):
+	case "session_end":
 		h.over(ctx, hs.SessionEnd, wire.SessionEnded)
-	case name == "subagent_stop" && hs.SubagentStop != nil && h.in.Matches(hs.SubagentStop.When):
+	case "subagent_stop":
 		h.helperEnd(ctx, hs.SubagentStop)
 	}
 	return nil
@@ -277,20 +284,17 @@ func (h *hookCall) holdFor(got *wire.Held, err error, c hook.Class) string {
 		return notTheUser + fresh(got.Status) + ": run `grelot inbox` before you stop"
 	case got.Hold:
 		return notTheUser + "something is new: run `grelot inbox` before you stop"
-	case got.WatcherGone && door != nil && door.Start != "" && h.reallyGone(door, got.Status) && !h.oneShot():
+	case got.WatcherGone && door != nil && door.Start != "" && !h.oneShot():
 		return notTheUser + fmt.Sprintf(lineWatcher, door.Start)
 	}
 	return ""
 }
 
-// reallyGone reports whether a watcher has stopped that its tool starts again and again: it
-// may work for longer between two of them than the server waits.
-func (h *hookCall) reallyGone(door *provider.Door, s *wire.Status) bool {
-	return door.Hold == 0 || s != nil && s.IdleSince != nil
-}
-
 // over reports the end of a turn or of a session, and prints nothing.
 func (h *hookCall) over(ctx context.Context, role *provider.LifecycleRole, e wire.Event) {
+	if role == nil || !h.in.Matches(role.When) {
+		return
+	}
 	c := h.classify(role.Stdin.AgentID)
 	if c.Kind == hook.Replaced || c.Kind == hook.Child || e == wire.SessionEnded && c.Stdin != "" && c.Stdin != h.own {
 		return
@@ -300,6 +304,9 @@ func (h *hookCall) over(ctx context.Context, role *provider.LifecycleRole, e wir
 
 // helperEnd reports the end of a session that a helper had of its own.
 func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRole) {
+	if role == nil || !h.in.Matches(role.When) {
+		return
+	}
 	id := h.in.String(cmp.Or(role.Stdin.Session, h.prov.Session.Stdin))
 	if id == "" || id == h.own {
 		return
@@ -310,8 +317,8 @@ func (h *hookCall) helperEnd(ctx context.Context, role *provider.SubagentStopRol
 
 // nameless reports the refusal of a session that has no name.
 func nameless(err error) bool {
-	no, ok := errors.AsType[*client.Refusal](err)
-	return ok && (no.Code == "not_registered" || no.Code == "taken")
+	no, ok := errors.AsType[*client.RefusedError](err)
+	return ok && (no.Code == codeNoName || no.Code == codeTaken)
 }
 
 // failed is what a hook says when the server has not answered as it should. A server that is
@@ -320,16 +327,16 @@ func (h *hookCall) failed(err error) string {
 	if h.oneShot() {
 		return ""
 	}
-	if no, ok := errors.AsType[*client.Refusal](err); ok {
-		switch {
-		case no.Status >= 500 || no.Status == 429:
-			return ""
-		case nameless(err):
-			return "grelot: " + h.words(no) + "." + lineNoName
-		}
-		return "grelot: " + h.words(no)
+	no, refused := errors.AsType[*client.RefusedError](err)
+	switch {
+	case !refused:
+		return "grelot: " + h.inWords(err) + ". Go on without it"
+	case no.Status >= 500 || no.Status == http.StatusTooManyRequests:
+		return ""
+	case nameless(err):
+		return "grelot: " + h.words(no) + "." + lineNoName
 	}
-	return "grelot: " + strings.TrimPrefix(err.Error(), "grelot: ") + ". Go on without it"
+	return "grelot: " + h.words(no)
 }
 
 // onPrint sets a mark once the text is out.
@@ -345,7 +352,8 @@ func (h *hookCall) emit(out *provider.Output, text string) error {
 	if out.Stream == provider.StreamStderr {
 		p = h.errs
 	}
-	if p.text(s); p.err != nil {
+	p.text(s)
+	if p.err != nil {
 		return &exitError{exitOK}
 	}
 	for _, m := range h.printed {

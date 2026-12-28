@@ -49,37 +49,48 @@ const (
 )
 
 const (
-	cmdHook  = "hook"
-	cmdInbox = "inbox"
+	cmdHook     = "hook"
+	cmdInbox    = "inbox"
+	cmdPost     = "post"
+	cmdReply    = "reply"
+	cmdRegister = "register"
+	cmdChange   = "change"
+)
+
+// Words that stand for a place, and what a path is called everywhere.
+const (
+	wordHere     = "here"
+	wordEveryone = "everyone"
+	wordMine     = "mine"
+	wordPath     = "path"
 )
 
 // commands are what grelot can be asked to do.
 var commands = map[string]func(*run, context.Context, []string) error{
-	"register": (*run).register,
-	"set":      (*run).set,
-	"who":      (*run).who,
-	cmdInbox:   (*run).inbox,
-	"show":     (*run).show,
-	"post":     (*run).post,
-	"reply":    (*run).reply,
-	"change":   (*run).change,
-	"drop":     (*run).drop,
-	"follow":   (*run).follow,
-	"watch":    (*run).watch,
-	"update":   (*run).update,
-	"version":  (*run).version,
-	"help":     (*run).help,
-	"path":     (*run).path,
-	cmdHook:    (*run).hook,
+	cmdRegister: (*run).register,
+	"set":       (*run).set,
+	"who":       (*run).who,
+	cmdInbox:    (*run).inbox,
+	"show":      (*run).show,
+	cmdPost:     (*run).post,
+	cmdReply:    (*run).reply,
+	cmdChange:   (*run).change,
+	"drop":      (*run).drop,
+	"follow":    (*run).follow,
+	"watch":     (*run).watch,
+	"update":    (*run).update,
+	"version":   (*run).version,
+	"help":      (*run).help,
+	cmdHook:     (*run).hook,
 }
 
 // coming are the commands and options of the manual that this version does not have. The
 // manual is the one of version 2 as a whole.
 var coming = map[string][]string{
 	"take": nil, "give": nil, "done": nil,
-	"post":   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "doc", "in"},
-	"change": {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "doc", "in", "keep"},
-	"reply":  {"choice"},
+	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "doc", "in"},
+	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes", "doc", "in", "keep"},
+	cmdReply:  {"choice"},
 }
 
 // Run runs the command that args names and returns the exit code of the process.

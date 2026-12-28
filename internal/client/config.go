@@ -94,15 +94,43 @@ func readConfig(file string) (*Config, error) {
 	if ref := envRE.Find(data); ref != nil {
 		return nil, fmt.Errorf("environment references are not read: %s; write the value, or the token's file in %s", ref, EnvTokenFile)
 	}
-	return cfg, cfg.checkMode(file, info)
+	if err := cfg.checkMode(file, info); err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
 func (c *Config) finish(lookup func(string) (string, bool), hostname func() (string, error)) error {
 	server, err := checkServer(c.Server)
+	c.Server = server
+	if err == nil {
+		err = c.key(lookup)
+	}
+	if err == nil {
+		err = c.named(hostname)
+	}
 	if err != nil {
 		return err
 	}
-	c.Server = server
+	c.Provider = strings.TrimSpace(c.Provider)
+	return c.normalizeRepos()
+}
+
+// named has the machine have a name: the one in the settings, or its own.
+func (c *Config) named(hostname func() (string, error)) (err error) {
+	if c.Machine = strings.TrimSpace(c.Machine); c.Machine == "" {
+		if c.Machine, err = hostname(); err != nil || c.Machine == "" {
+			return errors.New(`this machine has no name: add "machine": "<name>"`)
+		}
+	}
+	if len(c.Machine) > 128 || strings.ContainsFunc(c.Machine, func(r rune) bool { return r < ' ' || r > '~' }) {
+		return errors.New("machine is a name of at most 128 letters, digits and signs of ASCII")
+	}
+	return nil
+}
+
+// key finds the token, in its own file or in the settings.
+func (c *Config) key(lookup func(string) (string, bool)) error {
 	token, err := tokenFromFile(lookup)
 	switch {
 	case err == nil:
@@ -130,16 +158,7 @@ func (c *Config) finish(lookup func(string) (string, bool), hostname func() (str
 	if c.Token == "" {
 		return fmt.Errorf(`token is missing: add "token": "<key>", or set %s to a file holding it`, EnvTokenFile)
 	}
-	if c.Machine = strings.TrimSpace(c.Machine); c.Machine == "" {
-		if c.Machine, err = hostname(); err != nil || c.Machine == "" {
-			return errors.New(`this machine has no name: add "machine": "<name>"`)
-		}
-	}
-	if len(c.Machine) > 128 || strings.ContainsFunc(c.Machine, func(r rune) bool { return r < ' ' || r > '~' }) {
-		return errors.New("machine is a name of at most 128 letters, digits and signs of ASCII")
-	}
-	c.Provider = strings.TrimSpace(c.Provider)
-	return c.normalizeRepos()
+	return nil
 }
 
 // configToken returns the config file's token as a header carries it. It

@@ -17,7 +17,7 @@ func TestInstallKeepsTheMode(t *testing.T) {
 	if err := os.Chmod(u.Exe, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := u.Install(t.Context(), plan); err != nil {
+	if _, err := u.Install(t.Context(), plan); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(u.Exe); err != nil || info.Mode().Perm() != 0o755 {

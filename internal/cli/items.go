@@ -101,9 +101,15 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	n := fitting(rest, room)
 	r.out.quote(rest[:n])
 	if left := len(rest) - n; left > 0 {
-		r.out.say("  %s more: `%s`", count(left, "line"), r.more(i.ID, "line", from+n))
+		r.out.say("  %s more: `%s`", count(left, "line"), r.more(i.ID, moreLine, from+n))
 	}
 }
+
+// What --more goes on with: a line of a text, or what lies behind an item in another.
+const (
+	moreLine = "line"
+	moreItem = "item"
+)
 
 // more is the command that shows what an answer had no room for.
 func (r *run) more(id wire.Number, what string, from int) string {
@@ -143,12 +149,19 @@ func lies(i *wire.Item) string {
 	return in + "to " + names(i.To)
 }
 
+// inOneLine is an item in a line, with something said about it, and how much of it the line
+// has.
+func inOneLine(i *wire.Item, about string, most int) (words string, shown int) {
+	first := cmp.Or(i.Title, firstLine(i.Text), "(no text)")
+	if i.TakenBack {
+		first = "(taken back)"
+	}
+	return fmt.Sprintf("%d @%s, %s%s: %s", i.ID, i.Author, stamp(i.CreatedAt), about, short(first, most)), len(first)
+}
+
 // oneLine shows an item of a list.
 func (r *run) oneLine(i *wire.Item, at string) {
-	words := fmt.Sprintf("%d @%s, %s: %s", i.ID, i.Author, stamp(i.CreatedAt), short(cmp.Or(i.Title, firstLine(i.Text), "(no text)"), 200))
-	if i.TakenBack {
-		words = fmt.Sprintf("%d @%s, %s: (taken back)", i.ID, i.Author, stamp(i.CreatedAt))
-	}
+	words, _ := inOneLine(i, "", 200)
 	if i.In != 0 || i.Path != at {
 		words += " · " + lies(i)
 	}

@@ -11,10 +11,10 @@ import (
 func chooseSet(t *testing.T) *provider.Set {
 	t.Helper()
 	return providerSet(t,
-		"alpha", "name: alpha\ndetect: {env: [ALPHA_ID]}\nsession: {env: ALPHA_ID}\n",
-		"beta", "name: beta\ndetect: {env: [BETA_ID]}\nsession: {env: BETA_ID}\n",
-		"silent", "name: silent\ndetect: {env: [SILENT_HOME]}\n",
-		"broken", "name: broken\ncolour: red\n")
+		"alpha", `{"name": "alpha", "detect": {"env": ["ALPHA_ID"]}, "session": {"env": "ALPHA_ID"}}`,
+		"beta", `{"name": "beta", "detect": {"env": ["BETA_ID"]}, "session": {"env": "BETA_ID"}}`,
+		"silent", `{"name": "silent", "detect": {"env": ["SILENT_HOME"]}}`,
+		"broken", `{"name": "broken", "colour": "red"}`)
 }
 
 func TestChoose(t *testing.T) {
@@ -74,39 +74,6 @@ func TestSession(t *testing.T) {
 			var ns *provider.NoSessionError
 			if got != "" || !errors.As(err, &ns) {
 				t.Errorf("Session = %q, %v; want no session and a *provider.NoSessionError", got, err)
-			}
-		})
-	}
-}
-
-func TestProviderNote(t *testing.T) {
-	set := chooseSet(t)
-	cases := []struct {
-		name, flag, config string
-		lookup             func(string) (string, bool)
-		want               string
-	}{
-		{"no flag", "", "", env("ALPHA_ID", "a"), ""},
-		{"no flag with the config's provider", "", "beta", env("ALPHA_ID", "a"), ""},
-		{"the flag matches detection", "alpha", "", env("ALPHA_ID", "a"), ""},
-		{"the flag matches the config", "beta", "beta", env("ALPHA_ID", "a"), ""},
-		{
-			"the flag differs from detection", "beta", "", env("ALPHA_ID", "a"),
-			"grelot: this shell gives provider alpha, not beta; add provider: beta to the client config, or every grelot command here without --provider beta sends another session",
-		},
-		{
-			"the flag differs from the config", "beta", "alpha", env("BETA_ID", "b"),
-			"grelot: this shell gives provider alpha from the client config, not beta; add provider: beta to the client config, or every grelot command here without --provider beta sends another session",
-		},
-		{
-			"detection finds none", "beta", "", env(),
-			"grelot: this shell gives no single provider, not beta; add provider: beta to the client config, or every grelot command here without --provider beta sends another session",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := ProviderNote(set, c.flag, &Config{Provider: c.config}, Shell{Lookup: c.lookup}); got != c.want {
-				t.Errorf("ProviderNote =\n%q\nwant\n%q", got, c.want)
 			}
 		})
 	}

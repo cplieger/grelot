@@ -27,7 +27,7 @@ type spot struct {
 func (s *spot) String() string {
 	switch {
 	case s.item != 0:
-		return fmt.Sprint(s.item)
+		return digits(s.item)
 	case len(s.to) > 0:
 		return names(s.to)
 	case s.word != "":
@@ -97,7 +97,8 @@ func (r *run) placesOf(ctx context.Context, locals []string) (wire.Places, error
 		if err != nil {
 			return nil, fmt.Errorf("grelot cannot name the path %s: %w", local, err)
 		}
-		p := placement{Place: wire.Place{Path: wire.Path(loc.Canonical)}}
+		var p placement
+		p.Path = wire.Path(loc.Canonical)
 		if c := loc.Clone; c != nil && c.Repo != "" {
 			p.Copy = wire.Mark(where.Checkout(ctx, c.GitDir, c.Toplevel))
 			p.Repository, p.remote = wire.Address(where.Remote(c.Remote)), c.Remote
@@ -119,38 +120,4 @@ func (r *run) copiesHere() []string {
 		return nil
 	}
 	return []string{string(here[0].Copy)}
-}
-
-// path is grelot path: a local path as others know it, or with --local the other way round.
-func (r *run) path(ctx context.Context, args []string) error {
-	fs := r.flags()
-	local := fs.Bool("local", false, "")
-	rest, err := r.parse(fs, args, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) == 0 {
-		return usagef("name a path: `grelot path <path of this machine>`, or `grelot path --local <path>` for the other way round")
-	}
-	if !*local {
-		if _, err = r.placesOf(ctx, rest); err != nil {
-			return err
-		}
-		return r.shows("path", string(r.asked.paths[0].Path))
-	}
-	res, err := r.paths()
-	if err != nil {
-		return err
-	}
-	typed := res.AsTyped(rest[0])
-	p, err := res.Local(ctx, typed)
-	switch {
-	case errors.Is(err, canon.ErrNotRepoPath):
-		return fmt.Errorf("%s is not below %s, so only the agent who wrote it can read it. Ask it for what stands there", typed, protopath.DefaultRoot)
-	case errors.Is(err, canon.ErrNoClone):
-		return fmt.Errorf("grelot knows no clone of the repository in %s on this machine. Clone it, and run `grelot path` once on a file in it", typed)
-	case err != nil:
-		return err
-	}
-	return r.shows("path", p)
 }

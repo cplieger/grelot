@@ -82,20 +82,7 @@ func TestInput_Matches(t *testing.T) {
 
 // recordFile is a provider whose hooks read each session's record from
 // sessions/<id>.json under REC_DIR, or ~/.rec.
-const recordFile = `name: rec
-detect: {env: [REC_ID]}
-session:
-  env: REC_ID
-  stdin: session_id
-  record:
-    dir_env: REC_DIR
-    dir_default: ~/.rec
-    glob: "sessions/{{.HookSession}}.json"
-    parent: meta.parentSessionId
-    reason: meta.createdReason
-    same_agent: [rewind]
-    same_agent_note: "this chat is a rewind"
-`
+const recordFile = `{"name": "rec", "detect": {"env": ["REC_ID"]}, "session": {"env": "REC_ID", "stdin": "session_id", "record": {"dir_env": "REC_DIR", "dir_default": "~/.rec", "glob": "sessions/{{.HookSession}}.json", "parent": "meta.parentSessionId", "reason": "meta.createdReason", "same_agent": ["rewind"], "same_agent_note": "this chat is a rewind"}}}`
 
 func loadProvider(t *testing.T, name, data string) *provider.Provider {
 	t.Helper()
@@ -177,7 +164,7 @@ func TestClassify(t *testing.T) {
 }
 
 func TestClassify_differingIDsWithoutARecordRunForTheParent(t *testing.T) {
-	p := loadProvider(t, "plain", "name: plain\nsession: {env: PLAIN_ID, stdin: session_id}\n")
+	p := loadProvider(t, "plain", `{"name": "plain", "session": {"env": "PLAIN_ID", "stdin": "session_id"}}`)
 	in, _ := parseInput([]byte(`{"session_id":"other"}`))
 	got := Classify(p, in, "agent_id", Shell{Session: "root"}, NewMarks(t.TempDir(), time.Now))
 	if got.Kind != parent {
@@ -235,17 +222,17 @@ func TestMarks(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
 	m := NewMarks(dir, func() time.Time { return at })
-	if m.Has(MarkOnce, "a") {
+	if m.Has(MarkSessionHooked, "a") {
 		t.Fatal("a fresh mark is set")
 	}
-	m.Set(MarkOnce, "a")
-	if got, ok := m.When(MarkOnce, "a"); !ok || !got.Equal(at) {
+	m.Set(MarkSessionHooked, "a")
+	if got, ok := m.When(MarkSessionHooked, "a"); !ok || !got.Equal(at) {
 		t.Errorf("When = %v, %v; want %v", got, ok, at)
 	}
-	if m.Has(MarkOnce, "b") || m.Has(markReplaced, "a") {
+	if m.Has(MarkSessionHooked, "b") || m.Has(markReplaced, "a") {
 		t.Error("a mark is set for another key or kind")
 	}
-	if !NewMarks(dir, func() time.Time { return at }).Has(MarkOnce, "a") {
+	if !NewMarks(dir, func() time.Time { return at }).Has(MarkSessionHooked, "a") {
 		t.Error("a second process does not see the mark")
 	}
 }
@@ -289,6 +276,18 @@ func TestMarks_Touch(t *testing.T) {
 	}
 }
 
+func TestMarks_value(t *testing.T) {
+	m := NewMarks(t.TempDir(), time.Now)
+	m.SetTo(MarkParent, "helper", "tool:root")
+	m.Set(MarkParent, "other")
+	if got := m.Value(MarkParent, "helper"); got != "tool:root" || !m.Has(MarkParent, "helper") {
+		t.Errorf("Value() = %q, want tool:root", got)
+	}
+	if m.Value(MarkParent, "other") != "" || m.Value(MarkParent, "absent") != "" {
+		t.Error("a mark without a value has one")
+	}
+}
+
 func TestMarks_expireUnpruned(t *testing.T) {
 	at := time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
 	now := at
@@ -306,13 +305,13 @@ func TestMarks_expireUnpruned(t *testing.T) {
 
 func TestMarks_pruneDropsOldMarks(t *testing.T) {
 	m := NewMarks(t.TempDir(), time.Now)
-	m.Set(MarkOnce, "old")
+	m.Set(MarkSessionHooked, "old")
 	old := time.Now().Add(-markLife - time.Hour)
-	if err := os.Chtimes(m.file(MarkOnce, "old"), old, old); err != nil {
+	if err := os.Chtimes(m.file(MarkSessionHooked, "old"), old, old); err != nil {
 		t.Fatal(err)
 	}
-	m.Set(MarkOnce, "new")
-	if m.Has(MarkOnce, "old") || !m.Has(MarkOnce, "new") {
+	m.Set(MarkSessionHooked, "new")
+	if m.Has(MarkSessionHooked, "old") || !m.Has(MarkSessionHooked, "new") {
 		t.Error("prune kept the old mark or dropped the new one")
 	}
 }
@@ -323,8 +322,8 @@ func TestMarks_unwritableDirectoryIsBestEffort(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := NewMarks(file, time.Now)
-	m.Set(MarkOnce, "a")
-	if m.Has(MarkOnce, "a") {
+	m.Set(MarkSessionHooked, "a")
+	if m.Has(MarkSessionHooked, "a") {
 		t.Error("a mark under a file reads as set")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cplieger/grelot/internal/safetext"
 )
@@ -65,7 +66,8 @@ func (p *printer) write(s string) {
 		if r == '\n' || r == '\t' {
 			return r
 		}
-		return []rune(safetext.Line(string(r)))[0]
+		clean, _ := utf8.DecodeRuneInString(safetext.Line(string(r)))
+		return clean
 	}, s))
 }
 
@@ -86,6 +88,8 @@ func (r *run) since(t time.Time) string {
 	d := max(r.Now().Sub(t), 0)
 	n, unit := int(d.Minutes()), "minute"
 	switch {
+	case d < time.Minute:
+		return stamp(t) + " (just now)"
 	case d >= 48*time.Hour:
 		n, unit = int(d.Hours()/24), "day"
 	case d >= 2*time.Hour:

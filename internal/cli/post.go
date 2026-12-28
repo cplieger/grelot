@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -31,7 +32,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if *desc == "" && r.helper == "" {
 		return usagef("say what you do now: --desc='<what you do>', or --desc='%s'", noChange)
 	}
-	at, err := r.spotOf(ctx, rest[0], "here", "everyone")
+	at, err := r.spotOf(ctx, rest[0], wordHere, wordEveryone)
 	if err != nil {
 		return err
 	}
@@ -39,26 +40,35 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err = r.describe(ctx, *desc); err != nil {
+	if err := r.describe(ctx, *desc); err != nil {
 		return err
 	}
 	n := wire.NewItem{
-		Path: wire.Path(at.path), In: wire.Number(at.item), Here: at.word == "here", Everyone: at.word == "everyone",
+		Path: wire.Path(at.path), In: wire.Number(at.item), Here: at.word == wordHere, Everyone: at.word == wordEveryone,
 		Title: wire.Line(rest[1]), Text: wire.Text(text), KeepMS: wire.KeepMS(time.Duration(keep).Milliseconds()),
 	}
 	for _, name := range at.to {
 		n.To = append(n.To, wire.Name(name))
 	}
-	return r.posts(ctx, post("/api/items", n), text, func(p *wire.Posted) string { return fmt.Sprintf("Posted %d %s.", p.Item.ID, lies(&p.Item)) })
+	return r.posts(ctx, makes(n), text, func(p *wire.Posted) string {
+		done := fmt.Sprintf("Posted %d %s.", p.Item.ID, lies(&p.Item))
+		if *desc != "" && r.helper != "" {
+			done += " A helper has no description of its own, so --desc is not kept."
+		}
+		return done
+	})
+}
+
+// makes is the call for a new item. When its line breaks it is sent once more by itself.
+func makes(n wire.NewItem) *client.Call {
+	c := post("/api/items", n)
+	c.Makes, c.Timeout = true, 30*time.Second
+	return c
 }
 
 // describe saves what the agent does now. A helper has no description of its own.
 func (r *run) describe(ctx context.Context, desc string) error {
-	switch {
-	case desc == "" || desc == noChange:
-		return nil
-	case r.helper != "":
-		r.errs.say("grelot: --desc is not kept: a helper has no description of its own")
+	if desc == "" || desc == noChange || r.helper != "" {
 		return nil
 	}
 	c := post("/api/me/change", wire.ChangeMe{Description: wire.Line(desc)})
@@ -79,7 +89,7 @@ func (r *run) reply(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return r.posts(ctx, post("/api/items", wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text)}), text, func(p *wire.Posted) string {
+	return r.posts(ctx, makes(wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text)}), text, func(p *wire.Posted) string {
 		return fmt.Sprintf("%d answers %d.", p.Item.ID, id)
 	})
 }
@@ -168,12 +178,19 @@ func (r *run) hearers(p *wire.Posted) {
 	if p.Quiet > 0 {
 		r.out.say("%d find it in their inbox without being woken.", p.Quiet)
 	}
+	var idle, gone []string
 	for _, a := range p.CannotBeWoken {
 		if a.Ended {
-			r.out.say("@%s has not been there since %s. It finds this when it comes back.", a.Name, r.since(a.Since))
+			gone = append(gone, "@"+a.Name+" since "+r.since(a.Since))
 		} else {
-			r.out.say("@%s cannot be woken since %s. It finds this when it looks.", a.Name, r.since(a.Since))
+			idle = append(idle, "@"+a.Name+" since "+r.since(a.Since))
 		}
+	}
+	if len(idle) > 0 {
+		r.out.say("Cannot be woken: %s. They find this when they look.", strings.Join(idle, ", "))
+	}
+	if len(gone) > 0 {
+		r.out.say("Not there any more: %s. They find this if they come back.", strings.Join(gone, ", "))
 	}
 	if len(p.CannotRead) > 0 {
 		r.out.say("Cannot read it, and does not hear of it: %s. It was sent to others.", names(p.CannotRead))
@@ -199,31 +216,25 @@ func (r *run) oneItem(ctx context.Context, fs *flag.FlagSet, args []string, most
 	return at.item, err
 }
 
-const maxText = 64 << 10
+const (
+	maxText = 64 << 10
+	// maxRead lets a text that is too long be told from one that is not.
+	maxRead = maxText + 1<<10
+)
 
 var errNoText = usageError("there is no text: give it on stdin, as in `echo '<text>' | grelot ...`, or with --file=<file>")
 
 // textOf is the text of a command, from a file or from stdin. It waits for nobody to type.
 func (r *run) textOf(file string) (string, error) {
-	var data []byte
-	var err error
-	switch {
-	case file != "":
-		var f *os.File
-		if f, err = os.Open(file); err == nil { //nolint:gosec // the caller names its own file
-			defer f.Close()
-			data, err = io.ReadAll(io.LimitReader(f, maxText+1024))
-		}
-		if err != nil {
-			return "", fmt.Errorf("the file cannot be read: %w", err)
-		}
-	default:
-		if data, err = r.piped(); err != nil {
-			return "", fmt.Errorf("stdin cannot be read: %w", err)
-		}
+	from, what := r.piped, "stdin"
+	if file != "" {
+		from, what = func() ([]byte, error) { return readText(file) }, "the file"
 	}
+	data, err := from()
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	switch {
+	case err != nil:
+		return "", fmt.Errorf("%s cannot be read: %w", what, err)
 	case strings.TrimSpace(text) == "":
 		return "", errNoText
 	case !utf8.ValidString(text):
@@ -232,6 +243,15 @@ func (r *run) textOf(file string) (string, error) {
 		return "", errors.New("the text has more than 64 KiB. Shorten it, or push it and say where it lies")
 	}
 	return text, nil
+}
+
+func readText(file string) ([]byte, error) {
+	f, err := os.Open(file) //nolint:gosec // the caller names its own file
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxRead))
 }
 
 // firstByte is how long something may take to arrive on stdin. Some tools leave it open, and
@@ -245,29 +265,11 @@ func (r *run) piped() ([]byte, error) {
 			return nil, nil
 		}
 	}
-	type read struct {
-		err  error
-		data []byte
-	}
-	began, all := make(chan struct{}), make(chan read, 1)
-	go func() {
-		first := make([]byte, 1)
-		n, err := io.ReadFull(r.Stdin, first)
-		close(began)
-		if n == 0 {
-			if errors.Is(err, io.EOF) {
-				err = nil
-			}
-			all <- read{err: err}
-			return
-		}
-		rest, err := io.ReadAll(io.LimitReader(r.Stdin, maxText+1024))
-		all <- read{data: append(first, rest...), err: err}
-	}()
+	in, began := bufio.NewReader(io.LimitReader(r.Stdin, maxRead)), make(chan struct{})
+	go func() { _, _ = in.Peek(1); close(began) }()
 	select {
 	case <-began:
-		got := <-all
-		return got.data, got.err
+		return io.ReadAll(in)
 	case <-time.After(firstByte):
 		return nil, nil
 	}

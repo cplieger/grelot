@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -70,16 +70,25 @@ func TestFakeGrelot(t *testing.T) {
 	os.Exit(0)
 }
 
-// fakeCommand runs the test binary as test in place of a program, and
-// fails t unless that program is name run with args.
-func fakeCommand(t *testing.T, test, name string, args ...string) func(ctx context.Context, name string, args ...string) *exec.Cmd {
+// fakeCommand runs the test binary in place of a program: as the new client for its grelot
+// version, and as go for goArgs. It fails t for anything else.
+func fakeCommand(t *testing.T, staged string, goArgs ...string) func(ctx context.Context, name string, args ...string) *exec.Cmd {
 	t.Helper()
-	return func(ctx context.Context, gotName string, gotArgs ...string) *exec.Cmd {
-		if gotName != name || !slices.Equal(gotArgs, args) {
-			t.Errorf("ran %s %q, want %s %q", gotName, gotArgs, name, args)
+	return func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		test := "TestFakeGo"
+		switch {
+		case name == staged && slices.Equal(args, []string{"version"}):
+			test = "TestFakeGrelot"
+		case len(goArgs) == 0 || name != "/opt/go/bin/go" || !slices.Equal(args, goArgs):
+			t.Errorf("ran %s %q", name, args)
 		}
-		return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^" + test + "$", "--"}, gotArgs...)...)
+		return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^" + test + "$", "--"}, args...)...)
 	}
+}
+
+// u42 is where an update of process 42 puts the new program before it takes the place of exe.
+func u42(exe string) string {
+	return filepath.Join(filepath.Dir(exe), ".update-42-"+filepath.Base(exe))
 }
 
 // release serves files under /rel/<target>/: name to body, a missing
@@ -111,11 +120,15 @@ func newUpdater(t *testing.T, ts *httptest.Server, goos string) (*Updater, *byte
 	if err := os.WriteFile(exe, []byte("old"), 0o750); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv(fakeGrelotEnv, "grelot client "+target+"\n")
+	was := movePause
+	movePause = 0
+	t.Cleanup(func() { movePause = was })
 	out := &bytes.Buffer{}
 	return &Updater{
 		Transport: ts.Client().Transport, Release: ts.URL + "/rel/",
 		LookPath: func(string) (string, error) { return "", exec.ErrNotFound },
-		Command:  exec.CommandContext, Out: out,
+		Command:  fakeCommand(t, u42(exe)), Out: out,
 		Exe: exe, GOOS: goos, GOARCH: "amd64", PID: 42,
 		Rename: os.Rename, Now: time.Now,
 	}, out
@@ -155,7 +168,7 @@ func unchanged(t *testing.T, u *Updater) {
 func TestInstallFromTheRelease(t *testing.T) {
 	ts := release(t, map[string]string{"grelot-linux-amd64": "new", "grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")})
 	u, _ := newUpdater(t, ts, "linux")
-	if err := u.Install(t.Context(), plan); err != nil {
+	if _, err := u.Install(t.Context(), plan); err != nil {
 		t.Fatal(err)
 	}
 	if got := body(t, u.Exe); got != "new" {
@@ -178,7 +191,7 @@ func TestInstallRefusesABadDownload(t *testing.T) {
 	} {
 		t.Run(test, func(t *testing.T) {
 			u, _ := newUpdater(t, release(t, tc.files), "linux")
-			if err := u.Install(t.Context(), plan); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := u.Install(t.Context(), plan); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %v, want a refusal naming %q", err, tc.want)
 			}
 			unchanged(t, u)
@@ -217,7 +230,7 @@ func TestInstallRefusesABadBinary(t *testing.T) {
 			t.Cleanup(ts.Close)
 			u, _ := newUpdater(t, ts, "linux")
 			want := strings.Replace(tc.want, "%s", u.Release+target+"/"+name, 1)
-			if err := u.Install(t.Context(), plan); err == nil || !strings.Contains(err.Error(), want) {
+			if _, err := u.Install(t.Context(), plan); err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("error %v, want %q", err, want)
 			}
 			unchanged(t, u)
@@ -242,8 +255,8 @@ func TestInstallWithNoReleaseBinary(t *testing.T) {
 				t.Setenv("GOARCH", "arm64")
 				u, out := newUpdater(t, ts, "linux")
 				u.LookPath = func(string) (string, error) { return "/opt/go/bin/go", nil }
-				u.Command = fakeCommand(t, "TestFakeGo", "/opt/go/bin/go", "install", pkg)
-				if err := u.Install(t.Context(), plan); err != nil {
+				u.Command = fakeCommand(t, u42(u.Exe), "install", pkg)
+				if _, err := u.Install(t.Context(), plan); err != nil {
 					t.Fatalf("%v; output %s", err, out)
 				}
 				if got := body(t, u.Exe); got != "built install "+pkg+" GOFLAGS=-mod=mod GOPROXY=https://proxy.example GOARCH=arm64" {
@@ -258,8 +271,8 @@ func TestInstallWithNoReleaseBinary(t *testing.T) {
 				t.Setenv(fakeGoEnv, "fail")
 				u, out := newUpdater(t, ts, "linux")
 				u.LookPath = func(string) (string, error) { return "/opt/go/bin/go", nil }
-				u.Command = fakeCommand(t, "TestFakeGo", "/opt/go/bin/go", "install", pkg)
-				err := u.Install(t.Context(), plan)
+				u.Command = fakeCommand(t, u42(u.Exe), "install", pkg)
+				_, err := u.Install(t.Context(), plan)
 				if err == nil || err.Error() != "go install "+pkg+" failed (exit status 1); nothing was changed: run go install "+pkg+" yourself to see why" || strings.Contains(out.String(), "proxy text") {
 					t.Errorf("error %v, output %q; want the fixed refusal and none of go's words", err, out)
 				}
@@ -267,7 +280,7 @@ func TestInstallWithNoReleaseBinary(t *testing.T) {
 			})
 			t.Run("no go", func(t *testing.T) {
 				u, _ := newUpdater(t, ts, "linux")
-				err := u.Install(t.Context(), plan)
+				_, err := u.Install(t.Context(), plan)
 				if err == nil || !strings.HasSuffix(err.Error(), "go is not on PATH; with Go installed, run: go install github.com/cplieger/grelot/cmd/grelot@"+target) {
 					t.Errorf("error %v, want it to end with the go install line", err)
 				}
@@ -277,34 +290,36 @@ func TestInstallWithNoReleaseBinary(t *testing.T) {
 	}
 }
 
-// Verify runs the installed client's grelot version with the globals it
-// is given, checks its first line is "grelot client <target>", and answers
-// the local lines before its server line, made safe: never a line from the
-// server's on, nothing when no server line comes, and false when the local
-// lines pass the cap, the first line is another, or the client fails.
-func TestVerify(t *testing.T) {
-	u, _ := newUpdater(t, release(t, nil), "linux")
-	u.Command = fakeCommand(t, "TestFakeGrelot", u.Exe, "--provider", "alpha", "version")
-	long := strings.Repeat("x", maxReport)
-	for _, tc := range []struct {
-		name, prints string
-		want         []string
-		ok           bool
+// "It tries the new program before it throws the old one away": one that does not start never
+// takes the place of the old one. What it says of its own comes back, made safe, up to its
+// line about the server.
+func TestInstall_triesTheNewOne(t *testing.T) {
+	ts := release(t, map[string]string{"grelot-linux-amd64": "new", "grelot-linux-amd64.sha256": sum("new", "grelot-linux-amd64")})
+	for name, tc := range map[string]struct {
+		prints string
+		want   []string
+		runs   bool
 	}{
-		{"the target", "grelot client v1.3.0\nnote \x1b[2J\nsecond note\ngrelot server v1.3.0\x1b[2J\ngrelot: skew line\n", []string{"note  [2J", "second note"}, true},
-		{"no notes", "grelot client v1.3.0\ngrelot server unknown: refused\n", []string{}, true},
-		{"no server line", "grelot client v1.3.0\nstray line\n", nil, true},
-		{"the target alone", "grelot client v1.3.0\n", nil, true},
-		{"a server line past the cap", "grelot client v1.3.0\nnote\ngrelot server " + long + "\n", []string{"note"}, true},
-		{"local lines past the cap", "grelot client v1.3.0\n" + long + "\ngrelot server v1.3.0\n", nil, false},
-		{"another build", "grelot client v1.2.0\ngrelot server v1.3.0\n", nil, false},
-		{"a failing client", "fail", nil, false},
+		"the target":                    {"grelot client v1.3.0\nnote \x1b[2J\nsecond note\ngrelot server v1.3.0\ngrelot: more\n", []string{"note  [2J", "second note"}, true},
+		"the target alone":              {"grelot client v1.3.0\n", nil, true},
+		"it talks without an end":       {"grelot client v1.3.0\n" + strings.Repeat("x", 2*maxReport) + "\n", []string{strings.Repeat("x", maxReport-len("grelot client v1.3.0\n"))}, true},
+		"another version":               {"grelot client v1.2.0\ngrelot server v1.3.0\n", nil, false},
+		"a program that does not start": {"fail", nil, false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
+			u, _ := newUpdater(t, ts, "linux")
 			t.Setenv(fakeGrelotEnv, tc.prints)
-			if got, ok := u.Verify(t.Context(), target, "--provider", "alpha"); ok != tc.ok || !slices.Equal(got, tc.want) {
-				t.Errorf("Verify = %q, %t; want %q, %t", got, ok, tc.want, tc.ok)
+			says, err := u.Install(t.Context(), plan)
+			if tc.runs {
+				if err != nil || !slices.Equal(says, tc.want) || body(t, u.Exe) != "new" {
+					t.Errorf("Install() = %q, %v, and the binary is %q; want %q", says, err, body(t, u.Exe), tc.want)
+				}
+				return
 			}
+			if err == nil || !strings.Contains(err.Error(), "does not run on this machine") || !strings.Contains(err.Error(), "the old one stays") {
+				t.Errorf("Install() = %v, want that the old one stays", err)
+			}
+			unchanged(t, u)
 		})
 	}
 }
@@ -314,7 +329,7 @@ func TestInstallRefusesAPlanThatInstallsNothing(t *testing.T) {
 	u, _ := newUpdater(t, release(t, nil), "linux")
 	same, _ := Decide(target, target, false)
 	for _, p := range []Plan{{Current: "v1.2.0", target: target}, same} {
-		if err := u.Install(t.Context(), p); err == nil || err.Error() != "grelot update has nothing to install" {
+		if _, err := u.Install(t.Context(), p); err == nil || err.Error() != "there is nothing to install" {
 			t.Errorf("Install(%+v) = %v, want a refusal", p, err)
 		}
 	}
@@ -371,44 +386,35 @@ func TestDecide(t *testing.T) {
 }
 
 func TestDiscover(t *testing.T) {
-	for _, tc := range []struct {
-		name, want string
-		answer     http.HandlerFunc
-		err        error
-		text       string
+	for name, tc := range map[string]struct {
+		answer http.HandlerFunc
+		want   string // the version, or what stands in the error
 	}{
-		{"the version", target, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"version":"` + target + `"}`)) }, nil, ""},
-		{"a server before the route", "", http.NotFound, ErrNotPublic, ""},
-		{"a spent limit", "", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }, ErrNotPublic, ""},
-		{"a redirect, never followed", "", func(w http.ResponseWriter, r *http.Request) {
+		"the version": {func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"api":"1.0","app":"` + target + `"}`))
+		}, target},
+		"a server without it": {http.NotFound, "answered 404"},
+		"a redirect, never followed": {func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/elsewhere", http.StatusFound)
-		}, nil, "answered 302"},
-		{"no version", "", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) }, nil, "names no version"},
-		{"an answer over its cap", "", func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(`{"version":"` + target + `"}` + strings.Repeat(" ", maxVersionBody)))
-		}, nil, "is over 4096 bytes"},
+		}, "answered 302"},
+		"no version": {func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) }, "does not say which version"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var mu sync.Mutex
-			var asked []string
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Value
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				mu.Lock()
-				asked = append(asked, r.URL.Path+" "+r.Header.Get("Authorization"))
-				mu.Unlock()
+				asked.Store(r.URL.Path + " " + r.Header.Get("Authorization"))
 				tc.answer(w, r)
 			}))
 			t.Cleanup(ts.Close)
 			got, err := Discover(t.Context(), ts.Client().Transport, ts.URL+"/prefix")
-			switch {
-			case tc.err != nil && !errors.Is(err, tc.err), tc.text != "" && (err == nil || !strings.Contains(err.Error(), tc.text)):
-				t.Errorf("error %v, want %v %q", err, tc.err, tc.text)
-			case got != tc.want:
-				t.Errorf("version %q, want %q", got, tc.want)
+			if err != nil {
+				got = err.Error()
 			}
-			mu.Lock()
-			defer mu.Unlock()
-			if len(asked) != 1 || asked[0] != "/prefix/api/version " {
-				t.Errorf("asked %q, want one GET of /prefix/api/version with no Authorization", asked)
+			if !strings.Contains(got, tc.want) || (err == nil) != (tc.want == target) {
+				t.Errorf("Discover() = %q, %v, want %q", got, err, tc.want)
+			}
+			if asked.Load() != "/prefix/api/version " {
+				t.Errorf("it asked for %q, want /prefix/api/version without a key", asked.Load())
 			}
 		})
 	}
@@ -418,13 +424,13 @@ func TestDiscover(t *testing.T) {
 // certificate holds, which a server chooses, never reach the terminal.
 func TestDiscoverNamesAFailureByItsClass(t *testing.T) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"version":"` + target + `"}`))
+		_, _ = w.Write([]byte(`{"app":"` + target + `"}`))
 	}))
 	t.Cleanup(ts.Close)
 	rt := ts.Client().Transport.(*http.Transport).Clone()
 	rt.TLSClientConfig.ServerName = "grelot.test"
 	_, err := Discover(t.Context(), rt, ts.URL)
-	if err == nil || err.Error() != "grelot update could not reach the server "+ts.URL+": TLS handshake failed" {
+	if err == nil || err.Error() != "the server "+ts.URL+" cannot be reached: TLS handshake failed" {
 		t.Errorf("error %v, want the server and the TLS class alone", err)
 	}
 }
@@ -461,7 +467,7 @@ func TestInstallRefusesARedirectWithoutItsURL(t *testing.T) {
 	}))
 	t.Cleanup(ts.Close)
 	u, _ := newUpdater(t, ts, "linux")
-	err := u.Install(t.Context(), plan)
+	_, err := u.Install(t.Context(), plan)
 	if err == nil || err.Error() != "the download was redirected off GitHub's release hosts; nothing was changed" {
 		t.Errorf("error %v, want the refusal alone", err)
 	}
@@ -483,7 +489,7 @@ func TestReplaceAside(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, "grelot.old-8-123"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := u.Install(t.Context(), plan); err != nil {
+		if _, err := u.Install(t.Context(), plan); err != nil {
 			t.Fatal(err)
 		}
 		entries, _ := os.ReadDir(dir)
@@ -496,19 +502,22 @@ func TestReplaceAside(t *testing.T) {
 			t.Errorf("binary %q, folder %q; want the new binary, this update's aside, the folder and the two unmatched names", got, names)
 		}
 	})
-	// Rename's first call moves the binary aside, its second moves the new
-	// one in and its third puts the old one back.
+	// The first step moves the binary aside, the second the new one in, and the third puts the
+	// old one back.
 	for test, failing := range map[string][]int{"the new one does not move in": {2}, "nor the old one back": {2, 3}} {
 		t.Run(test, func(t *testing.T) {
 			u, _ := newUpdater(t, ts, "windows")
-			calls := 0
 			u.Rename = func(from, to string) error {
-				if calls++; slices.Contains(failing, calls) {
+				step := 1
+				if to == u.Exe {
+					step = map[bool]int{true: 2, false: 3}[from == u42(u.Exe)]
+				}
+				if slices.Contains(failing, step) {
 					return errors.New("denied")
 				}
 				return os.Rename(from, to)
 			}
-			err := u.Install(t.Context(), plan)
+			_, err := u.Install(t.Context(), plan)
 			if len(failing) == 2 {
 				entries, _ := os.ReadDir(filepath.Dir(u.Exe))
 				if len(entries) != 1 {
@@ -527,20 +536,34 @@ func TestReplaceAside(t *testing.T) {
 			noStaged(t, u)
 		})
 	}
+	t.Run("a scanner holds the new one for a while", func(t *testing.T) {
+		u, _ := newUpdater(t, ts, "windows")
+		held := 0
+		u.Rename = func(from, to string) error {
+			if to == u.Exe && held < moveTries-1 {
+				held++
+				return errors.New("the file is in use")
+			}
+			return os.Rename(from, to)
+		}
+		if _, err := u.Install(t.Context(), plan); err != nil || body(t, u.Exe) != "new" {
+			t.Errorf("after %d tries: %v, and the binary is %q", held, err, body(t, u.Exe))
+		}
+	})
 	t.Run("another update holds the lock", func(t *testing.T) {
 		u, _ := newUpdater(t, ts, "windows")
 		lock := filepath.Join(filepath.Dir(u.Exe), ".grelot.update.lock")
 		if err := os.WriteFile(lock, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := u.Install(t.Context(), plan); err == nil || body(t, u.Exe) != "old" {
+		if _, err := u.Install(t.Context(), plan); err == nil || body(t, u.Exe) != "old" {
 			t.Errorf("error %v; want a refusal and the binary unchanged", err)
 		}
 		old := time.Now().Add(-staleLock - time.Minute)
 		if err := os.Chtimes(lock, old, old); err != nil {
 			t.Fatal(err)
 		}
-		if err := u.Install(t.Context(), plan); err != nil || body(t, u.Exe) != "new" {
+		if _, err := u.Install(t.Context(), plan); err != nil || body(t, u.Exe) != "new" {
 			t.Errorf("error %v; want a stale lock taken over", err)
 		}
 	})

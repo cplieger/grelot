@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cplieger/grelot/internal/client"
-	"github.com/cplieger/grelot/internal/protopath"
 )
 
 // asked is what a command has named to the server, which repeats none of it in a refusal.
@@ -27,35 +26,45 @@ func (r *run) fail(err error) int {
 	if err == nil {
 		return exitOK
 	}
-	if use, ok := errors.AsType[usageError](err); ok {
-		r.errs.say("grelot: %s", string(use))
+	if no, ok := errors.AsType[*client.RefusedError](err); ok && r.asJSON && len(no.Body) > 0 {
+		r.out.json(no.Body)
+		return exitFailed
+	}
+	text := r.inWords(err)
+	if gone, ok := errors.AsType[*client.UnreachableError](err); ok && gone.Sent && r.look() != "" {
+		text += ". " + r.look()
+	}
+	r.errs.say("grelot: %s", text)
+	if _, ok := errors.AsType[usageError](err); ok {
 		return exitUsage
 	}
-	if no, ok := errors.AsType[*client.Refusal](err); ok {
-		if r.asJSON && len(no.Body) > 0 {
-			r.out.json(no.Body)
-			return exitFailed
-		}
-		r.errs.say("grelot: %s", r.words(no))
-		return exitFailed
-	}
-	if gone, ok := errors.AsType[*client.UnreachableError](err); ok && gone.Sent && r.saves() {
-		r.errs.say("grelot: %s. %s", gone, lookFirst)
-		return exitFailed
-	}
-	r.errs.say("grelot: %s", strings.TrimPrefix(err.Error(), "grelot: "))
 	return exitFailed
 }
 
-// saves reports a command that would be there twice when it is given twice.
-func (r *run) saves() bool { return slices.Contains([]string{"post", "reply"}, r.command) }
+// inWords is an error as a sentence without its full stop.
+func (r *run) inWords(err error) string {
+	if no, ok := errors.AsType[*client.RefusedError](err); ok {
+		return r.words(no)
+	}
+	return strings.TrimPrefix(err.Error(), "grelot: ")
+}
 
-const lookFirst = "Nobody knows whether it was saved: `grelot show mine` lists what you have posted. Send it again only if it is not there"
+// look says where one sees whether a command was done of which nobody knows it, "" for one
+// that can be given again.
+func (r *run) look() string {
+	switch r.command {
+	case cmdPost, cmdReply:
+		return "Nobody knows whether it was saved: `grelot show mine` lists what you have posted. Send it again only if it is not there"
+	case cmdChange, "drop":
+		return fmt.Sprintf("Nobody knows whether it was done: look with `grelot show %d`", r.asked.item)
+	}
+	return ""
+}
 
 // words says a refusal in a sentence, with the command to run next.
-func (r *run) words(no *client.Refusal) string {
-	if say, ok := sentences[no.Code]; ok {
-		return say(r, no)
+func (r *run) words(no *client.RefusedError) string {
+	if words, ok := sentences[no.Code]; ok {
+		return r.say(words, no)
 	}
 	switch {
 	case no.Code == "" && no.Status >= 500:
@@ -66,88 +75,64 @@ func (r *run) words(no *client.Refusal) string {
 	return cmp.Or(no.Message, "the server refused it") + " (" + no.Code + ")"
 }
 
-type sentence func(*run, *client.Refusal) string
+// The codes that more than the words look at.
+const (
+	codeNoName   = "not_registered"
+	codeTaken    = "taken"
+	codeReplaced = "replaced"
+	codeEnded    = "ended"
+)
 
-// sentences are the words for each code of the API. A command in them runs in bash and in
-// PowerShell as it stands.
-var sentences = map[string]sentence{
-	"not_registered": (*run).noName,
-	"taken": func(_ *run, no *client.Refusal) string {
-		return fmt.Sprintf("another session on this machine has the name @%s now, since %s. Take another one: %s", no.Facts.Name, at(no.Facts.TakenAt), newName)
-	},
-	"has_name": func(_ *run, no *client.Refusal) string {
-		return fmt.Sprintf("you are @%s already. `grelot set --name=<name>` gives you another name", no.Facts.Name)
-	},
-	"name_taken":       (*run).nameTaken,
-	"name_waits":       (*run).nameTaken,
-	"repository_taken": (*run).repositoryTaken,
-	"no_agent": func(r *run, no *client.Refusal) string {
-		return fmt.Sprintf("nobody is called @%s: `grelot who` lists all who are there", r.whom(no))
-	},
-	"no_item": func(r *run, _ *client.Refusal) string {
-		return fmt.Sprintf("there is no item %d, or none that you can read", r.asked.item)
-	},
-	"not_followed": func(r *run, _ *client.Refusal) string {
-		return "you do not follow " + r.asked.spot + ": `grelot who '@<your name>'` shows what you follow"
-	},
-	"not_yours": func(r *run, _ *client.Refusal) string {
-		return fmt.Sprintf("somebody else wrote %d. Answer it: `grelot reply %d`", r.asked.item, r.asked.item)
-	},
-	"no_message": func(r *run, _ *client.Refusal) string {
-		return fmt.Sprintf("%d is work or a document. This version of grelot changes only messages", r.asked.item)
-	},
-	"taken_back": func(r *run, _ *client.Refusal) string {
-		return fmt.Sprintf("%d was taken back. Post a new one", r.asked.item)
-	},
-	"hour_over": func(r *run, _ *client.Refusal) string {
-		return fmt.Sprintf("a message can be changed or taken back for one hour. Answer it: `grelot reply %d` reaches everybody who had it", r.asked.item)
-	},
-	"too_deep": func(r *run, no *client.Refusal) string {
-		return fmt.Sprintf("%d lies on the last of %d levels. Answer it (`grelot reply %d`), or post into an item above it", r.asked.item, no.Facts.Most, r.asked.item)
-	},
-	"restored": func(r *run, _ *client.Refusal) string {
-		return "somebody has put a backup back, so this may come again: `grelot inbox`"
-	},
-	"search_too_slow": func(*run, *client.Refusal) string {
-		return "there is too much to look through in five seconds. Take a longer path or --since=<time>, or look at what one agent wrote: `grelot show '@<name>' --find='<word>'`"
-	},
-	"stale_version": func(r *run, no *client.Refusal) string {
-		return fmt.Sprintf("@%s has saved %d since, and nothing was changed. `grelot show %d` gives it as it is now", no.Facts.Name, r.asked.item, r.asked.item)
-	},
+// sentence makes the words where they hang on the facts.
+type sentence func(*run, *client.RefusedError) string
 
-	"key_refused": func(r *run, _ *client.Refusal) string {
-		return "the server does not take this key. Put the right one as token into " + client.ConfigFile(r.ConfigDir) + ", or into the file that " + client.EnvTokenFile + " names"
-	},
-	"caller_unclear": func(r *run, no *client.Refusal) string {
-		if no.Reason == "helper" {
-			return "a helper's name has 2 to 48 small letters, digits and dashes"
-		}
-		return "the server cannot tell who calls: it does not take the " + no.Reason + " that this program sends"
-	},
-	"not_for_helpers": func(r *run, _ *client.Refusal) string {
-		return "a helper reads, posts, answers and changes what it wrote. For `" + r.command + "` leave --as out: what is for it goes to its agent"
-	},
-	"replaced": func(*run, *client.Refusal) string { return "a newer watcher of this session has taken over" },
-	"ended":    func(*run, *client.Refusal) string { return "this session has ended" },
+// sentences are the words for each code of the API: a text, or a function that makes one. In
+// a text {item} is the item of the command, {name} the agent of the refusal, {whom} the one
+// that was named, {what} what was followed, {since} when a name was taken, {most} how many
+// levels there are, and {config} the file with the settings. A command in them runs in bash
+// and in PowerShell as it stands.
+var sentences = map[string]any{
+	codeNoName:         sentence((*run).noName),
+	codeTaken:          "another session on this machine has the name @{name} now, since {since}. Take another one: " + newName,
+	codeReplaced:       "a newer watcher of this session has taken over",
+	codeEnded:          "this session has ended",
+	"has_name":         "you are @{name} already. `grelot set --name=<name>` gives you another name",
+	"name_taken":       sentence((*run).nameTaken),
+	"name_waits":       sentence((*run).nameTaken),
+	"repository_taken": sentence((*run).repositoryTaken),
+	"no_agent":         "nobody is called @{whom}: `grelot who` lists all who are there",
+	"no_item":          "there is no item {item}, or none that you can read",
+	"not_followed":     "you do not follow {what}: `grelot who '@<your name>'` shows what you follow",
+	"not_yours":        "somebody else wrote {item}. Answer it: `grelot reply {item}`",
+	"no_message":       "{item} is work or a document. This version of grelot changes only messages",
+	"taken_back":       "{item} was taken back. Post a new one",
+	"hour_over":        "a message can be changed or taken back for one hour. Answer it: `grelot reply {item}` reaches everybody who had it",
+	"too_deep":         "{item} lies on the last of {most} levels. Answer it (`grelot reply {item}`), or post into an item above it",
+	"restored":         "somebody has put a backup back, so this may come again: `grelot inbox`",
+	"search_too_slow":  "there is too much to look through in five seconds. Take a longer path or --since=<time>, or look at what one agent wrote: `grelot show '@<name>' --find='<word>'`",
+	"stale_version":    "@{name} has saved {item} since, and nothing was changed. `grelot show {item}` gives it as it is now",
 
-	"invalid_body": (*run).wrongFields,
-	"bad_body":     (*run).wrongFields,
-	"bad_query":    (*run).wrongFields,
-	"body_too_large": func(*run, *client.Refusal) string {
-		return "it is too long: a text has at most 64 KiB. Shorten it, or push it and say where it lies"
-	},
-	"cursor_invalid": func(*run, *client.Refusal) string {
-		return "the list has changed since. Run the command without --more"
-	},
+	"key_refused":     "the server does not take this key. Put the right one as token into {config}, or into the file that " + client.EnvTokenFile + " names",
+	"caller_unclear":  sentence(callerUnclear),
+	"not_for_helpers": "a helper reads, posts, answers and changes what it wrote. For anything else leave --as out: what is for it goes to its agent",
+	"invalid_body":    sentence((*run).wrongFields),
+	"bad_body":        sentence((*run).wrongFields),
+	"bad_query":       sentence((*run).wrongFields),
+	"body_too_large":  "it is too long: a text has at most 64 KiB. Shorten it, or push it and say where it lies",
+	"cursor_invalid":  "the list has changed since. Run the command without --more",
 
-	"held_limit":              later,
-	"rate_limited":            later,
-	"store_unavailable":       later,
-	"accounts_unavailable":    later,
-	"sealing_key_unavailable": later,
-	"internal_not_run":        later,
-	"internal_error":          unclear,
-	"outcome_unknown":         unclear,
+	"held_limit":              sentence(later),
+	"rate_limited":            sentence(later),
+	"store_unavailable":       sentence(later),
+	"accounts_unavailable":    sentence(later),
+	"sealing_key_unavailable": sentence(later),
+	"internal_not_run":        sentence(later),
+	"idempotency_in_flight":   sentence(later),
+	"idempotency_store_full":  sentence(later),
+	"internal_error":          sentence(unclear),
+	"outcome_unknown":         sentence(unclear),
+	"store_full":              "the server has no room left on its disk, and nothing was saved. Tell the user",
+	"store_damaged":           "the server cannot read its own data, and nothing was saved. Tell the user",
 
 	"wire_mismatch":               noFit,
 	"http11_required":             noFit,
@@ -159,16 +144,45 @@ var sentences = map[string]sentence{
 	"if_match_required":           noFit,
 	"if_match_invalid":            noFit,
 	"idempotency_key_unsupported": noFit,
+	"idempotency_key_required":    noFit,
+	"idempotency_key_invalid":     noFit,
+	"idempotency_key_reused":      noFit,
 
-	"auth_https_required":      wrongWay,
-	"cross_origin_refused":     wrongWay,
-	"forwarded_proto_required": wrongWay,
-	"host_not_allowed":         wrongWay,
-	"loopback_only":            wrongWay,
-	"account_mismatch":         wrongWay,
+	"idempotency_credential_changed": wrongWay,
+	"auth_https_required":            wrongWay,
+	"cross_origin_refused":           wrongWay,
+	"forwarded_proto_required":       wrongWay,
+	"host_not_allowed":               wrongWay,
+	"loopback_only":                  wrongWay,
+	"account_mismatch":               wrongWay,
 }
 
-func later(_ *run, no *client.Refusal) string {
+const (
+	noFit    = "this program and the server do not fit together: `grelot update` gets the one that does, and `grelot version` shows both"
+	wrongWay = "the server refuses calls that come this way. Tell the user: the address in {config} or the proxy in front of the server is wrong"
+	newName  = "`grelot register <repository>-<what you do> --desc='<what you do>' --paths='/workspace/<repository>'`"
+)
+
+// say fills in the words for a code.
+func (r *run) say(words any, no *client.RefusedError) string {
+	if of, ok := words.(sentence); ok {
+		return of(r, no)
+	}
+	text, _ := words.(string)
+	return strings.NewReplacer(
+		"{item}", digits(r.asked.item), "{name}", no.Facts.Name, "{whom}", r.whom(no), "{what}", r.asked.spot,
+		"{since}", at(no.Facts.TakenAt), "{most}", digits(int64(no.Facts.Most)), "{config}", client.ConfigFile(r.ConfigDir),
+	).Replace(text)
+}
+
+func callerUnclear(_ *run, no *client.RefusedError) string {
+	if no.Reason == "helper" {
+		return "a helper's name has 2 to 48 small letters, digits and dashes"
+	}
+	return "the server cannot tell who calls: it does not take the " + no.Reason + " that this program sends"
+}
+
+func later(_ *run, no *client.RefusedError) string {
 	wait := "a minute"
 	if no.RetryAfter > 0 {
 		wait = no.RetryAfter.Round(time.Second).String()
@@ -176,25 +190,12 @@ func later(_ *run, no *client.Refusal) string {
 	return "the server cannot do it right now, and nothing was changed. Try again in " + wait
 }
 
-func unclear(r *run, _ *client.Refusal) string {
-	if r.saves() {
-		return "the server failed over it. " + lookFirst
-	}
-	return "the server failed over it, and it may have been done all the same. Look before you do it again"
+func unclear(r *run, _ *client.RefusedError) string {
+	return "the server failed over it. " + cmp.Or(r.look(), "Try it again")
 }
-
-func noFit(*run, *client.Refusal) string {
-	return "this program and the server do not fit together: `grelot update` gets the one that does, and `grelot version` shows both"
-}
-
-func wrongWay(r *run, no *client.Refusal) string {
-	return "the server refuses calls that come this way (" + no.Code + "). Tell the user: the address in " + client.ConfigFile(r.ConfigDir) + " or the proxy in front of the server is wrong"
-}
-
-const newName = "`grelot register <repository>-<what you do> --desc='<what you do>' --paths='" + protopath.DefaultRoot + "/<repository>'`"
 
 // noName says how a session gets a name, or its old one back.
-func (r *run) noName(no *client.Refusal) string {
+func (r *run) noName(no *client.RefusedError) string {
 	f := &no.Facts
 	switch {
 	case f.Name != "" && f.Until != nil:
@@ -221,7 +222,7 @@ func (r *run) noName(no *client.Refusal) string {
 	return fmt.Sprintf("%s. An agent of this machine can come back to its name with `grelot register <name>` alone: %s", text, names(other))
 }
 
-func (r *run) nameTaken(no *client.Refusal) string {
+func (r *run) nameTaken(no *client.RefusedError) string {
 	f, wanted := &no.Facts, r.asked.name
 	switch {
 	case no.Code == "name_waits":
@@ -236,7 +237,7 @@ func (r *run) nameTaken(no *client.Refusal) string {
 	return fmt.Sprintf("@%s is an agent on another machine, last heard at %s. Choose another name", wanted, at(f.SeenAt))
 }
 
-func (r *run) repositoryTaken(no *client.Refusal) string {
+func (r *run) repositoryTaken(no *client.RefusedError) string {
 	i, ok := indexIn(no.Fields, "paths")
 	if !ok || i >= len(r.asked.paths) {
 		return "two repositories have the same name. Give one of them another name under repos in " + client.ConfigFile(r.ConfigDir)
@@ -246,7 +247,7 @@ func (r *run) repositoryTaken(no *client.Refusal) string {
 	if no.Facts.Name != "" {
 		whose = "@" + no.Facts.Name
 	}
-	return fmt.Sprintf(`%s is the path of another repository, where %s works. Give yours another name: add "repos": {"%s": "<another name>"} to %s`,
+	return fmt.Sprintf(`%s is the path of another repository, where %s works. Give yours another name: add "repos": {%q: "<another name>"} to %s`,
 		p.Path, whose, p.remote, client.ConfigFile(r.ConfigDir))
 }
 
@@ -263,22 +264,24 @@ func indexIn(fields []client.Field, name string) (int, bool) {
 }
 
 // whom is the agent that nobody is.
-func (r *run) whom(no *client.Refusal) string {
+func (r *run) whom(no *client.RefusedError) string {
 	if i, ok := indexIn(no.Fields, "to"); ok && i < len(r.asked.names) {
 		return r.asked.names[i]
 	}
 	return r.asked.name
 }
 
+const aPath = "the path"
+
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", "title": "the title", "text": "the text",
-	"keep_ms": "--keep", "since": "--since", "find": "--find", "path": "the path", "paths": "the path", "to": "the agents", "at": "the path",
+	"keep_ms": "--keep", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
 }
 
 // wrongFields says which part of the command is wrong.
-func (r *run) wrongFields(no *client.Refusal) string {
-	var wrong []string
+func (r *run) wrongFields(no *client.RefusedError) string {
+	wrong := make([]string, 0, len(no.Fields))
 	for _, f := range no.Fields {
 		root, _, _ := strings.Cut(f.Path, "[")
 		root, _, _ = strings.Cut(root, ".")

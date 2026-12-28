@@ -36,6 +36,7 @@ type watcher struct {
 	door  *provider.Door
 	wait  wire.Wait
 	data  provider.Data
+	pause time.Duration // the last one, 0 while the server answers
 	fails int
 }
 
@@ -118,61 +119,62 @@ func (w *watcher) orphaned(p *provider.Provider) func() bool {
 
 // goOn waits again and again, until the watcher ends with an *exitError.
 func (w *watcher) goOn(ctx context.Context, orphaned func() bool) error {
-	var until time.Time
+	var until time.Time // for a door that its tool opens again
 	if w.door.Hold > 0 {
 		until = w.Now().Add(w.door.Hold)
 	}
-	pause, silent := watchPause, false
-	for {
-		if orphaned() {
-			return w.end("the program that started it is gone", 0)
-		}
+	for !orphaned() {
 		left := hold
 		if !until.IsZero() {
-			if left = min(hold, until.Sub(w.Now()).Round(time.Millisecond)); left <= 0 {
-				return w.idle()
-			}
+			left = min(hold, until.Sub(w.Now()).Round(time.Millisecond))
+		}
+		if left <= 0 {
+			return w.idle()
 		}
 		got, err := w.once(ctx, left)
-		no, refused := errors.AsType[*client.Refusal](err)
-		switch {
-		case err == nil:
-			pause, silent = watchPause, false
-			if got.Wake != "" {
-				err = w.wake(ctx, got)
-			}
-		case refused && over[no.Code]:
-			return w.end(w.words(no), w.exitOf(no.Code))
-		case ctx.Err() == nil && passes(err):
-			if !silent {
-				silent = true
-				w.errs.say("grelot: %s. This watcher goes on trying", w.said(err))
-			}
-			if !until.IsZero() {
-				pause = min(pause, max(until.Sub(w.Now()), 0))
-			}
-			err = sleep(ctx, pause)
-			pause = min(max(pause, watchPause)*2, watchPauseMost)
+		if err == nil {
+			w.pause = 0
+			err = w.wake(ctx, got)
+		} else {
+			err = w.wrong(ctx, err, until)
 		}
 		if err != nil {
 			return err
 		}
 	}
+	return w.end("the program that started it is gone", exitOK)
 }
 
-func (w *watcher) said(err error) string {
-	if no, ok := errors.AsType[*client.Refusal](err); ok {
-		return w.words(no)
+// wrong ends the watcher, or waits when the error can be gone the next time.
+func (w *watcher) wrong(ctx context.Context, err error, until time.Time) error {
+	if no, ok := errors.AsType[*client.RefusedError](err); ok && over[no.Code] {
+		return w.end(w.words(no), w.exitOf(no.Code))
 	}
-	return err.Error()
+	if ctx.Err() != nil || !passes(err) {
+		return err
+	}
+	return w.rest(ctx, err, until)
+}
+
+// rest waits before the next try, longer each time. It says once what is wrong.
+func (w *watcher) rest(ctx context.Context, err error, until time.Time) error {
+	if w.pause == 0 {
+		w.errs.say("grelot: %s. This watcher goes on trying", w.inWords(err))
+	}
+	w.pause = min(max(2*w.pause, watchPause), watchPauseMost)
+	pause := w.pause
+	if !until.IsZero() {
+		pause = min(pause, max(until.Sub(w.Now()), 0))
+	}
+	return sleep(ctx, pause)
 }
 
 // over are the refusals that end a watcher for good.
-var over = map[string]bool{"replaced": true, "ended": true, "not_registered": true, "taken": true}
+var over = map[string]bool{codeReplaced: true, codeEnded: true, codeNoName: true, codeTaken: true}
 
 // exitOf is 0 when another watcher or nobody goes on, and nothing is to be done.
 func (w *watcher) exitOf(code string) int {
-	if code == "replaced" || code == "ended" {
+	if code == codeReplaced || code == codeEnded {
 		return 0
 	}
 	return w.door.EndExit
@@ -183,7 +185,7 @@ func passes(err error) bool {
 	if _, ok := errors.AsType[*client.UnreachableError](err); ok {
 		return true
 	}
-	no, ok := errors.AsType[*client.Refusal](err)
+	no, ok := errors.AsType[*client.RefusedError](err)
 	return ok && (no.Status == http.StatusTooManyRequests || no.Status >= 500)
 }
 
@@ -207,8 +209,12 @@ func (w *watcher) once(ctx context.Context, long time.Duration) (got wire.Waited
 	return got, err
 }
 
-// wake hands a wake to the agent. A watcher that prints one line and exits ends with it.
+// wake hands a wake to the agent, if there is one. A watcher that prints one line and exits
+// ends with it.
 func (w *watcher) wake(ctx context.Context, got wire.Waited) error {
+	if got.Wake == "" {
+		return nil
+	}
 	w.wait.Got = wire.Mark(got.Wake)
 	var s wire.Status
 	if got.Status != nil {
@@ -251,7 +257,7 @@ func (w *watcher) end(why string, code int) error {
 	}
 	text, err := w.door.RenderEnd(&w.data)
 	if err == nil {
-		err = w.prints(text, map[string]any{"ended": why})
+		err = w.prints(text, map[string]any{codeEnded: why})
 	}
 	if err != nil {
 		return err

@@ -86,7 +86,7 @@ func (r *run) me(ctx context.Context, path string, body any) error {
 		return err
 	}
 	r.agent(&got.Agent, true)
-	if r.command == "register" {
+	if r.command == cmdRegister {
 		r.out.say("The manual is `grelot help`, if you have not read it.")
 	}
 	return nil
@@ -100,21 +100,21 @@ func (r *run) who(ctx context.Context, args []string) error {
 	}
 	c := get("/api/agents", "limit", "200")
 	if len(rest) > 0 {
-		at, err := r.spotOf(ctx, rest[0], "here")
+		at, wrong := r.spotOf(ctx, rest[0], wordHere)
 		switch {
-		case err != nil:
-			return err
+		case wrong != nil:
+			return wrong
 		case at.item != 0 || len(at.to) > 1:
 			return usagef("`grelot who` takes a path, one agent as '@<name>', or here")
 		case at.word != "":
-			c.Query.Set("here", "true")
+			c.Query.Set(wordHere, "true")
 		case len(at.to) == 1:
 			c.Query.Set("name", at.to[0])
 		default:
-			c.Query.Set("path", at.path)
+			c.Query.Set(wordPath, at.path)
 		}
 	}
-	all, err := everything[wire.Agent](ctx, r, c)
+	all, err := r.agents(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -124,7 +124,7 @@ func (r *run) who(ctx context.Context, args []string) error {
 	r.status(all.Status)
 	for i := range all.Items {
 		a := &all.Items[i]
-		r.agent(a, all.Status != nil && a.Name == strings.Split(all.Status.Name, "/")[0])
+		r.agent(a, a.Name == myself(all.Status))
 	}
 	if len(all.Items) == 0 {
 		r.out.say("Nobody is there%s.", map[bool]string{true: " by that name", false: ""}[c.Query.Has("name")])
@@ -140,20 +140,18 @@ type page[T any] struct {
 	Total      int64  `json:"total"`
 }
 
-// everything reads a list to its end.
-func everything[T any](ctx context.Context, r *run, c *client.Call) (all page[T], err error) {
-	for {
-		var p page[T]
+// agents reads a list of agents to its end.
+func (r *run) agents(ctx context.Context, c *client.Call) (all page[wire.Agent], err error) {
+	for more := true; more; more = all.NextCursor != "" {
+		c.Query.Set("cursor", all.NextCursor)
+		var p page[wire.Agent]
 		if _, err = r.ask(ctx, c, &p); err != nil {
 			return all, err
 		}
 		p.Items = append(all.Items, p.Items...)
 		all = p
-		if p.NextCursor == "" {
-			return all, nil
-		}
-		c.Query.Set("cursor", p.NextCursor)
 	}
+	return all, nil
 }
 
 // agent shows an agent.
@@ -219,7 +217,7 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	r.asked.spot = at.String()
 	c := post("/api/follows/add", wire.Spot{Path: wire.Path(at.path), Item: wire.Number(at.item)})
 	if *stop {
-		c = get("/api/follows", "path", at.path, "item", digits(at.item))
+		c = get("/api/follows", wordPath, at.path, "item", digits(at.item))
 		c.Method = "DELETE"
 	}
 	c.Repeats = true
@@ -237,15 +235,6 @@ func (r *run) follow(ctx context.Context, args []string) error {
 	if len(got.Follows) > 0 {
 		r.out.say("You follow: %s", followed(got.Follows))
 	}
-	return nil
-}
-
-// shows prints one value.
-func (r *run) shows(name, value string) error {
-	if r.asJSON {
-		return r.outJSON(map[string]string{name: value})
-	}
-	r.out.say("%s", value)
 	return nil
 }
 

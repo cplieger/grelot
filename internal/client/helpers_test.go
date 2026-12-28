@@ -25,7 +25,7 @@ func env(kv ...string) func(string) (string, bool) {
 	}
 }
 
-func noHostname() (string, error) { return "", os.ErrNotExist }
+func hostname() (string, error) { return "box", nil }
 
 // writeConfig writes content as the client config under a fresh config dir
 // with mode, and returns the dir.
@@ -50,7 +50,7 @@ func providerSet(t *testing.T, kv ...string) *provider.Set {
 	t.Helper()
 	fsys := fstest.MapFS{}
 	for i := 0; i+1 < len(kv); i += 2 {
-		fsys[kv[i]+".yaml"] = &fstest.MapFile{Data: []byte(kv[i+1])}
+		fsys[kv[i]+".json"] = &fstest.MapFile{Data: []byte(kv[i+1])}
 	}
 	s, err := provider.LoadSet(fsys)
 	if err != nil {

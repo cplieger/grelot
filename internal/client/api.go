@@ -2,7 +2,9 @@ package client
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,8 +29,10 @@ const (
 	// maxResponse holds a page of the inbox with a text of 64 KiB, however it is written in
 	// JSON, several times over.
 	maxResponse = 8 << 20
-	// retryDelay is the first pause before a repeat. A command waits for it.
+	// retryDelay is the first pause before a repeat, and retryMost the longest. A command
+	// waits for it.
 	retryDelay = 250 * time.Millisecond
+	retryMost  = 2 * time.Second
 )
 
 // API makes the calls of one command.
@@ -87,12 +91,15 @@ type Call struct {
 	Timeout time.Duration
 	// Repeats says that a second time changes nothing more.
 	Repeats bool
+	// Makes says that a second time would make it twice. It is sent with a key by which the
+	// server knows it again.
+	Makes bool
 	// Passive says that the program asks by itself, and nobody looks at what comes.
 	Passive bool
 }
 
-// Refusal is an answer of the server that says no.
-type Refusal struct {
+// RefusedError is an answer of the server that says no.
+type RefusedError struct {
 	// Code is empty when something else than grelot has answered, such as a proxy.
 	Code       string  `json:"code"`
 	Message    string  `json:"message"`
@@ -114,7 +121,7 @@ type Field struct {
 	Code string `json:"code"`
 }
 
-func (r *Refusal) Error() string { return "the server refused the call: " + r.Code }
+func (r *RefusedError) Error() string { return "the server refused the call: " + r.Code }
 
 // UnreachableError is a call the server never answered. Its text names the server's address
 // as the config has it and the class of the failure, never the error's own text, which can
@@ -134,24 +141,25 @@ func (e *UnreachableError) Error() string {
 }
 
 // Do makes a call and reads its answer into out, where that is not nil. It returns the
-// answer as it came. A refusal is a *Refusal, a call without an answer an
+// answer as it came. A refusal is a *RefusedError, a call without an answer an
 // *UnreachableError, and the end of ctx its own error.
 func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
-	timeout := c.Timeout
-	if timeout <= 0 {
-		timeout = defaultTimeout
-	}
-	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	callCtx, cancel := context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout))
 	defer cancel()
-	pause := retryDelay
-	for n := 1; ; n++ {
-		body, err := a.try(callCtx, c)
+	t := &tries{Call: c, pause: retryDelay}
+	if c.Makes {
+		t.key = `"` + rand.Text() + `"`
+	}
+	for {
+		body, err := a.try(callCtx, t)
 		if err != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if wait, again := c.again(err, pause); again && !a.Once && n < maxAttempts && sleep(callCtx, wait) == nil {
-			pause *= 2
+		if wait, again := t.again(err); again && !a.Once && sleep(callCtx, wait) == nil {
 			continue
+		}
+		if gone, ok := errors.AsType[*UnreachableError](err); ok {
+			gone.Sent = gone.Sent || t.sent
 		}
 		if err == nil && out != nil && json.Unmarshal(body, out) != nil {
 			err = errors.New("the server's answer is not what this program reads: grelot version shows whether the two fit together")
@@ -160,22 +168,54 @@ func (a *API) Do(ctx context.Context, c *Call, out any) ([]byte, error) {
 	}
 }
 
+// tries is one call with its repeats.
+type tries struct {
+	*Call
+	key   string // by which the server knows a repeat
+	count int
+	pause time.Duration
+	sent  bool // the server may have one of them
+}
+
 // again reports whether a call is made once more after an error, and when.
-func (c *Call) again(err error, pause time.Duration) (wait time.Duration, again bool) {
-	repeats := c.Repeats || c.Method == http.MethodGet
+func (t *tries) again(err error) (wait time.Duration, again bool) {
+	repeats := t.Repeats || t.Method == http.MethodGet
+	t.count++
+	wait, t.pause = jitter(t.pause), min(2*t.pause, retryMost)
 	if gone, ok := errors.AsType[*UnreachableError](err); ok {
-		return jitter(pause), gone.failure.transient() && (repeats || !gone.Sent)
+		return wait, t.afterSilence(gone, repeats)
 	}
-	if no, ok := errors.AsType[*Refusal](err); ok {
-		return max(no.RetryAfter, jitter(pause)), retryStatus(no.Status) && (repeats || nothingRan[no.Code])
+	no, ok := errors.AsType[*RefusedError](err)
+	switch {
+	case !ok:
+		return 0, false
+	case no.Code == "idempotency_in_flight": // the first of them still runs
+		return retryMost / 2, true
 	}
-	return 0, false
+	return max(no.RetryAfter, wait), t.count < maxAttempts && retryStatus(no.Status) && (repeats || nothingRan[no.Code])
+}
+
+// afterSilence is again for a call that nobody answered. One that makes something is sent
+// once more when its line broke, and is then tried until its time is over: the server may be
+// starting again.
+func (t *tries) afterSilence(gone *UnreachableError, repeats bool) bool {
+	before := t.sent
+	t.sent = t.sent || gone.Sent
+	if t.Makes && t.sent {
+		return (!before || !gone.Sent) && (gone.failure.transient() || gone.failure == failDeadline)
+	}
+	return gone.failure.transient() && t.count < maxAttempts && (repeats || !gone.Sent)
 }
 
 // nothingRan are the refusals of a server that will do it in a moment.
 var nothingRan = map[string]bool{"store_unavailable": true, "accounts_unavailable": true, "internal_not_run": true}
 
-func (a *API) try(ctx context.Context, c *Call) ([]byte, error) {
+func (a *API) try(ctx context.Context, c *tries) ([]byte, error) {
+	if c.Makes { // leave time for the repeat
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout)/2)
+		defer cancel()
+	}
 	var sent atomic.Bool
 	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sent.Store(true) }}
 	req, err := a.request(httptrace.WithClientTrace(ctx, trace), c)
@@ -198,7 +238,7 @@ func (a *API) try(ctx context.Context, c *Call) ([]byte, error) {
 		return body, a.refusal(resp, body)
 	}
 	if v := resp.Header.Get(headerWire); v != "" && !Fits(v) {
-		return body, &Refusal{Code: "wire_mismatch", Status: resp.StatusCode, Body: body}
+		return body, &RefusedError{Code: "wire_mismatch", Status: resp.StatusCode, Body: body}
 	}
 	return body, nil
 }
@@ -219,7 +259,7 @@ func Fits(v string) bool {
 	return theirs == ours && theirsToo >= oursToo
 }
 
-func (a *API) request(ctx context.Context, c *Call) (*http.Request, error) {
+func (a *API) request(ctx context.Context, c *tries) (*http.Request, error) {
 	u := a.server + c.Path
 	if len(c.Query) > 0 {
 		u += "?" + c.Query.Encode()
@@ -246,6 +286,7 @@ func (a *API) request(ctx context.Context, c *Call) (*http.Request, error) {
 	set(wire.HeaderMachine, a.Machine)
 	set(wire.HeaderSession, a.Session)
 	set(wire.HeaderAs, a.As)
+	set("Idempotency-Key", c.key)
 	if c.Body != nil {
 		set("Content-Type", "application/json")
 	}
@@ -260,14 +301,14 @@ func (a *API) request(ctx context.Context, c *Call) (*http.Request, error) {
 
 // refusal reads an answer that says no. What it says is taken without the key, which a proxy
 // can send back.
-func (a *API) refusal(resp *http.Response, body []byte) *Refusal {
-	r := &Refusal{}
+func (a *API) refusal(resp *http.Response, body []byte) *RefusedError {
+	r := &RefusedError{}
 	var said struct {
-		*Refusal
+		*RefusedError
 		Detail       json.RawMessage `json:"detail"`
 		RetryAfterMS int64           `json:"retry_after_ms"`
 	}
-	said.Refusal = r
+	said.RefusedError = r
 	if json.Unmarshal(body, &said) != nil {
 		r.Code = ""
 	}

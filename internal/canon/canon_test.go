@@ -1,12 +1,9 @@
 package canon
 
 import (
-	"context"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +32,7 @@ func TestPath_oneFileFromThreeClones(t *testing.T) {
 	writeFile(t, filepath.Join(container, "engine.go"))
 	laptop := filepath.Join(base, "home", "u", "src", "toolbelt")
 	gitRepo(t, laptop, "origin", "git@GitHub.com:cplieger/toolbelt")
-	r := New("/workspace", nil, nil)
+	r := New("/workspace", nil)
 	for _, local := range []string{
 		filepath.Join(container, "engine.go"),
 		filepath.Join(laptop, "engine.go"), // not written yet
@@ -68,7 +65,7 @@ func TestPath_cloneWithNoRemoteIsLocal(t *testing.T) {
 	dir := filepath.Join(tempDir(t), "notes")
 	gitRepo(t, dir)
 	file := filepath.Join(dir, "todo.md")
-	loc, err := New("/workspace", nil, nil).Path(t.Context(), file)
+	loc, err := New("/workspace", nil).Path(t.Context(), file)
 	if want := outsideForm(file); err != nil || loc.Canonical != want {
 		t.Errorf("got %q, %v; want the local path %q", loc.Canonical, err, want)
 	}
@@ -86,7 +83,7 @@ func TestTarget_relativeNeedsAnExistingPathInAClone(t *testing.T) {
 	writeFile(t, filepath.Join(base, "notes", "todo.md"))
 	gitRepo(t, filepath.Join(base, "local"))
 	writeFile(t, filepath.Join(base, "local", "x.md"))
-	r := New("/workspace", nil, nil)
+	r := New("/workspace", nil)
 
 	t.Chdir(clone)
 	for local, want := range map[string]string{".": "/workspace/toolbelt", "internal/a.go": "/workspace/toolbelt/internal/a.go"} {
@@ -132,7 +129,7 @@ func TestPath_remoteChoice(t *testing.T) {
 			if want == "" {
 				want = outsideForm(file)
 			}
-			loc, err := New("/workspace", nil, nil).Path(t.Context(), file)
+			loc, err := New("/workspace", nil).Path(t.Context(), file)
 			if err != nil || loc.Canonical != want {
 				t.Errorf("got %q, %v; want %q", loc.Canonical, err, want)
 			}
@@ -144,7 +141,7 @@ func TestPath_alias(t *testing.T) {
 	isolateGit(t)
 	dir := filepath.Join(tempDir(t), "docs")
 	gitRepo(t, dir, "origin", "git@gitlab.example.com:team/docs.git")
-	r := New("/workspace", map[string]string{"gitlab.example.com/team/docs": "team-docs"}, nil)
+	r := New("/workspace", map[string]string{"gitlab.example.com/team/docs": "team-docs"})
 	loc, err := r.Path(t.Context(), filepath.Join(dir, "README.md"))
 	if err != nil || loc.Canonical != "/workspace/team-docs/README.md" {
 		t.Errorf("got %q, %v; want /workspace/team-docs/README.md", loc.Canonical, err)
@@ -154,7 +151,7 @@ func TestPath_alias(t *testing.T) {
 func TestPath_outsideAClone(t *testing.T) {
 	isolateGit(t)
 	base := tempDir(t)
-	r := New("/workspace", nil, nil)
+	r := New("/workspace", nil)
 	loc, err := r.Path(t.Context(), filepath.Join(base, "a", "..", "b", "f.txt"))
 	if want := outsideForm(filepath.Join(base, "b", "f.txt")); err != nil || loc.Canonical != want || loc.Clone != nil {
 		t.Errorf("cleaned: got %+v, %v; want %q", loc, err, want)
@@ -252,40 +249,6 @@ func TestPath_msysRewriteIsUndone(t *testing.T) {
 			}
 		})
 	}
-	r := gitBash("MINGW64")
-	if _, err := r.Local(t.Context(), r.AsTyped(git+"/workspace/toolbelt/a.go")); !errors.Is(err, ErrNoClone) {
-		t.Errorf("Local of a rewritten repo path: got %v; want ErrNoClone", err)
-	}
-}
-
-// grelot path --local /workspace/grelot/README.md, typed in Git Bash with
-// MSYS_NO_PATHCONV unset, reaches grelot as the first argument below.
-func TestLocal_msysRewriteIsUndone(t *testing.T) {
-	const (
-		git    = "C:/Program Files/Git"
-		arg    = git + "/workspace/grelot/README.md"
-		clone  = "D:/src/grelot"
-		remote = "https://github.com/cplieger/grelot.git"
-	)
-	r := windowsResolver("/workspace", fakeGit{clone: {Toplevel: clone, Remote: remote}}, []string{"C:/", git, "D:/", clone}, []string{git + msysMarker})
-	r.msys = "MINGW64"
-	if got := r.AsTyped(arg); got != "/workspace/grelot/README.md" {
-		t.Errorf("AsTyped(%q) = %q, want /workspace/grelot/README.md", arg, got)
-	}
-	if got := r.AsTyped("/workspace/grelot/README.md"); got != "/workspace/grelot/README.md" {
-		t.Errorf("AsTyped of an unrewritten path = %q, want it unchanged", got)
-	}
-	r.clones = NewClones(t.TempDir())
-	norm, _ := NormalizeRemote(remote)
-	r.clones.record(norm, clone)
-	got, err := r.Local(t.Context(), r.AsTyped(arg))
-	if want := filepath.FromSlash(clone + "/README.md"); err != nil || got != want {
-		t.Errorf("Local(%q) = %q, %v; want %q", arg, got, err, want)
-	}
-	r.msys = ""
-	if got := r.AsTyped(arg); got != arg {
-		t.Errorf("AsTyped outside an MSYS shell = %q, want %q unchanged", got, arg)
-	}
 }
 
 func TestPath_ignoresAGitDirFromTheEnvironment(t *testing.T) {
@@ -297,7 +260,7 @@ func TestPath_ignoresAGitDirFromTheEnvironment(t *testing.T) {
 	gitRepo(t, dir, "origin", "https://github.com/cplieger/toolbelt")
 	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
 	t.Setenv("GIT_WORK_TREE", other)
-	loc, err := New("/workspace", nil, nil).Path(t.Context(), filepath.Join(dir, "f.go"))
+	loc, err := New("/workspace", nil).Path(t.Context(), filepath.Join(dir, "f.go"))
 	if err != nil || loc.Canonical != "/workspace/toolbelt/f.go" {
 		t.Errorf("got %q, %v; want /workspace/toolbelt/f.go", loc.Canonical, err)
 	}
@@ -307,7 +270,7 @@ func TestPath_brokenRepositoryIsAnError(t *testing.T) {
 	isolateGit(t)
 	dir := tempDir(t)
 	writeFile(t, filepath.Join(dir, ".git"))
-	if loc, err := New("/workspace", nil, nil).Path(t.Context(), filepath.Join(dir, "f.go")); err == nil {
+	if loc, err := New("/workspace", nil).Path(t.Context(), filepath.Join(dir, "f.go")); err == nil {
 		t.Errorf("got %+v and no error for a repository git cannot read", loc)
 	}
 }
@@ -321,7 +284,7 @@ func TestPath_checkoutPerWorktreeAndCopy(t *testing.T) {
 	linked := filepath.Join(base, "toolbelt-wt")
 	git(t, primary, "worktree", "add", "-q", linked)
 
-	r := New("/workspace", nil, nil)
+	r := New("/workspace", nil)
 	ids := map[string]string{}
 	for _, dir := range []string{primary, linked} {
 		loc, err := r.Path(t.Context(), filepath.Join(dir, "f.go"))
@@ -349,108 +312,5 @@ func TestPath_checkoutPerWorktreeAndCopy(t *testing.T) {
 	}
 	if got := where.Checkout(t.Context(), loc.Clone.GitDir, loc.Clone.Toplevel); got == "" || got == ids[primaryGit] {
 		t.Errorf("copy: id %q, original %q", got, ids[primaryGit])
-	}
-}
-
-// countingGit answers WorkTree from wts, an error for any other directory,
-// and counts the calls per directory.
-type countingGit struct {
-	wts   fakeGit
-	calls map[string]int
-}
-
-func (g *countingGit) WorkTree(_ context.Context, dir string) (workTree, bool, error) {
-	g.calls[dir]++
-	wt, ok := g.wts[dir]
-	if !ok {
-		return workTree{}, false, errors.New("git rev-parse failed")
-	}
-	return wt, true, nil
-}
-
-func TestPaths_asksGitOncePerDirectory(t *testing.T) {
-	wt := workTree{Toplevel: "C:/src/toolbelt", GitDir: "C:/src/toolbelt/.git", Remote: "git@github.com:cplieger/toolbelt.git"}
-	sub := wt
-	sub.Prefix = "internal/"
-	g := &countingGit{wts: fakeGit{"C:/src/toolbelt": wt, "C:/src/toolbelt/internal": sub}, calls: map[string]int{}}
-	r := windowsResolver("/workspace", nil, []string{"C:/", "C:/src", "C:/src/toolbelt", "C:/src/toolbelt/internal", "C:/broken"}, nil)
-	r.git = g
-	locals := []string{`C:\src\toolbelt\a.go`, `C:\broken\x.go`, `C:\src\toolbelt\internal\b.go`, `C:\src\toolbelt\c.go`, `C:\src\toolbelt\internal\d.go`}
-	var got []string
-	for loc, err := range r.Paths(t.Context(), locals) {
-		if err != nil {
-			got = append(got, "error")
-			continue
-		}
-		got = append(got, loc.Canonical)
-	}
-	want := []string{"/workspace/toolbelt/a.go", "error", "/workspace/toolbelt/internal/b.go", "/workspace/toolbelt/c.go", "/workspace/toolbelt/internal/d.go"}
-	if !slices.Equal(got, want) {
-		t.Errorf("Paths = %q, want %q", got, want)
-	}
-	if want := map[string]int{"C:/src/toolbelt": 1, "C:/src/toolbelt/internal": 1, "C:/broken": 1}; !maps.Equal(g.calls, want) {
-		t.Errorf("git asked %v, want each directory once", g.calls)
-	}
-	t.Run("a stop ends the walk", func(t *testing.T) {
-		n := 0
-		for range r.Paths(t.Context(), locals) {
-			n++
-			break
-		}
-		if n != 1 {
-			t.Errorf("yielded %d after a break, want 1", n)
-		}
-	})
-}
-
-// A rooted path with no drive, \x, is on the folder's drive or share, never
-// under the folder: Rust's Path::join, which Codex's apply_patch resolves
-// with, keeps only the folder's prefix for one
-// (https://doc.rust-lang.org/std/path/struct.PathBuf.html#method.push).
-func TestFrom_placesAFileAsItsToolDoes(t *testing.T) {
-	win := windowsResolver("/workspace", fakeGit{}, nil, nil)
-	unix := &Resolver{system: "linux", root: "/workspace"}
-	for _, c := range []struct {
-		r               *Resolver
-		name, file, dir string
-		want            string
-	}{
-		{win, "a drive path", "C:/Users/me/work/a.go", `D:\x`, "C:/Users/me/work/a.go"},
-		{win, "a drive path with backslashes", `C:\Users\me\work\a.go`, "", `C:\Users\me\work\a.go`},
-		{win, "a UNC path", `\\server\share\a.go`, "", `\\server\share\a.go`},
-		{win, "a rooted path on the folder's drive", "/workspace/grelot/a.go", `D:\Users\me\work`, "D:/workspace/grelot/a.go"},
-		{win, "a rooted path with backslashes", `\workspace\grelot\a.go`, `C:\Users\me`, "C:/workspace/grelot/a.go"},
-		{win, "a relative path under the folder", "internal/a.go", `C:\Users\me\work`, "C:/Users/me/work/internal/a.go"},
-		{win, "a relative path under a share", "internal/a.go", `\\server\share\work`, "//server/share/work/internal/a.go"},
-		{win, "a rooted path on the folder's share", "/workspace/a.go", `\\server\share\work`, "//server/share/workspace/a.go"},
-		{win, "a relative path under a verbatim drive", "a.go", `\\?\C:\Users\me`, "//?/C:/Users/me/a.go"},
-		{win, "a rooted path on a verbatim drive", "/workspace/a.go", `\\?\C:\Users\me`, "//?/C:/workspace/a.go"},
-		{win, "a rooted path on a verbatim share", "/workspace/a.go", `\\?\UNC\server\share\x`, "//?/UNC/server/share/workspace/a.go"},
-		{win, "a rooted path on a device drive", "/workspace/a.go", `\\.\D:\x`, "//./D:/workspace/a.go"},
-		{win, "a drive-relative path", "C:foo", `D:\x`, "C:foo"},
-		{unix, "an absolute path", "/workspace/grelot/a.go", "/home/me", "/workspace/grelot/a.go"},
-		{unix, "a relative path under the folder", "internal/../a.go", "/home/me/work", "/home/me/work/a.go"},
-	} {
-		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
-			if got, ok := c.r.From(c.file, c.dir); !ok || got != c.want {
-				t.Errorf("From(%q, %q) = %q, %v; want %q", c.file, c.dir, got, ok, c.want)
-			}
-		})
-	}
-	for _, c := range []struct {
-		r               *Resolver
-		name, file, dir string
-	}{
-		{win, "a relative path with no folder", "internal/a.go", ""},
-		{win, "a rooted path with no folder", "/workspace/grelot/a.go", ""},
-		{win, "a rooted path from a folder with no drive", "/workspace/grelot/a.go", "/srv/work"},
-		{win, "a rooted path from a server with no share", "/workspace/grelot/a.go", `\\server`},
-		{unix, "a relative path with no folder", "a.go", ""},
-	} {
-		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
-			if got, ok := c.r.From(c.file, c.dir); ok {
-				t.Errorf("From(%q, %q) = %q, true; want no file", c.file, c.dir, got)
-			}
-		})
 	}
 }

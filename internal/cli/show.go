@@ -19,46 +19,54 @@ import (
 
 // show is grelot show: an item with all that lies in it, or a list.
 func (r *run) show(ctx context.Context, args []string) error {
-	fs := r.flags()
+	opts := r.flags()
 	var since span
-	fs.Var(&since, "since", "")
-	find, folder, more := fs.String("find", "", ""), fs.String("to", "", ""), fs.String("more", "", "")
-	rest, err := r.parse(fs, args, 1)
+	opts.Var(&since, "since", "")
+	find, folder, more := opts.String("find", "", ""), opts.String("to", "", ""), opts.String("more", "", "")
+	rest, err := r.parse(opts, args, 1)
 	if err != nil {
 		return err
 	}
 	if len(rest) == 0 {
 		return usagef("name what to show: a number, a path, '@<name>', everyone or mine")
 	}
-	at, err := r.spotOf(ctx, rest[0], "everyone", "mine")
-	switch {
-	case err != nil:
+	at, err := r.spotOf(ctx, rest[0], wordEveryone, wordMine)
+	if err != nil {
 		return err
-	case at.item == 0 && *folder != "":
-		return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
-	case at.item != 0 && *folder != "":
-		return r.writeOut(ctx, at.item, *folder)
-	case at.item != 0 && (*find != "" || since != 0):
-		return usagef("--find and --since look through a list: a path, '@<name>', everyone or mine")
-	case at.item != 0:
-		return r.showItem(ctx, at.item, *more)
-	case len(at.to) > 1:
-		return usagef("name one agent: `grelot show '@<name>'`")
 	}
-	if at.word == "mine" {
+	if at.item == 0 {
+		if *folder != "" {
+			return usagef("--to writes one item: `grelot show <number> --to=<folder>`")
+		}
+		l := listing{find: *find, more: *more}
+		if since != 0 {
+			l.since = r.Now().Add(-time.Duration(since)).UTC().Format(time.RFC3339)
+		}
+		return r.showList(ctx, at, l)
+	}
+	switch {
+	case *find != "" || since != 0:
+		return usagef("--find and --since look through a list: a path, '@<name>', everyone or mine")
+	case *folder != "":
+		return r.writeOut(ctx, at.item, *folder)
+	}
+	return r.showItem(ctx, at.item, *more)
+}
+
+// showList shows what lies at a place, what was sent to everyone, or what an agent wrote and
+// was sent.
+func (r *run) showList(ctx context.Context, at spot, l listing) (err error) {
+	switch {
+	case at.word == wordMine:
 		if at.to, err = r.whoIAm(ctx); err != nil {
 			return err
 		}
-	}
-	l := listing{find: *find, more: *more}
-	if since != 0 {
-		l.since = r.Now().Add(-time.Duration(since)).UTC().Format(time.RFC3339)
-	}
-	switch {
-	case at.word == "everyone":
-		return r.list(ctx, l.of("everyone", "true", "sent to everyone"))
+	case at.word == wordEveryone:
+		return r.list(ctx, l.of(wordEveryone, "true", "sent to everyone"))
 	case len(at.to) == 0:
 		return r.list(ctx, l.of("at", at.path, "at "+at.path))
+	case len(at.to) > 1:
+		return usagef("name one agent: `grelot show '@<name>'`")
 	}
 	who := at.to[0]
 	r.asked.name = who
@@ -140,7 +148,7 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	if p.NextCursor == "" {
 		return
 	}
-	command := r.self() + " show " + map[string]string{"at": "'" + l.what + "'", "everyone": "everyone"}[l.which]
+	command := r.self() + " show " + map[string]string{"at": "'" + l.what + "'", wordEveryone: wordEveryone}[l.which]
 	if l.which == "by" || l.which == "with" {
 		command += "'@" + l.what + "'"
 	}
@@ -155,11 +163,11 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	what, n, _ := strings.Cut(more, "-")
 	from, err := strconv.Atoi(cmp.Or(n, "0"))
-	if err != nil || more != "" && what != "line" && what != "item" {
+	if err != nil || more != "" && what != moreLine && what != moreItem {
 		return usagef("--more takes only what grelot has printed there")
 	}
 	c := get(itemPath(id))
-	if what == "item" {
+	if what == moreItem {
 		c.Query.Set("after", n)
 	}
 	var got wire.Shown
@@ -169,7 +177,7 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	}
 	r.ofOthers(myself(got.Status), append([]wire.Item{got.Item}, got.Inside...))
 	room := r.room()
-	if what != "item" {
+	if what != moreItem {
 		why := ""
 		if e := got.Item.EndsAt; e != nil {
 			why = "goes " + stamp(*e)
@@ -179,7 +187,7 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 		}
 		r.whole(&got.Item, why, from, room)
 	}
-	if what == "line" {
+	if what == moreLine {
 		return nil
 	}
 	r.inside(&got, room)
@@ -196,26 +204,22 @@ func (r *run) inside(got *wire.Shown, room int) {
 	next := got.Next
 	for i := range got.Inside {
 		in := &got.Inside[i]
-		words := fmt.Sprintf("  %d @%s, %s", in.ID, in.Author, stamp(in.CreatedAt))
+		about := ""
 		if in.Answers != 0 && in.Answers != got.Item.ID {
-			words += fmt.Sprintf(", answers %d", in.Answers)
+			about = fmt.Sprintf(", answers %d", in.Answers)
 		}
-		first := cmp.Or(in.Title, firstLine(in.Text), "(no text)")
-		if in.TakenBack {
-			first = "(taken back)"
-		}
-		words += ": " + short(first, 300)
-		if int(in.TextBytes) > len(first) {
+		words, shown := inOneLine(in, about, 300)
+		if int(in.TextBytes) > shown {
 			words += fmt.Sprintf(" [`grelot show %d`]", in.ID)
 		}
 		if room -= len([]rune(words)); room < 0 && i > 0 {
 			next = got.Inside[i-1].ID
 			break
 		}
-		r.out.say("%s", words)
+		r.out.say("  %s", words)
 	}
 	if next != 0 {
-		r.out.say("  The next ones: `%s`", r.more(got.Item.ID, "item", int(next)))
+		r.out.say("  The next ones: `%s`", r.more(got.Item.ID, moreItem, int(next)))
 	}
 }
 
@@ -238,7 +242,7 @@ func (r *run) readers(all []wire.Reader) {
 
 // marked is the first line of a file that show --to wrote: which item it is, and in which
 // state.
-var marked = regexp.MustCompile(`^<!-- grelot ([0-9]+) ([A-Za-z0-9_.:-]+) -->\r?\n`)
+var marked = regexp.MustCompile(`^<!-- grelot (\d+) ([A-Za-z0-9_.:-]+) -->\r?\n`)
 
 // writeOut writes an item as a file into a folder.
 func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
@@ -248,7 +252,7 @@ func (r *run) writeOut(ctx context.Context, id int64, folder string) error {
 		return err
 	}
 	file := filepath.Join(folder, fmt.Sprintf("%d-%s.md", id, fileName(got.Item.Title)))
-	if err := os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // the caller's own folder, for its own tools
+	if err = os.MkdirAll(folder, 0o755); err != nil { //nolint:gosec // the caller's own folder, for its own tools
 		return fmt.Errorf("the folder cannot be made: %w", err)
 	}
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // as above

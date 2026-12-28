@@ -83,8 +83,8 @@ func (r *run) calls() (*client.API, error) {
 		return nil, err
 	}
 	if r.session == "" {
-		p, err := r.provider()
-		if err != nil {
+		var p *provider.Provider
+		if p, err = r.provider(); err != nil {
 			return nil, err
 		}
 		if r.session, err = client.Session(p, r.Lookup); err != nil {
@@ -172,7 +172,7 @@ func (r *run) stands(s *wire.Status) string {
 	}
 	for _, a := range s.Asks {
 		if a == wire.AskDescription {
-			parts = append(parts, "is it still true what you say you do? `grelot set --desc='<what you do>'`, or `grelot set --desc='"+noChange+"'` if it is")
+			parts = append(parts, "is it still true what you say you do? `grelot set --desc='<what you do>'`, or `grelot set --desc='no change'` if it is")
 		}
 	}
 	if fix := r.hooksLost(); fix != "" {
@@ -236,7 +236,7 @@ func (r *run) paths() (*canon.Resolver, error) {
 		if err != nil {
 			return nil, err
 		}
-		r.resolver = canon.New(protopath.DefaultRoot, cfg.Repos, canon.NewClones(r.ConfigDir))
+		r.resolver = canon.New(protopath.DefaultRoot, cfg.Repos)
 	}
 	return r.resolver, nil
 }

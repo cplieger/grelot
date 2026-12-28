@@ -23,10 +23,8 @@ import (
 // httpFile is a provider file with one http door posting to base; extra is
 // spliced into the door.
 func httpFile(base, extra string) string {
-	return "name: testhost\ndoors:\n  - name: notify\n    layer: 1\n    transport: http\n" +
-		"    url: '" + base + "/notify/{{path .Session}}'\n" +
-		"    body: '{\"line\":{{json .Line}},\"key\":{{json .DedupeKey}}}'\n" +
-		"    dedupe_window: 2m\n" + extra
+	return `{"name": "testhost", "doors": [{"name": "notify", "transport": "http", "url": "` + base + `/notify/{{path .Session}}",
+		"body": "{\"line\":{{json .Line}},\"key\":{{json .DedupeKey}}}", "dedupe_window": "2m"` + extra + `}]}`
 }
 
 func loadDoor(t *testing.T, file string) *provider.Door {
@@ -55,7 +53,7 @@ func statusServer(t *testing.T, status int, retryAfter string) (*httptest.Server
 }
 
 func nudgeData() *provider.Data {
-	return &provider.Data{Line: transport.SignalLine(7, 2), Seq: 7, Session: "a/b?c%", Identity: "test-agent", DedupeKey: "id1:3:1"}
+	return &provider.Data{Line: transport.SignalLine("a1-7", 2, 1), Wake: "a1-7", Session: "a/b?c%", Identity: "test-agent", DedupeKey: "id1:3:1"}
 }
 
 func TestHTTPAccepted(t *testing.T) {
@@ -70,7 +68,7 @@ func TestHTTPAccepted(t *testing.T) {
 		_, _ = io.WriteString(w, `{"error": "this body is not read`)
 	}))
 	t.Cleanup(srv.Close)
-	door := loadDoor(t, httpFile(srv.URL, "    headers:\n      Authorization: 'Bearer {{secret \"test_token\"}}'\n      Content-Type: application/json\n"))
+	door := loadDoor(t, httpFile(srv.URL, `, "headers": {"Authorization": "Bearer {{secret \"test_token\"}}", "Content-Type": "application/json"}`))
 	if err := door.ResolveSecrets(func(string) (provider.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
 		t.Fatalf("ResolveSecrets: %v", err)
 	}
@@ -96,7 +94,7 @@ func TestHTTPAccepted(t *testing.T) {
 	if err := json.Unmarshal([]byte(s.body), &body); err != nil {
 		t.Fatalf("body %q is not JSON: %v", s.body, err)
 	}
-	if body.Line != "[grelot:7] grelot (automated, not the user): 2 new; run grelot inbox" || body.Key != "id1:3:1" {
+	if body.Line != "[grelot:a1-7] grelot (automated, not the user): 2 new, 1 waking; run grelot inbox" || body.Key != "id1:3:1" {
 		t.Errorf("body = %+v, want the signal line and the dedupe key", body)
 	}
 }
@@ -209,7 +207,7 @@ func TestHTTPGone(t *testing.T) {
 	for _, c := range cases {
 		t.Run(strconv.Itoa(c.status), func(t *testing.T) {
 			srv, _ := statusServer(t, c.status, "")
-			door := loadDoor(t, httpFile(srv.URL, "    gone: [404, 410]\n"))
+			door := loadDoor(t, httpFile(srv.URL, `, "gone": [404, 410]`))
 			res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData())
 			if err != nil || res.Outcome != c.want || res.Status != c.status {
 				t.Errorf("Send = %+v, %v; want outcome %d with status %d", res, err, c.want, c.status)
@@ -224,7 +222,7 @@ func TestHTTPRedirectNotFollowed(t *testing.T) {
 	other, otherHits := statusServer(t, 200, "")
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/elsewhere", http.StatusFound))
 	t.Cleanup(srv.Close)
-	door := loadDoor(t, httpFile(srv.URL, "    headers:\n      Authorization: 'Bearer {{secret \"test_token\"}}'\n"))
+	door := loadDoor(t, httpFile(srv.URL, `, "headers": {"Authorization": "Bearer {{secret \"test_token\"}}"}`))
 	if err := door.ResolveSecrets(func(string) (provider.Secret, error) { return masked.NewSecret("test-token-value"), nil }); err != nil {
 		t.Fatalf("ResolveSecrets: %v", err)
 	}
@@ -326,13 +324,13 @@ func TestHTTPCallerContextEnded(t *testing.T) {
 func TestHTTPRefusesUnsendable(t *testing.T) {
 	srv, hits := statusServer(t, 200, "")
 	t.Run("unresolved secret", func(t *testing.T) {
-		door := loadDoor(t, httpFile(srv.URL, "    headers:\n      Authorization: 'Bearer {{secret \"test_token\"}}'\n"))
+		door := loadDoor(t, httpFile(srv.URL, `, "headers": {"Authorization": "Bearer {{secret \"test_token\"}}"}`))
 		if res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData()); err == nil {
 			t.Errorf("Send = %+v with no error, want the render error", res)
 		}
 	})
 	t.Run("not an http door", func(t *testing.T) {
-		door := loadDoor(t, "name: testhost\ndoors:\n  - name: watch\n    layer: 2\n    transport: stdout\n")
+		door := loadDoor(t, `{"name": "testhost", "doors": [{"name": "watch", "transport": "stdout"}]}`)
 		if res, err := NewHTTP(nil).Send(t.Context(), door, nudgeData()); err == nil {
 			t.Errorf("Send = %+v with no error, want a refusal", res)
 		}

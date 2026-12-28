@@ -12,15 +12,8 @@ import (
 )
 
 func TestLoadConfig_full(t *testing.T) {
-	dir := writeConfig(t, `server: https://grelot.example.com/
-token: "  test-token  "
-host: laptop
-provider: alpha
-repos:
-  git@GitLab.Example.com:team/docs.git: team-docs
-  https://github.com/owner/tool: tool-fork
-`, 0o600)
-	cfg, err := LoadConfig(dir, env(), noHostname)
+	dir := writeConfig(t, `{"server": "https://grelot.example.com/", "token": "  test-token  ", "provider": "alpha", "repos": {"git@GitLab.Example.com:team/docs.git": "team-docs", "https://github.com/owner/tool": "tool-fork"}, "machine": "laptop"}`, 0o600)
+	cfg, err := LoadConfig(dir, env(), hostname)
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -30,8 +23,8 @@ repos:
 	if cfg.Token != "test-token" {
 		t.Errorf("Token = %q, want it trimmed", cfg.Token)
 	}
-	if cfg.Host != "laptop" || cfg.Provider != "alpha" {
-		t.Errorf("Host, Provider = %q, %q; want laptop, alpha", cfg.Host, cfg.Provider)
+	if cfg.Machine != "laptop" || cfg.Provider != "alpha" {
+		t.Errorf("Machine, Provider = %q, %q; want laptop, alpha", cfg.Machine, cfg.Provider)
 	}
 	want := map[string]string{"gitlab.example.com/team/docs": "team-docs", "github.com/owner/tool": "tool-fork"}
 	if !maps.Equal(cfg.Repos, want) {
@@ -42,23 +35,23 @@ repos:
 // The server trims only ASCII spaces and tabs from its token, so a config
 // token ending in another space must reach the header with it.
 func TestLoadConfig_tokenKeepsANonASCIISpace(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example\ntoken: \"test-token\\u00a0\"\n", 0o600)
-	cfg, err := LoadConfig(dir, env(), noHostname)
+	dir := writeConfig(t, `{"server": "https://g.example", "token": "test-token\u00a0"}`, 0o600)
+	cfg, err := LoadConfig(dir, env(), hostname)
 	if err != nil || cfg.Token != "test-token\u00a0" {
 		t.Errorf("LoadConfig = %+v, %v; want token test-token followed by U+00A0", cfg, err)
 	}
 }
 
-// A config.yaml in UTF-16 with its byte order mark, as Windows PowerShell
+// A config.json in UTF-16 with its byte order mark, as Windows PowerShell
 // 5.1 writes one, reads as its UTF-8 text.
 func TestLoadConfig_readsUTF16(t *testing.T) {
 	for name, order := range map[string]binary.AppendByteOrder{"little-endian": binary.LittleEndian, "big-endian": binary.BigEndian} {
 		t.Run(name, func(t *testing.T) {
 			data := order.AppendUint16(nil, 0xfeff)
-			for _, u := range utf16.Encode([]rune("server: https://grelot.example.com\r\ntoken: test-token\r\n")) {
+			for _, u := range utf16.Encode([]rune(`{"server": "https://grelot.example.com", "token": "test-token"}`)) {
 				data = order.AppendUint16(data, u)
 			}
-			cfg, err := LoadConfig(writeConfig(t, string(data), 0o600), env(), noHostname)
+			cfg, err := LoadConfig(writeConfig(t, string(data), 0o600), env(), hostname)
 			if err != nil || cfg.Server != "https://grelot.example.com" || cfg.Token != "test-token" {
 				t.Errorf("LoadConfig = %+v, %v; want the server and token", cfg, err)
 			}
@@ -66,14 +59,14 @@ func TestLoadConfig_readsUTF16(t *testing.T) {
 	}
 }
 
-func TestLoadConfig_hostDefaultsToHostname(t *testing.T) {
-	dir := writeConfig(t, "server: http://127.0.0.1:9737\ntoken: test-token\n", 0o600)
+func TestLoadConfig_machineDefaultsToHostname(t *testing.T) {
+	dir := writeConfig(t, `{"server": "http://127.0.0.1:9737", "token": "test-token"}`, 0o600)
 	cfg, err := LoadConfig(dir, env(), func() (string, error) { return "box", nil })
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if cfg.Host != "box" {
-		t.Errorf("Host = %q, want the hostname box", cfg.Host)
+	if cfg.Machine != "box" {
+		t.Errorf("Machine = %q, want the hostname box", cfg.Machine)
 	}
 }
 
@@ -83,8 +76,8 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("wins over the config's token", func(t *testing.T) {
-		dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), noHostname)
+		dir := writeConfig(t, `{"server": "https://g.example", "token": "config-token"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), hostname)
 		if err != nil {
 			t.Fatalf("LoadConfig: %v", err)
 		}
@@ -93,8 +86,8 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 		}
 	})
 	t.Run("alone", func(t *testing.T) {
-		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), noHostname)
+		dir := writeConfig(t, `{"server": "https://g.example"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, tokenFile), hostname)
 		if err != nil || cfg.Token != "file-token" {
 			t.Errorf("LoadConfig = %+v, %v; want token file-token", cfg, err)
 		}
@@ -104,8 +97,8 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 		if err := os.WriteFile(padded, []byte("  file-token \n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, padded), noHostname)
+		dir := writeConfig(t, `{"server": "https://g.example"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, padded), hostname)
 		if err != nil || cfg.Token != "file-token" {
 			t.Errorf("LoadConfig = %+v, %v; want file-token, the form the header carries", cfg, err)
 		}
@@ -115,8 +108,8 @@ func TestLoadConfig_tokenFile(t *testing.T) {
 		if err := os.WriteFile(long, []byte(strings.Repeat("t", 70000)), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		dir := writeConfig(t, "server: https://g.example\n", 0o600)
-		cfg, err := LoadConfig(dir, env(EnvTokenFile, long), noHostname)
+		dir := writeConfig(t, `{"server": "https://g.example"}`, 0o600)
+		cfg, err := LoadConfig(dir, env(EnvTokenFile, long), hostname)
 		if err != nil || len(cfg.Token) != 70000 {
 			t.Errorf("LoadConfig: %v; want the whole 70000-byte token", err)
 		}
@@ -200,20 +193,20 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 	const fallback = "or unset " + EnvTokenFile + " to use the config file's token"
 	// Only a config token that loads on its own is a way out; a blank one, or
 	// one a header cannot carry, would fail the next load.
-	yamlTokens := []struct {
+	ownTokens := []struct {
 		name, line string
 		loads      bool
 	}{
 		{"none", "", false},
-		{"usable", "token: config-token\n", true},
-		{"blank", "token: '  '\n", false},
-		{"two lines", "token: \"config-token\\nX-Injected: 1\"\n", false},
+		{"usable", `, "token": "config-token"`, true},
+		{"blank", `, "token": "  "`, false},
+		{"two lines", `, "token": "config-token\nX-Injected: 1"`, false},
 	}
 	for _, c := range cases {
-		for _, yt := range yamlTokens {
+		for _, yt := range ownTokens {
 			t.Run(fmt.Sprintf("%s/config token %s", c.name, yt.name), func(t *testing.T) {
-				dir := writeConfig(t, "server: https://g.example\n"+yt.line, 0o600)
-				_, err := LoadConfig(dir, env(EnvTokenFile, c.value), noHostname)
+				dir := writeConfig(t, `{"server": "https://g.example"`+yt.line+`}`, 0o600)
+				_, err := LoadConfig(dir, env(EnvTokenFile, c.value), hostname)
 				if err == nil {
 					t.Fatal("LoadConfig succeeded, want a refusal")
 				}
@@ -236,8 +229,8 @@ func TestLoadConfig_tokenFileRefusals(t *testing.T) {
 // GRELOT_TOKEN is the server's variable: a client that inherits it, beside
 // a config token, still sends the config token.
 func TestLoadConfig_ignoresTheServerTokenVariable(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example\ntoken: config-token\n", 0o600)
-	cfg, err := LoadConfig(dir, env(string(tokenKey), "server-token"), noHostname)
+	dir := writeConfig(t, `{"server": "https://g.example", "token": "config-token"}`, 0o600)
+	cfg, err := LoadConfig(dir, env(string(tokenKey), "server-token"), hostname)
 	if err != nil || cfg.Token != "config-token" {
 		t.Errorf("LoadConfig = %+v, %v; want the config token, with %s ignored", cfg, err, tokenKey)
 	}
@@ -245,11 +238,11 @@ func TestLoadConfig_ignoresTheServerTokenVariable(t *testing.T) {
 
 func TestLoadConfig_missingFileNamesItAndTheKeys(t *testing.T) {
 	dir := t.TempDir()
-	_, err := LoadConfig(dir, env(), noHostname)
+	_, err := LoadConfig(dir, env(), hostname)
 	if err == nil {
 		t.Fatal("LoadConfig with no file succeeded")
 	}
-	for _, want := range []string{ConfigFile(dir), "server:", "token:", "grelot help"} {
+	for _, want := range []string{ConfigFile(dir), `"server"`, `"token"`} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %q, want it to name %q", err, want)
 		}
@@ -260,38 +253,39 @@ func TestLoadConfig_refusals(t *testing.T) {
 	cases := []struct {
 		name, content, want string
 	}{
-		{"no server", "token: test-token\n", "server is missing"},
-		{"another scheme", "server: ftp://g.example\ntoken: t\n", "not an http or https URL"},
-		{"no host", "server: https://\ntoken: t\n", "not an http or https URL"},
-		{"a user", "server: https://me:sentinel-pw-91c@g.example\ntoken: t\n", "not an http or https URL"},
-		{"a query", "server: https://g.example/?x=sentinel-pw-91c\ntoken: t\n", "not an http or https URL"},
-		{"a fragment", "server: https://g.example/#x\ntoken: t\n", "not an http or https URL"},
-		{"an empty query", "server: https://g.example/?\ntoken: t\n", "not an http or https URL"},
-		{"an empty fragment", "server: https://g.example/#\ntoken: t\n", "not an http or https URL"},
-		{"a host that is not ASCII", "server: https://bücher.example\ntoken: t\n", "not ASCII"},
-		{"no token", "server: https://g.example\n", "token is missing"},
-		{"a blank token", "server: https://g.example\ntoken: '  '\n", "token is missing"},
-		{"a token a header cannot carry", "server: https://g.example\ntoken: \"sentinel-pw-91c\\nX-Injected: 1\"\n", "token holds a character a header value cannot carry"},
-		{"a token with a DEL byte", "server: https://g.example\ntoken: \"sentinel-pw-91c\\x7f\"\n", "token holds a character a header value cannot carry"},
-		{"an unknown key", "server: https://g.example\ntoken: t\nroot: /workspace\n", "root"},
-		{"a second document", "server: https://g.example\ntoken: t\n---\nhost: x\n", "document"},
-		{"an environment reference", "server: https://g.example\ntoken: ${GRELOT_SECRET}\n", "${GRELOT_SECRET}"},
-		{"a repo remote with no host", "server: https://g.example\ntoken: t\nrepos: {/srv/git/docs: docs}\n", `remote named "docs"`},
-		{"a repo remote with a user and no host", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@/o/docs': docs}\n", `remote named "docs"`},
-		{"a repo name refused under a remote with a user", "server: https://g.example\ntoken: t\nrepos: {'https://me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
-		{"a repo name refused under a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': '..'}\n", `remote named ".."`},
-		{"an empty repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: ''}\n", "one path component"},
-		{"a dot-dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '..'}\n", "one path component"},
-		{"a dot repo name", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: '.'}\n", "one path component"},
-		{"a repo name with a slash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: team/docs}\n", "one path component"},
-		{"a repo name with a backslash", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: 'team\\docs'}\n", "one path component"},
-		{"two spellings with two names", "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: a, 'git@github.com:o/docs.git': b}\n", "two spellings"},
-		{"two spellings of a scheme-less remote with a user", "server: https://g.example\ntoken: t\nrepos: {'me:sentinel-pw-91c@github.com/o/docs': a, 'me:sentinel-pw-91c@github.com/o/docs.git': b}\n", "two spellings"},
+		{"no server", `{"token": "test-token"}`, "server is missing"},
+		{"another scheme", `{"server": "ftp://g.example", "token": "t"}`, "not an http or https URL"},
+		{"no host", `{"server": "https://", "token": "t"}`, "not an http or https URL"},
+		{"a user", `{"server": "https://me:sentinel-pw-91c@g.example", "token": "t"}`, "not an http or https URL"},
+		{"a query", `{"server": "https://g.example/?x=sentinel-pw-91c", "token": "t"}`, "not an http or https URL"},
+		{"a fragment", `{"server": "https://g.example/#x", "token": "t"}`, "not an http or https URL"},
+		{"an empty query", `{"server": "https://g.example/?", "token": "t"}`, "not an http or https URL"},
+		{"an empty fragment", `{"server": "https://g.example/#", "token": "t"}`, "not an http or https URL"},
+		{"a host that is not ASCII", `{"server": "https://bücher.example", "token": "t"}`, "not ASCII"},
+		{"no token", `{"server": "https://g.example"}`, "token is missing"},
+		{"a blank token", `{"server": "https://g.example", "token": "  "}`, "token is missing"},
+		{"a token a header cannot carry", `{"server": "https://g.example", "token": "sentinel-pw-91c\nX-Injected: 1"}`, "token holds a character a header value cannot carry"},
+		{"a token with a DEL byte", `{"server": "https://g.example", "token": "sentinel-pw-91c\u007f"}`, "token holds a character a header value cannot carry"},
+		{"an unknown key", `{"server": "https://g.example", "token": "t", "root": "/workspace"}`, "root"},
+		{"YAML", "server: https://g.example\ntoken: sentinel-pw-91c\n", "line 1 is not JSON"},
+		{"a machine on two lines", `{"server": "https://g.example", "token": "t", "machine": "a\nb"}`, "machine is a name"},
+		{"an environment reference", `{"server": "https://g.example", "token": "${GRELOT_SECRET}"}`, "${GRELOT_SECRET}"},
+		{"a repo remote with no host", `{"server": "https://g.example", "token": "t", "repos": {"/srv/git/docs": "docs"}}`, `remote named "docs"`},
+		{"a repo remote with a user and no host", `{"server": "https://g.example", "token": "t", "repos": {"https://me:sentinel-pw-91c@/o/docs": "docs"}}`, `remote named "docs"`},
+		{"a repo name refused under a remote with a user", `{"server": "https://g.example", "token": "t", "repos": {"https://me:sentinel-pw-91c@github.com/o/docs": ".."}}`, `remote named ".."`},
+		{"a repo name refused under a scheme-less remote with a user", `{"server": "https://g.example", "token": "t", "repos": {"me:sentinel-pw-91c@github.com/o/docs": ".."}}`, `remote named ".."`},
+		{"an empty repo name", `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": ""}}`, "one path component"},
+		{"a dot-dot repo name", `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": ".."}}`, "one path component"},
+		{"a dot repo name", `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": "."}}`, "one path component"},
+		{"a repo name with a slash", `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": "team/docs"}}`, "one path component"},
+		{"a repo name with a backslash", `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": "team\\docs"}}`, "one path component"},
+		{"two spellings with two names", `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": "a", "git@github.com:o/docs.git": "b"}}`, "two spellings"},
+		{"two spellings of a scheme-less remote with a user", `{"server": "https://g.example", "token": "t", "repos": {"me:sentinel-pw-91c@github.com/o/docs": "a", "me:sentinel-pw-91c@github.com/o/docs.git": "b"}}`, "two spellings"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := writeConfig(t, c.content, 0o600)
-			_, err := LoadConfig(dir, env(), noHostname)
+			_, err := LoadConfig(dir, env(), hostname)
 			if err == nil {
 				t.Fatal("LoadConfig succeeded, want a refusal")
 			}
@@ -306,8 +300,8 @@ func TestLoadConfig_refusals(t *testing.T) {
 }
 
 func TestLoadConfig_twoSpellingsWithOneNameAccepted(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example\ntoken: t\nrepos: {github.com/o/docs: d, 'git@github.com:o/docs.git': d}\n", 0o600)
-	cfg, err := LoadConfig(dir, env(), noHostname)
+	dir := writeConfig(t, `{"server": "https://g.example", "token": "t", "repos": {"github.com/o/docs": "d", "git@github.com:o/docs.git": "d"}}`, 0o600)
+	cfg, err := LoadConfig(dir, env(), hostname)
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
@@ -316,16 +310,26 @@ func TestLoadConfig_twoSpellingsWithOneNameAccepted(t *testing.T) {
 	}
 }
 
-// LoadSettings reads the server and the provider with no token: a config
-// with none, or one whose token file would not load, still names both,
-// and a server LoadConfig refuses is refused the same way.
-func TestLoadSettings(t *testing.T) {
-	dir := writeConfig(t, "server: https://g.example/\nprovider: ' alpha '\n", 0o600)
-	if got, err := LoadSettings(dir); err != nil || got != (Settings{Server: "https://g.example", Provider: "alpha"}) {
-		t.Errorf("LoadSettings = %+v, %v; want the server with no trailing slash and the provider trimmed", got, err)
+func TestLoadConfig_noMachine(t *testing.T) {
+	dir := writeConfig(t, `{"server": "https://g.example", "token": "t"}`, 0o600)
+	_, err := LoadConfig(dir, env(), func() (string, error) { return "", os.ErrNotExist })
+	if err == nil || !strings.Contains(err.Error(), `add "machine": "<name>"`) {
+		t.Errorf("err = %v, want the line to add", err)
 	}
-	dir = writeConfig(t, "server: https://g.example/?q\ntoken: t\n", 0o600)
-	if _, err := LoadSettings(dir); err == nil || !strings.Contains(err.Error(), "no user, query or fragment") {
-		t.Errorf("err = %v, want the server refusal", err)
+}
+
+// "A file of version 1 is refused with one sentence that says what to write."
+func TestLoadConfig_ofVersion1(t *testing.T) {
+	dir := t.TempDir()
+	old := strings.TrimSuffix(ConfigFile(dir), "json") + "yaml"
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("server: https://g.example\ntoken: sentinel-pw-91c\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadConfig(dir, env(), hostname)
+	if err == nil || !strings.Contains(err.Error(), "config.yaml is of version 1: write "+form) || strings.Contains(err.Error(), "sentinel") {
+		t.Errorf("err = %v, want what to write into %s", err, ConfigFile(dir))
 	}
 }

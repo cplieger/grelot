@@ -38,7 +38,7 @@ func newScanHost(t *testing.T) scanHost {
 	writeFile(t, filepath.Join(h.subflux, "pkg", "y.go"))
 	h.notes = h.root + "/_scratch/notes.md"
 	writeFile(t, h.notes)
-	h.r = New(h.root, nil, nil)
+	h.r = New(h.root, nil)
 	h.r.home, h.r.temp = h.home, h.temp
 	return h
 }

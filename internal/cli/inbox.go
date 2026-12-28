@@ -40,7 +40,7 @@ func (r *run) inbox(ctx context.Context, args []string) error {
 	}
 	if r.asJSON {
 		r.out.json(body)
-	} else if err = r.showInbox(ctx, in, *again); err != nil {
+	} else if err := r.showInbox(ctx, in, *again); err != nil {
 		return err
 	}
 	if in.Page == "" {
@@ -127,7 +127,7 @@ func (r *run) length(in *wire.Inbox) int {
 // reasons say why something came.
 var reasons = map[wire.Why]string{
 	"sent": "sent to you", "answered": "answers you", "named": "names you", "keeps": "lies in what is yours",
-	"follows": "you follow this", "added": "added to what you had", "path": "new where you work",
+	"follows": "you follow this", "added": "added to what you had", wordPath: "new where you work",
 	"changed": "changed since you had it", "takenback": "taken back since you had it",
 }
 
