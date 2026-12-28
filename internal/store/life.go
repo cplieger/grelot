@@ -100,12 +100,14 @@ func (s *Store) Reachable(ctx context.Context, on Session) (int64, error) {
 }
 
 // Unreachable notes that nothing is there any more to wake the agent of a session. over
-// says that the session has ended, and the turn that ran in it.
+// says that the session has ended, with the turn that ran in it: nobody reacts to its last
+// wake any more, so there is another one when it comes back.
 func (s *Store) Unreachable(ctx context.Context, on Session, over bool) error {
 	return s.save(ctx, func(ctx context.Context, w work) error {
 		me, err := w.life(ctx, on, "update agents set "+unwatched+" where id = ?1 and asleep_at is null", millis(rule.NameLasts))
 		if err == nil && over {
-			err = w.turn(ctx, me, nil)
+			err = w.run(ctx, `update agents set turn_ends_at = null, signalled_at = null
+				where id = ? and (turn_ends_at is not null or signalled_at is not null)`, me)
 		}
 		return err
 	})

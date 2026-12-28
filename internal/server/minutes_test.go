@@ -144,6 +144,16 @@ func TestWait_minutes(t *testing.T) {
 		l.send()
 		after(l.t, began, woken, 0)
 	})
+	minutes(t, "what a session left unread wakes it when it comes back", func(l *lab) {
+		l.send()
+		first := l.wait(false).Wake
+		l.report("eve", wire.SessionEnded)
+		time.Sleep(time.Hour)
+		l.stands("eve")
+		if next := l.wait(false).Wake; next == "" || next == first {
+			l.t.Errorf("woken by %q, and before its end by %q", next, first)
+		}
+	})
 	minutes(t, "a session that registers again is no longer over", func(l *lab) {
 		l.report("eve", wire.SessionEnded)
 		l.register("eve")
