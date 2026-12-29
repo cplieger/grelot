@@ -98,8 +98,8 @@ func (p *player) step() string {
 	var err error
 	what := ""
 	n := p.IntN(120)
-	if p.calm && p.IntN(2) == 0 { // what was begun is finished or given back, and time passes
-		n = []int{55, 75, 100}[p.IntN(3)]
+	if p.calm && p.IntN(2) == 0 { // what was begun is finished or given back, or what nobody has is moved, and time passes
+		n = []int{55, 75, 80, 100}[p.IntN(4)]
 	}
 	switch {
 	case n < 22:
