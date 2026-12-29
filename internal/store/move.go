@@ -29,7 +29,8 @@ func (w work) put(ctx context.Context, v *wave, n *node, to Spot, owner []rule.N
 	if err != nil || n.parent == in.id && path == to.Path { // it lies there already
 		return Posted{}, err
 	}
-	if stays, _, err := one[bool](ctx, w, answerIn, n.id, list(into)); err != nil || stays {
+	stays, _, err := one[bool](ctx, w, answerIn, n.id, list(into))
+	if err != nil || stays {
 		return Posted{}, cmp.Or(err, refuse(AnswerStays, Facts{}))
 	}
 	was := n.root

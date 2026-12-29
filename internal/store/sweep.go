@@ -20,11 +20,11 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 		return nil, err
 	}
 	gone, err := oneByOne(ctx, s, due, func(w work, ctx context.Context, id int64) (int64, error) {
-		over, err := w.end(ctx, id)
+		over, failed := w.end(ctx, id)
 		if !over {
 			id = 0
 		}
-		return id, err
+		return id, failed
 	})
 	return slices.DeleteFunc(gone, func(id int64) bool { return id == 0 }), err
 }

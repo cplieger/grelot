@@ -16,7 +16,7 @@ import (
 // for [rule.UnkeptFor], and then for as long again. Like [Store.EndNames] it does nothing while the last
 // beat is further away than [rule.OffAfter].
 func (s *Store) Due(ctx context.Context) error {
-	var errs []error
+	var faults error
 	for _, d := range []struct {
 		query string
 		after int64
@@ -34,9 +34,9 @@ func (s *Store) Due(ctx context.Context) error {
 		if err == nil {
 			_, err = oneByOne(ctx, s, due, func(w work, ctx context.Context, id int64) (none struct{}, err error) { return none, d.do(w, ctx, id) })
 		}
-		errs = append(errs, err)
+		faults = errors.Join(faults, err)
 	}
-	return errors.Join(errs...)
+	return faults
 }
 
 func (w work) dayHasCome(ctx context.Context, item int64) error {

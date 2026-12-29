@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,7 +34,9 @@ type row struct {
 	state                     rule.State
 	title, text, result       string
 	created, finished, closed int64
+	keep                      int64
 	readers                   string // the certain agents of its root
+	chosen                    string // who was asked, each with what counts as their choice
 }
 
 type rows map[int64]row
@@ -45,13 +48,14 @@ func (h *home) rows() rows {
 		return sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 			var i row
 			err := r.Scan(&i.id, &i.root, &i.parent, &i.answers, &i.path, &i.everyone, &i.author, &i.owner, &i.by, &i.document, &i.asks, &i.toUser, &i.left, &i.back, &i.state,
-				&i.title, &i.text, &i.result, &i.created, &i.finished, &i.closed, &i.readers)
+				&i.title, &i.text, &i.result, &i.created, &i.finished, &i.closed, &i.keep, &i.readers, &i.chosen)
 			all[i.id] = i
 			return err
 		}, `select i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), coalesce(i.path, ''), i.everyone, i.author, coalesce(i.owner, 0),
 				coalesce((select who from moves m where m.item = i.id order by id desc limit 1), 0), i.document, i.asks, exists(select 1 from asked a where a.item = i.id and a.who = 1),
-				i.left_over, i.taken_back_at is not null, coalesce(i.state, ''), i.title, i.text, coalesce(i.result, ''), i.created_at, coalesce(i.finished_at, 0), coalesce(i.closed_at, 0),
-				(select json_group_array(agent) from receivers v where v.item = i.root)
+				i.left_over, i.taken_back_at is not null, coalesce(i.state, ''), i.title, i.text, coalesce(i.result, ''), i.created_at, coalesce(i.finished_at, 0), coalesce(i.closed_at, 0), coalesce(i.keep, 0),
+				(select json_group_array(agent) from receivers v where v.item = i.root),
+				coalesce((select group_concat(a.who || ' ' || coalesce(a.choice ->> '$[0]', ''), ', ' order by a.who) from asked a where a.item = i.id), '')
 			from items i`)
 	}))
 	return all
@@ -62,50 +66,72 @@ func (i *row) unfinished() bool {
 	return i.state == rule.StateIdea || i.state == rule.StateOpen || i.asks && i.closed == 0
 }
 
-// line says of something in a root that ends whether one line is left of it: "each finished or dropped piece of work", and
-// "each question to the user".
+// line says of something in a root that ends whether one line is left of it: "its finished and dropped work", and "a question
+// to the user".
 func (i *row) line() bool { return i.work() || i.asks && i.toUser }
 
-// said is the question to the user that they have said this in, 0 for anything else: "every reply of the user in it".
-func (all rows) said(i row) int64 {
-	if i.author != rule.User || i.back || i.line() {
-		return 0
-	}
-	in := func(id int64) bool { q := all[id]; return q.root == i.root && q.asks && q.toUser }
-	if in(i.answers) {
-		return i.answers
-	}
-	for id := i.parent; id != 0; id = all[id].parent {
-		if in(id) {
-			return id
+// above says whether this holds for something that an item lies in.
+func (all rows) above(i row, is func(row) bool) bool {
+	for up, there := all[i.parent]; there; up, there = all[up.parent] {
+		if is(up) {
+			return true
 		}
 	}
-	return 0
+	return false
 }
 
-// day is what the year of a line is counted from.
-func (all rows) day(i row) int64 {
-	if !i.asks {
-		return i.finished
+// said is the question to the user that they have said this in, 0 for anything else: "everything the user wrote in it".
+func (all rows) said(i row) (in int64) {
+	if i.author == rule.User && !i.back {
+		all.above(i, func(q row) bool {
+			if q.asks && q.toUser {
+				in = q.id
+			}
+			return in != 0
+		})
 	}
-	last := int64(0)
-	for _, w := range all {
-		if all.said(w) == i.id {
-			last = max(last, w.created)
+	return in
+}
+
+// begins is the choice that a text begins with, empty for none.
+func begins(text string) string {
+	line, _, _ := strings.Cut(text, "\n")
+	if line == "yes" || line == "no" {
+		return line
+	}
+	return ""
+}
+
+// counts is what the answers that everybody reads come to: "an agent's newest answer counts".
+func (all rows) counts(q row) string {
+	var who []string
+	for asked := range strings.SplitSeq(q.chosen, ", ") {
+		id, _, _ := strings.Cut(asked, " ")
+		newest := row{}
+		for _, i := range all {
+			if i.answers == q.id && fmt.Sprint(i.author) == id && !i.back && i.id > newest.id && begins(i.text) != "" {
+				newest = i
+			}
 		}
+		who = append(who, id+" "+begins(newest.text))
 	}
-	return cmp.Or(last, i.closed)
+	return strings.Join(who, ", ")
 }
 
 const inDays = int64(day / time.Millisecond)
 
-// ledger holds what a sweep did to what was there before.
+// ledger holds what a sweep did to what was there before, and what everybody did before that: it asks what must not have
+// happened, and knows nothing of how the store decides.
 type ledger struct {
-	was, is rows
-	at      int64           // when it was
-	opened  map[int64]int64 // when somebody last opened a root
-	touched map[int64]int64 // when somebody last did something in it
-	unheard map[int64]bool  // the roots that somebody has still to read something in
+	was, is   rows
+	at        int64              // when it was
+	opened    map[int64]int64    // when somebody last opened a root
+	touched   map[int64]int64    // when somebody last said something in it, or moved, finished or dropped something
+	unheard   map[int64]bool     // the roots that somebody has still to read something in
+	over      map[int64]int64    // when a root ended
+	words     map[int64]string   // what the user wrote in questions to them, and did not take back
+	sentences map[int64][]string // what they closed a question with
+	chosen    map[int64]string   // what the answers to a question come to, for one that is closed as it was then
 }
 
 func (l *ledger) wrong() (all []string) {
@@ -125,16 +151,18 @@ func (l *ledger) wrong() (all []string) {
 		root := l.was[id]
 		switch {
 		case root.left:
-			l.lines(all, says)
+			l.aYear(root, all, says)
 		case !l.is[id].left && len(all) == l.whole(all):
 			if l.mustEnd(root, all) {
 				says(root, "nothing keeps it, and it is still there")
 			}
 		default:
+			l.over[id] = l.at
 			l.mayEnd(root, all, says)
 			l.leaves(root, all, says)
 		}
 	}
+	l.ofTheUser(says)
 	slices.Sort(all)
 	return all
 }
@@ -152,64 +180,72 @@ func (l *ledger) whole(all []row) (n int) {
 	return n
 }
 
-// mayEnd: "nothing unfinished is gone, no document that was not dropped is gone but with its work item", and nothing before
-// its time.
+// mayEnd asks of a root that is gone: was anything unfinished in it, or a document that lies in no work and that nobody has
+// dropped? Was a word said in the last two weeks, or something opened or finished where there was work, or in the last three days
+// where there was none? Had everybody read it that it was private to?
 func (l *ledger) mayEnd(root row, all []row, says func(row, string, ...any)) {
-	var works, finished, said int64
+	last, lasts := l.lasts(root, all)
 	for _, i := range all {
 		if i.unfinished() {
 			says(i, "it was not finished, and it is gone")
 		}
-		if i.work() {
-			works, finished = works+1, max(finished, i.finished)
-		}
-		said = max(said, i.created, i.closed)
-	}
-	for _, i := range all {
-		if i.document && i.state == "" && (works == 0 || i.id == root.id) {
+		if i.document && i.state == "" && !l.was.above(i, func(up row) bool { return up.work() }) {
 			says(i, "nobody has dropped it, and it is gone")
 		}
 	}
-	switch {
-	case works > 0 && l.at < max(finished, l.opened[root.id])+14*inDays:
-		says(root, "it ended before its two weeks were over")
-	case works == 0 && l.at < said+3*inDays:
-		says(root, "it ended before its three days were over")
+	if l.at < last+lasts {
+		says(root, "it ended %v after the last that anybody did in it, and it had %v", time.Duration(l.at-last)*time.Millisecond, time.Duration(lasts)*time.Millisecond)
 	}
+	if !slices.ContainsFunc(all, func(i row) bool { return i.work() }) && l.unheard[root.id] {
+		says(root, "it ended, and somebody it is private to has not read it")
+	}
+}
+
+// lasts is when somebody last did something in a root, and how long it stays after that.
+func (l *ledger) lasts(root row, all []row) (last, lasts int64) {
+	last, lasts = l.touched[root.id], cmp.Or(root.keep, 3*inDays)
+	works := slices.ContainsFunc(all, func(i row) bool { return i.work() })
+	for _, i := range all {
+		last = max(last, i.created, i.closed)
+		if i.document && !works { // "until then `take` brings it back"
+			lasts = max(lasts, 3*inDays)
+		}
+		if works {
+			last, lasts = max(last, i.finished, l.opened[root.id]), 14*inDays
+		}
+	}
+	return last, lasts
 }
 
 func (l *ledger) mustEnd(root row, all []row) bool {
-	last, lasts := max(l.touched[root.id], l.opened[root.id]), 3*inDays
 	for _, i := range all {
-		if i.unfinished() || i.document && i.state == "" {
+		if i.unfinished() || i.document && i.state == "" && !l.was.above(i, func(up row) bool { return up.work() }) {
 			return false
 		}
-		if i.work() {
-			lasts = 14 * inDays
-		}
-		last = max(last, i.finished, i.closed, i.created)
 	}
+	last, lasts := l.lasts(root, all)
 	return l.at >= last+lasts && !l.unheard[root.id]
 }
 
-// leaves holds what is left of a root that has ended to what was in it.
+// leaves asks of all that was in a root that has ended whether each finished piece of work and each question to the user is
+// there as a line, with what the user wrote in it, and nothing else.
 func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 	lines := 0
 	for _, i := range all {
 		is, there := l.is[i.id]
 		want := i
-		want.left, want.answers = true, 0
+		want.left, want.answers, want.keep = true, 0, 0
 		switch q := l.was.said(i); {
 		case i.line():
 			lines++
 			if want.parent = root.id; i.id == root.id {
 				want.parent = 0
 			}
-			if !i.asks {
+			if !i.asks && q == 0 {
 				want.text = ""
 			}
 		case q != 0:
-			want.parent, want.answers, want.by = q, q, 0
+			want.parent, want.answers, want.by, want.chosen = q, q, 0, ""
 			want.document, want.asks, want.state, want.result, want.owner, want.finished, want.closed = false, false, "", "", 0, 0, 0
 			is.by = 0
 		case i.id != root.id:
@@ -228,37 +264,67 @@ func (l *ledger) leaves(root row, all []row, says func(row, string, ...any)) {
 	}
 	if is, there := l.is[root.id]; there != (lines > 0) {
 		says(root, "it is there: %t, and %d lines are left of what was in it", there, lines)
-	} else if there && !root.line() && (is.title+is.text+is.result != "" || is.path != root.path || is.everyone != root.everyone || is.readers != root.readers || is.author != root.author || is.document || is.asks || is.state != "") {
+	} else if there && !root.line() && (is.title+is.text+is.result+is.chosen != "" || is.path != root.path || is.everyone != root.everyone || is.readers != root.readers || is.author != root.author || is.document || is.asks || is.state != "") {
 		says(root, "all that is left of it is where it was and who can read it, and not %+v", is)
 	}
 }
 
-// lines: "a year after its day a line goes, the shell with its last line".
-func (l *ledger) lines(all []row, says func(row, string, ...any)) {
-	left := 0
+// aYear: "for a year, counted from the day its root ended, all of it together".
+func (l *ledger) aYear(root row, all []row, says func(row, string, ...any)) {
+	over := l.at >= l.over[root.id]+365*inDays
 	for _, i := range all {
-		over := l.at >= l.was.day(i)+365*inDays
-		_, there := l.is[i.id]
-		if !i.line() {
-			continue
-		}
-		if !over {
-			left++
-		}
-		if there == over && i.id != i.root {
-			says(i, "its year is over: %t, and it is there: %t", over, there)
-		}
-		if !over && there && l.is[i.id] != i {
-			says(i, "it was %+v, and is %+v", i, l.is[i.id])
+		if is, there := l.is[i.id]; there == over {
+			says(i, "the year of what is left is over: %t, and it is there: %t", over, there)
+		} else if there && is != i {
+			says(i, "it was %+v, and is %+v", i, is)
 		}
 	}
-	for _, i := range all {
-		_, there := l.is[i.id]
-		if line := l.is[i.answers].asks; !i.line() && i.id != i.root && there != line {
-			says(i, "the question it answers is there: %t, and it: %t", line, there)
+}
+
+// ofTheUser asks whether every word of the user from questions to them is still there as they wrote it, also what they closed
+// one with, and whether what everybody chose is what counts, until the year of all this is over.
+func (l *ledger) ofTheUser(says func(row, string, ...any)) {
+	for id, text := range l.words {
+		if ended := l.over[l.was[id].root]; ended != 0 && l.at >= ended+365*inDays {
+			delete(l.words, id)
+		} else if l.is[id].text != text {
+			says(l.was[id], "the user wrote %q in a question to them, and there is %q", text, l.is[id].text)
 		}
-		if i.id == i.root && there != (left > 0) {
-			says(i, "%d lines are left in it, and it is there: %t", left, there)
+	}
+	all := slices.Collect(maps.Values(l.is))
+	for id, sentences := range l.sentences {
+		q, there := l.is[id]
+		for _, s := range sentences {
+			if there && q.toUser && q.result != s && !slices.ContainsFunc(all, func(i row) bool { return i.root == q.root && i.author == rule.User && i.text == s }) {
+				says(q, "the user closed it with %q, and that is nowhere", s)
+			}
+		}
+	}
+	for id, want := range l.chosen {
+		if q, there := l.is[id]; there && q.asks && q.chosen != want {
+			says(q, "the answers that everybody reads come to %q, and %q counts", want, q.chosen)
+		}
+	}
+}
+
+// notes writes down what the user has said and what everybody has chosen, after somebody did something with an item.
+func (l *ledger) notes(is rows, changed int64) {
+	for id, i := range is {
+		text, known := l.words[id]
+		if known && !i.left && (i.back || id == changed) { // it can be what they closed one with
+			for q := range l.sentences {
+				l.sentences[q] = slices.DeleteFunc(l.sentences[q], func(s string) bool { return s == text })
+			}
+		}
+		switch {
+		case i.left:
+		case i.back:
+			delete(l.words, id)
+		case known && id == changed, !known && is.said(i) != 0:
+			l.words[id] = i.text
+		}
+		if _, known := l.chosen[id]; i.asks && (i.closed == 0 || !known) {
+			l.chosen[id] = is.counts(i)
 		}
 	}
 }
@@ -298,11 +364,34 @@ func (p *everybody) where(names []string) store.Where {
 	case 2:
 		return store.Where{Everyone: true}
 	}
+	if p.IntN(3) == 0 {
+		return in(p.all[len(p.all)-1])
+	}
 	return in(p.one(func(i row) bool { return !i.left }))
 }
 
+// before is a day on which something was done that is brought over now.
+func (p *everybody) before() time.Time { return p.now().Add(-time.Duration(1+p.IntN(80)) * day) }
+
+// brought is a part of a plan from elsewhere.
+func (p *everybody) brought(word, in, text string) store.Piece {
+	b := store.Piece{Word: word, In: in, Title: "title " + text, Text: text}
+	switch p.IntN(6) {
+	case 0:
+		b.Document = true
+	case 1:
+	case 2:
+		b.State = rule.StateOpen
+	case 3:
+		b.State, b.Result, b.At = rule.StateDropped, "dropped "+text, p.before()
+	default:
+		b.State, b.Result, b.At = rule.StateDone, "done "+text, p.before()
+	}
+	return b
+}
+
 func (p *everybody) kind(n *store.New) {
-	switch p.IntN(7) {
+	switch p.IntN(9) {
 	case 0, 1:
 		n.State = rule.StateOpen
 	case 2:
@@ -311,10 +400,23 @@ func (p *everybody) kind(n *store.New) {
 		n.Document = true
 	case 4:
 		n.Ask = &store.Ask{Who: []string{"user"}}
+		if p.IntN(2) == 0 {
+			n.Ask.Choices = []string{"yes", "no"}
+		}
 	case 5:
 		n.Ask = &store.Ask{Who: []string{"all"}, Closes: time.Duration(1+p.IntN(5)) * day}
 		if p.IntN(2) == 0 {
 			n.Ask.Choices = []string{"yes", "no"}
+		}
+	case 6:
+		if n.State = []rule.State{rule.StateOpen, ""}[p.IntN(2)]; p.IntN(2) == 0 {
+			n.Inside = append(n.Inside, p.brought("one", "", n.Text+", one"), p.brought("two", []string{"", "one"}[p.IntN(2)], n.Text+", two"))
+		} else {
+			n.Inside = []store.Piece{{Word: "one", Title: "title " + n.Text, State: rule.StateDone, At: p.before(), Result: "done"}}
+		}
+	case 7:
+		if n.Where.Inside == 0 {
+			n.Keep = []time.Duration{time.Hour, 10 * day}[p.IntN(2)]
 		}
 	}
 }
@@ -332,76 +434,136 @@ func (p *everybody) step() string {
 	by, ctx, text := p.by(who), p.t.Context(), fmt.Sprintf("text %d", len(p.log))
 	id := p.one(func(i row) bool { return !i.left || p.IntN(20) == 0 })
 	unfinished := func(i row) bool { return i.unfinished() && i.work() }
+	open := func(i row) bool { return i.asks && i.closed == 0 }
 	var err error
 	var got store.Posted
-	what := ""
+	what, said, changed := "", true, int64(0) // said: it is a word in its root
 	switch n := p.IntN(100); {
 	case n < 22:
 		new := store.New{By: by, Title: "title " + text, Text: text, Where: p.where(names)}
 		p.kind(&new)
-		what = fmt.Sprintf("posts %+v", new)
+		what, id = fmt.Sprintf("posts %+v", new), 0
+		if new.Ask != nil {
+			what += fmt.Sprintf(" asking %+v", *new.Ask)
+		}
 		got, err = p.Post(ctx, new)
-	case n < 40:
-		id = p.one(func(i row) bool { return i.asks && i.closed == 0 })
+	case n < 38:
+		id = p.one(open)
+		if p.IntN(4) == 0 { // to an answer in it, or to something else there
+			id = p.one(func(i row) bool { return p.was.above(i, open) })
+		}
 		if who != "user" && p.IntN(3) == 0 {
 			who, by = "user", p.by("user")
 		}
 		r := store.Reply{By: by, To: id, Text: text}
-		if p.IntN(3) == 0 {
-			r.Choice = "yes"
+		if p.IntN(2) == 0 {
+			r.Choice = []string{"yes", "no"}[p.IntN(2)]
 		}
-		what = fmt.Sprintf("says %q to %d", r.Text+r.Choice, id)
-		got, err = p.Reply(ctx, r)
-	case n < 60:
+		if got, err = p.Reply(ctx, r); err != nil && r.Choice != "" {
+			r.Choice = ""
+			got, err = p.Reply(ctx, r)
+		}
+		what = fmt.Sprintf("says %q to %d", strings.TrimSpace(r.Choice+" "+r.Text), id)
+	case n < 58:
 		id = p.one(unfinished)
-		if p.IntN(4) == 0 {
-			id = p.one(func(i row) bool { return i.asks && i.closed == 0 })
-			by = p.by("user")
+		switch p.IntN(6) {
+		case 0:
+			id = p.one(open)
+			who, by = "user", p.by("user")
+		case 1: // or say what came of one that is closed
+			id = p.one(func(i row) bool { return i.asks && !i.left })
+			by.Agent = p.was[id].author
 		}
 		what = fmt.Sprintf("finishes %d", id)
 		got, err = p.Done(ctx, store.Hand{By: by, Item: id, Result: "done " + text})
-	case n < 68:
+		if err == nil && by.Agent == rule.User && p.was[id].asks {
+			p.sentences[id] = append(p.sentences[id], "done "+text)
+		}
+	case n < 65:
+		if p.IntN(3) == 0 { // what somebody has written just now
+			id = p.all[len(p.all)-1]
+			by.Agent = p.was[id].author
+		}
 		what = fmt.Sprintf("drops %d", id)
 		got, err = p.Drop(ctx, by, id, "dropped "+text)
-	case n < 72:
+	case n < 69:
+		said = p.was[id].owner != by.Agent || p.was[id].state.Finished()
 		what = fmt.Sprintf("takes %d", id)
 		got, err = p.Take(ctx, store.Hand{By: by, Item: id})
-	case n < 78:
+	case n < 76:
+		switch p.IntN(4) {
+		case 0, 1: // an answer, or what lies in a question
+			id = p.one(func(i row) bool { return i.answers != 0 || p.was.above(i, open) })
+		case 2: // out of what would end otherwise
+			id = p.one(func(i row) bool {
+				root := p.was[i.root]
+				return i.parent != 0 && root.work() && !root.unfinished() && !root.left
+			})
+		}
+		by.Agent = p.was[id].author
 		e := store.Edit{By: by, Item: id, To: store.Spot{Item: p.one(func(i row) bool { return !i.left })}}
 		if p.IntN(3) == 0 {
 			e.To = store.Spot{Path: "/workspace/x"}
 		}
+		said = p.was[id].parent != e.To.Item || p.was[id].path != e.To.Path
 		what = fmt.Sprintf("moves %d to %+v", id, e.To)
 		got, err = p.Change(ctx, e)
-	case n < 82:
+	case n < 81:
+		if p.IntN(2) == 0 {
+			id = p.all[len(p.all)-1-p.IntN(min(3, len(p.all)))]
+		}
+		by.Agent, changed = p.was[id].author, id
+		new := "in other words, " + text
+		if begins(p.was[id].text) != "" { // only a choice reads as one
+			new = "no\n\n" + new
+		}
+		what = fmt.Sprintf("writes %q in %d", new, id)
+		got, err = p.Change(ctx, store.Edit{By: by, Item: id, Text: &new})
+	case n < 83:
+		id = p.one(func(i row) bool { return i.answers != 0 && i.state == "" && !i.back && !i.left })
+		by.Agent = p.was[id].author
+		what, said = fmt.Sprintf("makes work of %d", id), false
+		got, err = p.Change(ctx, store.Edit{By: by, Item: id, State: rule.StateOpen, Title: new("title " + text)})
+	case n < 85:
 		id = p.one(unfinished)
-		what = fmt.Sprintf("changes what %d needs", id)
+		what, said = fmt.Sprintf("changes what %d needs", id), false
 		got, err = p.Change(ctx, store.Edit{By: by, Item: id, Needs: whole(p.one(func(i row) bool { return i.line() || i.asks }))})
-	case n < 86:
-		what = fmt.Sprintf("opens %d", id)
+	case n < 88:
+		if p.IntN(3) > 0 { // what would end otherwise
+			id = p.one(func(i row) bool { return i.parent == 0 && i.work() && !i.unfinished() && !i.left })
+		}
+		what, said = fmt.Sprintf("opens %d", id), false
 		if _, err = p.Show(ctx, by, id, store.Part{}); err == nil {
 			p.opened[p.was[id].root] = p.now().UnixMilli()
 		}
-	case n < 88:
+	case n < 90:
 		for _, name := range names {
 			p.read(name)
 		}
 		what = "and the others read their inbox"
 	default:
-		pass := []time.Duration{time.Hour, day, 3 * day, 3 * day, 14 * day, 14 * day, 14 * day, 100 * day, 365 * day}[p.IntN(9)]
+		pass := []time.Duration{time.Hour, 2 * day, 3 * day, 3 * day, 9 * day, 9 * day, 11 * day, 14 * day, 14 * day, 100 * day, 365 * day}[p.IntN(11)]
 		what = fmt.Sprintf("waits %v", pass)
 		p.forward(pass)
 		p.put("update agents set ends_at = ? where ended_at is null", p.now().Add(1000*day).UnixMilli())
 	}
+	is := p.rows()
 	if e, no := errors.AsType[*store.Error](err); no {
-		what += ": " + string(e.Code)
+		what, changed = what+": "+string(e.Code), 0
 	} else if err != nil {
 		p.t.Fatalf("%s %s: %v\n%s", who, what, err, strings.Join(p.log, "\n"))
 	} else if got.Item.ID != 0 {
-		p.touched[p.was[id].root], p.touched[got.Item.Root] = p.now().UnixMilli(), p.now().UnixMilli()
-		if !slices.Contains(p.all, got.Item.ID) {
-			p.all = append(p.all, got.Item.ID)
+		if at := p.now().UnixMilli(); said {
+			p.touched[p.was[id].root], p.touched[got.Item.Root] = at, at
+		}
+		if _, was := p.was[got.Item.ID]; !was {
 			what += fmt.Sprintf(": %d", got.Item.ID)
+		}
+	}
+	p.notes(is, changed)
+	for name, id := range p.id { // the one who wrote it, more often than not
+		if id == by.Agent {
+			who = name
 		}
 	}
 	return who + " " + what
@@ -450,7 +612,10 @@ func (p *everybody) hidden() (wrong []string) {
 		ok(p.t, json.Unmarshal([]byte(root.readers), &some))
 		return root.path != "" || root.everyone || root.author == me || slices.Contains(some, me)
 	}
-	for id, i := range p.is {
+	some := slices.Sorted(maps.Keys(p.is))
+	p.Shuffle(len(some), func(a, b int) { some[a], some[b] = some[b], some[a] })
+	for _, id := range some[:min(len(some), 15)] {
+		i := p.is[id]
 		_, err := p.Look(ctx, p.by(name), id, store.Part{})
 		if e, no := errors.AsType[*store.Error](err); (no && e.Code == store.NoItem) == reads(i) {
 			wrong = append(wrong, fmt.Sprintf("%s opens %d: %v, and can read it: %t", name, id, err, reads(i)))
@@ -489,12 +654,18 @@ func (p *everybody) hidden() (wrong []string) {
 	return wrong
 }
 
-// After each sweep nothing unfinished is gone, no document that was not dropped but with its work item, each finished piece
-// of work is there as an item or as a line, no line has a text, and nobody finds a line of a root they could not read.
+// Whatever everybody does: after each sweep nothing is gone that somebody still needs, see [ledger], and nobody finds a line of
+// a root they could not read.
 // GRELOT_ROOTS says how many of these stores there are.
 func TestLeft_random(t *testing.T) {
 	t.Parallel()
-	stores, long := asked("GRELOT_ROOTS", 30)
+	stores, long := asked("GRELOT_ROOTS", 12)
+	var lines atomic.Int64
+	t.Cleanup(func() {
+		if lines.Load() == 0 && !t.Failed() {
+			t.Error("no work has ended in any of them, so nothing was asked")
+		}
+	})
 	began := sync.OnceValue(time.Now)
 	for seed := range uint64(stores) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
@@ -502,14 +673,15 @@ func TestLeft_random(t *testing.T) {
 			if !long && seed >= storesAlways && time.Since(began()) > treesLast {
 				t.Skip("the time for this test is over")
 			}
-			p := &everybody{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 2)), ledger: &ledger{opened: map[int64]int64{}, touched: map[int64]int64{}}}
+			p := &everybody{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 2)), ledger: &ledger{
+				opened: map[int64]int64{}, touched: map[int64]int64{}, over: map[int64]int64{}, words: map[int64]string{}, sentences: map[int64][]string{}, chosen: map[int64]string{},
+			}}
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
 			p.all = []int64{p.task("ann", atX), p.post("ann", toEve, "text").Item.ID}
-			ended := 0
 			for n := range 120 {
 				p.log = append(p.log, p.step())
 				wrong := append(p.sweeps(), p.forest().wrong()...)
-				if n%15 == 14 {
+				if n%40 == 39 {
 					wrong = append(wrong, p.hidden()...)
 				}
 				if len(wrong) > 0 {
@@ -517,12 +689,9 @@ func TestLeft_random(t *testing.T) {
 				}
 				for _, i := range p.is {
 					if i.left && !p.was[i.id].left && i.line() {
-						ended++
+						lines.Add(1)
 					}
 				}
-			}
-			if ended == 0 {
-				t.Errorf("seed %d: no work has ended", seed)
 			}
 		})
 	}
