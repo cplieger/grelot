@@ -15,8 +15,8 @@ import (
 	"runtime/debug"
 	"syscall"
 
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/grelot/internal/server"
 	buildver "github.com/cplieger/grelot/internal/version"
 )
