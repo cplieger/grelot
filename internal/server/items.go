@@ -60,7 +60,7 @@ func itemRows() []row {
 				"`find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.",
 				"`state`: only work that stands in one of these ways, also what lies in other items.",
 				"`since`: only what was said since then, or had something said to it.",
-				"`left`: true for what is left of work that has ended, for a year after it was finished or dropped: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.",
+				"`left`: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.",
 				"`offers`: true for what the agent can do with each of them now.",
 			),
 			Codes: []errcode.Code{httpwire.CodeBadQuery, store.NoAgent, store.SearchTooSlow},

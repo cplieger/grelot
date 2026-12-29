@@ -106,7 +106,7 @@ var sentences = map[string]any{
 	"no_document":      "{item} is a message, and only work or a document belongs to somebody. Say it in an answer: `grelot reply {item}`",
 	"no_message":       sentence((*run).noMessage),
 	"no_work":          sentence((*run).noWork),
-	"over":             "it is over: only this is left of it, for a year after it was finished. Post something new",
+	"over":             "it is over: only this is left of it, for a year after what it lay in has ended. Post something new",
 	"closed":           "the question {item} is closed. Say it in words, with `grelot reply {item}`, or ask anew",
 	"nobody_there":     "nobody but you follows that place or works there. Name who is asked, as in --ask='@<name>', or ask the user: --ask='@user'",
 	"no_vote":          "{item} has nothing to choose from. Answer it in words, without --choice: `grelot reply {item}`",

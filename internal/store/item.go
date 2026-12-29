@@ -45,7 +45,7 @@ type Item struct {
 	Document  bool
 	First     bool // it is given out before others
 	TakenBack bool
-	Left      bool // all else that it lay in has gone, and it ends by itself
+	Left      bool // all else that it lay in has gone
 
 	facts facts
 	key   int64 // where it stands in the list that gave it
@@ -109,7 +109,7 @@ type Word struct {
 // gives.
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision || '-' || (select mark from clock),
-		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, iif(i.left_over = 1, i.ends_at, r.ends_at), r.title, coalesce(r.path, ''), r.everyone,
+		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
 		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + questionOf + `, ` + factFields

@@ -80,7 +80,7 @@ const (
 		select (select count(*) from hit), (select count(*) from hit where id > coalesce((select max(id) from page), ?3 - 1)), (select json_group_array(id) from page)`
 
 	atPath = "path >= ?5 and path < ?7 and (path = ?5 or path >= ?6)"
-	found  = " and (?11 = 1 or ?11 = 0 and i.left_over = 0 or ?11 = 2 and i.left_over = 1 and i.ends_at is not null) and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\') and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
+	found  = " and (?11 = 1 or ?11 = 0 and i.left_over = 0 or ?11 = 2 and " + isLine + ") and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\') and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
 	// stands says of an item what [rule.Item.Stands] does.
 	stands = `case when i.state is not 'open' then i.state when i.begun_at is not null then 'taken' when i.ready_at is null then 'waiting' when i.owner is null then 'free' else 'given' end`
 	// what a list is ordered by is the number and this, where something comes first
@@ -90,7 +90,7 @@ const (
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " and (?11 < 2 or left_over = 1) order by id limit -1) r"
 	forAll   = "items indexed by items_everyone where everyone = 1 and (?11 < 2 or left_over = 1)"
-	itsLines = " cross join items i indexed by items_left on i.root = r.id where i.left_over = 1 and i.ends_at is not null"
+	itsLines = " cross join items i indexed by items_left on i.root = r.id where " + isLine
 	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
 	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
 
@@ -108,7 +108,7 @@ const (
 	leftAt       = "select count(*) from " + "(select id from items indexed by items_path where " + atPath + " and left_over = 1) r" + itsLines
 	leftWith     = "select count(*) from (" + receives + " and r.left_over = 1) r" + itsLines
 	leftEveryone = "select count(*) from (select id from items indexed by items_everyone where everyone = 1 and left_over = 1) r" + itsLines
-	leftBy       = "select count(*) from items i indexed by items_left_by join items r on r.id = i.root where i.author = coalesce(?5, ?1) and i.left_over = 1 and i.ends_at is not null and " + readable
+	leftBy       = "select count(*) from items i indexed by items_left_by join items r on r.id = i.root where i.author = coalesce(?5, ?1) and " + isLine + " and " + readable
 )
 
 const (

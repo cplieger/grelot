@@ -62,7 +62,7 @@ create table items(
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
-  opened_at integer, said_at integer not null, ends_at integer, -- of a root, and the last also of a line that is left of one
+  opened_at integer, said_at integer not null, ends_at integer, -- of a root, and once it has ended when what is left of it goes
   free_at integer, -- since when nobody has it: a document, or unfinished work
   freed_by integer references agents(id) on delete no action, freed_helper text not null default '', -- who made it so that it can be taken, nobody when the time did
   told_at integer, -- when those who follow the place heard that it is free
@@ -97,8 +97,8 @@ create index items_parent on items(parent, state) where parent is not null;
 create index items_closes on items(closes_at) where closes_at is not null and closed_at is null;
 create index items_answers on items(answers) where answers is not null;
 create index items_path on items(path, id, said_at, state, left_over) where path is not null;
-create index items_left on items(root) where left_over = 1 and ends_at is not null;
-create index items_left_by on items(author) where left_over = 1 and ends_at is not null;
+create index items_left on items(root) where left_over = 1 and (asks = 1 or state is not null);
+create index items_left_by on items(author) where left_over = 1 and (asks = 1 or state is not null);
 create index items_everyone on items(everyone, id, said_at, left_over) where everyone = 1;
 create index items_author on items(author, id);
 create index items_owner on items(owner, state) where owner is not null;

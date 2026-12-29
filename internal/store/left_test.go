@@ -23,9 +23,9 @@ func (c *cast) passes(d time.Duration) []int64 {
 	return c.sweep()
 }
 
-// "each finished or dropped piece of work with number, title, sentence, owner and day, its text empty; each question to the
-// user with its text, its title and every reply of the user in it. They hang from the root directly, or a reply from its
-// question. The root stays as a shell: place, receivers, and nothing of its own words, unless it is work itself."
+// "its finished and dropped work keeps number, title, sentence, owner and day, and loses its text; a question to the user keeps
+// its text and everything the user wrote in it", also what is work. They hang from the root directly, or a reply from its
+// question. "The root stays as an empty shell with its place and its readers", unless it is work itself.
 func TestLeft(t *testing.T) {
 	t.Parallel()
 	for name, root := range map[string]func(c *cast) int64{
@@ -55,9 +55,12 @@ func TestLeft(t *testing.T) {
 			agents := c.ask("ann", in(task), store.Ask{Who: []string{"eve"}}).ID
 			c.reply("user", agents, "not asked")
 			doc := c.document("eve", in(group), "a design").ID
+			theirs := c.ask("ann", in(id), store.Ask{Who: []string{"user"}}).ID
+			first := c.asks(store.New{By: c.by("user"), Where: in(theirs), Title: "the old ones", Text: "begin with those", State: rule.StateOpen}).Item.ID
+			c.done("eve", first)
 			ok(t, c.Follow(t.Context(), c.id["eve"], store.Spot{Item: task}))
 			c.done("ann", agents)
-			c.passes(3 * day) // the question to the user closes
+			c.passes(3 * day) // the questions to the user close
 			c.take("eve", task)
 			c.done("eve", task)
 			finished := c.now()
@@ -80,16 +83,19 @@ func TestLeft(t *testing.T) {
 				owner, by           string
 				finished, ends      time.Time
 			}
+			ends := c.now().Add(365 * day) // all of it together
 			want := map[int64]line{
-				group: {parent: id, title: "a group", state: rule.StateDone, finished: finished, ends: finished.Add(365 * day)},
-				task:  {parent: id, title: "a task", result: "it works", state: rule.StateDone, owner: "eve", by: "eve", finished: finished, ends: finished.Add(365 * day)},
-				q:     {parent: id, title: "a question", text: "why?", ends: said.Add(365 * day)},
-				yes:   {parent: q, answers: q, text: "yes"},
-				more:  {parent: q, answers: q, text: "those too"},
-				id:    {},
+				group:  {parent: id, title: "a group", state: rule.StateDone, finished: finished, ends: ends},
+				task:   {parent: id, title: "a task", result: "it works", state: rule.StateDone, owner: "eve", by: "eve", finished: finished, ends: ends},
+				q:      {parent: id, title: "a question", text: "why?", ends: ends},
+				yes:    {parent: q, answers: q, text: "yes", ends: ends},
+				more:   {parent: q, answers: q, text: "those too", ends: ends},
+				theirs: {parent: id, title: "a question", text: "why?", ends: ends},
+				first:  {parent: id, title: "the old ones", text: "begin with those", result: "it works", state: rule.StateDone, owner: "eve", by: "eve", finished: said, ends: ends},
+				id:     {ends: ends},
 			}
 			if name == "in work" {
-				want[id] = line{title: "a title", state: rule.StateDone, finished: finished, ends: finished.Add(365 * day)}
+				want[id] = line{title: "a title", state: rule.StateDone, finished: finished, ends: ends}
 			}
 			got := map[int64]line{}
 			for _, s := range []store.Shown{c.show("eve", id)} {
@@ -129,23 +135,23 @@ func TestLeft(t *testing.T) {
 	}
 }
 
-// "A year after its day a line goes, the shell with its last line. The day of a question is that of the user's last word."
+// "What is left for a year, counted from the day its root ended, all of it together", however long ago the work was done.
 func TestLeft_aYear(t *testing.T) {
 	t.Parallel()
 	c := newCast(t)
-	w := c.task("ann", atX)
-	one := c.task("ann", in(w))
+	p := c.asks(store.New{By: c.by("ann"), Where: atX, Title: "a plan", State: rule.StateOpen, Inside: []store.Piece{
+		{Word: "old", Title: "done long ago", State: rule.StateDone, At: c.now().Add(-400 * day)}, {Word: "new", Title: "a task", State: rule.StateOpen},
+	}})
+	w, old, task := p.Item.ID, p.Numbers["old"], p.Numbers["new"]
 	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
 	word := c.reply("user", q, "yes").Item.ID
-	c.done("ann", one) // finishes w
-	c.passes(3 * day)  // closes q
-	two := c.task("ann", in(w))
-	c.drop("ann", two)
+	c.passes(3 * day) // closes q
+	c.drop("ann", task)
 	c.passes(14 * day)
 	is := func(when string, want ...int64) {
 		t.Helper()
 		var got []int64
-		for _, id := range []int64{w, one, q, word, two} {
+		for id := range int64(100) {
 			if get[int](c.home, "select count(*) from items where id = ?", id) == 1 {
 				got = append(got, id)
 			}
@@ -154,42 +160,19 @@ func TestLeft_aYear(t *testing.T) {
 			t.Errorf("%s: %v are left, want %v", when, got, want)
 		}
 	}
-	is("ended", w, one, q, word, two)
-	c.passes(365*day - 17*day - time.Millisecond)
-	is("before the year of the first is over", w, one, q, word, two)
+	is("ended", w, old, task, q, word)
+	c.passes(365*day - time.Millisecond)
+	is("before the year is over", w, old, task, q, word)
+	if s := c.show("eve", old).Item; !s.Finished.Equal(newClock().now().Add(-400 * day)) {
+		t.Errorf("it says that it was done %v", s.Finished)
+	}
 	c.stop()
 	c.clock.forward(50 * day)
 	c.open()
 	c.sweep()
-	is("the server was off", w, one, q, word, two)
+	is("the server was off", w, old, task, q, word)
 	c.passes(time.Millisecond)
-	is("the year of what was done first is over", w, two)
-	if s := c.show("eve", w); s.Item.Title != "a task" || s.Item.State != rule.StateDropped && s.Item.State != rule.StateDone {
-		t.Errorf("the root is a line too: %+v", s.Item)
-	}
-	c.passes(3*day - time.Millisecond)
-	is("before the last one", w, two)
-	c.passes(time.Millisecond)
-	is("the last one goes with the root")
-	if n := get[int](c.home, "select count(*) from items"); n != 0 {
-		t.Errorf("%d items are left", n)
-	}
-
-	// a root whose own year is over first holds the others as an empty one
-	w = c.task("ann", atX)
-	c.done("ann", w)
-	c.passes(10 * day)
-	q = c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
-	c.reply("user", q, "yes")
-	c.passes(14 * day)
-	c.passes(365*day - 24*day)
-	if s := c.show("eve", w); s.Item.Title != "" || s.Item.State != "" || !slices.Equal(ids(s.Inside)[:1], []int64{q}) || s.Item.At.Path != "/workspace/x" {
-		t.Errorf("its year is over, and what it holds is %v in %+v", ids(s.Inside), s.Item)
-	}
-	c.passes(10 * day)
-	if n := get[int](c.home, "select count(*) from items"); n != 0 {
-		t.Errorf("%d items are left", n)
-	}
+	is("the year is over")
 }
 
 // "Found they are by `--find`, by number and by `GET /api/items` with `left=true`. A list without that does not show them and
@@ -262,29 +245,6 @@ func TestLeft_lists(t *testing.T) {
 	if got := ids(l.Items); !slices.Equal(got, []int64{later, open}) || l.Left != 3 {
 		t.Errorf("ann has %v, and %d are left", got, l.Left)
 	}
-}
-
-// What the user has said in a question and then put somewhere else is no word in it any more. Neither root takes anything
-// of the other with it.
-func TestLeft_movedAnswer(t *testing.T) {
-	t.Parallel()
-	c := newCast(t)
-	w := c.task("ann", atX)
-	q := c.ask("ann", in(w), store.Ask{Who: []string{"user"}}).ID
-	word := c.reply("user", q, "yes").Item.ID
-	c.move("user", word, store.Spot{Path: "/workspace/y"})
-	task := c.task("ann", in(word))
-	c.done("ann", w)
-	c.passes(3 * day)
-	c.passes(14 * day)
-	c.done("ann", task)
-	c.passes(14 * day)
-	c.passes(365*day - 28*day)
-	if s := c.show("eve", word); !slices.Equal(ids(s.Inside), []int64{task}) || s.Item.Text != "" || s.Item.Answers != 0 {
-		t.Errorf("the year of the question is over, and where its answer lies now is %+v with %v", s.Item, ids(s.Inside))
-	}
-	_, err := c.Show(t.Context(), c.by("eve"), q, store.Part{})
-	refused(t, err, store.NoItem)
 }
 
 // Nothing can be done any more with what is left, and it says so.

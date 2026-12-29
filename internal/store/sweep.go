@@ -9,7 +9,7 @@ import (
 )
 
 // Sweep ends the roots whose time is over, each with all that lies in it and in a
-// save of its own, and the lines that are left of others, and returns them. Like [Store.EndNames] it finds nothing while the
+// save of its own, and takes away what was left of others, and returns them. Like [Store.EndNames] it finds nothing while the
 // last beat is further away than [rule.OffAfter]: the next one moves every deadline.
 func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
@@ -48,15 +48,11 @@ func (s *Store) Night(ctx context.Context) (bool, error) {
 	})
 }
 
-// end ends a root, or a line that is left of one, when its time is still over.
+// end ends a root, or takes away what was left of one, when its time is still over.
 func (w work) end(ctx context.Context, id int64) (bool, error) {
-	var root int64
-	line, err := scanned(ctx, w, []any{&root}, "select root from items where id = ? and left_over = 1 and ends_at <= ?", id, w.now)
-	if err != nil || line {
-		if err == nil {
-			err = w.lineOver(ctx, id, root)
-		}
-		return line, err
+	left, err := scanned(ctx, w, []any{new(int)}, "select 1 from items where id = ? and left_over = 1 and ends_at <= ?", id, w.now)
+	if err != nil || left {
+		return left, w.runIf(ctx, err, endRoot, id)
 	}
 	r, found, err := w.ending(ctx, id)
 	if err != nil || !found {

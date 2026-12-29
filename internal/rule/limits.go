@@ -29,7 +29,8 @@ const (
 	// UnkeptFor is how long unfinished work belongs to nobody before it is called out, and then
 	// again before the user is asked.
 	UnkeptFor = 3 * 24 * time.Hour
-	// LeftFor is how long a line stays of finished work, and of a question to the user what they wrote.
+	// LeftFor is how long a line stays of finished work, and of a question to the user what they wrote, from when the
+	// root ended.
 	LeftFor = 365 * 24 * time.Hour
 	// QuestionLasts is how long a question to agents is open when nobody says how long, and one to the user
 	// after their last word in it.
