@@ -59,6 +59,7 @@ Version\: `1.0`
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
   - [Shape `Envelope.all_finished`](#shape-envelopeall_finished)
+  - [Shape `Envelope.answer_stays`](#shape-envelopeanswer_stays)
   - [Shape `Envelope.auth_https_required`](#shape-envelopeauth_https_required)
   - [Shape `Envelope.begun`](#shape-envelopebegun)
   - [Shape `Envelope.cannot_read`](#shape-envelopecannot_read)
@@ -97,6 +98,7 @@ Version\: `1.0`
   - [Shape `Envelope.taken`](#shape-envelopetaken)
   - [Shape `Envelope.taken_back`](#shape-envelopetaken_back)
   - [Shape `Envelope.too_deep`](#shape-envelopetoo_deep)
+  - [Shape `Envelope.voted`](#shape-envelopevoted)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
@@ -1277,7 +1279,7 @@ Lists what lies at a path and below it, what was sent to an agent or to everyone
 - `find`\: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.
 - `state`\: only work that stands in one of these ways, also what lies in other items.
 - `since`\: only what was said since then, or had something said to it.
-- `left`\: true for what is left of work that has ended, for a year after it was finished or dropped\: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.
+- `left`\: true for what is left of work that has ended, for a year after what it lay in has ended\: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for `find`, and its `left` says how many of them there are.
 - `offers`\: true for what the agent can do with each of them now.
 
 Access\: an API key
@@ -1333,13 +1335,13 @@ Change an item
 
 Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.
 
-- `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. What is left out stays as it was.
+- `title`, `text`\: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is. What is left out stays as it was.
 - `document`\: true makes a document of a message.
 - `ask`, `choices`, `rows`, `closes_ms`, `closes_after`\: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents\: how long it is open from now on, and after how many answers the one who asked is woken.
 - `task`, `idea`\: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.
 - `first`, `needs`\: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; `part` is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.
 - `keep_ms`\: how long a message that lies in no other item stays after the last word in it, at any time.
-- `path`, `in`\: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.
+- `path`, `in`\: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and an answer to a question stays in that. Those hear of it who would hear of something new there and have not had it.
 
 Access\: an API key
 
@@ -1376,7 +1378,7 @@ Errors of items.save
 | 403 Forbidden | [`not_yours`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`not_for_helpers`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`no_agent`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`no_work`](#errors), [`circle`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`cannot_read`](#errors), [`nobody_there`](#errors), [`closed`](#errors), [`over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`not_taken`](#errors), [`no_message`](#errors), [`taken_back`](#errors), [`hour_over`](#errors), [`voted`](#errors), [`answer_stays`](#errors), [`dropped`](#errors), [`finished`](#errors), [`begun`](#errors), [`no_work`](#errors), [`circle`](#errors), [`in_itself`](#errors), [`other_readers`](#errors), [`too_deep`](#errors), [`cannot_read`](#errors), [`nobody_there`](#errors), [`closed`](#errors), [`over`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
@@ -1592,6 +1594,7 @@ Every error code
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
 | `accounts_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's account store to open, then retry. |
 | `all_finished` | 409 | yes | no | | [the error envelope](#the-error-envelope) | It is done with all the work in it. Take one of that again, or put new work into it. |
+| `answer_stays` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This is an answer to a question, or holds one, and stays in that. Say it anew where it belongs. |
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the request over HTTPS. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
@@ -1665,8 +1668,9 @@ Every error code
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
 | `taken` | 403 | yes | yes | | [`Envelope.taken`](#shape-envelopetaken) | Another session on this machine took the name that the detail gives, at taken\_at. Register under another one. |
 | `taken_back` | 409 | yes | no | | [the error envelope](#the-error-envelope) | It was taken back. Post a new one. |
-| `too_deep` | 409 | yes | no | | [`Envelope.too_deep`](#shape-envelopetoo_deep) | Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above. |
+| `too_deep` | 409 | yes | no | | [`Envelope.too_deep`](#shape-envelopetoo_deep) | Nothing lies deeper than the detail says, counted with all that lies in what is moved. A question stands one level above that at most, since its answers lie in it. Answer the item, or put this into one above. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
+| `voted` | 409 | yes | no | | [`Envelope.voted`](#shape-envelopevoted) | This is an answer with a choice, and stays as it is. Answer the question that the detail lists again, with choice\: the newer one counts. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
 
 ## Shapes
@@ -1821,6 +1825,24 @@ Members of Envelope.all\_finished
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"all_finished"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.answer_stays`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.answer\_stays
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"answer_stays"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -2514,6 +2536,24 @@ Members of Envelope.too\_deep
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.voted`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.voted
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"voted"` | yes | |
+| `detail` | [`Facts`](#shape-facts) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.wire_mismatch`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3188,7 +3228,7 @@ Members of itemOffers.items.save
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"invalid_body"`, `"no_item"`, `"not_yours"`, `"not_taken"`, `"no_message"`, `"taken_back"`, `"hour_over"`, `"voted"`, `"answer_stays"`, `"dropped"`, `"finished"`, `"begun"`, `"no_work"`, `"circle"`, `"in_itself"`, `"other_readers"`, `"too_deep"`, `"no_agent"`, `"cannot_read"`, `"nobody_there"`, `"closed"`, `"over"`, `"not_registered"`, `"taken"`, `"stale_version"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.save"` | yes | |
 | `detail` | any JSON value | no | |
 | `fields` | array of string or null | no | |

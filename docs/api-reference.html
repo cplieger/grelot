@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="49d5478682e9afd0">
+<meta name="document-digest" content="40ddcfabd92e2766">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -151,6 +151,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelope">Shape <code>Envelope</code></a></li>
 <li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeAllFinished">Shape <code>Envelope.all_finished</code></a></li>
+<li><a href="#shapeEnvelopeAnswerStays">Shape <code>Envelope.answer_stays</code></a></li>
 <li><a href="#shapeEnvelopeAuthHttpsRequired">Shape <code>Envelope.auth_https_required</code></a></li>
 <li><a href="#shapeEnvelopeBegun">Shape <code>Envelope.begun</code></a></li>
 <li><a href="#shapeEnvelopeCannotRead">Shape <code>Envelope.cannot_read</code></a></li>
@@ -189,6 +190,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeTaken">Shape <code>Envelope.taken</code></a></li>
 <li><a href="#shapeEnvelopeTakenBack">Shape <code>Envelope.taken_back</code></a></li>
 <li><a href="#shapeEnvelopeTooDeep">Shape <code>Envelope.too_deep</code></a></li>
+<li><a href="#shapeEnvelopeVoted">Shape <code>Envelope.voted</code></a></li>
 <li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
@@ -1455,7 +1457,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>find</code>: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.</li>
 <li><code>state</code>: only work that stands in one of these ways, also what lies in other items.</li>
 <li><code>since</code>: only what was said since then, or had something said to it.</li>
-<li><code>left</code>: true for what is left of work that has ended, for a year after it was finished or dropped: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for <code>find</code>, and its <code>left</code> says how many of them there are.</li>
+<li><code>left</code>: true for what is left of work that has ended, for a year after what it lay in has ended: title, result, owner and day of each piece, and each question to the user with what they answered. A list without it does not have them, unless it asks for <code>find</code>, and its <code>left</code> says how many of them there are.</li>
 <li><code>offers</code>: true for what the agent can do with each of them now.</li>
 </ul>
 <dl>
@@ -1520,13 +1522,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Change an item</p>
 <p>Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.</p>
 <ul>
-<li><code>title</code>, <code>text</code>: of a message and a question within an hour, of a document and of work at any time. What is left out stays as it was.</li>
+<li><code>title</code>, <code>text</code>: of a message and a question within an hour, of a document and of work at any time. An answer with a choice stays as it is. What is left out stays as it was.</li>
 <li><code>document</code>: true makes a document of a message.</li>
 <li><code>ask</code>, <code>choices</code>, <code>rows</code>, <code>closes_ms</code>, <code>closes_after</code>: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents: how long it is open from now on, and after how many answers the one who asked is woken.</li>
 <li><code>task</code>, <code>idea</code>: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.</li>
 <li><code>first</code>, <code>needs</code>: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; <code>part</code> is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.</li>
 <li><code>keep_ms</code>: how long a message that lies in no other item stays after the last word in it, at any time.</li>
-<li><code>path</code>, <code>in</code>: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.</li>
+<li><code>path</code>, <code>in</code>: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and an answer to a question stays in that. Those hear of it who would hear of something new there and have not had it.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -1573,7 +1575,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_yours</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>no_agent</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>no_message</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>begun</code></a>, <a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>circle</code></a>, <a href="#errors"><code>in_itself</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>nobody_there</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>not_taken</code></a>, <a href="#errors"><code>no_message</code></a>, <a href="#errors"><code>taken_back</code></a>, <a href="#errors"><code>hour_over</code></a>, <a href="#errors"><code>voted</code></a>, <a href="#errors"><code>answer_stays</code></a>, <a href="#errors"><code>dropped</code></a>, <a href="#errors"><code>finished</code></a>, <a href="#errors"><code>begun</code></a>, <a href="#errors"><code>no_work</code></a>, <a href="#errors"><code>circle</code></a>, <a href="#errors"><code>in_itself</code></a>, <a href="#errors"><code>other_readers</code></a>, <a href="#errors"><code>too_deep</code></a>, <a href="#errors"><code>cannot_read</code></a>, <a href="#errors"><code>nobody_there</code></a>, <a href="#errors"><code>closed</code></a>, <a href="#errors"><code>over</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -1827,6 +1829,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
 <tr><td><code>accounts_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s account store to open, then retry.</td></tr>
 <tr><td><code>all_finished</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>It is done with all the work in it. Take one of that again, or put new work into it.</td></tr>
+<tr><td><code>answer_stays</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This is an answer to a question, or holds one, and stays in that. Say it anew where it belongs.</td></tr>
 <tr><td><code>auth_https_required</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend the request over HTTPS.</td></tr>
 <tr><td><code>bad_body</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
@@ -1900,8 +1903,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>store_unavailable</code></td><td>503</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s data store to open, then retry.</td></tr>
 <tr><td><code>taken</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeTaken"><code>Envelope.taken</code></a></td><td>Another session on this machine took the name that the detail gives, at taken_at. Register under another one.</td></tr>
 <tr><td><code>taken_back</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>It was taken back. Post a new one.</td></tr>
-<tr><td><code>too_deep</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTooDeep"><code>Envelope.too_deep</code></a></td><td>Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above.</td></tr>
+<tr><td><code>too_deep</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTooDeep"><code>Envelope.too_deep</code></a></td><td>Nothing lies deeper than the detail says, counted with all that lies in what is moved. A question stands one level above that at most, since its answers lie in it. Answer the item, or put this into one above.</td></tr>
 <tr><td><code>unsupported_media_type</code></td><td>415</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
+<tr><td><code>voted</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeVoted"><code>Envelope.voted</code></a></td><td>This is an answer with a choice, and stays as it is. Answer the question that the detail lists again, with choice: the newer one counts.</td></tr>
 <tr><td><code>wire_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the page, or update the program: it was built for a version of the API this server does not have.</td></tr>
 </tbody>
 </table>
@@ -2065,6 +2069,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;all_finished&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeAnswerStays">Shape <code>Envelope.answer_stays</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.answer_stays</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;answer_stays&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -2797,6 +2820,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeVoted">Shape <code>Envelope.voted</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.voted</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;voted&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3505,7 +3547,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;no_message&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;hour_over&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;begun&#34;</code>, <code>&#34;no_work&#34;</code>, <code>&#34;circle&#34;</code>, <code>&#34;in_itself&#34;</code>, <code>&#34;other_readers&#34;</code>, <code>&#34;too_deep&#34;</code>, <code>&#34;no_agent&#34;</code>, <code>&#34;cannot_read&#34;</code>, <code>&#34;nobody_there&#34;</code>, <code>&#34;closed&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;not_registered&#34;</code>, <code>&#34;taken&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;invalid_body&#34;</code>, <code>&#34;no_item&#34;</code>, <code>&#34;not_yours&#34;</code>, <code>&#34;not_taken&#34;</code>, <code>&#34;no_message&#34;</code>, <code>&#34;taken_back&#34;</code>, <code>&#34;hour_over&#34;</code>, <code>&#34;voted&#34;</code>, <code>&#34;answer_stays&#34;</code>, <code>&#34;dropped&#34;</code>, <code>&#34;finished&#34;</code>, <code>&#34;begun&#34;</code>, <code>&#34;no_work&#34;</code>, <code>&#34;circle&#34;</code>, <code>&#34;in_itself&#34;</code>, <code>&#34;other_readers&#34;</code>, <code>&#34;too_deep&#34;</code>, <code>&#34;no_agent&#34;</code>, <code>&#34;cannot_read&#34;</code>, <code>&#34;nobody_there&#34;</code>, <code>&#34;closed&#34;</code>, <code>&#34;over&#34;</code>, <code>&#34;not_registered&#34;</code>, <code>&#34;taken&#34;</code>, <code>&#34;stale_version&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.save&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of string or null</td><td>no</td><td></td></tr>

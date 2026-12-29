@@ -121,6 +121,8 @@ var sentences = map[string]any{
 	"dropped":          sentence((*run).dropped),
 	"taken_back":       "{item} was taken back. Post a new one",
 	"hour_over":        "a message can be changed or taken back for one hour. Answer it: `grelot reply {item}` reaches everybody who had it",
+	"voted":            sentence((*run).voted),
+	"answer_stays":     "{item} is an answer to a question, or holds one, and stays in that. Say it anew where you want it",
 	"too_deep":         sentence((*run).tooDeep),
 	"restored":         "somebody has put a backup back, so this may come again: `grelot inbox`",
 	"search_too_slow":  "there is too much to look through in five seconds. Take a longer path or --since=<time>, or look at what one agent wrote: `grelot show '@<name>' --find='<word>'`",
@@ -216,7 +218,18 @@ func (r *run) dropped(no *client.RefusedError) string {
 	return fmt.Sprintf("@%s dropped %s at %s. %s brings it back", no.Facts.Name, id, at(no.Facts.SavedAt), r.toRun("", cmdTake, id))
 }
 
+func (r *run) voted(no *client.RefusedError) string {
+	text := r.say("{item} is an answer with a choice, and stays as it is. Answer anew, and the newer one counts", no)
+	if len(no.Facts.Items) > 0 {
+		text += ": " + r.toRun("", cmdReply, digits(int64(no.Facts.Items[0]))) + " with --choice='<your choice>'"
+	}
+	return text
+}
+
 func (r *run) tooDeep(no *client.RefusedError) string {
+	if slices.ContainsFunc(no.Fields, func(f client.Field) bool { return f.Path == "ask" }) {
+		return fmt.Sprintf("a question cannot stand on the last of %d levels, since its answers lie in it. Post it into an item above", no.Facts.Most)
+	}
 	if r.command == cmdChange {
 		return fmt.Sprintf("%d would lie too deep there: there are %d levels, counted with all that lies in it", r.asked.item, no.Facts.Most)
 	}

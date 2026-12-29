@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -14,9 +15,10 @@ import (
 // n lies at the new place from here on.
 func (w work) put(ctx context.Context, v *wave, n *node, to Spot, owner []rule.News) (Posted, error) {
 	var in node
+	var into []int64
 	if to.Item != 0 {
 		var err error
-		if in, err = w.placeIn(ctx, *n, v.by, to.Item); err != nil {
+		if in, into, err = w.placeIn(ctx, *n, v.by, to.Item); err != nil {
 			return Posted{}, err
 		}
 	} else if !n.readers.Everybody { // everybody can read what lies at a path
@@ -26,6 +28,9 @@ func (w work) put(ctx context.Context, v *wave, n *node, to Spot, owner []rule.N
 	_, err := scanned(ctx, w, []any{&path}, "select coalesce(path, '') from items where id = ?", n.id)
 	if err != nil || n.parent == in.id && path == to.Path { // it lies there already
 		return Posted{}, err
+	}
+	if stays, _, err := one[bool](ctx, w, answerIn, n.id, list(into)); err != nil || stays {
+		return Posted{}, cmp.Or(err, refuse(AnswerStays, Facts{}))
 	}
 	was := n.root
 	outOf, _, err := one[int64](ctx, w, workAbove, n.id)
@@ -100,31 +105,29 @@ func (w work) placed(ctx context.Context, v *wave, id int64) error {
 	return w.settle(ctx, v, id)
 }
 
-// placeIn is the item to put another into. It refuses one that lies in it, one that other agents
+// placeIn is the item to put another into, and that with all it lies in. It refuses one that lies in it, one that other agents
 // can read, and one so deep down that something would lie too deep.
-func (w work) placeIn(ctx context.Context, n node, by rule.Who, id int64) (node, error) {
-	in, err := w.item(ctx, by.Agent, id)
+func (w work) placeIn(ctx context.Context, n node, by rule.Who, id int64) (in node, above []int64, err error) {
+	in, err = w.item(ctx, by.Agent, id)
 	if err != nil {
-		return in, within(err, "in")
+		return in, nil, within(err, "in")
 	}
-	_, above, err := w.above(ctx, in.id)
-	if err != nil {
-		return in, err
+	if _, above, err = w.above(ctx, in.id); err != nil {
+		return in, nil, err
 	}
 	deepest, _, err := one[int](ctx, w, deepestIn, n.id)
 	switch {
 	case err != nil:
-		return in, err
 	case in.Left:
-		return in, refuse(Over, Facts{Field: "in"})
+		err = refuse(Over, Facts{Field: "in"})
 	case slices.Contains(above, n.id):
-		return in, refuse(InItself, Facts{})
+		err = refuse(InItself, Facts{})
 	case !n.readers.Same(in.readers):
-		return in, refuse(OtherReaders, Facts{})
+		err = refuse(OtherReaders, Facts{})
 	case in.depth+1+deepest-n.depth > rule.MaxDepth:
-		return in, refuse(TooDeep, Facts{Most: rule.MaxDepth})
+		err = refuse(TooDeep, Facts{Most: rule.MaxDepth})
 	}
-	return in, nil
+	return in, above, err
 }
 
 // tellThere tells those of an item that would hear of it if it were new where it lies now, and
@@ -170,7 +173,16 @@ const (
 	// worksIn says whether there is work in ?1, and any that somebody has and has not finished, and what its root is.
 	worksIn = `with` + inThis + ` select count(*) > 0, coalesce(max(i.owner is not null and i.state in ('idea', 'open')), 0), coalesce(max(i.root), 0)
 		from tree cross join items i on i.id = tree.id where i.state is not null and i.document = 0`
-	deepestIn = `with` + inThis + ` select max(i.depth) from tree cross join items i on i.id = tree.id`
+	// deepestIn is how far down it goes in ?1, with room for the answers to each question.
+	deepestIn = `with` + inThis + ` select max(i.depth + i.asks) from tree cross join items i on i.id = tree.id`
+	// answerIn says whether ?1, or something in it, was said in a question that it would leave where it lies in none of ?2:
+	// it answers that, or it is a word of the user in one to them. What answers a question in ?1 goes with it.
+	answerIn = `with recursive tree(id, goes) as (select ?1, false union all select c.id, tree.goes or p.asks = 1 and ` + toUserIn + ` from tree cross join items p on p.id = tree.id cross join items c on c.parent = p.id),
+			up(id, parent) as (select p.id, p.parent from items i cross join items p on p.id = i.parent where i.id = ?1 union all select p.id, p.parent from up cross join items p on p.id = up.parent)
+		select exists(select 1 from tree cross join items i on i.id = tree.id cross join items q on q.id = i.answers where q.asks = 1 and q.id not in (select id from tree) and q.id not in (select value from json_each(?2)))
+			or exists(select 1 from up cross join items p on p.id = up.id where p.asks = 1 and ` + toUserIn + ` and p.id not in (select value from json_each(?2)))
+				and exists(select 1 from tree cross join items i on i.id = tree.id where i.author = 1 and not tree.goes)`
+	toUserIn = "exists(select 1 from asked a where a.item = p.id and a.who = 1)"
 	// inThis are the item ?1 and all that lies in it.
 	inThis = ` recursive tree(id) as (select ?1 union all select c.id from tree cross join items c on c.parent = tree.id)`
 )

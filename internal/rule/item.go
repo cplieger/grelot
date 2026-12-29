@@ -13,6 +13,7 @@ type Item struct {
 	Dropped   bool // it was a document, and is one again when somebody takes it
 	Asks      bool // it is a question
 	Ended     bool // it is closed
+	Voted     bool // it is an answer with a choice, and everybody reads what counts
 	TakenBack bool
 	Left      bool // what it lay in has ended, and it is what is left of that
 	Begun     bool // its owner has begun it
@@ -41,6 +42,7 @@ const (
 	StillOpen    No = "still_open"     // unfinished work lies in it
 	AllFinished  No = "all_finished"   // what lies in it is done: one of that is opened again, or new work put in
 	WasTakenBack No = "taken_back"     // its author took it back
+	Voted        No = "voted"          // it is an answer with a choice: one answers again
 	HourOver     No = "hour_over"      // that goes only for so long
 	Already      No = "already"        // it is so, and nothing would change
 )
@@ -53,6 +55,8 @@ func (i Item) Change(by Who, now time.Time) No {
 		return no
 	case i.TakenBack:
 		return WasTakenBack
+	case i.Voted:
+		return Voted
 	case !i.Document && i.State == "" && now.Sub(i.Created) > ChangeWithin:
 		return HourOver
 	}

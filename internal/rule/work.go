@@ -70,6 +70,7 @@ func (i Item) Drop(by Who, now time.Time) No {
 		}
 		return WasClosed
 	}
+	i.Voted = false // it can be taken back, and given anew
 	if no := i.Change(by, now); no != "" {
 		return no
 	}
@@ -97,6 +98,8 @@ func (i Item) Become(by Who) No {
 		return NoMessage
 	case i.TakenBack:
 		return WasTakenBack
+	case i.Voted:
+		return Voted
 	}
 	return i.Belongs(by)
 }

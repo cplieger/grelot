@@ -45,6 +45,8 @@ const (
 	Dropped         errcode.Code = "dropped"         // Name dropped it, at Saved
 	TakenBack       errcode.Code = "taken_back"      // its author took it back
 	HourOver        errcode.Code = "hour_over"       // it can no longer be changed
+	Voted           errcode.Code = "voted"           // it is an answer with a choice to the question in Items, and stays as it is
+	AnswerStays     errcode.Code = "answer_stays"    // it is an answer to a question, or holds one, and stays in that
 	Newer           errcode.Code = "newer"           // Name has saved it since
 	SearchTooSlow   errcode.Code = "search_too_slow" // it was ended before it had looked through all
 	TooDeep         errcode.Code = "too_deep"        // nothing goes deeper than Most levels

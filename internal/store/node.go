@@ -23,6 +23,7 @@ type facts struct {
 	author   string // an agent, or a helper as agent/helper
 	owner    string
 	finisher string    // who finished or dropped it, empty when it was finished by itself
+	answers  int64     // the item it answers, 0 for none
 	open     []int64   // the unfinished work in it
 	busy     []string  // the names of those who have begun it, or work in it
 	finished time.Time // when that was
@@ -37,7 +38,7 @@ func (f *facts) into() (into []any, done func() error) {
 	var busy, open string
 	var finished, since, asleep, turnEnds maybe
 	into = []any{
-		&f.Author.Agent, &f.Author.Helper, &f.author, &f.Owner, &f.owner, &f.Document, &f.Dropped, &f.State, &f.Asks, &f.Ended, &f.Left, &f.TakenBack, &f.Begun, &f.Ready, &open, &f.Closed, &busy,
+		&f.Author.Agent, &f.Author.Helper, &f.author, &f.Owner, &f.owner, &f.Document, &f.Dropped, &f.State, &f.Asks, &f.Ended, &f.answers, &f.Voted, &f.Left, &f.TakenBack, &f.Begun, &f.Ready, &open, &f.Closed, &busy,
 		&created, &f.finisher, &finished, &since, &asleep, &turnEnds,
 	}
 	return into, func() error {
@@ -72,6 +73,8 @@ func (f *facts) refuse(no rule.No, by rule.Who, now time.Time) error {
 		}
 	case rule.StillOpen:
 		return &Error{Code: StillOpen, Items: f.open}
+	case rule.Voted:
+		return &Error{Code: Voted, Items: []int64{f.answers}}
 	case rule.HasBegun:
 		if i := slices.IndexFunc(f.Busy, func(agent int64) bool { return agent != by.Agent }); i >= 0 {
 			says.Name = f.busy[i]
@@ -86,12 +89,11 @@ func (f *facts) refuse(no rule.No, by rule.Who, now time.Time) error {
 type node struct {
 	readers rule.Readers // of its root
 	facts
-	id      int64
-	root    int64
-	parent  int64 // 0 for a root
-	answers int64
-	depth   int
-	holds   bool // it is work, or a document that was not dropped
+	id     int64
+	root   int64
+	parent int64 // 0 for a root
+	depth  int
+	holds  bool // it is work, or a document that was not dropped
 }
 
 // hears is the news for the owner of work or a document about what somebody else does with it.
@@ -108,7 +110,7 @@ func (w work) item(ctx context.Context, reader, id int64) (node, error) {
 	n, found, err := sqlitestore.One(ctx, w, func(r *sql.Rows) (n node, err error) {
 		var sent string
 		into, done := n.into()
-		err = r.Scan(append([]any{&n.id, &n.root, &n.parent, &n.answers, &n.depth, &n.readers.Author, &n.readers.Everybody, &sent}, into...)...)
+		err = r.Scan(append([]any{&n.id, &n.root, &n.parent, &n.depth, &n.readers.Author, &n.readers.Everybody, &sent}, into...)...)
 		if err == nil {
 			err = json.Unmarshal([]byte(sent), &n.readers.Sent)
 		}
@@ -142,7 +144,7 @@ func (w work) above(ctx context.Context, id int64) (above []rule.Above, ids []in
 const (
 	// factFields are what [facts] reads of an item i with its author a and its owner o.
 	factFields = `i.author, i.helper, a.name || iif(i.helper = '', '', '/' || i.helper), coalesce(i.owner, 0), coalesce(o.name, ''),
-			i.document = 1 and i.state is null, i.document = 1 and i.state is not null, iif(i.document = 1, '', coalesce(i.state, '')), i.asks = 1, i.asks = 1 and i.closed_at is not null, i.left_over = 1,
+			i.document = 1 and i.state is null, i.document = 1 and i.state is not null, iif(i.document = 1, '', coalesce(i.state, '')), i.asks = 1, i.asks = 1 and i.closed_at is not null, coalesce(i.answers, 0), i.asks = 0 and i.choices is not null, i.left_over = 1,
 			i.taken_back_at is not null, i.begun_at is not null, i.ready_at is not null, ` + openNumbers + `, ` + closedNow + `, ` + busyIn + `,
 			i.created_at, iif(i.finished_at is null and i.closed_at is null, '', coalesce((select f.name from moves m left join agents f on f.id = m.who where m.item = i.id order by m.id desc limit 1), '')), i.finished_at,
 			iif(i.owner is null, null, ` + ownedSince + `), coalesce(o.missed_at, o.asleep_at), o.turn_ends_at`
@@ -160,7 +162,7 @@ const (
 	busyIn = `iif(i.document = 0 and i.state in ('idea', 'open'), (select json_group_array(json_object('Agent', u.id, 'Name', u.name)) from (select distinct g.id, g.name from items b indexed by items_begun cross join agents g on g.id = b.owner
 			where b.root = i.root and b.state = 'open' and b.begun_at is not null
 				and exists(with recursive up(id) as (select b.id union all select p.parent from up cross join items p on p.id = up.id where p.parent is not null) select 1 from up where id = i.id)) u), '[]')`
-	ruleItem = `select i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, r.author, r.path is not null or r.everyone = 1,
+	ruleItem = `select i.id, i.root, coalesce(i.parent, 0), i.depth, r.author, r.path is not null or r.everyone = 1,
 			(select json_group_array(v.agent) from receivers v where v.item = r.id), ` + factFields + `
 		from items i join items r on r.id = i.root join agents a on a.id = i.author left join agents o on o.id = i.owner where i.id = ?`
 	upFrom = `with recursive up(id, parent, n, author, helper, owner, holds) as (

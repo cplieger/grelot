@@ -657,6 +657,94 @@ func TestChange_ask(t *testing.T) {
 	refused(t, err, store.WasClosed)
 }
 
+// "Answers stay with their question: they cannot be moved out of it", nor can anything that holds one.
+func TestMove_outOfAQuestion(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	theirs, agents := c.ask("ann", atX, store.Ask{Who: []string{"user"}}).ID, c.ask("ann", atX, store.Ask{Who: []string{"eve", "joe"}}).ID
+	other := c.post("ann", atX, "").Item.ID
+	remark := c.post("eve", in(theirs), "a remark").Item.ID
+	yes, onRemark := c.reply("user", theirs, "yes").Item.ID, c.reply("user", remark, "and that too").Item.ID
+	ask := c.ask("eve", in(theirs), store.Ask{Who: []string{"user"}}).ID // with an answer of its own
+	c.reply("user", ask, "no")
+	answer := c.reply("eve", agents, "so").Item.ID
+	inIt, task := c.post("eve", in(agents), "").Item.ID, c.task("ann", in(theirs))
+	for name, b := range map[string]struct {
+		by   string
+		item int64
+		to   store.Spot
+		code string // empty where it can go
+	}{
+		"an answer, to a path":                      {"eve", answer, store.Spot{Path: "/workspace/x"}, "answer_stays"},
+		"an answer, into another item":              {"eve", answer, store.Spot{Item: other}, "answer_stays"},
+		"an answer, into another question":          {"eve", answer, store.Spot{Item: theirs}, "answer_stays"},
+		"an answer, further down in it":             {"eve", answer, store.Spot{Item: inIt}, ""},
+		"what the user said, to a path":             {"user", yes, store.Spot{Path: "/workspace/x"}, "answer_stays"},
+		"what the user said to something in it":     {"user", onRemark, store.Spot{Item: other}, "answer_stays"},
+		"what they said something to":               {"eve", remark, store.Spot{Item: other}, "answer_stays"},
+		"a question with their answer":              {"eve", ask, store.Spot{Path: "/workspace/x"}, ""},
+		"work that nobody has answered with":        {"ann", task, store.Spot{Path: "/workspace/x"}, ""},
+		"the question itself, with all its answers": {"ann", theirs, store.Spot{Item: other}, ""},
+	} {
+		_, err := c.moved(b.by, b.item, b.to)
+		if e, is := err.(*store.Error); is && string(e.Code) != b.code || !is && (err != nil || b.code != "") {
+			t.Errorf("%s: %v, want %q", name, err, b.code)
+		}
+	}
+}
+
+// "No question stands on the eighth level", for its answers have to lie in it.
+func TestAsk_tooDeep(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	at := []int64{c.post("ann", atX, "").Item.ID}
+	for range 8 {
+		at = append(at, c.post("ann", in(at[len(at)-1]), "").Item.ID)
+	}
+	eve := &store.Ask{Who: []string{"eve"}}
+	_, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: in(at[7]), Title: "t", Ask: eve})
+	says(t, err, store.TooDeep, store.Facts{Field: "ask", Most: 8})
+	_, err = c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: at[8], Ask: eve})
+	says(t, err, store.TooDeep, store.Facts{Field: "ask", Most: 8})
+	q := c.ask("ann", in(at[6]), *eve).ID
+	if answer := c.reply("eve", q, "so").Item; answer.Parent != q || answer.Depth != 8 {
+		t.Errorf("an answer to it is %+v", answer)
+	}
+	bare := c.ask("ann", atX, *eve).ID
+	_, err = c.moved("ann", bare, store.Spot{Item: at[7]})
+	says(t, err, store.TooDeep, store.Facts{Most: 8})
+	c.move("ann", bare, store.Spot{Item: at[6]})
+}
+
+// "An answer with a choice is not changed in its words, one answers again." It can be taken back like any other.
+func TestChange_answerWithAChoice(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	q := c.ask("ann", atX, store.Ask{Who: []string{"eve", "joe"}, Choices: []string{"yes", "no"}}).ID
+	answer := c.choose("eve", q, "yes").Item.ID
+	stays := func(when string) {
+		t.Helper()
+		for name, e := range map[string]store.Edit{
+			"its text": {Text: new("no")}, "its title": {Title: new("no")}, "work": {State: rule.StateOpen, Title: new("t")}, "a document": {Document: true, Title: new("t"), Text: new("no")},
+			"a question": {Ask: &store.Ask{Who: []string{"joe"}}},
+		} {
+			e.By, e.Item = c.by("eve"), answer
+			_, err := c.Change(t.Context(), e)
+			if e, is := err.(*store.Error); !is || string(e.Code) != "voted" || !slices.Equal(e.Items, []int64{q}) {
+				t.Errorf("%s: %s: %v, want voted, and the question", when, name, err)
+			}
+		}
+	}
+	stays("at once")
+	c.votes(t, q, ballot{"eve": {"yes"}}, "eve", "joe")
+	c.drop("eve", answer)
+	c.votes(t, q, ballot{}, "eve", "joe")
+	answer = c.choose("eve", q, "no").Item.ID
+	c.forward(2 * time.Hour)
+	stays("after the hour")
+	c.change("eve", c.reply("eve", q, "since it is late").Item.ID, "since it is early")
+}
+
 // An open question keeps what it lies in, and its end counts as a word there.
 func TestSweep_question(t *testing.T) {
 	t.Parallel()

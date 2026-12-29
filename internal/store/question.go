@@ -106,10 +106,13 @@ func (a *Ask) turns(n *node, by rule.Who, now time.Time) error {
 // asks makes a question of an item, and gives those who are asked. They stay the same from then on.
 func (w work) asks(ctx context.Context, by rule.Who, id, root int64, readers rule.Readers, a *Ask, calls *people) ([]int64, error) {
 	who, err := w.toAsk(ctx, by, root, readers, a, calls)
+	depth, _, depthErr := one[int](ctx, w, "select depth from items where id = ?", id)
 	user := slices.Contains(who, rule.User)
 	switch {
-	case err != nil:
-		return nil, err
+	case cmp.Or(err, depthErr) != nil:
+		return nil, cmp.Or(err, depthErr)
+	case depth == rule.MaxDepth: // its answers lie in it
+		return nil, refuse(TooDeep, Facts{Field: "ask", Most: rule.MaxDepth})
 	case len(who) == 0:
 		return nil, refuse(NobodyThere, Facts{Field: "ask"})
 	case user && len(who) > 1:

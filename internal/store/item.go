@@ -108,7 +108,7 @@ type Word struct {
 // a large store without it. ?1 is the reader, ?2 how many characters of a text it
 // gives.
 const (
-	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision || '-' || (select mark from clock),
+	itemFields = `i.id, i.root, coalesce(i.parent, 0), i.depth, i.revision || '-' || (select mark from clock),
 		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
@@ -142,7 +142,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var to, needs, question string
 	into, done := i.facts.into()
 	err = r.Scan(slices.Concat([]any{
-		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
+		&i.ID, &i.Root, &i.Parent, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
 		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line, &question,
 	}, into, more)...)
 	if err == nil {
@@ -152,6 +152,7 @@ func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")
 	f := &i.facts
 	i.Created, i.Author, i.Owner, i.Finisher, i.Finished, i.Since, i.TakenBack = f.Created, f.author, f.owner, f.finisher, f.finished, f.since, f.TakenBack
+	i.Answers = f.answers
 	i.State, i.Document, i.Left, i.key = f.Stands(), f.Document || f.Dropped, f.Left, i.ID
 	if f.Dropped {
 		i.State = rule.StateDropped
