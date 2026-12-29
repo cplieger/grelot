@@ -5,6 +5,7 @@ package store_test
 import (
 	"maps"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,7 +23,28 @@ type cast struct {
 
 func newCast(t testing.TB) *cast {
 	t.Helper()
-	c := &cast{home: newHome(t), id: map[string]int64{"user": rule.User}}
+	c := &cast{home: homeFrom(t, func() ([]byte, error) {
+		theCast.once.Do(func() {
+			theCast.file, theCast.err = made(func(h *home) { h.t = t; theCast.of.meet(h); h.t = nil })
+		})
+		return theCast.file, theCast.err
+	})}
+	c.id, c.one, c.two = maps.Clone(theCast.of.id), theCast.of.one, theCast.of.two
+	return c
+}
+
+// theCast is met once, and each test begins with a copy.
+var theCast struct {
+	once sync.Once
+	file []byte
+	err  error
+	of   cast
+}
+
+// meet registers all of the cast.
+func (c *cast) meet(h *home) {
+	t := h.t
+	c.home, c.id = h, map[string]int64{"user": rule.User}
 	for _, name := range []string{"ann", "eve", "joe"} { // nothing to do with it
 		c.id[name] = c.agent(name)
 	}
@@ -35,7 +57,6 @@ func newCast(t testing.TB) *cast {
 	ok(t, c.Follow(t.Context(), c.id["follows"], store.Spot{Path: "/workspace/x"}))
 	ok(t, c.Follow(t.Context(), c.id["follows-above"], store.Spot{Path: "/workspace"}))
 	c.one, c.two = c.machine("one"), c.machine("two")
-	return c
 }
 
 // session is where an agent of the cast speaks from.

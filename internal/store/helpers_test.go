@@ -60,31 +60,39 @@ func (h *home) forward(d time.Duration) time.Time {
 }
 
 // empty is the file of a new store. It is made once: to make the tables takes longer than most tests.
-var empty = sync.OnceValues(func() ([]byte, error) {
+var empty = sync.OnceValues(func() ([]byte, error) { return made(func(*home) {}) })
+
+// made is the file of a store that something was done with.
+func made(do func(*home)) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "store")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	s, err := store.Open(context.Background(), store.Config{Dir: dir, Version: "test", Now: newClock().now})
-	if err == nil {
-		err = s.Close(context.Background())
-	}
+	h := &home{clock: newClock(), log: &bytes.Buffer{}, dir: dir}
+	h.Store, err = store.Open(context.Background(), store.Config{Dir: dir, Version: "test", Now: h.now})
 	if err != nil {
 		return nil, err
 	}
+	do(h)
+	if err := h.Close(context.Background()); err != nil {
+		return nil, err
+	}
 	return os.ReadFile(filepath.Join(dir, "sqlite-live", "app.db"))
-})
+}
 
-func newHome(t testing.TB) *home {
+func newHome(t testing.TB) *home { t.Helper(); return homeFrom(t, empty) }
+
+// homeFrom is a store that begins with a file made before.
+func homeFrom(t testing.TB, file func() ([]byte, error)) *home {
 	t.Helper()
 	h := &home{clock: newClock(), t: t, log: &bytes.Buffer{}, dir: filepath.Join(t.TempDir(), "data")}
-	file, err := empty()
+	data, err := file()
 	if err == nil {
 		err = os.MkdirAll(filepath.Join(h.dir, "sqlite-live"), 0o700)
 	}
 	if err == nil {
-		err = os.WriteFile(filepath.Join(h.dir, "sqlite-live", "app.db"), file, 0o600)
+		err = os.WriteFile(filepath.Join(h.dir, "sqlite-live", "app.db"), data, 0o600)
 	}
 	ok(t, err)
 	h.open()

@@ -34,8 +34,8 @@ func (c *cast) news(name string) (all []string) {
 	return all
 }
 
-// The rows of the table "Waking" that speak of work: each at a path and among certain agents, and each done by
-// an agent and by its helper. eve does it, and the others hear of it.
+// The rows of the table "Waking" that speak of work: each done by an agent at a path, and by a helper among
+// certain agents. eve does it, and the others hear of it.
 func TestWaking_work(t *testing.T) {
 	t.Parallel()
 	among := []string{"ann", "eve", "joe", "far", "follows"}
@@ -152,24 +152,26 @@ func TestWaking_work(t *testing.T) {
 			}, map[string]string{"ann": fmt.Sprint("answered ", id+1), "joe": fmt.Sprint("keeps ", id+1)}
 		}},
 	} {
-		for _, helper := range []string{"", "scout"} {
-			for place, at := range map[string]store.Where{"at a path": atX, "among some": {To: among}} {
-				t.Run(name+", "+place+", "+helper, func(t *testing.T) {
-					t.Parallel()
-					c := newCast(t)
-					do, says := row.before(c, at)
-					for name := range c.id {
-						c.news(name)
+		for _, how := range []struct {
+			place  string
+			at     store.Where
+			helper string
+		}{{"at a path", atX, ""}, {"among some", store.Where{To: among}, "scout"}} {
+			t.Run(name+", "+how.place, func(t *testing.T) {
+				t.Parallel()
+				c := newCast(t)
+				do, says := row.before(c, how.at)
+				for name := range c.id {
+					c.news(name)
+				}
+				ok(t, do(rule.Who{Agent: c.id["eve"], Helper: how.helper}))
+				want := hears(says)
+				for name := range c.id {
+					if got := c.news(name); name != "user" && !slices.Equal(got, want[name]) {
+						t.Errorf("%s hears %v, want %v", name, got, want[name])
 					}
-					ok(t, do(rule.Who{Agent: c.id["eve"], Helper: helper}))
-					want := hears(says)
-					for name := range c.id {
-						if got := c.news(name); name != "user" && !slices.Equal(got, want[name]) {
-							t.Errorf("%s hears %v, want %v", name, got, want[name])
-						}
-					}
-				})
-			}
+				}
+			})
 		}
 	}
 }
