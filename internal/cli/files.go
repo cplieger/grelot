@@ -39,7 +39,7 @@ func firstOf(text string) (*origin, error) {
 		return nil, nil //nolint:nilnil // a text without such a line is no mistake
 	}
 	m := firstLines.FindStringSubmatch(text)
-	if len(m) != 5 || m[4] != sum(m[1]+" "+m[2]+" "+m[3]) {
+	if len(m) != 5 || m[4] != sum(m[1]+" "+m[2]+" "+m[3]) || firstLines.MatchString(text[len(m[0]):]) {
 		return nil, errLine
 	}
 	return &origin{line: m[0], item: number(m[1]), tag: m[2], sum: m[3]}, nil
@@ -215,7 +215,7 @@ func (r *run) beside(id int64, file string) string {
 // remark gives a file that was saved its new first line, so that it can be saved again. What
 // somebody has written into it since stays, and still counts as not saved, also when they write just
 // now: then it takes what stands there by then.
-func remark(file, was, tag, saved string) (err error) {
+func remark(file string, was *origin, tag, saved string) (err error) {
 	for range 2 {
 		if err = remarkOnce(file, was, tag, saved); !errors.Is(err, statefile.ErrChanged) {
 			return err
@@ -224,7 +224,7 @@ func remark(file, was, tag, saved string) (err error) {
 	return err
 }
 
-func remarkOnce(file, was, tag, saved string) error {
+func remarkOnce(file string, was *origin, tag, saved string) error {
 	file, err := filepath.EvalSymlinks(file)
 	if err != nil {
 		return err
@@ -238,7 +238,7 @@ func remarkOnce(file, was, tag, saved string) error {
 	if err != nil {
 		return err
 	}
-	if f == nil || f.tag != was {
+	if f == nil || f.item != was.item || f.tag != was.tag {
 		return errors.New("its first line is another one by now")
 	}
 	line := newLine(f.item, tag, saved)
@@ -260,7 +260,7 @@ func fileName(i *wire.Item) string {
 }
 
 // savedFrom gives a file that a change came from its new first line, once the change is saved.
-func (r *run) savedFrom(c *changing, was string, got *wire.Posted, err error) error {
+func (r *run) savedFrom(c *changing, was *origin, got *wire.Posted, err error) error {
 	if ended, ok := errors.AsType[*exitError](err); err != nil && (!ok || ended.code != exitOK) {
 		return err
 	}

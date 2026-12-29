@@ -72,6 +72,7 @@ func TestFirstLine_changed(t *testing.T) {
 		"the number of another":  strings.Replace(oldLine, "grelot "+id+" ", "grelot "+other+" ", 1),
 		"a sum of one's own":     strings.Replace(oldLine, was[4], "0123456789abcdef", 1),
 		"something that is none": strings.Replace(oldLine, was[3], "", 1),
+		"it stands there twice":  oldLine + "\n" + oldLine,
 	} {
 		t.Run(what, func(t *testing.T) {
 			ann := ann
@@ -148,4 +149,28 @@ func TestFirstLine_onlyTitleOrPlaceChanged(t *testing.T) {
 	ann.ok("", "change", id, "--title", "a newer title")
 	ann.run("", "change", id, "--file", again, "--title", "an older title").ends(1).says("@ann has saved "+id+" at ", "nothing was overwritten")
 	ann.ok("", "show", id).says("# a newer title")
+}
+
+// After a backup was put back the same number can stand for something else, though its text begins alike:
+// what a file of before holds is not written into it.
+func TestFirstLine_fromBeforeABackup(t *testing.T) {
+	t.Parallel()
+	_, ann, _, _, _ := cast(t)
+	id, dir := ann.doc("/workspace/x", "a plan", "one\n"), t.TempDir()
+	file := ann.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
+	line, text, _ := strings.Cut(folder(t, dir)[filepath.Base(file)], "\n")
+	write(t, file, marked(line, "1-0123456789ab")+"\n"+text+"two\n")
+	ann.run("", "change", id, "--file", file).ends(1).says("nothing was overwritten")
+	ann.ok("", "show", id).says("| one\n").silent("| two")
+}
+
+// A new document from such a file is one of its own: the line that names the other one does not come along,
+// or it could never be saved from a file itself.
+func TestFirstLine_postedAnew(t *testing.T) {
+	t.Parallel()
+	_, ann, _, _, _ := cast(t)
+	dir := t.TempDir()
+	file := ann.ok("", "show", ann.doc("/workspace/x", "a plan", "one\n"), "--to", dir).id(`Written: (\S+)`)
+	copied := ann.ok("", "post", "/workspace/x", "a copy", "--doc", "--desc", "no change", "--file", file).id(`Posted (\d+) `)
+	ann.ok("", "show", copied).says("| one\n").silent("<!--")
 }

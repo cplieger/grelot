@@ -210,6 +210,14 @@ func TestShowTo_changedAndNotSaved(t *testing.T) {
 	}
 }
 
+// marked is a first line with another state in it. The second sum is one over all that stands before it.
+func marked(line, tag string) string {
+	words := strings.Fields(line) // <!-- grelot <number> <tag> <sum> -->
+	says := strings.Join([]string{words[2], tag, words[4]}, " ")
+	sum := sha256.Sum256([]byte(says))
+	return "<!-- grelot " + says + " " + hex.EncodeToString(sum[:8]) + " -->"
+}
+
 // "No path may overwrite a newer state silently", neither with an older one nor from before a backup.
 func TestShowTo_whatIsThere(t *testing.T) {
 	t.Parallel()
@@ -224,11 +232,7 @@ func TestShowTo_whatIsThere(t *testing.T) {
 	otherFile := ann.ok("", "show", other, "--to", first).id(`Written: (\S+)`)
 	outside := filepath.Join(t.TempDir(), "outside.md")
 	write(t, outside, "not to be touched")
-	mark := func(tag string) string { // the second sum is one over all that stands before it
-		says := strings.Join([]string{words[2], tag, words[4]}, " ")
-		sum := sha256.Sum256([]byte(says))
-		return "<!-- grelot " + says + " " + hex.EncodeToString(sum[:8]) + " -->\nthe plan\n"
-	}
+	mark := func(tag string) string { return marked(line, tag) + "\nthe plan\n" }
 	if err := os.WriteFile(file, []byte(line+"\nthe plan\nmore\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -310,9 +314,13 @@ func TestShowTo_large(t *testing.T) {
 // "A new first line that cannot be written: exit 1, and the text is still there."
 func TestChange_lineCannotBeWritten(t *testing.T) {
 	t.Parallel()
-	for name, then := range map[string]func(t *testing.T, file, mine string){
-		"somebody has put another line there": func(t *testing.T, file, mine string) { write(t, file, "another line\n"+mine) },
-		"a folder lies there": func(t *testing.T, file, mine string) {
+	for name, then := range map[string]func(t *testing.T, file, mine, other string){
+		"somebody has put another line there": func(t *testing.T, file, mine, _ string) { write(t, file, "another line\n"+mine) },
+		"another item was written there": func(t *testing.T, file, mine, other string) {
+			write(t, file+".mine", mine)
+			write(t, file, other)
+		},
+		"a folder lies there": func(t *testing.T, file, _, _ string) {
 			if err := os.Rename(file, file+".mine"); err != nil {
 				t.Fatal(err)
 			}
@@ -327,8 +335,13 @@ func TestChange_lineCannotBeWritten(t *testing.T) {
 			ann := s.on("", "s-ann").register("ann")
 			id, dir := ann.doc("/workspace/x", "a plan", "one\n"), t.TempDir()
 			file := ann.ok("", "show", id, "--to", dir).id(`Written: (\S+)`)
+			other := folder(t, filepath.Dir(ann.ok("", "show", ann.doc("/workspace/x", "a plan", "one\n"), "--to", t.TempDir()).id(`Written: (\S+)`)))
 			write(t, file, folder(t, dir)[filepath.Base(file)]+"two\n")
-			addr, _ := broken(t, s, func() { then(t, file, "one\ntwo\n") }, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+			addr, _ := broken(t, s, func() {
+				for _, text := range other {
+					then(t, file, "one\ntwo\n", text)
+				}
+			}, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 			ann.settings(map[string]any{"server": addr, "token": theKey, "machine": ann.machine()})
 			ann.run("", "change", id, "--file", file).ends(1).
 				says("Changed "+id, id+" is saved, but "+file+" cannot have its new first line", "write it anew: `grelot show "+id+" --to=")
@@ -336,6 +349,11 @@ func TestChange_lineCannotBeWritten(t *testing.T) {
 			all := folder(t, dir)
 			if left := all[filepath.Base(file)] + all[filepath.Base(file)+".mine"]; !strings.Contains(left, "one\ntwo\n") {
 				t.Errorf("the text is gone: %q", all)
+			}
+			for _, text := range other {
+				if name == "another item was written there" && all[filepath.Base(file)] != text {
+					t.Errorf("the file of the other item is %q now", all[filepath.Base(file)])
+				}
 			}
 		})
 	}

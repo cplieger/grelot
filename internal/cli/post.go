@@ -45,6 +45,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	text = firstLines.ReplaceAllString(text, "") // of a file of another item
 	n := wire.NewItem{
 		Path: wire.Path(at.path), In: wire.Number(at.item), Here: at.word == wordHere, Everyone: at.word == wordEveryone,
 		Title: wire.Line(rest[1]), Text: wire.Text(text), KeepMS: wire.KeepMS(time.Duration(keep).Milliseconds()), Document: *doc,
@@ -150,17 +151,21 @@ func (r *run) change(ctx context.Context, args []string) error {
 			got, err = r.posts(ctx, save(id, tag, &c.ChangeItem), c.text, c.done)
 		}
 	}
-	return r.savedFrom(&c, from.tag, got, err)
+	return r.savedFrom(&c, from, got, err)
 }
 
 // sameText is the state that an item is in now, when its text is still the one that a file was written
 // from: only its title or its place have changed since, and a save of the text alone writes over
-// nothing. It is empty otherwise.
+// nothing. It is empty otherwise, and after a backup was put back: the number can stand for another item.
 func (r *run) sameText(ctx context.Context, id int64, from *origin) string {
 	var now wire.Shown
 	look := get(itemPath(id), "limit", "1")
 	look.Passive = true
 	if _, err := r.ask(ctx, look, &now); err != nil || sum(now.Item.Text) != from.sum {
+		return ""
+	}
+	_, then := wire.Tag(from.tag).Parts()
+	if _, mark := wire.Tag(now.Tag).Parts(); mark != then {
 		return ""
 	}
 	return now.Tag

@@ -51,11 +51,6 @@ func Replace(file string, was, data []byte) (err error) {
 	}
 	defer root.Close()
 	afterOpen(dir)
-	same := func() error { return unchanged(root, name, was) }
-	err = same()
-	if err != nil {
-		return err
-	}
 	tmp, f, err := createTemp(root, name)
 	if err != nil {
 		return err
@@ -75,7 +70,7 @@ func Replace(file string, was, data []byte) (err error) {
 	if err != nil {
 		return err
 	}
-	if renameErr := rename(root, tmp, name, same); renameErr != nil {
+	if renameErr := rename(root, tmp, name, func() error { return unchanged(root, name, was) }); renameErr != nil {
 		return renameErr
 	}
 	return syncDir(root)
