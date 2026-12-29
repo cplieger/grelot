@@ -22,8 +22,8 @@ CREATE TABLE agents(
 CREATE TABLE asked(
   item integer not null references items(id) on delete cascade,
   who integer not null references agents(id) on delete no action,
-  answered_at integer, choice text,
-  answer integer references items(id) on delete set null,
+  answered_at integer, -- null as long as the question waits for them
+  choice text, -- for each row
   primary key(item, who)
 ) strict, without rowid;
 CREATE TABLE clock(
@@ -65,7 +65,8 @@ CREATE TABLE items(
   -- what lists and inboxes show of a document, so that none of them reads all of it
   beginning text generated always as (iif(document = 1, substr(text, 1, 4000), null)) stored,
   -- The long ones last: what stands before them is read without them.
-  choices text, result text, title text not null, text text not null,
+  choices text, -- of a question what can be chosen, of an answer to one what was, for each row
+  result text, title text not null, text text not null,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
@@ -148,13 +149,13 @@ CREATE INDEX agents_before on agents(machine, before) where before is not null;
 CREATE INDEX agents_ends on agents(ends_at) where ended_at is null;
 CREATE INDEX agents_here on agents(machine, tool);
 CREATE UNIQUE INDEX agents_session on agents(machine, tool, session) where session is not null;
-CREATE INDEX asked_answer on asked(answer) where answer is not null;
 CREATE INDEX asked_open on asked(who, item) where answered_at is null;
 CREATE INDEX items_answers on items(answers) where answers is not null;
 CREATE INDEX items_asks on items(root, closed_at) where asks = 1;
 CREATE INDEX items_author on items(author, id);
 CREATE INDEX items_begun on items(root) where state = 'open' and begun_at is not null;
 CREATE INDEX items_called on items(called_at) where called_at is not null and user_at is null;
+CREATE INDEX items_closes on items(closes_at) where closes_at is not null and closed_at is null;
 CREATE INDEX items_documents on items(root) where document = 1 and state is null;
 CREATE INDEX items_ends on items(ends_at) where ends_at is not null;
 CREATE INDEX items_everyone on items(everyone, id, said_at) where everyone = 1;

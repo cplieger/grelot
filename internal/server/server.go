@@ -175,7 +175,7 @@ func (s *Server) status(ctx context.Context, me *caller) *wire.Status {
 }
 
 func (c *caller) stands(st store.Standing) *wire.Status {
-	out := &wire.Status{Name: st.Name, IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking)}
+	out := &wire.Status{Name: st.Name, IdleSince: moment(st.Idle), New: wire.Count(st.New.Waking + st.New.Quiet), Waking: wire.Count(st.New.Waking), Questions: wire.Count(st.Questions)}
 	if c.helper != "" {
 		out.Name += "/" + c.helper
 	}

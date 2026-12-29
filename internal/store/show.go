@@ -26,7 +26,7 @@ type Which struct {
 	By       string // the same
 	Find     string // only what has this in its title or text, also inside the roots
 	Everyone bool
-	Mine     bool         // the unfinished work and the documents that the reader has, and then what it wrote
+	Mine     bool         // the questions that wait for the reader, the unfinished work and the documents that it has, and then what it wrote
 	State    []rule.State // only work that stands so, also inside the roots. [rule.StateOpen] is all that is unfinished but ideas
 }
 
@@ -38,7 +38,7 @@ type Page struct {
 }
 
 // List is a page of items, each with the beginning of its text: at a path what has unfinished work first, of
-// one's own the work and then the documents that one has, and in all of this the newest first.
+// one's own what waits for one's answer, then the work and then the documents that one has, and in all of this the newest first.
 type List struct {
 	Items  []Item
 	Offset int // how many come before them
@@ -75,9 +75,9 @@ const (
 	// stands says of an item what [rule.Item.Stands] does.
 	stands = `case when i.state is not 'open' then i.state when i.begun_at is not null then 'taken' when i.ready_at is null then 'waiting' when i.owner is null then 'free' else 'given' end`
 	// what a list is ordered by is the number and this, where something comes first
-	first  = 1 << 52
-	second = 1 << 51
-	mine   = "select i.id + iif(i.owner = ?1, iif(i.state in ('idea', 'open'), 1 << 52, iif(i.document = 1, 1 << 51, 0)), 0) from (select id from items where author = ?1 union select id from items where owner = ?1 and (state in ('idea', 'open') or state is null)) m cross join items i on i.id = m.id "
+	ranks = 1<<53 | 1<<52 | 1<<51
+	mine  = "select i.id + iif(" + waitsForMe + ", 1 << 53, iif(i.owner = ?1, iif(i.state in ('idea', 'open'), 1 << 52, iif(i.document = 1, 1 << 51, 0)), 0)) from (select id from items where author = ?1 " +
+		"union select id from items where owner = ?1 and (state in ('idea', 'open') or state is null) union select a.item from asked a cross join items q on q.id = a.item where a.who = ?1 and a.answered_at is null and q.closed_at is null) m cross join items i on i.id = m.id "
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " order by id limit -1) r"
 	forAll   = "items indexed by items_everyone where everyone = 1"
@@ -151,7 +151,7 @@ func (s *Store) list(ctx context.Context, reader int64, which Which, p Page) (Li
 func (w work) inOrder(ctx context.Context, keys []int64) ([]Item, error) {
 	ids := make([]int64, len(keys))
 	for i, key := range keys {
-		ids[i] = key &^ (first | second)
+		ids[i] = key &^ ranks
 	}
 	all, err := w.items(ctx, theseItems, list(ids), lineText)
 	for i := range all {

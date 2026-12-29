@@ -23,9 +23,8 @@ func manual(t *testing.T) string {
 	return string(b)
 }
 
-// "grelot help prints the manual as it stands. Every command and option in it is either
-// there or named in a list of what comes."
-func TestHelp_everythingIsThereOrComes(t *testing.T) {
+// "grelot help prints the manual as it stands. Every command and option in it is there."
+func TestHelp_everythingIsThere(t *testing.T) {
 	t.Parallel()
 	_, ann, _, _, _ := cast(t)
 	text := manual(t)
@@ -63,13 +62,12 @@ func TestHelp_everythingIsThereOrComes(t *testing.T) {
 	ann.run("").ends(2).says("`grelot help`")
 }
 
-// known fails unless a command takes an option as it stands, or says that it comes later. What
-// it is given beside that is too much, so that it does nothing.
+// known fails unless a command takes an option as it stands. What it is given beside that is too much, so that it does
+// nothing.
 func known(t *testing.T, a agent, command, option string) {
 	t.Helper()
 	r := a.run("", command, option, "a", "word", "too", "many").ends(2)
-	name, _, _ := strings.Cut(option, "=")
-	if !strings.Contains(r.err, "one word too many") && !strings.Contains(r.err, "does not have "+name+" with `"+command+"` yet") {
+	if !strings.Contains(r.err, "one word too many") {
 		t.Errorf("grelot %s %s: %s", command, option, r.err)
 	}
 }
@@ -125,7 +123,7 @@ func TestJSON(t *testing.T) {
 	for want, r := range map[string]result{
 		"no grelot server (403)": behind.run("", "who", "--json").ends(1),
 		"name the place":         ann.run("", "post", "--json").ends(2),
-		"does not have --ask":    ann.run("", "--json", "post", "--ask").ends(2),
+		"takes no option --asks": ann.run("", "--json", "post", "--asks").ends(2),
 	} {
 		var said struct{ Code, Message string }
 		if err := json.Unmarshal([]byte(r.out), &said); err != nil || said.Code == "" || !strings.Contains(said.Message, want) || r.err != "" || strings.Contains(r.out, theKey) {

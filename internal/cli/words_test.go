@@ -92,7 +92,7 @@ func TestFail_codeNobodyKnows(t *testing.T) {
 func refusals(code string) []*client.RefusedError {
 	now := time.Now()
 	none := &client.RefusedError{Code: code}
-	full := &client.RefusedError{Code: code, Reason: "helper", Facts: wire.Facts{Name: "eve", Here: true, SeenAt: &now, FreeAt: &now, EndedAt: &now, Until: &now, TakenAt: &now, SavedAt: &now, Most: 8}}
+	full := &client.RefusedError{Code: code, Reason: "helper", Facts: wire.Facts{Name: "eve", Here: true, SeenAt: &now, FreeAt: &now, EndedAt: &now, Until: &now, TakenAt: &now, SavedAt: &now, Most: 8, Rows: 4, Choices: []string{"yes", "no"}}}
 	other := &client.RefusedError{Code: code, Facts: wire.Facts{Name: "ann", SeenAt: &now, FreeAt: &now, Had: []wire.Had{{Name: "old"}}}}
 	had := &client.RefusedError{Code: code, Facts: wire.Facts{Had: []wire.Had{{Name: "old", Copies: []string{"c"}}}}}
 	here := &client.RefusedError{Code: code, Facts: wire.Facts{Name: "ann", Here: true}}
@@ -117,6 +117,8 @@ func TestStands(t *testing.T) {
 	}{
 		"nothing new":                      {wire.Status{Name: "ann"}, door, []string{"grelot: @ann · nothing new · you can be woken"}},
 		"some of it wakes":                 {wire.Status{Name: "ann", New: 5, Waking: 2}, door, []string{"5 new, 2 of them wake you: `grelot inbox`"}},
+		"a question":                       {wire.Status{Name: "ann", Questions: 1}, door, []string{"· nothing new · 1 question waits for your answer: `grelot show mine` · you can be woken"}},
+		"questions":                        {wire.Status{Name: "ann", Questions: 2}, door, []string{"· 2 questions wait for your answer: `grelot show mine` ·"}},
 		"none of it wakes":                 {wire.Status{Name: "ann", New: 5}, door, []string{"· 5 new: `grelot inbox` ·"}},
 		"idle":                             {wire.Status{Name: "ann", IdleSince: &since}, door, []string{"no message can wake you since ", "(14 minutes)", "Start your watcher: run `grelot watch`"}},
 		"a tool without a way to be woken": {wire.Status{Name: "ann", IdleSince: &since}, &provider.Provider{Name: "beta"}, []string{"Wait for one with `grelot inbox --wait=10m`"}},

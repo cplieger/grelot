@@ -41,9 +41,12 @@ func (i Item) Stands() State {
 }
 
 // Done says whether by can finish the item: work whose owner it is, or that nobody has. What lies in it
-// is finished first. Whoever has work that was finished by itself can still say what came of it.
+// is finished first. Whoever has work that was finished by itself can still say what came of it. For a question see
+// [Item.Close].
 func (i Item) Done(by Who) No {
 	switch {
+	case i.Asks:
+		return i.Close(by)
 	case i.State == "":
 		return NoWork
 	case i.State == StateDropped:
@@ -57,8 +60,14 @@ func (i Item) Done(by Who) No {
 }
 
 // Drop says whether by can drop the item, or take a message back: whoever can change it, and work only
-// while nobody else has begun something of it, but for the user.
+// while nobody else has begun something of it, but for the user. A question is taken back at any time while it is open.
 func (i Item) Drop(by Who, now time.Time) No {
+	if i.Asks {
+		if no := i.Close(by); no != "" || !i.Ended {
+			return no
+		}
+		return WasClosed
+	}
 	if no := i.Change(by, now); no != "" {
 		return no
 	}
@@ -79,7 +88,7 @@ func (i Item) Shelve(by Who) No {
 	return ""
 }
 
-// Become says whether by can make work or a document of the item: only of a message.
+// Become says whether by can make work, a document or a question of the item: only of a message.
 func (i Item) Become(by Who) No {
 	switch {
 	case i.State != "", i.Document, i.Dropped, i.Asks:

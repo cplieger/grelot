@@ -23,7 +23,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var keep span
 	fs.Var(&keep, "keep", "")
-	plan := plans(fs)
+	plan, ask := plans(fs), asking(fs)
 	file, desc, doc := fs.String("file", "", ""), fs.String("desc", "", ""), fs.Bool("doc", false, "")
 	rest, err := r.parse(fs, args, 2)
 	if err != nil {
@@ -48,9 +48,10 @@ func (r *run) post(ctx context.Context, args []string) error {
 		return err
 	}
 	text = firstLines.ReplaceAllString(text, "") // of a file of another item
-	r.asked.needs = plan.needs
+	r.asked.needs, r.asked.asks = plan.needs, ask.Ask
 	n := wire.NewItem{
-		Path: wire.Path(at.path), In: wire.Number(at.item), Here: at.word == wordHere, Everyone: at.word == wordEveryone,
+		Asking: *ask,
+		Path:   wire.Path(at.path), In: wire.Number(at.item), Here: at.word == wordHere, Everyone: at.word == wordEveryone,
 		Title: wire.Line(rest[1]), Text: wire.Text(text), KeepMS: wire.KeepMS(time.Duration(keep).Milliseconds()), Document: *doc,
 		Task: plan.task, Idea: plan.idea, Needs: plan.needs, First: plan.first != nil && *plan.first,
 	}
@@ -58,7 +59,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 		n.To = append(n.To, wire.Name(name))
 	}
 	_, err = r.posts(ctx, makes(n), text, func(p *wire.Posted) string {
-		done := fmt.Sprintf("Posted %d %s.%s", p.Item.ID, lies(&p.Item), isYours(&p.Item)+workSays(&p.Item))
+		done := fmt.Sprintf("Posted %d %s.%s", p.Item.ID, lies(&p.Item), isYours(&p.Item)+workSays(&p.Item)+questionSays(&p.Item))
 		if *desc != "" && r.helper != "" {
 			done += " A helper has no description of its own, so --desc is not kept."
 		}
@@ -98,16 +99,16 @@ func (r *run) describe(ctx context.Context, desc string) error {
 
 func (r *run) reply(ctx context.Context, args []string) error {
 	fs := r.flags()
-	file := fs.String("file", "", "")
+	file, choice := fs.String("file", "", ""), fs.String("choice", "", "")
 	id, err := r.oneItem(ctx, fs, args, 1)
 	if err != nil {
 		return err
 	}
 	text, err := r.textOf(*file, maxText)
-	if err != nil {
+	if err != nil && (*choice == "" || !errors.Is(err, errNoText)) {
 		return err
 	}
-	_, err = r.posts(ctx, makes(wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text)}), text, func(p *wire.Posted) string {
+	_, err = r.posts(ctx, makes(wire.NewItem{Answers: wire.Number(id), Text: wire.Text(text), Choice: wire.Chosen(*choice)}), text, func(p *wire.Posted) string {
 		return fmt.Sprintf("%d answers %d.", p.Item.ID, id)
 	})
 	return err
@@ -117,6 +118,7 @@ func (r *run) reply(ctx context.Context, args []string) error {
 type changing struct {
 	wire.ChangeItem
 	plan  *planned
+	ask   *wire.Asking
 	text  string // its first line can name the state that it comes from
 	file  string
 	title string
@@ -126,7 +128,7 @@ type changing struct {
 
 func (r *run) change(ctx context.Context, args []string) error {
 	fs, c := r.flags(), changing{}
-	c.plan = plans(fs)
+	c.plan, c.ask = plans(fs), asking(fs)
 	fs.StringVar(&c.file, "file", "", "")
 	fs.StringVar(&c.title, "title", "", "")
 	fs.StringVar(&c.in, "in", "", "")
@@ -204,8 +206,8 @@ func (r *run) reads(ctx context.Context, c *changing) (err error) {
 	if c.KeepMS = wire.KeepMS(time.Duration(c.keep).Milliseconds()); c.title != "" {
 		c.Title = (*wire.Line)(&c.title)
 	}
-	c.Task, c.Idea, c.First, c.Needs = c.plan.task, c.plan.idea, c.plan.first, c.plan.needs
-	r.asked.needs = c.Needs
+	c.Task, c.Idea, c.First, c.Needs, c.Asking = c.plan.task, c.plan.idea, c.plan.first, c.plan.needs, *c.ask
+	r.asked.needs, r.asked.asks = c.Needs, c.Ask
 	switch c.text, err = r.textOf(c.file, maxDocument); {
 	case err == nil:
 		c.Text = (*wire.Text)(&c.text)
@@ -224,6 +226,9 @@ func (c *changing) done(p *wire.Posted) string {
 	}
 	if c.Task || c.Idea || c.Needs != nil {
 		done += workSays(&p.Item)
+	}
+	if !reflect.DeepEqual(c.Asking, wire.Asking{}) {
+		done += questionSays(&p.Item)
 	}
 	if c.in != "" {
 		done += fmt.Sprintf(" It lies %s now.", lies(&p.Item))
@@ -363,7 +368,7 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 	switch {
 	case got.Again:
 		r.out.say("Just this was saved already, by a try before.")
-	case r.command != cmdTake && r.command != cmdDone && (r.command != cmdGive || got.Item.Owner != "") || len(got.Woken)+len(got.CannotBeWoken) > 0:
+	case got.Item.Question != nil, r.command != cmdTake && r.command != cmdDone && (r.command != cmdGive || got.Item.Owner != "") || len(got.Woken)+len(got.CannotBeWoken) > 0:
 		r.hearers(&got)
 	}
 	r.follows(&got)

@@ -163,16 +163,6 @@ func TestSweep(t *testing.T) {
 			t.Errorf("with its only task done it ends %v, want %v", got, want)
 		}
 	})
-	t.Run("nor does an open question", func(t *testing.T) {
-		c := newCast(t)
-		id := c.post("ann", atX, "").Item.ID
-		c.put("update items set asks = 1 where id = ?", c.reply("ann", id, "?").Item.ID)
-		c.reply("eve", id, "hm")
-		c.forward(400 * day)
-		if gone := c.sweep(); len(gone) != 0 {
-			t.Errorf("%v ended", gone)
-		}
-	})
 	t.Run("nothing of finished work is lost yet", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", atX, "").Item.ID
@@ -332,12 +322,12 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	work := c.post("ann", atX, "").Item.ID
 	c.put("update items set state = 'done', finished_at = ?1, rests_at = ?1 where id = ?2", c.now().UnixMilli(), work)
 	c.reply("eve", work, "good")
-	question := c.post("ann", atX, "").Item.ID
-	c.put("update items set asks = 1, closed_at = ? where id = ?", c.now().Add(30*time.Minute).UnixMilli(), question)
+	question := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: 30 * time.Minute}).ID
 	for range 60 {
 		c.forward(time.Minute)
 		_, err := c.Beat(t.Context())
 		ok(t, err)
+		ok(t, c.Due(t.Context()))
 	}
 	c.stop()
 	c.forward(30 * day)

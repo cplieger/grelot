@@ -12,6 +12,7 @@ type Item struct {
 	Document  bool
 	Dropped   bool // it was a document, and is one again when somebody takes it
 	Asks      bool // it is a question
+	Ended     bool // it is closed
 	TakenBack bool
 	Begun     bool // its owner has begun it
 	Ready     bool // all that it needs is done, and nothing above it stands in the way
@@ -30,7 +31,8 @@ const (
 	AnIdea       No = "idea"           // nobody should take it yet
 	HasBegun     No = "begun"          // somebody has begun it, or work in it
 	NoDocument   No = "no_document"    // only work or a document has an owner
-	NoWork       No = "no_work"        // only work can be finished, or needed
+	NoWork       No = "no_work"        // only work and a question can be finished, or needed
+	WasClosed    No = "closed"         // the question is closed
 	NoMessage    No = "no_message"     // it is work, a document or a question
 	WasDropped   No = "dropped"        // somebody dropped it
 	Finished     No = "finished"       // it is done
@@ -42,7 +44,7 @@ const (
 )
 
 // Change says whether by can change title and text now: of a document its owner and the user, of work
-// everybody it belongs to, both at any time, of a message its author for [ChangeWithin].
+// everybody it belongs to, both at any time, of a message and a question its author for [ChangeWithin].
 func (i Item) Change(by Who, now time.Time) No {
 	switch no := i.Belongs(by); {
 	case no != "":
@@ -60,7 +62,7 @@ func (i Item) Change(by Who, now time.Time) No {
 func (i Item) Move(by Who) No {
 	no := i.Belongs(by)
 	switch {
-	case i.Asks, i.State != "", i.Dropped, no != "" && !by.Is(i.Author):
+	case i.State != "", i.Dropped, no != "" && !by.Is(i.Author):
 		return no
 	case i.TakenBack:
 		return WasTakenBack
@@ -108,8 +110,6 @@ func (i Item) Give(by Who) No {
 func (i Item) Belongs(by Who) No {
 	owner := by.Agent == i.Owner || by.Agent == User
 	switch {
-	case i.Asks:
-		return NoMessage
 	case i.Dropped, i.State == StateDropped:
 		return WasDropped
 	case i.State == StateDone:

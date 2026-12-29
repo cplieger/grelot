@@ -36,14 +36,17 @@ type New struct {
 	First    bool       // it is given out before other work
 	Needs    []Need
 	Inside   []Piece // what comes with it, in the same save
+	Ask      *Ask    // it is a question
 }
 
 // Reply is something to say to an item.
 type Reply struct {
 	By   rule.Who
 	Text string
-	To   int64
-	Last Last
+	// Choice is what one chooses in a vote, as [rule.Choose] reads it. The text begins with it then.
+	Choice string
+	To     int64
+	Last   Last
 }
 
 // Posted is what became of it.
@@ -114,6 +117,9 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 		}
 		fresh, err = w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, document: n.Document, first: n.First, parent: in.id, depth: in.depth + 1}, calls)
 	}
+	if err == nil && n.Ask != nil {
+		fresh.event.Asked, err = w.asks(ctx, n.By, fresh.id, fresh.root, fresh.event.Readers, n.Ask, &calls)
+	}
 	if err != nil {
 		return Posted{}, err
 	}
@@ -140,16 +146,18 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 	v.posted.Woken = p.Woken // who hears of the new item knows that what it lies in is open again
 	if n.State != "" || len(n.Inside) > 0 {
 		err = w.plant(ctx, v, fresh, n, owners)
-		if err != nil {
-			return p, err
-		}
-		err = w.concludes(ctx, v, &p)
-		if err != nil {
-			return p, err
-		}
 		p.Numbers = v.posted.Numbers
 	}
-	if err = w.reckon(ctx, fresh.root); err == nil {
+	if err == nil && fresh.to != 0 {
+		err = w.said(ctx, v, fresh.to, n.By.Agent)
+	}
+	if err == nil {
+		err = w.concludes(ctx, v, &p)
+	}
+	if err == nil {
+		err = w.reckon(ctx, fresh.root)
+	}
+	if err == nil {
 		p.Item, err = w.as(ctx, fresh.id)
 	}
 	return p, err
@@ -157,8 +165,14 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 
 // Reply says something to an item. An answer to an answer lies beside it.
 func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
-	if strings.TrimSpace(r.Text) == "" {
+	r.Choice = strings.TrimSpace(r.Choice)
+	switch said := strings.TrimSpace(r.Text) != ""; {
+	case !said && r.Choice == "":
 		return Posted{}, invalid("text", errcode.FieldRequired)
+	case !said:
+		r.Text = r.Choice
+	case r.Choice != "":
+		r.Text = r.Choice + "\n\n" + r.Text
 	}
 	if err := checkText(r.Text, false); err != nil {
 		return Posted{}, err
@@ -175,7 +189,11 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 		if err != nil {
 			return Posted{}, err
 		}
-		fresh, err := w.add(ctx, to, r.leaf(&to), calls)
+		l := r.leaf(&to)
+		if l.chosen, l.counts, err = w.answer(ctx, &to, r.By, r.Choice); err != nil {
+			return Posted{}, err
+		}
+		fresh, err := w.add(ctx, to, l, calls)
 		if err != nil {
 			return Posted{}, err
 		}
@@ -189,7 +207,7 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 
 func (r *Reply) leaf(to *node) leaf {
 	l := leaf{by: r.By, text: r.Text, answers: to.id, parent: to.id, depth: to.depth + 1}
-	if to.answers != 0 && !to.holds && to.parent != 0 || to.depth == rule.MaxDepth { // an answer that was moved can be a root
+	if to.answers != 0 && !to.holds && !to.Asks && to.parent != 0 || to.depth == rule.MaxDepth { // an answer that was moved can be a root
 		l.parent, l.depth = to.parent, to.depth
 	}
 	return l
@@ -207,6 +225,10 @@ func (n *New) check() error {
 		return invalid("keep_ms", errcode.FieldMalformed)
 	case n.Document && n.State != "":
 		return invalid("document", errcode.FieldDuplicate)
+	case n.Ask != nil && (n.Document || n.State != ""):
+		return invalid("ask", errcode.FieldDuplicate)
+	case n.Ask != nil && len(n.Ask.Who) == 0:
+		return invalid("ask", errcode.FieldRequired)
 	case n.State == "" && n.Needs != nil:
 		return invalid("needs", errcode.FieldUnknown)
 	case n.State == "" && n.First:
@@ -216,6 +238,11 @@ func (n *New) check() error {
 	}
 	if err := checkText(n.Text, n.Document); err != nil {
 		return err
+	}
+	if n.Ask != nil {
+		if err := n.Ask.check(); err != nil {
+			return err
+		}
 	}
 	return n.checkTree()
 }
@@ -345,6 +372,8 @@ type leaf struct {
 	depth    int
 	document bool
 	first    bool
+	chosen   []string // in a vote, for each row
+	counts   bool     // it is one of the answers that somebody waits for
 }
 
 // newIn is an item that is new in another, and those who may have to hear of it.
@@ -368,15 +397,22 @@ func (w work) add(ctx context.Context, to node, l leaf, calls people) (planted, 
 	if err != nil {
 		return planted{}, err
 	}
-	if l.answers != 0 {
+	switch {
+	case l.counts:
+		e.Counted = []rule.Who{to.Author}
+	case l.answers != 0:
 		e.Answered = []rule.Who{to.Author}
 	}
-	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner, first)
-		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null), ?) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document, l.first)
+	var chosen any
+	if l.chosen != nil {
+		chosen = list(l.chosen)
+	}
+	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner, first, choices)
+		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null), ?, ?) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document, l.first, chosen)
 	if err == nil {
 		err = w.word(ctx, to.root)
 	}
-	return planted{event: e, id: id, root: to.root, depth: l.depth}, err
+	return planted{event: e, id: id, root: to.root, depth: l.depth, to: to.id}, err
 }
 
 const (

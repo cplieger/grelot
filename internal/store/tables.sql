@@ -76,7 +76,8 @@ create table items(
   -- what lists and inboxes show of a document, so that none of them reads all of it
   beginning text generated always as (iif(document = 1, substr(text, 1, 4000), null)) stored,
   -- The long ones last: what stands before them is read without them.
-  choices text, result text, title text not null, text text not null,
+  choices text, -- of a question what can be chosen, of an answer to one what was, for each row
+  result text, title text not null, text text not null,
   check((parent is null) = (depth = 0)),
   check(root = 0 or (parent is null) = (root = id)), -- 0 until its own number is known, in the same save
   check((parent is null) or (path is null and everyone = 0)),
@@ -93,6 +94,7 @@ create index items_work on items(root, state, rests_at) where state is not null;
 create index items_documents on items(root) where document = 1 and state is null;
 create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;
+create index items_closes on items(closes_at) where closes_at is not null and closed_at is null;
 create index items_answers on items(answers) where answers is not null;
 create index items_path on items(path, id, said_at, state) where path is not null;
 create index items_everyone on items(everyone, id, said_at) where everyone = 1;
@@ -118,12 +120,11 @@ create index receivers_agent on receivers(agent, item);
 create table asked(
   item integer not null references items(id) on delete cascade,
   who integer not null references agents(id) on delete no action,
-  answered_at integer, choice text,
-  answer integer references items(id) on delete set null,
+  answered_at integer, -- null as long as the question waits for them
+  choice text, -- for each row
   primary key(item, who)
 ) strict, without rowid;
 create index asked_open on asked(who, item) where answered_at is null;
-create index asked_answer on asked(answer) where answer is not null;
 
 create table needs(
   id integer primary key autoincrement,

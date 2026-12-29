@@ -275,14 +275,17 @@ func (w work) handed(ctx context.Context, v *wave, n *node, what, words string, 
 	return w.tell(ctx, v, n.id, n.root, news, calls)
 }
 
-// Done finishes work with what came of it. Whoever finishes what nobody has is its owner from then on.
-// The owners of all that needed it hear of it.
+// Done finishes work with what came of it, or closes a question. Whoever finishes what nobody has is its owner from
+// then on. The owners of all that needed it hear of it.
 func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 	if err := oneLine("result", h.Result, rule.MaxDescription); err != nil {
 		return Posted{}, err
 	}
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (Posted, error) {
 		err := n.refuse(n.Done(h.By), h.By, w.time())
+		if err == nil && n.Asks {
+			return w.closed(ctx, &n, h)
+		}
 		if err == nil {
 			err = w.note(ctx, n.id, h.By, "done", h.Result)
 		}

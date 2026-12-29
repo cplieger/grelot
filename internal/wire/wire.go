@@ -86,6 +86,40 @@ type Number int64
 // Range is what a number can be.
 func (Number) Range() (lo, hi int64) { return 1, 1<<53 - 1 }
 
+// Asked are those who are asked: agents by name, or user alone, or just all.
+type Asked = Names
+
+// Choice is one of the things that can be chosen in a vote, in one line without a comma, of at most 60 characters.
+type Choice string
+
+// Bytes is the length of a choice.
+func (Choice) Bytes() (lo, hi int) { return 1, 240 }
+
+// Choices are all of them.
+type Choices []Choice
+
+// Count is how many they can be.
+func (Choices) Count() (lo, hi int) { return 2, 10 }
+
+// Chosen is what somebody chooses in a vote: one choice for all its rows, or as "1 yes, 2 no" one for each row that they
+// name.
+type Chosen string
+
+// Bytes is the length of that.
+func (Chosen) Bytes() (lo, hi int) { return 1, 32 << 10 }
+
+// Rows is how many rows a vote has.
+type Rows int
+
+// Range is how many they can be.
+func (Rows) Range() (lo, hi int64) { return 1, 100 }
+
+// Enough is how many answers somebody waits for.
+type Enough int
+
+// Range is how many they can be.
+func (Enough) Range() (lo, hi int64) { return 1, 10_000 }
+
 // Count counts something.
 type Count int
 
@@ -98,7 +132,7 @@ type HoldMS int64
 // Range is what can be asked for.
 func (HoldMS) Range() (lo, hi int64) { return 1, 55_000 }
 
-// KeepMS is how long a message stays after the last word in it, in milliseconds.
+// KeepMS is how long a message stays after the last word in it, or a question is open, in milliseconds.
 type KeepMS int64
 
 // Range goes from a minute to a year.
@@ -127,6 +161,8 @@ type Status struct {
 	// New counts what it has not read, Waking those of them that wake.
 	New    Count `json:"new"`
 	Waking Count `json:"waking"`
+	// Questions is how many wait for its answer.
+	Questions Count `json:"questions,omitempty"`
 }
 
 // Ask is something an agent is asked: does it still hold?
@@ -272,7 +308,7 @@ type Need struct {
 	Words Line `json:"words,omitempty"`
 	// Part is other work of the same new tree, by its word.
 	Part Mark `json:"part,omitempty"`
-	// Item is other work, which has to be done.
+	// Item is other work, which has to be done, or a question, which has to be closed.
 	Item Number `json:"item,omitempty"`
 }
 
@@ -292,6 +328,30 @@ type Needed struct {
 	Title     string     `json:"title,omitempty"`
 	State     State      `json:"state,omitempty"`
 	Item      Number     `json:"item,omitempty"`
+	// Question says that it is one. It has no state while it is open.
+	Question bool `json:"question,omitempty"`
+}
+
+// Question is what a question has beside its words.
+type Question struct {
+	// ClosesAt is when it closes by itself, left out while nothing says so, and ClosedAt when it did.
+	ClosesAt *time.Time `json:"closes_at,omitempty"`
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+	// ClosesAfter is how many answers the one who asked waits for before they hear of them.
+	ClosesAfter Count `json:"closes_after,omitempty"`
+	// Choices are what can be chosen, for each of the Rows.
+	Choices []string  `json:"choices,omitempty"`
+	Rows    Count     `json:"rows,omitempty"`
+	Asked   []Answers `json:"asked"`
+}
+
+// Answers is one who was asked.
+type Answers struct {
+	// AnsweredAt is when their newest answer came, left out while the question waits for one.
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+	Name       string     `json:"name"`
+	// Chosen is their choice for each row, empty where they have made none.
+	Chosen []string `json:"chosen,omitempty"`
 }
 
 // PartState is how work stands that comes with a new item.
@@ -392,6 +452,21 @@ type NewItem struct {
 	Needs Needs `json:"needs,omitzero"`
 	// Inside comes with it in the same save, all of it or nothing.
 	Inside Parts `json:"inside,omitzero"`
+	Asking
+	// Choice is for an answer to a vote. It stands before the text then.
+	Choice Chosen `json:"choice,omitempty"`
+}
+
+// Asking makes a question of an item.
+type Asking struct {
+	Ask Asked `json:"ask,omitempty"`
+	// Choices make a vote of it, with one row or as many as Rows says.
+	Choices Choices `json:"choices,omitempty"`
+	Rows    Rows    `json:"rows,omitempty"`
+	// ClosesMS is how long it is open, three days when it is left out, and ClosesAfter after how many answers the
+	// one who asked wants to hear of them. Both are for agents: a question to the user stays until they answer.
+	ClosesMS    KeepMS `json:"closes_ms,omitempty"`
+	ClosesAfter Enough `json:"closes_after,omitempty"`
 }
 
 // ChangeItem is what changes about an item. What is left out stays.
@@ -411,6 +486,8 @@ type ChangeItem struct {
 	// First and Needs are for work. The needs given take the place of all it had.
 	First *bool `json:"first,omitempty"`
 	Needs Needs `json:"needs,omitzero"`
+	// Asking makes a question of a message, or of an open question to agents says anew when it closes.
+	Asking
 }
 
 // DropItem says why something is dropped, in one line of at most 280 characters.
@@ -423,7 +500,7 @@ type GiveItem struct {
 	To Name `json:"to,omitempty"`
 }
 
-// DoneItem says what came of work, in one line of at most 280 characters.
+// DoneItem says what came of work or a question, in one line of at most 280 characters.
 type DoneItem struct {
 	Result Line `json:"result"`
 }
@@ -457,7 +534,8 @@ type ItemsQuery struct {
 	With     Name `json:"with,omitempty"`
 	By       Name `json:"by,omitempty"`
 	Everyone bool `json:"everyone,omitempty"`
-	// Mine gives the documents that one has, and then what one has written.
+	// Mine gives the questions that wait for one's answer, the work and the documents that one has, and then what
+	// one has written.
 	Mine bool `json:"mine,omitempty"`
 	// Find gives only what has this in its title or text, also what lies in others.
 	Find Words `json:"find,omitempty"`
@@ -510,11 +588,12 @@ type Item struct {
 	// HeldBy is what it lies in that keeps it from starting, when all it needs is there.
 	HeldBy Number `json:"held_by,omitempty"`
 	// Needs is what has to come before it can start, with what became of each.
-	Needs     []Needed `json:"needs,omitempty"`
-	First     bool     `json:"first,omitempty"`
-	Everyone  bool     `json:"everyone,omitempty"`
-	Document  bool     `json:"document,omitempty"`
-	TakenBack bool     `json:"taken_back,omitempty"`
+	Needs     []Needed  `json:"needs,omitempty"`
+	Question  *Question `json:"question,omitempty"`
+	First     bool      `json:"first,omitempty"`
+	Everyone  bool      `json:"everyone,omitempty"`
+	Document  bool      `json:"document,omitempty"`
+	TakenBack bool      `json:"taken_back,omitempty"`
 }
 
 // OfferedItem is an item with what the one who asks can do with it now.
@@ -640,7 +719,7 @@ type Why string
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped", "owns", "starts", "needdone", "needdropped", "finishes", "opened", "frees", "unkept"}
+	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped", "owns", "starts", "needdone", "needdropped", "finishes", "opened", "frees", "unkept", "asks", "counted", "allanswered", "enoughanswered", "ended", "closed"}
 }
 
 // Bytes is the length of a reason.
@@ -792,6 +871,9 @@ type Facts struct {
 	Parts []string `json:"parts,omitempty"`
 	// Had are the names on this machine whose sessions are gone.
 	Had []Had `json:"had,omitempty"`
+	// Choices are what can be chosen in a vote, for each of the Rows.
+	Choices []string `json:"choices,omitempty"`
+	Rows    Count    `json:"rows,omitempty"`
 	// Most is how many levels there are.
 	Most Count `json:"most,omitempty"`
 	Here bool  `json:"here,omitempty"`

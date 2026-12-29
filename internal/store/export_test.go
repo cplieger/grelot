@@ -111,5 +111,12 @@ func Lists() map[string]Query {
 		"what nobody looks after":           {unkeptRoots, items},
 		"what nobody took after the call":   {askedRoots, items},
 		"what lost its owner with its name": {lostRoots, items},
+
+		"which questions are over":        {overQuestions, items},
+		"which questions something is in": {openAbove, append(items, "asked")},
+		"what one has answered":           {answersOf, items},
+		"the last word in a question":     {lastIn, items},
+		"who has answered":                {askedIn, append(items, "asked")},
+		"how many questions wait for one": {waitForOne, append(items, "asked")},
 	}
 }

@@ -54,6 +54,12 @@ func (s *Server) offers(ctx context.Context, me *caller, i *store.Item) (httpwir
 	if can.Become {
 		change.Fields = append(change.Fields, "document", "task", "idea")
 	}
+	if can.Ask {
+		change.Fields = append(change.Fields, "ask", "choices", "rows")
+	}
+	if can.Ask || can.Closes {
+		change.Fields = append(change.Fields, "closes_ms", "closes_after")
+	}
 	if can.Keep {
 		change.Fields = append(change.Fields, "keep_ms")
 	}
@@ -74,7 +80,7 @@ func (s *Server) offers(ctx context.Context, me *caller, i *store.Item) (httpwir
 	if can.Owned && !can.Taken {
 		take = refused(can.Take)
 	}
-	if can.Work {
+	if can.Work || can.Asks {
 		done = refused(can.Done)
 	}
 	return httpwire.OffersOf(ctx, itemOffers{

@@ -35,8 +35,9 @@ type run struct {
 	resolver     *canon.Resolver
 	ancestors    []proctree.Process
 	readTree     bool
-	stood        bool // the status line is out
-	warned       bool // it is said what the words of others are
+	self         string // the name of the agent that calls, once an answer has said it
+	stood        bool   // the status line is out
+	warned       bool   // it is said what the words of others are
 }
 
 func (r *run) config() (*client.Config, error) {
@@ -157,7 +158,7 @@ func (r *run) status(s *wire.Status) {
 	if s == nil || r.stood {
 		return
 	}
-	r.stood = true
+	r.stood, r.self = true, myself(s)
 	r.out.say("%s", r.stands(s))
 }
 
@@ -165,6 +166,9 @@ func (r *run) stands(s *wire.Status) string {
 	parts := []string{"grelot: @" + s.Name, r.isNew(s)}
 	if strings.Contains(s.Name, "/") { // what comes, and the watcher, are its agent's
 		return strings.Join(parts, " · ")
+	}
+	if n := int(s.Questions); n > 0 {
+		parts = append(parts, count(n, "question")+map[bool]string{true: " waits", false: " wait"}[n == 1]+" for your answer: `grelot show mine`")
 	}
 	door := r.watcher()
 	switch {

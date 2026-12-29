@@ -31,6 +31,7 @@ type Edit struct {
 	State    rule.State // a message becomes work, [rule.StateOpen] or [rule.StateIdea], or an idea the one or the other
 	Needs    []Need     // of work, in the place of those it has. None at all is not the same as nil
 	First    *bool      // of work: it is given out before others
+	Ask      *Ask       // a message becomes a question, or one that is open ends at another time
 }
 
 func (e *Edit) words() bool { return e.Title != nil || e.Text != nil || e.Document }
@@ -40,7 +41,7 @@ func (e *Edit) plans() bool { return e.State != "" || e.Needs != nil || e.First 
 
 // may says whether it is up to whoever sends the change to make it.
 func (e *Edit) may(i rule.Item) rule.No {
-	if e.words() || e.plans() || e.Keep != 0 {
+	if e.words() || e.plans() || e.Keep != 0 || e.Ask != nil {
 		return i.Belongs(e.By)
 	}
 	return i.Move(e.By)
@@ -86,6 +87,11 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 }
 
 func (e *Edit) check() error {
+	if e.Ask != nil {
+		if err := e.Ask.check(); err != nil {
+			return err
+		}
+	}
 	switch {
 	case e.Keep < 0:
 		return invalid("keep_ms", errcode.FieldMalformed)
@@ -95,7 +101,9 @@ func (e *Edit) check() error {
 		return checkPath("path", e.To.Path)
 	case e.Document && e.State != "":
 		return invalid("document", errcode.FieldDuplicate)
-	case e.To.Item == 0 && e.Keep == 0 && !e.words() && !e.plans():
+	case e.Ask != nil && (e.Document || e.State != ""):
+		return invalid("ask", errcode.FieldDuplicate)
+	case e.To.Item == 0 && e.Keep == 0 && !e.words() && !e.plans() && e.Ask == nil:
 		return invalid("", errcode.FieldRequired)
 	}
 	return nil
@@ -127,9 +135,21 @@ func (w work) allowed(n *node, e Edit) error {
 	return e.fits(n)
 }
 
-// turns makes a document or work of a message, or an idea of work, and work of an idea.
+// turns makes a document, work or a question of a message, or an idea of work, and work of an idea.
 func (w work) turns(n *node, e Edit) error {
 	switch {
+	case e.Ask != nil && n.Ended:
+		return refuse(WasClosed, Facts{})
+	case e.Ask != nil && n.Asks && len(e.Ask.Who) > 0:
+		return refuse(NoMessage, Facts{}) // whoever is asked stays the same
+	case e.Ask != nil && !n.Asks:
+		if len(e.Ask.Who) == 0 {
+			return invalid("ask", errcode.FieldRequired)
+		}
+		if err := n.refuse(cmp.Or(n.Become(e.By), n.Change(e.By, w.time())), e.By, w.time()); err != nil {
+			return err
+		}
+		n.Asks = true
 	case e.Document && !n.Document:
 		if err := n.refuse(n.Become(e.By), e.By, w.time()); err != nil {
 			return err
@@ -189,6 +209,9 @@ func (w work) edit(ctx context.Context, n node, was rule.Item, e Edit) (p Posted
 	}
 	if err == nil && e.plans() {
 		err = w.replan(ctx, v, &n, was, e)
+	}
+	if err == nil && e.Ask != nil {
+		err = w.reasks(ctx, v, &n, was, e.Ask)
 	}
 	if err == nil {
 		err = w.moves(ctx, v, &n, e, &p)
@@ -391,7 +414,8 @@ func reread(before []had, called []rule.News) (news, kept []rule.News) {
 }
 
 // Drop takes a message back: its title and text are gone, and the answers of others stay. Who had
-// read it hears that, as it reached them. Who had not never hears of it. A document loses nothing:
+// read it hears that, as it reached them. Who had not never hears of it. A question is taken back in the same way,
+// and keeps its words. A document loses nothing:
 // see [work.dropDocument]. Work is dropped with all that is unfinished in it.
 func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) (Posted, error) {
 	if err := maybeLine("why", reason); err != nil {
@@ -409,18 +433,37 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) 
 		case n.State != "":
 			return w.dropWork(ctx, n, by, reason)
 		}
-		if err == nil {
-			err = w.run(ctx, "update items set taken_back_at = ?2, title = '', text = '', "+changedNow+" where id = ?1", id, w.now, by.Agent, nil, nil)
-		}
 		if err != nil {
 			return Posted{}, err
 		}
-		news, err := w.recall(ctx, id)
-		if err != nil {
-			return Posted{}, err
-		}
-		return w.tell(ctx, &wave{by: by}, n.id, n.root, news, people{})
+		return w.takeBack(ctx, n, by, reason)
 	})
+}
+
+func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) (Posted, error) {
+	v := &wave{by: by}
+	words := "title = '', text = '', "
+	if n.Asks {
+		words = "" // what somebody has answered says nothing without them
+	}
+	err := w.run(ctx, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
+	if err == nil && n.Asks {
+		err = w.note(ctx, n.id, by, "dropped", reason)
+		if err == nil {
+			err = w.closes(ctx, v, n.id, reason)
+		}
+	}
+	if to := cmp.Or(n.answers, n.parent); err == nil && to != 0 { // it can have been an answer
+		err = w.said(ctx, v, to, n.Author.Agent)
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	news, err := w.recall(ctx, n.id)
+	if err != nil {
+		return Posted{}, err
+	}
+	return w.tell(ctx, v, n.id, n.root, news, people{})
 }
 
 // dropDocument leaves a document to nobody. It is a message from now on, so it ends some time after

@@ -25,10 +25,11 @@ type Need struct {
 // Needed is a need as one sees it, with what became of it.
 type Needed struct {
 	Need
-	Met     time.Time  // since when it stands in the way no longer
-	Dropped time.Time  // when the work was dropped
-	Title   string     // of the work, empty once that is gone
-	State   rule.State // the same
+	Met      time.Time  // since when it stands in the way no longer
+	Dropped  time.Time  // when the work was dropped
+	Title    string     // of the work, empty once that is gone
+	State    rule.State // the same. A question is open, done when it is closed, or dropped
+	Question bool
 }
 
 func (n *Need) check(field string) error {
@@ -98,13 +99,13 @@ func (w work) need(ctx context.Context, by rule.Who, item int64, readers rule.Re
 	return nil
 }
 
-// canNeed says whether work that these can read can need an item: other work, which all of them can read.
+// canNeed says whether work that these can read can need an item: other work or a question, which all of them can read.
 func (w work) canNeed(ctx context.Context, by rule.Who, readers rule.Readers, id int64) error {
 	x, err := w.item(ctx, by.Agent, id)
 	switch {
 	case err != nil:
 		return err
-	case x.State == "":
+	case x.State == "" && !x.Asks:
 		return refuse(NoWork, Facts{})
 	case !x.readers.Everybody && !x.readers.Same(readers):
 		return refuse(OtherReaders, Facts{})
@@ -171,7 +172,7 @@ func (w work) waitsOn(ctx context.Context, k knot) ([]knot, error) {
 
 const (
 	newNeed = `insert into needs(item, needed, day_at, words, met_at, dropped_at) values(?1, ?2, ?3, ?4,
-		iif(?3 <= ?5, ?3, (select finished_at from items where id = ?2 and state = 'done')), (select finished_at from items where id = ?2 and state = 'dropped'))`
+		iif(?3 <= ?5, ?3, (select ` + restsSince + ` from items x where x.id = ?2 and ` + asWork + ` = 'done')), (select ` + restsSince + ` from items x where x.id = ?2 and ` + asWork + ` = 'dropped'))`
 	startWaitsOn = "select needed, 1 from needs where item = ?1 and needed is not null union all select id, 0 from (" + workAbove + ")"
 	endWaitsOn   = "with" + partIn + " select id, 1 from part"
 )

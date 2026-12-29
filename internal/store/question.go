@@ -1,0 +1,398 @@
+//go:build linux
+
+package store
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/grelot/internal/rule"
+)
+
+// Ask makes a question of an item. Without Who it says anew when one ends that is there already.
+type Ask struct {
+	Who     []string      // agents by name, or the user alone, or just [rule.All]
+	Choices []string      // of a vote
+	Rows    int           // of a vote, 1 when it is 0
+	Closes  time.Duration // how long agents have time from now on, [rule.QuestionLasts] when it is 0
+	Enough  int           // whoever asks hears when so many have answered
+}
+
+// Question is what one sees of a question.
+type Question struct {
+	Closes  time.Time // zero while nothing says so
+	Closed  time.Time
+	Choices []string
+	Asked   []Asked
+	Rows    int
+	Enough  int
+}
+
+// Asked is one of those who were asked.
+type Asked struct {
+	At     time.Time // of the newest answer that counts, zero while the question waits for one
+	Name   string
+	Chosen []string // for each row, empty where nothing was chosen
+}
+
+func (a *Ask) check() error {
+	switch {
+	case a.Closes < 0:
+		return invalid("closes_ms", errcode.FieldMalformed)
+	case a.Enough < 0:
+		return invalid("closes_after", errcode.FieldMalformed)
+	case a.Rows < 0 || a.Rows > rule.MaxRows:
+		return tooLong("rows", rule.MaxRows, errcode.RangeItems)
+	case len(a.Choices) > rule.MaxChoices:
+		return tooLong("choices", rule.MaxChoices, errcode.RangeItems)
+	case a.Rows > 0 && a.Choices == nil:
+		return invalid("rows", errcode.FieldUnknown)
+	case a.Choices != nil && len(a.Choices) < rule.MinChoices:
+		return invalid("choices", errcode.FieldRequired)
+	case len(a.Who) == 0 && a.Choices != nil:
+		return invalid("choices", errcode.FieldUnknown)
+	}
+	for i, c := range a.Choices {
+		field := fmt.Sprintf("choices[%d]", i)
+		if err := oneLine(field, c, rule.MaxChoice); err != nil {
+			return err
+		}
+		switch {
+		case strings.TrimSpace(c) != c, strings.Contains(c, ","): // a comma parts one row from the next
+			return invalid(field, errcode.FieldMalformed)
+		case slices.Contains(a.Choices[:i], c):
+			return invalid(field, errcode.FieldDuplicate)
+		}
+	}
+	return nil
+}
+
+// asks makes a question of an item, and gives those who are asked. They stay the same from then on.
+func (w work) asks(ctx context.Context, by rule.Who, id, root int64, readers rule.Readers, a *Ask, calls *people) ([]int64, error) {
+	who, err := w.toAsk(ctx, by, root, readers, a, calls)
+	user := slices.Contains(who, rule.User)
+	switch {
+	case err != nil:
+		return nil, err
+	case len(who) == 0:
+		return nil, refuse(NobodyThere, Facts{Field: "ask"})
+	case user && len(who) > 1:
+		return nil, invalid("ask", errcode.FieldMalformed)
+	case user && (a.Closes != 0 || a.Enough != 0):
+		return nil, invalid("closes_ms", errcode.FieldUnknown)
+	}
+	var choices, closes any
+	rows := a.Rows
+	if a.Choices != nil {
+		choices, rows = list(a.Choices), max(rows, 1)
+	}
+	if !user {
+		closes = w.now + millis(cmp.Or(a.Closes, rule.QuestionLasts))
+	}
+	err = w.run(ctx, "update items set asks = 1, choices = ?2, rows = ?3, closes_at = ?4, closes_after = ?5 where id = ?1", id, choices, orNull(rows), closes, orNull(a.Enough))
+	if err == nil {
+		err = w.run(ctx, "insert into asked(item, who) select ?, value from json_each(?)", id, list(who))
+	}
+	return who, err
+}
+
+// toAsk are certain agents who can read the question, or all who follow its place or work there.
+func (w work) toAsk(ctx context.Context, by rule.Who, root int64, readers rule.Readers, a *Ask, calls *people) (who []int64, err error) {
+	if slices.Equal(a.Who, []string{rule.All}) {
+		e, err := w.atPlace(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		return each[int64](ctx, w, "select id from agents where id in (select value from json_each(?)) and id > 1 and id <> ? and ended_at is null order by name",
+			list(slices.Concat(e.Sent, e.Follow, e.Paths)), by.Agent)
+	}
+	for i, name := range a.Who {
+		c, err := w.called(ctx, []string{name})
+		switch field := fmt.Sprintf("ask[%d]", i); {
+		case err != nil:
+			return nil, err
+		case len(c.who) == 0:
+			return nil, refuse(NoAgent, Facts{Field: field})
+		case !readers.Can(c.who[0].Agent):
+			return nil, refuse(CannotRead, Facts{Field: field})
+		}
+		calls.join(c)
+		if agent := c.who[0].Agent; !slices.Contains(who, agent) && !by.Is(rule.Who{Agent: agent}) {
+			who = append(who, agent)
+		}
+	}
+	return who, nil
+}
+
+// answer is what somebody says to an item, where that is a question: for each row what they choose in a vote, and
+// whether the one who asked waits for several like it. What nobody was asked for, or comes too late, is a word like
+// any other. A choice is refused then.
+func (w work) answer(ctx context.Context, to *node, by rule.Who, choice string) (chosen []string, counts bool, err error) {
+	var q struct {
+		choices     string
+		rows        int
+		over, asked bool
+	}
+	_, err = scanned(ctx, w, []any{&q.choices, &q.rows, &q.over, &q.asked}, `select coalesce(choices, '[]'), coalesce(rows, 0), closed_at is not null or coalesce(closes_at <= ?3, 0) and ?2 > 1,
+		exists(select 1 from asked where item = ?1 and who = ?2) from items where id = ?1 and asks = 1`, to.id, by.Agent, w.now)
+	if err != nil {
+		return nil, false, err
+	}
+	var choices []string
+	if q.choices != "" {
+		err = json.Unmarshal([]byte(q.choices), &choices)
+	}
+	switch {
+	case err != nil:
+	case choice == "":
+		return nil, q.asked && !q.over && len(choices) == 0 && by.Agent != rule.User, nil
+	case len(choices) == 0:
+		err = refuse(NoVote, Facts{})
+	case q.over:
+		err = refuse(WasClosed, Facts{})
+	case !q.asked:
+		err = refuse(NotAsked, Facts{})
+	default:
+		var ok bool
+		if chosen, ok = rule.Choose(choice, choices, q.rows); !ok {
+			err = &Error{Code: NoChoice, Choices: choices, Rows: q.rows}
+		}
+	}
+	return chosen, by.Agent != rule.User, err
+}
+
+// said works out anew who has answered, after somebody said something to an item or took it back: an agent answers the
+// question that it says something to, and the user each that this lies in.
+func (w work) said(ctx context.Context, v *wave, to, who int64) error {
+	_, ids, err := w.above(ctx, to)
+	if err != nil {
+		return err
+	}
+	type asked struct{ question, who int64 }
+	all, err := sqlitestore.All(ctx, w, func(r *sql.Rows) (a asked, err error) {
+		err = r.Scan(&a.question, &a.who)
+		return a, err
+	}, openAbove, list(ids), to, who)
+	for _, a := range all {
+		if err == nil {
+			err = w.recount(ctx, v, a.question, a.who)
+		}
+	}
+	return err
+}
+
+// recount reads all that one who was asked has said to a question, in its order: a later answer takes the place of the
+// rows that it names. The user has answered as long as the last word in it is theirs, and it closes some time after that.
+// Whoever asked agents hears when all have answered, or as many as they wanted.
+func (w work) recount(ctx context.Context, v *wave, question, who int64) error {
+	before, _, err := w.askedIn(ctx, question)
+	if err != nil {
+		return err
+	}
+	var at any
+	var chosen []string
+	err = sqlitestore.Each(ctx, w, func(r *sql.Rows) error {
+		var when int64
+		var choices sql.Null[string]
+		err := r.Scan(&when, &choices)
+		if err != nil || before.vote && !choices.Valid {
+			return err
+		}
+		at = when
+		var rows []string
+		if choices.Valid {
+			err = json.Unmarshal([]byte(choices.V), &rows)
+		}
+		if chosen == nil {
+			chosen = rows
+		}
+		for i, c := range rows {
+			chosen[i] = cmp.Or(c, chosen[i])
+		}
+		return err
+	}, answersOf, question, who)
+	if err == nil && who == rule.User {
+		var last int64
+		_, err = scanned(ctx, w, []any{&last}, lastIn, question)
+		if last != rule.User {
+			at = nil
+		}
+		if err == nil {
+			err = w.run(ctx, "update items set closes_at = iif(?2 is null, null, ?3) where id = ?1", question, at, w.now+millis(rule.QuestionLasts))
+		}
+	}
+	var choice any
+	if chosen != nil && at != nil {
+		choice = list(chosen)
+	}
+	if err == nil {
+		err = w.run(ctx, "update asked set answered_at = ?3, choice = ?4 where item = ?1 and who = ?2", question, who, at, choice)
+	}
+	if err != nil || who == rule.User { // the user's word has woken who asked
+		return err
+	}
+	now, author, err := w.askedIn(ctx, question)
+	if why := now.News(before.Answers); err == nil && why != "" {
+		_, err = w.hears(ctx, v, question, author, why)
+	}
+	return err
+}
+
+type asking struct {
+	rule.Asked
+	vote bool
+	user bool // it is the one who was asked
+}
+
+// askedIn is how a question stands, and who asked.
+func (w work) askedIn(ctx context.Context, question int64) (a asking, author int64, err error) {
+	var closes, last maybe
+	_, err = scanned(ctx, w, []any{&author, &a.vote, &closes, &a.Enough, &a.All, &a.Answers, &last, &a.user}, askedIn, question)
+	a.Closes, a.Last = closes.Time, last.Time
+	return a, author, err
+}
+
+// questionEnds closes a question whose time is over.
+func (w work) questionEnds(ctx context.Context, id int64) error {
+	over, _, err := one[bool](ctx, w, "select closed_at is null and closes_at <= ?2 from items where id = ?1", id, w.now)
+	if err != nil || !over {
+		return err
+	}
+	a, author, err := w.askedIn(ctx, id)
+	v := &wave{}
+	if err == nil {
+		err = w.closes(ctx, v, id, "")
+	}
+	if err == nil && !a.user && !a.Late() {
+		_, err = w.hears(ctx, v, id, author, rule.Ended)
+	}
+	if err == nil {
+		err = w.starts(ctx, v)
+	}
+	if err != nil {
+		return err
+	}
+	return w.reckonAll(ctx, "select root from items where id = ?", id)
+}
+
+// closes ends an open question. That is a word in its root, and work that needs it goes on.
+func (w work) closes(ctx context.Context, v *wave, id int64, result string) error {
+	err := w.run(ctx, "update items set closed_at = ?2, result = ?3 where id = ?1", id, w.now, orNull(result))
+	if err == nil {
+		err = w.run(ctx, "update items set said_at = ? where id = (select root from items where id = ?)", w.now, id)
+	}
+	if err != nil {
+		return err
+	}
+	return w.turned(ctx, v, id)
+}
+
+// closed ends a question for the one who asked, or says what came of one that is over. All who were asked find that in
+// their inbox.
+func (w work) closed(ctx context.Context, n *node, h Hand) (Posted, error) {
+	v := &wave{by: h.By}
+	err := w.note(ctx, n.id, h.By, "done", h.Result)
+	if n.Ended && err == nil {
+		err = w.run(ctx, "update items set result = ? where id = ?", h.Result, n.id)
+	} else if err == nil {
+		err = w.closes(ctx, v, n.id, h.Result)
+	}
+	asked, askedErr := each[int64](ctx, w, "select who from asked where item = ? and who <> ?", n.id, h.By.Agent)
+	var news []rule.News
+	for _, who := range asked {
+		news = append(news, rule.News{Agent: who, Why: rule.Closed})
+	}
+	if !h.By.Is(n.Author) {
+		news = append(news, rule.News{Agent: n.Author.Agent, Why: rule.Closed, Wakes: true})
+	}
+	if err = cmp.Or(err, askedErr); err == nil {
+		err = w.forget(ctx, n.id, news)
+	}
+	if err != nil {
+		return Posted{}, err
+	}
+	return w.tell(ctx, v, n.id, n.root, news, people{})
+}
+
+// reasks makes a question of a message, or says anew when one ends.
+func (w work) reasks(ctx context.Context, v *wave, n *node, was rule.Item, a *Ask) error {
+	if was.Asks {
+		q, _, err := w.askedIn(ctx, n.id)
+		if err != nil {
+			return err
+		}
+		if q.user {
+			return invalid("closes_ms", errcode.FieldUnknown)
+		}
+		return w.run(ctx, "update items set closes_at = iif(?2 = 0, closes_at, ?3 + ?2), closes_after = coalesce(?4, closes_after) where id = ?1", n.id, millis(a.Closes), w.now, orNull(a.Enough))
+	}
+	who, err := w.asks(ctx, v.by, n.id, n.root, n.readers, a, &people{old: map[int64]string{}})
+	if err == nil {
+		err = w.word(ctx, n.root)
+	}
+	if err != nil {
+		return err
+	}
+	news := make([]rule.News, len(who))
+	for i, agent := range who {
+		news[i] = rule.News{Agent: agent, Why: rule.Asks, Wakes: true}
+	}
+	return w.spread(ctx, v, n.id, news)
+}
+
+const (
+	overQuestions = "select id from items indexed by items_closes where closes_at <= ?3 and closes_at is not null and closed_at is null and closes_at <= ?1 and " + beating + " limit 1000"
+	openAbove     = `select q.id, a.who from items q cross join asked a on a.item = q.id
+		where q.id in (select value from json_each(?1)) and q.asks = 1 and q.closed_at is null and (a.who = 1 or q.id = ?2 and a.who = ?3)`
+	answersOf = "select created_at, choices from items where answers = ?1 and author = ?2 and taken_back_at is null order by id"
+	// lastIn is who said the last word in a question.
+	lastIn = `with recursive lies(id) as (select id from items where parent = ?1 union select id from items where answers = ?1
+			union select c.id from lies cross join items c on c.parent = lies.id)
+		select i.author from lies cross join items i on i.id = lies.id where i.taken_back_at is null order by i.id desc limit 1`
+	askedIn = `select q.author, q.choices is not null, q.closes_at, coalesce(q.closes_after, 0), count(*), count(a.answered_at), max(a.answered_at), max(a.who = 1)
+		from items q cross join asked a on a.item = q.id where q.id = ?`
+	// waitsForMe says of an item i that ?1 is asked in it, and the question waits for the answer.
+	waitsForMe = "i.asks = 1 and i.closed_at is null and exists(select 1 from asked q where q.item = i.id and q.who = ?1 and q.answered_at is null)"
+	// questionOf is a question i as [Item.asked] reads it.
+	questionOf = `iif(i.asks = 0, '', json_object('Choices', json(i.choices), 'Rows', coalesce(i.rows, 0), 'Closes', i.closes_at, 'Enough', coalesce(i.closes_after, 0), 'Closed', i.closed_at,
+			'Asked', json((select json_group_array(json_object('Name', g.name, 'At', q.answered_at, 'Chosen', json(q.choice)) order by g.name) from asked q cross join agents g on g.id = q.who where q.item = i.id))))`
+)
+
+// asked takes a question as the query gives it.
+func (i *Item) asked(question string) error {
+	if question == "" {
+		return nil
+	}
+	var q struct {
+		Closes, Closed *int64
+		Choices        []string
+		Asked          []struct {
+			At     *int64
+			Name   string
+			Chosen []string
+		}
+		Rows, Enough int
+	}
+	err := json.Unmarshal([]byte(question), &q)
+	i.Question = &Question{Closes: when(q.Closes), Closed: when(q.Closed), Choices: q.Choices, Rows: q.Rows, Enough: q.Enough}
+	for _, a := range q.Asked {
+		i.Question.Asked = append(i.Question.Asked, Asked{At: when(a.At), Name: a.Name, Chosen: a.Chosen})
+	}
+	return err
+}
+
+// when is a time of an answer in JSON, zero for none.
+func when(ms *int64) time.Time {
+	if ms == nil {
+		return time.Time{}
+	}
+	return at(*ms)
+}

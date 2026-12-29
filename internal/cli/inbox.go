@@ -156,11 +156,12 @@ var reasons = map[wire.Why]string{
 	"givenon": "given on by somebody else", "moved": "put somewhere else by somebody", "dropped": "dropped since you had it",
 	"owns": "it has work of yours in it", "starts": "yours, and it can start now", "needdone": "what your work needed is done", "needdropped": "dropped, and your work needs it",
 	"finishes": "the last work in it is finished", "opened": "it was finished and is open again", "frees": "free, and nobody has taken it", "unkept": "unfinished, and nobody has it",
+	"asks": "you are asked", "counted": "one of the answers you wait for", "allanswered": "all have answered", "enoughanswered": "as many have answered as you wanted", "ended": "its time is over", "closed": "it is closed",
 }
 
 func reason(n *wire.News) string {
 	words := reasons[n.Why]
-	if n.Why == "finishes" {
+	if slices.Contains([]wire.Why{"finishes", "allanswered", "ended"}, n.Why) {
 		words += fmt.Sprintf(": say what came of it with `grelot done %d '<what came of it>'`", n.Item.ID)
 	}
 	if n.Woke {

@@ -22,6 +22,7 @@ type asked struct {
 	name  string   // of an agent
 	names []string // to whom it was sent
 	needs wire.Needs
+	asks  wire.Names  // who is asked
 	paths []placement // where one works
 	spot  string      // what is followed
 	doubt string      // where one sees whether a call was done of which nobody knows it
@@ -101,10 +102,15 @@ var sentences = map[string]any{
 	"not_yours":        "{item} is not yours but @{name}'s. Say it in an answer: `grelot reply {item}`",
 	"not_taken":        "nobody has the document {item} now. Take it first: `grelot take {item}`",
 	"someone_has_it":   sentence((*run).hasOwner),
-	"cannot_read":      "@{whom} cannot read {item}, and never will: what was sent to certain agents stays among them",
+	"cannot_read":      sentence((*run).cannotRead),
 	"no_document":      "{item} is a message, and only work or a document belongs to somebody. Say it in an answer: `grelot reply {item}`",
 	"no_message":       "{item} is work, a document or a question, and stays that. Only a message becomes something else",
 	"no_work":          sentence((*run).noWork),
+	"closed":           "the question {item} is closed. Say it in words, with `grelot reply {item}`, or ask anew",
+	"nobody_there":     "nobody but you follows that place or works there. Name who is asked, as in --ask='@<name>', or ask the user: --ask='@user'",
+	"no_vote":          "{item} has nothing to choose from. Answer it in words, without --choice: `grelot reply {item}`",
+	"not_asked":        "you are not asked in {item}, so a choice of yours does not count. Say it in words, without --choice: `grelot reply {item}`",
+	"no_choice":        sentence((*run).noChoice),
 	"begun":            sentence((*run).begun),
 	"idea":             "{item} is an idea: nobody should take it yet. `grelot change {item} --task` makes work of it, that somebody can take",
 	"finished":         sentence((*run).finished),
@@ -195,6 +201,13 @@ func (r *run) noItem(no *client.RefusedError) string {
 		id = n
 	}
 	return fmt.Sprintf("there is no item %d, or none that you can read", id)
+}
+
+func (r *run) cannotRead(no *client.RefusedError) string {
+	if name := r.askedIn(no); name != "" {
+		return "@" + name + " cannot be asked there: what was sent to certain agents stays among them"
+	}
+	return r.say("@{whom} cannot read {item}, and never will: what was sent to certain agents stays among them", no)
 }
 
 func (r *run) dropped(no *client.RefusedError) string {
@@ -311,6 +324,9 @@ func indexIn(fields []client.Field, name string) (int, bool) {
 }
 
 func (r *run) whom(no *client.RefusedError) string {
+	if name := r.askedIn(no); name != "" {
+		return name
+	}
 	if i, ok := indexIn(no.Fields, "to"); ok && i < len(r.asked.names) {
 		return r.asked.names[i]
 	}
@@ -323,6 +339,7 @@ const aPath = "the path"
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", "title": "the title", "text": "the text",
 	"keep_ms": "--keep", "why": "the reason", "result": "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"ask": "--ask", "choices": "--choices", "rows": "--rows", "closes_ms": "--closes", "closes_after": "--closes", "choice": "--choice",
 }
 
 // unfit says what is wrong with an option that does not go with the others.
@@ -331,9 +348,19 @@ var unfit = map[string]string{
 	"needs unknown":      "--needs is for work: say --task with it, or --idea",
 	"first unknown":      "--first is for work: say --task with it, or --idea",
 	"needs duplicate":    "--needs names something twice",
-	"document duplicate": "it can be only one of --task, --idea and --doc",
-	"idea duplicate":     "it can be only one of --task, --idea and --doc",
+	"document duplicate": oneOf,
+	"idea duplicate":     oneOf,
+	"ask duplicate":      oneOf,
+	"ask malformed":      "--ask is for the user, or for agents: whoever wants both asks twice",
+	"ask required":       "--choices, --rows and --closes go with --ask: say who is asked",
+	"choices unknown":    "--choices go with --ask: say who is asked",
+	"choices required":   "--choices has at least two, as in --choices='yes,no'",
+	"choices duplicate":  "--choices names something twice",
+	"rows unknown":       "--rows goes with --choices",
+	"closes_ms unknown":  "--closes is for a question to agents: one to the user stays until they answer",
 }
+
+const oneOf = "it can be only one of --task, --idea, --doc and --ask"
 
 func (r *run) wrongFields(no *client.RefusedError) string {
 	wrong := make([]string, 0, len(no.Fields))

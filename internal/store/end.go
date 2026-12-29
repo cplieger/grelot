@@ -57,8 +57,7 @@ const (
 		select exists(select 1 from items i indexed by items_work where i.root = r.id and i.state in ('idea', 'open'))
 				or exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1 and q.closed_at is null),
 			(select max(i.rests_at) from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0),
-			max(r.said_at, coalesce((select max(q.closed_at) from items q indexed by items_asks where q.root = r.id and q.asks = 1), 0)),
-			r.opened_at, coalesce(r.keep, 0), r.document = 1 and r.state is null,
+			r.said_at, r.opened_at, coalesce(r.keep, 0), r.document = 1 and r.state is null,
 			exists(select 1 from items d indexed by items_documents where d.root = r.id and d.document = 1 and d.state is null),
 			exists(select 1 from items d indexed by items_work where d.root = r.id and d.state = 'dropped' and d.document = 1), r.path is null and r.everyone = 0,
 			not exists(select 1 from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0)

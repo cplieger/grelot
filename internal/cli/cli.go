@@ -89,14 +89,6 @@ var commands = map[string]func(*run, context.Context, []string) error{
 	cmdHook:     (*run).hook,
 }
 
-// coming are the options of the manual that this version does not have, by their commands. The
-// manual is the one of version 2 as a whole.
-var coming = map[string][]string{
-	cmdPost:   {"ask", "choices", "rows", "closes"},
-	cmdChange: {"ask", "choices", "rows", "closes"},
-	cmdReply:  {"choice"},
-}
-
 // Run runs the command that args names and returns the exit code of the process.
 func Run(ctx context.Context, env *Env, args []string) int {
 	r := &run{Env: env, out: &printer{w: env.Stdout}, errs: &printer{w: env.Stderr}}
@@ -172,10 +164,7 @@ func (r *run) unknown(fs *flag.FlagSet, err error) error {
 	}
 	name, missing := strings.CutPrefix(err.Error(), "flag provided but not defined: -")
 	name = strings.TrimPrefix(name, "-")
-	switch {
-	case missing && slices.Contains(coming[fs.Name()], name):
-		return usagef("this version of grelot does not have --%s with `%s` yet", name, fs.Name())
-	case missing:
+	if missing {
 		return usagef("%s takes no option --%s: `grelot help` lists them", cmp.Or(fs.Name(), "grelot"), name)
 	}
 	return usagef("%s", err)

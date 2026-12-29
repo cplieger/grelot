@@ -39,16 +39,20 @@ func itemRows() []row {
 				"`document`: true for a document. Whoever posts it has it, for a helper its agent.",
 				"`task`, `idea`: true for work that somebody can take, or for work that nobody should take yet.",
 				"`first`: true for work that is given out before other work, with all that lies in it.",
-				"`needs`: what has to come before the work can start, each just one of these: other work by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.",
+				"`ask`: makes a question of it. Who is asked: agents by name, or `user` alone, or just `all`: who follows the place or works there now, or of what was sent to certain agents those. They are woken. An answer to it counts for who was asked, a later one in place of an earlier one.",
+				"`choices`, `rows`: with ask, makes a vote of it: 2 to 10 choices of one line without a comma, and up to 100 rows, one when it is left out. Only answers with a `choice` count then.",
+				"`closes_ms`, `closes_after`: with ask, for agents: how long the question is open, three days when it is left out, and after how many answers the one who asks is woken too. It is woken once when all have answered, and at the end. A question to the user has no end, and each of their answers wakes who asks. It is closed three days after their last word, unless somebody has said something to it since.",
+				"`choice`: only in an answer to a vote: one of its choices for all rows, or as \"1 yes, 2 no\" one for each row that it names. The text of the answer begins with it, and more of it can be left out.",
+				"`needs`: what has to come before the work can start, each just one of these: other work or a question by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.",
 				"`inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle, store.NobodyThere, store.NoVote, store.NotAsked, store.NoChoice, store.WasClosed},
 		}, (*Server).post),
 		answers(row{
 			helpers: true,
 			Name:    "items.list", Method: http.MethodGet, Path: pathItems, List: true, Summary: "List items, or search",
 			Description: explained("Lists what lies at a path and below it, what was sent to an agent or to everyone, what an agent wrote, or one's own, the newest first, each with the beginning of its text. At a path, what is unfinished work comes before all else. What lies in other items comes only with find or state, with what an agent wrote and with one's own.",
-				"`at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the unfinished work and then the documents that the agent has, and then what it wrote.",
+				"`at`, `with`, `by`, `everyone`, `mine`: which list. Just one is given: a path, the name of the agent something was sent to, the name of who wrote it, true for what was sent to everyone, or true for one's own: the questions that wait for the answer of the agent, the unfinished work and then the documents that it has, and then what it wrote.",
 				"`find`: only what has these words in its title or text, also what lies in other items. It ignores case for the letters of ASCII only.",
 				"`state`: only work that stands in one of these ways, also what lies in other items.",
 				"`since`: only what was said since then, or had something said to it.",
@@ -71,23 +75,24 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.save", Method: http.MethodPut, Path: pathItems + "/{id}", MaxBody: bodyMost, IfMatch: true, Summary: "Change an item",
-			Description: explained("Changes a message, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.",
-				"`title`, `text`: of a message within an hour, of a document and of work at any time. What is left out stays as it was.",
+			Description: explained("Changes a message or a question, by its author, a document, by its owner and the user, or work, by its owner, its author and the user, and by everybody while nobody has it. If-Match says from which state, by its tag. When somebody has changed the item since, nothing is saved, and the refusal says who and when. Sent again with the same tag and the same body after its answer was lost, it is saved once. Who had read a message gets it once more. Of a document and of work hears who is named in it for the first time, and its owner of what somebody else does with it.",
+				"`title`, `text`: of a message and a question within an hour, of a document and of work at any time. What is left out stays as it was.",
 				"`document`: true makes a document of a message.",
+				"`ask`, `choices`, `rows`, `closes_ms`, `closes_after`: make a question of a message, within an hour and as for items.create. Who is asked and what can be chosen stays from then on. The last two alone, for an open question to agents: how long it is open from now on, and after how many answers the one who asked is woken.",
 				"`task`, `idea`: true makes work of a message, and of an idea work that can be taken, or an idea of work that nobody has begun.",
 				"`first`, `needs`: of work, as for items.create. The needs take the place of all it had, and an empty list takes them away; `part` is for items.create alone. Whoever lets work wait that it has begun has not begun it any more, and hears when it can start.",
 				"`keep_ms`: how long a message that lies in no other item stays after the last word in it, at any time.",
 				"`path`, `in`: puts it at a path, or into another item, with all that lies in it. Just one is given. Who wrote it can do that too, at any time. It goes only to where exactly the same agents can read it, and those hear of it who would hear of something new there and have not had it.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Dropped, store.Finished, store.Begun, store.NoWork, store.Circle, store.InItself, store.OtherReaders, store.TooDeep, store.NoAgent, store.CannotRead, store.NobodyThere, store.WasClosed},
 		}, (*Server).change),
 		answers(row{
 			helpers: true,
 			Name:    "items.drop", Method: http.MethodPost, Path: pathItems + "/{id}/drop", Summary: "Take an item back",
-			Description: explained("Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it. The user can drop that too.",
-				"`why`: the reason, for a document or work. One line of at most 280 characters.",
+			Description: explained("Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. An open question is taken back by the one who asked or the user, at any time, and keeps its words. A document is dropped by its owner or the user, at any time, and loses nothing: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it. The user can drop that too.",
+				"`why`: the reason, for a document, work or a question. One line of at most 280 characters.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Dropped, store.Finished, store.Begun},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.TakenBack, store.HourOver, store.Dropped, store.Finished, store.Begun, store.WasClosed},
 		}, (*Server).drop),
 		once(row{
 			helpers: true,
@@ -108,11 +113,11 @@ func itemRows() []row {
 		}, (*Server).takeFree),
 		once(row{
 			helpers: true,
-			Name:    "items.done", Method: http.MethodPost, Path: pathItems + "/{id}/done", Summary: "Finish work",
-			Description: explained("Finishes work, by its owner. Whoever finishes what nobody has is its owner from then on. Who has something that needed it hears of it. Work with other work in it is finished by itself with the last of that, and this gives it its sentence. The `tag` stays. Send it with an Idempotency-Key.",
+			Name:    "items.done", Method: http.MethodPost, Path: pathItems + "/{id}/done", Summary: "Finish work, or close a question",
+			Description: explained("Closes a question, by the one who asked or the user: answers do not count any more, work that needs it goes on, and all who were asked find it in their inbox. One that is over gets its sentence with it. Finishes work, by its owner. Whoever finishes what nobody has is its owner from then on. Who has something that needed it hears of it. Work with other work in it is finished by itself with the last of that, and this gives it its sentence. The `tag` stays. Send it with an Idempotency-Key.",
 				"`result`: what came of it, in one line of at most 280 characters.",
 			),
-			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoWork, store.StillOpen, store.Dropped},
+			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NoWork, store.StillOpen, store.Dropped, store.TakenBack},
 		}, (*Server).done),
 		once(row{
 			helpers: true,
@@ -136,7 +141,7 @@ func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.N
 	n := store.New{
 		Last: last,
 		By:   me.who(), Title: string(b.Title), Text: string(b.Text), Keep: time.Duration(b.KeepMS) * time.Millisecond, Document: b.Document,
-		First: b.First, Needs: needsOf(b.Needs), Inside: piecesOf(b.Inside),
+		First: b.First, Needs: needsOf(b.Needs), Inside: piecesOf(b.Inside), Ask: askOf(&b.Asking),
 		Where: store.Where{Path: string(b.Path), Inside: int64(b.In), Here: b.Here, Everyone: b.Everyone},
 	}
 	if n.State, err = stateOf(b.Task, b.Idea); err != nil {
@@ -145,12 +150,32 @@ func (s *Server) post(ctx context.Context, me *caller, c call[none, none, wire.N
 	for _, name := range b.To {
 		n.Where.To = append(n.Where.To, string(name))
 	}
-	if b.Answers == 0 {
+	switch {
+	case b.Answers != 0:
+		if err = onlyAnswers(&b); err == nil {
+			_, err = s.store.Reply(ctx, store.Reply{By: n.By, Text: n.Text, Choice: string(b.Choice), To: int64(b.Answers), Last: last})
+		}
+	case b.Choice != "":
+		err = &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: []errcode.Field{{Path: "choice", Code: errcode.FieldUnknown}}}
+	default:
 		_, err = s.store.Post(ctx, n)
-	} else if err = onlyAnswers(&b); err == nil {
-		_, err = s.store.Reply(ctx, store.Reply{By: n.By, Text: n.Text, To: int64(b.Answers), Last: last})
 	}
 	return out, err
+}
+
+// askOf is what makes a question of an item, nil when nothing was said about that.
+func askOf(a *wire.Asking) *store.Ask {
+	if a.Ask == nil && a.Choices == nil && a.Rows == 0 && a.ClosesMS == 0 && a.ClosesAfter == 0 {
+		return nil
+	}
+	out := &store.Ask{Rows: int(a.Rows), Closes: time.Duration(a.ClosesMS) * time.Millisecond, Enough: int(a.ClosesAfter)}
+	for _, name := range a.Ask {
+		out.Who = append(out.Who, string(name))
+	}
+	for _, c := range a.Choices {
+		out.Choices = append(out.Choices, string(c))
+	}
+	return out
 }
 
 // onlyAnswers refuses what an answer cannot have, since it lies where what it answers
@@ -174,6 +199,7 @@ func onlyAnswers(b *wire.NewItem) error {
 		{"first", b.First, errcode.FieldUnknown},
 		{"needs", b.Needs != nil, errcode.FieldUnknown},
 		{"inside", b.Inside != nil, errcode.FieldUnknown},
+		{"ask", askOf(&b.Asking) != nil, errcode.FieldUnknown},
 	} {
 		if f.given {
 			return &httpwire.Error{Code: httpwire.CodeInvalidBody, Fields: []errcode.Field{{Path: f.name, Code: f.problem}}}
@@ -228,7 +254,7 @@ func (s *Server) change(ctx context.Context, me *caller, c call[wire.ItemRef, no
 		State: state, First: c.Body.First, Needs: needsOf(c.Body.Needs),
 		By: me.who(), Item: int64(c.Params.ID), Title: (*string)(c.Body.Title), Text: (*string)(c.Body.Text), From: c.IfMatch,
 		Attempt: httpwire.Attempt(ctx), Document: c.Body.Document, To: store.Spot{Path: string(c.Body.Path), Item: int64(c.Body.In)},
-		Keep: time.Duration(c.Body.KeepMS) * time.Millisecond,
+		Keep: time.Duration(c.Body.KeepMS) * time.Millisecond, Ask: askOf(&c.Body.Asking),
 	})
 	return postedOf(p), err
 }
@@ -370,8 +396,17 @@ func itemOf(i *store.Item) wire.Item {
 	}
 	for _, n := range i.Needs {
 		out.Needs = append(out.Needs, wire.Needed{
-			Item: wire.Number(n.Item), Day: moment(n.Day), Words: n.Words, MetAt: moment(n.Met), DroppedAt: moment(n.Dropped), Title: n.Title, State: wire.State(n.State),
+			Item: wire.Number(n.Item), Day: moment(n.Day), Words: n.Words, MetAt: moment(n.Met), DroppedAt: moment(n.Dropped), Title: n.Title, State: wire.State(n.State), Question: n.Question,
 		})
+		if n.State == rule.StateOpen { // of a question: work stands in one of the other ways
+			out.Needs[len(out.Needs)-1].State = ""
+		}
+	}
+	if q := i.Question; q != nil {
+		out.Question = &wire.Question{ClosesAt: moment(q.Closes), ClosedAt: moment(q.Closed), ClosesAfter: wire.Count(q.Enough), Choices: q.Choices, Rows: wire.Count(q.Rows), Asked: make([]wire.Answers, len(q.Asked))}
+		for k, a := range q.Asked {
+			out.Question.Asked[k] = wire.Answers{Name: a.Name, AnsweredAt: moment(a.At), Chosen: a.Chosen}
+		}
 	}
 	if i.Parent != 0 {
 		out.In, out.Root, out.RootTitle = wire.Number(i.Parent), wire.Number(i.Root), i.RootTitle

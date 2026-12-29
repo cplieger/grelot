@@ -32,6 +32,7 @@ type Item struct {
 	At        Where  // where its root lies
 	Last      Word   // the newest item in it that was not taken back
 	Needs     []Needed
+	Question  *Question // nil when it is none
 	ID        int64
 	Root      int64
 	Parent    int64 // the item it lies in, 0 for a root
@@ -64,8 +65,10 @@ type Can struct {
 	Plan, Shelve bool
 	// Owned: it is something that somebody can have, and Taken: the one who asks has it and nothing is left to take.
 	Owned, Taken bool
-	// Work: it can be finished.
-	Work bool
+	// Work: it can be finished, and Asks: it is a question, which can be closed.
+	Work, Asks bool
+	// Ask: it can become a question, and Closes: it is one to agents, and when it closes can be said anew.
+	Ask, Closes bool
 }
 
 // Can says what by can do with the item now.
@@ -75,16 +78,20 @@ func (i *Item) Can(by rule.Who, now time.Time) Can {
 	take := f.Take(by)
 	c := Can{
 		Words: says(f.Change(by, now)), Drop: says(f.Drop(by, now)), Move: says(f.Move(by)), Take: says(take), Give: says(f.Give(by)), Done: says(f.Done(by)),
-		Work: f.State != "", Owned: f.Document || f.Dropped || f.State != "", Taken: take == rule.Already,
+		Work: f.State != "", Asks: f.Asks, Owned: f.Document || f.Dropped || f.State != "", Taken: take == rule.Already,
 	}
 	if c.Owned {
 		c.Plan = c.Work && c.Move == nil
 		c.Shelve = c.Plan && f.Shelve(by) == ""
 		return c
 	}
+	if q := i.Question; q != nil {
+		c.Closes = f.Belongs(by) == "" && q.Closed.IsZero() && !slices.ContainsFunc(q.Asked, func(a Asked) bool { return a.Name == "user" })
+	}
 	c.Until = i.Created.Add(rule.ChangeWithin)
 	c.Become = f.Become(by) == ""
-	c.Keep = c.Become && i.Parent == 0
+	c.Ask = c.Become && c.Words == nil
+	c.Keep = f.Belongs(by) == "" && !f.TakenBack && i.Parent == 0
 	return c
 }
 
@@ -104,7 +111,7 @@ const (
 		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
 		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
-		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + factFields
+		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + questionOf + `, ` + factFields
 	itemTables = " from items i" + itemJoins
 	itemJoins  = ` join items r on r.id = i.root join agents a on a.id = i.author left join agents o on o.id = i.owner
 		left join items l on l.id = iif(i.parent is null,
@@ -115,7 +122,7 @@ const (
 	inIt = ` recursive below(id) as (select id from items where parent = i.id
 			union all select c.id from below cross join items c on c.parent = below.id)`
 	needsOf = `iif(i.state is null or i.document = 1, '[]', (select json_group_array(json_object('Item', coalesce(n.needed, 0), 'Day', n.day_at, 'Words', coalesce(n.words, ''), 'Met', n.met_at, 'Dropped', n.dropped_at,
-			'Title', coalesce(x.title, ''), 'State', coalesce(x.state, ''), 'Owner', coalesce(x.owner, 0), 'Begun', x.begun_at is not null, 'Ready', x.ready_at is not null) order by n.id)
+			'Title', coalesce(x.title, ''), 'State', coalesce(` + asWork + `, ''), 'Asks', coalesce(x.asks, 0), 'Owner', coalesce(x.owner, 0), 'Begun', x.begun_at is not null, 'Ready', x.ready_at is not null) order by n.id)
 			from needs n left join items x on x.id = n.needed where n.item = i.id))`
 	// heldBy is the nearest thing that i lies in and that keeps it from starting, once i itself needs nothing any more.
 	heldBy = `iif(i.document = 0 and i.state = 'open' and i.begun_at is null and i.ready_at is null and not exists(select 1 from needs n where n.item = i.id and n.met_at is null), coalesce((
@@ -131,14 +138,14 @@ const (
 func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
 	var said int64
 	var ends, last maybe
-	var to, needs string
+	var to, needs, question string
 	into, done := i.facts.into()
 	err = r.Scan(slices.Concat([]any{
 		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
-		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line,
+		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line, &question,
 	}, into, more)...)
 	if err == nil {
-		err = errors.Join(json.Unmarshal([]byte(to), &i.At.To), i.read(needs), done())
+		err = errors.Join(json.Unmarshal([]byte(to), &i.At.To), i.read(needs), i.asked(question), done())
 	}
 	i.Said, i.Ends, i.Last.Created = at(said), ends.Time, last.Time
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")
@@ -159,19 +166,15 @@ func (i *Item) read(needs string) error {
 		State             rule.State
 		Item, Owner       int64
 		Begun, Ready      int
+		Asks              int
 	}
 	err := json.Unmarshal([]byte(needs), &all)
-	when := func(ms *int64) time.Time {
-		if ms == nil {
-			return time.Time{}
-		}
-		return at(*ms)
-	}
 	for _, n := range all {
-		i.Needs = append(i.Needs, Needed{
-			Item: n.Item, Day: when(n.Day), Words: n.Words, Met: when(n.Met), Dropped: when(n.Dropped), Title: n.Title,
-			State: rule.Item{State: n.State, Owner: n.Owner, Begun: n.Begun == 1, Ready: n.Ready == 1}.Stands(),
-		})
+		of := Needed{Need: Need{Item: n.Item, Day: when(n.Day), Words: n.Words}, Met: when(n.Met), Dropped: when(n.Dropped), Title: n.Title, Question: n.Asks == 1}
+		if of.State = n.State; !of.Question {
+			of.State = rule.Item{State: n.State, Owner: n.Owner, Begun: n.Begun == 1, Ready: n.Ready == 1}.Stands()
+		}
+		i.Needs = append(i.Needs, of)
 	}
 	return err
 }

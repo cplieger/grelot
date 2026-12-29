@@ -29,7 +29,12 @@ const (
 	CannotRead      errcode.Code = "cannot_read"     // the agent it names could not read it: Field
 	NoDocument      errcode.Code = "no_document"     // it is a message, and nobody can have it
 	NoMessage       errcode.Code = "no_message"      // it is work, a document or a question
-	NoWork          errcode.Code = "no_work"         // it is no work
+	NoWork          errcode.Code = "no_work"         // it is no work and no question
+	WasClosed       errcode.Code = "closed"          // the question is closed
+	NobodyThere     errcode.Code = "nobody_there"    // nobody follows the place or works there
+	NoVote          errcode.Code = "no_vote"         // there is nothing to choose
+	NotAsked        errcode.Code = "not_asked"       // the one who answers was not asked
+	NoChoice        errcode.Code = "no_choice"       // it can be only one of Choices, in Rows rows
 	Idea            errcode.Code = "idea"            // nobody should take it yet
 	Begun           errcode.Code = "begun"           // Name has begun it, or work in it, or without a Name the one who asks
 	Finished        errcode.Code = "finished"        // Name finished it at Saved, or without a Name the last work in it did
@@ -71,9 +76,11 @@ type Facts struct {
 type Error struct {
 	Code errcode.Code
 	Facts
-	Had   []Had
-	Items []int64
-	Parts []string // the words of a tree, empty for the new item itself, and the numbers of what was there before
+	Had     []Had
+	Choices []string
+	Rows    int
+	Items   []int64
+	Parts   []string // the words of a tree, empty for the new item itself, and the numbers of what was there before
 }
 
 // Had is a name that a new session can take back: its agent had this tool on this

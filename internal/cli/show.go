@@ -133,7 +133,7 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	order := "the newest first"
 	switch {
 	case l.which == wordMine:
-		order = "your work, your documents and then what you have posted, " + order
+		order = "what waits for your answer, your work, your documents and then what you have posted, " + order
 	case l.which == "at" && slices.ContainsFunc(p.Items, func(i wire.Item) bool { return i.State != "" && !i.State.Finished() }):
 		order = "what is unfinished work, and then all else, " + order
 	}

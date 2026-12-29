@@ -29,6 +29,11 @@ const (
 	// UnkeptFor is how long unfinished work belongs to nobody before it is called out, and then
 	// again before the user is asked.
 	UnkeptFor = 3 * 24 * time.Hour
+	// QuestionLasts is how long a question to agents is open when nobody says how long, and one to the user
+	// after their last word in it.
+	QuestionLasts = 3 * 24 * time.Hour
+	// SameMoment is how far apart two things are that somebody hears of once.
+	SameMoment = time.Minute
 	// ChangeWithin is how long a message can be changed or taken back.
 	ChangeWithin = time.Hour
 	// OffAfter is the gap between two beats of a running server from which on it
@@ -57,6 +62,12 @@ const (
 	MaxTree = 8 << 20
 	// MaxNeeds is how much one piece of work can need.
 	MaxNeeds = 100
+	// MinChoices and MaxChoices are how many choices a vote has, MaxChoice the length of one in characters, and
+	// MaxRows how many rows it has.
+	MinChoices = 2
+	MaxChoices = 10
+	MaxChoice  = 60
+	MaxRows    = 100
 	// MaxPath is a path's length in bytes.
 	MaxPath = 1024
 )

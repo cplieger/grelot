@@ -119,7 +119,7 @@ func (w work) turned(ctx context.Context, v *wave, id int64) error {
 	if err != nil {
 		return err
 	}
-	s, _, err := one[rule.State](ctx, w, "select state from items where id = ?", id)
+	s, _, err := one[rule.State](ctx, w, "select "+asWork+" from items x where id = ?", id)
 	why := map[rule.State]rule.Why{rule.StateDone: rule.NeedDone, rule.StateDropped: rule.NeedDropped}[s]
 	if s == rule.StateDropped || s == rule.StateIdea {
 		v.halts = append(v.halts, id)
@@ -285,9 +285,13 @@ const (
 	reopenWork = `update items set state = was, was = null, result = null, finished_at = null, rests_at = null,
 		owner = iif(exists` + nameEnded + `, null, owner), begun_at = iif(exists` + nameEnded + `, null, begun_at), free_at = iif(owner is null or exists` + nameEnded + `, ?2, null) where id = ?1`
 	// meetNeed notes what became of ?1 for all that needs it, and needIt is what of that is unfinished.
-	meetNeed = `update needs set met_at = iif(x.state = 'done', x.finished_at, null), dropped_at = iif(x.state = 'dropped', x.finished_at, null)
+	meetNeed = `update needs set met_at = iif(` + asWork + ` = 'done', ` + restsSince + `, null), dropped_at = iif(` + asWork + ` = 'dropped', ` + restsSince + `, null)
 		from items x where x.id = ?1 and needs.needed = ?1`
-	needIt = "select i.id from needs n cross join items i on i.id = n.item where n.needed = ?1 and i.state in ('idea', 'open') order by i.id"
+	// asWork is how an item x stands for what needs it: a question is done when it is closed, and dropped when it was taken
+	// back. restsSince is since when.
+	asWork     = "iif(x.asks = 0, x.state, iif(x.taken_back_at is not null, 'dropped', iif(x.closed_at is not null, 'done', 'open')))"
+	restsSince = "coalesce(x.finished_at, x.closed_at)"
+	needIt     = "select i.id from needs n cross join items i on i.id = n.item where n.needed = ?1 and i.state in ('idea', 'open') order by i.id"
 	// workAbove is the nearest work that ?1 lies in. A message or a document between them does not count.
 	workAbove = `with recursive up(id, parent, is_work) as (
 			select p.id, p.parent, p.state is not null and p.document = 0 from items i cross join items p on p.id = i.parent where i.id = ?1
@@ -310,10 +314,10 @@ const (
 		where items.id = t.id and items.state = 'open' and items.document = 0 and (items.ready_at is null) <> t.waits
 		returning id, ready_at is not null`
 	canStart  = `select id, owner from items where id in (select value from json_each(?)) and state = 'open' and ready_at is not null and begun_at is null and owner is not null order by id`
-	stuckWork = `select i.id, x.id, x.state, count(*) over () from (select id, item, needed from needs where needed in (select value from json_each(?2))
+	stuckWork = `select i.id, x.id, ` + asWork + `, count(*) over () from (select id, item, needed from needs where needed in (select value from json_each(?2))
 				union select id, item, needed from needs where item in (select value from json_each(?3))) n
 			cross join items x on x.id = n.needed cross join items i on i.id = n.item cross join items r on r.id = i.root
-		where x.state in ('idea', 'dropped') and i.state in ('idea', 'open') and ` + readable + ` order by i.id, x.id limit 100`
+		where ` + asWork + ` in ('idea', 'dropped') and i.state in ('idea', 'open') and ` + readable + ` order by i.id, x.id limit 100`
 	// emptied says of work that nothing lies in any more: somebody can take it from now on.
 	emptied = "update items set ready_at = ?2, told_at = null, freed_by = ?3, freed_helper = ?4 where id = ?1 and state = 'open' and ready_at is not null and not exists(with" + partIn + " select 1 from part)"
 )

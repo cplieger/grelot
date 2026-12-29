@@ -113,9 +113,12 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	r.out.say("%s", theirs(head+whose(i), i.Result, i.RootTitle))
 	if i.TakenBack {
 		r.out.say("  (it was taken back)")
-		return
+		if i.Question == nil {
+			return
+		}
 	}
 	r.needs(i)
+	r.question(i)
 	lines, _ := linesOf(i)
 	cut := int(i.TextBytes) > len(i.Text) // only the beginning is there, and its last line may be a part of one
 	if cut && len(lines) > 1 {
@@ -139,7 +142,7 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 func whose(i *wire.Item) string {
 	switch {
 	case !i.Document:
-		return standing(i)
+		return standing(i) + asks(i)
 	case i.State == wire.StateDropped:
 		return fmt.Sprintf(" · a document that @%s dropped, %s: `grelot take %d` brings it back", i.FinishedBy, at(i.FinishedAt), i.ID)
 	case i.Owner == "":
@@ -173,10 +176,7 @@ func lies(i *wire.Item) string {
 	case i.Everyone:
 		return in + "to everyone"
 	}
-	if more := len(i.To) - 5; more > 0 { // it can be a hundred
-		return in + "to " + names(i.To[:5]) + " and " + count(more, "other")
-	}
-	return in + "to " + names(i.To)
+	return in + "to " + someNames(i.To)
 }
 
 // inOneLine is an item in a line: with something that grelot knows of it, and as much of its
@@ -186,7 +186,7 @@ func inOneLine(i *wire.Item, known string, most int) (line string, all bool) {
 	all = i.Title == "" && int(i.TextBytes) <= len(first)+1 && short(first, most) == first // 1 is its end of line
 	switch {
 	case i.TakenBack:
-		first, all, known = "", true, ", taken back"+known
+		all, known = i.Question == nil, ", taken back"+known
 	case first == "":
 		known = ", no text" + known
 	}

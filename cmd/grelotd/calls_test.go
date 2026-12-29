@@ -174,6 +174,14 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			if i := c.ann.post(wire.NewItem{Everyone: true, KeepMS: 3_600_000}).Item; !i.Everyone || i.EndsAt.Sub(i.CreatedAt).Hours() != 1 {
 				t.Errorf("to everyone for an hour: %+v", i)
 			}
+			vote := c.ann.post(wire.NewItem{Path: "/workspace/x", Asking: wire.Asking{Ask: wire.Names{"all"}, Choices: wire.Choices{"yes", "no"}, Rows: 2, ClosesMS: 3_600_000, ClosesAfter: 1}})
+			if q := vote.Item.Question; q == nil || q.Rows != 2 || q.ClosesAfter != 1 || !slices.Equal(q.Choices, []string{"yes", "no"}) || len(q.Asked) != 1 || q.Asked[0].Name != "eve" || q.Asked[0].AnsweredAt != nil || q.ClosesAt.Sub(vote.Item.CreatedAt).Hours() != 1 {
+				t.Errorf("a vote: %+v", q)
+			}
+			said := c.eve.post(wire.NewItem{Answers: vote.Item.ID, Choice: "2 no"})
+			if q := ask[wire.Shown](c.ann, "GET", itemPath(vote.Item.ID, ""), nil).Item.Question; q.Asked[0].AnsweredAt == nil || !slices.Equal(q.Asked[0].Chosen, []string{"", "no"}) || said.Status.Questions != 0 || len(said.CannotBeWoken) != 1 {
+				t.Errorf("an answer: %+v, heard by %+v", q, said)
+			}
 			long := strings.Repeat("\x01", 64<<10) // as long in JSON as a text can be
 			if i := c.ann.post(wire.NewItem{Path: "/workspace/x", Text: wire.Text(long)}).Item; int(i.TextBytes) != len(long) {
 				t.Errorf("a long text has %d bytes", i.TextBytes)
@@ -191,6 +199,20 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			id := c.ann.post(wire.NewItem{Path: "/x"}).Item.ID
 			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Answers: id, Text: "t", Title: "t"}), "title", "unknown")
 			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Answers: id, Text: "t", Path: "/x"}), "path", "duplicate")
+			who := func(who ...wire.Name) wire.NewItem {
+				return wire.NewItem{Path: "/x", Title: "t", Asking: wire.Asking{Ask: who}}
+			}
+			field(t, c.ann.refused("nobody_there", "POST", "/api/items", who("all")), "ask", "nobody_there")
+			field(t, c.ann.refused("no_agent", "POST", "/api/items", who("eve", "nobody")), "ask[1]", "no_agent")
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t", Choice: "yes"}), "choice", "unknown")
+			c.ann.refused("no_vote", "POST", "/api/items", wire.NewItem{Answers: id, Choice: "yes"})
+			vote := who("eve")
+			vote.Choices = wire.Choices{"yes", "no"}
+			asked := c.ann.post(vote).Item.ID
+			c.joe.refused("not_asked", "POST", "/api/items", wire.NewItem{Answers: asked, Choice: "yes"})
+			if f := c.eve.refused("no_choice", "POST", "/api/items", wire.NewItem{Answers: asked, Choice: "maybe"}).facts; !slices.Equal(f.Choices, []string{"yes", "no"}) || f.Rows != 1 {
+				t.Errorf("a choice that is not there: %+v", f)
+			}
 			for range 8 {
 				id = c.ann.post(wire.NewItem{In: id}).Item.ID
 			}

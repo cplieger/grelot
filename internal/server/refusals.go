@@ -49,7 +49,12 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.CannotRead:      {Status: http.StatusConflict, Remediation: "The agent that the field names cannot read it: it was sent to others."},
 	store.NoDocument:      {Status: http.StatusConflict, Remediation: "This is a message, and only work or a document belongs to somebody."},
 	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work, a document or a question, and stays that. Only a message becomes something else."},
-	store.NoWork:          {Status: http.StatusConflict, Remediation: "This is no work: only that can be finished or needed. A field, if one is given, names the need."},
+	store.NoWork:          {Status: http.StatusConflict, Remediation: "This is no work and no question: only those can be finished or needed. A field, if one is given, names the need."},
+	store.WasClosed:       {Status: http.StatusConflict, Remediation: "The question is closed. Answer it in words, or ask anew."},
+	store.NobodyThere:     {Status: http.StatusConflict, Remediation: "Nobody but you follows the place or works there. Name who is asked, or ask the user."},
+	store.NoVote:          {Status: http.StatusConflict, Remediation: "There is nothing to choose in this item. Answer it in words, without choice."},
+	store.NotAsked:        {Status: http.StatusForbidden, Remediation: "You were not asked, so your choice does not count. Answer in words, without choice."},
+	store.NoChoice:        {Status: http.StatusConflict, Detail: facts, Remediation: "Choose one of the choices in the detail, for all rows or as \"1 yes, 2 no\" for each row that you name, each once and at most as many as rows says."},
 	store.Idea:            {Status: http.StatusConflict, Remediation: "This is an idea: nobody should take it yet. items.save with task makes work of it."},
 	store.Begun:           {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has begun it, or work in it, or without a name the one that calls. It is finished or given back first."},
 	store.Finished:        {Status: http.StatusConflict, Detail: facts, Remediation: "This work was finished at saved_at. Take it to open it again, or answer it."},
@@ -101,7 +106,7 @@ func refusal(err error, r *row) error {
 			out.Code = httpwire.CodeBadQuery
 		}
 		out.Fields = fieldsOf(e, e.Problem)
-	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NoItem, store.NoWork, store.OtherReaders, store.Circle:
+	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NobodyThere, store.NoItem, store.NoWork, store.OtherReaders, store.Circle:
 		out.Fields = fieldsOf(e, out.Code)
 	case store.Newer:
 		out.Code = httpwire.CodeStaleVersion
@@ -127,6 +132,7 @@ func factsOf(e *store.Error) wire.Facts {
 	f := wire.Facts{
 		SeenAt: moment(e.Seen), FreeAt: moment(e.Free), EndedAt: moment(e.Ended), Until: moment(e.Until), TakenAt: moment(e.Taken), SavedAt: moment(e.Saved),
 		Since: moment(e.Since), IdleSince: moment(e.Idle), Items: numbersOf(e.Items), Parts: e.Parts, Name: e.Name, Here: e.Here,
+		Choices: e.Choices, Rows: wire.Count(e.Rows),
 	}
 	if e.Code == store.TooDeep {
 		f.Most = wire.Count(e.Most)

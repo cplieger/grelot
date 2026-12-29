@@ -47,6 +47,13 @@ const (
 	Opened      Why = "opened"      // it was yours and finished, and is open again
 	Frees       Why = "frees"       // nobody has it, and it could start
 	Unkept      Why = "unkept"      // it is unfinished, and nobody has it or anything in it
+
+	Asks           Why = "asks"           // you are asked
+	Counted        Why = "counted"        // it answers your question to agents, and is one of several
+	AllAnswered    Why = "allanswered"    // it is your question, and all have answered
+	EnoughAnswered Why = "enoughanswered" // as many as you wanted to wait for
+	Ended          Why = "ended"          // it is your question, and its time is over
+	Closed         Why = "closed"         // you were asked, and it is closed
 )
 
 // News is what one agent hears of an item.
@@ -84,7 +91,9 @@ func (r Readers) within(o Readers) bool {
 // Everybody who may have to hear of it is named, each for the reason they have.
 type Event struct {
 	By       Who
+	Asked    []int64
 	Answered []Who
+	Counted  []Who // who asked what it answers, and hears once for all of them
 	Named    []Who
 	Keeper   []Who
 	Owns     []Who // who has work in it, of a tree that is new
@@ -109,9 +118,11 @@ func (e Event) Heard() (news []News, cannot []int64) {
 			}
 		}
 	}
+	hear(Asks, true, agents(e.Asked)...)
 	hear(Sent, true, agents(e.Sent)...)
 	hear(Answered, true, e.Answered...)
 	hear(Named, true, e.Named...)
+	hear(Counted, false, e.Counted...)
 	hear(Owns, true, e.Owns...)
 	hear(Keeps, true, e.Keeper...)
 	hear(Follows, true, agents(e.Follow)...)

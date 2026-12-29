@@ -141,9 +141,12 @@ func (r *run) done(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) != 2 || number(rest[0]) == 0 || strings.TrimSpace(rest[1]) == "" {
-		return usagef("name the number of the work, and what came of it: `grelot done <number> '<what came of it>'`")
+		return usagef("name the number of the work or the question, and what came of it: `grelot done <number> '<what came of it>'`")
 	}
 	return r.hands(ctx, rest[0], "/done", wire.DoneItem{Result: wire.Line(rest[1])}, func(p *wire.Posted) string {
+		if p.Item.Question != nil {
+			return fmt.Sprintf("Closed: %d.", p.Item.ID)
+		}
 		return fmt.Sprintf("Done: %d.", p.Item.ID)
 	})
 }
@@ -228,6 +231,8 @@ func waitsFor(i *wire.Item) string {
 
 func needed(n *wire.Needed) string {
 	switch {
+	case n.Question && n.DroppedAt == nil:
+		return fmt.Sprintf("the answer to %d", n.Item)
 	case n.Item != 0 && n.DroppedAt != nil:
 		return fmt.Sprintf("%d, which was dropped", n.Item)
 	case n.Item != 0:
@@ -258,6 +263,8 @@ func (r *run) needs(i *wire.Item) {
 		switch {
 		case n.DroppedAt != nil:
 			is = "that does not count as done: take it out with `grelot change " + digits(int64(i.ID)) + " --needs=''`, or name what is needed instead"
+		case n.MetAt != nil && n.Question:
+			is = "closed " + stamp(*n.MetAt)
 		case n.MetAt != nil && n.Item != 0:
 			is = "done " + stamp(*n.MetAt)
 		case n.MetAt != nil:
@@ -327,9 +334,9 @@ func (r *run) neededIn(no *client.RefusedError) int64 {
 
 func (r *run) noWork(no *client.RefusedError) string {
 	if n := r.neededIn(no); n != 0 {
-		return fmt.Sprintf("%d is no work, and only that can be needed. `grelot change %d --task` makes work of a message", n, n)
+		return fmt.Sprintf("%d is no work and no question, and only those can be needed. `grelot change %d --task` makes work of a message", n, n)
 	}
-	return r.say("{item} is no work, so nothing has to be finished. Say it in an answer: `grelot reply {item}`", no)
+	return r.say("{item} is no work and no question, so nothing has to be finished. Say it in an answer: `grelot reply {item}`", no)
 }
 
 func (r *run) otherReaders(no *client.RefusedError) string {

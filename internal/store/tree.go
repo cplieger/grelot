@@ -119,6 +119,7 @@ type planted struct {
 	event rule.Event
 	id    int64
 	root  int64
+	to    int64 // the item it was said to, or put into, 0 for a root
 	depth int
 }
 

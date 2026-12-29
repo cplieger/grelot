@@ -93,6 +93,7 @@ type piece struct {
 	first, exists bool
 	alive         bool // its owner is there
 	path          string
+	question      rule.State // how one stands for what needs it, empty for all else
 }
 
 type want struct {
@@ -109,10 +110,11 @@ func (h *home) forest() forest {
 	err := h.DB().Read(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		err := sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 			p := &piece{exists: true}
-			err := r.Scan(&p.id, &p.parent, &p.root, &p.state, &p.owner, &p.author, &p.begun, &p.ready, &p.document, &p.first, &p.alive, &p.path)
+			err := r.Scan(&p.id, &p.parent, &p.root, &p.state, &p.owner, &p.author, &p.begun, &p.ready, &p.document, &p.first, &p.alive, &p.path, &p.question)
 			all[p.id] = p
 			return err
-		}, `select i.id, coalesce(i.parent, 0), i.root, coalesce(i.state, ''), coalesce(i.owner, 0), i.author, i.begun_at is not null, i.ready_at is not null, i.document, i.first, a.ended_at is null, coalesce(r.path, '')
+		}, `select i.id, coalesce(i.parent, 0), i.root, coalesce(i.state, ''), coalesce(i.owner, 0), i.author, i.begun_at is not null, i.ready_at is not null, i.document, i.first, a.ended_at is null, coalesce(r.path, ''),
+			case when i.asks = 0 then '' when i.taken_back_at is not null then 'dropped' when i.closed_at is not null then 'done' else 'open' end
 			from items i join items r on r.id = i.root left join agents a on a.id = i.owner`)
 		if err != nil {
 			return err
@@ -130,6 +132,7 @@ func (h *home) forest() forest {
 }
 
 func (p *piece) work() bool       { return p.state != "" && !p.document }
+func (p *piece) is() rule.State   { return cmp.Or(p.question, p.state) }
 func (p *piece) unfinished() bool { return p.state == rule.StateIdea || p.state == rule.StateOpen }
 
 // around is the nearest work that an item lies in, nil for none.
@@ -149,7 +152,7 @@ func (f forest) allows(p *piece) bool {
 		if n.other || f[n.item] == nil {
 			return !n.met
 		}
-		return f[n.item].state != rule.StateDone
+		return f[n.item].is() != rule.StateDone
 	})
 }
 
@@ -254,8 +257,8 @@ func (f forest) wrong() (all []string) {
 			says(p, "it is stored that it can start: %t, and it can: %t", p.ready, can)
 		}
 		for _, n := range p.needs {
-			if x := f[n.item]; !n.other && x != nil && (n.met != (x.state == rule.StateDone) || n.off != (x.state == rule.StateDropped)) {
-				says(p, "it needs %d, which is %s, and it is noted as met %t, dropped %t", x.id, x.state, n.met, n.off)
+			if x := f[n.item]; !n.other && x != nil && (n.met != (x.is() == rule.StateDone) || n.off != (x.is() == rule.StateDropped)) {
+				says(p, "it needs %d, which is %s, and it is noted as met %t, dropped %t", x.id, x.is(), n.met, n.off)
 			}
 		}
 	}

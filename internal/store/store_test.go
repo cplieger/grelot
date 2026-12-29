@@ -37,7 +37,7 @@ func TestTables_references(t *testing.T) {
 	ok(t, db.QueryRowContext(t.Context(), `select count(*), coalesce(group_concat(t.name || '.' || f."from") filter (where not exists(
 			select 1 from pragma_index_list(t.name) i, pragma_index_info(i.name) c where c.seqno = 0 and c.name = f."from")), '')
 		from pragma_table_list t, pragma_foreign_key_list(t.name) f where t.schema = 'main' and f."table" = 'items'`).Scan(&looked, &missing))
-	if missing != "" || looked < 9 {
+	if missing != "" || looked < 8 {
 		t.Errorf("of %d references to items these have no index: %q", looked, missing)
 	}
 }

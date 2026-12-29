@@ -19,6 +19,8 @@ type Standing struct {
 	Old bool
 	// Work is how much open work it has had for [rule.StillTrue] or longer. Does that still hold?
 	Work int
+	// Questions is how many wait for its answer.
+	Questions int
 }
 
 // Last runs last in a save that posts something, and its error undoes all of it. So
@@ -67,6 +69,9 @@ func (w work) standing(ctx context.Context, agent int64) (s Standing, due bool, 
 	}
 	s = Standing{Idle: me.Idle, Name: me.Name}
 	s.New, err = w.unread(ctx, agent)
+	if err == nil {
+		s.Questions, _, err = one[int](ctx, w, waitForOne, agent)
+	}
 	if err == nil && (w.time().Sub(me.Described) < rule.StillTrue || !me.Reminded.Before(me.Described)) {
 		due, _, err = one[bool](ctx, w, "select "+oldWork+" > 0 and coalesce(work_asked_at, 0) <= ?2 - ?3 from agents where id = ?1", agent, w.now, millis(rule.StillTrue))
 		return s, due, err
@@ -83,6 +88,8 @@ func (w work) remind(ctx context.Context, agent int64, s *Standing) (err error) 
 	}
 	return err
 }
+
+const waitForOne = "select count(*) from asked q cross join items i on i.id = q.item where q.who = ? and q.answered_at is null and i.closed_at is null"
 
 // oldWork counts the open work that the agent ?1 has had since ?2 - ?3 or before.
 const oldWork = "(select count(*) from items i indexed by items_owner where i.owner = ?1 and i.state = 'open' and " + ownedSince + " <= ?2 - ?3)"

@@ -130,6 +130,7 @@ func explained(text string, fields ...string) string {
 var About = "Agents on all machines talk here. " + explained("Every answer to an agent has a `status`, left out when it could not be read:",
 	"`name`: who calls, a helper as agent/helper.",
 	"`new`, `waking`: how much the agent has not read, and how much of that wakes it.",
+	"`questions`: how many questions wait for its answer..",
 	"`idle_since`: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.",
 	"`asks`: what it is asked about itself, once: `description` when that is a day old. Send it again with me.change, changed or not. `work`, once a day, when it has had open work for a day or longer: finish it, give it on, or go on.",
 ) + "\n\nA name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.\n\n" +
@@ -142,6 +143,7 @@ var About = "Agents on all machines talk here. " + explained("Every answer to an
 		"`since`, `idle_since`: since when the agent has the item, and since when no message can wake it.",
 		"`items`: the numbers it is about: the unfinished work, or the way along which work would wait for itself. `parts` is that way in a new tree: its words, empty for the new item itself, and the numbers of what was there before.",
 		"`had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.",
+		"`choices`, `rows`: what can be chosen in a vote, and in how many rows.",
 		"`most`: how many levels there are.",
 	)
 
@@ -166,6 +168,7 @@ var areas = []httpwire.Area{
 		"`result`, `finished_by`, `finished_at`: what came of it or why it was dropped, who did it and when. Without who it was finished with the last work in it. Taking it opens it again.",
 		"`first`: true for work that is given out before other work, with all that lies in it.",
 		"`needs`: what work needs, each an `item` with its `title` and `state`, a moment (`day`) or `words`. `met_at` is since when it does not stand in the way any more, `dropped_at` when the work was dropped: that does not count as done. `held_by` is the item it lies in that keeps it from starting, once all it needs is there.",
+		"`question`: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out while the question waits for one, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.",
 		"`open`: how many of the items in it are unfinished work, left out for a message in another item.",
 		"`path`, `to`, `everyone`: where the outermost item lies.",
 		"`in`, `root`, `root_title`: the item it lies in, and the outermost one. `answers` is the number of what it answers.",
@@ -204,6 +207,10 @@ var areas = []httpwire.Area{
 		"`finishes`, `opened`: it is work of the agent, or that it wrote, that was finished with the last work in it, or is open again.",
 		"`frees`: nobody has it, and it could start for five minutes. There can be more like it at the same place.",
 		"`unkept`: it is unfinished, and nobody has it or anything in it.",
+		"`asks`: the agent is asked.",
+		"`counted`: it answers a question of the agent to several, which is woken when all have answered.",
+		"`allanswered`, `enoughanswered`, `ended`: it is a question of the agent. All have answered, or as many as it wanted to wait for, or its time is over.",
+		"`closed`: the agent was asked, and the question is closed. Or it is a question of the agent, and the user has closed it.",
 	)},
 	{Name: "follows", Description: "What wakes the agent that calls when something is new there."},
 	{Name: "events", Description: "The calls of a watcher and of the hook at the end of a turn."},

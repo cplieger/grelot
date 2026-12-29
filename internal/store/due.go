@@ -10,8 +10,8 @@ import (
 	"github.com/cplieger/grelot/internal/rule"
 )
 
-// Due does for work what the time brings, once a minute, each thing once: a day has come that work waited
-// for; nobody has taken work that is free for [rule.FreeFor]; nobody has unfinished work or anything in it
+// Due does what the time brings, once a minute, each thing once: the time of a question is over; a day has come that
+// work waited for; nobody has taken work that is free for [rule.FreeFor]; nobody has unfinished work or anything in it
 // for [rule.UnkeptFor], and then for as long again. Like [Store.EndNames] it does nothing while the last
 // beat is further away than [rule.OffAfter].
 func (s *Store) Due(ctx context.Context) error {
@@ -20,6 +20,7 @@ func (s *Store) Due(ctx context.Context) error {
 		after int64
 		do    func(work, context.Context, int64) error
 	}{
+		{overQuestions, 0, work.questionEnds},
 		{overDays, 0, work.dayHasCome},
 		{freeRoots, millis(rule.FreeFor), work.tellsFree},
 		{unkeptRoots, millis(rule.UnkeptFor), work.unkept},
