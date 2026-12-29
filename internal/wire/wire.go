@@ -331,6 +331,13 @@ type Parts []Part
 // Count is how many they can be.
 func (Parts) Count() (lo, hi int) { return 1, 500 }
 
+// Stuck is work that waits for other work which was dropped, or is an idea.
+type Stuck struct {
+	State State  `json:"state"`
+	Item  Number `json:"item"`
+	Needs Number `json:"needs"`
+}
+
 // Planted is a part that is there now.
 type Planted struct {
 	Word string `json:"word"`
@@ -575,6 +582,8 @@ type Posted struct {
 	// one who did this that can start now.
 	Finished []Number `json:"finished,omitempty"`
 	Starts   []Number `json:"starts,omitempty"`
+	// Stuck is work that waits since this call for what was dropped with it, or is an idea now.
+	Stuck []Stuck `json:"stuck,omitempty"`
 	// AtWork are others who have begun something at the place of what was taken.
 	AtWork []Worker `json:"at_work,omitempty"`
 }

@@ -182,6 +182,7 @@ var areas = []httpwire.Area{
 		"`again`: true when this very change was saved before and its answer was lost. Who heard of it was said then.",
 		"`finished`: work that was finished with the last work in it.",
 		"`starts`: work of the agent that calls that can start now. All others hear of theirs.",
+		"`stuck`: work that waits since this call for what was dropped with it, or is an idea now: the `item`, what it `needs` and the `state` of that. It waits until somebody gives it other needs.",
 		"`parts`: what came with a new item, the number (`id`) of each `word`.",
 		"`at_work`: who else has begun something at the place of what was taken, each with its `name` and the `item`.",
 	)},

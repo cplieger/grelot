@@ -978,3 +978,32 @@ func TestDue_whoKnows(t *testing.T) {
 	}
 	hears("given back, beside another", map[string][]string{"follows": frees(first), "joe": frees(first), "ann": frees(first), "eve": frees(second)})
 }
+
+// Whoever drops what other work needs, or makes an idea of it, reads what waits for that now: nobody else tells them
+// what is theirs. Only what they can read.
+func TestStuck(t *testing.T) {
+	c := newCast(t)
+	stuck := func(p store.Posted, want ...store.Stuck) {
+		t.Helper()
+		if !slices.Equal(p.Stuck, want) {
+			t.Errorf("the answer says %v, want %v", p.Stuck, want)
+		}
+	}
+	need, w := c.task("ann", atX), c.task("ann", atX)
+	mine := c.task("ann", atX, need)
+	c.take("ann", mine)
+	last := c.task("ann", in(w))
+	waits, begun := c.task("ann", atX, w), c.task("ann", atX, last)
+	c.done("ann", c.task("ann", atX, need))
+	c.task("eve", store.Where{To: []string{"joe"}}, need) // ann cannot read it
+	stuck(c.drop("ann", need), store.Stuck{Item: mine, Needs: need, State: rule.StateDropped})
+	stuck(c.edit("ann", store.Edit{Item: last, State: rule.StateIdea}), store.Stuck{Item: begun, Needs: last, State: rule.StateIdea})
+	stuck(c.edit("ann", store.Edit{Item: last, State: rule.StateOpen}))
+	stuck(c.drop("ann", last), store.Stuck{Item: waits, Needs: w, State: rule.StateDropped}, store.Stuck{Item: begun, Needs: last, State: rule.StateDropped})
+	stuck(c.edit("ann", store.Edit{Item: begun, Needs: whole(last, w)}), store.Stuck{Item: begun, Needs: w, State: rule.StateDropped}, store.Stuck{Item: begun, Needs: last, State: rule.StateDropped})
+	stuck(c.edit("ann", store.Edit{Item: begun, Needs: whole()}))
+	p := c.asks(store.New{By: c.by("ann"), Where: atX, Title: "a plan", State: rule.StateOpen, Inside: []store.Piece{
+		{Word: "a", Title: "a", State: rule.StateDropped}, {Word: "b", Title: "b", State: rule.StateOpen, Needs: []store.Need{{Part: "a"}}}, {Word: "c", Title: "c", State: rule.StateOpen},
+	}})
+	stuck(p, store.Stuck{Item: p.Numbers["b"], Needs: p.Numbers["a"], State: rule.StateDropped})
+}

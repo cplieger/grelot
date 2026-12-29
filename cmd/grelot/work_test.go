@@ -87,8 +87,10 @@ func TestNeeds(t *testing.T) {
 	ann.run("", "change", a, "--needs="+b+",when it rains").ends(2).says("Give words in a --needs of their own")
 	ann.run("text", "post", "/workspace/x", "t", "--needs="+a, "--desc", "no change").ends(1).says("--needs is for work: say --task with it")
 	ann.run("text", "post", "/workspace/x", "t", "--task", "--doc", "--desc", "no change").ends(1).says("only one of --task, --idea and --doc")
-	ann.ok("", "drop", b)
+	ann.ok("", "drop", b).says(c + " needs " + b + ", and that was dropped. It never starts so: `grelot change " + c + " --needs='<what it needs instead>'`")
 	ann.ok("", "show", c).says(b+", which was dropped: that does not count as done", "`grelot change "+c+" --needs=''`")
+	ann.ok("", "change", a, "--idea").says(c + " needs " + a + ", and that is an idea. It waits as long as it is one")
+	ann.ok("", "change", a, "--task")
 	ann.ok("", "change", c, "--needs=").says("It is free")
 	ann.ok("", "change", message, "--task", "--first").says("Changed "+message, "It is free")
 	if got := eve.ok("", "take").id(`(\d+) is yours`); got != message {

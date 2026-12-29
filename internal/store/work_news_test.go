@@ -30,7 +30,7 @@ type ears struct {
 	since  map[int64]time.Time // since when a task can be taken
 	told   map[int64]bool      // whoever follows the place has heard of it since then
 	busy   map[int64]time.Time // when somebody last had something to do with a piece of work
-	owned  map[int64]time.Time // when somebody last had it
+	owned  map[int64]time.Time // when somebody last had it, or something in it
 	called map[int64]time.Time // when it was said of a root that nobody has it
 	last   int64               // the last news that was looked at
 }
@@ -88,6 +88,9 @@ func (p *player) hear(d *deed) (wrong []string) {
 // is told.
 func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why) (wrong []string) {
 	in := func(all []int64, id int64) bool { return slices.Contains(all, id) }
+	if d.by != 0 {
+		wrong = p.stuck(d, now)
+	}
 	for _, i := range now {
 		b := d.was[i.id]
 		if !i.work() || b == nil {
@@ -112,6 +115,30 @@ func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why)
 				wrong = append(wrong, fmt.Sprintf("%d is finished with the last in it, and %d is not told", i.id, keeper))
 			case keeper == d.by && !in(d.got.Finished, i.id):
 				wrong = append(wrong, fmt.Sprintf("%d is finished with the last in it, and the answer does not say so", i.id))
+			}
+		}
+	}
+	return wrong
+}
+
+// stuck: the answer says which work waits for what was dropped with this call, or made an idea, or for such work with a
+// new need.
+func (p *player) stuck(d *deed, now forest) (wrong []string) {
+	halts := func(i *piece) bool { return i.state == rule.StateDropped || i.state == rule.StateIdea }
+	for _, i := range now {
+		if !i.work() || !i.unfinished() || p.where[i.root] && d.by == p.id["joe"] {
+			continue
+		}
+		for _, n := range i.needs {
+			x, b := now[n.item], d.was[i.id]
+			if n.other || x == nil || !halts(x) {
+				continue
+			}
+			before := d.was[x.id]
+			new := b == nil || !slices.ContainsFunc(b.needs, func(o want) bool { return o.item == n.item })
+			said := slices.ContainsFunc(d.got.Stuck, func(s store.Stuck) bool { return s.Item == i.id && s.Needs == x.id && s.State == x.state })
+			if (new || before == nil || before.state != x.state) && !said {
+				wrong = append(wrong, fmt.Sprintf("%d waits for %d, which is %s now, and the answer does not say so", i.id, x.id, x.state))
 			}
 		}
 	}
@@ -155,7 +182,7 @@ func (p *player) notes(d *deed, now forest, i *piece) {
 	case !i.unfinished() && (b == nil || !b.unfinished()): // it came as one that was finished long ago, or got its sentence
 		return
 	case i.unfinished() && i.owner != 0, b != nil && b.owner != i.owner, b != nil && b.unfinished() != i.unfinished() && i.owner != 0:
-		p.owned[i.id] = at
+		p.owned[i.id], p.owned[i.root] = at, at
 		fallthrough
 	case b == nil || b.unfinished() != i.unfinished():
 		p.busy[i.id] = at

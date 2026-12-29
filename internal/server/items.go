@@ -385,6 +385,9 @@ func postedOf(p store.Posted) wire.Posted {
 	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	out.Finished, out.Starts, out.AtWork = numbersOf(p.Finished), numbersOf(p.Starts), workersOf(p.AtWork)
+	for _, s := range p.Stuck {
+		out.Stuck = append(out.Stuck, wire.Stuck{Item: wire.Number(s.Item), Needs: wire.Number(s.Needs), State: wire.State(s.State)})
+	}
 	for word, id := range p.Numbers {
 		out.Parts = append(out.Parts, wire.Planted{Word: word, ID: wire.Number(id)})
 	}

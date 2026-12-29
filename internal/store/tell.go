@@ -87,6 +87,9 @@ func (w work) tell(ctx context.Context, v *wave, id, root int64, news []rule.New
 func (w work) concludes(ctx context.Context, v *wave, p *Posted) error {
 	err := w.starts(ctx, v)
 	p.also(v.posted)
+	if err == nil {
+		p.Stuck, err = w.stuck(ctx, v)
+	}
 	return err
 }
 

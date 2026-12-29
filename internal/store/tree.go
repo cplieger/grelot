@@ -128,6 +128,7 @@ func (w work) plant(ctx context.Context, v *wave, at planted, n *New, owners map
 	for _, id := range works {
 		v.tree[id] = true
 	}
+	v.needs = works
 	if err == nil {
 		err = w.plantNeeds(ctx, at, n, numbers)
 	}

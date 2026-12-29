@@ -245,10 +245,14 @@ func (w work) replan(ctx context.Context, v *wave, n *node, was rule.Item, e Edi
 	case n.State != was.State:
 		err = w.run(ctx, "update items set state = ?2, ready_at = null, told_at = null where id = ?1", n.id, n.State)
 	}
+	if n.State == rule.StateIdea && n.State != was.State {
+		v.halts = append(v.halts, n.id)
+	}
 	if err == nil && e.First != nil {
 		err = w.run(ctx, "update items set first = ? where id = ?", *e.First, n.id)
 	}
 	if err == nil && e.Needs != nil {
+		v.needs = append(v.needs, n.id)
 		err = w.newNeeds(ctx, n, e)
 	}
 	if err == nil {

@@ -158,6 +158,13 @@ func (r *run) follows(p *wire.Posted) {
 	}
 	r.sayAll("Finished with it, as the last work in it: %s.", numbers(p.Finished))
 	r.sayAll("Of your work this can start now: %s.", numbers(p.Starts))
+	for _, s := range p.Stuck {
+		what := fmt.Sprintf("needs %d, and that was dropped. It never starts so", s.Needs)
+		if s.State == wire.StateIdea {
+			what = fmt.Sprintf("needs %d, and that is an idea. It waits as long as it is one", s.Needs)
+		}
+		r.out.say("%d %s: `grelot change %d --needs='<what it needs instead>'`, or --needs='' for nothing.", s.Item, what, s.Item)
+	}
 	r.atWork(p.AtWork)
 }
 

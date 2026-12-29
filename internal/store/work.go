@@ -21,6 +21,8 @@ type wave struct {
 	posted Posted
 	tree   map[int64]bool // the work of a tree that is new: only its root is news
 	plants bool           // it is not all there yet, and what lies around it waits for that
+	halts  []int64        // work that was dropped, or is an idea now
+	needs  []int64        // work that has new needs
 	could  map[int64]bool // of work that can start now or not any more: whether it could before all this
 }
 
@@ -116,6 +118,9 @@ func (w work) turned(ctx context.Context, v *wave, id int64) error {
 	}
 	s, _, err := one[rule.State](ctx, w, "select state from items where id = ?", id)
 	why := map[rule.State]rule.Why{rule.StateDone: rule.NeedDone, rule.StateDropped: rule.NeedDropped}[s]
+	if s == rule.StateDropped {
+		v.halts = append(v.halts, id)
+	}
 	for _, item := range needing {
 		if err != nil || why == "" {
 			break
@@ -226,6 +231,25 @@ func (w work) refresh(ctx context.Context, v *wave, ids ...int64) error {
 	}, refreshReady, list(ids), w.now)
 }
 
+// Stuck is work that needs other work which will not be done as it stands.
+type Stuck struct {
+	State rule.State // of what it needs: dropped, or an idea
+	Item  int64
+	Needs int64
+}
+
+// stuck is what waits for that since this call, as far as the one who made it can read it. Nobody else tells it to
+// them.
+func (w work) stuck(ctx context.Context, v *wave) ([]Stuck, error) {
+	if len(v.halts)+len(v.needs) == 0 {
+		return nil, nil
+	}
+	return sqlitestore.All(ctx, w, func(r *sql.Rows) (s Stuck, err error) {
+		err = r.Scan(&s.Item, &s.Needs, &s.State)
+		return s, err
+	}, stuckWork, v.by.Agent, list(v.halts), list(v.needs))
+}
+
 // starts tells all who have work that can start now and could not before, and have not begun it.
 func (w work) starts(ctx context.Context, v *wave) error {
 	var items []int64
@@ -281,7 +305,11 @@ const (
 		update items set ready_at = iif(t.waits, null, ?2), told_at = null from (select id, max(waits) as waits from tree group by id) t
 		where items.id = t.id and items.state = 'open' and items.document = 0 and (items.ready_at is null) <> t.waits
 		returning id, ready_at is not null`
-	canStart = `select id, owner from items where id in (select value from json_each(?)) and state = 'open' and ready_at is not null and begun_at is null and owner is not null order by id`
+	canStart  = `select id, owner from items where id in (select value from json_each(?)) and state = 'open' and ready_at is not null and begun_at is null and owner is not null order by id`
+	stuckWork = `select i.id, x.id, x.state from (select id, item, needed from needs where needed in (select value from json_each(?2))
+				union select id, item, needed from needs where item in (select value from json_each(?3))) n
+			cross join items x on x.id = n.needed cross join items i on i.id = n.item cross join items r on r.id = i.root
+		where x.state in ('idea', 'dropped') and i.state in ('idea', 'open') and ` + readable + ` order by i.id, x.id limit 100`
 	// emptied says of work that nothing lies in any more: somebody can take it from now on.
 	emptied = "update items set ready_at = ?2, told_at = null where id = ?1 and state = 'open' and ready_at is not null and not exists(with" + partIn + " select 1 from part)"
 )

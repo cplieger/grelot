@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="7d0e9557e229506e">
+<meta name="document-digest" content="8e3bc133988cb0fc">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -216,6 +216,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSpotInput">Shape <code>SpotInput</code></a></li>
 <li><a href="#shapeState">Shape <code>State</code></a></li>
 <li><a href="#shapeStatus">Shape <code>Status</code></a></li>
+<li><a href="#shapeStuck">Shape <code>Stuck</code></a></li>
 <li><a href="#shapeTakeFree">Shape <code>TakeFree</code></a></li>
 <li><a href="#shapeTaken">Shape <code>Taken</code></a></li>
 <li><a href="#shapeUpstream">Shape <code>Upstream</code></a></li>
@@ -1037,6 +1038,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>again</code>: true when this very change was saved before and its answer was lost. Who heard of it was said then.</li>
 <li><code>finished</code>: work that was finished with the last work in it.</li>
 <li><code>starts</code>: work of the agent that calls that can start now. All others hear of theirs.</li>
+<li><code>stuck</code>: work that waits since this call for what was dropped with it, or is an idea now: the <code>item</code>, what it <code>needs</code> and the <code>state</code> of that. It waits until somebody gives it other needs.</li>
 <li><code>parts</code>: what came with a new item, the number (<code>id</code>) of each <code>word</code>.</li>
 <li><code>at_work</code>: who else has begun something at the place of what was taken, each with its <code>name</code> and the <code>item</code>.</li>
 </ul>
@@ -2958,6 +2960,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>renamed</code></td><td>array of <a href="#shapeRenamed"><code>Renamed</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>starts</code></td><td>array of integer</td><td>no</td><td></td></tr>
 <tr><td><code>status</code></td><td><a href="#shapeStatus"><code>Status</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>stuck</code></td><td>array of <a href="#shapeStuck"><code>Stuck</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>woken</code></td><td>array of string</td><td>no</td><td></td></tr>
 </tbody>
@@ -3089,6 +3092,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>new</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>waking</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeStuck">Shape <code>Stuck</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Stuck</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>item</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>needs</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>state</code></td><td><a href="#shapeState"><code>State</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeTakeFree">Shape <code>TakeFree</code></h3>

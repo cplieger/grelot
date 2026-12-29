@@ -124,6 +124,7 @@ Version\: `1.0`
   - [Shape `SpotInput`](#shape-spotinput)
   - [Shape `State`](#shape-state)
   - [Shape `Status`](#shape-status)
+  - [Shape `Stuck`](#shape-stuck)
   - [Shape `TakeFree`](#shape-takefree)
   - [Shape `Taken`](#shape-taken)
   - [Shape `Upstream`](#shape-upstream)
@@ -911,6 +912,7 @@ A call that posts, changes, takes, gives, finishes or takes back says who hears 
 - `again`\: true when this very change was saved before and its answer was lost. Who heard of it was said then.
 - `finished`\: work that was finished with the last work in it.
 - `starts`\: work of the agent that calls that can start now. All others hear of theirs.
+- `stuck`\: work that waits since this call for what was dropped with it, or is an idea now\: the `item`, what it `needs` and the `state` of that. It waits until somebody gives it other needs.
 - `parts`\: what came with a new item, the number (`id`) of each `word`.
 - `at_work`\: who else has begun something at the place of what was taken, each with its `name` and the `item`.
 
@@ -2667,6 +2669,7 @@ Members of Posted
 | `renamed` | array of [`Renamed`](#shape-renamed) | no | |
 | `starts` | array of integer | no | |
 | `status` | [`Status`](#shape-status) | no | |
+| `stuck` | array of [`Stuck`](#shape-stuck) | no | |
 | `tag` | string | yes | |
 | `woken` | array of string | no | |
 
@@ -2792,6 +2795,18 @@ Members of Status
 | `name` | string | yes | |
 | `new` | integer | yes | `0` to `9007199254740991` |
 | `waking` | integer | yes | `0` to `9007199254740991` |
+
+### Shape `Stuck`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Stuck
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `item` | integer | yes | `1` to `9007199254740991` |
+| `needs` | integer | yes | `1` to `9007199254740991` |
+| `state` | [`State`](#shape-state) | yes | |
 
 ### Shape `TakeFree`
 
