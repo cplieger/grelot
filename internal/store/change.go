@@ -510,10 +510,24 @@ func (w work) recall(ctx context.Context, id int64) (news []rule.News, err error
 	return news, w.run(ctx, "delete from news where item = ?", id)
 }
 
-// reached is an item that one who acts can read.
+// reached is an item that one who acts can read. A question that it lies in is closed before anything else happens, when its
+// time is over.
 func (w work) reached(ctx context.Context, by rule.Who, id int64) (node, error) {
 	if _, err := w.speaker(ctx, by); err != nil {
 		return node{}, err
+	}
+	n, err := w.item(ctx, by.Agent, id)
+	if err != nil {
+		return n, err
+	}
+	over, err := each[int64](ctx, w, overAbove, id, w.now)
+	for _, q := range over {
+		if err == nil {
+			err = w.questionEnds(ctx, q)
+		}
+	}
+	if err != nil || len(over) == 0 {
+		return n, err
 	}
 	return w.item(ctx, by.Agent, id)
 }

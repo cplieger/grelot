@@ -300,7 +300,7 @@ func TestChoose_refused(t *testing.T) {
 	try("joe", vote, "yes", "not_asked")
 	try("eve", words, "yes", "no_vote")
 	try("eve", message, "yes", "no_vote")
-	c.clock.forward(time.Hour) // its time is over, and no clock has run yet
+	c.forward(time.Hour) // its time is over, and no clock has run yet
 	try("eve", vote, "yes", "closed")
 }
 
@@ -400,7 +400,7 @@ func TestWaking_questions(t *testing.T) {
 		},
 		"an answer after its end, before the clock has seen it": {
 			enough, func(c *cast, _ int64, _ func(string) rule.Who) { c.forward(4 * time.Hour) }, reply("eve", "so", ""),
-			map[string]string{"ann": "answered 1"},
+			map[string]string{"ann": "answered 1, ended Q"},
 		},
 		"the user answers": {
 			user, nil, reply("user", "so", ""),
@@ -707,6 +707,42 @@ func TestQuestion_closed(t *testing.T) {
 	_, err = c.Done(t.Context(), store.Hand{By: c.by("ann"), Item: back, Result: "x"})
 	refused(t, err, store.TakenBack)
 	c.sound(t, "all of it")
+}
+
+// "Closed is a question of agents at its end": from that time on, also before the clock has seen it, for whatever somebody does
+// with it.
+func TestQuestion_isOver(t *testing.T) {
+	t.Parallel()
+	for name, do := range map[string]func(c *cast, q, answer int64){
+		"who has not answered does":  func(c *cast, q, _ int64) { c.reply("joe", q, "too late") },
+		"in what lies in it":         func(c *cast, _, answer int64) { c.reply("joe", answer, "too late") },
+		"an answer is taken back":    func(c *cast, _, answer int64) { c.drop("eve", answer) },
+		"something is put into it":   func(c *cast, q, _ int64) { c.post("joe", in(q), "") },
+		"the clock comes":            func(c *cast, _, _ int64) { ok(c.t, c.Due(c.t.Context())) },
+		"somebody follows, and then": func(c *cast, q, _ int64) { c.reply("follows", q, "a word"); c.reply("joe", q, "too late") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCast(t)
+			q := c.ask("ann", atX, store.Ask{Who: []string{"eve", "joe"}, Closes: 30 * time.Minute}).ID
+			answer := c.reply("eve", q, "so").Item.ID
+			c.forward(30 * time.Minute)
+			do(c, q, answer)
+			if i := c.show("ann", q).Item; !i.Question.Closed.Equal(c.now()) || i.Ends.IsZero() || !slices.Equal(c.silent(q), []string{"joe"}) {
+				t.Errorf("it is %+v, ends %v, and %v have not answered, want it closed without joe", i.Question, i.Ends, c.silent(q))
+			}
+		})
+	}
+	c := newCast(t)
+	q := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: 30 * time.Minute}).ID
+	c.forward(30 * time.Minute)
+	_, err := c.Change(t.Context(), store.Edit{By: c.by("ann"), Item: q, Ask: &store.Ask{Closes: day}})
+	refused(t, err, store.WasClosed)
+	_, err = c.Drop(t.Context(), c.by("ann"), q, "")
+	refused(t, err, store.WasClosed)
+	c.news("ann")
+	if p := c.done("ann", q); p.Item.Result != "it works" || len(c.news("ann")) != 0 {
+		t.Errorf("it is %+v, and ann hears of it", p.Item)
+	}
 }
 
 // "`change --ask` makes a message of one's own a question within the hour, as its words can be changed; after that one asks

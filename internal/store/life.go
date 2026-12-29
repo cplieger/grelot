@@ -193,9 +193,9 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 
 // endName ends a name when its time is still over.
 func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
-	name, over, err := one[string](ctx, w, `update agents set ended_at = ?2, ends_at = ?2 + ?3
-		where id = ?1 and ended_at is null and ends_at <= ?2 and coalesce(turn_ends_at, 0) + ?4 <= ?2 returning name`,
-		id, w.now, millis(rule.NameWaits), millis(rule.NameLasts))
+	name, over, err := one[string](ctx, w, `update agents set ended_at = ?1, ends_at = ?1 + ?4
+		where id = ?3 and ended_at is null and ends_at <= ?1 and coalesce(turn_ends_at, 0) + ?5 <= ?1 and `+beating+` returning name`,
+		w.now, millis(rule.OffAfter), id, millis(rule.NameWaits), millis(rule.NameLasts))
 	if err != nil || !over {
 		return g, err
 	}

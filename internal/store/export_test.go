@@ -26,6 +26,11 @@ func (s *Store) EndName(ctx context.Context, id int64) (Gone, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Gone, error) { return w.endName(ctx, id) })
 }
 
+// EndRoot does the same for a root, as Sweep does.
+func (s *Store) EndRoot(ctx context.Context, id int64) (bool, error) {
+	return saved(ctx, s, func(ctx context.Context, w work) (bool, error) { return w.end(ctx, id) })
+}
+
 // Restore puts a backup in the place of the file.
 func Restore(ctx context.Context, c Config, backup string) error {
 	return sqlitestore.Restore(ctx, c.library(), sqlitestore.Restoring{File: fileName, Backup: backup})
@@ -121,6 +126,7 @@ func Lists() map[string]Query {
 		"what the user said in it":   {leftWords, append(items, "asked")},
 
 		"which questions are over":        {overQuestions, items},
+		"which of them something is in":   {overAbove, items},
 		"which questions something is in": {openAbove, append(items, "asked")},
 		"what one has answered":           {answersOf, items},
 		"the last word in a question":     {lastIn, items},

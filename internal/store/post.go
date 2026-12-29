@@ -134,7 +134,7 @@ func (n *New) names() []string {
 }
 
 func (w work) postIn(ctx context.Context, n New, calls people) (planted, error) {
-	in, err := w.item(ctx, n.By.Agent, n.Where.Inside)
+	in, err := w.reached(ctx, n.By, n.Where.Inside)
 	if err != nil {
 		return planted{}, err
 	}

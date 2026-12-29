@@ -238,3 +238,23 @@ func TestBeat_comesFirst(t *testing.T) {
 	}
 	c.lasts(long, 3*day-10*time.Minute)
 }
+
+// It can also jump between the look for what is over and the end of one thing.
+func TestBeat_comesFirstForEach(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	root := c.task("ann", atX)
+	c.done("ann", root)
+	q := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: day}).ID
+	c.clock.forward(30 * day)
+	if over, err := c.EndRoot(t.Context(), root); err != nil || over {
+		t.Errorf("EndRoot() = %t, %v, want no end", over, err)
+	}
+	if g, err := c.EndName(t.Context(), c.id["ann"]); err != nil || g.Agent != 0 {
+		t.Errorf("EndName() = %+v, %v, want nobody", g, err)
+	}
+	c.reply("eve", q, "so")
+	if i := c.show("ann", q).Item.Question; !i.Closed.IsZero() || i.Asked[0].At.IsZero() {
+		t.Errorf("the server stood still, and the question is %+v", i)
+	}
+}

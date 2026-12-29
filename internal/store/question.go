@@ -169,12 +169,12 @@ func (w work) toAsk(ctx context.Context, by rule.Who, root int64, readers rule.R
 // any other. A choice is refused then.
 func (w work) answer(ctx context.Context, to *node, by rule.Who, choice string) (chosen []string, counts bool, err error) {
 	var q struct {
-		choices     string
-		rows        int
-		over, asked bool
+		choices string
+		rows    int
+		asked   bool
 	}
-	_, err = scanned(ctx, w, []any{&q.choices, &q.rows, &q.over, &q.asked}, `select coalesce(choices, '[]'), coalesce(rows, 0), closed_at is not null or coalesce(closes_at <= ?3, 0) and ?2 > 1,
-		exists(select 1 from asked where item = ?1 and who = ?2) from items where id = ?1 and asks = 1`, to.id, by.Agent, w.now)
+	_, err = scanned(ctx, w, []any{&q.choices, &q.rows, &q.asked}, `select coalesce(choices, '[]'), coalesce(rows, 0),
+		exists(select 1 from asked where item = ?1 and who = ?2) from items where id = ?1 and asks = 1`, to.id, by.Agent)
 	if err != nil {
 		return nil, false, err
 	}
@@ -185,10 +185,10 @@ func (w work) answer(ctx context.Context, to *node, by rule.Who, choice string) 
 	switch {
 	case err != nil:
 	case choice == "":
-		return nil, q.asked && !q.over && len(choices) == 0 && by.Agent != rule.User, nil
+		return nil, q.asked && !to.Ended && len(choices) == 0 && by.Agent != rule.User, nil
 	case len(choices) == 0:
 		err = refuse(NoVote, Facts{})
-	case q.over:
+	case to.Ended:
 		err = refuse(WasClosed, Facts{})
 	case !q.asked:
 		err = refuse(NotAsked, Facts{})
@@ -304,9 +304,10 @@ func (w work) askedIn(ctx context.Context, question int64) (a asking, author int
 	return a, author, err
 }
 
-// questionEnds closes a question whose time is over.
+// questionEnds closes a question when its time is over. The clock looks once a minute, and whoever does something with one
+// in between comes here first: see [work.reached].
 func (w work) questionEnds(ctx context.Context, id int64) error {
-	over, _, err := one[bool](ctx, w, "select closed_at is null and closes_at <= ?2 from items where id = ?1", id, w.now)
+	over, _, err := one[bool](ctx, w, "select coalesce(closed_at is null and closes_at <= ?1, 0) and "+beating+" from items where id = ?3", w.now, millis(rule.OffAfter), id)
 	if err != nil || !over {
 		return err
 	}
@@ -364,8 +365,8 @@ func (w work) closed(ctx context.Context, n *node, h Hand) (Posted, error) {
 	for _, who := range asked {
 		news = append(news, rule.News{Agent: who, Why: rule.Closed})
 	}
-	if err = cmp.Or(err, askedErr); err == nil {
-		err = w.forget(ctx, n.id, news)
+	if err = cmp.Or(err, askedErr); err == nil { // who closes it has not to hear any more that its time is over
+		err = w.forget(ctx, n.id, append(news, rule.News{Agent: h.By.Agent}))
 	}
 	if err != nil {
 		return Posted{}, err
@@ -401,7 +402,10 @@ func (w work) reasks(ctx context.Context, v *wave, n *node, was rule.Item, a *As
 
 const (
 	overQuestions = "select id from items indexed by items_closes where closes_at <= ?3 and closes_at is not null and closed_at is null and closes_at <= ?1 and " + beating + " limit 1000"
-	openAbove     = `select q.id, a.who from items q cross join asked a on a.item = q.id
+	// overAbove are the questions that ?1 lies in, itself too, whose time is over at ?2.
+	overAbove = `with recursive up(id, parent) as (select id, parent from items where id = ?1 union all select p.id, p.parent from up cross join items p on p.id = up.parent)
+		select q.id from up cross join items q on q.id = up.id where q.asks = 1 and q.closed_at is null and q.closes_at <= ?2`
+	openAbove = `select q.id, a.who from items q cross join asked a on a.item = q.id
 		where q.id in (select value from json_each(?1)) and q.asks = 1 and q.closed_at is null and (a.who = 1 or q.id = ?2 and a.who = ?3)`
 	answersOf = "select created_at, choices from items indexed by items_answers where answers = ?1 and author = ?2 and taken_back_at is null order by id"
 	// lastIn says whether the last word in a question is one of the user, and when their newest was said.

@@ -48,8 +48,12 @@ func (s *Store) Night(ctx context.Context) (bool, error) {
 	})
 }
 
-// end ends a root, or takes away what was left of one, when its time is still over.
+// end ends a root, or takes away what was left of one, when its time is still over. The clock can have jumped since somebody
+// looked, and nothing ends before the next beat has moved the deadlines.
 func (w work) end(ctx context.Context, id int64) (bool, error) {
+	if beats, _, err := one[bool](ctx, w, "select "+beating, w.now, millis(rule.OffAfter)); err != nil || !beats {
+		return false, err
+	}
 	left, err := scanned(ctx, w, []any{new(int)}, "select 1 from items where id = ? and left_over = 1 and ends_at <= ?", id, w.now)
 	if err != nil || left {
 		return left, w.runIf(ctx, err, endRoot, id)
