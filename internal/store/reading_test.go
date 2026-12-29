@@ -15,6 +15,7 @@ import (
 // way: lists, searches, `show @name`, events, the inbox ... All other items can be
 // read by every agent." Each part that adds a way out adds it here.
 func TestWhoCanRead(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	const reads, not = true, false
 	type item struct {
@@ -181,6 +182,7 @@ func TestWhoCanRead(t *testing.T) {
 
 // One that cannot read an item is not woken by news of it.
 func TestWhoCanRead_wake(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
 	c.put("insert into news(agent, item, why, wakes) values(?, ?, 'planted', 1)", c.id["joe"], private)

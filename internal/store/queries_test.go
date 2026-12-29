@@ -14,6 +14,7 @@ import (
 )
 
 func TestQueries(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	storetest.Queries(t, h.DB(), ".")
 	noScan(t, h)
@@ -82,6 +83,7 @@ receivers|receivers_agent|5000 100 1`
 // the order of things then. An index can also lead to one root and still through all
 // of its answers, so this looks at the plans too.
 func TestQueries_large(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	h.put("analyze")
 	h.put("delete from sqlite_stat1")

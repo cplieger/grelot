@@ -42,6 +42,7 @@ func (c *cast) heard(names ...string) {
 // "A document lies in it: it does not end until that is dropped", at any depth. "The clock begins when
 // the last one is dropped", or put somewhere else.
 func TestSweep_documentInAMessage(t *testing.T) {
+	t.Parallel()
 	put := func(c *cast) (root, first, second int64) {
 		root = c.post("ann", atX, "").Item.ID
 		first = c.document("eve", store.Where{Inside: c.reply("eve", root, "a remark").Item.ID}, "the work of weeks").ID
@@ -96,6 +97,7 @@ func TestSweep_documentInAMessage(t *testing.T) {
 // "it ends three days after the last word in it, or what `--keep` says", with all
 // that lies in it.
 func TestSweep(t *testing.T) {
+	t.Parallel()
 	t.Run("three days after the last word", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", atX, "").Item.ID
@@ -186,6 +188,7 @@ func TestSweep(t *testing.T) {
 // "One that was sent to certain agents waits until each of them has read it or can
 // no longer come back."
 func TestSweep_waits(t *testing.T) {
+	t.Parallel()
 	t.Run("until each has read it", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item.ID
@@ -306,6 +309,7 @@ func TestSweep_waits(t *testing.T) {
 // "it asks once more whether the time is over": whoever says something in the same
 // moment comes before it or after it.
 func TestSweep_asksAgain(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "").Item.ID
 	c.forward(3 * day)
@@ -322,6 +326,7 @@ func TestSweep_asksAgain(t *testing.T) {
 // "nobody loses a name, work or an unread message because the server was away":
 // also when the end is worked out anew afterwards.
 func TestSweep_afterTheServerWasOff(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	message := c.post("ann", toEve, "").Item.ID
 	work := c.post("ann", atX, "").Item.ID

@@ -116,6 +116,7 @@ func said(p store.Posted) heard {
 // The table "Waking" of the design, as one sees it who posts. Each part that adds
 // something to it adds its lines here.
 func TestWaking(t *testing.T) {
+	t.Parallel()
 	atPath := why{"works": rule.AtPath, "works-above": rule.AtPath}
 	following := why{"follows": rule.Follows, "follows-above": rule.Follows}
 	with := func(a, b why) why { a = maps.Clone(a); maps.Copy(a, b); return a }
@@ -511,6 +512,7 @@ func TestWaking(t *testing.T) {
 
 // "`who`, the web page and the answer to a sender say since when."
 func TestPosted_idle(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	registered := c.now()
 	c.forward(time.Hour)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestPost_refused(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	alone := c.agentOn("three", "alone")
 	inside := c.post("ann", atX, "").Item.ID
@@ -57,6 +58,7 @@ func TestPost_refused(t *testing.T) {
 }
 
 func TestPost_toSome(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	p := c.post("ann", store.Where{To: []string{"nobody", "eve", "eve/scout", "eve"}}, "")
 	if !slices.Equal(p.Missing, []string{"nobody"}) || len(p.Woken) != 1 {
@@ -89,6 +91,7 @@ func (s spot) is(root, parent, answers int64, depth int) bool {
 // it answers. So only what is posted into something goes one level down, eight at
 // most."
 func TestReply_flat(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("ann", atX, "").Item.ID
 	one := c.reply("eve", root, "yes").Item.ID
@@ -130,6 +133,7 @@ func TestReply_flat(t *testing.T) {
 }
 
 func TestReply_refused(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	open := c.post("ann", atX, "").Item.ID
 	private := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID

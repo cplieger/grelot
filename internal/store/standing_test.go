@@ -17,6 +17,7 @@ import (
 
 // "name, new, of them waking, can it be woken"
 func TestStanding(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	registered := c.now()
 	c.post("ann", atX, "@works")
@@ -43,6 +44,7 @@ func TestStanding(t *testing.T) {
 // "When an agent speaks and its description ... look old (a day), the answer asks once
 // whether they still hold."
 func TestStanding_asksOnce(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob := h.agent("bob")
 	h.agent("eve")
@@ -72,6 +74,7 @@ func TestStanding_asksOnce(t *testing.T) {
 // What runs last in a save sees all of it, and its error leaves nothing of it behind: an
 // answer is kept together with what the call has done, or neither is.
 func TestLast(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("eve", atX, "").Item.ID
 	c.forward(day)
@@ -115,6 +118,7 @@ func TestLast(t *testing.T) {
 
 // Five answers at the same time ask one agent once.
 func TestStanding_Concurrent(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob := h.agent("bob")
 	h.forward(day)

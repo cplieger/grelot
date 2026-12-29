@@ -28,6 +28,7 @@ func (c *cast) woken(name string) store.Wake {
 // "After one wake there is no second until the agent has run `inbox`; every
 // `inbox` arms the next one, also when it did not print everything."
 func TestWake(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	step := func(what, who string, want bool) {
 		t.Helper()
@@ -61,6 +62,7 @@ func TestWake(t *testing.T) {
 // A wake that nobody got goes out once more under its number, until the agent has asked
 // for its inbox: what is new then is another one.
 func TestWake_again(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	again := func(want int64) store.Wake {
 		t.Helper()
@@ -88,6 +90,7 @@ func TestWake_again(t *testing.T) {
 
 // What a watcher says about a wake is for that one, however late it comes.
 func TestWake_late(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	ok(t, c.watched(c.session("eve")))
 	c.post("ann", toEve, "")
@@ -114,6 +117,7 @@ func TestWake_late(t *testing.T) {
 // An inbox that could only be read lets the next wake come later, and that never puts a
 // wake out of force which went out since.
 func TestRearm(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	c.post("ann", toEve, "")
 	first := c.woken("eve")
@@ -131,6 +135,7 @@ func TestRearm(t *testing.T) {
 // A wake whose server stopped before the inbox may never have arrived. It is given
 // once more: "a wake may go out twice", and never is one missing.
 func TestWake_afterAStart(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	c.post("ann", toEve, "")
 	if !c.wake("eve") || c.wake("eve") {
@@ -146,6 +151,7 @@ func TestWake_afterAStart(t *testing.T) {
 // The watcher of a session runs on after another session has taken the name. It can
 // do nothing for the agent then, and is told why.
 func TestWake_anotherSession(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	old, now := c.session("eve"), c.session("eve-2")
 	ok(t, c.watched(old))
@@ -194,6 +200,7 @@ func (c *cast) wokenOn(on store.Session) store.Wake {
 // What waited for an agent whose name had ended can wake it when it is back, also
 // when it had a wake before.
 func TestWake_back(t *testing.T) {
+	t.Parallel()
 	for name, session := range map[string]string{"in its session": "eve", "in another": "another"} {
 		t.Run(name, func(t *testing.T) {
 			c := newCast(t)
@@ -212,6 +219,7 @@ func TestWake_back(t *testing.T) {
 // "a wake brought no reaction. From that moment the 24 hours count, also when a
 // forgotten watcher still runs."
 func TestNoReaction(t *testing.T) {
+	t.Parallel()
 	var last store.Wake
 	woken := func(t *testing.T) (*cast, time.Time) {
 		t.Helper()
@@ -324,6 +332,7 @@ func TestNoReaction(t *testing.T) {
 
 // "After a start every agent counts as unwatched until its watcher asks again."
 func TestStart_nobodyIsWatched(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	asleep := c.now()
 	c.forward(time.Hour)
@@ -346,6 +355,7 @@ func TestStart_nobodyIsWatched(t *testing.T) {
 // A page or a wake from before a backup was put back is refused: the numbers in it mean
 // something else by now.
 func TestRestored(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", toEve, "").Item.ID
 	page, wake := c.give("eve", plenty).Given, c.woken("eve")
@@ -378,6 +388,7 @@ func TestRestored(t *testing.T) {
 // A backup that somebody has changed is not put back: a trigger in it would act on what is
 // in the store.
 func TestRestored_foreign(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", toEve, "").Item.ID
 	backup := filepath.Join(t.TempDir(), "backup.db")
@@ -395,6 +406,7 @@ func TestRestored_foreign(t *testing.T) {
 }
 
 func TestOnNews(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	heard := make(chan int64, 10)
 	stop := c.OnNews(func(agent int64) { heard <- agent })
@@ -417,6 +429,7 @@ func TestOnNews(t *testing.T) {
 
 // A wake is settled once nothing that wakes is left to read, or another one was given.
 func TestSettled(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	settled := func(what string, wake store.Wake, want bool) {
 		t.Helper()

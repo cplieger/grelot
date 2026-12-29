@@ -37,6 +37,7 @@ func (c *cast) news(name string) (all []string) {
 // The rows of the table "Waking" that speak of work: each at a path and among certain agents, and each done by
 // an agent and by its helper. eve does it, and the others hear of it.
 func TestWaking_work(t *testing.T) {
+	t.Parallel()
 	among := []string{"ann", "eve", "joe", "far", "follows"}
 	type news = map[string][]string
 	hears := func(all map[string]string) news {
@@ -187,6 +188,7 @@ func drops(c *cast, id int64) func(rule.Who) error {
 // "Nobody is woken by what it did itself." Its answer says what can start. What a helper did is not done by its
 // agent.
 func TestWaking_workOfOneself(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("eve", atX)
 	c.take("eve", w)
@@ -211,6 +213,7 @@ func TestWaking_workOfOneself(t *testing.T) {
 // "A plan of 165 parts with needs across it, in one save: who is woken, how long it takes." "Only the root is
 // news. Who owns a part, or is named in one, gets the root, once." "All or nothing."
 func TestTree(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	october := c.now().AddDate(0, -2, 0)
 	var parts []store.Piece
@@ -341,6 +344,7 @@ func TestTree(t *testing.T) {
 // A tree that was finished long ago is put into open work: that is finished now, by who put it there, and who has it
 // hears of it. The day of before is only the tree's own.
 func TestTree_finishesWhatItIsPutInto(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w, needing := c.task("ann", atX), int64(0)
 	needing = c.task("ann", atX, w)

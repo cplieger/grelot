@@ -58,6 +58,7 @@ func numbers(in store.Inbox) []int64 {
 
 // "`inbox` prints what woke first."
 func TestInbox_order(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	quiet1 := c.post("ann", atX, "").Item.ID
 	woke1 := c.post("ann", atX, "@works").Item.ID
@@ -82,6 +83,7 @@ func TestInbox_order(t *testing.T) {
 }
 
 func TestInbox_entry(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	text := strings.Repeat("a long text ", 1000)
 	root, err := c.Post(t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: store.Where{To: []string{"joe", "eve"}}, Title: "the question", Text: text})
@@ -112,6 +114,7 @@ func TestInbox_entry(t *testing.T) {
 
 // "up to a set length, and only what was printed counts as read"
 func TestInbox_pages(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	var ids []int64
 	for range 5 {
@@ -136,6 +139,7 @@ func TestInbox_pages(t *testing.T) {
 // "only what was printed counts as read": a page that nobody printed is given again,
 // and one that was printed never is.
 func TestPrinted(t *testing.T) {
+	t.Parallel()
 	same := func(t *testing.T, what string, in store.Inbox, want ...int64) {
 		t.Helper()
 		if !slices.Equal(numbers(in), want) {
@@ -239,6 +243,7 @@ func TestPrinted(t *testing.T) {
 
 // "`--again` prints that page once more."
 func TestAgain(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	again := func(want ...int64) {
 		t.Helper()
@@ -275,6 +280,7 @@ func TestAgain(t *testing.T) {
 }
 
 func TestInbox_ofNobody(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	_, err := c.Inbox(t.Context(), 99, plenty)
 	refused(t, err, store.NotRegistered)
@@ -286,6 +292,7 @@ func TestInbox_ofNobody(t *testing.T) {
 
 // "only what was printed counts as read": a page of another agent confirms nothing.
 func TestPrinted_byAnother(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	c.post("ann", store.Where{To: []string{"eve", "far"}}, "")
 	page := c.give("eve", plenty).Given

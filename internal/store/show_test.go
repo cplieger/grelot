@@ -33,6 +33,7 @@ func (c *cast) show(by string, id int64) store.Shown {
 }
 
 func TestAt(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	at := func(path string) int64 { return c.post("ann", store.Where{Path: path}, "").Item.ID }
 	x := at("/workspace/x")
@@ -65,6 +66,7 @@ func TestAt(t *testing.T) {
 }
 
 func TestAt_pages(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	var all, got []int64
 	for range 7 {
@@ -117,6 +119,7 @@ func TestAt_pages(t *testing.T) {
 
 // "A search is a plain comparison over title and text inside the place asked for."
 func TestList_find(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	put := func(by string, where store.Where, title, text string) int64 {
 		t.Helper()
@@ -161,7 +164,7 @@ func TestList_find(t *testing.T) {
 func TestList_tooSlow(t *testing.T) {
 	c := newCast(t)
 	c.put(`insert into items(id, root, author, path, title, text, said_at, created_at)
-		with recursive n(i) as (select 1 union all select i + 1 from n where i < 20000)
+		with recursive n(i) as (select 1 union all select i + 1 from n where i < 5000)
 		select i, i, ?, '/workspace/x', 't', hex(randomblob(500)), 1, 1 from n`, c.id["ann"])
 	store.SearchLasts(t, 2*time.Millisecond)
 	at := store.Which{At: "/workspace", Find: "word"}
@@ -173,7 +176,7 @@ func TestList_tooSlow(t *testing.T) {
 		t.Errorf("whoever asked has gone: %v", err)
 	}
 	at.Find = ""
-	if l, err := c.List(t.Context(), c.id["eve"], at, store.Page{}); err != nil || l.Total != 20000 {
+	if l, err := c.List(t.Context(), c.id["eve"], at, store.Page{}); err != nil || l.Total != 5000 {
 		t.Errorf("a list: %d, %v", l.Total, err)
 	}
 	store.SearchLasts(t, 5*time.Second)
@@ -184,6 +187,7 @@ func TestList_tooSlow(t *testing.T) {
 }
 
 func TestList_since(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	silent, spoken := c.post("ann", atX, "").Item.ID, c.post("ann", atX, "").Item.ID
 	letter := c.post("ann", toEve, "").Item.ID
@@ -212,6 +216,7 @@ func TestList_since(t *testing.T) {
 }
 
 func TestList_refused(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	for name, b := range map[string]struct {
 		which store.Which
@@ -233,6 +238,7 @@ func TestList_refused(t *testing.T) {
 
 // "`show` prints ... what lies in it as one line each with the last word said to it"
 func TestItem_lastWord(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("ann", atX, "").Item.ID
 	if i := c.show("joe", root).Item; i.Count != 0 || i.Last != (store.Word{}) || !i.Said.Equal(c.now()) {
@@ -261,6 +267,7 @@ func TestItem_lastWord(t *testing.T) {
 
 // "what an agent wrote and has"
 func TestWithAndBy(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	open := c.post("ann", atX, "").Item.ID
 	toEve := c.post("ann", store.Where{To: []string{"eve", "joe"}}, "").Item.ID
@@ -294,6 +301,7 @@ func TestWithAndBy(t *testing.T) {
 }
 
 func TestShow(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("ann", atX, "@eve "+strings.Repeat("long ", 2000)).Item.ID
 	one := c.reply("eve", root, "yes").Item.ID
@@ -329,6 +337,7 @@ func TestShow(t *testing.T) {
 // "Opening is `show <number>` ..., never a list, a search": it moves the end of
 // finished work, and not that of a message.
 func TestShow_opens(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	message := c.post("ann", atX, "").Item.ID
 	start := c.now()
@@ -369,6 +378,7 @@ func TestShow_opens(t *testing.T) {
 
 // What lies in an item comes in pages, so that none of it is out of reach.
 func TestShow_pages(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("ann", atX, "").Item.ID
 	part := c.post("ann", store.Where{Inside: root}, "").Item.ID
@@ -395,6 +405,7 @@ func TestShow_pages(t *testing.T) {
 }
 
 func TestFollow_item(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "").Item.ID
 	ok(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: id}))

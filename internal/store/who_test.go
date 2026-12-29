@@ -15,6 +15,7 @@ import (
 )
 
 func TestWho(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	h.agent("above", "/workspace")
 	h.agent("at", "/workspace/x")
@@ -58,6 +59,7 @@ func TestWho(t *testing.T) {
 }
 
 func TestFollow_path(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob := h.agent("bob", "/workspace/x")
 	x := store.Spot{Path: "/workspace/x"}
@@ -81,6 +83,7 @@ func TestFollow_path(t *testing.T) {
 // "The machine and working copy shown beside each name": what the one who asks has in
 // common with each.
 func TestWho_together(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	register := func(machine, name, environment string, places ...store.Place) int64 {
 		t.Helper()
@@ -122,6 +125,7 @@ func TestWho_together(t *testing.T) {
 
 // R-19: "grelot detects a clash and refuses the second repo".
 func TestRepository(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	in := func(path, copy, repository string) []store.Place {
 		return []store.Place{{Path: path, Copy: copy, Repository: repository}}
@@ -172,6 +176,7 @@ func TestRepository(t *testing.T) {
 // "the name this session's folder probably had": a new session is told whose session
 // on its machine is gone, and where that worked.
 func TestCaller_whoWasHere(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	had := func() []store.Had {
 		t.Helper()

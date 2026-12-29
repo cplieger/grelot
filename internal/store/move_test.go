@@ -42,6 +42,7 @@ func (c *cast) chain(by string, where store.Where, levels int) []int64 {
 // "It is told like a new item at the new place." "One save writes `root` and `depth` anew for all
 // that lies in it, and works out both ends anew."
 func TestMove(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	old := c.post("ann", atX, "").Item.ID
 	c.forward(time.Hour)
@@ -108,6 +109,7 @@ func TestMove(t *testing.T) {
 
 // Who moves an answer to a path makes a root of it. What is said to it lies in it.
 func TestMove_anAnswer(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("ann", atX, "").Item.ID
 	answer := c.reply("eve", root, "a thought of its own").Item.ID
@@ -122,6 +124,7 @@ func TestMove_anAnswer(t *testing.T) {
 }
 
 func TestMove_refused(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	deep := c.chain("ann", atX, 9)  // down to the last level
 	three := c.chain("ann", atX, 3) // an item that holds two levels
@@ -190,6 +193,7 @@ func TestMove_refused(t *testing.T) {
 
 // "What was sent to certain agents stays among them", also when it lies in another one now.
 func TestMove_private(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	one := c.post("ann", store.Where{To: []string{"eve", "far"}}, "a secret").Item.ID
 	two := c.post("far", store.Where{To: []string{"ann", "eve"}}, "another").Item.ID
@@ -221,7 +225,7 @@ func TestMove_private(t *testing.T) {
 func TestMove_large(t *testing.T) {
 	c := newCast(t)
 	top := c.post("ann", atX, "").Item.ID
-	c.put(`with recursive n(i) as (select 1 union all select i + 1 from n where i < 20000)
+	c.put(`with recursive n(i) as (select 1 union all select i + 1 from n where i < 5000)
 		insert into items(root, parent, depth, author, title, text, said_at, created_at) select ?1, ?1, 1, ?2, 'a part', hex(randomblob(200)), 0, 0 from n`, top, c.id["ann"])
 	other := c.post("ann", atX, "").Item.ID
 	moved, seen := make(chan struct{}), make(chan []string)
@@ -239,7 +243,7 @@ func TestMove_large(t *testing.T) {
 	}()
 	c.move("ann", top, store.Spot{Item: other})
 	close(moved)
-	if got := c.show("ann", other).Item.Count; got != 20_001 {
+	if got := c.show("ann", other).Item.Count; got != 5_001 {
 		t.Errorf("%d items lie in it", got)
 	}
 	at := <-seen

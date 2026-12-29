@@ -35,6 +35,7 @@ func (c *cast) hand(by string, id int64, to string) store.Posted {
 
 // "When its owner is gone, `take` makes it somebody else's."
 func TestTake(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "v1")
 	_, err := c.Take(t.Context(), store.Hand{By: c.by("eve"), Item: d.ID})
@@ -75,6 +76,7 @@ func TestTake(t *testing.T) {
 
 // "Two that take at once: one gets it, the other hears who has it."
 func TestTake_Concurrent(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "v1").ID
 	c.hand("ann", d, "")
@@ -97,6 +99,7 @@ func TestTake_Concurrent(t *testing.T) {
 // "`give <number> @name` to somebody who can read it, `give <number>` without a name leaves it to
 // nobody."
 func TestGive(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "v1").ID
 	private := c.document("ann", toEve, "v1").ID
@@ -142,6 +145,7 @@ func TestGive(t *testing.T) {
 // still be read; it ends as a message does, three days after the last word, and until then `take` brings
 // it back."
 func TestDrop_document(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "the work of weeks").ID
 	c.reply("eve", d, "a remark of eve")
@@ -200,6 +204,7 @@ func TestDrop_document(t *testing.T) {
 // A dropped document counts as none: it holds nothing that is put into it, and does not make work of
 // the root it lies in.
 func TestDrop_documentCountsAsNone(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	work := c.work(c.post("ann", atX, "").Item.ID, "ann")
 	c.drop("ann", c.document("ann", store.Where{Inside: work}, "").ID)
@@ -218,6 +223,7 @@ func TestDrop_documentCountsAsNone(t *testing.T) {
 // "A root with a dropped document in it stays three days after the last word at least, whatever `--keep`
 // says": until then the document can be brought back.
 func TestDrop_documentInAShortMessage(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: time.Minute})
 	ok(t, err)

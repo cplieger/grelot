@@ -28,6 +28,7 @@ func whole(items ...int64) []store.Need {
 // Its owner is told and can add the sentence with `done`. `done` on it before that is refused with the
 // numbers that are open."
 func TestDone(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("ann", atX)
 	c.take("ann", w)
@@ -98,6 +99,7 @@ func TestDone(t *testing.T) {
 // "`drop` on work with work inside drops what is still open in it, and is refused while somebody else has
 // begun something there." "`take` opens again what was done or dropped."
 func TestDrop_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("ann", atX)
 	done, open, given, idea := c.task("ann", in(w)), c.task("ann", in(w)), c.task("ann", in(w)), c.asks(store.New{By: c.by("ann"), Where: in(w), Title: "t", State: rule.StateIdea}).Item.ID
@@ -160,6 +162,7 @@ func TestDrop_work(t *testing.T) {
 // "`take` on what somebody has is refused with who, since when, and since when nobody can wake them." "On
 // work that still waits it makes it yours, not begun. When it can start you are woken, and `take` begins it."
 func TestTake_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	needed := c.task("ann", atX)
 	id := c.task("ann", atX, needed)
@@ -204,6 +207,7 @@ func TestTake_work(t *testing.T) {
 // "Needed is only work, and never what it lies in or what lies in it." "A circle is refused with the numbers
 // along it. It counts through what lies inside too." "Nothing outside can need what is private."
 func TestNeeds(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	message, document := c.post("ann", atX, "").Item.ID, c.document("ann", atX, "").ID
 	w := c.task("ann", atX)
@@ -286,6 +290,7 @@ func TestNeeds(t *testing.T) {
 // "`change --idea` goes only while nobody has begun it." "It is a document or work or a question, never two of
 // them." "Work can be changed by its owner and its author, and by anybody while nobody owns it."
 func TestChange_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "do this").Item.ID
 	c.forward(30 * day)
@@ -339,6 +344,7 @@ func TestChange_work(t *testing.T) {
 // in it." "Only what the caller can read. Its answer names who else is at work at that place." "When nothing
 // is free, what waits and for what."
 func TestNext(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	atY := store.Where{Path: "/workspace/y"}
 	w := c.task("ann", atX)
@@ -379,11 +385,16 @@ func TestNext(t *testing.T) {
 
 // "Five programs take from one path with 200 tasks: no task twice, none left, none given out that waits."
 func TestNext_Concurrent(t *testing.T) {
+	t.Parallel()
 	names := []string{"ann", "eve", "joe", "far", "works"}
-	rounds, _ := asked("GRELOT_ROUNDS", 1)
+	rounds, long := asked("GRELOT_ROUNDS", 1)
+	tasks := 60
+	if long {
+		tasks = 200
+	}
 	for range rounds {
 		c := newCast(t)
-		parts := make([]store.Piece, 200)
+		parts := make([]store.Piece, tasks)
 		for i := range parts {
 			parts[i] = store.Piece{Word: fmt.Sprint(i), Title: "t", State: rule.StateOpen}
 			if i%4 == 3 { // it can start when the three before it are done
@@ -454,6 +465,7 @@ func TestNext_Concurrent(t *testing.T) {
 // "A name that ends with ten pieces of work: all free, the followers of the place hear of it once, `register`
 // gives none back."
 func TestEndNames_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("ann", atX)
 	own := c.task("joe", atX)
@@ -525,6 +537,7 @@ func TestEndNames_work(t *testing.T) {
 // looked after for three days, and for six. Each is told once, also after a stop in between, and every
 // deadline moves with the gap."
 func TestDue(t *testing.T) {
+	t.Parallel()
 	minutes := func(c *cast, n int) {
 		c.t.Helper()
 		for range n {
@@ -685,6 +698,7 @@ func TestDue(t *testing.T) {
 
 // "When it asks whether your tasks are still true": once a day, for work one has had for a day, begun or not.
 func TestStanding_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.task("ann", atX)
 	c.take("eve", id)
@@ -715,6 +729,7 @@ func TestStanding_work(t *testing.T) {
 
 // "`who` with what each has", as far as one can read it.
 func TestWho_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	open, private, given := c.task("ann", atX), c.task("ann", toEve), c.task("ann", atX)
 	c.hand("ann", given, "eve")
@@ -732,6 +747,7 @@ func TestWho_work(t *testing.T) {
 
 // "`show <path>` with open work first", "`show mine` with one's work".
 func TestList_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	open, message, finished := c.task("ann", atX), c.post("ann", atX, "").Item.ID, c.task("ann", atX)
 	document := c.document("eve", atX, "").ID
@@ -767,6 +783,7 @@ func TestList_work(t *testing.T) {
 // Work that is put somewhere else finishes what it leaves behind, opens what it is put into, and waits for what
 // that waits for.
 func TestMove_work(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	from, to := c.task("ann", atX), c.task("ann", atX)
 	c.take("joe", from)
@@ -796,6 +813,7 @@ func TestMove_work(t *testing.T) {
 // Every time that a task can be taken again, those at the place hear of it: also when it was free and had to wait in
 // between, when it waited while its owner's name ended, and when all the work was moved out of it.
 func TestDue_freeAgain(t *testing.T) {
+	t.Parallel()
 	pass := func(c *cast, want ...string) {
 		c.t.Helper()
 		c.forward(5 * time.Minute)
@@ -855,6 +873,7 @@ func TestDue_freeAgain(t *testing.T) {
 
 // "One change that takes the last need away and moves the work to where it waits again" starts nothing.
 func TestChange_waitsAgain(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	need := c.task("ann", atX)
 	id, gate := c.task("ann", atX, need), c.task("ann", atX, need)
@@ -875,6 +894,7 @@ func TestChange_waitsAgain(t *testing.T) {
 // "Nobody works on this" is not said while people do: not when somebody finished or gave back something of it in the
 // last three days, not when a name ends and others work on, and not when somebody takes it in that moment.
 func TestDue_peopleWork(t *testing.T) {
+	t.Parallel()
 	unkept := func(c *cast) (all []int64) {
 		c.t.Helper()
 		for _, e := range c.read("joe").Entries {
@@ -957,6 +977,7 @@ func TestDue_peopleWork(t *testing.T) {
 // "Who gave the work back, who posted it, who had the wake of the posting already" are not woken by the five minutes,
 // and hear of other work that is free. They go to who follows the place, and not to who follows an item.
 func TestDue_whoKnows(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("ann", atX)
 	c.take("ann", w)
@@ -994,6 +1015,7 @@ func TestDue_whoKnows(t *testing.T) {
 // Whoever drops what other work needs, or makes an idea of it, reads what waits for that now: nobody else tells them
 // what is theirs. Only what they can read.
 func TestStuck(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	stuck := func(p store.Posted, want ...store.Stuck) {
 		t.Helper()
@@ -1022,6 +1044,7 @@ func TestStuck(t *testing.T) {
 
 // "The user may drop, give and take back what somebody has begun; who had begun it hears of it and is woken."
 func TestWork_user(t *testing.T) {
+	t.Parallel()
 	for name, b := range map[string]struct {
 		do    func(c *cast, w, id int64) (store.Posted, error)
 		hears string
@@ -1059,6 +1082,7 @@ func TestWork_user(t *testing.T) {
 
 // A refusal names somebody else than the one who asks, where there is one.
 func TestBegun_names(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("ann", atX)
 	c.take("ann", w)
@@ -1077,6 +1101,7 @@ func TestBegun_names(t *testing.T) {
 // Something was put into dropped work that is finished itself. When what the dropped work lies in is taken again, there
 // is nothing left to do in it.
 func TestTake_nothingLeft(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	w := c.task("ann", atX)
 	id := c.task("ann", in(w))

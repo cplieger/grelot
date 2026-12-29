@@ -34,6 +34,7 @@ func (c *cast) ends(id int64) time.Time {
 // "Its owner is its author, for a helper its parent." "A document at a path stays until it is
 // dropped."
 func TestDocument(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "the text")
 	if !d.Document || d.Owner != "ann" || !c.ends(d.ID).IsZero() {
@@ -57,6 +58,7 @@ func TestDocument(t *testing.T) {
 
 // "Up to 2 MiB of text, a message stays at 64 KiB."
 func TestDocument_size(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	large := strings.Repeat("a plan. ", 2<<20/8)
 	d := c.document("ann", atX, large)
@@ -76,6 +78,7 @@ func TestDocument_size(t *testing.T) {
 
 // "No list and no inbox reads or prints the whole text of a document."
 func TestDocument_beginning(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	text := "the first line\n" + strings.Repeat("é", 100_000)
 	root := c.post("ann", store.Where{To: []string{"eve"}}, "").Item.ID
@@ -105,6 +108,7 @@ func TestDocument_beginning(t *testing.T) {
 
 // "Only the owner and the user change it, at any time."
 func TestDocument_whoChangesIt(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	private := c.document("ann", toEve, "v1")
 	d := c.document("ann", atX, "v1")
@@ -144,6 +148,7 @@ func TestDocument_whoChangesIt(t *testing.T) {
 // "With an old one it says who saved it and when, and nothing is overwritten." "What is said to a
 // document does not raise its revision."
 func TestDocument_save(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "v1")
 	c.reply("eve", d.ID, "a remark")
@@ -168,6 +173,7 @@ func TestDocument_save(t *testing.T) {
 
 // "Two saves from the same revision at once: one wins, the other is told."
 func TestDocument_save_Concurrent(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	d := c.document("ann", atX, "v1")
 	var all sync.WaitGroup
@@ -192,6 +198,7 @@ func TestDocument_save_Concurrent(t *testing.T) {
 
 // "A save counts as a word in what it lies in."
 func TestDocument_saveIsAWord(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	root := c.post("ann", atX, "").Item.ID
 	d := c.document("ann", store.Where{Inside: root}, "v1")
@@ -205,6 +212,7 @@ func TestDocument_saveIsAWord(t *testing.T) {
 
 // "With `change --doc` a message of one's own becomes one", at any time.
 func TestDocument_fromAMessage(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	keeps, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "a title", Text: "text", Keep: 10 * day})
 	ok(t, err)

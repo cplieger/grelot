@@ -55,6 +55,7 @@ func timed(h *home) []string {
 }
 
 func TestBeat_everyDeadlineIsKnown(t *testing.T) {
+	t.Parallel()
 	got, want := timed(newHome(t)), slices.Concat(deadlines, facts)
 	slices.Sort(got)
 	slices.Sort(want)
@@ -93,6 +94,7 @@ func (h *home) times() map[string]time.Duration {
 
 // "Time stands still while the server is off."
 func TestBeat(t *testing.T) {
+	t.Parallel()
 	moved := func(before, after map[string]time.Duration, by time.Duration) bool {
 		return maps.EqualFunc(before, after, func(b, a time.Duration) bool { return a-b == by })
 	}
@@ -180,6 +182,7 @@ func TestBeat(t *testing.T) {
 
 // "or on a restored backup": also when the backup is only minutes old.
 func TestBeat_restoredBackup(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ later, moves time.Duration }{
 		"a minute later":            {time.Minute, time.Minute},
 		"a clock that was set back": {-time.Minute, -time.Minute},
@@ -208,6 +211,7 @@ func TestBeat_restoredBackup(t *testing.T) {
 
 // Whatever looks for what is over before the beat has seen the jump finds nothing.
 func TestBeat_comesFirst(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	long := c.post("ann", atX, "").Item.ID
 	soon, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: 5 * time.Minute})

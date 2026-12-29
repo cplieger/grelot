@@ -50,6 +50,7 @@ func (h *home) dump() string {
 // Every call that saves gives the library's error as it is, and then nothing of it
 // is stored.
 func TestRefusedSaves(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", toEve, "").Item.ID
 	c.post("ann", atX, "nobody has to read this before it ends")
@@ -128,6 +129,7 @@ func TestRefusedSaves(t *testing.T) {
 // "Reading comes first": a store that is full or busy stops no read, and what the read
 // would have left behind is only logged.
 func TestRefusedSaves_read(t *testing.T) {
+	t.Parallel()
 	for name, full := range map[string]error{"full": sqlitestore.ErrFull, "busy": sqlitestore.ErrBusy} {
 		t.Run(name, func(t *testing.T) {
 			c := newCast(t)
@@ -172,6 +174,7 @@ func TestRefusedSaves_read(t *testing.T) {
 }
 
 func TestFailedReads(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "").Item.ID
 	broken := errors.New("the disk gives nothing back")
@@ -202,6 +205,7 @@ func TestFailedReads(t *testing.T) {
 // After a start, "the command that shows what one has posted" says whether it is
 // there: with all its news or not at all.
 func TestPost_unknownEnd(t *testing.T) {
+	t.Parallel()
 	for name, stored := range map[string]bool{"it was stored": storetest.Stored, "it was lost": storetest.Lost} {
 		t.Run(name, func(t *testing.T) {
 			c := newCast(t)

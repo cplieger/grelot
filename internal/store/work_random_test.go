@@ -265,6 +265,7 @@ func play(t *testing.T, seed uint64, steps int) *player {
 // And nothing waits for ever: once nobody holds anything up any more, all of it can be finished. GRELOT_TREES says how
 // many trees there are.
 func TestWork_random(t *testing.T) {
+	t.Parallel()
 	trees, long := asked("GRELOT_TREES", 30)
 	began := time.Now()
 	for seed := range uint64(trees) {

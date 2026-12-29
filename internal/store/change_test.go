@@ -36,6 +36,7 @@ func (c *cast) drop(by string, id int64) store.Posted {
 
 // "who had read it gets it once more, and is woken if it woke them before"
 func TestChange(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "@eve @joe the old text").Item.ID
 	c.inbox("eve", plenty)
@@ -62,6 +63,7 @@ func TestChange(t *testing.T) {
 // "everybody you name with `@` in the text": one who is called only now has had
 // nothing before.
 func TestChange_callsSomebody(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", toEve, "text").Item.ID
 	p := c.change("ann", id, "for @eve, not for @joe or @nobody")
@@ -83,6 +85,7 @@ func TestChange_callsSomebody(t *testing.T) {
 }
 
 func TestChange_title(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", toEve, "text").Item.ID
 	title := "another title"
@@ -96,6 +99,7 @@ func TestChange_title(t *testing.T) {
 // "`drop` on a message, also within the hour, takes the text away and leaves the
 // answers of others."
 func TestDrop(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "@eve @joe a secret word").Item.ID
 	answer := c.reply("joe", id, "why?").Item.ID
@@ -123,6 +127,7 @@ func TestDrop(t *testing.T) {
 }
 
 func TestChange_refused(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	private := c.post("ann", toEve, "text").Item.ID
 	answer := c.reply("eve", private, "yes").Item.ID
@@ -162,6 +167,7 @@ func TestChange_refused(t *testing.T) {
 
 // "What was taken back or ended also leaves the file."
 func TestDrop_leavesTheFile(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	const word = "xylophone-4711"
 	inFiles := func() (found bool) {

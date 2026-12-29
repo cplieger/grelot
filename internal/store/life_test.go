@@ -24,6 +24,7 @@ func (h *home) end() []store.Gone {
 
 // "24 hours without either end the name."
 func TestEndNames(t *testing.T) {
+	t.Parallel()
 	ends := func(h *home) bool {
 		h.t.Helper()
 		gone, err := h.EndNames(h.t.Context())
@@ -129,6 +130,7 @@ func TestEndNames(t *testing.T) {
 
 // "Whoever loses its name loses its work and documents."
 func TestEndNames_free(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob, eve := h.agent("bob"), h.agent("eve")
 	at := h.now().UnixMilli()
@@ -161,6 +163,7 @@ func TestEndNames_free(t *testing.T) {
 
 // 0 is nobody. A caller that forgets to say who acts is never taken for the user.
 func TestNobody(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", toEve, "").Item.ID
 	text := "x"
@@ -188,6 +191,7 @@ func TestNobody(t *testing.T) {
 }
 
 func TestCaller(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob := h.agent("bob")
 	for name, on := range map[string]store.Session{
@@ -219,6 +223,7 @@ func TestCaller(t *testing.T) {
 
 // "Idle is who cannot be woken: no watcher runs ... since when."
 func TestIdle(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	h.agent("bob")
 	ok(t, h.watched(h.on("one", "bob")))
@@ -239,6 +244,7 @@ func TestIdle(t *testing.T) {
 // "Who works on a long turn is not idle, up to an hour: the end of the turn brings the
 // message."
 func TestTurn(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		during func(*home, store.Session) // from the beginning of the turn on
 		idle   time.Duration              // since when after the registration, below 0 for not at all

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -58,9 +59,34 @@ func (h *home) forward(d time.Duration) time.Time {
 	return at
 }
 
+// empty is the file of a new store. It is made once: to make the tables takes longer than most tests.
+var empty = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "store")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	s, err := store.Open(context.Background(), store.Config{Dir: dir, Version: "test", Now: newClock().now})
+	if err == nil {
+		err = s.Close(context.Background())
+	}
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(dir, "sqlite-live", "app.db"))
+})
+
 func newHome(t testing.TB) *home {
 	t.Helper()
 	h := &home{clock: newClock(), t: t, log: &bytes.Buffer{}, dir: filepath.Join(t.TempDir(), "data")}
+	file, err := empty()
+	if err == nil {
+		err = os.MkdirAll(filepath.Join(h.dir, "sqlite-live"), 0o700)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(h.dir, "sqlite-live", "app.db"), file, 0o600)
+	}
+	ok(t, err)
 	h.open()
 	t.Cleanup(h.stop)
 	return h

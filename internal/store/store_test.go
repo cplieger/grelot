@@ -16,6 +16,7 @@ import (
 )
 
 func TestTables(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	storetest.Rules(t, store.Tables())
 	storetest.Schema(t, h.DB(), "testdata/schema.sql")
@@ -24,6 +25,7 @@ func TestTables(t *testing.T) {
 // Each reference has an index that begins with it, or deleting the row it names
 // reads the whole table. Rows of agents and machines are never deleted.
 func TestTables_references(t *testing.T) {
+	t.Parallel()
 	db, err := sql.Open("sqlite", ":memory:") // the store lets nobody ask for its pragmas
 	ok(t, err)
 	db.SetMaxOpenConns(1)
@@ -41,6 +43,7 @@ func TestTables_references(t *testing.T) {
 }
 
 func TestOpen_firstStart(t *testing.T) {
+	t.Parallel()
 	open := func(t *testing.T, dir string) error {
 		t.Helper()
 		s, err := store.Open(t.Context(), store.Config{Dir: dir, Version: "test"})

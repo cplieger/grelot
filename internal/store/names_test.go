@@ -14,6 +14,7 @@ import (
 )
 
 func TestMachine(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	one, two := h.machine("one"), h.machine("two")
 	if one == two || h.machine("one") != one {
@@ -26,6 +27,7 @@ func TestMachine(t *testing.T) {
 }
 
 func TestRegister(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	a, err := h.Register(t.Context(), h.on("one", "s1"), store.Details{Name: "bob", Description: "builds", Paths: at("/workspace/x", "/workspace/y")})
 	ok(t, err)
@@ -48,6 +50,7 @@ func TestRegister(t *testing.T) {
 }
 
 func TestRegister_refused(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	h.agent("bob")
 	good := store.Details{Name: "eve", Description: "builds"}
@@ -85,6 +88,7 @@ func TestRegister_refused(t *testing.T) {
 // "`register` with the same name from the same machine brings it back for three
 // days; then others can use it. Another machine cannot have it before that."
 func TestRegister_back(t *testing.T) {
+	t.Parallel()
 	const name = "bob"
 	details := store.Details{Name: name, Description: "is back", Paths: at("/workspace/new")}
 	start := newClock().at
@@ -181,6 +185,7 @@ func TestRegister_back(t *testing.T) {
 // "`grelot register bob` brings it back": just as the refusal says it, and with all
 // that waited.
 func TestRegister_onlyTheName(t *testing.T) {
+	t.Parallel()
 	for name, before := range map[string]func(*home){
 		"after its end":     func(h *home) { h.end() },
 		"while it is there": func(h *home) { h.forward(time.Hour) },
@@ -211,6 +216,7 @@ func TestRegister_onlyTheName(t *testing.T) {
 }
 
 func TestRegister_anotherNameAfterTheEnd(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	first := h.agent("bob")
 	h.end()
@@ -221,6 +227,7 @@ func TestRegister_anotherNameAfterTheEnd(t *testing.T) {
 }
 
 func TestSet(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob := h.agent("bob", "/workspace/x")
 	h.agent("eve")
@@ -262,6 +269,7 @@ func TestSet(t *testing.T) {
 
 // R-10 and R-11: the old name leads on for a while, and nobody takes it then.
 func TestSet_name(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	bob := h.agent("bob")
 	rename := func(to string) {
@@ -300,6 +308,7 @@ func TestSet_name(t *testing.T) {
 // "After a change of name the old one leads to its agent for a day, and nobody else
 // gets it in that time": each of them, also when it changes twice in a day.
 func TestSet_nameTwice(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	rename := func(to string) {
 		t.Helper()

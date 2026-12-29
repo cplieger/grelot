@@ -16,6 +16,7 @@ func (c *cast) keep(by string, id int64, d time.Duration) (store.Posted, error) 
 
 // "`--keep` for a message that lies in no other one, by its author, at any time."
 func TestKeep(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	id := c.post("ann", atX, "").Item.ID
 	said := c.now()

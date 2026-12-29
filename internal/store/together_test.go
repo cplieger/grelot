@@ -16,6 +16,7 @@ import (
 // Twenty posts and five inboxes at the same time: nothing is lost, and nothing that
 // was printed is given out again.
 func TestTogether_Concurrent(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	var wg sync.WaitGroup
 	posted := make([]int64, 20)
@@ -64,6 +65,7 @@ func TestTogether_Concurrent(t *testing.T) {
 }
 
 func TestWake_Concurrent(t *testing.T) {
+	t.Parallel()
 	c := newCast(t)
 	c.post("ann", toEve, "")
 	var wakes atomic.Int64
@@ -85,6 +87,7 @@ func TestWake_Concurrent(t *testing.T) {
 
 // Two that choose one name at the same time: one has it, the others are told.
 func TestRegister_Concurrent(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	on := h.machine("one")
 	var has, told atomic.Int64
