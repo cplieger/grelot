@@ -207,6 +207,15 @@ func TestNight(t *testing.T) {
 	night("once is enough", false)
 	c.forward(day)
 	night("the night after", false)
+	take := func() { c.drop("ann", c.post("ann", atX, word).Item.ID) }
+	take()
+	c.forward(day) // the server was busy at three
+	take()
+	night("one was taken back before three, and one after it", true)
+	c.forward(day)
+	night("one that is taken back while the file is written waits for the next night", true)
+	c.forward(day)
+	night("and nothing waits then", false)
 	if got := c.show("eve", kept).Item.Text; got != "this stays" {
 		t.Errorf("the other message is %q", got)
 	}

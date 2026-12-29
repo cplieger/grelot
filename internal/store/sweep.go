@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"github.com/cplieger/grelot/internal/rule"
 )
@@ -15,17 +16,17 @@ func (s *Store) Sweep(ctx context.Context) ([]int64, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
 		return each[int64](ctx, w, overRoots, w.now, millis(rule.OffAfter))
 	})
-	var gone []int64
-	for _, id := range due {
-		var over bool
-		if over, err = saved(ctx, s, func(ctx context.Context, w work) (bool, error) { return w.end(ctx, id) }); err != nil {
-			break
-		}
-		if over {
-			gone = append(gone, id)
-		}
+	if err != nil {
+		return nil, err
 	}
-	return gone, err
+	gone, err := oneByOne(ctx, s, due, func(w work, ctx context.Context, id int64) (int64, error) {
+		over, err := w.end(ctx, id)
+		if !over {
+			id = 0
+		}
+		return id, err
+	})
+	return slices.DeleteFunc(gone, func(id int64) bool { return id == 0 }), err
 }
 
 // Night writes the file anew when a message was taken back since the last time and the next night has come, so that none of
@@ -43,8 +44,8 @@ func (s *Store) Night(ctx context.Context) (bool, error) {
 	if err := s.db.Rewrite(ctx); err != nil {
 		return false, err
 	}
-	return true, s.save(ctx, func(ctx context.Context, w work) error {
-		return w.run(ctx, "update clock set wiped_at = null where wiped_at = ?", wiped.UnixMilli())
+	return true, s.save(ctx, func(ctx context.Context, w work) error { // what was taken back since then waits for the next night
+		return w.run(ctx, "update clock set wiped_at = iif(wiped_last_at >= ?, wiped_last_at, null)", now.UnixMilli())
 	})
 }
 

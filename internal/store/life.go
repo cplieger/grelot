@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -178,17 +179,11 @@ func (s *Store) EndNames(ctx context.Context) ([]Gone, error) {
 	due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
 		return each[int64](ctx, w, overNames, w.now, millis(rule.OffAfter), millis(rule.NameLasts))
 	})
-	var all []Gone
-	for _, id := range due {
-		var g Gone
-		if g, err = saved(ctx, s, func(ctx context.Context, w work) (Gone, error) { return w.endName(ctx, id) }); err != nil {
-			break
-		}
-		if g.Agent != 0 {
-			all = append(all, g)
-		}
+	if err != nil {
+		return nil, err
 	}
-	return all, err
+	all, err := oneByOne(ctx, s, due, work.endName)
+	return slices.DeleteFunc(all, func(g Gone) bool { return g.Agent == 0 }), err
 }
 
 // endName ends a name when its time is still over.

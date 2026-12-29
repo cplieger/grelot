@@ -3,7 +3,9 @@
 package store_test
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -359,6 +361,36 @@ func TestSweep_waits(t *testing.T) {
 		id := c.post("ann", store.Where{Everyone: true}, "@eve").Item.ID
 		c.lasts(id, 3*day)
 	})
+}
+
+// One that cannot end holds up none of the others, and the error says which one it is.
+func TestSweep_oneFails(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	bad, good := c.post("ann", atX, "").Item.ID, c.post("ann", atX, "").Item.ID
+	badQ, goodQ := c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: 3 * day}).ID, c.ask("ann", atX, store.Ask{Who: []string{"eve"}, Closes: 3 * day}).ID
+	c.put(fmt.Sprintf("create trigger item before delete on items when old.id = %d begin select raise(abort, 'this one fails'); end", bad))
+	c.put(fmt.Sprintf("create trigger question before update of closed_at on items when old.id = %d begin select raise(abort, 'this one fails'); end", badQ))
+	c.put(fmt.Sprintf("create trigger name before update of ended_at on agents when old.id = %d begin select raise(abort, 'this one fails'); end", c.id["ann"]))
+	fails := func(what string, err error, id int64) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%d: ", id)) || strings.Count(err.Error(), "this one fails") != 1 {
+			t.Errorf("%s: %v, want one error that names %d", what, err, id)
+		}
+	}
+	c.forward(3 * day)
+	gone, err := c.EndNames(t.Context())
+	if fails("EndNames()", err, c.id["ann"]); len(gone) != len(c.id)-2 { // but ann and the user
+		t.Errorf("%d names ended, want all others: %+v", len(gone), gone)
+	}
+	fails("Due()", c.Due(t.Context()), badQ)
+	if c.show("user", goodQ).Item.Question.Closed.IsZero() {
+		t.Error("the other question is still open")
+	}
+	ended, err := c.Sweep(t.Context())
+	if fails("Sweep()", err, bad); !slices.Equal(ended, []int64{good}) {
+		t.Errorf("%v ended, want %d", ended, good)
+	}
 }
 
 // "it asks once more whether the time is over": whoever says something in the same

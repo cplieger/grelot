@@ -46,8 +46,11 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
+// pass is one round. Whether the server is well hangs on its first save alone: one thing that cannot end, of thousands, is said
+// in the log, and in the time of the last round without a fault.
 func (s *Server) pass(ctx context.Context) {
 	off, err := s.store.Beat(ctx)
+	saves := err == nil
 	if off != 0 {
 		s.log.InfoContext(ctx, "clock.gap.moved", "seconds", off.Seconds())
 	}
@@ -70,7 +73,7 @@ func (s *Server) pass(ctx context.Context) {
 	default:
 		s.numbers.passed.Set(float64(s.now().Unix()))
 	}
-	s.clock.Set(err == nil)
+	s.clock.Set(saves)
 }
 
 // night does what can hold everybody up for some seconds. When it fails, as with too little room for a second copy of the

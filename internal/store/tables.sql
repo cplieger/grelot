@@ -96,7 +96,7 @@ create index items_documents on items(root) where document = 1 and state is null
 create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;
 create index items_closes on items(closes_at) where closes_at is not null and closed_at is null;
-create index items_answers on items(answers) where answers is not null;
+create index items_answers on items(answers, author) where answers is not null;
 create index items_path on items(path, id, said_at, state, left_over) where path is not null;
 create index items_left on items(root) where left_over = 1 and (asks = 1 or state is not null);
 create index items_left_by on items(author) where left_over = 1 and (asks = 1 or state is not null);
@@ -185,7 +185,7 @@ create index news_page on news(agent, page) where page is not null;
 create table clock(
   only integer primary key check(only = 1),
   ran_at integer not null,
-  wiped_at integer, -- when a message was taken back whose words can still be somewhere in the file
+  wiped_at integer, wiped_last_at integer, -- when the first and the last message was taken back whose words can still be somewhere in the file
   mark text not null, -- another one after a backup was put back
   restored integer not null default 0 check(restored in (0, 1))
 ) strict;

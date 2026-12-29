@@ -433,7 +433,7 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	if n.Asks {
 		words = "" // what somebody has answered says nothing without them
 	} else {
-		err = w.run(ctx, "update clock set wiped_at = ?", w.now)
+		err = w.run(ctx, "update clock set wiped_at = coalesce(wiped_at, ?1), wiped_last_at = ?1", w.now)
 	}
 	err = w.runIf(ctx, err, "update items set taken_back_at = ?2, "+words+changedNow+" where id = ?1", n.id, w.now, by.Agent, nil, nil)
 	if err == nil && n.Asks {

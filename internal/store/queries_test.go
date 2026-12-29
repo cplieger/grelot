@@ -53,7 +53,7 @@ agents|agents_here|2000 40 20
 agents|agents_session|2000 40 40 1
 asked|asked|5000 5 1
 asked|asked_open|2000 40 1
-items|items_answers|100000 100000
+items|items_answers|100000 100000 1000
 items|items_asks|2000 2 1
 items|items_closes|100 1
 items|items_left|40000 20
@@ -119,7 +119,7 @@ func TestQueries_large(t *testing.T) {
 		"how much is left of one is looked up":                   {"what is left by one", "items_left_by", "SCAN i "},
 		"what a root leaves is its work and its questions":       {"what a root leaves", "items_asks", "items_root"},
 		"the questions that wait for one are looked up":          {"how many questions wait for one", "asked_open", "SCAN"},
-		"an answer looks only at what answers the same":          {"what one has answered", "items_answers", "items_author"},
+		"an answer looks only at what the same one has answered": {"what one has answered", "items_answers (answers=? AND author=?)", "items_author"},
 		"what lies in an item is looked up by its number":        {"what lies in an item", "i USING INTEGER PRIMARY KEY (rowid=?)", "rowid>?"},
 	} {
 		if plan := h.plan(lists[q.list].SQL); !strings.Contains(plan, q.want) || strings.Contains(plan, q.not) {

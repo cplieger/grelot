@@ -198,6 +198,25 @@ func (s *Store) save(ctx context.Context, do func(context.Context, work) error) 
 	return err
 }
 
+// oneByOne does something with each of these, in a save of its own, and gives what came of those that were saved. One that fails
+// holds up none of the others, and the error names each. It gives up when no save would succeed.
+func oneByOne[T any](ctx context.Context, s *Store, ids []int64, do func(work, context.Context, int64) (T, error)) (all []T, err error) {
+	for _, id := range ids {
+		v, failed := saved(ctx, s, func(ctx context.Context, w work) (T, error) { return do(w, ctx, id) })
+		if failed == nil {
+			all = append(all, v)
+			continue
+		}
+		err = errors.Join(err, fmt.Errorf("%d: %w", id, failed))
+		for _, whole := range []error{ctx.Err(), sqlitestore.ErrFull, sqlitestore.ErrBusy, sqlitestore.ErrUnknown, sqlitestore.ErrClosed} {
+			if whole != nil && errors.Is(failed, whole) {
+				return all, err
+			}
+		}
+	}
+	return all, err
+}
+
 func (w work) time() time.Time { return at(w.now) }
 
 func (w work) run(ctx context.Context, query string, args ...any) error {

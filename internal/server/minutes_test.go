@@ -587,6 +587,22 @@ func TestRun_minutes(t *testing.T) {
 			}
 		})
 	})
+	minutes(t, "but not on one message that cannot end", func(l *lab) {
+		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "t"})
+		if err := l.store.DB().Save(l.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "create trigger item before delete on items begin select raise(abort, 'it fails'); end")
+			return err
+		}); err != nil {
+			l.t.Fatal(err)
+		}
+		time.Sleep(3*24*time.Hour + 2*beat)
+		synctest.Wait()
+		w := httptest.NewRecorder()
+		l.Healthz().ServeHTTP(w, httptest.NewRequestWithContext(l.t.Context(), "GET", "/healthz", nil))
+		if said := fmt.Sprintf("%d: ", p.Item.ID); w.Code != http.StatusOK || !strings.Contains(l.log.String(), "clock.pass.failed") || !strings.Contains(l.log.String(), said) {
+			l.t.Errorf("one of all fails: %d, and the log has %q: %t", w.Code, said, strings.Contains(l.log.String(), said))
+		}
+	})
 	minutes(t, "and on the store", func(l *lab) {
 		if err := l.store.Close(context.WithoutCancel(l.t.Context())); err != nil {
 			l.t.Fatal(err)

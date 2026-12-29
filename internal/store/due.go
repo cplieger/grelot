@@ -5,6 +5,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/cplieger/grelot/internal/rule"
@@ -15,6 +16,7 @@ import (
 // for [rule.UnkeptFor], and then for as long again. Like [Store.EndNames] it does nothing while the last
 // beat is further away than [rule.OffAfter].
 func (s *Store) Due(ctx context.Context) error {
+	var errs []error
 	for _, d := range []struct {
 		query string
 		after int64
@@ -29,16 +31,12 @@ func (s *Store) Due(ctx context.Context) error {
 		due, err := seen(ctx, s, func(ctx context.Context, w work) ([]int64, error) {
 			return each[int64](ctx, w, d.query, w.now, millis(rule.OffAfter), w.now-d.after)
 		})
-		for _, id := range due {
-			if err == nil {
-				err = s.save(ctx, func(ctx context.Context, w work) error { return d.do(w, ctx, id) })
-			}
+		if err == nil {
+			_, err = oneByOne(ctx, s, due, func(w work, ctx context.Context, id int64) (none struct{}, err error) { return none, d.do(w, ctx, id) })
 		}
-		if err != nil {
-			return err
-		}
+		errs = append(errs, err)
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (w work) dayHasCome(ctx context.Context, item int64) error {
