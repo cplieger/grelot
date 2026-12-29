@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -66,6 +67,24 @@ func TestContract(t *testing.T) {
 		{"items.drop", l.request("eve", "POST", "/api/items/3/drop", wire.DropItem{})},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", wire.DropItem{})},
 		{"items.drop", l.request("ann", "POST", "/api/items/1/drop", wire.DropItem{})},
+		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a work item", Task: true, First: true, Needs: wire.Needs{{Words: "it is decided"}}, Inside: wire.Parts{
+			{Word: "a", Title: "done long ago", State: "done", Owner: "eve", Result: "it works", At: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)},
+			{Word: "b", In: "a", Title: "notes", Document: true},
+			{Word: "c", Title: "next", State: wire.PartOpen, Needs: wire.Needs{{Part: "a"}, {Day: time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)}, {Item: 4}}},
+		}})},
+		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a task", Task: true})},
+		{"items.create", l.request("ann", "POST", "/api/items", wire.NewItem{In: 9, Title: "one that waits", Task: true, Needs: wire.Needs{{Item: 8}}})},
+		{"items.free.take", l.request("eve", "POST", "/api/items/take", wire.TakeFree{Below: "/workspace/x"})},
+		{"items.free.take", l.request("ann", "POST", "/api/items/take", wire.TakeFree{})},
+		{"items.take", l.request("ann", "POST", "/api/items/8/take", nil)},
+		{"items.done", l.request("ann", "POST", "/api/items/8/done", wire.DoneItem{Result: "it works"})},
+		{"items.done", l.request("eve", "POST", "/api/items/8/done", wire.DoneItem{Result: "it works"})},
+		{"items.done", l.request("ann", "POST", "/api/items/4/done", wire.DoneItem{Result: "it works"})},
+		{"items.get", l.request("ann", "GET", "/api/items/4", nil)},
+		{"items.list", l.request("ann", "GET", "/api/items?at=/workspace&state=free&state=taken&offers=true", nil)},
+		{"agents.list", l.request("ann", "GET", "/api/agents?name=eve", nil)},
+		{"items.take", l.request("eve", "POST", "/api/items/5/take", nil)},
+		{"inbox.get", l.request("eve", "GET", "/api/inbox", nil)},
 		{"inbox.get", l.request("eve", "GET", "/api/inbox?again=true", nil)},
 		{"follows.add", l.request("ann", "POST", "/api/follows/add", wire.Spot{Item: 1})},
 		{"follows.delete", l.request("ann", "DELETE", "/api/follows?item=1", nil)},
@@ -111,6 +130,8 @@ func TestOffers(t *testing.T) {
 			return r
 		case "items.give":
 			return l.request(who, "POST", path+"/give", wire.GiveItem{})
+		case "items.done":
+			return l.request(who, "POST", path+"/done", wire.DoneItem{Result: "so"})
 		case "items.drop":
 			return l.request(who, "POST", path+"/drop", wire.DropItem{})
 		}
@@ -120,7 +141,15 @@ func TestOffers(t *testing.T) {
 	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/give", given), wire.GiveItem{To: "eve"})
 	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", taken), wire.DropItem{})
 	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", dropped), wire.DropItem{Why: "over"})
-	for _, id := range []wire.Number{message, document, free, given, taken, private, dropped} {
+	work, other := post(wire.NewItem{Path: at, Task: true}), post(wire.NewItem{Path: at, Task: true})
+	begun, open, busy := post(wire.NewItem{In: work, Task: true}), post(wire.NewItem{In: other, Task: true}), post(wire.NewItem{Path: at, Task: true})
+	idea, finished := post(wire.NewItem{Path: at, Idea: true}), post(wire.NewItem{Path: at, Task: true})
+	closed := post(wire.NewItem{Path: at, Task: true})
+	say[wire.Posted](l, "eve", "POST", fmt.Sprintf("/api/items/%d/take", begun), nil)
+	say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/take", busy), nil)
+	say[wire.Posted](l, "joe", "POST", fmt.Sprintf("/api/items/%d/done", finished), wire.DoneItem{Result: "so"})
+	say[wire.Posted](l, "joe", "POST", fmt.Sprintf("/api/items/%d/done", post(wire.NewItem{In: closed, Task: true})), wire.DoneItem{Result: "so"})
+	for _, id := range []wire.Number{message, document, free, given, taken, private, dropped, work, other, begun, open, busy, idea, finished, closed} {
 		for _, who := range []string{"ann", "eve", "joe"} {
 			if who == "joe" && id == private {
 				continue
@@ -143,6 +172,8 @@ func TestBounds(t *testing.T) {
 		"a title":       {top(wire.Line("").Bytes()) / 4, max(rule.MaxTitle, rule.MaxDescription)},
 		"an open item":  {int(top64(wire.Limit(0).Range())), 1000},
 		"one more path": {top(wire.Places{}.Count()), 64},
+		"a need":        {top(wire.Needs{}.Count()), rule.MaxNeeds},
+		"a part":        {top(wire.Parts{}.Count()), rule.MaxParts},
 	} {
 		if b.says != b.rule {
 			t.Errorf("%s: a body says %d, the rule %d", name, b.says, b.rule)
@@ -151,9 +182,23 @@ func TestBounds(t *testing.T) {
 	if lo, hi := wire.Name("").Bytes(); rule.ValidName("a") || !rule.ValidName("ab") || lo != 2 || hi != 48 {
 		t.Errorf("a name has %d to %d letters", lo, hi)
 	}
-	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack, rule.Given, rule.GivenOn, rule.Moved, rule.Dropped} {
+	for _, why := range []rule.Why{rule.Sent, rule.Answered, rule.Named, rule.Keeps, rule.Follows, rule.Added, rule.AtPath, rule.Changed, rule.TakenBack, rule.Given, rule.GivenOn, rule.Moved, rule.Dropped, rule.Owns, rule.Starts, rule.NeedDone, rule.NeedDropped, rule.Finishes, rule.Opened, rule.Frees, rule.Unkept} {
 		if !slices.Contains(wire.Why("").Values(), string(why)) {
 			t.Errorf("the reason %q is not in the list", why)
+		}
+	}
+}
+
+// The states on the line are those that the rules know, but for the one that is never shown.
+func TestStates(t *testing.T) {
+	stored := []rule.State{rule.StateIdea, rule.StateOpen, rule.StateTaken, rule.StateDone, rule.StateDropped}
+	seen := []rule.State{rule.StateIdea, rule.StateWaiting, rule.StateFree, rule.StateGiven, rule.StateTaken, rule.StateDone, rule.StateDropped}
+	for name, b := range map[string]struct {
+		says []string
+		rule []rule.State
+	}{"seen": {wire.State("").Values(), seen}, "of a part": {wire.PartState("").Values(), stored}} {
+		if !slices.EqualFunc(b.says, b.rule, func(s string, r rule.State) bool { return s == string(r) }) {
+			t.Errorf("%s: a body says %v, the rule %v", name, b.says, b.rule)
 		}
 	}
 }

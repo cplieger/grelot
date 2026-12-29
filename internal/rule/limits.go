@@ -24,6 +24,11 @@ const (
 	// StillTrue is how old a description is when its agent is asked whether it still
 	// holds.
 	StillTrue = 24 * time.Hour
+	// FreeFor is how long work is free before who follows the place hears of it.
+	FreeFor = 5 * time.Minute
+	// UnkeptFor is how long unfinished work belongs to nobody before it is called out, and then
+	// again before the user is asked.
+	UnkeptFor = 3 * 24 * time.Hour
 	// ChangeWithin is how long a message can be changed or taken back.
 	ChangeWithin = time.Hour
 	// OffAfter is the gap between two beats of a running server from which on it
@@ -46,6 +51,12 @@ const (
 	MaxDocument = 2 << 20
 	// MaxDescription is the length in characters of what an agent says it does.
 	MaxDescription = 280
+	// MaxParts is how many items one call can put into a new one.
+	MaxParts = 500
+	// MaxTree is the length of all their texts in bytes.
+	MaxTree = 8 << 20
+	// MaxNeeds is how much one piece of work can need.
+	MaxNeeds = 100
 	// MaxPath is a path's length in bytes.
 	MaxPath = 1024
 )

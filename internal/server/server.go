@@ -182,6 +182,9 @@ func (c *caller) stands(st store.Standing) *wire.Status {
 	if st.Old {
 		out.Asks = []wire.Ask{wire.AskDescription}
 	}
+	if st.Work > 0 {
+		out.Asks = append(out.Asks, wire.AskWork)
+	}
 	return out
 }
 

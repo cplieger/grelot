@@ -54,8 +54,7 @@ func (w work) reckon(ctx context.Context, root int64) error {
 
 const (
 	endFacts = `
-		select exists(select 1 from items i indexed by items_work where i.root = r.id and i.state in ('idea', 'open')
-					and not exists(select 1 from items c indexed by items_parent where c.parent = i.id and c.state is not null and c.document = 0))
+		select exists(select 1 from items i indexed by items_work where i.root = r.id and i.state in ('idea', 'open'))
 				or exists(select 1 from items q indexed by items_asks where q.root = r.id and q.asks = 1 and q.closed_at is null),
 			(select max(i.finished_at) from items i indexed by items_work where i.root = r.id and i.state is not null and i.document = 0),
 			max(r.said_at, coalesce((select max(q.closed_at) from items q indexed by items_asks where q.root = r.id and q.asks = 1), 0)),

@@ -39,7 +39,7 @@ type Query struct {
 
 // Lists are the queries that run with every call, whatever the size of the store.
 func Lists() map[string]Query {
-	items, news := []string{"items"}, []string{"items", "news"}
+	items, news, needs := []string{"items"}, []string{"items", "news"}, []string{"items", "needs"}
 	return map[string]Query{
 		"what lies at a path":         {listAt, items},
 		"what is found at a path":     {findAt, items},
@@ -86,5 +86,25 @@ func Lists() map[string]Query {
 		"who had a session":           {takenFrom, []string{"agents"}},
 		"whose name is over":          {overNames, []string{"agents"}},
 		"where one works and follows": {placesOf, []string{"places"}},
+
+		"the work an item lies in":          {workAbove, items},
+		"the work in an item":               {partsOf, items},
+		"what can start":                    {refreshReady, needs},
+		"what needed it":                    {meetNeed, needs},
+		"what still needs it":               {needIt, needs},
+		"what its start waits for":          {startWaitsOn, needs},
+		"what its end waits for":            {endWaitsOn, items},
+		"finished work, open again":         {reopenWork, items},
+		"what was dropped with it":          {takeBack, items},
+		"dropped with all in it":            {dropUnfinished, items},
+		"the next task at a path":           {nextFreeAt, append(items, "receivers")},
+		"what waits at a path":              {waitingWorkAt, append(items, "receivers")},
+		"the work of an agent":              {workOfAgent, append(items, "receivers")},
+		"which days have come":              {overDays, needs},
+		"where something is free for long":  {freeRoots, items},
+		"what is free in a root":            {freeInRoot, items},
+		"what nobody looks after":           {unkeptRoots, items},
+		"what nobody took after the call":   {askedRoots, items},
+		"what lost its owner with its name": {lostRoots, items},
 	}
 }

@@ -76,6 +76,9 @@ func TestResend(t *testing.T) {
 			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a plan", Text: "a text", Document: true})
 		}
 		say[wire.Posted](l, "ann", "POST", "/api/items/3/give", wire.GiveItem{})
+		for _, title := range []string{"a task", "another one"} {
+			say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: wire.Line(title), Task: true})
+		}
 	}
 	onAnotherMachine := func(r *http.Request) *http.Request { return with(r, wire.HeaderMachine, "two") }
 	reads := []*http.Request{asks("ann", "GET", "/api/items/1", nil), asks("ann", "GET", "/api/items?by=ann", nil), asks("ann", "GET", "/api/items?at=/workspace/x", nil)}
@@ -94,6 +97,21 @@ func TestResend(t *testing.T) {
 			Write:  asks("ann", "POST", "/api/items/2/give", wire.GiveItem{To: "eve"}),
 			Change: asks("ann", "POST", "/api/items/2/give", wire.GiveItem{To: "far"}),
 			Other:  onAnotherMachine, Reads: append([]*http.Request{asks("ann", "GET", "/api/items/2", nil), asks("eve", "GET", "/api/inbox", nil)}, reads...),
+		},
+		"the next free task": {
+			Write:  asks("ann", "POST", "/api/items/take", wire.TakeFree{}),
+			Change: asks("ann", "POST", "/api/items/take", wire.TakeFree{Below: "/workspace"}),
+			Other:  onAnotherMachine, Reads: reads,
+		},
+		"work that is done": {
+			Write:  asks("ann", "POST", "/api/items/4/done", wire.DoneItem{Result: "it works"}),
+			Change: asks("ann", "POST", "/api/items/4/done", wire.DoneItem{Result: "it does not"}),
+			Other:  onAnotherMachine, Reads: append([]*http.Request{with(asks("ann", "GET", "/api/items/4", nil), httpwire.HeaderPassive, "?1")}, reads...),
+		},
+		"a tree": {
+			Write:  asks("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a plan", Task: true, Inside: wire.Parts{{Word: "a", Title: "a", State: wire.PartOpen}}}),
+			Change: asks("ann", "POST", "/api/items", wire.NewItem{Path: "/workspace/x", Title: "a plan", Task: true, Inside: wire.Parts{{Word: "a", Title: "b", State: wire.PartOpen}}}),
+			Other:  onAnotherMachine, Reads: reads,
 		},
 		"a document that is taken": {
 			Write: asks("eve", "POST", "/api/items/3/take", nil),

@@ -38,6 +38,17 @@ func TestOffers(t *testing.T) {
 	ask[wire.Posted](c.ann, "POST", itemPath(dropped.ID, "/drop"), wire.DropItem{Why: "over"})
 	private := c.ann.post(wire.NewItem{To: wire.Names{"eve"}, Document: true}).Item
 
+	work := func(who agent, title string) wire.Item {
+		return who.post(wire.NewItem{Path: "/workspace/x", Title: wire.Line(title), Task: true}).Item
+	}
+	free2, mine, begun, frame := work(c.ann, "free"), work(c.ann, "of ann"), work(c.ann, "begun"), work(c.ann, "with one in it")
+	ask[wire.Posted](c.ann, "POST", itemPath(mine.ID, "/give"), wire.GiveItem{To: "ann"})
+	ask[wire.Posted](c.ann, "POST", itemPath(begun.ID, "/take"), nil)
+	inside := c.ann.post(wire.NewItem{In: frame.ID, Task: true, Title: "in it"}).Item
+	ask[wire.Posted](c.ann, "POST", itemPath(inside.ID, "/take"), nil)
+	done := work(c.ann, "done")
+	ask[wire.Posted](c.ann, "POST", itemPath(done.ID, "/done"), wire.DoneItem{Result: "so"})
+
 	const place, words = "path in", "title text"
 	open := func(fields string) wire.Offer { return wire.Offer{Fields: strings.Fields(fields)} }
 	blocked := func(code, name string) wire.Offer {
@@ -52,8 +63,8 @@ func TestOffers(t *testing.T) {
 		item wire.Item
 		want map[string]wire.Offer
 	}{
-		"one's own message":             {c.ann, message, map[string]wire.Offer{"items.save": open(place + " " + words + " document keep_ms"), "items.drop": open("")}},
-		"one's own answer":              {c.ann, answer, map[string]wire.Offer{"items.save": open(place + " " + words + " document"), "items.drop": open("")}},
+		"one's own message":             {c.ann, message, map[string]wire.Offer{"items.save": open(place + " " + words + " document task idea keep_ms"), "items.drop": open("")}},
+		"one's own answer":              {c.ann, answer, map[string]wire.Offer{"items.save": open(place + " " + words + " document task idea"), "items.drop": open("")}},
 		"somebody else's message":       {c.eve, message, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann")}},
 		"what one took back":            {c.ann, taken, map[string]wire.Offer{"items.save": blocked("taken_back", ""), "items.drop": blocked("taken_back", "")}},
 		"one's own document":            {c.ann, document, map[string]wire.Offer{"items.save": open(place + " " + words), "items.drop": open(""), "items.give": open("")}},
@@ -61,6 +72,12 @@ func TestOffers(t *testing.T) {
 		"a document that nobody has":    {c.eve, free, map[string]wire.Offer{"items.save": blocked("not_taken", ""), "items.drop": blocked("not_taken", ""), "items.take": open(""), "items.give": blocked("not_taken", "")}},
 		"what one wrote and gave away":  {c.ann, given, map[string]wire.Offer{"items.save": {Fields: strings.Fields(place), WordsBlocked: "not_yours"}, "items.drop": blocked("not_yours", "eve"), "items.take": blocked("someone_has_it", "eve"), "items.give": blocked("not_yours", "eve")}},
 		"a document that was dropped":   {c.eve, dropped, map[string]wire.Offer{"items.save": blocked("dropped", "ann"), "items.drop": blocked("dropped", "ann"), "items.take": open(""), "items.give": blocked("dropped", "ann")}},
+		"work that nobody has":          {c.eve, free2, map[string]wire.Offer{"items.save": open(place + " " + words + " task first needs idea"), "items.drop": open(""), "items.take": open(""), "items.give": open(""), "items.done": open("")}},
+		"work that I was given":         {c.ann, mine, map[string]wire.Offer{"items.save": open(place + " " + words + " task first needs idea"), "items.drop": open(""), "items.take": open(""), "items.give": open(""), "items.done": open("")}},
+		"work that I have begun":        {c.ann, begun, map[string]wire.Offer{"items.save": open(place + " " + words + " task first needs"), "items.drop": open(""), "items.give": open(""), "items.done": open("")}},
+		"work of somebody else":         {c.eve, begun, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann"), "items.take": blocked("someone_has_it", "ann"), "items.give": blocked("not_yours", "ann"), "items.done": blocked("not_yours", "ann")}},
+		"work with begun work in it":    {c.eve, frame, map[string]wire.Offer{"items.save": open(place + " " + words + " task first needs"), "items.drop": blocked("begun", "ann"), "items.take": open(""), "items.give": open(""), "items.done": blocked("still_open", "")}},
+		"work that is done":             {c.eve, done, map[string]wire.Offer{"items.save": blocked("finished", "ann"), "items.drop": blocked("finished", "ann"), "items.take": open(""), "items.give": blocked("finished", "ann"), "items.done": blocked("not_yours", "ann")}},
 		"a private document of another": {c.eve, private, map[string]wire.Offer{"items.save": blocked("not_yours", "ann"), "items.drop": blocked("not_yours", "ann"), "items.take": blocked("someone_has_it", "ann"), "items.give": blocked("not_yours", "ann")}},
 	} {
 		got := b.who.can(b.item.ID)

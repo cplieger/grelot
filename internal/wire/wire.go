@@ -132,11 +132,14 @@ type Status struct {
 // Ask is something an agent is asked: does it still hold?
 type Ask string
 
-// AskDescription asks for what it says about itself.
-const AskDescription Ask = "description"
+// What it can be asked for: what it says about itself, and the work it has begun a day ago or longer.
+const (
+	AskDescription Ask = "description"
+	AskWork        Ask = "work"
+)
 
 // Values lists them.
-func (Ask) Values() []string { return []string{string(AskDescription)} }
+func (Ask) Values() []string { return []string{string(AskDescription), string(AskWork)} }
 
 // Bytes is the length of one.
 func (Ask) Bytes() (lo, hi int) { return 1, 32 }
@@ -218,6 +221,126 @@ type Agent struct {
 	// same container there, or in none as well.
 	Here            bool `json:"here,omitempty"`
 	SameEnvironment bool `json:"same_environment,omitempty"`
+	// Work is what it has and has not finished, as far as the one who asks can read it.
+	Work []Work `json:"work,omitempty"`
+}
+
+// Work is a piece of work that somebody has.
+type Work struct {
+	Since *time.Time `json:"since,omitempty"`
+	Title string     `json:"title"`
+	State State      `json:"state"`
+	ID    Number     `json:"id"`
+}
+
+// State is how an item stands. All but dropped are of work alone.
+type State string
+
+// The states.
+const (
+	StateIdea    State = "idea"
+	StateWaiting State = "waiting"
+	StateFree    State = "free"
+	StateGiven   State = "given"
+	StateTaken   State = "taken"
+	StateDone    State = "done"
+	StateDropped State = "dropped"
+)
+
+// Values lists them.
+func (State) Values() []string {
+	return []string{string(StateIdea), string(StateWaiting), string(StateFree), string(StateGiven), string(StateTaken), string(StateDone), string(StateDropped)}
+}
+
+// Bytes is the length of one.
+func (State) Bytes() (lo, hi int) { return 1, 32 }
+
+// Finished says that nothing has to be done any more.
+func (s State) Finished() bool { return s == StateDone || s == StateDropped }
+
+// States are some of them.
+type States []State
+
+// Count is how many they can be.
+func (States) Count() (lo, hi int) { return 1, 7 }
+
+// Need is something that has to come before work can start. Just one is given.
+type Need struct {
+	// Day is a moment: the beginning of that day where the one who asks is.
+	Day time.Time `json:"day,omitzero"`
+	// Words hold it up until somebody takes them out, in one line of at most 280 characters.
+	Words Line `json:"words,omitempty"`
+	// Part is other work of the same new tree, by its word.
+	Part Mark `json:"part,omitempty"`
+	// Item is other work, which has to be done.
+	Item Number `json:"item,omitempty"`
+}
+
+// Needs are all that work needs. None at all is not the same as leaving them out.
+type Needs []Need
+
+// Count is how many they can be.
+func (Needs) Count() (lo, hi int) { return 0, 100 }
+
+// Needed is a need with what became of it.
+type Needed struct {
+	Day *time.Time `json:"day,omitempty"`
+	// MetAt is since when it does not stand in the way any more, and DroppedAt when the work was dropped.
+	MetAt     *time.Time `json:"met_at,omitempty"`
+	DroppedAt *time.Time `json:"dropped_at,omitempty"`
+	Words     string     `json:"words,omitempty"`
+	Title     string     `json:"title,omitempty"`
+	State     State      `json:"state,omitempty"`
+	Item      Number     `json:"item,omitempty"`
+}
+
+// PartState is how work stands that comes with a new item.
+type PartState string
+
+// PartOpen is work that somebody can take, or that its owner has not begun.
+const PartOpen PartState = "open"
+
+// Values lists them.
+func (PartState) Values() []string {
+	return []string{string(StateIdea), string(PartOpen), string(StateTaken), string(StateDone), string(StateDropped)}
+}
+
+// Part is an item that comes with a new one and lies in it, or in another part.
+type Part struct {
+	// At is when it was begun, done or dropped, now when it is left out.
+	At time.Time `json:"at,omitzero"`
+	// Word names it among the others, and In is the word of the part it lies in, which comes before it.
+	Word Mark `json:"word"`
+	In   Mark `json:"in,omitempty"`
+	// Title is one line of at most 200 characters.
+	Title Line `json:"title"`
+	Text  Text `json:"text,omitempty"`
+	// State makes work of it, and Owner has it.
+	State PartState `json:"state,omitempty"`
+	Owner Name      `json:"owner,omitempty"`
+	// Result is what came of it, or why it was dropped, in one line of at most 280 characters.
+	Result   Line  `json:"result,omitempty"`
+	Needs    Needs `json:"needs,omitzero"`
+	Document bool  `json:"document,omitempty"`
+	First    bool  `json:"first,omitempty"`
+}
+
+// Parts are all that comes with a new item.
+type Parts []Part
+
+// Count is how many they can be.
+func (Parts) Count() (lo, hi int) { return 1, 500 }
+
+// Planted is a part that is there now.
+type Planted struct {
+	Word string `json:"word"`
+	ID   Number `json:"id"`
+}
+
+// Worker is one who has begun work.
+type Worker struct {
+	Name string `json:"name"`
+	Item Number `json:"item"`
 }
 
 // Me is the agent that asked.
@@ -253,6 +376,15 @@ type NewItem struct {
 	KeepMS KeepMS `json:"keep_ms,omitempty"`
 	// Document says that it is one, and no message.
 	Document bool `json:"document,omitempty"`
+	// Task makes work of it that somebody can take, and Idea work that nobody should take yet.
+	Task bool `json:"task,omitempty"`
+	Idea bool `json:"idea,omitempty"`
+	// First has it given out before other work, with all that lies in it.
+	First bool `json:"first,omitempty"`
+	// Needs is what has to come before it can start.
+	Needs Needs `json:"needs,omitzero"`
+	// Inside comes with it in the same save, all of it or nothing.
+	Inside Parts `json:"inside,omitzero"`
 }
 
 // ChangeItem is what changes about an item. What is left out stays.
@@ -266,19 +398,43 @@ type ChangeItem struct {
 	KeepMS KeepMS `json:"keep_ms,omitempty"`
 	// Document makes a document of a message.
 	Document bool `json:"document,omitempty"`
+	// Task makes work of a message or an idea, and Idea an idea of a message or of work.
+	Task bool `json:"task,omitempty"`
+	Idea bool `json:"idea,omitempty"`
+	// First and Needs are for work. The needs given take the place of all it had.
+	First *bool `json:"first,omitempty"`
+	Needs Needs `json:"needs,omitzero"`
 }
 
-// StateDropped is the state of what was dropped.
-const StateDropped = "dropped"
-
-// DropItem says why a document is dropped, in one line of at most 280 characters.
+// DropItem says why something is dropped, in one line of at most 280 characters.
 type DropItem struct {
 	Why Line `json:"why,omitempty"`
 }
 
-// GiveItem says who gets a document. Without a name it is left to nobody.
+// GiveItem says who gets work or a document. Without a name it is left to nobody.
 type GiveItem struct {
 	To Name `json:"to,omitempty"`
+}
+
+// DoneItem says what came of work, in one line of at most 280 characters.
+type DoneItem struct {
+	Result Line `json:"result"`
+}
+
+// TakeFree says where to look for the next free task: at a path and below it, or everywhere.
+type TakeFree struct {
+	Below Path `json:"below,omitempty"`
+}
+
+// Taken is the task that the one who asked has now, without its title and text.
+type Taken struct {
+	Answer
+	// Item is left out when nothing was free.
+	Item *Item `json:"item,omitempty"`
+	// AtWork are others who have begun something there.
+	AtWork []Worker `json:"at_work,omitempty"`
+	// Waiting is what waits there, or was given to the one who asked, when nothing was free.
+	Waiting []Item `json:"waiting,omitempty"`
 }
 
 // ItemRef names an item.
@@ -300,6 +456,8 @@ type ItemsQuery struct {
 	Find Words `json:"find,omitempty"`
 	// Since gives only what was said, or was said something to, since then.
 	Since time.Time `json:"since,omitzero"`
+	// State gives only work that stands so, also what lies in others.
+	State States `json:"state,omitempty"`
 }
 
 // Item is an item. Where it lies is said of the outermost one it lies in: at a path,
@@ -314,11 +472,14 @@ type Item struct {
 	To     []string   `json:"to,omitempty"`
 	// Author is an agent, a helper as agent/helper, or user.
 	Author string `json:"author"`
-	// Owner is the agent that has a document, or user. Left out while nobody has it.
-	Owner string `json:"owner,omitempty"`
-	// State is dropped for a document that somebody dropped, then Result says why, and
-	// FinishedBy and FinishedAt who did it and when. Whoever takes it brings it back.
-	State      string     `json:"state,omitempty"`
+	// Owner is the agent that has work or a document, or user, and OwnedSince since when.
+	// Left out while nobody has it.
+	Owner      string     `json:"owner,omitempty"`
+	OwnedSince *time.Time `json:"owned_since,omitempty"`
+	// State is how work stands, and dropped also for a document. Result says what came of
+	// it, or why it was dropped, FinishedBy and FinishedAt who did it and when. Whoever
+	// takes it opens it again.
+	State      State      `json:"state,omitempty"`
 	Result     string     `json:"result,omitempty"`
 	FinishedBy string     `json:"finished_by,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -335,11 +496,18 @@ type Item struct {
 	// TextBytes is how long the whole text is. A list and what lies in an item give
 	// only its beginning, and an inbox does of a document.
 	TextBytes Count `json:"text_bytes,omitempty"`
-	// Count is how many items lie in it, at any depth.
-	Count     Count `json:"count,omitempty"`
-	Everyone  bool  `json:"everyone,omitempty"`
-	Document  bool  `json:"document,omitempty"`
-	TakenBack bool  `json:"taken_back,omitempty"`
+	// Count is how many items lie in it, at any depth, and Open how many of them are
+	// unfinished work. That is not counted for a message in another item.
+	Count Count `json:"count,omitempty"`
+	Open  Count `json:"open,omitempty"`
+	// HeldBy is what it lies in that keeps it from starting, when all it needs is there.
+	HeldBy Number `json:"held_by,omitempty"`
+	// Needs is what has to come before it can start, with what became of each.
+	Needs     []Needed `json:"needs,omitempty"`
+	First     bool     `json:"first,omitempty"`
+	Everyone  bool     `json:"everyone,omitempty"`
+	Document  bool     `json:"document,omitempty"`
+	TakenBack bool     `json:"taken_back,omitempty"`
 }
 
 // OfferedItem is an item with what the one who asks can do with it now.
@@ -401,6 +569,14 @@ type Posted struct {
 	Quiet Count `json:"quiet,omitempty"`
 	// Again says that this very change was saved before, and nothing happened now.
 	Again bool `json:"again,omitempty"`
+	// Parts are the numbers of what came with a new item.
+	Parts []Planted `json:"parts,omitempty"`
+	// Finished is work that was finished with the last work in it, and Starts work of the
+	// one who did this that can start now.
+	Finished []Number `json:"finished,omitempty"`
+	Starts   []Number `json:"starts,omitempty"`
+	// AtWork are others who have begun something at the place of what was taken.
+	AtWork []Worker `json:"at_work,omitempty"`
 }
 
 // Idle is an agent that no message can wake.
@@ -451,7 +627,7 @@ type Why string
 
 // Values lists the reasons.
 func (Why) Values() []string {
-	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped"}
+	return []string{"sent", "answered", "named", "keeps", "follows", "added", "path", "changed", "takenback", "given", "givenon", "moved", "dropped", "owns", "starts", "needdone", "needdropped", "finishes", "opened", "frees", "unkept"}
 }
 
 // Bytes is the length of a reason.
@@ -592,7 +768,12 @@ type Facts struct {
 	TakenAt *time.Time `json:"taken_at,omitempty"`
 	// SavedAt is when an item was changed last, or dropped.
 	SavedAt *time.Time `json:"saved_at,omitempty"`
-	Name    string     `json:"name,omitempty"`
+	// Since is since when Name has the item, and IdleSince since when no message can wake it.
+	Since     *time.Time `json:"since,omitempty"`
+	IdleSince *time.Time `json:"idle_since,omitempty"`
+	Name      string     `json:"name,omitempty"`
+	// Items are the numbers that the refusal is about.
+	Items []Number `json:"items,omitempty"`
 	// Had are the names on this machine whose sessions are gone.
 	Had []Had `json:"had,omitempty"`
 	// Most is how many levels there are.

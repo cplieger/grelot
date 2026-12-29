@@ -140,6 +140,10 @@ func agentOf(a *store.Agent) wire.Agent {
 		Name: a.Name, Description: a.Description, Machine: a.Machine, Tool: a.Tool,
 		Paths: a.Paths, Follows: spotsOf(a), SameCopy: a.SameCopy, Here: a.Here, SameEnvironment: a.SameEnvironment,
 	}
+	for i := range a.Work {
+		w := &a.Work[i]
+		out.Work = append(out.Work, wire.Work{ID: wire.Number(w.ID), Title: w.Title, State: wire.State(w.State), Since: moment(w.Since)})
+	}
 	if !a.Ended.IsZero() {
 		out.Until = moment(a.Ends)
 	}

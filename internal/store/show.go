@@ -26,7 +26,8 @@ type Which struct {
 	By       string // the same
 	Find     string // only what has this in its title or text, also inside the roots
 	Everyone bool
-	Mine     bool // the documents that the reader has, and then what it wrote
+	Mine     bool         // the unfinished work and the documents that the reader has, and then what it wrote
+	State    []rule.State // only work that stands so, also inside the roots. [rule.StateOpen] is all that is unfinished but ideas
 }
 
 // Page says which part of a list one wants.
@@ -36,7 +37,8 @@ type Page struct {
 	Back  bool  // the page before that begins with From
 }
 
-// List is a page of items, the newest first, each with the beginning of its text.
+// List is a page of items, each with the beginning of its text: at a path what has unfinished work first, of
+// one's own the work and then the documents that one has, and in all of this the newest first.
 type List struct {
 	Items  []Item
 	Offset int // how many come before them
@@ -62,24 +64,27 @@ const (
 // A list looks for the numbers alone, all of them, since it says how many there are.
 // ?1 is the reader, ?2 whether it goes back, ?3 from where and ?4 how far, ?5 the path
 // or the agent, ?6 and ?7 the bounds of what lies below the path, ?8 since when and ?9
-// what to find.
+// what to find, ?10 how work has to stand.
 const (
 	hits = " hit(id) as materialized ("
 	tail = `), page(id) as materialized (select id from hit where iif(?2, id > ?3, id < ?3) order by iif(?2, id, -id) limit ?4)
 		select (select count(*) from hit), (select count(*) from hit where id > coalesce((select max(id) from page), ?3 - 1)), (select json_group_array(id) from page)`
 
 	atPath = "path >= ?5 and path < ?7 and (path = ?5 or path >= ?6)"
-	found  = " and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\')"
-	// the documents that one has come first: what a list is ordered by is their number and this
-	first = 1 << 52
-	mine  = "select i.id + iif(i.document = 1 and i.owner = ?1, 1 << 52, 0) from (select id from items where author = ?1 union select id from items where owner = ?1 and document = 1) m cross join items i on i.id = m.id "
+	found  = " and i.said_at >= ?8 and (i.title like ?9 escape '\\' or i.text like ?9 escape '\\') and (?10 is null or i.document = 0 and " + stands + " in (select value from json_each(?10)))"
+	// stands says of an item what [rule.Item.Stands] does.
+	stands = `case when i.state is not 'open' then i.state when i.begun_at is not null then 'taken' when i.ready_at is null then 'waiting' when i.owner is null then 'free' else 'given' end`
+	// what a list is ordered by is the number and this, where something comes first
+	first  = 1 << 52
+	second = 1 << 51
+	mine   = "select i.id + iif(i.owner = ?1, iif(i.state in ('idea', 'open'), 1 << 52, iif(i.document = 1, 1 << 51, 0)), 0) from (select id from items where author = ?1 union select id from items where owner = ?1 and (state in ('idea', 'open') or state is null)) m cross join items i on i.id = m.id "
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " order by id limit -1) r"
 	forAll   = "items indexed by items_everyone where everyone = 1"
 	inRoot   = " cross join items i indexed by items_root on i.root = r.id "
 	receives = "select r.id from receivers t cross join items r on r.id = t.item where t.agent = ?5 and " + readable
 
-	listAt       = "with" + hits + "select id from items indexed by items_path where " + atPath + " and said_at >= ?8" + tail
+	listAt       = "with" + hits + "select id + iif(state in ('idea', 'open'), 1 << 52, 0) from items indexed by items_path where " + atPath + " and said_at >= ?8" + tail
 	findAt       = "with" + hits + "select i.id from " + rootsAt + inRoot + "where true" + found + tail
 	listWith     = "with" + hits + receives + " and r.said_at >= ?8" + tail
 	findWith     = "with" + hits + "select i.id from (" + receives + ") r" + inRoot + "where true" + found + tail
@@ -108,7 +113,7 @@ func (s *Store) List(ctx context.Context, reader int64, which Which, p Page) (Li
 	if err := which.check(); err != nil {
 		return List{}, err
 	}
-	if which.Find == "" {
+	if !which.looks() {
 		return s.list(ctx, reader, which, p)
 	}
 	within, cancel := context.WithTimeout(ctx, searchLasts)
@@ -136,43 +141,38 @@ func (s *Store) list(ctx context.Context, reader int64, which Which, p Page) (Li
 			l, ids, err = w.numbers(ctx, query, reader, Page{From: math.MaxInt64, Limit: p.Limit}, args)
 		}
 		if err == nil {
-			l.Items, err = w.items(ctx, theseItems, list(numbersOf(ids)), lineText)
-		}
-		if which.Mine {
-			documentsFirst(l.Items, reader)
+			l.Items, err = w.inOrder(ctx, ids)
 		}
 		return l, err
 	})
 }
 
-// documentsFirst puts the documents that an agent has before all else.
-func documentsFirst(all []Item, agent int64) {
-	for i := range all {
-		if all[i].Document && all[i].rules.Owner == agent {
-			all[i].key += first
-		}
-	}
-	slices.SortFunc(all, func(a, b Item) int { return cmp.Compare(b.key, a.key) })
-}
-
-// numbersOf are the items that the keys of a list stand for.
-func numbersOf(keys []int64) []int64 {
+// inOrder are the items of a page by the keys that the list has for them.
+func (w work) inOrder(ctx context.Context, keys []int64) ([]Item, error) {
 	ids := make([]int64, len(keys))
 	for i, key := range keys {
-		ids[i] = key &^ first
+		ids[i] = key &^ (first | second)
 	}
-	return ids
+	all, err := w.items(ctx, theseItems, list(ids), lineText)
+	for i := range all {
+		all[i].key = keys[slices.Index(ids, all[i].ID)]
+	}
+	slices.SortFunc(all, func(a, b Item) int { return cmp.Compare(b.key, a.key) })
+	return all, err
 }
 
 // Key is where an item stands in the list that gave it, for [Page.From].
 func (i *Item) Key() int64 { return i.key }
+
+// looks says whether it looks into the roots, and at more than their numbers.
+func (which *Which) looks() bool { return which.Find != "" || len(which.State) > 0 }
 
 func (which Which) check() error {
 	place := ""
 	for _, p := range []struct {
 		name  string
 		given bool
-	}{{"at", which.At != ""}, {"with", which.With != ""}, {"by", which.By != ""}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
+	}{{"at", which.At != ""}, {listOf, which.With != ""}, {"by", which.By != ""}, {"everyone", which.Everyone}, {"mine", which.Mine}} {
 		switch {
 		case !p.given:
 		case place != "":
@@ -192,21 +192,31 @@ func (which Which) check() error {
 
 // listing is the query for all this, with its arguments from ?5 on.
 func (w work) listing(ctx context.Context, which Which) (query string, args []any, err error) {
+	var state any
+	if len(which.State) > 0 {
+		state = list(which.State)
+	}
+	either := func(without, with string) string {
+		if which.looks() {
+			return with
+		}
+		return without
+	}
 	since, find := int64(math.MinInt64), "%"+unlike.Replace(which.Find)+"%"
 	if !which.Since.IsZero() {
 		since = which.Since.UnixMilli()
 	}
 	if which.Everyone {
-		return either(which.Find, listEveryone, findEveryone), []any{nil, nil, nil, since, find}, nil
+		return either(listEveryone, findEveryone), []any{nil, nil, nil, since, find, state}, nil
 	}
 	if which.Mine {
-		return either(which.Find, listMine, findMine), []any{nil, nil, nil, since, find}, nil
+		return either(listMine, findMine), []any{nil, nil, nil, since, find, state}, nil
 	}
 	if which.At != "" {
-		below := strings.TrimSuffix(which.At, "/")
-		return either(which.Find, listAt, findAt), []any{which.At, below + "/", below + "0", since, find}, nil // 0 comes right behind the slash
+		from, to := bounds(which.At)
+		return either(listAt, findAt), []any{which.At, from, to, since, find, state}, nil
 	}
-	field := either(which.With, "by", "with")
+	field := map[bool]string{true: listOf, false: "by"}[which.With != ""]
 	c, err := w.called(ctx, []string{which.With + which.By})
 	if err == nil && len(c.who) == 0 {
 		err = refuse(NoAgent, Facts{Field: field})
@@ -214,22 +224,24 @@ func (w work) listing(ctx context.Context, which Which) (query string, args []an
 	if err != nil {
 		return "", nil, err
 	}
-	args = []any{c.who[0].Agent, nil, nil, since, find}
-	if field == "with" {
-		return either(which.Find, listWith, findWith), args, nil
+	args = []any{c.who[0].Agent, nil, nil, since, find, state}
+	if field == listOf {
+		return either(listWith, findWith), args, nil
 	}
-	return either(which.Find, listBy, findBy), args, nil
+	return either(listBy, findBy), args, nil
+}
+
+// listOf is the list of what was sent to one.
+const listOf = "with"
+
+// bounds are what lies below a path lies between: 0 comes right behind the slash.
+func bounds(path string) (from, to string) {
+	path = strings.TrimSuffix(path, "/")
+	return path + "/", path + "0"
 }
 
 // unlike takes the special meaning from what somebody wants to find.
 var unlike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-func either(given, without, with string) string {
-	if given == "" {
-		return without
-	}
-	return with
-}
 
 func (w work) numbers(ctx context.Context, query string, reader int64, p Page, args []any) (l List, ids []int64, err error) {
 	var page string

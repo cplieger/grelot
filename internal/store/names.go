@@ -295,4 +295,12 @@ func oneLine(field, s string, most int) error {
 	return nil
 }
 
+// maybeLine is the same for a sentence that may be left out.
+func maybeLine(field, s string) error {
+	if s == "" {
+		return nil
+	}
+	return oneLine(field, s, rule.MaxDescription)
+}
+
 const agentOf = agentFields + "where a.machine = ? and a.tool = ? and a.session = ?"

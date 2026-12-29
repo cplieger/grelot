@@ -38,6 +38,15 @@ const (
 	GivenOn   Why = "givenon"   // it was yours, and somebody gave it on
 	Moved     Why = "moved"     // it is yours, and somebody put it somewhere else
 	Dropped   Why = "dropped"   // it was yours, or you had it, and somebody dropped it
+
+	Owns        Why = "owns"        // work in it is yours
+	Starts      Why = "starts"      // it is yours, and can start now
+	NeedDone    Why = "needdone"    // work of yours needed it, and it is done
+	NeedDropped Why = "needdropped" // work of yours needs it, and it was dropped
+	Finishes    Why = "finishes"    // it is yours, and the last work in it is finished
+	Opened      Why = "opened"      // it was yours and finished, and is open again
+	Frees       Why = "frees"       // nobody has it, and it could start
+	Unkept      Why = "unkept"      // it is unfinished, and nobody has it or anything in it
 )
 
 // News is what one agent hears of an item.
@@ -78,6 +87,7 @@ type Event struct {
 	Answered []Who
 	Named    []Who
 	Keeper   []Who
+	Owns     []Who // who has work in it, of a tree that is new
 	Sent     []int64
 	Follow   []int64
 	Paths    []int64
@@ -102,6 +112,7 @@ func (e Event) Heard() (news []News, cannot []int64) {
 	hear(Sent, true, agents(e.Sent)...)
 	hear(Answered, true, e.Answered...)
 	hear(Named, true, e.Named...)
+	hear(Owns, true, e.Owns...)
 	hear(Keeps, true, e.Keeper...)
 	hear(Follows, true, agents(e.Follow)...)
 	for _, wakes := range []bool{true, false} {

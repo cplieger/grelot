@@ -20,6 +20,7 @@ type (
 		Drop httpwire.Offer[dropOffer]     `offer:"items.drop"`
 		Take httpwire.Offer[httpwire.None] `offer:"items.take"`
 		Give httpwire.Offer[httpwire.None] `offer:"items.give"`
+		Done httpwire.Offer[httpwire.None] `offer:"items.done"`
 	}
 	// saveOffer says which fields a change can hold.
 	saveOffer struct {
@@ -51,24 +52,33 @@ func (s *Server) offers(ctx context.Context, me *caller, i *store.Item) (httpwir
 		change.Fields, change.WordsUntil = append(change.Fields, "title", "text"), moment(can.Until)
 	}
 	if can.Become {
-		change.Fields = append(change.Fields, "document")
+		change.Fields = append(change.Fields, "document", "task", "idea")
 	}
 	if can.Keep {
 		change.Fields = append(change.Fields, "keep_ms")
+	}
+	if can.Plan {
+		change.Fields = append(change.Fields, "task", "first", "needs")
+	}
+	if can.Shelve {
+		change.Fields = append(change.Fields, "idea")
 	}
 	drop := dropOffer{}
 	if !can.Until.IsZero() {
 		drop.OfferEnds = httpwire.OfferEnds{At: can.Until, Code: store.HourOver}
 	}
-	take, give := httpwire.ErrNotOffered, httpwire.ErrNotOffered
-	if i.Document {
+	take, give, done := httpwire.ErrNotOffered, httpwire.ErrNotOffered, httpwire.ErrNotOffered
+	if can.Owned {
 		give = refused(can.Give)
 	}
-	if can.Owned {
+	if can.Owned && !can.Taken {
 		take = refused(can.Take)
 	}
+	if can.Work {
+		done = refused(can.Done)
+	}
 	return httpwire.OffersOf(ctx, itemOffers{
-		Save: httpwire.OfferOf(change, refused(can.Move)), Drop: httpwire.OfferOf(drop, refused(can.Words)),
-		Take: httpwire.OfferOf(httpwire.None{}, take), Give: httpwire.OfferOf(httpwire.None{}, give),
+		Save: httpwire.OfferOf(change, refused(can.Move)), Drop: httpwire.OfferOf(drop, refused(can.Drop)),
+		Take: httpwire.OfferOf(httpwire.None{}, take), Give: httpwire.OfferOf(httpwire.None{}, give), Done: httpwire.OfferOf(httpwire.None{}, done),
 	})
 }

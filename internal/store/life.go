@@ -210,12 +210,16 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	if err != nil {
 		return g, err
 	}
-	return g, w.run(ctx, `insert into moves(item, happened_at, who, what, words) select value, ?, ?, 'free', 'the name of its owner ended' from json_each(?)`,
+	err = w.run(ctx, `insert into moves(item, happened_at, who, what, words) select value, ?, ?, 'free', 'the name of its owner ended' from json_each(?)`,
 		w.now, id, list(g.Free))
+	if err != nil {
+		return g, err
+	}
+	return g, w.calledAtOnce(ctx, g.Free)
 }
 
 const (
-	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2
+	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2, told_at = null
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
 	takenFrom  = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
 	agentsHere = agentFields + "where a.machine = ?1 and a.tool = ?2 and (a.ended_at is null or a.ends_at > ?3) order by a.heard_at desc limit 50"

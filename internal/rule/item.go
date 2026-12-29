@@ -2,16 +2,21 @@ package rule
 
 import "time"
 
-// Item is what the rules ask about an item. A document is one, work or a question another, and a
-// message neither.
+// Item is what the rules ask about an item. It is a document, work or a question, or else a message.
 type Item struct {
 	Created   time.Time
 	Author    Who
-	Owner     int64 // of a document, 0 while nobody has it
+	Busy      []int64 // who has begun it or work in it
+	State     State   // of work, as it is stored
+	Owner     int64   // of work or a document, 0 while nobody has it
 	Document  bool
 	Dropped   bool // it was a document, and is one again when somebody takes it
-	Work      bool // or a question
+	Asks      bool // it is a question
 	TakenBack bool
+	Begun     bool // its owner has begun it
+	Ready     bool // all that it needs is done, and nothing above it stands in the way
+	Open      bool // unfinished work lies in it
+	Closed    bool // it was finished with the work in it, and none of that comes back with it
 }
 
 // No says why something cannot be done with an item. It is empty when it can.
@@ -22,23 +27,28 @@ const (
 	NotYours     No = "not_yours"      // somebody else wrote it, or has it
 	NotTaken     No = "not_taken"      // nobody has it: whoever takes it first can do it
 	HasOwner     No = "someone_has_it" // somebody else has it
-	NoDocument   No = "no_document"    // only a document has an owner
-	NoMessage    No = "no_message"     // it is work or a question
-	WasDropped   No = "dropped"        // somebody dropped the document
+	HasBegun     No = "begun"          // somebody has begun it, or work in it
+	NoDocument   No = "no_document"    // only work or a document has an owner
+	NoWork       No = "no_work"        // only work can be finished, or needed
+	NoMessage    No = "no_message"     // it is work, a document or a question
+	WasDropped   No = "dropped"        // somebody dropped it
+	Finished     No = "finished"       // it is done
+	StillOpen    No = "still_open"     // unfinished work lies in it
+	AllFinished  No = "all_finished"   // what lies in it is done: one of that is opened again, or new work put in
 	WasTakenBack No = "taken_back"     // its author took it back
 	HourOver     No = "hour_over"      // that goes only for so long
 	Already      No = "already"        // it is so, and nothing would change
 )
 
-// Change says whether by can change title and text now, or take the item back: a document its
-// owner and the user at any time, a message its author for [ChangeWithin].
+// Change says whether by can change title and text now: of a document its owner and the user, of work
+// everybody it belongs to, both at any time, of a message its author for [ChangeWithin].
 func (i Item) Change(by Who, now time.Time) No {
 	switch no := i.Belongs(by); {
 	case no != "":
 		return no
 	case i.TakenBack:
 		return WasTakenBack
-	case !i.Document && now.Sub(i.Created) > ChangeWithin:
+	case !i.Document && i.State == "" && now.Sub(i.Created) > ChangeWithin:
 		return HourOver
 	}
 	return ""
@@ -49,7 +59,7 @@ func (i Item) Change(by Who, now time.Time) No {
 func (i Item) Move(by Who) No {
 	no := i.Belongs(by)
 	switch {
-	case i.Work, i.Dropped, no != "" && !by.Is(i.Author):
+	case i.Asks, i.State != "", i.Dropped, no != "" && !by.Is(i.Author):
 		return no
 	case i.TakenBack:
 		return WasTakenBack
@@ -57,37 +67,51 @@ func (i Item) Move(by Who) No {
 	return ""
 }
 
-// Take says whether by can make the item its own: a document that nobody has, or that was dropped.
+// Take says whether by can make the item its own, or begin what it has: work or a document that nobody
+// has, or that was finished or dropped.
 func (i Item) Take(by Who) No {
 	switch {
 	case i.Dropped:
 		return ""
-	case !i.Document:
+	case !i.Document && i.State == "":
 		return NoDocument
+	case i.State.Finished():
+		if i.Closed {
+			return AllFinished
+		}
 	case i.Owner == by.Agent:
-		return Already
+		if i.Stands() != StateGiven {
+			return Already
+		}
 	case i.Owner != 0:
 		return HasOwner
 	}
 	return ""
 }
 
-// Give says whether by can make the item somebody else's, or nobody's.
+// Give says whether by can make the item somebody else's, or nobody's. Work that nobody has can be given
+// by everybody.
 func (i Item) Give(by Who) No {
-	if !i.Document && !i.Dropped {
+	switch {
+	case !i.Document && !i.Dropped && i.State == "":
 		return NoDocument
+	case i.State != "" && !i.State.Finished() && i.Owner != 0 && i.Owner != by.Agent && by.Agent != User:
+		return NotYours // also for its author
 	}
 	return i.Belongs(by)
 }
 
 // Belongs says whether the item is by's to change at all. An owner is an agent, with all its helpers.
 func (i Item) Belongs(by Who) No {
+	owner := by.Agent == i.Owner || by.Agent == User
 	switch {
-	case i.Work:
+	case i.Asks:
 		return NoMessage
-	case i.Dropped:
+	case i.Dropped, i.State == StateDropped:
 		return WasDropped
-	case i.Document && (by.Agent == i.Owner || by.Agent == User), !i.Document && by.Is(i.Author):
+	case i.State == StateDone:
+		return Finished
+	case i.State != "" && (owner || i.Owner == 0 || by.Is(i.Author)), i.Document && owner, !i.Document && i.State == "" && by.Is(i.Author):
 		return ""
 	case i.Document && i.Owner == 0:
 		return NotTaken

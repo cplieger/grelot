@@ -17,6 +17,8 @@ type Standing struct {
 	New  Unread
 	// Old: what it says about itself is [rule.StillTrue] old. Does it still hold?
 	Old bool
+	// Work is how much it has begun [rule.StillTrue] ago or longer. Does it still have that?
+	Work int
 }
 
 // Last runs last in a save that posts something, and its error undoes all of it. So
@@ -30,7 +32,7 @@ func (l Last) ran(ctx context.Context, w work, by rule.Who, p Posted) (Posted, e
 	}
 	s, due, err := w.standing(ctx, by.Agent)
 	if err == nil && due && by.Helper == "" {
-		s.Old, err = w.remind(ctx, by.Agent)
+		err = w.remind(ctx, by.Agent, &s)
 	}
 	if err != nil {
 		return Posted{}, err
@@ -39,7 +41,7 @@ func (l Last) ran(ctx context.Context, w work, by rule.Who, p Posted) (Posted, e
 }
 
 // Standing says how an agent stands. With ask it is asked about an old description,
-// once for each it has given.
+// once for each it has given, and about work it has begun long ago, once a day.
 func (s *Store) Standing(ctx context.Context, agent int64, ask bool) (Standing, error) {
 	var due bool
 	st, err := seen(ctx, s, func(ctx context.Context, w work) (st Standing, err error) {
@@ -47,17 +49,17 @@ func (s *Store) Standing(ctx context.Context, agent int64, ask bool) (Standing, 
 		return st, err
 	})
 	if err == nil && due && ask {
-		st.Old, err = left(ctx, s, func(ctx context.Context, w work, leave bool) (bool, error) {
-			if !leave {
-				return false, nil
+		return left(ctx, s, func(ctx context.Context, w work, leave bool) (asked Standing, err error) {
+			if asked = st; leave {
+				err = w.remind(ctx, agent, &asked)
 			}
-			return w.remind(ctx, agent)
+			return asked, err
 		})
 	}
 	return st, err
 }
 
-// standing reads it. due says that the agent can be asked about its description.
+// standing reads it. due says that the agent can be asked about its description or its work.
 func (w work) standing(ctx context.Context, agent int64) (s Standing, due bool, err error) {
 	me, err := w.living(ctx, agent)
 	if err != nil {
@@ -65,12 +67,22 @@ func (w work) standing(ctx context.Context, agent int64) (s Standing, due bool, 
 	}
 	s = Standing{Idle: me.Idle, Name: me.Name}
 	s.New, err = w.unread(ctx, agent)
-	return s, w.time().Sub(me.Described) >= rule.StillTrue && me.Reminded.Before(me.Described), err
+	if err == nil && (w.time().Sub(me.Described) < rule.StillTrue || !me.Reminded.Before(me.Described)) {
+		due, _, err = one[bool](ctx, w, "select "+oldWork+" > 0 and coalesce(work_asked_at, 0) <= ?2 - ?3 from agents where id = ?1", agent, w.now, millis(rule.StillTrue))
+		return s, due, err
+	}
+	return s, true, err
 }
 
-// remind notes that an agent is asked. It is false when it was asked in between.
-func (w work) remind(ctx context.Context, agent int64) (first bool, err error) {
-	_, first, err = one[int64](ctx, w, `update agents set reminded_at = ?2
+// remind notes that an agent is asked, and about what. That is nothing when it was asked in between.
+func (w work) remind(ctx context.Context, agent int64, s *Standing) (err error) {
+	_, s.Old, err = one[int64](ctx, w, `update agents set reminded_at = ?2
 		where id = ?1 and described_at <= ?2 - ?3 and coalesce(reminded_at, 0) < described_at returning id`, agent, w.now, millis(rule.StillTrue))
-	return first, err
+	if err == nil {
+		s.Work, _, err = one[int](ctx, w, "update agents set work_asked_at = ?2 where id = ?1 and coalesce(work_asked_at, 0) <= ?2 - ?3 and "+oldWork+" > 0 returning "+oldWork, agent, w.now, millis(rule.StillTrue))
+	}
+	return err
 }
+
+// oldWork counts what the agent ?1 has begun at ?2 - ?3 or before.
+const oldWork = "(select count(*) from items i indexed by items_owner where i.owner = ?1 and i.state = 'open' and i.begun_at <= ?2 - ?3)"

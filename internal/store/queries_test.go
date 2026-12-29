@@ -37,7 +37,7 @@ func (h *home) plan(query string) string {
 			var skip any
 			err = r.Scan(&skip, &skip, &skip, &line)
 			return line, err
-		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%")
+		}, "explain query plan "+query, 2, 200, 1<<40, 50, "/workspace", "/workspace/", "/workspace0", 0, "%word%", nil)
 		return err
 	})
 	ok(h.t, err)
@@ -51,6 +51,15 @@ agents|agents_ends|2000 1000
 agents|agents_here|2000 40 20
 agents|agents_session|2000 40 40 1
 items|items_answers|100000 100000
+items|items_begun|200 2
+items|items_called|100 10
+items|items_first|100 1
+items|items_free|50000 1
+items|items_free_in|50000 500
+items|items_unbegun|60000 1
+items|items_unowned|60000 1000
+items|items_untold|2000 100
+items|items_owner|50000 500 100
 items|items_author|200000 4000 1
 items|items_ends|100000 100000
 items|items_parent|100000 100000 100000
@@ -58,6 +67,9 @@ items|items_path|100000 2500 1 1
 items|items_root|200000 2
 items|items_work|2000 100 50 2
 names|names|2000 1
+needs|needs_day|100 2
+needs|needs_item|60000 2
+needs|needs_needed|60000 2
 news|news_new|100000 2000 2000 1
 news|news_page|50000 1000 50
 news|sqlite_autoindex_news_1|100000 1 1
@@ -92,6 +104,9 @@ func TestQueries_large(t *testing.T) {
 		"what was sent to one is looked up":                      {"what was sent to one", "receivers_agent", "SCAN t"},
 		"the last word in a root is the end of an index":         {"a page of items", "SEARCH c USING INDEX items_root (root=?)", "B-TREE FOR ORDER BY"},
 		"what lies in a root begins where the page does":         {"what lies in a root", "items_root (root=? AND rowid>?)", "B-TREE FOR ORDER BY"},
+		"the next task at a path looks at what is free there":    {"the next task at a path", "items_free_in", "items_root"},
+		"what waits at a path looks at the work there":           {"what waits at a path", "items_work", "items_root"},
+		"what one has to do is looked up":                        {"the work of an agent", "items_owner (owner=? AND state=?)", "SCAN i "},
 		"what lies in an item is looked up by its number":        {"what lies in an item", "i USING INTEGER PRIMARY KEY (rowid=?)", "rowid>?"},
 	} {
 		if plan := h.plan(lists[q.list].SQL); !strings.Contains(plan, q.want) || strings.Contains(plan, q.not) {

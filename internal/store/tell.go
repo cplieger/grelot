@@ -68,8 +68,8 @@ func (w work) had(ctx context.Context, id int64) ([]rule.News, error) {
 
 // tell writes the news of an item, and works out anew when its root ends. Whoever
 // can no longer come back is told to the sender as missing.
-func (w work) tell(ctx context.Context, id, root int64, news []rule.News, cannot []int64, c people) (Posted, error) {
-	p, err := w.told(ctx, id, news, cannot, c)
+func (w work) tell(ctx context.Context, id, root int64, news []rule.News, c people) (Posted, error) {
+	p, err := w.told(ctx, id, news, nil, c)
 	if err == nil {
 		err = w.reckon(ctx, root)
 	}

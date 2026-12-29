@@ -3,9 +3,10 @@
 package store
 
 import (
-	"cmp"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,58 +16,74 @@ import (
 // Item is an item as its reader sees it.
 type Item struct {
 	Created   time.Time
-	Said      time.Time // of a root: the last word in it
-	Ends      time.Time // when its root ends, zero while nothing says so
-	Author    string    // an agent, or a helper as agent/helper
-	Owner     string    // the agent that has it, empty for nobody
-	State     string    // of a document that was dropped: dropped
-	Result    string    // why it was
-	Finisher  string    // and who did it
-	Finished  time.Time // and when
-	Title     string    // empty for an answer
-	Text      string    // in a list only the beginning, and of a document wherever it is not opened
+	Said      time.Time  // of a root: the last word in it
+	Ends      time.Time  // when its root ends, zero while nothing says so
+	Finished  time.Time  // when it was done or dropped
+	Since     time.Time  // since when its owner has it
+	Author    string     // an agent, or a helper as agent/helper
+	Owner     string     // the agent that has it, empty for nobody
+	State     rule.State // of work, and dropped for such a document
+	Result    string     // what came of it, or why it was dropped
+	Finisher  string     // who did it, empty for work that was finished with the last in it
+	Title     string     // empty for an answer
+	Text      string     // in a list only the beginning, and of a document wherever it is not opened
 	RootTitle string
 	Tag       string // names the state it is in
 	At        Where  // where its root lies
 	Last      Word   // the newest item in it that was not taken back
+	Needs     []Needed
 	ID        int64
 	Root      int64
 	Parent    int64 // the item it lies in, 0 for a root
 	Answers   int64 // the item it answers, 0 for none
+	HeldBy    int64 // what it lies in that keeps it from starting, when all it needs is there
 	Size      int   // of the whole text, in bytes
 	Depth     int
 	Count     int // how many lie in it
+	Open      int // how much of that is unfinished work, not counted for a message or a document in another item
 	Document  bool
+	First     bool // it is given out before others
 	TakenBack bool
 
-	rules rule.Item
+	facts facts
 	key   int64 // where it stands in the list that gave it
 }
 
 // Can is what one can do with an item now. An error is the refusal that the call would give.
 type Can struct {
-	Words error     // to change title and text, or to take it back
-	Until time.Time // when the words of a message can no longer be changed, zero for a document
+	Words error     // to change title and text
+	Drop  error     // to drop it, or take it back
+	Until time.Time // when the words of a message can no longer be changed, zero for all else
 	Move  error
 	Take  error
 	Give  error
-	// Keep: how long it stays can be said, and Become: it can become a document.
+	Done  error
+	// Keep: how long it stays can be said, and Become: it can become work or a document.
 	Keep, Become bool
-	// Owned: it is something that somebody can have, and not the one's who asks.
-	Owned bool
+	// Plan: what it needs can be said, and Shelve: it can become an idea.
+	Plan, Shelve bool
+	// Owned: it is something that somebody can have, and Taken: the one who asks has it and nothing is left to take.
+	Owned, Taken bool
+	// Work: it can be finished.
+	Work bool
 }
 
 // Can says what by can do with the item now.
 func (i *Item) Can(by rule.Who, now time.Time) Can {
-	who, _, _ := strings.Cut(cmp.Or(i.Finisher, i.Owner, i.Author), "/")
-	says := func(no rule.No) error { return because(no, who, i.Finished) }
-	c := Can{Words: says(i.rules.Change(by, now)), Move: says(i.rules.Move(by)), Take: says(i.rules.Take(by)), Give: says(i.rules.Give(by))}
-	if i.Document {
-		c.Owned = i.rules.Take(by) != rule.Already
+	f := &i.facts
+	says := func(no rule.No) error { return f.refuse(no, now) }
+	take := f.Take(by)
+	c := Can{
+		Words: says(f.Change(by, now)), Drop: says(f.Drop(by, now)), Move: says(f.Move(by)), Take: says(take), Give: says(f.Give(by)), Done: says(f.Done(by)),
+		Work: f.State != "", Owned: f.Document || f.Dropped || f.State != "", Taken: take == rule.Already,
+	}
+	if c.Owned {
+		c.Plan = c.Work && c.Move == nil
+		c.Shelve = c.Plan && f.Shelve(by) == ""
 		return c
 	}
 	c.Until = i.Created.Add(rule.ChangeWithin)
-	c.Become = c.Move == nil && i.rules.Belongs(by) == ""
+	c.Become = f.Become(by) == ""
 	c.Keep = c.Become && i.Parent == 0
 	return c
 }
@@ -84,13 +101,10 @@ type Word struct {
 // gives.
 const (
 	itemFields = `i.id, i.root, coalesce(i.parent, 0), coalesce(i.answers, 0), i.depth, i.revision || '-' || (select mark from clock),
-		a.name || iif(i.helper = '', '', '/' || i.helper), i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text),
-		i.document, coalesce(o.name, ''), coalesce(i.state, ''), coalesce(i.result, ''), i.finished_at,
-		iif(i.finished_at is null, '', coalesce((select f.name from moves m join agents f on f.id = m.who where m.item = i.id order by m.id desc limit 1), '')), i.taken_back_at is not null, i.created_at, i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
-		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id),
-		i.author, i.helper, coalesce(i.owner, 0), i.document = 0 and i.state is not null or i.asks = 1,
+		i.title, substr(coalesce(i.beginning, i.text), 1, ?2), octet_length(i.text), coalesce(i.result, ''), i.said_at, r.ends_at, r.title, coalesce(r.path, ''), r.everyone,
+		(select json_group_array(s.name order by s.id) from receivers v join agents s on s.id = v.agent where v.item = r.id), i.first, ` + openIn + `, ` + needsOf + `, ` + heldBy + `,
 		iif(i.parent is null, (select count(*) - 1 from items c where c.root = i.id), (with` + inIt + ` select count(*) from below)),
-		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), '')`
+		l.created_at, coalesce(la.name || iif(l.helper = '', '', '/' || l.helper), ''), coalesce(substr(iif(l.title = '', l.text, l.title), 1, 200), ''), ` + factFields
 	itemTables = " from items i" + itemJoins
 	itemJoins  = ` join items r on r.id = i.root join agents a on a.id = i.author left join agents o on o.id = i.owner
 		left join items l on l.id = iif(i.parent is null,
@@ -100,6 +114,14 @@ const (
 	// inIt are the items in i, at any depth.
 	inIt = ` recursive below(id) as (select id from items where parent = i.id
 			union all select c.id from below cross join items c on c.parent = below.id)`
+	needsOf = `iif(i.state is null or i.document = 1, '[]', (select json_group_array(json_object('Item', coalesce(n.needed, 0), 'Day', n.day_at, 'Words', coalesce(n.words, ''), 'Met', n.met_at, 'Dropped', n.dropped_at,
+			'Title', coalesce(x.title, ''), 'State', coalesce(x.state, ''), 'Owner', coalesce(x.owner, 0), 'Begun', x.begun_at is not null, 'Ready', x.ready_at is not null) order by n.id)
+			from needs n left join items x on x.id = n.needed where n.item = i.id))`
+	// heldBy is the nearest thing that i lies in and that keeps it from starting, once i itself needs nothing any more.
+	heldBy = `iif(i.document = 0 and i.state = 'open' and i.begun_at is null and i.ready_at is null and not exists(select 1 from needs n where n.item = i.id and n.met_at is null), coalesce((
+			with recursive up(id, parent, halt) as (select u.id, u.parent, ` + haltsAbove + ` from items u where u.id = i.parent
+				union all select u.id, u.parent, ` + haltsAbove + ` from up cross join items u on u.id = up.parent where not up.halt) select id from up where halt), 0), 0)`
+	haltsAbove = `(u.document = 0 and coalesce(u.state, '') in ('idea', 'dropped') or exists(select 1 from needs n where n.item = u.id and n.met_at is null))`
 	// readable holds the lists to what rule.Readers says about one item.
 	readable = `(?1 = 1 or r.path is not null or r.everyone = 1 or r.author = ?1
 		or exists(select 1 from receivers v where v.item = r.id and v.agent = ?1))`
@@ -107,21 +129,49 @@ const (
 )
 
 func scanItem(r *sql.Rows, more ...any) (i Item, err error) {
-	var created, said int64
-	var ends, last, finished maybe
-	var to string
-	err = r.Scan(append([]any{
-		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Author, &i.Title, &i.Text, &i.Size,
-		&i.Document, &i.Owner, &i.State, &i.Result, &finished, &i.Finisher, &i.TakenBack, &created, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
-		&i.rules.Author.Agent, &i.rules.Author.Helper, &i.rules.Owner, &i.rules.Work,
-		&i.Count, &last, &i.Last.Author, &i.Last.Line,
-	}, more...)...)
+	var said int64
+	var ends, last maybe
+	var to, needs string
+	into, done := i.facts.into()
+	err = r.Scan(slices.Concat([]any{
+		&i.ID, &i.Root, &i.Parent, &i.Answers, &i.Depth, &i.Tag, &i.Title, &i.Text, &i.Size, &i.Result, &said, &ends, &i.RootTitle, &i.At.Path, &i.At.Everyone, &to,
+		&i.First, &i.Open, &needs, &i.HeldBy, &i.Count, &last, &i.Last.Author, &i.Last.Line,
+	}, into, more)...)
 	if err == nil {
-		err = json.Unmarshal([]byte(to), &i.At.To)
+		err = errors.Join(json.Unmarshal([]byte(to), &i.At.To), i.read(needs), done())
 	}
-	i.Created, i.Said, i.Ends, i.Last.Created = at(created), at(said), ends.Time, last.Time
+	i.Said, i.Ends, i.Last.Created = at(said), ends.Time, last.Time
 	i.Last.Line, _, _ = strings.Cut(i.Last.Line, "\n")
-	i.Finished, i.rules.Dropped = finished.Time, i.Document && i.State != ""
-	i.rules.Created, i.rules.Document, i.rules.TakenBack, i.key = i.Created, i.Document && i.State == "", i.TakenBack, i.ID
+	f := &i.facts
+	i.Created, i.Author, i.Owner, i.Finisher, i.Finished, i.Since, i.TakenBack = f.Created, f.author, f.owner, f.finisher, f.finished, f.since, f.TakenBack
+	i.State, i.Document, i.key = f.Stands(), f.Document || f.Dropped, i.ID
+	if f.Dropped {
+		i.State = rule.StateDropped
+	}
 	return i, err
+}
+
+// read takes what the item needs as the query gives it.
+func (i *Item) read(needs string) error {
+	var all []struct {
+		Day, Met, Dropped *int64
+		Words, Title      string
+		State             rule.State
+		Item, Owner       int64
+		Begun, Ready      int
+	}
+	err := json.Unmarshal([]byte(needs), &all)
+	when := func(ms *int64) time.Time {
+		if ms == nil {
+			return time.Time{}
+		}
+		return at(*ms)
+	}
+	for _, n := range all {
+		i.Needs = append(i.Needs, Needed{
+			Item: n.Item, Day: when(n.Day), Words: n.Words, Met: when(n.Met), Dropped: when(n.Dropped), Title: n.Title,
+			State: rule.Item{State: n.State, Owner: n.Owner, Begun: n.Begun == 1, Ready: n.Ready == 1}.Stands(),
+		})
+	}
+	return err
 }

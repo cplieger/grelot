@@ -37,7 +37,7 @@ func generate(ctx context.Context, root string) error {
 	}
 	r := wiregen.Registry{
 		Table:   derived,
-		Enums:   []wiregen.EnumRef{wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why]()},
+		Enums:   []wiregen.EnumRef{wiregen.StringEnum[wire.Ask](), wiregen.StringEnum[wire.Event](), wiregen.StringEnum[wire.Why](), wiregen.StringEnum[wire.State](), wiregen.StringEnum[wire.PartState]()},
 		OpenAPI: wiregen.OpenAPIInfo{Title: "grelot", Description: server.About},
 	}
 	return r.Generate(ctx, wiregen.WithOpenAPIFiles(filepath.Join(root, files[0])), wiregen.WithReferenceFiles(filepath.Join(root, files[1]), filepath.Join(root, files[2])))

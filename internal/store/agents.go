@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
@@ -30,6 +31,7 @@ type Agent struct {
 	SameCopy    []string // those where the one who asks has the same working copy
 	Follows     []string
 	FollowsItem []int64
+	Work        []Item // what it has and has not finished, as far as the one who asks can read it
 
 	ID              int64
 	MachineID       int64
@@ -125,7 +127,10 @@ func (s *Store) Who(ctx context.Context, reader int64, f Filter) ([]Agent, error
 			return nil, err
 		}
 		all, err := w.seenBy(ctx, reader, f.Name)
-		return f.fit(me, all), err
+		if all = f.fit(me, all); err == nil {
+			err = w.workOf(ctx, reader, all)
+		}
+		return all, err
 	})
 }
 
@@ -145,6 +150,21 @@ func (w work) seenBy(ctx context.Context, reader int64, name string) ([]Agent, e
 	}
 	all := []Agent{a}
 	return all, w.places(ctx, all, placesSeen+" and p.agent = ?2 order by p.path, p.item", reader, a.ID)
+}
+
+// workOf puts to each agent what it has to do, twenty pieces at most: what it has begun comes first.
+func (w work) workOf(ctx context.Context, reader int64, all []Agent) error {
+	for i := range all {
+		ids, err := each[int64](ctx, w, workOfAgent, reader, all[i].ID)
+		if err == nil && len(ids) > 0 {
+			all[i].Work, err = w.items(ctx, theseItems, list(ids), lineText)
+		}
+		if err != nil {
+			return err
+		}
+		slices.SortStableFunc(all[i].Work, func(a, b Item) int { return cmp.Compare(slices.Index(ids, a.ID), slices.Index(ids, b.ID)) })
+	}
+	return nil
 }
 
 // fit says what the agents have in common with me and leaves out who does not fit.
@@ -168,5 +188,6 @@ const (
 	placesSeen = `select p.agent, p.path, p.item, p.wakes, exists(select 1 from places m where m.agent = ?1 and m.copy = p.copy)
 		from places p join agents a on a.id = p.agent
 		where (p.item is null or exists(select 1 from items i join items r on r.id = i.root where i.id = p.item and (r.path is not null or r.everyone = 1)))`
-	placesOf = "select agent, path, item, wakes, 0 from places where agent = ? order by path, item"
+	workOfAgent = "select i.id from items i indexed by items_owner cross join items r on r.id = i.root where i.owner = ?2 and i.state in ('idea', 'open') and i.owner is not null and " + readable + " order by i.begun_at is null, i.id limit 20"
+	placesOf    = "select agent, path, item, wakes, 0 from places where agent = ? order by path, item"
 )

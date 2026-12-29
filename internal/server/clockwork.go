@@ -28,7 +28,7 @@ func (s *Server) Healthz() http.Handler {
 var errStopped = errors.New("nobody knows whether the last save is on the disk: the store has to be opened again")
 
 // Run lets the time pass for the store until ctx ends: once a minute it notes that the
-// server runs, ends names and messages whose time is over, and tells the store whom no
+// server runs, ends names and messages whose time is over, does for work what the time brings, and tells the store whom no
 // watcher can wake.
 func (s *Server) Run(ctx context.Context) error {
 	t := time.NewTicker(beat)
@@ -54,11 +54,12 @@ func (s *Server) pass(ctx context.Context) {
 	for _, n := range names {
 		s.log.InfoContext(ctx, "names.name.ended", "name", n.Name)
 	}
+	workErr := s.store.Due(ctx)
 	roots, rootErr := s.store.Sweep(ctx)
 	if len(roots) > 0 {
 		s.log.InfoContext(ctx, "items.sweep.done", "items", len(roots))
 	}
-	err = errors.Join(err, nameErr, rootErr, s.tell(ctx))
+	err = errors.Join(err, nameErr, workErr, rootErr, s.tell(ctx))
 	switch {
 	case ctx.Err() != nil: // the server stops
 		return

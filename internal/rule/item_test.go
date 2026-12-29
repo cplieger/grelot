@@ -19,7 +19,7 @@ func TestItem(t *testing.T) {
 	free := rule.Item{Author: byAnn, Document: true, Created: now.Add(-90 * 24 * time.Hour)}
 	taken := rule.Item{Author: byAnn, Created: now, TakenBack: true}
 	dropped := rule.Item{Author: byAnn, Dropped: true, Created: now}
-	work := rule.Item{Author: byAnn, Owner: byAnn.Agent, Work: true, Created: now}
+	question := rule.Item{Author: byAnn, Asks: true, Created: now}
 	for name, c := range map[string]struct {
 		item rule.Item
 		by   rule.Who
@@ -41,7 +41,7 @@ func TestItem(t *testing.T) {
 		"a document that nobody has, for the user":      {free, byUser, "", "", "", ""},
 		"what was taken back":                           {taken, byAnn, rule.WasTakenBack, rule.WasTakenBack, rule.NoDocument, rule.NoDocument},
 		"what somebody else took back":                  {taken, byEve, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
-		"work":                                          {work, byAnn, rule.NoMessage, rule.NoMessage, rule.NoDocument, rule.NoDocument},
+		"a question":                                    {question, byAnn, rule.NoMessage, rule.NoMessage, rule.NoDocument, rule.NoDocument},
 		"a document that was dropped, for who wrote it": {dropped, byAnn, rule.WasDropped, rule.WasDropped, "", rule.WasDropped},
 		"a document that was dropped, for anybody":      {dropped, byJoe, rule.WasDropped, rule.WasDropped, "", rule.WasDropped},
 		"a document that was dropped, for the user":     {dropped, byUser, rule.WasDropped, rule.WasDropped, "", rule.WasDropped},

@@ -200,7 +200,7 @@ func (a agent) send(ctx context.Context, method, path string, body any, more ...
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if method == "POST" && (path == "/api/items" || strings.HasSuffix(path, "/take") || strings.HasSuffix(path, "/give")) {
+	if method == "POST" && (path == "/api/items" || strings.HasSuffix(path, "/take") || strings.HasSuffix(path, "/give") || strings.HasSuffix(path, "/done")) {
 		req.Header.Set("Idempotency-Key", `"`+rand.Text()+`"`)
 		req.Header.Set("Wire-Version", wire.Version)
 	}

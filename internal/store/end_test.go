@@ -85,7 +85,7 @@ func TestSweep_documentInAMessage(t *testing.T) {
 		c := newCast(t)
 		root := c.work(c.post("ann", atX, "").Item.ID, "ann")
 		c.document("ann", store.Where{Inside: root}, "")
-		c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), root)
+		c.done("ann", root)
 		c.reply("eve", root, "well done")
 		if want := c.now().Add(14 * day); !c.ends(root).Equal(want) {
 			t.Errorf("finished work with a document in it ends at %v, want %v", c.ends(root), want)
@@ -156,7 +156,7 @@ func TestSweep(t *testing.T) {
 		if got := ends(); !got.IsZero() {
 			t.Errorf("with an open task in it, it ends %v", got)
 		}
-		c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), task)
+		c.done("eve", task)
 		if got, want := ends(), c.now().Add(14*day); !got.Equal(want) {
 			t.Errorf("with its only task done it ends %v, want %v", got, want)
 		}

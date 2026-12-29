@@ -16,6 +16,7 @@ create table agents(
   before text, taken_at integer, -- the session that had the name before, and when it lost it
   heard_at integer not null,
   described_at integer not null, reminded_at integer,
+  work_asked_at integer, -- when it was asked whether it still has its work
   asleep_at integer, -- since when nothing is there to wake it
   missed_at integer, -- the wake that brought no reaction
   turn_ends_at integer, -- of a turn that runs: when it counts no longer
@@ -53,13 +54,18 @@ create table items(
   owner integer references agents(id) on delete no action,
   document integer not null default 0 check(document in (0, 1)),
   state text check(state in ('idea', 'open', 'done', 'dropped')),
+  was text check(was in ('idea', 'open')), -- what finished work was before, and is when it is opened again
   first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
+  ready_at integer, -- since when open work can start: nothing it needs or lies in stands in the way
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
-  free_at integer, told_at integer, called_at integer, kept integer not null default 0 check(kept in (0, 1)),
+  free_at integer, -- since when nobody has it: a document, or unfinished work
+  told_at integer, -- when those who follow the place heard that it is free
+  called_at integer, user_at integer, -- of a root: when it was called out that nobody has it, and when the user was asked
+  kept integer not null default 0 check(kept in (0, 1)),
   left_over integer not null default 0 check(left_over in (0, 1)),
   taken_back_at integer,
   created_at integer not null, revision integer not null default 1,
@@ -75,7 +81,10 @@ create table items(
   check(path is null or everyone = 0),
   -- a document, work or a question: each has a rule of its own for who changes it and when it ends
   check(asks = 0 or (document = 0 and state is null)),
-  check(document = 0 or (keep is null and (state is null or (state = 'dropped' and owner is null))))
+  check(document = 0 or state is null or (state = 'dropped' and owner is null)),
+  check(keep is null or (document = 0 and state is null)),
+  check((finished_at is null) = (coalesce(state, 'open') in ('idea', 'open'))),
+  check(begun_at is null or owner is not null)
 ) strict;
 create index items_root on items(root);
 create index items_work on items(root, state, finished_at) where state is not null;
@@ -83,11 +92,18 @@ create index items_documents on items(root) where document = 1 and state is null
 create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;
 create index items_answers on items(answers) where answers is not null;
-create index items_path on items(path, id, said_at) where path is not null;
+create index items_path on items(path, id, said_at, state) where path is not null;
 create index items_everyone on items(everyone, id, said_at) where everyone = 1;
 create index items_author on items(author, id);
-create index items_owner on items(owner) where owner is not null;
-create index items_free on items(first desc, id) where state = 'open' and owner is null;
+create index items_owner on items(owner, state) where owner is not null;
+create index items_first on items(id) where first = 1 and state in ('idea', 'open');
+create index items_free on items(id) where state = 'open' and owner is null and ready_at is not null;
+create index items_free_in on items(root) where state = 'open' and owner is null and ready_at is not null;
+create index items_begun on items(root) where state = 'open' and begun_at is not null;
+create index items_unbegun on items(id) where state = 'open' and begun_at is null;
+create index items_called on items(called_at) where called_at is not null and user_at is null;
+create index items_untold on items(free_at) where free_at is not null and told_at is null;
+create index items_unowned on items(free_at) where free_at is not null and state in ('idea', 'open');
 create index items_ends on items(ends_at) where ends_at is not null;
 
 create table receivers(
@@ -115,6 +131,7 @@ create table needs(
   check((needed is not null) + (day_at is not null) + (words is not null) = 1)
 ) strict;
 create index needs_item on needs(item);
+create index needs_day on needs(day_at) where day_at is not null and met_at is null;
 create index needs_needed on needs(needed) where needed is not null;
 
 create table moves(

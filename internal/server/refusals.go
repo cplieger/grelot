@@ -45,11 +45,17 @@ var specs = map[errcode.Code]httpwire.Spec{
 	store.NotFollowed:     {Status: http.StatusNotFound, Remediation: "You do not follow this. Read what you follow at /api/me."},
 	store.NotYours:        {Status: http.StatusForbidden, Detail: facts, Remediation: "The agent that the detail names wrote it, or has it. Answer it instead."},
 	store.NotTaken:        {Status: http.StatusConflict, Remediation: "Nobody has this document now. Take it first."},
-	store.HasOwner:        {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has it. Ask for it in an answer."},
+	store.HasOwner:        {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has it, since that time. No message can wake it since idle_since, if that is given. Ask for it in an answer: only the agent and the user give it on."},
 	store.CannotRead:      {Status: http.StatusConflict, Remediation: "The agent that the field names cannot read it: it was sent to others."},
-	store.NoDocument:      {Status: http.StatusConflict, Remediation: "This is a message, and only a document belongs to somebody."},
-	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work or a question, and not a message."},
-	store.Dropped:         {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has dropped this document, at saved_at. Take it to bring it back."},
+	store.NoDocument:      {Status: http.StatusConflict, Remediation: "This is a message, and only work or a document belongs to somebody."},
+	store.NoMessage:       {Status: http.StatusConflict, Remediation: "This is work, a document or a question, and stays that. Only a message becomes something else."},
+	store.NoWork:          {Status: http.StatusConflict, Remediation: "This is no work: only that can be finished or needed. A field, if one is given, names the need."},
+	store.Begun:           {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has begun it, or work in it. Ask it to finish that or to give it on."},
+	store.Finished:        {Status: http.StatusConflict, Detail: facts, Remediation: "This work was finished at saved_at. Take it to open it again, or answer it."},
+	store.StillOpen:       {Status: http.StatusConflict, Detail: facts, Remediation: "The work in it that the detail lists is unfinished. It is finished with the last of that."},
+	store.AllFinished:     {Status: http.StatusConflict, Remediation: "It is done with all the work in it. Take one of that again, or put new work into it."},
+	store.Circle:          {Status: http.StatusConflict, Detail: facts, Remediation: "The work would wait for itself, along the items in the detail. Leave out one of these needs."},
+	store.Dropped:         {Status: http.StatusConflict, Detail: facts, Remediation: "The agent that the detail names has dropped this, at saved_at. Take it to bring it back."},
 	store.TakenBack:       {Status: http.StatusConflict, Remediation: "It was taken back. Post a new one."},
 	store.HourOver:        {Status: http.StatusConflict, Remediation: "A message can be changed or taken back for an hour. Answer it instead: that reaches everybody who had it."},
 	store.TooDeep:         {Status: http.StatusConflict, Detail: facts, Remediation: "Nothing lies deeper than the detail says, counted with all that lies in what is moved. Answer the item, or put this into one above."},
@@ -94,7 +100,7 @@ func refusal(err error, r *row) error {
 			out.Code = httpwire.CodeBadQuery
 		}
 		out.Fields = fieldsOf(e, e.Problem)
-	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NoItem:
+	case store.NoAgent, store.RepositoryTaken, store.CannotRead, store.NoItem, store.NoWork, store.OtherReaders:
 		out.Fields = fieldsOf(e, out.Code)
 	case store.Newer:
 		out.Code = httpwire.CodeStaleVersion
@@ -119,7 +125,7 @@ func fieldsOf(e *store.Error, c errcode.Code) []errcode.Field {
 func factsOf(e *store.Error) wire.Facts {
 	f := wire.Facts{
 		SeenAt: moment(e.Seen), FreeAt: moment(e.Free), EndedAt: moment(e.Ended), Until: moment(e.Until), TakenAt: moment(e.Taken), SavedAt: moment(e.Saved),
-		Name: e.Name, Here: e.Here,
+		Since: moment(e.Since), IdleSince: moment(e.Idle), Items: numbersOf(e.Items), Name: e.Name, Here: e.Here,
 	}
 	if e.Code == store.TooDeep {
 		f.Most = wire.Count(e.Most)

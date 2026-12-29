@@ -128,7 +128,8 @@ func TestChange_refused(t *testing.T) {
 	answer := c.reply("eve", private, "yes").Item.ID
 	helpers, err := c.Post(t.Context(), store.New{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Where: atX, Title: "t"})
 	ok(t, err)
-	work := c.work(c.post("ann", atX, "").Item.ID, "ann")
+	question := c.post("ann", atX, "").Item.ID
+	c.put("update items set asks = 1 where id = ?", question)
 	text := func(s string) *string { return &s }
 	for name, b := range map[string]struct {
 		e    store.Edit
@@ -142,7 +143,7 @@ func TestChange_refused(t *testing.T) {
 		"also not the user":               {store.Edit{By: c.by("user"), Item: private, Text: text("x")}, store.NotYours},
 		"a helper, what its parent wrote": {store.Edit{By: rule.Who{Agent: c.id["ann"], Helper: "scout"}, Item: private, Text: text("x")}, store.NotYours},
 		"what it cannot read":             {store.Edit{By: c.by("joe"), Item: private, Text: text("x")}, store.NoItem},
-		"work":                            {store.Edit{By: c.by("ann"), Item: work, Text: text("x")}, store.NoMessage},
+		"a question":                      {store.Edit{By: c.by("ann"), Item: question, Text: text("x")}, store.NoMessage},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := c.Change(t.Context(), b.e)

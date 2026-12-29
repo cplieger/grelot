@@ -75,10 +75,18 @@ func (c *cast) save(by string, id int64, text string) store.Posted {
 	return c.change(by, id, text)
 }
 
-// work turns an item into open work with an owner, as a later part will.
+// work turns an item into open work with an owner.
 func (c *cast) work(id int64, owner string) int64 {
 	c.t.Helper()
-	c.put("update items set state = 'open', owner = ? where id = ?", c.id[owner], id)
+	author := rule.Who{Agent: get[int64](c.home, "select author from items where id = ?", id)}
+	e := store.Edit{By: author, Item: id, State: rule.StateOpen}
+	if get[string](c.home, "select title from items where id = ?", id) == "" {
+		e.Title = new("a title")
+	}
+	if _, err := c.Change(c.t.Context(), e); err != nil {
+		c.t.Fatalf("make work of %d: %v", id, err)
+	}
+	c.hand("user", id, owner)
 	return id
 }
 

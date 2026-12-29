@@ -25,11 +25,17 @@ const (
 	NotFollowed     errcode.Code = "not_followed"    // the agent does not follow this
 	NotYours        errcode.Code = "not_yours"       // Name has it, or wrote it
 	NotTaken        errcode.Code = "not_taken"       // nobody has it
-	HasOwner        errcode.Code = "someone_has_it"  // Name does
+	HasOwner        errcode.Code = "someone_has_it"  // Name does, Since then. No message can wake it since Idle
 	CannotRead      errcode.Code = "cannot_read"     // the agent it names could not read it: Field
 	NoDocument      errcode.Code = "no_document"     // it is a message, and nobody can have it
-	NoMessage       errcode.Code = "no_message"      // it is work, or a question
-	Dropped         errcode.Code = "dropped"         // Name dropped the document, at Saved
+	NoMessage       errcode.Code = "no_message"      // it is work, a document or a question
+	NoWork          errcode.Code = "no_work"         // it is no work
+	Begun           errcode.Code = "begun"           // Name has begun it, or work in it
+	Finished        errcode.Code = "finished"        // Name finished it at Saved, or without a Name the last work in it did
+	StillOpen       errcode.Code = "still_open"      // the work Items in it is unfinished
+	AllFinished     errcode.Code = "all_finished"    // it is done with all the work in it, and has nothing to be taken again
+	Circle          errcode.Code = "circle"          // work would wait for itself, along Items
+	Dropped         errcode.Code = "dropped"         // Name dropped it, at Saved
 	TakenBack       errcode.Code = "taken_back"      // its author took it back
 	HourOver        errcode.Code = "hour_over"       // it can no longer be changed
 	Newer           errcode.Code = "newer"           // Name has saved it since
@@ -44,6 +50,8 @@ const (
 // to do with the refusal. Nothing in them repeats what the caller sent.
 type Facts struct {
 	Seen  time.Time // its last sign of life
+	Idle  time.Time // since when no message can wake it
+	Since time.Time // since when it has the item
 	Free  time.Time // when others can have the name, unless its agent gives a sign
 	Ended time.Time
 	Until time.Time // until when its agent can come back to the name
@@ -62,7 +70,8 @@ type Facts struct {
 type Error struct {
 	Code errcode.Code
 	Facts
-	Had []Had
+	Had   []Had
+	Items []int64
 }
 
 // Had is a name that a new session can take back: its agent had this tool on this

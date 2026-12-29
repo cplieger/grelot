@@ -27,21 +27,27 @@ type Edit struct {
 	By       rule.Who
 	Keep     time.Duration // how long a message stays after the last word in it
 	Item     int64
-	Document bool // a message becomes a document
+	Document bool       // a message becomes a document
+	State    rule.State // a message becomes work, [rule.StateOpen] or [rule.StateIdea], or an idea the one or the other
+	Needs    []Need     // of work, in the place of those it has. None at all is not the same as nil
+	First    *bool      // of work: it is given out before others
 }
 
 func (e *Edit) words() bool { return e.Title != nil || e.Text != nil || e.Document }
 
+// plans says whether it is about work.
+func (e *Edit) plans() bool { return e.State != "" || e.Needs != nil || e.First != nil }
+
 // may says whether it is up to whoever sends the change to make it.
 func (e *Edit) may(i rule.Item) rule.No {
-	if e.words() || e.Keep != 0 {
+	if e.words() || e.plans() || e.Keep != 0 {
 		return i.Belongs(e.By)
 	}
 	return i.Move(e.By)
 }
 
 // Change gives an item another title or text, makes a document of a message, or puts it somewhere
-// else, or says how long it stays. The same change sent again does nothing, unless another one came
+// else, or says how long it stays. It makes work of a message, and says what that needs. The same change sent again does nothing, unless another one came
 // in between. A new title or text is a word, and so is a new place.
 //
 // Who had read a message gets it once more, as it reached them, and who had not finds only the
@@ -54,7 +60,7 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.reached(ctx, e.By, e.Item)
 		if err == nil {
-			err = n.refuse(e.may(n.Item))
+			err = n.refuse(e.may(n.Item), w.time())
 		}
 		if err != nil {
 			return Posted{}, err
@@ -68,13 +74,14 @@ func (s *Store) Change(ctx context.Context, e Edit) (Posted, error) {
 			p.Item, err = w.as(ctx, n.id)
 			return p, err
 		}
+		was := n.Item
 		if err = w.allowed(&n, e); err == nil && e.From != "" && e.From != last.tag {
 			err = refuse(Newer, Facts{Name: last.by, Saved: at(last.at)})
 		}
 		if err != nil {
 			return Posted{}, err
 		}
-		return w.edit(ctx, n, e)
+		return w.edit(ctx, n, was, e)
 	})
 }
 
@@ -86,7 +93,9 @@ func (e *Edit) check() error {
 		return invalid("in", errcode.FieldDuplicate)
 	case e.To.Path != "":
 		return checkPath("path", e.To.Path)
-	case e.To.Item == 0 && e.Keep == 0 && !e.words():
+	case e.Document && e.State != "":
+		return invalid("document", errcode.FieldDuplicate)
+	case e.To.Item == 0 && e.Keep == 0 && !e.words() && !e.plans():
 		return invalid("", errcode.FieldRequired)
 	}
 	return nil
@@ -95,24 +104,52 @@ func (e *Edit) check() error {
 // allowed says whether an item can be changed in this way now. One that becomes a document is one
 // from here on, so that its text can be a longer one, at any time.
 func (w work) allowed(n *node, e Edit) error {
-	if e.Document && !n.Document && !n.TakenBack {
-		n.Document, n.Owner = true, e.By.Agent
+	if err := w.turns(n, e); err != nil {
+		return err
 	}
 	if e.To != (Spot{}) || e.Keep != 0 {
-		if err := n.refuse(n.Move(e.By)); err != nil {
+		if err := n.refuse(n.Move(e.By), w.time()); err != nil {
 			return err
 		}
 	}
-	if e.Keep != 0 && (n.Document || e.To.Item != 0 || e.To.Path == "" && n.parent != 0) {
+	if n.State == "" && (e.Needs != nil || e.First != nil) {
+		return invalid(map[bool]string{true: "needs", false: "first"}[e.Needs != nil], errcode.FieldUnknown)
+	}
+	if e.Keep != 0 && (n.holds || e.To.Item != 0 || e.To.Path == "" && n.parent != 0) {
 		return invalid("keep_ms", errcode.FieldUnknown)
 	}
 	if !e.words() {
 		return nil
 	}
-	if err := n.refuse(n.Change(e.By, w.time())); err != nil {
+	if err := n.refuse(n.Change(e.By, w.time()), w.time()); err != nil {
 		return err
 	}
 	return e.fits(n)
+}
+
+// turns makes a document or work of a message, or an idea of work, and work of an idea.
+func (w work) turns(n *node, e Edit) error {
+	switch {
+	case e.Document && !n.Document:
+		if err := n.refuse(n.Become(e.By), w.time()); err != nil {
+			return err
+		}
+		n.Document, n.Owner, n.holds = true, e.By.Agent, true
+	case e.State == "" || e.State == n.State:
+	case n.State == "":
+		if err := n.refuse(n.Become(e.By), w.time()); err != nil {
+			return err
+		}
+		n.State, n.holds = e.State, true
+	case e.State == rule.StateIdea:
+		if err := n.refuse(n.Shelve(e.By), w.time()); err != nil {
+			return err
+		}
+		n.State = e.State
+	default:
+		n.State = e.State
+	}
+	return nil
 }
 
 // fits says whether the new title and text can be the ones of an item.
@@ -125,7 +162,7 @@ func (e *Edit) fits(n *node) error {
 	switch {
 	case e.Text == nil:
 		return nil
-	case (n.answers != 0 || n.Document) && strings.TrimSpace(*e.Text) == "":
+	case (n.answers != 0 && n.State == "" || n.Document) && strings.TrimSpace(*e.Text) == "":
 		return invalid("text", errcode.FieldRequired)
 	}
 	return checkText(*e.Text, n.Document)
@@ -143,20 +180,26 @@ func (w work) lastChange(ctx context.Context, id int64) (c change, err error) {
 	return c, err
 }
 
-// edit makes the change. Each part of it says who hears of it.
-func (w work) edit(ctx context.Context, n node, e Edit) (p Posted, err error) {
+// edit makes the change of what an item was. Each part of it says who hears of it.
+func (w work) edit(ctx context.Context, n node, was rule.Item, e Edit) (p Posted, err error) {
+	v := &wave{by: e.By}
 	err = w.run(ctx, "update items set "+changedNow+" where id = ?1", n.id, w.now, e.By.Agent, orNull(e.From), orNull(e.Attempt))
-	if err == nil && e.words() {
-		p, err = w.reword(ctx, n, e)
+	if err == nil && (e.words() || n.State != was.State) {
+		p, err = w.reword(ctx, n, was, e)
+	}
+	if err == nil && e.plans() {
+		v.posted = p
+		err = w.replan(ctx, v, &n, was, e)
+		p = v.posted
 	}
 	if err == nil && e.To != (Spot{}) {
 		owner := n.hears(e.By, rule.Moved)
-		if slices.ContainsFunc(p.Woken, func(t Told) bool { return t.Agent == n.Owner }) { // of the same change
+		if p.wakes(n.Owner) { // of the same change
 			owner = nil
 		}
 		var there Posted
 		there, err = w.put(ctx, &n, e.By, e.To, owner)
-		p.Woken, p.Quiet = append(p.Woken, there.Woken...), append(p.Quiet, there.Quiet...)
+		p.also(there)
 	}
 	if err == nil && e.Keep != 0 {
 		err = w.run(ctx, "update items set keep = ? where id = ?", millis(e.Keep), n.id)
@@ -171,19 +214,65 @@ func (w work) edit(ctx context.Context, n node, e Edit) (p Posted, err error) {
 	return p, err
 }
 
+// wakes says whether an agent is woken by it.
+func (p *Posted) wakes(agent int64) bool {
+	return slices.ContainsFunc(p.Woken, func(t Told) bool { return t.Agent == agent })
+}
+
+// replan makes work of what was none, gives it another state, says what it needs and whether it comes
+// first, and works out what follows. Whoever has begun it and lets it wait for something new has not begun
+// it any more, and hears when it can start. Who has it hears what somebody else changes.
+func (w work) replan(ctx context.Context, v *wave, n *node, was rule.Item, e Edit) (err error) {
+	switch {
+	case was.State == "":
+		err = w.becomes(ctx, n.id, n.State)
+	case n.State != was.State:
+		err = w.run(ctx, "update items set state = ?2, ready_at = null, told_at = null where id = ?1", n.id, n.State)
+	}
+	if err == nil && e.First != nil {
+		err = w.run(ctx, "update items set first = ? where id = ?", *e.First, n.id)
+	}
+	if err == nil && e.Needs != nil {
+		err = w.newNeeds(ctx, n, e)
+	}
+	if err == nil {
+		err = w.refresh(ctx, v, n.id)
+	}
+	if err == nil && n.State != was.State { // all the work in it can be finished already
+		err = w.settled(ctx, v, n.id)
+	}
+	if err == nil && was.State == "" {
+		err = w.settle(ctx, v, n.id)
+	}
+	if owner := n.hears(e.By, rule.Changed); err == nil && owner != nil && !v.posted.wakes(n.Owner) {
+		err = w.spread(ctx, v, n.id, owner)
+	}
+	return err
+}
+
+func (w work) newNeeds(ctx context.Context, n *node, e Edit) error {
+	err := w.need(ctx, e.By, n.id, n.readers, e.Needs, "needs", nil)
+	if err == nil {
+		err = w.circle(ctx, knot{item: n.id})
+	}
+	if err == nil && n.Owner == e.By.Agent {
+		err = w.run(ctx, "update items set begun_at = null where id = ?1 and begun_at is not null and exists(select 1 from needs where item = ?1 and met_at is null)", n.id)
+	}
+	return err
+}
+
 // reword gives an item its new title and text, and makes it a document where it becomes one.
-func (w work) reword(ctx context.Context, n node, e Edit) (Posted, error) {
+func (w work) reword(ctx context.Context, n node, was rule.Item, e Edit) (Posted, error) {
 	var hadTitle, hadText string
-	var was bool // a document
-	_, err := scanned(ctx, w, []any{&hadTitle, &hadText, &was}, "select title, text, document from items where id = ?", n.id)
+	_, err := scanned(ctx, w, []any{&hadTitle, &hadText}, "select title, text from items where id = ?", n.id)
 	if err != nil {
 		return Posted{}, err
 	}
 	title, text := *cmp.Or(e.Title, &hadTitle), *cmp.Or(e.Text, &hadText)
 	switch {
-	case n.Document && title == "":
+	case n.holds && title == "":
 		return Posted{}, invalid("title", errcode.FieldRequired)
-	case title == hadTitle && text == hadText && n.Document == was:
+	case title == hadTitle && text == hadText && n.Document == was.Document:
 		return Posted{}, nil
 	}
 	err = w.run(ctx, "update items set title = ?2, text = ?3, document = ?4, owner = ?5, keep = iif(?4, null, keep) where id = ?1", n.id, title, text, n.Document, orNull(n.Owner))
@@ -194,7 +283,7 @@ func (w work) reword(ctx context.Context, n node, e Edit) (Posted, error) {
 		return Posted{}, err
 	}
 	names := append(rule.Names(title), rule.Names(text)...)
-	if n.Document {
+	if n.holds {
 		before := append(rule.Names(hadTitle), rule.Names(hadText)...)
 		names = slices.DeleteFunc(names, func(name string) bool { return slices.Contains(before, name) })
 	}
@@ -203,7 +292,7 @@ func (w work) reword(ctx context.Context, n node, e Edit) (Posted, error) {
 		return Posted{}, err
 	}
 	news, cannot := rule.Event{By: e.By, Named: calls.who, Readers: n.readers}.Heard()
-	if n.Document {
+	if n.holds {
 		news, err = w.redraft(ctx, n, e.By, news)
 	} else {
 		news, err = w.rewrite(ctx, n, news)
@@ -219,7 +308,7 @@ func (w work) word(ctx context.Context, root int64) error {
 	return w.run(ctx, "update items set said_at = ? where id = ?", w.now, root)
 }
 
-// redraft says who hears that a document was saved, of those it calls now and did not call in the
+// redraft says who hears that a document or work was saved, of those it calls now and did not call in the
 // state before.
 func (w work) redraft(ctx context.Context, n node, by rule.Who, called []rule.News) ([]rule.News, error) {
 	before, err := each[int64](ctx, w, "select agent from news where item = ? and why = ?", n.id, rule.Named)
@@ -286,20 +375,22 @@ func reread(before []had, called []rule.News) (news, kept []rule.News) {
 
 // Drop takes a message back: its title and text are gone, and the answers of others stay. Who had
 // read it hears that, as it reached them. Who had not never hears of it. A document loses nothing:
-// see [work.dropDocument].
+// see [work.dropDocument]. Work is dropped with all that is unfinished in it.
 func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) (Posted, error) {
-	if reason != "" {
-		if err := oneLine("why", reason, rule.MaxDescription); err != nil {
-			return Posted{}, err
-		}
+	if err := maybeLine("why", reason); err != nil {
+		return Posted{}, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
 		n, err := w.reached(ctx, by, id)
 		if err == nil {
-			err = n.refuse(n.Change(by, w.time()))
+			err = n.refuse(n.Drop(by, w.time()), w.time())
 		}
-		if err == nil && n.Document {
+		switch {
+		case err != nil:
+		case n.Document:
 			return w.dropDocument(ctx, n, by, reason)
+		case n.State != "":
+			return w.dropWork(ctx, n, by, reason)
 		}
 		if err == nil {
 			err = w.run(ctx, "update items set taken_back_at = ?2, title = '', text = '', "+changedNow+" where id = ?1", id, w.now, by.Agent, nil, nil)
@@ -311,7 +402,7 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) 
 		if err != nil {
 			return Posted{}, err
 		}
-		return w.tell(ctx, n.id, n.root, news, nil, people{})
+		return w.tell(ctx, n.id, n.root, news, people{})
 	})
 }
 
@@ -341,12 +432,12 @@ func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason stri
 	for i := range news {
 		news[i].Why = rule.Dropped
 	}
-	return w.tell(ctx, n.id, n.root, append(owner, news...), nil, people{})
+	return w.tell(ctx, n.id, n.root, append(owner, news...), people{})
 }
 
-// note writes down what somebody did with an item.
+// note writes down what somebody did with an item, or nobody when it came by itself.
 func (w work) note(ctx context.Context, item int64, by rule.Who, what, words string) error {
-	return w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", item, w.now, by.Agent, what, words)
+	return w.run(ctx, "insert into moves(item, happened_at, who, what, words) values(?, ?, ?, ?, ?)", item, w.now, orNull(by.Agent), what, words)
 }
 
 // recall takes a message out of every inbox, and says who hears of that.

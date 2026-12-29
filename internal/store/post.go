@@ -32,6 +32,10 @@ type New struct {
 	Last  Last
 	// Document: it is no message but a document, and its author has it.
 	Document bool
+	State    rule.State // [rule.StateOpen] for work, or [rule.StateIdea]
+	First    bool       // it is given out before other work
+	Needs    []Need
+	Inside   []Piece // what comes with it, in the same save
 }
 
 // Reply is something to say to an item.
@@ -50,6 +54,12 @@ type Posted struct {
 	Missing []string // who is called, or would have heard of it, and is not there any more
 	Item    Item     // as it is now
 	Again   bool     // this change was saved before, and nothing happened now
+
+	Numbers  map[string]int64 // of the parts that came with it, by their words
+	Finished []int64          // work that was finished with the last work in it
+	Starts   []int64          // work of the one who did it that can start now
+	AtWork   []Worker         // who else is at work at the place of what was taken
+	Waiting  []Item           // when nothing was free: what waits
 }
 
 // Told is one who hears of an item.
@@ -81,21 +91,63 @@ func (w work) post(ctx context.Context, n New) (Posted, error) {
 	if err != nil {
 		return Posted{}, err
 	}
-	calls, err := w.called(ctx, append(rule.Names(n.Title), rule.Names(n.Text)...))
+	names := append(rule.Names(n.Title), rule.Names(n.Text)...)
+	for i := range n.Inside {
+		names = slices.Concat(names, rule.Names(n.Inside[i].Title), rule.Names(n.Inside[i].Text))
+	}
+	calls, err := w.called(ctx, names)
 	if err != nil {
 		return Posted{}, err
 	}
+	var fresh planted
 	if n.Where.Inside == 0 {
-		return w.postAt(ctx, me, n, calls)
+		fresh, err = w.postAt(ctx, me, n, &calls)
+	} else {
+		var in node
+		if in, err = w.item(ctx, n.By.Agent, n.Where.Inside); err != nil {
+			return Posted{}, err
+		}
+		if in.depth == rule.MaxDepth {
+			return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
+		}
+		fresh, err = w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, document: n.Document, first: n.First, parent: in.id, depth: in.depth + 1}, calls)
 	}
-	in, err := w.item(ctx, n.By.Agent, n.Where.Inside)
 	if err != nil {
 		return Posted{}, err
 	}
-	if in.depth == rule.MaxDepth {
-		return Posted{}, refuse(TooDeep, Facts{Most: rule.MaxDepth})
+	owners, err := w.owners(ctx, fresh.event.Readers, n.Inside)
+	if err != nil {
+		return Posted{}, err
 	}
-	return w.add(ctx, in, leaf{by: n.By, title: n.Title, text: n.Text, document: n.Document, parent: in.id, depth: in.depth + 1}, calls)
+	for i := range n.Inside {
+		if p := &n.Inside[i]; p.Owner != "" && !p.State.Finished() {
+			fresh.event.Owns = append(fresh.event.Owns, rule.Who{Agent: owners[p.Owner]})
+		}
+	}
+	return w.grown(ctx, fresh, &n, owners, calls)
+}
+
+// grown makes a new item what it is meant to be, and then tells it to those who hear of it.
+func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[string]int64, calls people) (Posted, error) {
+	v := &wave{by: n.By}
+	news, cannot := fresh.event.Heard()
+	p, err := w.told(ctx, fresh.id, news, cannot, calls)
+	if err != nil {
+		return p, err
+	}
+	v.posted.Woken = p.Woken // who hears of the new item knows that what it lies in is open again
+	if n.State != "" || len(n.Inside) > 0 {
+		err = w.plant(ctx, v, fresh, n, owners)
+		if err != nil {
+			return p, err
+		}
+		p.also(v.posted)
+		p.Numbers = v.posted.Numbers
+	}
+	if err = w.reckon(ctx, fresh.root); err == nil {
+		p.Item, err = w.as(ctx, fresh.id)
+	}
+	return p, err
 }
 
 // Reply says something to an item. An answer to an answer lies beside it.
@@ -118,16 +170,24 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 		if err != nil {
 			return Posted{}, err
 		}
-		l := leaf{by: r.By, text: r.Text, answers: to.id, parent: to.id, depth: to.depth + 1}
-		if to.answers != 0 && !to.holds && to.parent != 0 || to.depth == rule.MaxDepth { // an answer that was moved can be a root
-			l.parent, l.depth = to.parent, to.depth
+		fresh, err := w.add(ctx, to, r.leaf(&to), calls)
+		if err != nil {
+			return Posted{}, err
 		}
-		p, err := w.add(ctx, to, l, calls)
+		p, err := w.grown(ctx, fresh, &New{By: r.By}, nil, calls)
 		if err != nil {
 			return Posted{}, err
 		}
 		return r.Last.ran(ctx, w, r.By, p)
 	})
+}
+
+func (r *Reply) leaf(to *node) leaf {
+	l := leaf{by: r.By, text: r.Text, answers: to.id, parent: to.id, depth: to.depth + 1}
+	if to.answers != 0 && !to.holds && to.parent != 0 || to.depth == rule.MaxDepth { // an answer that was moved can be a root
+		l.parent, l.depth = to.parent, to.depth
+	}
+	return l
 }
 
 func (n *New) check() error {
@@ -140,10 +200,19 @@ func (n *New) check() error {
 	switch {
 	case n.Keep < 0:
 		return invalid("keep_ms", errcode.FieldMalformed)
-	case n.Keep > 0 && (n.Where.Inside != 0 || n.Document): // it stays as long as what it lies in, or until it is dropped
+	case n.Document && n.State != "":
+		return invalid("document", errcode.FieldDuplicate)
+	case n.State == "" && n.Needs != nil:
+		return invalid("needs", errcode.FieldUnknown)
+	case n.State == "" && n.First:
+		return invalid("first", errcode.FieldUnknown)
+	case n.Keep > 0 && (n.Where.Inside != 0 || n.Document || n.State != ""): // it stays as long as what it lies in, or until it is dropped
 		return invalid("keep_ms", errcode.FieldUnknown)
 	}
-	return checkText(n.Text, n.Document)
+	if err := checkText(n.Text, n.Document); err != nil {
+		return err
+	}
+	return n.checkTree()
 }
 
 // check refuses all but one place.
@@ -201,34 +270,30 @@ func (w work) newAt(ctx context.Context, path string, by rule.Who, named []rule.
 }
 
 // postAt makes a new root.
-func (w work) postAt(ctx context.Context, me Agent, n New, calls people) (Posted, error) {
+func (w work) postAt(ctx context.Context, me Agent, n New, calls *people) (planted, error) {
 	e := rule.Event{By: n.By, Named: calls.who, Readers: rule.Readers{Everybody: true}}
 	var err error
 	switch {
 	case n.Where.Path != "":
 		e, err = w.newAt(ctx, n.Where.Path, n.By, calls.who)
 	case n.Where.Everyone:
-		e.Sent, err = each[int64](ctx, w, "select id from agents where id > 1 and ended_at is null order by name")
+		e.Sent, err = each[int64](ctx, w, everybody)
 	default:
-		e.Sent, err = w.receivers(ctx, me, n.Where, &calls)
+		e.Sent, err = w.receivers(ctx, me, n.Where, calls)
 		e.Readers = rule.Readers{Author: me.ID, Sent: e.Sent}
 	}
 	if err != nil {
-		return Posted{}, err
+		return planted{}, err
 	}
-	id, _, err := one[int64](ctx, w, `insert into items(root, author, helper, path, everyone, title, text, keep, said_at, created_at, document, owner)
-		values(0, ?1, ?, ?, ?, ?, ?, ?, ?8, ?8, ?9, iif(?9, ?1, null)) returning id`, n.By.Agent, n.By.Helper, orNull(n.Where.Path), n.Where.Everyone, n.Title, n.Text, orNull(millis(n.Keep)), w.now, n.Document)
+	id, _, err := one[int64](ctx, w, `insert into items(root, author, helper, path, everyone, title, text, keep, said_at, created_at, document, owner, first)
+		values(0, ?1, ?, ?, ?, ?, ?, ?, ?8, ?8, ?9, iif(?9, ?1, null), ?) returning id`, n.By.Agent, n.By.Helper, orNull(n.Where.Path), n.Where.Everyone, n.Title, n.Text, orNull(millis(n.Keep)), w.now, n.Document, n.First)
 	if err == nil {
 		err = w.run(ctx, "update items set root = id where id = ?", id)
 	}
 	if err == nil && !e.Readers.Everybody {
 		err = w.run(ctx, "insert into receivers(item, agent) select ?, value from json_each(?)", id, list(e.Sent))
 	}
-	if err != nil {
-		return Posted{}, err
-	}
-	news, cannot := e.Heard()
-	return w.tell(ctx, id, id, news, cannot, calls)
+	return planted{event: e, id: id, root: id}, err
 }
 
 // around lists who follows a path or something above it, or who works there.
@@ -274,6 +339,7 @@ type leaf struct {
 	answers  int64
 	depth    int
 	document bool
+	first    bool
 }
 
 // newIn is an item that is new in another, and those who may have to hear of it.
@@ -292,24 +358,20 @@ func (w work) newIn(ctx context.Context, in node, by rule.Who, named []rule.Who)
 
 // add puts an item inside another. to is the one it was said to, which is the one
 // it lies in, or lies beside it.
-func (w work) add(ctx context.Context, to node, l leaf, calls people) (Posted, error) {
+func (w work) add(ctx context.Context, to node, l leaf, calls people) (planted, error) {
 	e, err := w.newIn(ctx, to, l.by, calls.who)
 	if err != nil {
-		return Posted{}, err
+		return planted{}, err
 	}
 	if l.answers != 0 {
 		e.Answered = []rule.Who{to.Author}
 	}
-	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner)
-		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null)) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document)
+	id, _, err := one[int64](ctx, w, `insert into items(root, parent, answers, depth, author, helper, title, text, said_at, created_at, document, owner, first)
+		values(?, ?, ?, ?, ?5, ?, ?, ?, ?9, ?9, ?10, iif(?10, ?5, null), ?) returning id`, to.root, l.parent, orNull(l.answers), l.depth, l.by.Agent, l.by.Helper, l.title, l.text, w.now, l.document, l.first)
 	if err == nil {
 		err = w.word(ctx, to.root)
 	}
-	if err != nil {
-		return Posted{}, err
-	}
-	news, cannot := e.Heard()
-	return w.tell(ctx, id, to.root, news, cannot, calls)
+	return planted{event: e, id: id, root: to.root, depth: l.depth}, err
 }
 
 const (

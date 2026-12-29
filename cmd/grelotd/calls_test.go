@@ -360,6 +360,48 @@ var calls = map[string]struct{ works, refused func(*testing.T, cast) }{
 			c.eve.refused("idempotency_key_required", "POST", itemPath(d, "/take"), nil, header{"Idempotency-Key", ""})
 		},
 	},
+	"items.free.take": {
+		func(t *testing.T, c cast) {
+			task := func(in wire.Number, needs ...wire.Need) wire.Number {
+				return c.ann.post(wire.NewItem{In: in, Title: "a task", Task: true, Needs: needs}).Item.ID
+			}
+			w := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "the work", Task: true}).Item.ID
+			one := task(w)
+			two := task(w, wire.Need{Item: one})
+			got := ask[wire.Taken](c.eve, "POST", "/api/items/take", wire.TakeFree{Below: "/workspace"})
+			if got.Item == nil || got.Item.ID != one || got.Item.State != wire.StateTaken || got.Item.Owner != "eve" || got.Status == nil || got.Status.Name != "eve" {
+				t.Errorf("taken: %+v", got.Item)
+			}
+			none := ask[wire.Taken](c.ann, "POST", "/api/items/take", wire.TakeFree{})
+			if none.Item != nil || len(none.AtWork) != 1 || none.AtWork[0] != (wire.Worker{Name: "eve", Item: one}) || len(none.Waiting) != 1 || none.Waiting[0].ID != two || none.Waiting[0].Needs[0].Item != one {
+				t.Errorf("nothing is free: %+v", none)
+			}
+		},
+		func(t *testing.T, c cast) {
+			field(t, c.ann.refused("invalid_body", "POST", "/api/items/take", wire.TakeFree{Below: "x"}), "below", "malformed")
+			c.ann.refused("idempotency_key_required", "POST", "/api/items/take", wire.TakeFree{}, header{"Idempotency-Key", ""})
+		},
+	},
+	"items.done": {
+		func(t *testing.T, c cast) {
+			w := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "the work", Task: true, Inside: wire.Parts{{Word: "a", Title: "a part", State: wire.PartOpen}}})
+			p := ask[wire.Posted](c.eve, "POST", itemPath(w.Parts[0].ID, "/done"), wire.DoneItem{Result: "it works"})
+			if p.Item.State != wire.StateDone || p.Item.FinishedBy != "eve" || p.Item.Result != "it works" || len(p.Finished) != 1 || p.Finished[0] != w.Item.ID {
+				t.Errorf("done: %+v", p)
+			}
+			if in := c.ann.inbox(); len(in.News) != 1 || in.News[0].Why != "finishes" || in.News[0].Item.ID != w.Item.ID {
+				t.Errorf("who wrote the work finds %+v", in.News)
+			}
+		},
+		func(t *testing.T, c cast) {
+			w := c.ann.post(wire.NewItem{Path: "/workspace/x", Title: "the work", Task: true, Inside: wire.Parts{{Word: "a", Title: "a part", State: wire.PartOpen}}})
+			if r := c.ann.refused("still_open", "POST", itemPath(w.Item.ID, "/done"), wire.DoneItem{Result: "x"}); len(r.facts.Items) != 1 || r.facts.Items[0] != w.Parts[0].ID {
+				t.Errorf("the refusal says %+v", r.facts)
+			}
+			field(t, c.ann.refused("invalid_body", "POST", itemPath(w.Parts[0].ID, "/done"), wire.DoneItem{}), "result", "range")
+			c.ann.refused("no_work", "POST", itemPath(c.ann.post(wire.NewItem{Path: "/workspace/x"}).Item.ID, "/done"), wire.DoneItem{Result: "x"})
+		},
+	},
 	"items.give": {
 		func(t *testing.T, c cast) {
 			d := c.ann.post(wire.NewItem{Path: "/workspace/x", Document: true}).Item.ID
