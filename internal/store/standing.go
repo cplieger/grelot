@@ -17,7 +17,7 @@ type Standing struct {
 	New  Unread
 	// Old: what it says about itself is [rule.StillTrue] old. Does it still hold?
 	Old bool
-	// Work is how much it has begun [rule.StillTrue] ago or longer. Does it still have that?
+	// Work is how much open work it has had for [rule.StillTrue] or longer. Does that still hold?
 	Work int
 }
 
@@ -41,7 +41,7 @@ func (l Last) ran(ctx context.Context, w work, by rule.Who, p Posted) (Posted, e
 }
 
 // Standing says how an agent stands. With ask it is asked about an old description,
-// once for each it has given, and about work it has begun long ago, once a day.
+// once for each it has given, and about work it has had for long, once a day.
 func (s *Store) Standing(ctx context.Context, agent int64, ask bool) (Standing, error) {
 	var due bool
 	st, err := seen(ctx, s, func(ctx context.Context, w work) (st Standing, err error) {
@@ -84,5 +84,5 @@ func (w work) remind(ctx context.Context, agent int64, s *Standing) (err error) 
 	return err
 }
 
-// oldWork counts what the agent ?1 has begun at ?2 - ?3 or before.
-const oldWork = "(select count(*) from items i indexed by items_owner where i.owner = ?1 and i.state = 'open' and i.begun_at <= ?2 - ?3)"
+// oldWork counts the open work that the agent ?1 has had since ?2 - ?3 or before.
+const oldWork = "(select count(*) from items i indexed by items_owner where i.owner = ?1 and i.state = 'open' and " + ownedSince + " <= ?2 - ?3)"

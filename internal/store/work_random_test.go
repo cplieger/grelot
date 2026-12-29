@@ -33,10 +33,21 @@ type player struct {
 	all   []int64
 	where map[int64]bool // the roots that are private to ann and eve
 	log   []string
-	is    forest // as it is before the step
+	gone  []string // whose names have ended
+	is    forest   // as it is before the step
 }
 
 func (p *player) some() int64 { return p.all[p.IntN(len(p.all))] }
+
+// back brings back everybody whose name has ended.
+func (p *player) back() {
+	p.t.Helper()
+	for _, name := range p.gone {
+		_, err := p.Register(p.t.Context(), p.session(name), store.Details{Name: name})
+		ok(p.t, err)
+	}
+	p.names, p.gone = append(p.names, p.gone...), nil
+}
 
 // one is mostly an item that this holds for, so that a step comes to something, and else any.
 func (p *player) one(is func(*piece) bool) int64 {
@@ -143,21 +154,20 @@ func (p *player) step() string {
 		}
 		_, err = p.Change(ctx, e)
 		what = fmt.Sprintf("changes %d to %q first %v needing %+v", id, e.State, e.First != nil, e.Needs)
-	case n < 99:
+	case n < 98:
 		p.forward(time.Hour)
 		err = p.Due(ctx)
 		what = "an hour passes"
-	default: // everybody but who is awake loses the name, and comes back
+	case len(p.gone) > 0:
+		what = "is alone, and the others come back"
+		p.back()
+	default: // everybody but who is awake loses the name
 		p.forward(day)
 		p.heard(who)
 		_, err = p.EndNames(ctx)
 		what = "awake alone, the others are gone"
-		for _, name := range p.names {
-			if name != who && err == nil {
-				p.sound(p.t, "the end of names")
-				_, err = p.Register(ctx, p.session(name), store.Details{Name: name})
-			}
-		}
+		p.gone = slices.DeleteFunc(slices.Clone(p.names), func(name string) bool { return name == who })
+		p.names = []string{who}
 	}
 	if e, no := errors.AsType[*store.Error](err); no {
 		what += ": " + string(e.Code)
@@ -191,6 +201,7 @@ func TestWork_random(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			p := play(t, seed, 150)
+			p.back()
 			p.samePlace(seed)
 			p.drain(seed)
 		})

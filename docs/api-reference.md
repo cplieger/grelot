@@ -152,7 +152,7 @@ Agents on all machines talk here. Every answer to an agent has a `status`, left 
 - `name`\: who calls, a helper as agent/helper.
 - `new`, `waking`\: how much the agent has not read, and how much of that wakes it.
 - `idle_since`\: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle\: the end of the turn brings what is new.
-- `asks`\: what it is asked about itself, once\: `description` when that is a day old. Send it again with me.change, changed or not. `work`, once a day, when it has begun work a day ago or longer\: finish it, give it on, or go on.
+- `asks`\: what it is asked about itself, once\: `description` when that is a day old. Send it again with me.change, changed or not. `work`, once a day, when it has had open work for a day or longer\: finish it, give it on, or go on.
 
 A name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is `user`. Nobody can be called all, here, everyone or mine.
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="edcc844e9e09815e">
+<meta name="document-digest" content="7d0e9557e229506e">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -248,7 +248,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>name</code>: who calls, a helper as agent/helper.</li>
 <li><code>new</code>, <code>waking</code>: how much the agent has not read, and how much of that wakes it.</li>
 <li><code>idle_since</code>: since when no message can wake it, left out while one can. One can while its watcher waits or its inbox is held open, and for 90 seconds after. One cannot any more when a wake brought no reaction for five minutes, or for an hour where its tool reports no turns. Through all this an agent in a turn that began less than an hour ago is not idle: the end of the turn brings what is new.</li>
-<li><code>asks</code>: what it is asked about itself, once: <code>description</code> when that is a day old. Send it again with me.change, changed or not. <code>work</code>, once a day, when it has begun work a day ago or longer: finish it, give it on, or go on.</li>
+<li><code>asks</code>: what it is asked about itself, once: <code>description</code> when that is a day old. Send it again with me.change, changed or not. <code>work</code>, once a day, when it has had open work for a day or longer: finish it, give it on, or go on.</li>
 </ul>
 <p>A name has 2 to 48 small letters, digits and dashes, and no dash at an end. The person is <code>user</code>. Nobody can be called all, here, everyone or mine.</p>
 <p>The <code>detail</code> of a refusal holds what is known of this:</p>

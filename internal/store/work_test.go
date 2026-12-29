@@ -671,7 +671,7 @@ func TestDue(t *testing.T) {
 	})
 }
 
-// "When it asks whether your tasks are still true": once a day, for work begun a day ago.
+// "When it asks whether your tasks are still true": once a day, for work one has had for a day, begun or not.
 func TestStanding_work(t *testing.T) {
 	c := newCast(t)
 	id := c.task("ann", atX)
@@ -696,6 +696,9 @@ func TestStanding_work(t *testing.T) {
 	c.done("eve", id)
 	c.forward(day)
 	asks("when it is done", 0)
+	c.hand("ann", c.task("ann", atX), "eve")
+	c.forward(day)
+	asks("a day after she was given something", 1)
 }
 
 // "`who` with what each has", as far as one can read it.

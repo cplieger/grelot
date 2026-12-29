@@ -143,7 +143,9 @@ const (
 			i.document = 1 and i.state is null, i.document = 1 and i.state is not null, iif(i.document = 1, '', coalesce(i.state, '')), i.asks = 1,
 			i.taken_back_at is not null, i.begun_at is not null, i.ready_at is not null, ` + openNumbers + `, ` + closedNow + `, ` + busyIn + `,
 			i.created_at, iif(i.finished_at is null, '', coalesce((select f.name from moves m left join agents f on f.id = m.who where m.item = i.id order by m.id desc limit 1), '')), i.finished_at,
-			iif(i.owner is null, null, coalesce(i.begun_at, (select max(m.happened_at) from moves m where m.item = i.id and m.what in ('taken', 'given', 'opened')), i.created_at)), coalesce(o.missed_at, o.asleep_at), o.turn_ends_at`
+			iif(i.owner is null, null, ` + ownedSince + `), coalesce(o.missed_at, o.asleep_at), o.turn_ends_at`
+	// ownedSince is since when the owner of an item has it.
+	ownedSince = "coalesce(i.begun_at, (select max(m.happened_at) from moves m where m.item = i.id and m.what in ('taken', 'given', 'opened')), i.created_at)"
 	// openIn counts the unfinished work in an item. Of one that lies in another only where it is work.
 	openIn = `iif(i.parent is null, (select count(*) from items c indexed by items_work where c.root = i.id and c.state in ('idea', 'open') and c.id <> i.id),
 			iif(i.state is null or i.document = 1, 0, (with` + inIt + ` select count(*) from below cross join items c on c.id = below.id where c.state in ('idea', 'open'))))`

@@ -132,7 +132,7 @@ type Status struct {
 // Ask is something an agent is asked: does it still hold?
 type Ask string
 
-// What it can be asked for: what it says about itself, and the work it has begun a day ago or longer.
+// What it can be asked for: what it says about itself, and the open work it has had for a day or longer.
 const (
 	AskDescription Ask = "description"
 	AskWork        Ask = "work"
