@@ -323,6 +323,12 @@ func TestWaking_questions(t *testing.T) {
 			}
 		}
 	}
+	drop := func(name string, item int64) does { // the item that was posted so long after the question
+		return func(c *cast, q int64, by func(string) rule.Who) {
+			_, err := c.Drop(c.t.Context(), by(name), q+item, "")
+			ok(c.t, err)
+		}
+	}
 	pass := func(d time.Duration) does {
 		return func(c *cast, _ int64, _ func(string) rule.Who) { c.forward(d); ok(c.t, c.Due(c.t.Context())) }
 	}
@@ -380,6 +386,18 @@ func TestWaking_questions(t *testing.T) {
 			enough, all(reply("eve", "so", ""), reply("far", "so", ""), func(c *cast, _ int64, _ func(string) rule.Who) { c.forward(4*time.Hour - 10*time.Second) }), all(reply("joe", "so", ""), pass(time.Minute)),
 			map[string]string{"ann": "allanswered Q, counted 3 quietly"},
 		},
+		"the end, right after one has changed a vote that all had given long before": {
+			vote, all(reply("eve", "", "yes"), reply("far", "", "yes"), reply("joe", "", "yes"), pass(3*day-time.Minute)), all(reply("joe", "", "no"), pass(time.Minute)),
+			map[string]string{"ann": "counted 4 quietly, ended Q"},
+		},
+		"the last takes its answer back and gives another": {
+			three, all(reply("eve", "so", ""), reply("far", "so", ""), reply("joe", "so", "")), all(drop("joe", 3), reply("joe", "or so", "")),
+			map[string]string{"ann": "counted 4 quietly, takenback 3 quietly"},
+		},
+		"the same at the number that was wanted": {
+			enough, all(reply("eve", "so", ""), reply("far", "so", "")), all(drop("far", 2), reply("far", "or so", "")),
+			map[string]string{"ann": "counted 3 quietly, takenback 2 quietly"},
+		},
 		"an answer after its end, before the clock has seen it": {
 			enough, func(c *cast, _ int64, _ func(string) rule.Who) { c.forward(4 * time.Hour) }, reply("eve", "so", ""),
 			map[string]string{"ann": "answered 1"},
@@ -408,6 +426,10 @@ func TestWaking_questions(t *testing.T) {
 				ok(c.t, err)
 			},
 			map[string]string{"ann": "answered 1", "eve": "closed Q quietly", "joe": "closed Q quietly", "far": "closed Q quietly"},
+		},
+		"the user takes it back": {
+			enough, all(reply("eve", "so", ""), reply("far", "so", "")), func(c *cast, q int64, _ func(string) rule.Who) { drop("user", 0)(c, q, c.by) },
+			map[string]string{"ann": "dropped Q", "eve": "takenback Q", "joe": "takenback Q", "far": "takenback Q", "one it was sent to": "takenback Q"},
 		},
 		"it is taken back": {
 			three, nil, func(c *cast, q int64, by func(string) rule.Who) {

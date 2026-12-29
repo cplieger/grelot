@@ -455,6 +455,10 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	if err != nil {
 		return Posted{}, err
 	}
+	if n.Asks && !by.Is(n.Author) { // the user has done it
+		news = slices.DeleteFunc(news, func(h rule.News) bool { return h.Agent == n.Author.Agent })
+		news = append(news, rule.News{Agent: n.Author.Agent, Why: rule.Dropped, Wakes: true})
+	}
 	return w.tell(ctx, v, n.id, n.root, news, people{})
 }
 

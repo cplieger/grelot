@@ -71,7 +71,7 @@ const (
 			choices = iif(asks = 1, null, choices), ` + plain + ` from json_each(?1) v where items.id = v.value ->> 'ID' and items.id not in (select value from json_each(?3))`
 	// plain is what an item is that is no document, no work and no question.
 	plain = `document = 0, state = null, was = null, result = null, owner = null, begun_at = null, finished_at = null, rests_at = null, ready_at = null, free_at = null,
-		asks = 0, rows = null, closes_at = null, closes_after = null, closed_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`
+		asks = 0, rows = null, closes_at = null, closes_after = null, closed_at = null, all_at = null, enough_at = null, keep = null, first = 0, opened_at = null, told_at = null, called_at = null, user_at = null, kept = 0`
 	emptyShell = "left_over = 1, title = '', text = '', answers = null, choices = null, taken_back_at = null, " + plain
 	inRoots    = "(select id from items where root = ?)"
 	endRoot    = "delete from items where root = ?"

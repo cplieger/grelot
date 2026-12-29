@@ -10,33 +10,32 @@ import (
 // All stands for all who follow a place or work there, where somebody says who is asked.
 const All = "all"
 
-// Asked is what a question hangs on: how many were asked and have answered, and when it closes.
+// Asked is what a question hangs on: how many were asked and have answered, when it closes, and what the one who asked has
+// heard of that, each once.
 type Asked struct {
-	Closes  time.Time // zero while nothing says so
-	Last    time.Time // the newest answer
-	Enough  int       // the one who asked wants to hear when so many have answered, 0 for not
-	All     int
-	Answers int
+	Closes     time.Time // zero while nothing says so
+	ToldAll    time.Time // when they heard that all have answered
+	ToldEnough time.Time // when they heard that as many have as they wanted
+	Enough     int       // how many that is, 0 for no such number
+	All        int
+	Answers    int
 }
 
 // News is why the one who asked agents hears of an answer that is counted now, when there were fewer before.
-// It is empty while they wait on.
+// It is empty while they wait on, and for what they have heard already.
 func (a Asked) News(before int) Why {
 	switch {
-	case a.Answers <= before:
+	case a.Answers <= before, !a.ToldAll.IsZero():
 	case a.Answers == a.All:
 		return AllAnswered
-	case a.Answers == a.Enough:
+	case a.Enough > 0 && a.Answers >= a.Enough && a.ToldEnough.IsZero():
 		return EnoughAnswered
 	}
 	return ""
 }
 
-// Late says of a question that is over whether the one who asked has heard of it in the same moment: its last answer came
-// just before that, or the one that they wanted to wait for.
-func (a Asked) Late() bool {
-	return (a.Answers == a.All || a.Answers == a.Enough) && a.Closes.Sub(a.Last) < SameMoment
-}
+// JustTold says of a question that is over whether the one who asked has heard of its answers in the same moment.
+func (a Asked) JustTold() bool { return a.Closes.Sub(later(a.ToldAll, a.ToldEnough)) < SameMoment }
 
 // Choose reads what somebody chooses in a vote: one choice for all its rows, or as "1 yes, 2 no" one for each row that
 // they name. It gives the choice for each row, empty for those that are not named. It is false for a choice or a row that

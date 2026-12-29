@@ -254,7 +254,12 @@ func (w work) recount(ctx context.Context, v *wave, question, who int64) error {
 		return err
 	}
 	now, author, err := w.askedIn(ctx, question)
-	if why := now.News(before.Answers); err == nil && why != "" {
+	why := now.News(before.Answers)
+	if err != nil || why == "" {
+		return err
+	}
+	err = w.run(ctx, "update items set all_at = iif(?2, ?3, all_at), enough_at = iif(?2, enough_at, ?3) where id = ?1", question, why == rule.AllAnswered, w.now)
+	if err == nil {
 		_, err = w.hears(ctx, v, question, author, why)
 	}
 	return err
@@ -293,9 +298,9 @@ type asking struct {
 
 // askedIn is how a question stands, and who asked.
 func (w work) askedIn(ctx context.Context, question int64) (a asking, author int64, err error) {
-	var closes, last maybe
-	_, err = scanned(ctx, w, []any{&author, &a.vote, &closes, &a.Enough, &a.All, &a.Answers, &last, &a.user}, askedIn, question)
-	a.Closes, a.Last = closes.Time, last.Time
+	var closes, all, enough maybe
+	_, err = scanned(ctx, w, []any{&author, &a.vote, &closes, &all, &enough, &a.Enough, &a.All, &a.Answers, &a.user}, askedIn, question)
+	a.Closes, a.ToldAll, a.ToldEnough = closes.Time, all.Time, enough.Time
 	return a, author, err
 }
 
@@ -310,7 +315,7 @@ func (w work) questionEnds(ctx context.Context, id int64) error {
 	if err == nil {
 		err = w.closes(ctx, v, id)
 	}
-	if err == nil && !a.user && !a.Late() {
+	if err == nil && !a.user && !a.JustTold() {
 		_, err = w.hears(ctx, v, id, author, rule.Ended)
 	}
 	if err == nil {
@@ -378,7 +383,7 @@ func (w work) reasks(ctx context.Context, v *wave, n *node, was rule.Item, a *As
 		if q.user {
 			return invalid("closes_ms", errcode.FieldUnknown)
 		}
-		return w.run(ctx, "update items set closes_at = iif(?2 = 0, closes_at, ?3 + ?2), closes_after = coalesce(?4, closes_after) where id = ?1", n.id, millis(a.Closes), w.now, orNull(a.Enough))
+		return w.run(ctx, "update items set closes_at = iif(?2 = 0, closes_at, ?3 + ?2), closes_after = coalesce(?4, closes_after), enough_at = iif(?4 is null, enough_at, null) where id = ?1", n.id, millis(a.Closes), w.now, orNull(a.Enough))
 	}
 	who, err := w.asks(ctx, v.by, n.id, n.root, n.readers, a, &people{old: map[int64]string{}})
 	if err == nil {
@@ -403,7 +408,7 @@ const (
 	lastIn = `with recursive lies(id) as (select id from items where parent = ?1 union select id from items where answers = ?1
 			union select c.id from lies cross join items c on c.parent = lies.id)
 		select coalesce(max(i.id) = max(i.id) filter (where i.author = 1), 0), max(i.created_at) filter (where i.author = 1) from lies cross join items i on i.id = lies.id where i.taken_back_at is null`
-	askedIn = `select q.author, q.choices is not null, q.closes_at, coalesce(q.closes_after, 0), count(*), count(a.answered_at), max(a.answered_at), max(a.who = 1)
+	askedIn = `select q.author, q.choices is not null, q.closes_at, q.all_at, q.enough_at, coalesce(q.closes_after, 0), count(*), count(a.answered_at), max(a.who = 1)
 		from items q cross join asked a on a.item = q.id where q.id = ?`
 	// waitsForMe says of an item i that ?1 is asked in it, and the question waits for the answer.
 	waitsForMe = "i.asks = 1 and i.closed_at is null and exists(select 1 from asked q where q.item = i.id and q.who = ?1 and q.waits = 1)"

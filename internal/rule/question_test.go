@@ -57,6 +57,8 @@ func FuzzChoose(f *testing.F) {
 
 // "For agents once when all have answered, once at the number of `--closes`, once at the end; never twice for one moment."
 func TestAsked(t *testing.T) {
+	end := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	long := end.Add(-time.Hour)
 	for name, c := range map[string]struct {
 		before int
 		asked  rule.Asked
@@ -67,26 +69,30 @@ func TestAsked(t *testing.T) {
 		"one of them says something else":    {3, rule.Asked{All: 3, Answers: 3}, ""},
 		"the number":                         {1, rule.Asked{All: 3, Answers: 2, Enough: 2}, rule.EnoughAnswered},
 		"the number, and it is the last":     {2, rule.Asked{All: 3, Answers: 3, Enough: 3}, rule.AllAnswered},
-		"behind the number":                  {2, rule.Asked{All: 4, Answers: 3, Enough: 2}, ""},
+		"behind the number":                  {2, rule.Asked{All: 4, Answers: 3, Enough: 2, ToldEnough: long}, ""},
 		"an answer of the last is gone":      {3, rule.Asked{All: 3, Answers: 2, Enough: 2}, ""},
 		"the number again with another word": {2, rule.Asked{All: 4, Answers: 2, Enough: 2}, ""},
+		"the last comes back":                {2, rule.Asked{All: 3, Answers: 3, ToldAll: long}, ""},
+		"the number comes back":              {1, rule.Asked{All: 3, Answers: 2, Enough: 2, ToldEnough: long}, ""},
+		"the number after all":               {1, rule.Asked{All: 3, Answers: 2, Enough: 2, ToldAll: long}, ""},
+		"all after the number":               {2, rule.Asked{All: 3, Answers: 3, Enough: 2, ToldEnough: long}, rule.AllAnswered},
+		"behind a number given since":        {2, rule.Asked{All: 4, Answers: 3, Enough: 2}, rule.EnoughAnswered},
 	} {
 		if got := c.asked.News(c.before); got != c.want {
 			t.Errorf("%s: News() = %q, want %q", name, got, c.want)
 		}
 	}
-	end := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
 	for name, c := range map[string]struct {
 		asked rule.Asked
 		want  bool
 	}{
-		"the last answer half a minute before": {rule.Asked{Closes: end, Last: end.Add(-30 * time.Second), All: 2, Answers: 2}, true},
-		"a minute before":                      {rule.Asked{Closes: end, Last: end.Add(-time.Minute), All: 2, Answers: 2}, false},
-		"not the last":                         {rule.Asked{Closes: end, Last: end.Add(-30 * time.Second), All: 3, Answers: 2}, false},
-		"the number that was wanted":           {rule.Asked{Closes: end, Last: end.Add(-30 * time.Second), All: 3, Answers: 2, Enough: 2}, true},
+		"half a minute before that all have answered": {rule.Asked{Closes: end, ToldAll: end.Add(-30 * time.Second)}, true},
+		"a minute before":                 {rule.Asked{Closes: end, ToldAll: end.Add(-time.Minute)}, false},
+		"half a minute before the number": {rule.Asked{Closes: end, ToldAll: time.Time{}, ToldEnough: end.Add(-30 * time.Second)}, true},
+		"nothing":                         {rule.Asked{Closes: end}, false},
 	} {
-		if got := c.asked.Late(); got != c.want {
-			t.Errorf("%s: Late() = %t, want %t", name, got, c.want)
+		if got := c.asked.JustTold(); got != c.want {
+			t.Errorf("%s: JustTold() = %t, want %t", name, got, c.want)
 		}
 	}
 }

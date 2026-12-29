@@ -61,6 +61,7 @@ create table items(
   ready_at integer, -- since when open work can start: nothing it needs or lies in stands in the way
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   rows integer, closes_at integer, closes_after integer, closed_at integer,
+  all_at integer, enough_at integer, -- when the one who asked heard that all have answered, and that as many have as closes_after says
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root, and once it has ended when what is left of it goes
   free_at integer, -- since when nobody has it: a document, or unfinished work
