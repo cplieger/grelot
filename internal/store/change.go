@@ -445,6 +445,9 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	if to := cmp.Or(n.answers, n.parent); err == nil && to != 0 { // it can have been an answer
 		err = w.said(ctx, v, to, n.Author.Agent)
 	}
+	if err == nil {
+		err = w.word(ctx, n.root)
+	}
 	if err != nil {
 		return Posted{}, err
 	}

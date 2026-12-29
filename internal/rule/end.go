@@ -9,11 +9,10 @@ import (
 type Root struct {
 	Finished time.Time // the last of its work was finished, zero without any
 	Opened   time.Time // somebody last opened it
-	Said     time.Time // the last word in it, the end of a question to agents too
+	Said     time.Time // the last word in it. Posting, moving, answering, closing and dropping are words
 	Unread   []Unread  // those it is private to who have not read all of it
 	Keep     time.Duration
-	Document bool // it is one that was not dropped
-	Holds    bool // such a document lies in it
+	Document bool // it is one that was not dropped, or such a one lies in it and in no work
 	Dropped  bool // a document lies in it that was dropped
 	// Unfinished: open work or an open question lies in it.
 	Unfinished bool
@@ -30,9 +29,7 @@ func (r Root) Ends() (end time.Time, ends bool) {
 	case r.Unfinished, r.Document:
 		return time.Time{}, false
 	case !r.Finished.IsZero():
-		return later(r.Finished, r.Opened).Add(WorkLasts), true
-	case r.Holds:
-		return time.Time{}, false
+		return later(later(r.Finished, r.Opened), r.Said).Add(WorkLasts), true
 	}
 	end = r.Said.Add(cmp.Or(r.Keep, MessageLasts))
 	if r.Dropped { // until then it can be brought back

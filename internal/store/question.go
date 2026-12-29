@@ -336,7 +336,7 @@ func (w work) closed(ctx context.Context, n *node, h Hand) (Posted, error) {
 	v := &wave{by: h.By}
 	err := w.note(ctx, n.id, h.By, "done", h.Result)
 	if n.Ended && err == nil {
-		err = w.run(ctx, "update items set result = ? where id = ?", h.Result, n.id)
+		err = w.runIf(ctx, w.word(ctx, n.root), "update items set result = ? where id = ?", h.Result, n.id)
 	} else if err == nil {
 		err = w.closes(ctx, v, n.id, h.Result)
 	}

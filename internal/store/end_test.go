@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/grelot/internal/rule"
 	"github.com/cplieger/grelot/internal/store"
 )
 
@@ -92,6 +93,80 @@ func TestSweep_documentInAMessage(t *testing.T) {
 			t.Errorf("finished work with a document in it ends at %v, want %v", c.ends(root), want)
 		}
 	})
+}
+
+// "Otherwise there was work in it: it ends two weeks after the last of it was finished, somebody opened it, or the last word was
+// said in it, whichever came last. Posting, moving, answering, closing and dropping are words." "A document lies in it that lies
+// in no work: it does not end before that is dropped."
+func TestSweep_work(t *testing.T) {
+	t.Parallel()
+	const weeks = 14 * day
+	brought := func(c *cast, state rule.State) int64 {
+		return c.asks(store.New{By: c.by("ann"), Where: atX, Title: "a plan", State: state, Inside: []store.Piece{{Word: "one", Title: "done long ago", State: rule.StateDone, At: c.now().Add(-80 * day)}}}).Item.ID
+	}
+	for name, last := range map[string]func(c *cast) int64{
+		"a plan that is brought over with work done long ago": func(c *cast) int64 { return brought(c, rule.StateOpen) },
+		"a message with such work in it":                      func(c *cast) int64 { return brought(c, "") },
+		"what was open in it is put somewhere else": func(c *cast) int64 {
+			root := brought(c, "")
+			task := c.task("ann", in(root))
+			c.forward(30 * day)
+			c.move("ann", task, store.Spot{Path: "/workspace/y"})
+			return root
+		},
+		"so is an answer": func(c *cast) int64 {
+			root := brought(c, "")
+			answer := c.reply("ann", root, "a thought of its own").Item.ID
+			c.forward(13 * day)
+			c.move("ann", answer, store.Spot{Path: "/workspace/y"})
+			return root
+		},
+		"a question in it closes": func(c *cast) int64 {
+			root := brought(c, "")
+			c.ask("ann", in(root), store.Ask{Who: []string{"eve"}, Closes: 30 * day})
+			c.forward(30 * day)
+			ok(c.t, c.Due(c.t.Context()))
+			return root
+		},
+		"a reply on the last day": func(c *cast) int64 {
+			root := brought(c, "")
+			c.forward(13 * day)
+			c.reply("eve", root, "good")
+			return root
+		},
+		"what was written last is taken back": func(c *cast) int64 {
+			root := brought(c, "")
+			answer := c.reply("ann", root, "good").Item.ID
+			c.forward(time.Hour)
+			c.drop("ann", answer)
+			return root
+		},
+		"a document beside finished work, dropped": func(c *cast) int64 {
+			root := brought(c, "")
+			d := c.document("ann", in(root), "the work of weeks").ID
+			c.put("update agents set ends_at = ends_at + ?", (90 * day).Milliseconds())
+			c.forward(60 * day)
+			if gone := c.sweep(); len(gone) != 0 || !c.ends(root).IsZero() {
+				c.t.Fatalf("after two months %v are gone, and it ends %v", gone, c.ends(root))
+			}
+			c.drop("ann", d)
+			return root
+		},
+		"a document in finished work": func(c *cast) int64 {
+			root := c.post("ann", atX, "").Item.ID
+			task := c.task("ann", in(root))
+			c.document("ann", in(c.reply("eve", task, "a remark").Item.ID), "")
+			c.forward(30 * day)
+			c.done("ann", task)
+			return root
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCast(t)
+			c.lasts(last(c), weeks)
+		})
+	}
 }
 
 // "it ends three days after the last word in it, or what `--keep` says", with all
@@ -327,7 +402,7 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	if gone := c.sweep(); len(gone) != 0 {
 		t.Fatalf("%v went because the server was off", gone)
 	}
-	if got, want := when(c.home, "select ends_at from items where id = ?", work), c.now().Add(14*day-time.Hour); !got.Equal(want) {
+	if got, want := when(c.home, "select ends_at from items where id = ?", work), c.now().Add(14*day); !got.Equal(want) {
 		t.Errorf("the work ends %v, want %v", got, want)
 	}
 	if got, want := c.show("eve", question).Item.Ends, c.now().Add(3*day-30*time.Minute); !got.Equal(want) {

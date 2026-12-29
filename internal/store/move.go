@@ -33,8 +33,8 @@ func (w work) put(ctx context.Context, v *wave, n *node, to Spot, owner []rule.N
 		return Posted{}, err
 	}
 	err = w.lay(ctx, n, in, to.Path)
-	if err == nil { // what kept it from ending can have gone, and its time begins now
-		err = w.run(ctx, "update items set said_at = ? where id = ? and ends_at is null", w.now, was)
+	if err == nil {
+		err = w.word(ctx, was)
 	}
 	if err == nil {
 		err = w.movedWork(ctx, v, n.id, outOf)

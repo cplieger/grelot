@@ -6,7 +6,7 @@ import "time"
 const (
 	// MessageLasts is how long a message stays after the last word in it.
 	MessageLasts = 3 * 24 * time.Hour
-	// WorkLasts is how long finished work stays after it was last opened.
+	// WorkLasts is how long finished work stays after it was last opened, or the last word was said in it.
 	WorkLasts = 14 * 24 * time.Hour
 	// NameLasts is how long a name outlives the last sign of its agent, or of a
 	// way to wake it.
