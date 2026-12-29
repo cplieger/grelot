@@ -29,7 +29,7 @@ func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot, owner []ru
 		return Posted{}, err
 	}
 	was := n.root
-	outOf, wasIn, err := one[int64](ctx, w, workAbove, n.id)
+	outOf, _, err := one[int64](ctx, w, workAbove, n.id)
 	if err != nil {
 		return Posted{}, err
 	}
@@ -37,14 +37,8 @@ func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot, owner []ru
 	if err == nil { // what kept it from ending can have gone, and its time begins now
 		err = w.run(ctx, "update items set said_at = ? where id = ? and ends_at is null", w.now, was)
 	}
-	if err == nil { // no work may wait for itself where it lies now
-		err = w.circle(ctx, knot{item: n.id, end: true})
-	}
 	if err == nil {
-		err = w.placed(ctx, v, n.id)
-	}
-	if err == nil && wasIn {
-		err = w.settled(ctx, v, outOf)
+		err = w.movedWork(ctx, v, n.id, outOf)
 	}
 	if err == nil {
 		err = w.reckon(ctx, was)
@@ -55,6 +49,23 @@ func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot, owner []ru
 	p, err := w.tellThere(ctx, n, by, in, to.Path, owner)
 	p.also(v.posted)
 	return p, err
+}
+
+// movedWork works out what follows where work was moved, out of other work or not. None may wait for itself
+// where it lies now.
+func (w work) movedWork(ctx context.Context, v *wave, id, outOf int64) error {
+	has, _, err := one[bool](ctx, w, worksIn, id)
+	if err != nil || !has {
+		return err
+	}
+	err = w.circle(ctx, knot{item: id, end: true})
+	if err == nil {
+		err = w.placed(ctx, v, id)
+	}
+	if err == nil && outOf != 0 {
+		err = w.settled(ctx, v, outOf)
+	}
+	return err
 }
 
 // lay puts an item with all that lies in it into another one, or at a path when that is none.
@@ -149,6 +160,7 @@ const (
 	// itself into ?4 or at the path ?5. How long a message stays is said by the root.
 	moveTree = `with` + inThis + ` update items set root = ?2, depth = depth + ?3, parent = iif(id = ?1, ?4, parent), path = iif(id = ?1, ?5, null), everyone = 0,
 		keep = iif(id = ?1 and ?4 is null, keep, null), ends_at = null, called_at = null, user_at = null where id in (select id from tree)`
+	worksIn   = `with` + inThis + ` select exists(select 1 from tree cross join items i on i.id = tree.id where i.state is not null and i.document = 0)`
 	deepestIn = `with` + inThis + ` select max(i.depth) from tree cross join items i on i.id = tree.id`
 	// inThis are the item ?1 and all that lies in it.
 	inThis = ` recursive tree(id) as (select ?1 union all select c.id from tree cross join items c on c.parent = tree.id)`

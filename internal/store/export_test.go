@@ -92,6 +92,7 @@ func Lists() map[string]Query {
 		"what can start":                    {refreshReady, needs},
 		"what needed it":                    {meetNeed, needs},
 		"what still needs it":               {needIt, needs},
+		"whether work is moved":             {worksIn, items},
 		"what its start waits for":          {startWaitsOn, needs},
 		"what its end waits for":            {endWaitsOn, items},
 		"finished work, open again":         {reopenWork, items},

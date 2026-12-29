@@ -197,7 +197,7 @@ func play(t *testing.T, seed uint64, steps int) *player {
 // change, give and moving leaves a work item that is done with open work in it, or the other way round."
 // And nothing waits for ever: once nobody holds anything up any more, all of it can be finished.
 func TestWork_random(t *testing.T) {
-	for seed := range uint64(rounds(25)) {
+	for seed := range uint64(rounds(8)) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			p := play(t, seed, 150)

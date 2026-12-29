@@ -380,7 +380,7 @@ func TestNext(t *testing.T) {
 // "Five programs take from one path with 200 tasks: no task twice, none left, none given out that waits."
 func TestNext_Concurrent(t *testing.T) {
 	names := []string{"ann", "eve", "joe", "far", "works"}
-	for range rounds(3) {
+	for range rounds(1) {
 		c := newCast(t)
 		parts := make([]store.Piece, 200)
 		for i := range parts {

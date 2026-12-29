@@ -115,7 +115,8 @@ func mustZone(t *testing.T, name string) *time.Location {
 }
 
 // "Five programs take from one path: no task twice, none left, none given out that waits. The same with the server
-// stopped hard in between." Each call goes on by itself until the server is there again.
+// stopped hard in between." A call that the server may have got goes on by itself. One that it never got says so, and is
+// given again, as an agent does.
 func TestTake_serverStopped(t *testing.T) {
 	t.Parallel()
 	count := 60
@@ -147,7 +148,7 @@ func TestTake_serverStopped(t *testing.T) {
 		a := s.on(home, "s-"+name).register(name)
 		all.Go(func() {
 			for {
-				r := a.run("", "take", "/workspace/x", "--json")
+				r := again(a, "take", "/workspace/x", "--json")
 				var got struct{ Item *struct{ ID int64 } }
 				if err := json.Unmarshal([]byte(r.out), &got); r.code != 0 || err != nil {
 					t.Errorf("%s takes: %d, %v\n%s%s", name, r.code, err, r.out, r.err)
@@ -173,7 +174,7 @@ func TestTake_serverStopped(t *testing.T) {
 				}
 				taken[id], finished[id] = name, true
 				mu.Unlock()
-				if r := a.run("", "done", id, "so"); r.code != 0 {
+				if r := again(a, "done", id, "so"); r.code != 0 {
 					t.Errorf("%s finishes %s: %s%s", name, id, r.out, r.err)
 				}
 			}
@@ -217,5 +218,17 @@ func TestTake_serverStopped(t *testing.T) {
 	}
 	if m := regexp.MustCompile(`"level":"ERROR"`).FindString(s.log.String()); m != "" {
 		t.Errorf("the server says\n%s", s.log)
+	}
+}
+
+// again gives a command until the server has got it.
+func again(a agent, args ...string) result {
+	a.t.Helper()
+	for {
+		r := a.run("", args...)
+		said := r.out + r.err
+		if r.code == 0 || !strings.Contains(said, "cannot be reached") || strings.Contains(said, "Nobody knows") {
+			return r
+		}
 	}
 }
