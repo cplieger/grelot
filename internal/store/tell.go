@@ -88,7 +88,7 @@ func (w work) concludes(ctx context.Context, v *wave, p *Posted) error {
 	err := w.starts(ctx, v)
 	p.also(v.posted)
 	if err == nil {
-		p.Stuck, err = w.stuck(ctx, v)
+		err = w.stuck(ctx, v, p)
 	}
 	return err
 }

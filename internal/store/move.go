@@ -51,7 +51,9 @@ func (w work) put(ctx context.Context, v *wave, n *node, to Spot, owner []rule.N
 // movedWork works out what follows where work was moved, out of other work or not. None may wait for itself
 // where it lies now.
 func (w work) movedWork(ctx context.Context, v *wave, id, outOf int64) error {
-	has, _, err := one[bool](ctx, w, worksIn, id)
+	var has, owned bool
+	var root int64
+	_, err := scanned(ctx, w, []any{&has, &owned, &root}, worksIn, id)
 	if err != nil || !has {
 		return err
 	}
@@ -59,11 +61,14 @@ func (w work) movedWork(ctx context.Context, v *wave, id, outOf int64) error {
 	if err == nil {
 		err = w.placed(ctx, v, id)
 	}
+	if err == nil && owned {
+		err = w.lookedAfter(ctx, root)
+	}
 	if err == nil && outOf != 0 {
 		err = w.settled(ctx, v, outOf)
 	}
 	if err == nil && outOf != 0 {
-		err = w.run(ctx, emptied, outOf, w.now)
+		err = w.run(ctx, emptied, outOf, w.now, orNull(v.by.Agent), v.by.Helper)
 	}
 	return err
 }
@@ -160,7 +165,9 @@ const (
 	// itself into ?4 or at the path ?5. How long a message stays is said by the root.
 	moveTree = `with` + inThis + ` update items set root = ?2, depth = depth + ?3, parent = iif(id = ?1, ?4, parent), path = iif(id = ?1, ?5, null), everyone = 0,
 		keep = iif(id = ?1 and ?4 is null, keep, null), ends_at = null, called_at = null, user_at = null where id in (select id from tree)`
-	worksIn   = `with` + inThis + ` select exists(select 1 from tree cross join items i on i.id = tree.id where i.state is not null and i.document = 0)`
+	// worksIn says whether there is work in ?1, and any that somebody has and has not finished, and what its root is.
+	worksIn = `with` + inThis + ` select count(*) > 0, coalesce(max(i.owner is not null and i.state in ('idea', 'open')), 0), coalesce(max(i.root), 0)
+		from tree cross join items i on i.id = tree.id where i.state is not null and i.document = 0`
 	deepestIn = `with` + inThis + ` select max(i.depth) from tree cross join items i on i.id = tree.id`
 	// inThis are the item ?1 and all that lies in it.
 	inThis = ` recursive tree(id) as (select ?1 union all select c.id from tree cross join items c on c.parent = tree.id)`

@@ -46,12 +46,14 @@ CREATE TABLE items(
   was text check(was in ('idea', 'open')), -- what finished work was before, and is when it is opened again
   first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
+  rests_at integer, -- when work was finished, later by all the time since then that the server was off
   ready_at integer, -- since when open work can start: nothing it needs or lies in stands in the way
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
   free_at integer, -- since when nobody has it: a document, or unfinished work
+  freed_by integer references agents(id) on delete no action, freed_helper text not null default '', -- who made it so that it can be taken, nobody when the time did
   told_at integer, -- when those who follow the place heard that it is free
   called_at integer, user_at integer, -- of a root: when it was called out that nobody has it, and when the user was asked
   kept integer not null default 0 check(kept in (0, 1)),
@@ -166,7 +168,7 @@ CREATE INDEX items_root on items(root);
 CREATE INDEX items_unbegun on items(id) where state = 'open' and begun_at is null;
 CREATE INDEX items_unowned on items(free_at) where free_at is not null and state in ('idea', 'open');
 CREATE INDEX items_untold on items(free_at) where free_at is not null and told_at is null;
-CREATE INDEX items_work on items(root, state, finished_at) where state is not null;
+CREATE INDEX items_work on items(root, state, rests_at) where state is not null;
 CREATE INDEX moves_item on moves(item);
 CREATE INDEX names_agent on names(agent);
 CREATE INDEX needs_day on needs(day_at) where day_at is not null and met_at is null;

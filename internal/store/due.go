@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -89,19 +90,22 @@ func (w work) tellsFree(ctx context.Context, root int64) error {
 		return err
 	}
 	e.Paths = nil
-	left, _ := e.Heard()
+	all, _ := e.Heard()
+	var told []int64
 	for _, id := range free {
-		if err != nil || len(left) == 0 {
+		if err != nil || len(told) == len(all) {
 			break
 		}
-		var know []int64
-		if know, err = each[int64](ctx, w, knowFree, id); err != nil {
+		if _, err = scanned(ctx, w, []any{&e.By.Agent, &e.By.Helper}, "select coalesce(freed_by, 0), freed_helper from items where id = ?", id); err != nil {
 			return err
 		}
-		knows := func(n rule.News) bool { return slices.Contains(know, n.Agent) }
-		tell := slices.DeleteFunc(slices.Clone(left), knows)
-		left = slices.DeleteFunc(left, func(n rule.News) bool { return !knows(n) })
-		err = w.says(ctx, id, tell, rule.Frees)
+		know, knowErr := each[int64](ctx, w, knowFree, id)
+		tell, _ := e.Heard()
+		tell = slices.DeleteFunc(tell, func(n rule.News) bool { return slices.Contains(told, n.Agent) || slices.Contains(know, n.Agent) })
+		for _, n := range tell {
+			told = append(told, n.Agent)
+		}
+		err = cmp.Or(knowErr, w.says(ctx, id, tell, rule.Frees))
 	}
 	return err
 }
@@ -181,19 +185,17 @@ const (
 	freeRoots  = "select distinct i.root from items i indexed by items_untold where i.free_at <= ?3 and " + beating + " and " + untold + " limit 1000"
 	freeInRoot = `select i.id from items i indexed by items_root where i.root = ?1 and i.free_at <= ?2 and i.told_at is null and i.owner is null
 		and (i.document = 1 and i.state is null or i.state = 'open' and i.ready_at <= ?2` + noWorkIn + ") order by i.first desc, i.id"
-	// knowFree are those who need not hear that ?1 is free: who gave it back or posted it, and who was woken by
-	// its posting when it could start already.
-	knowFree = `select coalesce((select m.who from moves m where m.item = i.id order by m.id desc limit 1), i.author) from items i where i.id = ?1
-		union select n.agent from news n cross join items i on i.id = n.item where n.item = ?1 and n.wakes = 1 and i.ready_at = i.created_at and not exists(select 1 from moves m where m.item = i.id)`
+	// knowFree are those whom the posting of ?1 has woken when it could start already.
+	knowFree = `select n.agent from news n cross join items i on i.id = n.item where n.item = ?1 and n.wakes = 1 and i.ready_at = i.created_at and not exists(select 1 from moves m where m.item = i.id)`
 	// nobodys says of a root r with unfinished work in it that nobody has it, nor any of that.
 	nobodys = `r.owner is null and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open') and u.owner is not null)`
 	// quiet says of it that nobody finished any work in it since ?3, nor gave any back or put it there.
-	quiet = `not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.finished_at > ?3)
+	quiet = `not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.rests_at > ?3)
 		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open') and u.free_at > ?3)`
 	unkeptRoots = `select r.id from (select distinct root from items indexed by items_unowned where free_at is not null and state in ('idea', 'open') and free_at <= ?3) o cross join items r on r.id = o.root
 		where ` + beating + " and r.called_at is null and r.kept = 0 and " + nobodys + " and " + quiet + " limit 1000"
 	askedRoots = `select r.id from items r indexed by items_called where r.called_at <= ?3 and r.user_at is null and r.called_at is not null and ` + beating + " and " + nobodys + " and " + quiet + `
 		and exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('idea', 'open')) limit 1000`
 	lostRoots = `select r.id from json_each(?1) cross join items r on r.id = value where r.parent is null and r.state in ('idea', 'open') and ` + nobodys + `
-		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.finished_at > ?3 and u.owner is not ?2)`
+		and not exists(select 1 from items u indexed by items_work where u.root = r.id and u.state in ('done', 'dropped') and u.rests_at > ?3 and u.owner is not ?2)`
 )

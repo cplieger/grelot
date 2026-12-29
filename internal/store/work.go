@@ -70,10 +70,10 @@ func (w work) becomes(ctx context.Context, id int64, s rule.State) error {
 
 // owned gives work or a document to an agent, or to nobody for 0. Whoever takes work begins it where it
 // can start. A dropped document is one again. Nobody has looked after a root in vain any more once somebody has something in it.
-func (w work) owned(ctx context.Context, n *node, owner int64, begins bool) error {
-	err := w.run(ctx, `update items set owner = ?2, begun_at = iif(?3 and state = 'open' and ready_at is not null, ?4, null), free_at = iif(?2 is null, ?4, null), told_at = null,
+func (w work) owned(ctx context.Context, n *node, by rule.Who, owner int64, begins bool) error {
+	err := w.run(ctx, `update items set owner = ?2, begun_at = iif(?3 and state = 'open' and ready_at is not null, ?4, null), free_at = iif(?2 is null, ?4, null), told_at = null, freed_by = ?5, freed_helper = ?6,
 		state = iif(document = 1, null, state), result = iif(document = 1, null, result), finished_at = iif(document = 1, null, finished_at) where id = ?1`,
-		n.id, orNull(owner), begins, w.now)
+		n.id, orNull(owner), begins, w.now, by.Agent, by.Helper)
 	if err == nil && owner != 0 && (n.State != "" || n.id == n.root) { // not with a document that lies in it
 		err = w.lookedAfter(ctx, n.root)
 	}
@@ -231,7 +231,7 @@ func (w work) refresh(ctx context.Context, v *wave, ids ...int64) error {
 			v.could[item] = !can
 		}
 		return err
-	}, refreshReady, list(ids), w.now)
+	}, refreshReady, list(ids), w.now, orNull(v.by.Agent), v.by.Helper)
 }
 
 // Stuck is work that needs other work which will not be done as it stands.
@@ -241,16 +241,17 @@ type Stuck struct {
 	Needs int64
 }
 
-// stuck is what waits for that since this call, as far as the one who made it can read it. Nobody else tells it to
-// them.
-func (w work) stuck(ctx context.Context, v *wave) ([]Stuck, error) {
+// stuck puts into the answer what waits for that since this call, as far as the one who made it can read it: a hundred
+// at most, and how many there are. Nobody else tells it to them.
+func (w work) stuck(ctx context.Context, v *wave, p *Posted) (err error) {
 	if len(v.halts)+len(v.needs) == 0 {
-		return nil, nil
+		return nil
 	}
-	return sqlitestore.All(ctx, w, func(r *sql.Rows) (s Stuck, err error) {
-		err = r.Scan(&s.Item, &s.Needs, &s.State)
+	p.Stuck, err = sqlitestore.All(ctx, w, func(r *sql.Rows) (s Stuck, err error) {
+		err = r.Scan(&s.Item, &s.Needs, &s.State, &p.StuckAll)
 		return s, err
 	}, stuckWork, v.by.Agent, list(v.halts), list(v.needs))
+	return err
 }
 
 // starts tells all who have work that can start now and could not before, and have not begun it.
@@ -279,9 +280,9 @@ func (w work) starts(ctx context.Context, v *wave) error {
 }
 
 const (
-	finishWork = `update items set was = state, state = ?2, result = ?3, finished_at = ?4, ready_at = null, free_at = null, told_at = null where id = ?1`
+	finishWork = `update items set was = state, state = ?2, result = ?3, finished_at = ?4, rests_at = ?4, ready_at = null, free_at = null, told_at = null where id = ?1`
 	nameEnded  = "(select 1 from agents a where a.id = items.owner and a.ended_at is not null)"
-	reopenWork = `update items set state = was, was = null, result = null, finished_at = null,
+	reopenWork = `update items set state = was, was = null, result = null, finished_at = null, rests_at = null,
 		owner = iif(exists` + nameEnded + `, null, owner), begun_at = iif(exists` + nameEnded + `, null, begun_at), free_at = iif(owner is null or exists` + nameEnded + `, ?2, null) where id = ?1`
 	// meetNeed notes what became of ?1 for all that needs it, and needIt is what of that is unfinished.
 	meetNeed = `update needs set met_at = iif(x.state = 'done', x.finished_at, null), dropped_at = iif(x.state = 'dropped', x.finished_at, null)
@@ -305,14 +306,14 @@ const (
 	refreshReady = `with recursive tree(id, waits) as (
 			select i.id, ` + heldAbove + ` or ` + halts + ` from json_each(?1) cross join items i on i.id = value
 			union select i.id, tree.waits or ` + halts + ` from tree cross join items i on i.parent = tree.id)
-		update items set ready_at = iif(t.waits, null, ?2), told_at = null from (select id, max(waits) as waits from tree group by id) t
+		update items set ready_at = iif(t.waits, null, ?2), told_at = null, freed_by = ?3, freed_helper = ?4 from (select id, max(waits) as waits from tree group by id) t
 		where items.id = t.id and items.state = 'open' and items.document = 0 and (items.ready_at is null) <> t.waits
 		returning id, ready_at is not null`
 	canStart  = `select id, owner from items where id in (select value from json_each(?)) and state = 'open' and ready_at is not null and begun_at is null and owner is not null order by id`
-	stuckWork = `select i.id, x.id, x.state from (select id, item, needed from needs where needed in (select value from json_each(?2))
+	stuckWork = `select i.id, x.id, x.state, count(*) over () from (select id, item, needed from needs where needed in (select value from json_each(?2))
 				union select id, item, needed from needs where item in (select value from json_each(?3))) n
 			cross join items x on x.id = n.needed cross join items i on i.id = n.item cross join items r on r.id = i.root
 		where x.state in ('idea', 'dropped') and i.state in ('idea', 'open') and ` + readable + ` order by i.id, x.id limit 100`
 	// emptied says of work that nothing lies in any more: somebody can take it from now on.
-	emptied = "update items set ready_at = ?2, told_at = null where id = ?1 and state = 'open' and ready_at is not null and not exists(with" + partIn + " select 1 from part)"
+	emptied = "update items set ready_at = ?2, told_at = null, freed_by = ?3, freed_helper = ?4 where id = ?1 and state = 'open' and ready_at is not null and not exists(with" + partIn + " select 1 from part)"
 )

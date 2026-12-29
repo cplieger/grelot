@@ -57,12 +57,14 @@ create table items(
   was text check(was in ('idea', 'open')), -- what finished work was before, and is when it is opened again
   first integer not null default 0 check(first in (0, 1)),
   begun_at integer, finished_at integer,
+  rests_at integer, -- when work was finished, later by all the time since then that the server was off
   ready_at integer, -- since when open work can start: nothing it needs or lies in stands in the way
   asks integer not null default 0 check(asks in (0, 1)), -- somebody is asked: a question
   rows integer, closes_at integer, closes_after integer, closed_at integer,
   keep integer, -- milliseconds
   opened_at integer, said_at integer not null, ends_at integer, -- of a root
   free_at integer, -- since when nobody has it: a document, or unfinished work
+  freed_by integer references agents(id) on delete no action, freed_helper text not null default '', -- who made it so that it can be taken, nobody when the time did
   told_at integer, -- when those who follow the place heard that it is free
   called_at integer, user_at integer, -- of a root: when it was called out that nobody has it, and when the user was asked
   kept integer not null default 0 check(kept in (0, 1)),
@@ -87,7 +89,7 @@ create table items(
   check(begun_at is null or owner is not null)
 ) strict;
 create index items_root on items(root);
-create index items_work on items(root, state, finished_at) where state is not null;
+create index items_work on items(root, state, rests_at) where state is not null;
 create index items_documents on items(root) where document = 1 and state is null;
 create index items_asks on items(root, closed_at) where asks = 1;
 create index items_parent on items(parent, state) where parent is not null;

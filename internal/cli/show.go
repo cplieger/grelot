@@ -188,6 +188,7 @@ func (r *run) shows(got *wire.Shown, what string, from int) {
 		return
 	}
 	r.inside(got, room)
+	r.sayAll("Needed by %s.", each(got.NeededBy, func(n wire.Number) string { return digits(int64(n)) }))
 	r.readers(got.Readers)
 }
 

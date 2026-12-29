@@ -342,7 +342,7 @@ func TestShow_opens(t *testing.T) {
 	message := c.post("ann", atX, "").Item.ID
 	start := c.now()
 	work := c.post("ann", atX, "").Item.ID
-	c.put("update items set state = 'done', finished_at = ?2 where id = ?1", work, start.UnixMilli())
+	c.put("update items set state = 'done', finished_at = ?2, rests_at = ?2 where id = ?1", work, start.UnixMilli())
 	part := c.reply("eve", work, "good").Item.ID // works out the end anew
 	ends := func(id int64) time.Time { return when(c.home, "select ends_at from items where id = ?", id) }
 	if got := ends(work); !got.Equal(start.Add(14 * day)) {

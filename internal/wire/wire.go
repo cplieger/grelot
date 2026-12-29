@@ -582,8 +582,10 @@ type Posted struct {
 	// one who did this that can start now.
 	Finished []Number `json:"finished,omitempty"`
 	Starts   []Number `json:"starts,omitempty"`
-	// Stuck is work that waits since this call for what was dropped with it, or is an idea now.
-	Stuck []Stuck `json:"stuck,omitempty"`
+	// Stuck is work that waits since this call for what was dropped with it, or is an idea now: a hundred at
+	// most, of StuckCount.
+	Stuck      []Stuck `json:"stuck,omitempty"`
+	StuckCount Count   `json:"stuck_count,omitempty"`
 	// AtWork are others who have begun something at the place of what was taken.
 	AtWork []Worker `json:"at_work,omitempty"`
 }
@@ -620,6 +622,8 @@ type Shown struct {
 	// Next is what to ask for After to go on, left out at the end.
 	Next    Number   `json:"next,omitempty"`
 	Readers []Reader `json:"readers,omitempty"`
+	// NeededBy is the unfinished work that needs it.
+	NeededBy []Number `json:"needed_by,omitempty"`
 }
 
 // Reader is an agent that has an item in its inbox, or had.

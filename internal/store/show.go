@@ -260,8 +260,10 @@ func (w work) items(ctx context.Context, query string, args ...any) ([]Item, err
 type Shown struct {
 	Inside  []Item // a part of what lies in it, the oldest first
 	Readers []Reader
-	Item    Item
-	More    bool // more follows after Inside
+	// NeededBy is the unfinished work that needs it and that the reader can read, a thousand at most.
+	NeededBy []int64
+	Item     Item
+	More     bool // more follows after Inside
 }
 
 // Reader is one who has an item in its inbox, or had.
@@ -323,6 +325,9 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 		return s, err
 	}
 	s.Inside, s.More = items[:min(len(items), limit)], len(items) > limit
+	if s.NeededBy, err = each[int64](ctx, w, neededBy, reader, n.id); err != nil {
+		return s, err
+	}
 	s.Readers, err = sqlitestore.All(ctx, w, func(r *sql.Rows) (h Reader, err error) {
 		var read maybe
 		err = r.Scan(&h.Name, &h.Why, &h.Wakes, &read)
@@ -332,4 +337,7 @@ func (w work) shown(ctx context.Context, reader int64, n node, p Part) (s Shown,
 	return s, err
 }
 
-const readersOf = `select a.name, n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
+const (
+	readersOf = `select a.name, n.why, n.wakes, n.printed_at from news n join agents a on a.id = n.agent where n.item = ? order by a.id`
+	neededBy  = "select i.id from needs n cross join items i on i.id = n.item cross join items r on r.id = i.root where n.needed = ?2 and i.state in ('idea', 'open') and " + readable + " order by i.id limit 1000"
+)

@@ -47,7 +47,7 @@ func (w work) take(ctx context.Context, n *node, by rule.Who) (p Posted, err err
 	case n.State.Finished():
 		err = w.takeAgain(ctx, v, n)
 	default:
-		err = w.owned(ctx, n, by.Agent, true)
+		err = w.owned(ctx, n, by, by.Agent, true)
 	}
 	if err != nil {
 		return p, err
@@ -73,7 +73,7 @@ func (w work) takeAgain(ctx context.Context, v *wave, n *node) error {
 		err = w.run(ctx, "update items set state = 'open' where id = ?", n.id)
 	}
 	if err == nil {
-		err = w.owned(ctx, n, 0, false)
+		err = w.owned(ctx, n, v.by, 0, false)
 	}
 	if err == nil {
 		_, err = w.hears(ctx, v, n.id, n.Owner, rule.Opened)
@@ -95,7 +95,7 @@ func (w work) takeAgain(ctx context.Context, v *wave, n *node) error {
 		err = w.refresh(ctx, v, n.id)
 	}
 	if err == nil {
-		err = w.owned(ctx, n, v.by.Agent, true)
+		err = w.owned(ctx, n, v.by, v.by.Agent, true)
 	}
 	return err
 }
@@ -199,7 +199,7 @@ func (s *Store) Give(ctx context.Context, h Hand) (Posted, error) {
 			p.Item, err = w.as(ctx, n.id)
 			return p, err
 		}
-		err = w.owned(ctx, &n, to, false)
+		err = w.owned(ctx, &n, h.By, to, false)
 		if err != nil {
 			return p, err
 		}
@@ -339,8 +339,8 @@ func (w work) dropWork(ctx context.Context, n node, by rule.Who, reason string) 
 
 const (
 	unfinishedIn   = "with" + inThis + " select i.id from tree cross join items i on i.id = tree.id where i.state in ('idea', 'open')"
-	dropUnfinished = "update items set was = state, state = 'dropped', result = ?3, finished_at = ?2, ready_at = null, free_at = null, told_at = null where id in (" + unfinishedIn + ") returning id, coalesce(owner, 0)"
-	takeBack       = "with" + inThis + ` update items set state = was, was = null, result = null, finished_at = null, owner = null, begun_at = null, free_at = ?3
+	dropUnfinished = "update items set was = state, state = 'dropped', result = ?3, finished_at = ?2, rests_at = ?2, ready_at = null, free_at = null, told_at = null where id in (" + unfinishedIn + ") returning id, coalesce(owner, 0)"
+	takeBack       = "with" + inThis + ` update items set state = was, was = null, result = null, finished_at = null, rests_at = null, owner = null, begun_at = null, free_at = ?3
 		where id in (select id from tree where id <> ?1) and state = 'dropped' and document = 0 and finished_at = ?2 returning id`
 
 	// what can be given out: a piece of work with no other work in it, which nobody has and nothing holds up

@@ -56,6 +56,7 @@ func Lists() map[string]Query {
 		"what lies in a root":         {insideRoot, append(items, "receivers")},
 		"what lies in an item":        {insideItem, append(items, "receivers")},
 		"who has it":                  {readersOf, news},
+		"which work needs it":         {neededBy, append(needs, "receivers")},
 		"the inbox":                   {newEntries, append(news, "receivers")},
 		"the last page":               {lastEntries, append(news, "receivers")},
 		"what was printed":            {readNews, []string{"news", "agents"}},

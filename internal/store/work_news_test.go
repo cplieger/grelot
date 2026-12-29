@@ -3,6 +3,7 @@
 package store_test
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -18,7 +19,7 @@ import (
 type deed struct {
 	was    forest // all as it was before
 	got    store.Posted
-	by     int64 // 0 for the clock
+	by     rule.Who // nobody for the clock
 	target int64
 	clock  bool // the clock ran
 	ended  bool // names ended with it
@@ -27,16 +28,24 @@ type deed struct {
 // ears hold what everybody hears to what the design says of it. The states alone do not show news that never
 // came.
 type ears struct {
-	since  map[int64]time.Time // since when a task can be taken
-	told   map[int64]bool      // whoever follows the place has heard of it since then
+	since  map[int64]free      // the tasks that can be taken
+	posted map[int64][]int64   // whom an item woke, with its posting or where it was put
 	busy   map[int64]time.Time // when somebody last had something to do with a piece of work
 	owned  map[int64]time.Time // when somebody last had it, or something in it
 	called map[int64]time.Time // when it was said of a root that nobody has it
 	last   int64               // the last news that was looked at
 }
 
+// free is a task that can be taken.
+type free struct {
+	at      time.Time // since then
+	by      rule.Who  // who made it so, nobody when the time did
+	told    bool      // those at the place have heard of it since then
+	untaken bool      // since it was posted
+}
+
 func newEars() *ears {
-	return &ears{map[int64]time.Time{}, map[int64]bool{}, map[int64]time.Time{}, map[int64]time.Time{}, map[int64]time.Time{}, 0}
+	return &ears{map[int64]free{}, map[int64][]int64{}, map[int64]time.Time{}, map[int64]time.Time{}, map[int64]time.Time{}, 0}
 }
 
 // listeners do nothing themselves: one follows the place of all that lies at a path, the other is one of those
@@ -67,15 +76,19 @@ func (p *player) hear(d *deed) (wrong []string) {
 	}
 	wrong = append(wrong, p.owners(d, now, heard)...)
 	for _, i := range now {
+		p.frees(d, now, i, heard)
 		if i.work() {
-			p.notes(d, now, i)
+			p.notes(d, i)
 		}
 	}
 	for _, name := range listeners {
 		for id, why := range heard[p.id[name]] {
-			p.listens(now, id, why, says, d)
+			if why == rule.Unkept {
+				p.callsOut(now, id, says, d)
+			}
 		}
 	}
+	p.atPlace(d, now, heard, says)
 	if d.clock {
 		p.missed(now, at, says)
 	}
@@ -88,7 +101,8 @@ func (p *player) hear(d *deed) (wrong []string) {
 // is told.
 func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why) (wrong []string) {
 	in := func(all []int64, id int64) bool { return slices.Contains(all, id) }
-	if d.by != 0 {
+	did := func(agent int64) bool { return d.by.Is(rule.Who{Agent: agent}) }
+	if d.by.Agent != 0 {
 		wrong = p.stuck(d, now)
 	}
 	for agent, all := range heard {
@@ -104,11 +118,11 @@ func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why)
 			continue
 		}
 		if now.stands(i) == rule.StateGiven && !d.was.canStart(b) {
-			switch _, told := heard[i.owner][i.id]; {
-			case i.owner != d.by && !told:
-				wrong = append(wrong, fmt.Sprintf("%d can start, and %d, who has it, is not woken", i.id, i.owner))
-			case i.owner == d.by && b.owner == i.owner && !in(d.got.Starts, i.id):
-				wrong = append(wrong, fmt.Sprintf("%d can start, and the answer to %d does not say so: %v", i.id, d.by, d.got.Starts))
+			switch why := heard[i.owner][i.id]; {
+			case !did(i.owner) && why != rule.Starts:
+				wrong = append(wrong, fmt.Sprintf("%d can start, and %d, who has it, is not told so but %q", i.id, i.owner, why))
+			case did(i.owner) && b.owner == i.owner && !in(d.got.Starts, i.id):
+				wrong = append(wrong, fmt.Sprintf("%d can start, and the answer to %v does not say so: %v", i.id, d.by, d.got.Starts))
 			}
 		}
 		if b.unfinished() && !i.unfinished() && i.id != d.target && !d.was.inside(b, d.target) {
@@ -117,10 +131,10 @@ func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why)
 				keeper = i.author
 			}
 			_, reads := heard[keeper] // else the name has ended
-			switch _, told := heard[keeper][i.id]; {
-			case keeper != d.by && reads && !told:
-				wrong = append(wrong, fmt.Sprintf("%d is finished with the last in it, and %d is not told", i.id, keeper))
-			case keeper == d.by && !in(d.got.Finished, i.id):
+			switch why := heard[keeper][i.id]; {
+			case !did(keeper) && reads && why != rule.Finishes:
+				wrong = append(wrong, fmt.Sprintf("%d is finished with the last in it, and %d is not told so but %q", i.id, keeper, why))
+			case did(keeper) && !in(d.got.Finished, i.id):
 				wrong = append(wrong, fmt.Sprintf("%d is finished with the last in it, and the answer does not say so", i.id))
 			}
 		}
@@ -133,7 +147,7 @@ func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why)
 func (p *player) stuck(d *deed, now forest) (wrong []string) {
 	halts := func(i *piece) bool { return i.state == rule.StateDropped || i.state == rule.StateIdea }
 	for _, i := range now {
-		if !i.work() || !i.unfinished() || p.where[i.root] && d.by == p.id["joe"] {
+		if !i.work() || !i.unfinished() || p.where[i.root] && d.by.Agent == p.id["joe"] {
 			continue
 		}
 		for _, n := range i.needs {
@@ -172,18 +186,33 @@ func (f forest) leaf(p *piece) bool {
 	return true
 }
 
-// notes keeps since when a task can be taken, and when somebody had to do with it.
-func (p *player) notes(d *deed, now forest, i *piece) {
+// takeable says of a task or a document that nobody has it and that somebody could.
+func (f forest) takeable(i *piece) bool {
+	return i.document && i.state == "" && i.owner == 0 || i.work() && f.stands(i) == rule.StateFree && f.leaf(i)
+}
+
+// frees keeps since when something can be taken, and whom its posting woke.
+func (p *player) frees(d *deed, now forest, i *piece, heard map[int64]map[int64]rule.Why) {
+	b := d.was[i.id]
+	for agent, all := range heard {
+		if why, has := all[i.id]; has && why != rule.Unkept && why != rule.Frees {
+			p.posted[i.id] = append(p.posted[i.id], agent)
+		}
+	}
+	if !now.takeable(i) {
+		delete(p.since, i.id)
+	} else if _, was := p.since[i.id]; !was || b != nil && !d.was.takeable(b) {
+		// who follows the place hears of a new root with all that is free in it
+		p.since[i.id] = free{at: p.now(), by: d.by, told: b == nil && d.was[i.root] == nil, untaken: b == nil}
+	}
+}
+
+// notes keeps when somebody had to do with work.
+func (p *player) notes(d *deed, i *piece) {
 	at, b := p.now(), d.was[i.id]
 	if b != nil && (b.root != i.root || b.path != i.path) { // what was said of it where it lay is over
 		delete(p.called, i.id)
-	}
-	if now.stands(i) != rule.StateFree || !now.leaf(i) {
-		delete(p.since, i.id)
-		delete(p.told, i.id)
-	} else if _, was := p.since[i.id]; !was || b != nil && (d.was.stands(b) != rule.StateFree || !d.was.leaf(b)) {
-		p.since[i.id] = at
-		delete(p.told, i.id)
+		delete(p.owned, i.id)
 	}
 	switch {
 	case !i.unfinished() && (b == nil || !b.unfinished()): // it came as one that was finished long ago, or got its sentence
@@ -196,21 +225,63 @@ func (p *player) notes(d *deed, now forest, i *piece) {
 	}
 }
 
-// listens takes what one hears who only listens. "Who follows the root's place, once": of all that has been free
-// for five minutes. A new root says it at once of all in it.
-func (p *player) listens(now forest, id int64, why rule.Why, says func(int64, string, ...any), d *deed) {
-	at, root := p.now(), now[id].root
-	for _, i := range now {
-		if since, free := p.since[i.id]; i.root == root && free {
-			atOnce := why != rule.Frees && (since.Equal(at) || i.id == id) // with its posting, or where it was put
-			if atOnce || (why == rule.Frees || why == rule.Unkept) && !at.Before(since.Add(5*time.Minute)) {
-				p.told[i.id] = true
+// atPlace: "nobody has taken it after five minutes: who follows the root's place, once, unless its own posting has
+// woken them". One news for each agent and root: the first of what is free there that they do not know of, which is what
+// they made free themselves. Nobody hears it of anything else.
+func (p *player) atPlace(d *deed, now forest, heard map[int64]map[int64]rule.Why, says func(int64, string, ...any)) {
+	due := map[int64][]int64{}
+	if d.clock {
+		for id, f := range p.since {
+			root := now[id].root
+			switch lost := d.ended && f.at.Equal(p.now()) && d.was[root].owner != 0 && d.was[root].owner == d.was[id].owner; { // with the same name
+			case f.told:
+			case lost && p.called[root].Equal(p.now()): // whoever hears that nobody has the root any more needs no more
+				p.since[id] = free{f.at, f.by, true, f.untaken}
+			case !p.now().Before(f.at.Add(5 * time.Minute)):
+				due[root] = append(due[root], id)
+				p.since[id] = free{f.at, f.by, true, f.untaken}
 			}
 		}
 	}
-	if why != rule.Unkept {
-		return
+	want := map[int64]map[int64]bool{}
+	for root, ids := range due {
+		slices.SortFunc(ids, func(a, b int64) int {
+			return cmp.Or(cmp.Compare(b2i(now[b].first), b2i(now[a].first)), cmp.Compare(a, b))
+		})
+		at := []string{"follows", "ann"}
+		if now[root].path == "" {
+			at = []string{"ann", "eve", "works"}
+		}
+		for _, name := range at {
+			agent := p.id[name]
+			i := slices.IndexFunc(ids, func(id int64) bool {
+				f := p.since[id]
+				return !f.by.Is(rule.Who{Agent: agent}) && (!f.untaken || !slices.Contains(p.posted[id], agent))
+			})
+			if i >= 0 && heard[agent] != nil {
+				if want[agent] == nil {
+					want[agent] = map[int64]bool{}
+				}
+				want[agent][ids[i]] = true
+				// a root can be called out in the same minute, and that is said of the same item
+				if why := heard[agent][ids[i]]; why != rule.Frees && !(why == rule.Unkept && ids[i] == root) {
+					says(ids[i], "it is free for five minutes, and %s, who is at the place, is not told so but %q", name, why)
+				}
+			}
+		}
 	}
+	for agent, all := range heard {
+		for id, why := range all {
+			if why == rule.Frees && d.clock && !want[agent][id] { // a change can put what is unread there anew
+				says(id, "%d hears that it is free, and should not", agent)
+			}
+		}
+	}
+}
+
+// callsOut: a root is called out only when nobody had to do with it for three days, and once.
+func (p *player) callsOut(now forest, id int64, says func(int64, string, ...any), d *deed) {
+	at, root := p.now(), now[id].root
 	if last := p.lastBusy(now, root); !d.ended && at.Before(last.Add(3*day)) {
 		says(root, "it is called out that nobody works on it, and somebody did %v ago", at.Sub(last))
 	}
@@ -248,11 +319,6 @@ func (p *player) lastOwned(now forest, root int64) (last time.Time) {
 
 // missed is what somebody at the place should have heard by now.
 func (p *player) missed(now forest, at time.Time, says func(int64, string, ...any)) {
-	for id, since := range p.since {
-		if !p.told[id] && !at.Before(since.Add(5*time.Minute)) {
-			says(id, "it can be taken for %v, and nobody at the place has heard of it", at.Sub(since))
-		}
-	}
 	roots := map[int64]bool{}
 	for _, i := range now {
 		if i.work() && i.unfinished() {

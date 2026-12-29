@@ -20,7 +20,7 @@ import (
 // that is counted. facts say when something was. A new column with a time belongs
 // into one of the two.
 var (
-	deadlines = []string{"items.ends_at", "items.said_at", "items.opened_at", "items.closes_at", "items.free_at", "items.ready_at", "items.called_at", "agents.ends_at", "agents.turn_ends_at", "names.until_at"}
+	deadlines = []string{"items.ends_at", "items.said_at", "items.opened_at", "items.closes_at", "items.free_at", "items.ready_at", "items.rests_at", "items.called_at", "agents.ends_at", "agents.turn_ends_at", "names.until_at"}
 	facts     = []string{
 		// A repeat comes within minutes, so what is over while the server is off is over.
 		"storewire_answers.expires_at",
@@ -73,8 +73,8 @@ func (h *home) fill() {
 	h.put(`insert into agents(id, name, description, machine, tool, session, heard_at, described_at, asleep_at, ends_at, turn_ends_at, created_at)
 		values(2, 'bob', '', 1, 'claude', 's', ?1, ?1, ?1, ?1 + 2000, ?1 + 7, ?1)`, at)
 	h.put(`insert into names(name, agent, until_at) values('bob', 2, null), ('rob', 2, ? + 1000)`, at)
-	h.put(`insert into items(id, root, author, path, title, text, said_at, opened_at, ends_at, closes_at, free_at, ready_at, called_at, created_at)
-		values(1, 1, 2, '/workspace/x', 't', '', ?1, ?1 + 1, ?1 + 3000, ?1 + 4000, ?1 + 5, ?1 + 8, ?1 + 6, ?1)`, at)
+	h.put(`insert into items(id, root, author, path, title, text, said_at, opened_at, ends_at, closes_at, free_at, ready_at, called_at, rests_at, created_at)
+		values(1, 1, 2, '/workspace/x', 't', '', ?1, ?1 + 1, ?1 + 3000, ?1 + 4000, ?1 + 5, ?1 + 8, ?1 + 6, ?1 + 9, ?1)`, at)
 }
 
 func (h *home) times() map[string]time.Duration {

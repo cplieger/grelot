@@ -203,8 +203,8 @@ func (w work) plantPart(ctx context.Context, by rule.Who, root, in int64, depth 
 	if owner == 0 && (state == rule.StateOpen || state == rule.StateIdea) {
 		free = w.now
 	}
-	id, _, err := one[int64](ctx, w, `insert into items(root, parent, depth, author, helper, title, text, document, owner, state, was, first, begun_at, finished_at, free_at, result, said_at, created_at)
-		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?17, ?17) returning id`, root, in, depth, by.Agent, by.Helper, p.Title, p.Text, p.Document, orNull(owner),
+	id, _, err := one[int64](ctx, w, `insert into items(root, parent, depth, author, helper, title, text, document, owner, state, was, first, begun_at, finished_at, rests_at, free_at, result, said_at, created_at)
+		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?14, ?14, ?, ?, ?17, ?17) returning id`, root, in, depth, by.Agent, by.Helper, p.Title, p.Text, p.Document, orNull(owner),
 		orNull(state), orNull(was), p.First, orNull(begun), orNull(finished), free, orNull(p.Result), w.now)
 	if err != nil || p.State == "" || owner == 0 && finished == 0 {
 		return id, err

@@ -814,14 +814,19 @@ func TestMove_work(t *testing.T) {
 // between, when it waited while its owner's name ended, and when all the work was moved out of it.
 func TestDue_freeAgain(t *testing.T) {
 	t.Parallel()
-	pass := func(c *cast, want ...string) {
+	due := func(c *cast, after time.Duration, want ...string) {
 		c.t.Helper()
-		c.forward(5 * time.Minute)
-		c.heard("ann", "eve", "joe", "follows", "works")
+		c.forward(after)
 		ok(c.t, c.Due(c.t.Context()))
 		if got := c.news("follows"); !slices.Equal(got, want) {
-			c.t.Errorf("who follows the place hears %v, want %v", got, want)
+			c.t.Errorf("after %v more who follows the place hears %v, want %v", after, got, want)
 		}
+	}
+	pass := func(c *cast, want ...string) {
+		c.t.Helper()
+		c.heard("ann", "eve", "joe", "follows", "works")
+		due(c, 5*time.Minute-time.Millisecond)
+		due(c, time.Millisecond, want...)
 	}
 	t.Run("it gets a need, and that is done", func(t *testing.T) {
 		c := newCast(t)
@@ -850,14 +855,8 @@ func TestDue_freeAgain(t *testing.T) {
 		ok(t, err)
 		c.news("follows")
 		c.done("eve", need)
-		pass := func(want ...string) {
-			c.forward(5 * time.Minute)
-			ok(t, c.Due(t.Context()))
-			if got := c.news("follows"); !slices.Equal(got, want) {
-				t.Errorf("who follows the place hears %v, want %v", got, want)
-			}
-		}
-		pass(fmt.Sprint("frees ", id))
+		due(c, 5*time.Minute-time.Millisecond)
+		due(c, time.Millisecond, fmt.Sprint("frees ", id))
 	})
 	t.Run("all the work is moved out of it", func(t *testing.T) {
 		c := newCast(t)
@@ -866,7 +865,10 @@ func TestDue_freeAgain(t *testing.T) {
 		c.news("follows")
 		c.forward(time.Minute)
 		c.edit("ann", store.Edit{Item: id, To: store.Spot{Item: other}})
-		pass(c, fmt.Sprint("frees ", w), fmt.Sprint("frees ", id))
+		due(c, 4*time.Minute-time.Millisecond)
+		due(c, time.Millisecond, fmt.Sprint("frees ", id))
+		due(c, time.Minute-time.Millisecond)
+		due(c, time.Millisecond, fmt.Sprint("frees ", w))
 		pass(c)
 	})
 }
@@ -955,6 +957,22 @@ func TestDue_peopleWork(t *testing.T) {
 		}
 		c.done("ann", two)
 	})
+	t.Run("work that somebody has is put into it for a while", func(t *testing.T) {
+		c := newCast(t)
+		w := c.task("ann", atX)
+		pass(c, 3*day)
+		if got := unkept(c); !slices.Equal(got, []int64{w}) {
+			t.Fatalf("called out are %v, want %d", got, w)
+		}
+		id := c.task("ann", store.Where{Path: "/workspace/y"})
+		c.take("eve", id)
+		c.edit("ann", store.Edit{Item: id, To: store.Spot{Item: w}})
+		c.edit("ann", store.Edit{Item: id, To: store.Spot{Path: "/workspace/y"}})
+		pass(c, 3*day)
+		if got := unkept(c); !slices.Equal(got, []int64{w}) {
+			t.Errorf("called out are %v, want %d once more: eve had something in it", got, w)
+		}
+	})
 	t.Run("the name of its owner ends, and others work on", func(t *testing.T) {
 		c := newCast(t)
 		w, alone := c.task("eve", atX), c.task("eve", atX)
@@ -1010,6 +1028,103 @@ func TestDue_whoKnows(t *testing.T) {
 		c.news(name)
 	}
 	hears("given back, beside another", map[string][]string{"follows": frees(first), "joe": frees(first), "ann": frees(first), "eve": frees(second)})
+}
+
+// Only who made it free is left out: the agent hears of what its helper gave back, and who took the last need out of
+// the work of somebody else hears nothing, though that one does.
+func TestDue_whoFreedIt(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	for _, name := range []string{"ann", "eve"} {
+		ok(t, c.Follow(t.Context(), c.id[name], store.Spot{Path: "/workspace/x"}))
+	}
+	scout := rule.Who{Agent: c.id["ann"], Helper: "scout"}
+	hears := func(when string, want map[string][]string) {
+		t.Helper()
+		for name := range c.id {
+			c.news(name)
+		}
+		c.forward(5 * time.Minute)
+		ok(t, c.Due(t.Context()))
+		for _, name := range []string{"ann", "eve", "follows"} {
+			if got := c.news(name); !slices.Equal(got, want[name]) {
+				t.Errorf("%s: %s hears %v, want %v", when, name, got, want[name])
+			}
+		}
+	}
+	id, need, d := c.task("eve", atX), c.task("eve", atX), c.document("ann", atX, "").ID
+	c.take("eve", need)
+	c.take("ann", id)
+	_, err := c.Give(t.Context(), store.Hand{By: scout, Item: id})
+	ok(t, err)
+	frees := []string{fmt.Sprint("frees ", id)}
+	hears("the helper of ann gave it back", map[string][]string{"ann": frees, "eve": frees, "follows": frees})
+	c.edit("eve", store.Edit{Item: id, Needs: whole(need)})
+	c.edit("ann", store.Edit{Item: id, Needs: whole()})
+	hears("ann took its need away", map[string][]string{"eve": frees, "follows": frees})
+	c.edit("eve", store.Edit{Item: id, Needs: []store.Need{{Day: c.now().Add(time.Minute)}}})
+	c.forward(time.Minute)
+	ok(t, c.Due(t.Context()))
+	hears("its day has come", map[string][]string{"ann": frees, "eve": frees, "follows": frees})
+	_, err = c.Give(t.Context(), store.Hand{By: scout, Item: d})
+	ok(t, err)
+	frees = []string{fmt.Sprint("frees ", d)}
+	hears("the helper of ann gave a document back", map[string][]string{"ann": frees, "eve": frees, "follows": frees})
+}
+
+// The three days in which nobody works on it do not go on while the server is off.
+func TestDue_serverWasOff(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	w := c.task("ann", atX)
+	one := c.task("ann", in(w))
+	c.task("ann", in(w))
+	c.forward(4 * day)
+	c.done("eve", one)
+	called := func() bool { return !when(c.home, "select called_at from items where id = ?", w).IsZero() }
+	c.stop()
+	c.clock.forward(4 * day)
+	c.open()
+	ok(t, c.Due(t.Context()))
+	if called() {
+		t.Error("it is called out at once: the four days that the server was off count")
+	}
+	if got, want := c.show("user", one).Item.Finished, c.now().Add(-4*day); !got.Equal(want) {
+		t.Errorf("it was finished %v, want %v: that stays as it was", got, want)
+	}
+	c.forward(3*day - time.Millisecond)
+	ok(t, c.Due(t.Context()))
+	if called() {
+		t.Error("it is called out before the three days are over")
+	}
+	c.forward(time.Millisecond)
+	ok(t, c.Due(t.Context()))
+	if !called() {
+		t.Error("it is not called out after three days")
+	}
+}
+
+// The answer to a drop lists a hundred of those that wait, and says how many there are. Who opens what was dropped sees
+// what needs it, as far as they can read that.
+func TestStuck_many(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	need := c.task("ann", atX)
+	private := c.task("eve", store.Where{To: []string{"joe"}}, need)
+	var parts []store.Piece
+	for i := range 101 {
+		parts = append(parts, store.Piece{Word: fmt.Sprint(i), Title: "t", State: rule.StateOpen, Needs: whole(need)})
+	}
+	c.asks(store.New{By: c.by("ann"), Where: atX, Title: "a plan", State: rule.StateOpen, Inside: parts})
+	p := c.drop("ann", need)
+	if len(p.Stuck) != 100 || p.StuckAll != 101 {
+		t.Errorf("the answer lists %d of %d, want 100 of 101", len(p.Stuck), p.StuckAll)
+	}
+	for name, want := range map[string]int{"ann": 101, "joe": 102} {
+		if by := c.show(name, need).NeededBy; len(by) != want || slices.Contains(by, private) != (name == "joe") {
+			t.Errorf("%s sees that %d need it, want %d", name, len(by), want)
+		}
+	}
 }
 
 // Whoever drops what other work needs, or makes an idea of it, reads what waits for that now: nobody else tells them

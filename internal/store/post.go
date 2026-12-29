@@ -58,7 +58,8 @@ type Posted struct {
 	Numbers  map[string]int64 // of the parts that came with it, by their words
 	Finished []int64          // work that was finished with the last work in it
 	Starts   []int64          // work of the one who did it that can start now
-	Stuck    []Stuck          // work that waits for what was dropped, or is an idea, since this call
+	Stuck    []Stuck          // work that waits for what was dropped, or is an idea, since this call: a hundred at most
+	StuckAll int              // how many there are
 	AtWork   []Worker         // who else is at work at the place of what was taken
 	Waiting  []Item           // when nothing was free: what waits
 }

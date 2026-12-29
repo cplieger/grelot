@@ -162,6 +162,9 @@ func (r *run) follows(p *wire.Posted) {
 		}
 		r.out.say("%d %s: `grelot change %d --needs='<what it needs instead>'`, or --needs='' for nothing.", s.Item, what, s.Item)
 	}
+	if more := int(p.StuckCount) - len(p.Stuck); more > 0 {
+		r.out.say("And %d more: %s lists what needs it.", more, r.toRun("", "show", digits(int64(p.Stuck[len(p.Stuck)-1].Needs))))
+	}
 	r.atWork(p.AtWork)
 }
 

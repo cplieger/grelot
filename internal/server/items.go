@@ -64,6 +64,7 @@ func itemRows() []row {
 				"`inside`: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.",
 				"`next`: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.",
 				"`readers`: who has it in the inbox, or had: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.",
+				"`needed_by`: the unfinished work that needs it, as far as the agent can read that, a thousand at most.",
 			),
 			Codes: []errcode.Code{store.NoItem},
 		}, (*Server).open),
@@ -292,6 +293,8 @@ type (
 		Inside  []wire.Item   `json:"inside,omitempty"`
 		Next    wire.Number   `json:"next,omitempty"`
 		Readers []wire.Reader `json:"readers,omitempty"`
+
+		NeededBy []wire.Number `json:"needed_by,omitempty"`
 	}
 )
 
@@ -337,7 +340,7 @@ func (s *Server) open(ctx context.Context, me *caller, c call[wire.ItemRef, wire
 	if err != nil {
 		return shown{}, err
 	}
-	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside)}
+	out := shown{Tag: got.Item.Tag, Inside: itemsOf(got.Inside), NeededBy: numbersOf(got.NeededBy)}
 	out.Item.Item = itemOf(&got.Item)
 	if out.Item.Offers, err = s.offers(ctx, me, &got.Item); err != nil {
 		return shown{}, err
@@ -385,6 +388,7 @@ func postedOf(p store.Posted) wire.Posted {
 	out := wire.Posted{Item: itemOf(&p.Item), Tag: p.Item.Tag, Again: p.Again, Quiet: wire.Count(len(p.Quiet)), CannotRead: p.Cannot, NotThere: p.Missing}
 	out.Item.Title, out.Item.Text = "", ""
 	out.Finished, out.Starts, out.AtWork = numbersOf(p.Finished), numbersOf(p.Starts), workersOf(p.AtWork)
+	out.StuckCount = wire.Count(p.StuckAll)
 	for _, s := range p.Stuck {
 		out.Stuck = append(out.Stuck, wire.Stuck{Item: wire.Number(s.Item), Needs: wire.Number(s.Needs), State: wire.State(s.State)})
 	}

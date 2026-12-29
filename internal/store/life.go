@@ -219,7 +219,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 }
 
 const (
-	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2, told_at = null
+	freeOwned = `update items set owner = null, begun_at = null, free_at = ?2, told_at = null, freed_by = null
 		where owner = ?1 and (state in ('idea', 'open') or document = 1) returning id`
 	takenFrom  = "select name, taken_at from agents where machine = ? and before = ? order by taken_at desc limit 1"
 	agentsHere = agentFields + "where a.machine = ?1 and a.tool = ?2 and (a.ended_at is null or a.ends_at > ?3) order by a.heard_at desc limit 50"

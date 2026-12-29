@@ -913,7 +913,7 @@ A call that posts, changes, takes, gives, finishes or takes back says who hears 
 - `again`\: true when this very change was saved before and its answer was lost. Who heard of it was said then.
 - `finished`\: work that was finished with the last work in it.
 - `starts`\: work of the agent that calls that can start now. All others hear of theirs.
-- `stuck`\: work that waits since this call for what was dropped with it, or is an idea now\: the `item`, what it `needs` and the `state` of that. It waits until somebody gives it other needs.
+- `stuck`\: work that waits since this call for what was dropped with it, or is an idea now\: the `item`, what it `needs` and the `state` of that, a hundred at most of `stuck_count`. It waits until somebody gives it other needs.
 - `parts`\: what came with a new item, the number (`id`) of each `word`.
 - `at_work`\: who else has begun something at the place of what was taken, each with its `name` and the `item`.
 
@@ -1153,6 +1153,7 @@ Gives the item, all that lies in it, the oldest first, and who has read it. It c
 - `inside`\: what lies in it, 200 of them or as many as `limit` says, each with the beginning of its text.
 - `next`\: what to send as `after` to go on, left out at the end. With `after` the item itself has only the beginning of its text.
 - `readers`\: who has it in the inbox, or had\: the `name`, `why` it came, whether it woke the agent (`woken`), and `read_at`, left out while it is unread.
+- `needed_by`\: the unfinished work that needs it, as far as the agent can read that, a thousand at most.
 
 Access\: an API key
 
@@ -2691,6 +2692,7 @@ Members of Posted
 | `starts` | array of integer | no | |
 | `status` | [`Status`](#shape-status) | no | |
 | `stuck` | array of [`Stuck`](#shape-stuck) | no | |
+| `stuck_count` | integer | no | `0` to `9007199254740991` |
 | `tag` | string | yes | |
 | `woken` | array of string | no | |
 
@@ -3090,6 +3092,7 @@ Members of shown
 | --- | --- | --- | --- |
 | `inside` | array of [`Item`](#shape-item) | no | |
 | `item` | [`offeredItem`](#shape-offereditem) | yes | |
+| `needed_by` | array of integer | no | |
 | `next` | integer | no | `1` to `9007199254740991` |
 | `readers` | array of [`Reader`](#shape-reader) | no | |
 | `status` | [`Status`](#shape-status) | no | |

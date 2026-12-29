@@ -26,8 +26,11 @@ func asked(name string, usual int) (n int, long bool) {
 	return usual, false
 }
 
-// treesLast is how long new trees are begun, where nobody asks for a number of them.
-const treesLast = 2 * time.Minute
+// treesLast is how long new trees are begun, where nobody asks for a number of them. The first ones run always.
+const (
+	treesLast   = 2 * time.Minute
+	treesAlways = 10
+)
 
 // player does things at random to a tree of work, as several agents.
 type player struct {
@@ -93,7 +96,10 @@ func (p *player) step() string {
 	who, id, ctx := p.who(), p.some(), p.t.Context()
 	p.is = p.forest()
 	h := store.Hand{By: p.by(who), Item: id}
-	d := &deed{was: p.is, by: h.By.Agent}
+	if p.IntN(4) == 0 {
+		h.By.Helper = "scout"
+	}
+	d := &deed{was: p.is, by: h.By}
 	p.deed = d
 	mine := func(i *piece) bool { return i.unfinished() && i.owner == h.By.Agent }
 	var err error
@@ -149,7 +155,7 @@ func (p *player) step() string {
 		if p.IntN(3) == 0 { // the user can drop what others have begun
 			who = "user"
 			h.By = p.by(who)
-			d.by = h.By.Agent
+			d.by = h.By
 		}
 		d.got, err = p.Drop(ctx, h.By, id, "why")
 		what = fmt.Sprintf("drops %d", id)
@@ -192,7 +198,7 @@ func (p *player) step() string {
 		}
 		p.forward(pass)
 		p.heard(slices.Concat(p.names, listeners)...)
-		d.by, d.clock, err = 0, true, p.Due(ctx)
+		d.by, d.clock, err = rule.Who{}, true, p.Due(ctx)
 		who, what = "", fmt.Sprintf("%v pass", pass)
 	case len(p.gone) > 0:
 		what = "is alone, and the others come back"
@@ -204,7 +210,7 @@ func (p *player) step() string {
 		if err == nil {
 			err = p.Due(ctx)
 		}
-		d.by, d.clock, d.ended = 0, true, true
+		d.by, d.clock, d.ended = rule.Who{}, true, true
 		what = "awake alone, the others are gone"
 		p.gone = slices.DeleteFunc(slices.Clone(p.names), func(name string) bool { return name == who })
 		p.names = []string{who}
@@ -216,6 +222,9 @@ func (p *player) step() string {
 	}
 	if d.target = id; d.clock {
 		d.target = 0
+	}
+	if h.By.Helper != "" {
+		who += "/" + h.By.Helper
 	}
 	return who + " " + what
 }
@@ -246,8 +255,9 @@ func (p *player) tree() (all []store.Piece) {
 func play(t *testing.T, seed uint64, steps int) *player {
 	t.Helper()
 	p := &player{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 1)), names: []string{"ann", "eve", "joe"}, where: map[int64]bool{}, ears: newEars(), calm: seed%2 == 1}
+	ok(t, p.Follow(t.Context(), p.id["ann"], store.Spot{Path: "/workspace/x"}))
 	for _, where := range []store.Where{atX, {To: []string{"eve", "works"}}} {
-		p.deed = &deed{was: p.forest(), by: p.id["ann"]}
+		p.deed = &deed{was: p.forest(), by: p.by("ann")}
 		id := p.task("ann", where)
 		p.hear(p.deed)
 		p.all, p.where[id] = append(p.all, id), len(where.To) > 0
@@ -272,7 +282,7 @@ func TestWork_random(t *testing.T) {
 	for seed := range uint64(trees) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
-			if !long && time.Since(began()) > treesLast {
+			if !long && seed >= treesAlways && time.Since(began()) > treesLast {
 				t.Skip("the two minutes for this test are over")
 			}
 			p := play(t, seed, 150)

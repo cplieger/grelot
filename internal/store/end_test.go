@@ -176,7 +176,7 @@ func TestSweep(t *testing.T) {
 	t.Run("nothing of finished work is lost yet", func(t *testing.T) {
 		c := newCast(t)
 		id := c.post("ann", atX, "").Item.ID
-		c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), id)
+		c.put("update items set state = 'done', finished_at = ?1, rests_at = ?1 where id = ?2", c.now().UnixMilli(), id)
 		c.reply("eve", id, "good")
 		c.forward(400 * day)
 		if gone := c.sweep(); len(gone) != 0 {
@@ -330,7 +330,7 @@ func TestSweep_afterTheServerWasOff(t *testing.T) {
 	c := newCast(t)
 	message := c.post("ann", toEve, "").Item.ID
 	work := c.post("ann", atX, "").Item.ID
-	c.put("update items set state = 'done', finished_at = ? where id = ?", c.now().UnixMilli(), work)
+	c.put("update items set state = 'done', finished_at = ?1, rests_at = ?1 where id = ?2", c.now().UnixMilli(), work)
 	c.reply("eve", work, "good")
 	question := c.post("ann", atX, "").Item.ID
 	c.put("update items set asks = 1, closed_at = ? where id = ?", c.now().Add(30*time.Minute).UnixMilli(), question)
