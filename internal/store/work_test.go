@@ -751,3 +751,32 @@ func TestList_work(t *testing.T) {
 		t.Errorf("taken and done are %v", got)
 	}
 }
+
+// Work that is put somewhere else finishes what it leaves behind, opens what it is put into, and waits for what
+// that waits for.
+func TestMove_work(t *testing.T) {
+	c := newCast(t)
+	from, to := c.task("ann", atX), c.task("ann", atX)
+	c.take("joe", from)
+	c.take("far", to)
+	c.done("eve", c.task("ann", in(from)))
+	c.done("eve", c.task("ann", in(to)))
+	id := c.task("ann", in(from))
+	need := c.task("ann", atX)
+	c.stands("before", map[int64]rule.State{from: rule.StateTaken, to: rule.StateDone})
+	c.forward(5 * time.Hour)
+	p := c.edit("ann", store.Edit{Item: id, To: store.Spot{Item: to}})
+	if want := (why{"joe": rule.Finishes, "far": rule.Keeps}); !maps.Equal(said(p).woken, want) || !slices.Equal(p.Finished, []int64{from}) {
+		t.Errorf("it wakes %+v and finishes %v, want %+v and %d", said(p).woken, p.Finished, want, from)
+	}
+	c.stands("moved", map[int64]rule.State{from: rule.StateDone, to: rule.StateTaken, id: rule.StateFree})
+	if got := c.show("ann", from).Item.Finished; !got.Equal(c.now()) {
+		t.Errorf("what it left was finished %v, want now", got)
+	}
+	waits := c.task("ann", atX, need)
+	c.edit("ann", store.Edit{Item: id, To: store.Spot{Item: waits}})
+	c.stands("moved into what waits", map[int64]rule.State{id: rule.StateWaiting, to: rule.StateDone})
+	c.edit("ann", store.Edit{Item: id, To: store.Spot{Path: "/workspace/y"}})
+	c.stands("moved to a path", map[int64]rule.State{id: rule.StateFree, waits: rule.StateWaiting})
+	c.sound(t, "all of it")
+}

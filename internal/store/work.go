@@ -43,9 +43,10 @@ func (w work) spread(ctx context.Context, v *wave, item int64, news []rule.News)
 	return err
 }
 
-// also adds who hears of something else that came of the same call, each once.
+// also adds who hears of something else that came of the same call, each once. Who would have heard of it and
+// is gone was not called by anybody.
 func (p *Posted) also(o Posted) {
-	p.Woken, p.Quiet, p.Missing = joined(p.Woken, o.Woken), joined(p.Quiet, o.Quiet), append(p.Missing, o.Missing...)
+	p.Woken, p.Quiet = joined(p.Woken, o.Woken), joined(p.Quiet, o.Quiet)
 	p.Finished, p.Starts = append(p.Finished, o.Finished...), append(p.Starts, o.Starts...)
 }
 
@@ -171,7 +172,11 @@ func (w work) settled(ctx context.Context, v *wave, id int64) error {
 			s = rule.StateDone
 		}
 		v.posted.Finished = append(v.posted.Finished, id)
-		turn = func() error { return w.finished(ctx, v, id, s, "", last.V) }
+		when := w.now
+		if v.quiet { // a tree that is new can have been finished long ago
+			when = last.V
+		}
+		turn = func() error { return w.finished(ctx, v, id, s, "", when) }
 	default:
 		return nil
 	}
