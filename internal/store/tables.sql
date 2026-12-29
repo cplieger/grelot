@@ -122,11 +122,12 @@ create index receivers_agent on receivers(agent, item);
 create table asked(
   item integer not null references items(id) on delete cascade,
   who integer not null references agents(id) on delete no action,
-  answered_at integer, -- null as long as the question waits for them
+  answered_at integer, -- when the newest answer came that counts
+  waits integer not null default 1 check(waits in (0, 1)), -- for them: also again, when somebody else has said something to the user since
   choice text, -- for each row
   primary key(item, who)
 ) strict, without rowid;
-create index asked_open on asked(who, item) where answered_at is null;
+create index asked_open on asked(who, item) where waits = 1;
 
 create table needs(
   id integer primary key autoincrement,

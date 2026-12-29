@@ -411,7 +411,7 @@ func itemOf(i *store.Item) wire.Item {
 	if q := i.Question; q != nil {
 		out.Question = &wire.Question{ClosesAt: moment(q.Closes), ClosedAt: moment(q.Closed), ClosesAfter: wire.Count(q.Enough), Choices: q.Choices, Rows: wire.Count(q.Rows), Asked: make([]wire.Answers, len(q.Asked))}
 		for k, a := range q.Asked {
-			out.Question.Asked[k] = wire.Answers{Name: a.Name, AnsweredAt: moment(a.At), Chosen: a.Chosen}
+			out.Question.Asked[k] = wire.Answers{Name: a.Name, AnsweredAt: moment(a.At), Chosen: a.Chosen, Waits: a.Waits}
 		}
 	}
 	if i.Parent != 0 {

@@ -89,7 +89,7 @@ func (w work) remind(ctx context.Context, agent int64, s *Standing) (err error) 
 	return err
 }
 
-const waitForOne = "select count(*) from asked q cross join items i on i.id = q.item where q.who = ? and q.answered_at is null and i.closed_at is null"
+const waitForOne = "select count(*) from asked q cross join items i on i.id = q.item where q.who = ? and q.waits = 1 and i.closed_at is null"
 
 // oldWork counts the open work that the agent ?1 has had since ?2 - ?3 or before.
 const oldWork = "(select count(*) from items i indexed by items_owner where i.owner = ?1 and i.state = 'open' and " + ownedSince + " <= ?2 - ?3)"

@@ -187,31 +187,32 @@ func (s *Store) Reply(ctx context.Context, r Reply) (Posted, error) {
 		return Posted{}, err
 	}
 	return saved(ctx, s, func(ctx context.Context, w work) (Posted, error) {
-		if _, err := w.speaker(ctx, r.By); err != nil {
-			return Posted{}, err
-		}
-		to, err := w.item(ctx, r.By.Agent, r.To)
-		if err != nil {
-			return Posted{}, err
-		}
-		calls, err := w.called(ctx, rule.Names(r.Text))
-		if err != nil {
-			return Posted{}, err
-		}
-		l := r.leaf(&to)
-		if l.chosen, l.counts, err = w.answer(ctx, &to, r.By, r.Choice); err != nil {
-			return Posted{}, err
-		}
-		fresh, err := w.add(ctx, to, l, calls)
-		if err != nil {
-			return Posted{}, err
-		}
-		p, err := w.grown(ctx, fresh, &New{By: r.By}, nil, calls)
+		p, err := w.reply(ctx, r)
 		if err != nil {
 			return Posted{}, err
 		}
 		return r.Last.ran(ctx, w, r.By, p)
 	})
+}
+
+func (w work) reply(ctx context.Context, r Reply) (Posted, error) {
+	to, err := w.reached(ctx, r.By, r.To)
+	if err != nil {
+		return Posted{}, err
+	}
+	calls, err := w.called(ctx, rule.Names(r.Text))
+	if err != nil {
+		return Posted{}, err
+	}
+	l := r.leaf(&to)
+	if l.chosen, l.counts, err = w.answer(ctx, &to, r.By, r.Choice); err != nil {
+		return Posted{}, err
+	}
+	fresh, err := w.add(ctx, to, l, calls)
+	if err != nil {
+		return Posted{}, err
+	}
+	return w.grown(ctx, fresh, &New{By: r.By}, nil, calls)
 }
 
 func (r *Reply) leaf(to *node) leaf {

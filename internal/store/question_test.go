@@ -59,7 +59,7 @@ func (c *cast) waits(name string) (all []int64) {
 	l, err := c.List(c.t.Context(), c.id[name], store.Which{Mine: true}, store.Page{})
 	ok(c.t, err)
 	for _, i := range l.Items {
-		if q := i.Question; q == nil || !q.Closed.IsZero() || !slices.ContainsFunc(q.Asked, func(a store.Asked) bool { return a.Name == name && a.At.IsZero() }) {
+		if q := i.Question; q == nil || !q.Closed.IsZero() || !slices.ContainsFunc(q.Asked, func(a store.Asked) bool { return a.Name == name && a.Waits }) {
 			break
 		}
 		all = append(all, i.ID)
@@ -407,7 +407,7 @@ func TestWaking_questions(t *testing.T) {
 				_, err := c.Done(c.t.Context(), store.Hand{By: c.by("user"), Item: q, Result: "no"})
 				ok(c.t, err)
 			},
-			map[string]string{"ann": "closed Q", "eve": "closed Q quietly", "joe": "closed Q quietly", "far": "closed Q quietly"},
+			map[string]string{"ann": "answered 1", "eve": "closed Q quietly", "joe": "closed Q quietly", "far": "closed Q quietly"},
 		},
 		"it is taken back": {
 			three, nil, func(c *cast, q int64, by func(string) rule.Who) {
@@ -538,6 +538,88 @@ func TestQuestion_user(t *testing.T) {
 		t.Errorf("ann hears %v", got)
 	}
 	c.sound(t, "all of it")
+}
+
+// "An agent's newest answer counts", and the user's too: what somebody says after it takes nothing of it away, and only lets
+// the question wait for them again. The same is there for a year.
+func TestQuestion_choiceOfTheUser(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	work := c.task("ann", atX)
+	vote := c.ask("ann", in(work), store.Ask{Who: []string{"user"}, Choices: []string{"yes", "no"}}).ID
+	words := c.ask("ann", in(work), store.Ask{Who: []string{"user"}}).ID
+	for _, q := range []int64{vote, words} {
+		c.reply("user", q, "I have to think")
+	}
+	if got := c.waits("user"); !slices.Equal(got, []int64{vote}) {
+		t.Errorf("%v waits for the user, want %d: only a choice answers a vote", got, vote)
+	}
+	c.forward(time.Hour)
+	c.choose("user", vote, "yes")
+	c.reply("user", words, "the old ones")
+	when := c.now()
+	is := func(after string, waits bool) {
+		t.Helper()
+		for q, want := range map[int64][]string{vote: {"yes"}, words: nil} {
+			a := c.show("ann", q).Item.Question.Asked[0]
+			if !a.At.Equal(when) || !slices.Equal(a.Chosen, want) || a.Waits != waits {
+				t.Errorf("%s: of %d it says %+v, want %q at %v, and that it waits: %t", after, q, a, want, when, waits)
+			}
+		}
+	}
+	is("the answer", false)
+	c.forward(time.Hour)
+	c.reply("ann", vote, "thanks")
+	c.reply("ann", words, "thanks")
+	is("a word of the one who asked", true)
+	c.done("ann", vote)
+	c.done("ann", words)
+	is("closed", false)
+	c.done("ann", work)
+	c.passes(14 * day)
+	is("ended", false)
+	c.passes(300 * day)
+	is("months later", false)
+}
+
+// "What the user says when they close a question is an answer of theirs": it stays when the one who asked says what came of it.
+func TestQuestion_theUserCloses(t *testing.T) {
+	t.Parallel()
+	c := newCast(t)
+	work := c.task("ann", atX)
+	q, over := c.ask("ann", in(work), store.Ask{Who: []string{"user"}}).ID, c.ask("ann", in(work), store.Ask{Who: []string{"user"}}).ID
+	say := func(id int64, text string) store.Posted {
+		t.Helper()
+		p, err := c.Done(t.Context(), store.Hand{By: c.by("user"), Item: id, Result: text})
+		ok(t, err)
+		return p
+	}
+	c.done("ann", over)
+	p := say(q, "yes, but keep the old ones")
+	if i := p.Item; i.ID != q || i.Question.Closed.IsZero() || i.Question.Asked[0].At.IsZero() || i.Finisher != "user" || !maps.Equal(said(p).woken, why{"ann": rule.Answered}) {
+		t.Errorf("closed it is %+v with %+v, and wakes %v", i, i.Question, said(p).woken)
+	}
+	say(over, "one thing more")
+	c.done("ann", q)
+	c.done("ann", over)
+	is := func(when string) {
+		t.Helper()
+		for id, want := range map[int64]string{q: "yes, but keep the old ones", over: "one thing more"} {
+			s := c.show("ann", id)
+			if s.Item.Result != "it works" || len(s.Inside) != 1 || s.Inside[0].Text != want || s.Inside[0].Author != "user" {
+				t.Errorf("%s: of %d there is %q and %+v, want it works and %q of the user", when, id, s.Item.Result, s.Inside, want)
+			}
+		}
+	}
+	is("the one who asked says what came of it")
+	c.done("ann", work)
+	c.passes(14 * day)
+	is("ended")
+
+	own := c.ask("user", atX, store.Ask{Who: []string{"eve"}}).ID
+	if p = say(own, "so it is"); p.Item.Result != "so it is" || p.Item.Count != 0 {
+		t.Errorf("their own question is %+v", p.Item)
+	}
 }
 
 // "Closed is a question of agents at its end, and any question by `done` or `drop` of the one who asked. A reply after that is

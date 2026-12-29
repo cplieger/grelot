@@ -86,7 +86,7 @@ const (
 	// what a list is ordered by is the number and this, where something comes first
 	ranks = 1<<53 | 1<<52 | 1<<51
 	mine  = "select i.id + iif(" + waitsForMe + ", 1 << 53, iif(i.owner = ?1, iif(i.state in ('idea', 'open'), 1 << 52, iif(i.document = 1, 1 << 51, 0)), 0)) from (select id from items where author = ?1 " +
-		"union select id from items where owner = ?1 and (state in ('idea', 'open') or state is null) union select a.item from asked a cross join items q on q.id = a.item where a.who = ?1 and a.answered_at is null and q.closed_at is null) m cross join items i on i.id = m.id "
+		"union select id from items where owner = ?1 and (state in ('idea', 'open') or state is null) union select a.item from asked a cross join items q on q.id = a.item where a.who = ?1 and a.waits = 1 and q.closed_at is null) m cross join items i on i.id = m.id "
 	// in the order of the table, or a search everywhere jumps through the whole file
 	rootsAt  = "(select id from items indexed by items_path where " + atPath + " and (?11 < 2 or left_over = 1) order by id limit -1) r"
 	forAll   = "items indexed by items_everyone where everyone = 1 and (?11 < 2 or left_over = 1)"

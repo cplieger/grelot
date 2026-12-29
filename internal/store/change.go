@@ -439,7 +439,7 @@ func (w work) takeBack(ctx context.Context, n node, by rule.Who, reason string) 
 	if err == nil && n.Asks {
 		err = w.note(ctx, n.id, by, "dropped", reason)
 		if err == nil {
-			err = w.closes(ctx, v, n.id, reason)
+			err = w.runIf(ctx, w.closes(ctx, v, n.id), "update items set result = ? where id = ?", orNull(reason), n.id)
 		}
 	}
 	if to := cmp.Or(n.answers, n.parent); err == nil && to != 0 { // it can have been an answer

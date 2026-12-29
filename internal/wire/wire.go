@@ -347,9 +347,12 @@ type Question struct {
 
 // Answers is one who was asked.
 type Answers struct {
-	// AnsweredAt is when their newest answer came, left out while the question waits for one.
+	// AnsweredAt is when their newest answer came, left out without any.
 	AnsweredAt *time.Time `json:"answered_at,omitempty"`
-	Name       string     `json:"name"`
+	// Waits is true while the question waits for them. For the user it does again when somebody has said something to
+	// them since.
+	Waits bool   `json:"waits,omitempty"`
+	Name  string `json:"name"`
 	// Chosen is their choice for each row, empty where they have made none.
 	Chosen []string `json:"chosen,omitempty"`
 }

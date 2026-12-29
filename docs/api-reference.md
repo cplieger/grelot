@@ -909,7 +909,7 @@ Messages, answers, documents and all else that is written. An item lies at a pat
 - `result`, `finished_by`, `finished_at`\: what came of it or why it was dropped, who did it and when. Without who it was finished with the last work in it. Taking it opens it again.
 - `first`\: true for work that is given out before other work, with all that lies in it.
 - `needs`\: what work needs, each an `item` with its `title` and `state`, a moment (`day`) or `words`. `met_at` is since when it does not stand in the way any more, `dropped_at` when the work was dropped\: that does not count as done. `held_by` is the item it lies in that keeps it from starting, once all it needs is there.
-- `question`\: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out while the question waits for one, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.
+- `question`\: what a question has beside its words. `asked` are those who were asked, each with the `name`, `answered_at` for the newest answer that counts, left out without any, `waits`, true while the question waits for them, also when the user has answered and somebody has asked back since, and `chosen`, the choice for each row, empty for none. `choices` and `rows` are those of a vote. `closes_at` is when it closes by itself, `closes_after` after how many answers the one who asked is woken, `closed_at` when it was closed, `result` what came of it then. One that was taken back is `taken_back`. For work that needs it a question is met when it is closed, and dropped when it was taken back.
 - `open`\: how many of the items in it are unfinished work, left out for a message in another item.
 - `path`, `to`, `everyone`\: where the outermost item lies.
 - `in`, `root`, `root_title`\: the item it lies in, and the outermost one. `answers` is the number of what it answers.
@@ -1709,6 +1709,7 @@ Members of Answers
 | `answered_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `chosen` | array of string | no | |
 | `name` | string | yes | |
+| `waits` | boolean | no | |
 
 ### Shape `Ask`
 

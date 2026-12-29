@@ -94,11 +94,15 @@ func (r *run) question(i *wire.Item) {
 	if q == nil {
 		return
 	}
-	var said, silent []string
+	var said, silent, again []string
 	for _, a := range q.Asked {
-		if a.AnsweredAt == nil {
+		switch {
+		case a.AnsweredAt == nil:
 			silent = append(silent, "@"+a.Name)
-		} else {
+		case a.Waits:
+			again = append(again, "@"+a.Name)
+			fallthrough
+		default:
 			said = append(said, "@"+a.Name+" ("+stamp(*a.AnsweredAt)+")")
 		}
 	}
@@ -109,6 +113,7 @@ func (r *run) question(i *wire.Item) {
 		return
 	}
 	r.sayAll("  Not yet answered by %s.", silent)
+	r.sayAll("  Something was said since: it waits for %s again.", again)
 	if slices.Contains(silent, "@"+r.self) {
 		r.out.say("  It waits for your answer: %s", r.howToAnswer(i))
 	}
