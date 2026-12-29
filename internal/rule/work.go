@@ -57,12 +57,12 @@ func (i Item) Done(by Who) No {
 }
 
 // Drop says whether by can drop the item, or take a message back: whoever can change it, and work only
-// while nobody else has begun something of it.
+// while nobody else has begun something of it, but for the user.
 func (i Item) Drop(by Who, now time.Time) No {
 	if no := i.Change(by, now); no != "" {
 		return no
 	}
-	if slices.ContainsFunc(i.Busy, func(agent int64) bool { return agent != by.Agent }) {
+	if by.Agent != User && slices.ContainsFunc(i.Busy, func(agent int64) bool { return agent != by.Agent }) {
 		return HasBegun
 	}
 	return ""

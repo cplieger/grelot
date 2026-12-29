@@ -293,8 +293,9 @@ func TestTree(t *testing.T) {
 		"taken by nobody":             {func(n *store.New) { n.Inside[164].State = rule.StateTaken }, "invalid", "inside[164].owner"},
 		"a sentence for what is open": {func(n *store.New) { n.Inside[164].Result = "x" }, "invalid", "inside[164].result"},
 		"needs of a message":          {func(n *store.New) { n.Inside[164].State = "" }, "invalid", "inside[164].needs"},
-		"what it lies in":             {func(n *store.New) { n.Inside[164].Needs = []store.Need{{Part: "group-14"}} }, "circle", ""},
-		"a circle":                    {func(n *store.New) { n.Inside[1].Needs = []store.Need{{Part: "14.9"}} }, "circle", ""},
+		"what it lies in":             {func(n *store.New) { n.Inside[164].Needs = []store.Need{{Part: "group-14"}} }, "circle", "inside[164].needs"},
+		"done tomorrow":               {func(n *store.New) { n.Inside[3].At = c.now().Add(day) }, "invalid", "inside[3].at"},
+		"a circle":                    {func(n *store.New) { n.Inside[1].Needs = []store.Need{{Part: "14.9"}} }, "circle", "inside[1].needs"},
 		"too many":                    {func(n *store.New) { n.Inside = slices.Concat(n.Inside, n.Inside, n.Inside, n.Inside) }, "invalid", "inside"},
 		"too much": {func(n *store.New) {
 			for i := range 160 {
@@ -309,6 +310,9 @@ func TestTree(t *testing.T) {
 		e, no := errors.AsType[*store.Error](err)
 		if !no || string(e.Code) != bad.code || e.Field != bad.field {
 			t.Errorf("%s: %v, want %s at %s", name, err, bad.code, bad.field)
+		}
+		if no && e.Code == store.Circle && (len(e.Items) != 0 || len(e.Parts) < 3 || e.Parts[0] != e.Parts[len(e.Parts)-1] || !slices.ContainsFunc(n.Inside, func(p store.Piece) bool { return p.Word == e.Parts[0] })) {
+			t.Errorf("%s: the way is told as %v and %q, want the words of the parts", name, e.Items, e.Parts)
 		}
 	}
 	if c.dump() != before {

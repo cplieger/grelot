@@ -4,8 +4,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/go/errcode"
@@ -168,6 +170,9 @@ func (w work) plantParts(ctx context.Context, at planted, n *New, owners map[str
 		if depth[p.Word] > rule.MaxDepth {
 			return nil, nil, refuse(TooDeep, Facts{Field: fmt.Sprintf("inside[%d]", i), Most: rule.MaxDepth})
 		}
+		if p.At.After(w.time()) { // nothing was done tomorrow
+			return nil, nil, invalid(fmt.Sprintf("inside[%d].at", i), errcode.FieldMalformed)
+		}
 		numbers[p.Word], err = w.plantPart(ctx, n.By, at.root, numbers[p.In], depth[p.Word], p, owners[p.Owner])
 		if p.State != "" {
 			works = append(works, numbers[p.Word])
@@ -229,5 +234,43 @@ func (w work) plantNeeds(ctx context.Context, at planted, n *New, numbers map[st
 			return err
 		}
 	}
-	return w.circle(ctx, from...)
+	return inWords(w.circle(ctx, from...), n, numbers)
+}
+
+// inWords says of a circle in a new tree where it was in the call. The numbers of its parts are gone with the refusal.
+func inWords(err error, n *New, numbers map[string]int64) error {
+	e, ok := errors.AsType[*Error](err)
+	if !ok || e.Code != Circle {
+		return err
+	}
+	words := map[int64]string{}
+	for word, id := range numbers {
+		words[id] = word
+	}
+	for _, id := range e.Items {
+		word, ours := words[id]
+		if !ours {
+			word = strconv.FormatInt(id, 10)
+		}
+		e.Parts = append(e.Parts, word)
+	}
+	e.Items = nil
+	e.Field = n.needing(e.Parts)
+	return e
+}
+
+// needing is where the first need stands that leads from one part to the next along a way.
+func (n *New) needing(way []string) string {
+	for k := range len(way) - 1 {
+		names := func(d Need) bool { return d.Part == way[k+1] || strconv.FormatInt(d.Item, 10) == way[k+1] }
+		if way[k] == "" && slices.ContainsFunc(n.Needs, names) {
+			return "needs"
+		}
+		for i := range n.Inside {
+			if p := &n.Inside[i]; p.Word == way[k] && slices.ContainsFunc(p.Needs, names) {
+				return fmt.Sprintf("inside[%d].needs", i)
+			}
+		}
+	}
+	return ""
 }

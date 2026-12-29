@@ -30,11 +30,12 @@ const (
 	NoDocument      errcode.Code = "no_document"     // it is a message, and nobody can have it
 	NoMessage       errcode.Code = "no_message"      // it is work, a document or a question
 	NoWork          errcode.Code = "no_work"         // it is no work
-	Begun           errcode.Code = "begun"           // Name has begun it, or work in it
+	Idea            errcode.Code = "idea"            // nobody should take it yet
+	Begun           errcode.Code = "begun"           // Name has begun it, or work in it, or without a Name the one who asks
 	Finished        errcode.Code = "finished"        // Name finished it at Saved, or without a Name the last work in it did
 	StillOpen       errcode.Code = "still_open"      // the work Items in it is unfinished
 	AllFinished     errcode.Code = "all_finished"    // it is done with all the work in it, and has nothing to be taken again
-	Circle          errcode.Code = "circle"          // work would wait for itself, along Items
+	Circle          errcode.Code = "circle"          // work would wait for itself, along Items, or of a new tree along Parts
 	Dropped         errcode.Code = "dropped"         // Name dropped it, at Saved
 	TakenBack       errcode.Code = "taken_back"      // its author took it back
 	HourOver        errcode.Code = "hour_over"       // it can no longer be changed
@@ -72,6 +73,7 @@ type Error struct {
 	Facts
 	Had   []Had
 	Items []int64
+	Parts []string // the words of a tree, empty for the new item itself, and the numbers of what was there before
 }
 
 // Had is a name that a new session can take back: its agent had this tool on this

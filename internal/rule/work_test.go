@@ -52,8 +52,8 @@ func TestItem_work(t *testing.T) {
 	open := func(i *rule.Item) { i.Open = true }
 	busy := func(who int64) func(*rule.Item) { return func(i *rule.Item) { i.Open, i.Busy = true, []int64{who} } }
 	closed := func(i *rule.Item) { i.State, i.Closed = rule.StateDone, true }
-	no := struct{ yours, has, begun, open, done, dropped, all, already rule.No }{
-		rule.NotYours, rule.HasOwner, rule.HasBegun, rule.StillOpen, rule.Finished, rule.WasDropped, rule.AllFinished, rule.Already,
+	no := struct{ yours, has, begun, open, done, dropped, all, already, idea rule.No }{
+		rule.NotYours, rule.HasOwner, rule.HasBegun, rule.StillOpen, rule.Finished, rule.WasDropped, rule.AllFinished, rule.Already, rule.AnIdea,
 	}
 	for name, c := range map[string]struct {
 		item rule.Item
@@ -69,10 +69,10 @@ func TestItem_work(t *testing.T) {
 		"it is mine and begun":                      {work(eve, begun), byEve, "", no.already, "", "", "", no.begun},
 		"somebody has it, for who wrote it":         {work(eve), byAnn, "", no.has, no.yours, no.yours, "", ""},
 		"somebody has begun it, for who wrote it":   {work(eve, begun), byAnn, "", no.has, no.yours, no.yours, no.begun, no.begun},
-		"somebody has begun it, for the user":       {work(eve, begun), byUser, "", no.has, "", no.yours, no.begun, no.begun},
+		"somebody has begun it, for the user":       {work(eve, begun), byUser, "", "", "", no.yours, "", no.begun},
 		"somebody has it, for anybody else":         {work(eve), byJoe, no.yours, no.has, no.yours, no.yours, no.yours, no.yours},
-		"an idea that nobody has":                   {work(0, is(rule.StateIdea), waits), byJoe, "", "", "", "", "", ""},
-		"an idea that is mine":                      {work(eve, is(rule.StateIdea), waits), byEve, "", no.already, "", "", "", ""},
+		"an idea that nobody has":                   {work(0, is(rule.StateIdea), waits), byJoe, "", no.idea, "", "", "", ""},
+		"an idea that is mine":                      {work(eve, is(rule.StateIdea), waits), byEve, "", no.idea, "", "", "", ""},
 		"with open work in it":                      {work(eve, open), byEve, "", "", "", no.open, "", ""},
 		"with work in it that somebody has begun":   {work(eve, busy(ann)), byEve, "", "", "", no.open, no.begun, no.begun},
 		"with work in it that I have begun":         {work(eve, busy(eve)), byEve, "", "", "", no.open, "", no.begun},

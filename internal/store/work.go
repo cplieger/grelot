@@ -74,7 +74,7 @@ func (w work) owned(ctx context.Context, n *node, owner int64, begins bool) erro
 	err := w.run(ctx, `update items set owner = ?2, begun_at = iif(?3 and state = 'open' and ready_at is not null, ?4, null), free_at = iif(?2 is null, ?4, null), told_at = null,
 		state = iif(document = 1, null, state), result = iif(document = 1, null, result), finished_at = iif(document = 1, null, finished_at) where id = ?1`,
 		n.id, orNull(owner), begins, w.now)
-	if err == nil && owner != 0 {
+	if err == nil && owner != 0 && (n.State != "" || n.id == n.root) { // not with a document that lies in it
 		err = w.lookedAfter(ctx, n.root)
 	}
 	return err
@@ -118,7 +118,7 @@ func (w work) turned(ctx context.Context, v *wave, id int64) error {
 	}
 	s, _, err := one[rule.State](ctx, w, "select state from items where id = ?", id)
 	why := map[rule.State]rule.Why{rule.StateDone: rule.NeedDone, rule.StateDropped: rule.NeedDropped}[s]
-	if s == rule.StateDropped {
+	if s == rule.StateDropped || s == rule.StateIdea {
 		v.halts = append(v.halts, id)
 	}
 	for _, item := range needing {

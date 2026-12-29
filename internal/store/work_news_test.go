@@ -91,6 +91,13 @@ func (p *player) owners(d *deed, now forest, heard map[int64]map[int64]rule.Why)
 	if d.by != 0 {
 		wrong = p.stuck(d, now)
 	}
+	for agent, all := range heard {
+		for id, why := range all {
+			if b := d.was[id]; why == rule.Starts && (now.stands(now[id]) != rule.StateGiven || b != nil && b.owner == agent && d.was.canStart(b)) {
+				wrong = append(wrong, fmt.Sprintf("%d hears that %d can start, and it is %s, or could before", agent, id, now.stands(now[id])))
+			}
+		}
+	}
 	for _, i := range now {
 		b := d.was[i.id]
 		if !i.work() || b == nil {

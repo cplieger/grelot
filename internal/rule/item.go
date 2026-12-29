@@ -27,6 +27,7 @@ const (
 	NotYours     No = "not_yours"      // somebody else wrote it, or has it
 	NotTaken     No = "not_taken"      // nobody has it: whoever takes it first can do it
 	HasOwner     No = "someone_has_it" // somebody else has it
+	AnIdea       No = "idea"           // nobody should take it yet
 	HasBegun     No = "begun"          // somebody has begun it, or work in it
 	NoDocument   No = "no_document"    // only work or a document has an owner
 	NoWork       No = "no_work"        // only work can be finished, or needed
@@ -68,7 +69,7 @@ func (i Item) Move(by Who) No {
 }
 
 // Take says whether by can make the item its own, or begin what it has: work or a document that nobody
-// has, or that was finished or dropped.
+// has, or that was finished or dropped. The user can take it from who has it.
 func (i Item) Take(by Who) No {
 	switch {
 	case i.Dropped:
@@ -79,11 +80,13 @@ func (i Item) Take(by Who) No {
 		if i.Closed {
 			return AllFinished
 		}
+	case i.State == StateIdea:
+		return AnIdea
 	case i.Owner == by.Agent:
 		if i.Stands() != StateGiven {
 			return Already
 		}
-	case i.Owner != 0:
+	case i.Owner != 0 && by.Agent != User:
 		return HasOwner
 	}
 	return ""

@@ -24,7 +24,7 @@ type facts struct {
 	owner    string
 	finisher string    // who finished or dropped it, empty when it was finished by itself
 	open     []int64   // the unfinished work in it
-	busy     string    // one of those who have begun it, or work in it
+	busy     []string  // the names of those who have begun it, or work in it
 	finished time.Time // when that was
 	since    time.Time // since when its owner has it
 	asleep   time.Time // since when nothing can wake the owner
@@ -50,14 +50,14 @@ func (f *facts) into() (into []any, done func() error) {
 		slices.Sort(f.open)
 		f.Open = len(f.open) > 0
 		for _, b := range all {
-			f.Busy, f.busy = append(f.Busy, b.Agent), b.Name
+			f.Busy, f.busy = append(f.Busy, b.Agent), append(f.busy, b.Name)
 		}
 		return err
 	}
 }
 
-// refuse is the refusal for a reason of the rules, nil when there is none.
-func (f *facts) refuse(no rule.No, now time.Time) error {
+// refuse is the refusal of what by wants for a reason of the rules, nil when there is none.
+func (f *facts) refuse(no rule.No, by rule.Who, now time.Time) error {
 	says := Facts{}
 	switch no {
 	case "":
@@ -73,7 +73,9 @@ func (f *facts) refuse(no rule.No, now time.Time) error {
 	case rule.StillOpen:
 		return &Error{Code: StillOpen, Items: f.open}
 	case rule.HasBegun:
-		says.Name = f.busy
+		if i := slices.IndexFunc(f.Busy, func(agent int64) bool { return agent != by.Agent }); i >= 0 {
+			says.Name = f.busy[i]
+		}
 	case rule.WasDropped, rule.Finished:
 		says.Name, says.Saved = f.finisher, f.finished
 	}

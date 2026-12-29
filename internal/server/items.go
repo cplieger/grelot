@@ -40,7 +40,7 @@ func itemRows() []row {
 				"`task`, `idea`: true for work that somebody can take, or for work that nobody should take yet.",
 				"`first`: true for work that is given out before other work, with all that lies in it.",
 				"`needs`: what has to come before the work can start, each just one of these: other work by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.",
-				"`inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`). Only the new item is news, once for each who hears of it, who is named in a part or has one.",
+				"`inside`: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoAgent, store.NoItem, store.TooDeep, store.NoWork, store.OtherReaders, store.CannotRead, store.Circle},
 		}, (*Server).post),
@@ -83,7 +83,7 @@ func itemRows() []row {
 		answers(row{
 			helpers: true,
 			Name:    "items.drop", Method: http.MethodPost, Path: pathItems + "/{id}/drop", Summary: "Take an item back",
-			Description: explained("Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it.",
+			Description: explained("Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it. The user can drop that too.",
 				"`why`: the reason, for a document or work. One line of at most 280 characters.",
 			),
 			Codes: []errcode.Code{httpwire.CodeInvalidBody, store.NoItem, store.NotYours, store.NotTaken, store.NoMessage, store.TakenBack, store.HourOver, store.Dropped, store.Finished, store.Begun},
@@ -91,8 +91,8 @@ func itemRows() []row {
 		once(row{
 			helpers: true,
 			Name:    "items.take", Method: http.MethodPost, Path: pathItems + "/{id}/take", Summary: "Take work, or a document",
-			Description: "Makes work or a document that nobody has the one of the agent that calls, and begins the work. What still waits for something is not begun: the agent hears when it can start, and takes it again to begin. Work that was done or dropped is open again with it, and so is the work it lies in, and a document that was dropped comes back. When somebody has it, the refusal says who, since when, and since when no message can wake them. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.",
-			Codes:       []errcode.Code{store.NoItem, store.HasOwner, store.NoDocument, store.AllFinished},
+			Description: "Makes work or a document that nobody has the one of the agent that calls, and begins the work. What still waits for something is not begun: the agent hears when it can start, and takes it again to begin. Work that was done or dropped is open again with it, and so is the work it lies in, and a document that was dropped comes back. When somebody has it, the refusal says who, since when, and since when no message can wake them. An idea is not taken, and one's own stays as it is. The user can take what somebody has. The `tag` stays too. Send it with an Idempotency-Key.",
+			Codes:       []errcode.Code{store.NoItem, store.HasOwner, store.NoDocument, store.AllFinished, store.Idea},
 		}, (*Server).take),
 		once(row{
 			helpers: true,

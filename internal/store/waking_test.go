@@ -501,6 +501,7 @@ func TestWaking(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if got := said(c.do(newCast(t))); !got.equal(c.want) {
 				t.Errorf("heard by\n%+v\nwant\n%+v", got, c.want)
 			}

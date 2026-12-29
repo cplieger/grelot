@@ -96,9 +96,10 @@ func TestNeeds(t *testing.T) {
 	if got := eve.ok("", "take").id(`(\d+) is yours`); got != message {
 		t.Errorf("the next one is %s, want %s", got, message)
 	}
-	eve.run("", "change", message, "--idea").ends(1).says("@eve has begun " + message)
+	ann.run("", "change", message, "--idea").ends(1).says("@eve has begun " + message)
 	idea := ann.ok("text", "post", "/workspace/x", "some day", "--idea", "--desc", "no change").says("It is work, an idea.").id(`Posted (\d+) `)
-	eve.ok("", "take", idea).says(idea+" is yours, and still an idea", "`grelot change "+idea+" --task`")
+	eve.run("", "take", idea).ends(1).says(idea+" is an idea: nobody should take it yet", "`grelot change "+idea+" --task`")
+	eve.run("", "change", message, "--idea").ends(1).says("you have begun "+message, "`grelot give "+message+"`")
 	eve.run("", "done", ann.post("/workspace/x", "t", "text"), "x").ends(1).says("is no work")
 	eve.ok("", "done", a, "so").says("Done: " + a)
 	eve.run("", "change", a, "--title", "x").ends(1).says(a+" was finished by @eve at ", "`grelot take "+a+"` opens it again")
@@ -143,20 +144,28 @@ func TestTake_serverStopped(t *testing.T) {
 		last = id
 	}
 	var mu sync.Mutex
+	var commits sync.RWMutex // nobody takes while a task that another needs is on its way to done
 	taken, finished := map[string]string{}, map[string]bool{}
+	needed := map[string]bool{}
+	for _, id := range needs {
+		needed[id] = true
+	}
 	var all sync.WaitGroup
 	for i := range 5 {
 		name := fmt.Sprintf("worker-%d", i)
 		a := s.on(home, "s-"+name).register(name)
 		all.Go(func() {
 			for {
+				commits.RLock()
 				r := again(a, "take", "/workspace/x", "--json")
 				var got struct{ Item *struct{ ID int64 } }
 				if err := json.Unmarshal([]byte(r.out), &got); r.code != 0 || err != nil {
+					commits.RUnlock()
 					t.Errorf("%s takes: %d, %v\n%s%s", name, r.code, err, r.out, r.err)
 					return
 				}
 				if got.Item == nil {
+					commits.RUnlock()
 					mu.Lock()
 					over := len(finished) == count
 					mu.Unlock()
@@ -174,10 +183,20 @@ func TestTake_serverStopped(t *testing.T) {
 				if n := needs[id]; n != "" && !finished[n] {
 					t.Errorf("%s gets %s, which waits for %s", name, id, n)
 				}
-				taken[id], finished[id] = name, true
+				taken[id] = name
 				mu.Unlock()
+				commits.RUnlock()
+				if needed[id] {
+					commits.Lock()
+				}
 				if r := again(a, "done", id, "so"); r.code != 0 {
 					t.Errorf("%s finishes %s: %s%s", name, id, r.out, r.err)
+				}
+				mu.Lock()
+				finished[id] = true
+				mu.Unlock()
+				if needed[id] {
+					commits.Unlock()
 				}
 			}
 		})

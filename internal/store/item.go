@@ -71,7 +71,7 @@ type Can struct {
 // Can says what by can do with the item now.
 func (i *Item) Can(by rule.Who, now time.Time) Can {
 	f := &i.facts
-	says := func(no rule.No) error { return f.refuse(no, now) }
+	says := func(no rule.No) error { return f.refuse(no, by, now) }
 	take := f.Take(by)
 	c := Can{
 		Words: says(f.Change(by, now)), Drop: says(f.Drop(by, now)), Move: says(f.Move(by)), Take: says(take), Give: says(f.Give(by)), Done: says(f.Done(by)),

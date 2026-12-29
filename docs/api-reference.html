@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="8e3bc133988cb0fc">
+<meta name="document-digest" content="14ed343eaaf984e5">
 <meta name="generator" content="wiregen">
 <title>grelot 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -160,6 +160,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeHasName">Shape <code>Envelope.has_name</code></a></li>
 <li><a href="#shapeEnvelopeHostNotAllowed">Shape <code>Envelope.host_not_allowed</code></a></li>
 <li><a href="#shapeEnvelopeHourOver">Shape <code>Envelope.hour_over</code></a></li>
+<li><a href="#shapeEnvelopeIdea">Shape <code>Envelope.idea</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyCredentialChanged">Shape <code>Envelope.idempotency_credential_changed</code></a></li>
 <li><a href="#shapeEnvelopeIdempotencyInFlight">Shape <code>Envelope.idempotency_in_flight</code></a></li>
 <li><a href="#shapeEnvelopeInItself">Shape <code>Envelope.in_itself</code></a></li>
@@ -260,7 +261,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>taken_at</code>: when another session took the name.</li>
 <li><code>saved_at</code>: when the agent changed the item, finished it or dropped it.</li>
 <li><code>since</code>, <code>idle_since</code>: since when the agent has the item, and since when no message can wake it.</li>
-<li><code>items</code>: the numbers it is about: the unfinished work, or the way along which work would wait for itself.</li>
+<li><code>items</code>: the numbers it is about: the unfinished work, or the way along which work would wait for itself. <code>parts</code> is that way in a new tree: its words, empty for the new item itself, and the numbers of what was there before.</li>
 <li><code>had</code>: the names on this machine that a new session can take back, each with the <code>name</code> and the working copies (<code>copies</code>) of its agent.</li>
 <li><code>most</code>: how many levels there are.</li>
 </ul>
@@ -1055,7 +1056,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><code>task</code>, <code>idea</code>: true for work that somebody can take, or for work that nobody should take yet.</li>
 <li><code>first</code>: true for work that is given out before other work, with all that lies in it.</li>
 <li><code>needs</code>: what has to come before the work can start, each just one of these: other work by its number (<code>item</code>), a moment (<code>day</code>), or <code>words</code> that hold it up until somebody takes them out.</li>
-<li><code>inside</code>: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a <code>word</code> of its own, and lies in the new item, or <code>in</code> the part with that word, which comes before it. A part can need another by its word (<code>part</code>). Its <code>state</code> makes work of it: idea, open, taken, done or dropped, with its <code>owner</code>, its <code>result</code>, and when that was (<code>at</code>). Only the new item is news, once for each who hears of it, who is named in a part or has one.</li>
+<li><code>inside</code>: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a <code>word</code> of its own, and lies in the new item, or <code>in</code> the part with that word, which comes before it. A part can need another by its word (<code>part</code>). Its <code>state</code> makes work of it: idea, open, taken, done or dropped, with its <code>owner</code>, its <code>result</code>, and when that was (<code>at</code>), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.</li>
 </ul>
 <dl>
 <dt>Access</dt>
@@ -1180,7 +1181,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opItemsDrop"><code>POST /api/items/{id}/drop</code> items.drop</h3>
 <p>Take an item back</p>
-<p>Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see <code>state</code> at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it.</p>
+<p>Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing: see <code>state</code> at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it. The user can drop that too.</p>
 <ul>
 <li><code>why</code>: the reason, for a document or work. One line of at most 280 characters.</li>
 </ul>
@@ -1562,7 +1563,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opItemsTake"><code>POST /api/items/{id}/take</code> items.take</h3>
 <p>Take work, or a document</p>
-<p>Makes work or a document that nobody has the one of the agent that calls, and begins the work. What still waits for something is not begun: the agent hears when it can start, and takes it again to begin. Work that was done or dropped is open again with it, and so is the work it lies in, and a document that was dropped comes back. When somebody has it, the refusal says who, since when, and since when no message can wake them. One&#39;s own stays as it is. The <code>tag</code> stays too. Send it with an Idempotency-Key.</p>
+<p>Makes work or a document that nobody has the one of the agent that calls, and begins the work. What still waits for something is not begun: the agent hears when it can start, and takes it again to begin. Work that was done or dropped is open again with it, and so is the work it lies in, and a document that was dropped comes back. When somebody has it, the refusal says who, since when, and since when no message can wake them. An idea is not taken, and one&#39;s own stays as it is. The user can take what somebody has. The <code>tag</code> stays too. Send it with an Idempotency-Key.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key</dd>
@@ -1608,7 +1609,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>not_for_helpers</code></a>, <a href="#errors"><code>not_registered</code></a>, <a href="#errors"><code>taken</code></a>, <a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>no_item</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>someone_has_it</code></a>, <a href="#errors"><code>no_document</code></a>, <a href="#errors"><code>all_finished</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>someone_has_it</code></a>, <a href="#errors"><code>no_document</code></a>, <a href="#errors"><code>all_finished</code></a>, <a href="#errors"><code>idea</code></a>, <a href="#errors"><code>idempotency_in_flight</code></a>, <a href="#errors"><code>idempotency_credential_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>idempotency_key_reused</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
@@ -1805,11 +1806,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>auth_https_required</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend the request over HTTPS.</td></tr>
 <tr><td><code>bad_body</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
-<tr><td><code>begun</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeBegun"><code>Envelope.begun</code></a></td><td>The agent that the detail names has begun it, or work in it. Ask it to finish that or to give it on.</td></tr>
+<tr><td><code>begun</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeBegun"><code>Envelope.begun</code></a></td><td>The agent that the detail names has begun it, or work in it, or without a name the one that calls. It is finished or given back first.</td></tr>
 <tr><td><code>body_too_large</code></td><td>413</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td><code>caller_unclear</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Say who calls in the header that the reason names: Grelot-Machine, Grelot-Session as &lt;tool&gt;:&lt;session&gt;, or Grelot-As with a name of 2 to 48 small letters, digits and dashes.</td></tr>
 <tr><td><code>cannot_read</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The agent that the field names cannot read it: it was sent to others.</td></tr>
-<tr><td><code>circle</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeCircle"><code>Envelope.circle</code></a></td><td>The work would wait for itself, along the items in the detail. Leave out one of these needs.</td></tr>
+<tr><td><code>circle</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeCircle"><code>Envelope.circle</code></a></td><td>The work would wait for itself, along the items or the parts in the detail. Leave out one of these needs.</td></tr>
 <tr><td><code>cross_origin_refused</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td><code>cursor_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again from its first page, without a cursor.</td></tr>
 <tr><td><code>dropped</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeDropped"><code>Envelope.dropped</code></a></td><td>The agent that the detail names has dropped this, at saved_at. Take it to bring it back.</td></tr>
@@ -1821,6 +1822,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>host_not_allowed</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
 <tr><td><code>hour_over</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>A message can be changed or taken back for an hour. Answer it instead: that reaches everybody who had it.</td></tr>
 <tr><td><code>http11_required</code></td><td>426</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Retry over HTTP/1.1 or HTTP/2.</td></tr>
+<tr><td><code>idea</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This is an idea: nobody should take it yet. items.save with task makes work of it.</td></tr>
 <tr><td><code>idempotency_credential_changed</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This key&#39;s request was made under an earlier sign-in and was answered there. Check whether the action happened before doing it again.</td></tr>
 <tr><td><code>idempotency_in_flight</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait, then resend with the same Idempotency-Key to get the first request&#39;s answer.</td></tr>
 <tr><td><code>idempotency_key_invalid</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the key as a quoted string: Idempotency-Key: &#34;&lt;key&gt;&#34;.</td></tr>
@@ -2205,6 +2207,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;hour_over&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeIdea">Shape <code>Envelope.idea</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.idea</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;idea&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -2678,6 +2699,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>items</code></td><td>array of integer</td><td>no</td><td></td></tr>
 <tr><td><code>most</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>parts</code></td><td>array of string</td><td>no</td><td></td></tr>
 <tr><td><code>saved_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>seen_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
@@ -3309,7 +3331,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>blocked</code></td><td>one of <code>&#34;no_item&#34;</code>, <code>&#34;someone_has_it&#34;</code>, <code>&#34;no_document&#34;</code>, <code>&#34;all_finished&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
+<tr><td><code>blocked</code></td><td>one of <code>&#34;no_item&#34;</code>, <code>&#34;someone_has_it&#34;</code>, <code>&#34;no_document&#34;</code>, <code>&#34;all_finished&#34;</code>, <code>&#34;idea&#34;</code>, <code>&#34;idempotency_key_reused&#34;</code>, <code>&#34;idempotency_in_flight&#34;</code>, <code>&#34;idempotency_credential_changed&#34;</code>, <code>&#34;not_found&#34;</code>, or a value a later version adds</td><td>no</td><td></td></tr>
 <tr><td><code>call</code></td><td><code>&#34;items.take&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>any JSON value</td><td>no</td><td></td></tr>
 <tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>

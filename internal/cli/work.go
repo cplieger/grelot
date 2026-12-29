@@ -128,11 +128,8 @@ func (r *run) atWork(all []wire.Worker) {
 
 // tookWork says of work what it is now that one has it.
 func (r *run) tookWork(i *wire.Item) string {
-	switch i.State {
-	case wire.StateTaken:
+	if i.State == wire.StateTaken {
 		return fmt.Sprintf("%d is yours, and begun. When it is done: `grelot done %d '<what came of it>'`.", i.ID, i.ID)
-	case wire.StateIdea:
-		return fmt.Sprintf("%d is yours, and still an idea: `grelot change %d --task` makes it work that can begin.", i.ID, i.ID)
 	}
 	return fmt.Sprintf("%d is yours, and %s. You are woken when it can start: then `grelot take %d` begins it.", i.ID, waitsFor(i), i.ID)
 }
@@ -297,6 +294,13 @@ func (r *run) finished(no *client.RefusedError) string {
 
 func (r *run) stillOpen(no *client.RefusedError) string {
 	return fmt.Sprintf("%d has unfinished work in it: %s. It is finished with the last of that", r.asked.item, along(no.Facts.Items, ", "))
+}
+
+func (r *run) begun(no *client.RefusedError) string {
+	if no.Facts.Name == "" {
+		return r.say("you have begun {item}, or work in it: `grelot give {item}` gives it back", no)
+	}
+	return r.say("@{name} has begun {item}, or work in it. Ask for it in an answer: `grelot reply {item}`", no)
 }
 
 func (r *run) circle(no *client.RefusedError) string {

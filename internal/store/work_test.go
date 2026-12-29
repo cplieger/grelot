@@ -107,8 +107,6 @@ func TestDrop_work(t *testing.T) {
 	c.take("joe", deep)
 	_, err := c.Drop(t.Context(), c.by("ann"), w, "")
 	says(t, err, store.Begun, store.Facts{Name: "joe"})
-	_, err = c.Drop(t.Context(), c.by("user"), w, "")
-	says(t, err, store.Begun, store.Facts{Name: "joe"})
 	c.hand("joe", deep, "")
 	c.forward(time.Hour)
 	when := c.now()
@@ -173,7 +171,7 @@ func TestTake_work(t *testing.T) {
 	_, err := c.Take(t.Context(), store.Hand{By: c.by("joe"), Item: id})
 	says(t, err, store.HasOwner, store.Facts{Name: "eve", Since: c.now(), Idle: registered})
 	ok(t, c.watched(c.session("eve")))
-	_, err = c.Take(t.Context(), store.Hand{By: c.by("user"), Item: id})
+	_, err = c.Take(t.Context(), store.Hand{By: c.by("far"), Item: id})
 	says(t, err, store.HasOwner, store.Facts{Name: "eve", Since: c.now()})
 	if p := c.done("joe", needed); !maps.Equal(said(p).woken, why{"eve": rule.NeedDone}) {
 		t.Errorf("woken: %+v", said(p).woken)
@@ -301,10 +299,12 @@ func TestChange_work(t *testing.T) {
 	if got := c.next("eve", ""); got != 0 {
 		t.Errorf("the idea %d is given out", got)
 	}
-	if p := c.take("eve", id); p.Item.State != rule.StateIdea || p.Item.Owner != "eve" {
-		t.Errorf("an idea that is taken is %+v", p.Item)
-	}
-	_, err := c.Change(t.Context(), store.Edit{By: c.by("joe"), Item: id, State: rule.StateOpen})
+	_, err := c.Take(t.Context(), store.Hand{By: c.by("eve"), Item: id})
+	says(t, err, store.Idea, store.Facts{})
+	c.hand("ann", id, "eve") // she can have it all the same
+	_, err = c.Take(t.Context(), store.Hand{By: c.by("eve"), Item: id})
+	says(t, err, store.Idea, store.Facts{})
+	_, err = c.Change(t.Context(), store.Edit{By: c.by("joe"), Item: id, State: rule.StateOpen})
 	says(t, err, store.NotYours, store.Facts{Name: "eve"})
 	if p := c.edit("ann", store.Edit{Item: id, State: rule.StateOpen}); !maps.Equal(said(p).woken, why{"eve": rule.Starts}) {
 		t.Errorf("work of eve now, and it wakes %+v", said(p).woken)
@@ -380,7 +380,8 @@ func TestNext(t *testing.T) {
 // "Five programs take from one path with 200 tasks: no task twice, none left, none given out that waits."
 func TestNext_Concurrent(t *testing.T) {
 	names := []string{"ann", "eve", "joe", "far", "works"}
-	for range rounds(1) {
+	rounds, _ := asked("GRELOT_ROUNDS", 1)
+	for range rounds {
 		c := newCast(t)
 		parts := make([]store.Piece, 200)
 		for i := range parts {
@@ -392,13 +393,16 @@ func TestNext_Concurrent(t *testing.T) {
 		_, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "all", State: rule.StateOpen, Inside: parts})
 		ok(t, err)
 		var mu sync.Mutex
+		var commits sync.RWMutex // no task is taken while one that others need is on its way to done
 		taken, finished := map[int64]string{}, map[int64]bool{}
 		var all sync.WaitGroup
 		for _, name := range names {
 			all.Go(func() {
 				for {
+					commits.RLock()
 					p, err := c.Next(t.Context(), store.Hand{By: c.by(name)}, "/workspace/x")
 					if err != nil {
+						commits.RUnlock()
 						t.Error(err)
 						return
 					}
@@ -416,17 +420,25 @@ func TestNext_Concurrent(t *testing.T) {
 						taken[id] = name
 					}
 					mu.Unlock()
+					commits.RUnlock()
 					if id == 0 && n == len(parts) {
 						return
 					}
 					if id == 0 {
 						continue // others have what the rest waits for
 					}
+					needed := len(p.Item.Needs) == 0
+					if needed {
+						commits.Lock()
+					}
+					if _, err := c.Done(t.Context(), store.Hand{By: c.by(name), Item: id, Result: "so"}); err != nil {
+						t.Errorf("%s finishes %d: %v", name, id, err)
+					}
 					mu.Lock()
 					finished[id] = true
 					mu.Unlock()
-					if _, err := c.Done(t.Context(), store.Hand{By: c.by(name), Item: id, Result: "so"}); err != nil {
-						t.Errorf("%s finishes %d: %v", name, id, err)
+					if needed {
+						commits.Unlock()
 					}
 				}
 			})
@@ -453,7 +465,7 @@ func TestEndNames_work(t *testing.T) {
 	}
 	needed := c.task("joe", atX)
 	idea := c.asks(store.New{By: c.by("joe"), Where: in(w), Title: "t", State: rule.StateIdea}).Item.ID
-	c.take("ann", idea)
+	c.hand("ann", idea, "ann")
 	finished := all[7]
 	c.done("ann", finished)
 	c.take("ann", w)
@@ -648,7 +660,7 @@ func TestDue(t *testing.T) {
 		if got := news(c, "eve"); !slices.Contains(got, fmt.Sprintf("unkept %d true", private)) || len(got) != 3 {
 			t.Errorf("eve hears %v, want also what was sent to her", got)
 		}
-		c.take("joe", w)
+		c.hand("joe", w, "joe")
 		c.hand("joe", w, "")
 		pass(3 * day)
 		waiting := func() (all []int64) {
@@ -1006,4 +1018,58 @@ func TestStuck(t *testing.T) {
 		{Word: "a", Title: "a", State: rule.StateDropped}, {Word: "b", Title: "b", State: rule.StateOpen, Needs: []store.Need{{Part: "a"}}}, {Word: "c", Title: "c", State: rule.StateOpen},
 	}})
 	stuck(p, store.Stuck{Item: p.Numbers["b"], Needs: p.Numbers["a"], State: rule.StateDropped})
+}
+
+// "The user may drop, give and take back what somebody has begun; who had begun it hears of it and is woken."
+func TestWork_user(t *testing.T) {
+	for name, b := range map[string]struct {
+		do    func(c *cast, w, id int64) (store.Posted, error)
+		hears string
+		state rule.State
+	}{
+		"drops it":              {func(c *cast, _, id int64) (store.Posted, error) { return c.Drop(c.t.Context(), c.by("user"), id, "no") }, "dropped", rule.StateDropped},
+		"drops what it lies in": {func(c *cast, w, _ int64) (store.Posted, error) { return c.Drop(c.t.Context(), c.by("user"), w, "no") }, "dropped", rule.StateDropped},
+		"gives it on": {func(c *cast, _, id int64) (store.Posted, error) {
+			return c.Give(c.t.Context(), store.Hand{By: c.by("user"), Item: id, To: "far"})
+		}, "givenon", rule.StateGiven},
+		"gives it to nobody": {func(c *cast, _, id int64) (store.Posted, error) {
+			return c.Give(c.t.Context(), store.Hand{By: c.by("user"), Item: id})
+		}, "givenon", rule.StateFree},
+		"takes it": {func(c *cast, _, id int64) (store.Posted, error) {
+			return c.Take(c.t.Context(), store.Hand{By: c.by("user"), Item: id})
+		}, "givenon", rule.StateTaken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCast(t)
+			w := c.task("ann", atX)
+			id := c.task("ann", in(w))
+			c.task("ann", in(w))
+			c.take("joe", id)
+			c.news("joe")
+			p, err := b.do(c, w, id)
+			ok(t, err)
+			if got, want := c.news("joe"), []string{fmt.Sprintf("%s %d", b.hears, id)}; !slices.Equal(got, want) || !p.Item.Finished.IsZero() != b.state.Finished() {
+				t.Errorf("joe hears %v, want %v", got, want)
+			}
+			c.stands(name, map[int64]rule.State{id: b.state})
+			c.sound(t, name)
+		})
+	}
+}
+
+// A refusal names somebody else than the one who asks, where there is one.
+func TestBegun_names(t *testing.T) {
+	c := newCast(t)
+	w := c.task("ann", atX)
+	c.take("ann", w)
+	shelve := store.Edit{By: c.by("ann"), Item: w, State: rule.StateIdea}
+	_, err := c.Change(t.Context(), shelve)
+	says(t, err, store.Begun, store.Facts{})
+	for _, name := range []string{"eve", "ann"} { // whoever comes first or last in it
+		c.take(name, c.task("ann", in(w)))
+	}
+	_, err = c.Drop(t.Context(), c.by("ann"), w, "")
+	says(t, err, store.Begun, store.Facts{Name: "eve"})
+	_, err = c.Change(t.Context(), shelve)
+	says(t, err, store.Begun, store.Facts{Name: "eve"})
 }

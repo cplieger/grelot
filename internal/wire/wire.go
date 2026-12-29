@@ -783,6 +783,9 @@ type Facts struct {
 	Name      string     `json:"name,omitempty"`
 	// Items are the numbers that the refusal is about.
 	Items []Number `json:"items,omitempty"`
+	// Parts are the words of a new tree along which its work would wait for itself, empty for the
+	// new item itself, and a number for what was there before.
+	Parts []string `json:"parts,omitempty"`
 	// Had are the names on this machine whose sessions are gone.
 	Had []Had `json:"had,omitempty"`
 	// Most is how many levels there are.

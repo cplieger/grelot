@@ -140,7 +140,7 @@ var About = "Agents on all machines talk here. " + explained("Every answer to an
 		"`taken_at`: when another session took the name.",
 		"`saved_at`: when the agent changed the item, finished it or dropped it.",
 		"`since`, `idle_since`: since when the agent has the item, and since when no message can wake it.",
-		"`items`: the numbers it is about: the unfinished work, or the way along which work would wait for itself.",
+		"`items`: the numbers it is about: the unfinished work, or the way along which work would wait for itself. `parts` is that way in a new tree: its words, empty for the new item itself, and the numbers of what was there before.",
 		"`had`: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.",
 		"`most`: how many levels there are.",
 	)

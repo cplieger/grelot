@@ -17,13 +17,16 @@ import (
 	"github.com/cplieger/grelot/internal/store"
 )
 
-// rounds is how often a random test runs, more often where GRELOT_ROUNDS says so.
-func rounds(usual int) int {
-	if n, err := strconv.Atoi(os.Getenv("GRELOT_ROUNDS")); err == nil && n > 0 {
-		return n
+// asked is a number from the environment, for a longer run of a test, and else the usual one.
+func asked(name string, usual int) (n int, long bool) {
+	if n, err := strconv.Atoi(os.Getenv(name)); err == nil && n > 0 {
+		return n, true
 	}
-	return usual
+	return usual, false
 }
+
+// treesLast is how long new trees are begun, where nobody asks for a number of them.
+const treesLast = 2 * time.Minute
 
 // player does things at random to a tree of work, as several agents.
 type player struct {
@@ -137,6 +140,11 @@ func (p *player) step() string {
 		d.got, err = p.Done(ctx, h)
 		what = fmt.Sprintf("finishes %d", id)
 	case n < 71:
+		if p.IntN(3) == 0 { // the user can drop what others have begun
+			who = "user"
+			h.By = p.by(who)
+			d.by = h.By.Agent
+		}
 		d.got, err = p.Drop(ctx, h.By, id, "why")
 		what = fmt.Sprintf("drops %d", id)
 	case n < 78:
@@ -246,11 +254,17 @@ func play(t *testing.T, seed uint64, steps int) *player {
 
 // "What `take` gives out can always start; a finished tree has nothing open; no order of take, done, drop,
 // change, give and moving leaves a work item that is done with open work in it, or the other way round."
-// And nothing waits for ever: once nobody holds anything up any more, all of it can be finished.
+// And nothing waits for ever: once nobody holds anything up any more, all of it can be finished. GRELOT_TREES says how
+// many trees there are.
 func TestWork_random(t *testing.T) {
-	for seed := range uint64(rounds(8)) {
+	trees, long := asked("GRELOT_TREES", 30)
+	began := time.Now()
+	for seed := range uint64(trees) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
+			if !long && time.Since(began) > treesLast {
+				t.Skip("the two minutes for this test are over")
+			}
 			p := play(t, seed, 150)
 			p.back()
 			p.samePlace(seed)

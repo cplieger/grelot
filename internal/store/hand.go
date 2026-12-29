@@ -26,7 +26,7 @@ type Hand struct {
 func (s *Store) Take(ctx context.Context, h Hand) (Posted, error) {
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (Posted, error) {
 		if no := n.Take(h.By); no != rule.Already {
-			if err := n.refuse(no, w.time()); err != nil {
+			if err := n.refuse(no, h.By, w.time()); err != nil {
 				return Posted{}, err
 			}
 			return w.take(ctx, &n, h.By)
@@ -61,7 +61,7 @@ func (w work) take(ctx context.Context, n *node, by rule.Who) (p Posted, err err
 	return p, err
 }
 
-// takeAgain opens finished work for who takes it, and all in it that was dropped in the same step. That
+// takeAgain opens finished work for who takes it, as work also when it was an idea, and all in it that was dropped in the same step. That
 // belongs to nobody then, since who had it has turned to something else.
 func (w work) takeAgain(ctx context.Context, v *wave, n *node) error {
 	back, err := each[int64](ctx, w, takeBack, n.id, n.finished.UnixMilli(), w.now)
@@ -69,6 +69,9 @@ func (w work) takeAgain(ctx context.Context, v *wave, n *node) error {
 		return err
 	}
 	if err = w.run(ctx, reopenWork, n.id, w.now); err == nil {
+		err = w.run(ctx, "update items set state = 'open' where id = ?", n.id)
+	}
+	if err == nil {
 		err = w.owned(ctx, n, 0, false)
 	}
 	if err == nil {
@@ -172,7 +175,7 @@ func (w work) workers(ctx context.Context, agent int64, path, from, to string, r
 // Give makes work or a document somebody else's who can read it, and wakes them, or leaves it to nobody.
 func (s *Store) Give(ctx context.Context, h Hand) (Posted, error) {
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (p Posted, err error) {
-		err = n.refuse(n.Give(h.By), w.time())
+		err = n.refuse(n.Give(h.By), h.By, w.time())
 		if err != nil {
 			return p, err
 		}
@@ -270,7 +273,7 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 		return Posted{}, err
 	}
 	return s.hands(ctx, h, func(ctx context.Context, w work, n node) (Posted, error) {
-		err := n.refuse(n.Done(h.By), w.time())
+		err := n.refuse(n.Done(h.By), h.By, w.time())
 		if err == nil {
 			err = w.note(ctx, n.id, h.By, "done", h.Result)
 		}

@@ -34,7 +34,7 @@ func TestItem(t *testing.T) {
 		"somebody else's message, for the user":         {message, byUser, rule.NotYours, rule.NotYours, rule.NoDocument, rule.NoDocument},
 		"a document, for its owner":                     {document, byEve, "", "", rule.Already, ""},
 		"a document, for a helper of its owner":         {document, rule.Who{Agent: byEve.Agent, Helper: "scout"}, "", "", rule.Already, ""},
-		"a document, for the user":                      {document, byUser, "", "", rule.HasOwner, ""},
+		"a document, for the user":                      {document, byUser, "", "", "", ""},
 		"a document, for who wrote it":                  {document, byAnn, rule.NotYours, "", rule.HasOwner, rule.NotYours},
 		"a document, for anybody else":                  {document, byJoe, rule.NotYours, rule.NotYours, rule.HasOwner, rule.NotYours},
 		"a document that nobody has":                    {free, byJoe, rule.NotTaken, rule.NotTaken, "", rule.NotTaken},

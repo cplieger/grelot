@@ -68,6 +68,7 @@ Version\: `1.0`
   - [Shape `Envelope.has_name`](#shape-envelopehas_name)
   - [Shape `Envelope.host_not_allowed`](#shape-envelopehost_not_allowed)
   - [Shape `Envelope.hour_over`](#shape-envelopehour_over)
+  - [Shape `Envelope.idea`](#shape-envelopeidea)
   - [Shape `Envelope.idempotency_credential_changed`](#shape-envelopeidempotency_credential_changed)
   - [Shape `Envelope.idempotency_in_flight`](#shape-envelopeidempotency_in_flight)
   - [Shape `Envelope.in_itself`](#shape-envelopein_itself)
@@ -165,7 +166,7 @@ The `detail` of a refusal holds what is known of this\:
 - `taken_at`\: when another session took the name.
 - `saved_at`\: when the agent changed the item, finished it or dropped it.
 - `since`, `idle_since`\: since when the agent has the item, and since when no message can wake it.
-- `items`\: the numbers it is about\: the unfinished work, or the way along which work would wait for itself.
+- `items`\: the numbers it is about\: the unfinished work, or the way along which work would wait for itself. `parts` is that way in a new tree\: its words, empty for the new item itself, and the numbers of what was there before.
 - `had`\: the names on this machine that a new session can take back, each with the `name` and the working copies (`copies`) of its agent.
 - `most`\: how many levels there are.
 
@@ -931,7 +932,7 @@ Wakes those it is sent to, those who follow the place, and those it names with \
 - `task`, `idea`\: true for work that somebody can take, or for work that nobody should take yet.
 - `first`\: true for work that is given out before other work, with all that lies in it.
 - `needs`\: what has to come before the work can start, each just one of these\: other work by its number (`item`), a moment (`day`), or `words` that hold it up until somebody takes them out.
-- `inside`\: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it\: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`). Only the new item is news, once for each who hears of it, who is named in a part or has one.
+- `inside`\: up to 500 items that come with it in the same save, all of them or none, with at most 8 MiB of text. Each has a `word` of its own, and lies in the new item, or `in` the part with that word, which comes before it. A part can need another by its word (`part`). Its `state` makes work of it\: idea, open, taken, done or dropped, with its `owner`, its `result`, and when that was (`at`), which is not to come. Only the new item is news, once for each who hears of it, who is named in a part or has one.
 
 Access\: an API key
 
@@ -1038,7 +1039,7 @@ Errors of items.done
 
 Take an item back
 
-Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing\: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it.
+Takes title and text of a message away, by its author and within an hour. The answers of others stay. A second time it says that it was taken back. A document is dropped by its owner or the user, at any time, and loses nothing\: see `state` at the items. Who had read it hears of it, and its owner of what somebody else does. Work is dropped with all that is unfinished in it, by whoever can change it, while nobody else has begun something of it. The user can drop that too.
 
 - `why`\: the reason, for a document or work. One line of at most 280 characters.
 
@@ -1366,7 +1367,7 @@ Errors of items.save
 
 Take work, or a document
 
-Makes work or a document that nobody has the one of the agent that calls, and begins the work. What still waits for something is not begun\: the agent hears when it can start, and takes it again to begin. Work that was done or dropped is open again with it, and so is the work it lies in, and a document that was dropped comes back. When somebody has it, the refusal says who, since when, and since when no message can wake them. One's own stays as it is. The `tag` stays too. Send it with an Idempotency-Key.
+Makes work or a document that nobody has the one of the agent that calls, and begins the work. What still waits for something is not begun\: the agent hears when it can start, and takes it again to begin. Work that was done or dropped is open again with it, and so is the work it lies in, and a document that was dropped comes back. When somebody has it, the refusal says who, since when, and since when no message can wake them. An idea is not taken, and one's own stays as it is. The user can take what somebody has. The `tag` stays too. Send it with an Idempotency-Key.
 
 Access\: an API key
 
@@ -1403,7 +1404,7 @@ Errors of items.take
 | 403 Forbidden | [`not_for_helpers`](#errors), [`not_registered`](#errors), [`taken`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`no_item`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`someone_has_it`](#errors), [`no_document`](#errors), [`all_finished`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`someone_has_it`](#errors), [`no_document`](#errors), [`all_finished`](#errors), [`idea`](#errors), [`idempotency_in_flight`](#errors), [`idempotency_credential_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`idempotency_key_reused`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
@@ -1570,11 +1571,11 @@ Every error code
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the request over HTTPS. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
-| `begun` | 409 | yes | no | | [`Envelope.begun`](#shape-envelopebegun) | The agent that the detail names has begun it, or work in it. Ask it to finish that or to give it on. |
+| `begun` | 409 | yes | no | | [`Envelope.begun`](#shape-envelopebegun) | The agent that the detail names has begun it, or work in it, or without a name the one that calls. It is finished or given back first. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | `caller_unclear` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Say who calls in the header that the reason names\: Grelot-Machine, Grelot-Session as \<tool\>\:\<session\>, or Grelot-As with a name of 2 to 48 small letters, digits and dashes. |
 | `cannot_read` | 409 | yes | no | | [the error envelope](#the-error-envelope) | The agent that the field names cannot read it\: it was sent to others. |
-| `circle` | 409 | yes | no | | [`Envelope.circle`](#shape-envelopecircle) | The work would wait for itself, along the items in the detail. Leave out one of these needs. |
+| `circle` | 409 | yes | no | | [`Envelope.circle`](#shape-envelopecircle) | The work would wait for itself, along the items or the parts in the detail. Leave out one of these needs. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | `dropped` | 409 | yes | no | | [`Envelope.dropped`](#shape-envelopedropped) | The agent that the detail names has dropped this, at saved\_at. Take it to bring it back. |
@@ -1586,6 +1587,7 @@ Every error code
 | `host_not_allowed` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
 | `hour_over` | 409 | yes | no | | [the error envelope](#the-error-envelope) | A message can be changed or taken back for an hour. Answer it instead\: that reaches everybody who had it. |
 | `http11_required` | 426 | yes | yes | | [the error envelope](#the-error-envelope) | Retry over HTTP/1.1 or HTTP/2. |
+| `idea` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This is an idea\: nobody should take it yet. items.save with task makes work of it. |
 | `idempotency_credential_changed` | 409 | yes | no | | [the error envelope](#the-error-envelope) | This key's request was made under an earlier sign-in and was answered there. Check whether the action happened before doing it again. |
 | `idempotency_in_flight` | 409 | yes | no | | [the error envelope](#the-error-envelope) | Wait, then resend with the same Idempotency-Key to get the first request's answer. |
 | `idempotency_key_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Send the key as a quoted string\: Idempotency-Key\: "\<key\>". |
@@ -1952,6 +1954,24 @@ Members of Envelope.hour\_over
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"hour_over"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.idea`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.idea
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"idea"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -2402,6 +2422,7 @@ Members of Facts
 | `items` | array of integer | no | |
 | `most` | integer | no | `0` to `9007199254740991` |
 | `name` | string | no | |
+| `parts` | array of string | no | |
 | `saved_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `seen_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
@@ -3000,7 +3021,7 @@ Members of itemOffers.items.take
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `blocked` | one of `"no_item"`, `"someone_has_it"`, `"no_document"`, `"all_finished"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
+| `blocked` | one of `"no_item"`, `"someone_has_it"`, `"no_document"`, `"all_finished"`, `"idea"`, `"idempotency_key_reused"`, `"idempotency_in_flight"`, `"idempotency_credential_changed"`, `"not_found"`, or a value a later version adds | no | |
 | `call` | `"items.take"` | yes | |
 | `detail` | any JSON value | no | |
 | `reason` | string | no | |
