@@ -549,15 +549,23 @@ func TestRun_minutes(t *testing.T) {
 		p := say[wire.Posted](l, "ann", "POST", "/api/items", wire.NewItem{Path: "/x", Title: "a key"})
 		say[wire.Posted](l, "ann", "POST", fmt.Sprintf("/api/items/%d/drop", p.Item.ID), wire.DropItem{})
 		night := rule.Night(time.Now())
-		time.Sleep(time.Until(night) - time.Second)
+		time.Sleep(time.Until(night) + 2*beat)
 		synctest.Wait()
-		if strings.Contains(l.log.String(), "store.rewrite") {
-			l.t.Errorf("before the night: %s", l.log)
+		var at []time.Time
+		for line := range strings.Lines(l.log.String()) {
+			var said struct {
+				Time time.Time
+				Msg  string
+			}
+			if err := json.Unmarshal([]byte(line), &said); err != nil {
+				l.t.Fatal(err)
+			}
+			if strings.HasPrefix(said.Msg, "store.rewrite") {
+				at = append(at, said.Time)
+			}
 		}
-		time.Sleep(beat + time.Second)
-		synctest.Wait()
-		if n := strings.Count(l.log.String(), "store.rewrite.done"); n != 1 {
-			l.t.Errorf("it was written anew %d times: %s", n, l.log)
+		if len(at) != 1 || at[0].Before(night) || at[0].After(night.Add(beat)) {
+			l.t.Errorf("it was written anew at %v, want once, at %v or in the minute after it", at, night)
 		}
 	})
 	t.Run("its health hangs on it", func(t *testing.T) {

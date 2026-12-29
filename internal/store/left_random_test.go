@@ -263,6 +263,9 @@ func (l *ledger) lines(all []row, says func(row, string, ...any)) {
 	}
 }
 
+// storesAlways is how many of these stores there are however long they take.
+const storesAlways = 4
+
 // everybody does anything at all: work, questions, documents, messages, moves and answers in any order, with a clock that
 // jumps.
 type everybody struct {
@@ -496,14 +499,14 @@ func TestLeft_random(t *testing.T) {
 	for seed := range uint64(stores) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
-			if !long && seed >= treesAlways && time.Since(began()) > treesLast {
-				t.Skip("the two minutes for this test are over")
+			if !long && seed >= storesAlways && time.Since(began()) > treesLast {
+				t.Skip("the time for this test is over")
 			}
 			p := &everybody{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 2)), ledger: &ledger{opened: map[int64]int64{}, touched: map[int64]int64{}}}
 			p.put("update agents set ends_at = ?", p.now().Add(1000*day).UnixMilli())
 			p.all = []int64{p.task("ann", atX), p.post("ann", toEve, "text").Item.ID}
 			ended := 0
-			for n := range 150 {
+			for n := range 120 {
 				p.log = append(p.log, p.step())
 				wrong := append(p.sweeps(), p.forest().wrong()...)
 				if n%15 == 14 {

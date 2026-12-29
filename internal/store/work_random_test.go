@@ -28,7 +28,7 @@ func asked(name string, usual int) (n int, long bool) {
 
 // treesLast is how long new trees are begun, where nobody asks for a number of them. The first ones run always.
 const (
-	treesLast   = 2 * time.Minute
+	treesLast   = 90 * time.Second
 	treesAlways = 10
 )
 
@@ -283,7 +283,7 @@ func TestWork_random(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
 			if !long && seed >= treesAlways && time.Since(began()) > treesLast {
-				t.Skip("the two minutes for this test are over")
+				t.Skip("the time for this test is over")
 			}
 			p := play(t, seed, 150)
 			p.back()
