@@ -156,7 +156,7 @@ func (r *run) follows(p *wire.Posted) {
 	numbers := func(all []wire.Number) []string {
 		return each(all, func(n wire.Number) string { return digits(int64(n)) })
 	}
-	r.sayAll("Finished with it, as the last work in it: %s. "+r.toRun("", cmdDone, "<number>", "'<what came of it>'")+" adds what came of it.", numbers(p.Finished))
+	r.sayAll("Finished with it, as the last work in it: %s.", numbers(p.Finished))
 	r.sayAll("Of your work this can start now: %s.", numbers(p.Starts))
 	r.atWork(p.AtWork)
 }
@@ -178,9 +178,9 @@ func standing(i *wire.Item) string {
 	case "":
 		return ""
 	case wire.StateIdea:
-		return " · an idea" + of(i)
+		return " · an idea" + whoHas(i)
 	case wire.StateWaiting:
-		return " · " + waitsFor(i) + of(i)
+		return " · " + waitsFor(i) + whoHas(i)
 	case wire.StateFree:
 		return fmt.Sprintf(" · free: `grelot take %d`", i.ID)
 	case wire.StateGiven:
@@ -195,11 +195,11 @@ func standing(i *wire.Item) string {
 	return " · " + string(i.State) + by + ", " + at(i.FinishedAt)
 }
 
-func of(i *wire.Item) string {
+func whoHas(i *wire.Item) string {
 	if i.Owner == "" {
 		return ""
 	}
-	return " of @" + i.Owner
+	return ", @" + i.Owner + " has it"
 }
 
 // waitsFor says what keeps work from starting. Words that somebody wrote stand with its needs.

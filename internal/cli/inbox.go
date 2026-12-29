@@ -160,6 +160,9 @@ var reasons = map[wire.Why]string{
 
 func reason(n *wire.News) string {
 	words := reasons[n.Why]
+	if n.Why == "finishes" {
+		words += fmt.Sprintf(": say what came of it with `grelot done %d '<what came of it>'`", n.Item.ID)
+	}
 	if n.Woke {
 		words = strings.TrimPrefix(words+", woke you", ", ")
 	}

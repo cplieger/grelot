@@ -56,9 +56,12 @@ func TestTake(t *testing.T) {
 	ann.ok("", "change", decide, "--needs=").says("Changed "+decide, "It is work, given to @ann, not begun")
 	ann.ok("", "give", decide, "@user").says(decide+" is @user's now.", "Woken: @user")
 	eve.ok("", "done", test, "it works")
-	ann.ok("", "drop", decide, "nobody needs it").says("Dropped: ") // the author, while the user has not begun
+	ann.ok("", "drop", decide, "nobody needs it").says("Dropped: ", "Finished with it, as the last work in it: "+w+".") // the author, while the user has not begun
 	ann.ok("", "show", w).says("done, with the last work in it, 20", "dropped by @ann, 20", "| decide | nobody needs it")
 	ann.ok("", "done", w, "version 2 is out").says("Done: " + w)
+	other := ann.task("/workspace/x", "one more")
+	joe.ok("", "done", ann.task(other, "its only task"), "so").says("Finished with it, as the last work in it: " + other + ".")
+	ann.ok("", "inbox").says("the last work in it is finished: say what came of it with `grelot done " + other + " '<what came of it>'`, woke you")
 	joe.ok("", "show", w).says("done by @ann", "| version 2 is out")
 	ann.run("", "take", w).ends(0) // it comes back with what was dropped last
 }
