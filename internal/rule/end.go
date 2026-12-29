@@ -14,6 +14,7 @@ type Root struct {
 	Keep     time.Duration
 	Document bool // it is one that was not dropped
 	Holds    bool // such a document lies in it
+	Dropped  bool // a document lies in it that was dropped
 	// Unfinished: open work or an open question lies in it.
 	Unfinished bool
 }
@@ -34,6 +35,9 @@ func (r Root) Ends() (end time.Time, ends bool) {
 		return time.Time{}, false
 	}
 	end = r.Said.Add(cmp.Or(r.Keep, MessageLasts))
+	if r.Dropped { // until then it can be brought back
+		end = later(end, r.Said.Add(MessageLasts))
+	}
 	for _, u := range r.Unread {
 		if u.Until.IsZero() {
 			return time.Time{}, false

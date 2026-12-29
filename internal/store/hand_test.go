@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/grelot/internal/rule"
@@ -212,4 +213,15 @@ func TestDrop_documentCountsAsNone(t *testing.T) {
 		t.Errorf("put into it, it is heard by %+v, want %+v", got, want)
 	}
 	c.lasts(root, 3*day)
+}
+
+// "A root with a dropped document in it stays three days after the last word at least, whatever `--keep`
+// says": until then the document can be brought back.
+func TestDrop_documentInAShortMessage(t *testing.T) {
+	c := newCast(t)
+	p, err := c.Post(t.Context(), store.New{By: c.by("ann"), Where: atX, Title: "t", Keep: time.Minute})
+	ok(t, err)
+	d := c.document("ann", store.Where{Inside: p.Item.ID}, "the work of weeks").ID
+	c.drop("ann", d)
+	c.lasts(p.Item.ID, 3*day)
 }
