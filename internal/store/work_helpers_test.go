@@ -87,6 +87,7 @@ type piece struct {
 	state         rule.State
 	id, parent    int64
 	root, owner   int64
+	author        int64
 	begun, ready  bool
 	document      bool
 	first, exists bool
@@ -108,10 +109,10 @@ func (h *home) forest() forest {
 	err := h.DB().Read(h.t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 		err := sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 			p := &piece{exists: true}
-			err := r.Scan(&p.id, &p.parent, &p.root, &p.state, &p.owner, &p.begun, &p.ready, &p.document, &p.first, &p.alive, &p.path)
+			err := r.Scan(&p.id, &p.parent, &p.root, &p.state, &p.owner, &p.author, &p.begun, &p.ready, &p.document, &p.first, &p.alive, &p.path)
 			all[p.id] = p
 			return err
-		}, `select i.id, coalesce(i.parent, 0), i.root, coalesce(i.state, ''), coalesce(i.owner, 0), i.begun_at is not null, i.ready_at is not null, i.document, i.first, a.ended_at is null, coalesce(r.path, '')
+		}, `select i.id, coalesce(i.parent, 0), i.root, coalesce(i.state, ''), coalesce(i.owner, 0), i.author, i.begun_at is not null, i.ready_at is not null, i.document, i.first, a.ended_at is null, coalesce(r.path, '')
 			from items i join items r on r.id = i.root left join agents a on a.id = i.owner`)
 		if err != nil {
 			return err

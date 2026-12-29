@@ -29,12 +29,14 @@ func rounds(usual int) int {
 type player struct {
 	*cast
 	*rand.Rand
+	*ears
 	names []string
 	all   []int64
 	where map[int64]bool // the roots that are private to ann and eve
 	log   []string
 	gone  []string // whose names have ended
 	is    forest   // as it is before the step
+	deed  *deed
 }
 
 func (p *player) some() int64 { return p.all[p.IntN(len(p.all))] }
@@ -82,13 +84,16 @@ func (p *player) needs() []store.Need {
 
 // step does one thing, and says what it was. Whatever is refused has changed nothing.
 func (p *player) step() string {
+	p.forward(time.Millisecond) // no two calls come at the same time
 	who, id, ctx := p.who(), p.some(), p.t.Context()
 	p.is = p.forest()
 	h := store.Hand{By: p.by(who), Item: id}
+	d := &deed{was: p.is, by: h.By.Agent}
+	p.deed = d
 	mine := func(i *piece) bool { return i.unfinished() && i.owner == h.By.Agent }
 	var err error
 	what := ""
-	switch n := p.IntN(100); {
+	switch n := p.IntN(120); {
 	case n < 22:
 		new := store.New{By: h.By, Title: "t", Where: in(id), First: p.IntN(6) == 0, State: []rule.State{rule.StateOpen, rule.StateOpen, rule.StateOpen, rule.StateIdea}[p.IntN(4)], Needs: p.needs()}
 		switch p.IntN(8) {
@@ -99,17 +104,23 @@ func (p *player) step() string {
 		case 2:
 			new.Where = store.Where{Path: "/workspace/x/" + who}
 		}
-		var got store.Posted
-		if got, err = p.Post(ctx, new); err == nil {
-			p.all = append(p.all, got.Item.ID)
+		if p.IntN(4) == 0 {
+			new.Inside = p.tree()
 		}
-		what = fmt.Sprintf("posts %s into %d needing %+v: %d", new.State, id, new.Needs, got.Item.ID)
+		if d.got, err = p.Post(ctx, new); err == nil {
+			p.all = append(p.all, d.got.Item.ID)
+			for _, id := range d.got.Numbers {
+				p.all = append(p.all, id)
+			}
+			slices.Sort(p.all)
+		}
+		what = fmt.Sprintf("posts %s into %+v needing %+v with %+v: %d", new.State, new.Where, new.Needs, new.Inside, d.got.Item.ID)
 	case n < 34:
 		if p.IntN(2) == 0 {
 			id = p.one(func(i *piece) bool { return !i.unfinished() || mine(i) })
 			h.Item = id
 		}
-		_, err = p.Take(ctx, h)
+		d.got, err = p.Take(ctx, h)
 		what = fmt.Sprintf("takes %d", id)
 	case n < 50:
 		below := []string{"", "/workspace/x", "/workspace/x/ann"}[p.IntN(3)]
@@ -123,23 +134,23 @@ func (p *player) step() string {
 		id = p.one(mine)
 		h.Item = id
 		h.Result = "so"
-		_, err = p.Done(ctx, h)
+		d.got, err = p.Done(ctx, h)
 		what = fmt.Sprintf("finishes %d", id)
 	case n < 71:
-		_, err = p.Drop(ctx, h.By, id, "why")
+		d.got, err = p.Drop(ctx, h.By, id, "why")
 		what = fmt.Sprintf("drops %d", id)
 	case n < 78:
 		id = p.one(mine)
 		h.Item = id
 		h.To = []string{"", p.who()}[p.IntN(2)]
-		_, err = p.Give(ctx, h)
+		d.got, err = p.Give(ctx, h)
 		what = fmt.Sprintf("gives %d to %q", id, h.To)
 	case n < 84:
 		e := store.Edit{By: h.By, Item: id, To: store.Spot{Item: p.some()}}
 		if p.IntN(3) == 0 {
 			e.To = store.Spot{Path: "/workspace/x"}
 		}
-		_, err = p.Change(ctx, e)
+		d.got, err = p.Change(ctx, e)
 		what = fmt.Sprintf("moves %d to %+v", id, e.To)
 	case n < 97:
 		e := store.Edit{By: h.By, Item: p.one((*piece).unfinished)}
@@ -152,19 +163,31 @@ func (p *player) step() string {
 		default:
 			e.Needs = p.needs()
 		}
-		_, err = p.Change(ctx, e)
-		what = fmt.Sprintf("changes %d to %q first %v needing %+v", id, e.State, e.First != nil, e.Needs)
-	case n < 98:
-		p.forward(time.Hour)
-		err = p.Due(ctx)
-		what = "an hour passes"
+		if p.IntN(5) == 0 {
+			e.To = store.Spot{Item: p.some()}
+		}
+		d.got, err = p.Change(ctx, e)
+		what = fmt.Sprintf("changes %d to %q first %v needing %+v to %+v", id, e.State, e.First != nil, e.Needs, e.To)
+	case n < 117:
+		pass := []time.Duration{5 * time.Minute, 5 * time.Minute, 5 * time.Minute, time.Hour, day, 3 * day}[p.IntN(6)]
+		if len(p.gone) > 0 { // so that they can still come back
+			pass = min(pass, time.Hour)
+		}
+		p.forward(pass)
+		p.heard(slices.Concat(p.names, listeners)...)
+		d.by, d.clock, err = 0, true, p.Due(ctx)
+		who, what = "", fmt.Sprintf("%v pass", pass)
 	case len(p.gone) > 0:
 		what = "is alone, and the others come back"
 		p.back()
 	default: // everybody but who is awake loses the name
 		p.forward(day)
-		p.heard(who)
+		p.heard(append([]string{who}, listeners...)...)
 		_, err = p.EndNames(ctx)
+		if err == nil {
+			err = p.Due(ctx)
+		}
+		d.by, d.clock, d.ended = 0, true, true
 		what = "awake alone, the others are gone"
 		p.gone = slices.DeleteFunc(slices.Clone(p.names), func(name string) bool { return name == who })
 		p.names = []string{who}
@@ -174,19 +197,47 @@ func (p *player) step() string {
 	} else if err != nil {
 		p.t.Fatalf("%s %s: %v\n%s", who, what, err, strings.Join(p.log, "\n"))
 	}
+	if d.target = id; d.clock {
+		d.target = 0
+	}
 	return who + " " + what
+}
+
+// tree are some parts to come with a new item: open ones, some with an owner, and some that were done before.
+func (p *player) tree() (all []store.Piece) {
+	for i := range 1 + p.IntN(4) {
+		q := store.Piece{Word: fmt.Sprint(i), Title: "t", State: rule.StateOpen}
+		if i > 0 && p.IntN(3) == 0 {
+			q.In = fmt.Sprint(p.IntN(i))
+		}
+		if i > 0 && p.IntN(3) == 0 {
+			q.Needs = []store.Need{{Part: fmt.Sprint(p.IntN(i))}}
+		}
+		switch p.IntN(5) {
+		case 0:
+			q.State, q.At = rule.StateDone, p.now().Add(-10*day)
+		case 1:
+			q.Owner = p.who()
+		case 2:
+			q.State, q.At, q.Needs = rule.StateDropped, p.now().Add(-10*day), nil
+		}
+		all = append(all, q)
+	}
+	return all
 }
 
 func play(t *testing.T, seed uint64, steps int) *player {
 	t.Helper()
-	p := &player{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 1)), names: []string{"ann", "eve", "joe"}, where: map[int64]bool{}}
-	for _, where := range []store.Where{atX, {To: []string{"eve"}}} {
+	p := &player{cast: newCast(t), Rand: rand.New(rand.NewPCG(seed, 1)), names: []string{"ann", "eve", "joe"}, where: map[int64]bool{}, ears: newEars()}
+	for _, where := range []store.Where{atX, {To: []string{"eve", "works"}}} {
+		p.deed = &deed{was: p.forest(), by: p.id["ann"]}
 		id := p.task("ann", where)
+		p.hear(p.deed)
 		p.all, p.where[id] = append(p.all, id), len(where.To) > 0
 	}
 	for range steps {
 		p.log = append(p.log, p.step())
-		if wrong := p.forest().wrong(); len(wrong) > 0 {
+		if wrong := append(p.forest().wrong(), p.hear(p.deed)...); len(wrong) > 0 {
 			t.Fatalf("seed %d:\n%s\nand then:\n%s", seed, strings.Join(p.log, "\n"), strings.Join(wrong, "\n"))
 		}
 	}

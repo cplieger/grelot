@@ -333,3 +333,33 @@ func TestTree(t *testing.T) {
 		t.Errorf("the numbers are %v", p.Numbers)
 	}
 }
+
+// A tree that was finished long ago is put into open work: that is finished now, by who put it there, and who has it
+// hears of it. The day of before is only the tree's own.
+func TestTree_finishesWhatItIsPutInto(t *testing.T) {
+	c := newCast(t)
+	w, needing := c.task("ann", atX), int64(0)
+	needing = c.task("ann", atX, w)
+	c.take("joe", w)
+	c.take("far", needing)
+	for _, name := range []string{"joe", "far"} {
+		c.news(name)
+	}
+	long := c.now().Add(-60 * day)
+	p := c.asks(store.New{By: c.by("ann"), Where: in(w), Title: "what was done before", State: rule.StateOpen, Inside: []store.Piece{
+		{Word: "a", Title: "a", State: rule.StateDone, At: long, Result: "so"}, {Word: "b", Title: "b", State: rule.StateDone, At: long.Add(-day)},
+	}})
+	if got, want := c.news("joe"), []string{fmt.Sprint("finishes ", w), fmt.Sprint("keeps ", p.Item.ID)}; !slices.Equal(got, want) {
+		t.Errorf("who has the work hears %v, want %v", got, want)
+	}
+	if got, want := c.news("far"), []string{fmt.Sprint("needdone ", w), fmt.Sprint("starts ", needing)}; !slices.Equal(got, want) {
+		t.Errorf("who waits for it hears %v, want %v", got, want)
+	}
+	if i := c.show("ann", w).Item; i.State != rule.StateDone || !i.Finished.Equal(c.now()) || !slices.Equal(p.Finished, []int64{w}) {
+		t.Errorf("it is %s since %v, and the answer says %v", i.State, i.Finished, p.Finished)
+	}
+	if !p.Item.Finished.Equal(long) {
+		t.Errorf("the tree was finished %v, want %v", p.Item.Finished, long)
+	}
+	c.sound(t, "all of it")
+}

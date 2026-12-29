@@ -141,7 +141,10 @@ func (w work) grown(ctx context.Context, fresh planted, n *New, owners map[strin
 		if err != nil {
 			return p, err
 		}
-		p.also(v.posted)
+		err = w.concludes(ctx, v, &p)
+		if err != nil {
+			return p, err
+		}
 		p.Numbers = v.posted.Numbers
 	}
 	if err = w.reckon(ctx, fresh.root); err == nil {

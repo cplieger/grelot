@@ -19,13 +19,15 @@ const noteOpened = "opened"
 type wave struct {
 	by     rule.Who
 	posted Posted
-	quiet  bool // of a tree that is new only its root is news
+	tree   map[int64]bool // the work of a tree that is new: only its root is news
+	plants bool           // it is not all there yet, and what lies around it waits for that
+	could  map[int64]bool // of work that can start now or not any more: whether it could before all this
 }
 
 // hears has an agent hear of an item, unless it is the one who did it. That is false then.
 func (w work) hears(ctx context.Context, v *wave, item, agent int64, why rule.Why) (told bool, err error) {
 	switch {
-	case v.quiet, agent == 0:
+	case v.tree[item], agent == 0:
 		return true, nil
 	case v.by.Is(rule.Who{Agent: agent}):
 		return false, nil
@@ -71,9 +73,14 @@ func (w work) owned(ctx context.Context, n *node, owner int64, begins bool) erro
 		state = iif(document = 1, null, state), result = iif(document = 1, null, result), finished_at = iif(document = 1, null, finished_at) where id = ?1`,
 		n.id, orNull(owner), begins, w.now)
 	if err == nil && owner != 0 {
-		err = w.run(ctx, "update items set called_at = null, user_at = null, kept = 0 where id = ? and (called_at is not null or kept = 1)", n.root)
+		err = w.lookedAfter(ctx, n.root)
 	}
 	return err
+}
+
+// lookedAfter notes that somebody has something in a root: that nobody does is said anew from then on.
+func (w work) lookedAfter(ctx context.Context, root int64) error {
+	return w.run(ctx, "update items set called_at = null, user_at = null, kept = 0 where id = ? and (called_at is not null or kept = 1)", root)
 }
 
 // finished ends work that is unfinished, as done or as dropped.
@@ -155,32 +162,37 @@ func (w work) settle(ctx context.Context, v *wave, inside int64) error {
 }
 
 func (w work) settled(ctx context.Context, v *wave, id int64) error {
+	if v.plants && !v.tree[id] {
+		return nil
+	}
 	var s rule.State
 	var last sql.Null[int64]
 	var parts, open, done int
 	if _, err := scanned(ctx, w, []any{&s, &parts, &open, &done, &last}, partsOf, id); err != nil || parts == 0 {
 		return err
 	}
-	why := rule.Opened
-	var turn func() error
 	switch {
 	case s.Finished() && open > 0:
-		turn = func() error { return w.reopened(ctx, v, id) }
-	case s == rule.StateOpen && open == 0:
-		why, s = rule.Finishes, rule.StateDropped
-		if done > 0 {
-			s = rule.StateDone
-		}
-		v.posted.Finished = append(v.posted.Finished, id)
-		when := w.now
-		if v.quiet { // a tree that is new can have been finished long ago
-			when = last.V
-		}
-		turn = func() error { return w.finished(ctx, v, id, s, "", when) }
-	default:
+		return w.byItself(ctx, v, id, noteOpened, rule.Opened, func() error { return w.reopened(ctx, v, id) })
+	case s != rule.StateOpen || open > 0:
 		return nil
+	case done > 0:
+		s = rule.StateDone
+	default:
+		s = rule.StateDropped
 	}
-	err := w.note(ctx, id, rule.Who{}, map[rule.Why]string{rule.Opened: noteOpened, rule.Finishes: string(s)}[why], "")
+	v.posted.Finished = append(v.posted.Finished, id)
+	when := w.now
+	if v.tree[id] { // it can have been finished long ago
+		when = last.V
+	}
+	return w.byItself(ctx, v, id, string(s), rule.Finishes, func() error { return w.finished(ctx, v, id, s, "", when) })
+}
+
+// byItself does what comes of the work in an item, and tells who has it, or wrote it. Who hears of the new work
+// that opened it again is not told twice.
+func (w work) byItself(ctx context.Context, v *wave, id int64, what string, why rule.Why, turn func() error) error {
+	err := w.note(ctx, id, rule.Who{}, what, "")
 	if err == nil {
 		err = turn()
 	}
@@ -188,33 +200,52 @@ func (w work) settled(ctx context.Context, v *wave, id int64) error {
 		return err
 	}
 	keeper, _, err := one[int64](ctx, w, "select coalesce(owner, author) from items where id = ?", id)
-	if err == nil && !slices.ContainsFunc(v.posted.Woken, func(t Told) bool { return why == rule.Opened && t.Agent == keeper }) {
+	if err == nil && (why == rule.Finishes || !v.posted.wakes(keeper)) {
 		_, err = w.hears(ctx, v, id, keeper, why)
 	}
 	return err
 }
 
-// refresh works out anew whether these items and the work in them can start. Who has work that could not
-// until now, and has not begun it, hears that.
+// refresh works out anew whether these items and the work in them can start. Who hears of it is said at the end,
+// by [work.starts]: one call can change it more than once.
 func (w work) refresh(ctx context.Context, v *wave, ids ...int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	type ready struct{ item, owner int64 }
-	now, err := sqlitestore.All(ctx, w, func(r *sql.Rows) (i ready, err error) {
+	if v.could == nil {
+		v.could = map[int64]bool{}
+	}
+	return sqlitestore.Each(ctx, w, func(r *sql.Rows) error {
+		var item int64
 		var can bool
-		if err = r.Scan(&i.item, &i.owner, &can); !can {
-			i.owner = 0
+		err := r.Scan(&item, &can)
+		if _, known := v.could[item]; !known && !v.tree[item] {
+			v.could[item] = !can
 		}
-		return i, err
+		return err
 	}, refreshReady, list(ids), w.now)
-	for _, i := range now {
-		if err != nil || i.owner == 0 {
-			continue
+}
+
+// starts tells all who have work that can start now and could not before, and have not begun it.
+func (w work) starts(ctx context.Context, v *wave) error {
+	var items []int64
+	for item, could := range v.could {
+		if !could {
+			items = append(items, item)
 		}
+	}
+	type begins struct{ item, owner int64 }
+	all, err := sqlitestore.All(ctx, w, func(r *sql.Rows) (b begins, err error) {
+		err = r.Scan(&b.item, &b.owner)
+		return b, err
+	}, canStart, list(items))
+	for _, b := range all {
 		var told bool
-		if told, err = w.hears(ctx, v, i.item, i.owner, rule.Starts); !told {
-			v.posted.Starts = append(v.posted.Starts, i.item)
+		if err == nil {
+			told, err = w.hears(ctx, v, b.item, b.owner, rule.Starts)
+		}
+		if err == nil && !told {
+			v.posted.Starts = append(v.posted.Starts, b.item)
 		}
 	}
 	return err
@@ -247,7 +278,10 @@ const (
 	refreshReady = `with recursive tree(id, waits) as (
 			select i.id, ` + heldAbove + ` or ` + halts + ` from json_each(?1) cross join items i on i.id = value
 			union select i.id, tree.waits or ` + halts + ` from tree cross join items i on i.parent = tree.id)
-		update items set ready_at = iif(t.waits, null, ?2) from (select id, max(waits) as waits from tree group by id) t
+		update items set ready_at = iif(t.waits, null, ?2), told_at = null from (select id, max(waits) as waits from tree group by id) t
 		where items.id = t.id and items.state = 'open' and items.document = 0 and (items.ready_at is null) <> t.waits
-		returning id, iif(begun_at is null, coalesce(owner, 0), 0), ready_at is not null`
+		returning id, ready_at is not null`
+	canStart = `select id, owner from items where id in (select value from json_each(?)) and state = 'open' and ready_at is not null and begun_at is null and owner is not null order by id`
+	// emptied says of work that nothing lies in any more: somebody can take it from now on.
+	emptied = "update items set ready_at = ?2, told_at = null where id = ?1 and state = 'open' and ready_at is not null and not exists(with" + partIn + " select 1 from part)"
 )

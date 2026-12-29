@@ -188,21 +188,17 @@ func (w work) edit(ctx context.Context, n node, was rule.Item, e Edit) (p Posted
 		p, err = w.reword(ctx, n, was, e)
 	}
 	if err == nil && e.plans() {
-		v.posted = p
 		err = w.replan(ctx, v, &n, was, e)
-		p = v.posted
 	}
-	if err == nil && e.To != (Spot{}) {
-		owner := n.hears(e.By, rule.Moved)
-		if p.wakes(n.Owner) { // of the same change
-			owner = nil
-		}
-		var there Posted
-		there, err = w.put(ctx, &n, e.By, e.To, owner)
-		p.also(there)
+	if err == nil {
+		err = w.moves(ctx, v, &n, e, &p)
 	}
-	if err == nil && e.Keep != 0 {
-		err = w.run(ctx, "update items set keep = ? where id = ?", millis(e.Keep), n.id)
+	if err == nil {
+		err = w.concludes(ctx, v, &p)
+	}
+	if err == nil && e.plans() && !p.wakes(n.Owner) {
+		err = w.spread(ctx, v, n.id, n.hears(e.By, rule.Changed))
+		p.also(Posted{Woken: v.posted.Woken})
 	}
 	if err == nil {
 		err = w.reckon(ctx, n.root)
@@ -214,6 +210,26 @@ func (w work) edit(ctx context.Context, n node, was rule.Item, e Edit) (p Posted
 	return p, err
 }
 
+// moves puts the item where the change says, and for as long. Its owner hears of that where it hears of nothing
+// else.
+func (w work) moves(ctx context.Context, v *wave, n *node, e Edit, p *Posted) error {
+	if e.To != (Spot{}) {
+		owner := n.hears(e.By, rule.Moved)
+		if e.plans() || p.wakes(n.Owner) {
+			owner = nil
+		}
+		there, err := w.put(ctx, v, n, e.To, owner)
+		p.also(there)
+		if err != nil {
+			return err
+		}
+	}
+	if e.Keep == 0 {
+		return nil
+	}
+	return w.run(ctx, "update items set keep = ? where id = ?", millis(e.Keep), n.id)
+}
+
 // wakes says whether an agent is woken by it.
 func (p *Posted) wakes(agent int64) bool {
 	return slices.ContainsFunc(p.Woken, func(t Told) bool { return t.Agent == agent })
@@ -221,7 +237,7 @@ func (p *Posted) wakes(agent int64) bool {
 
 // replan makes work of what was none, gives it another state, says what it needs and whether it comes
 // first, and works out what follows. Whoever has begun it and lets it wait for something new has not begun
-// it any more, and hears when it can start. Who has it hears what somebody else changes.
+// it any more, and hears when it can start.
 func (w work) replan(ctx context.Context, v *wave, n *node, was rule.Item, e Edit) (err error) {
 	switch {
 	case was.State == "":
@@ -243,9 +259,6 @@ func (w work) replan(ctx context.Context, v *wave, n *node, was rule.Item, e Edi
 	}
 	if err == nil && was.State == "" {
 		err = w.settle(ctx, v, n.id)
-	}
-	if owner := n.hears(e.By, rule.Changed); err == nil && owner != nil && !v.posted.wakes(n.Owner) {
-		err = w.spread(ctx, v, n.id, owner)
 	}
 	return err
 }
@@ -402,7 +415,7 @@ func (s *Store) Drop(ctx context.Context, by rule.Who, id int64, reason string) 
 		if err != nil {
 			return Posted{}, err
 		}
-		return w.tell(ctx, n.id, n.root, news, people{})
+		return w.tell(ctx, &wave{by: by}, n.id, n.root, news, people{})
 	})
 }
 
@@ -432,7 +445,7 @@ func (w work) dropDocument(ctx context.Context, n node, by rule.Who, reason stri
 	for i := range news {
 		news[i].Why = rule.Dropped
 	}
-	return w.tell(ctx, n.id, n.root, append(owner, news...), people{})
+	return w.tell(ctx, &wave{by: by}, n.id, n.root, append(owner, news...), people{})
 }
 
 // note writes down what somebody did with an item, or nobody when it came by itself.

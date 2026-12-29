@@ -215,7 +215,7 @@ func (w work) endName(ctx context.Context, id int64) (g Gone, err error) {
 	if err != nil {
 		return g, err
 	}
-	return g, w.calledAtOnce(ctx, g.Free)
+	return g, w.calledAtOnce(ctx, g.Free, id)
 }
 
 const (

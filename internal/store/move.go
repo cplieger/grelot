@@ -12,12 +12,11 @@ import (
 // put gives an item another place, with all that lies in it, and works out anew when the root it
 // lay in ends. Whoever would hear of a new item there and has not had this one hears of it, and owner.
 // n lies at the new place from here on.
-func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot, owner []rule.News) (Posted, error) {
-	v := &wave{by: by}
+func (w work) put(ctx context.Context, v *wave, n *node, to Spot, owner []rule.News) (Posted, error) {
 	var in node
 	if to.Item != 0 {
 		var err error
-		if in, err = w.placeIn(ctx, *n, by, to.Item); err != nil {
+		if in, err = w.placeIn(ctx, *n, v.by, to.Item); err != nil {
 			return Posted{}, err
 		}
 	} else if !n.readers.Everybody { // everybody can read what lies at a path
@@ -46,9 +45,7 @@ func (w work) put(ctx context.Context, n *node, by rule.Who, to Spot, owner []ru
 	if err != nil {
 		return Posted{}, err
 	}
-	p, err := w.tellThere(ctx, n, by, in, to.Path, owner)
-	p.also(v.posted)
-	return p, err
+	return w.tellThere(ctx, n, v.by, in, to.Path, owner)
 }
 
 // movedWork works out what follows where work was moved, out of other work or not. None may wait for itself
@@ -64,6 +61,9 @@ func (w work) movedWork(ctx context.Context, v *wave, id, outOf int64) error {
 	}
 	if err == nil && outOf != 0 {
 		err = w.settled(ctx, v, outOf)
+	}
+	if err == nil && outOf != 0 {
+		err = w.run(ctx, emptied, outOf, w.now)
 	}
 	return err
 }

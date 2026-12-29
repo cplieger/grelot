@@ -260,9 +260,7 @@ func (w work) handed(ctx context.Context, v *wave, n *node, what, words string, 
 	if err != nil {
 		return Posted{}, err
 	}
-	p, err := w.tell(ctx, n.id, n.root, news, calls)
-	p.also(v.posted)
-	return p, err
+	return w.tell(ctx, v, n.id, n.root, news, calls)
 }
 
 // Done finishes work with what came of it. Whoever finishes what nobody has is its owner from then on.
@@ -282,6 +280,9 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 		v := &wave{by: h.By}
 		if err == nil && n.State != rule.StateDone { // else it was finished with the last work in it, and has its sentence now
 			err = w.finished(ctx, v, n.id, rule.StateDone, h.Result, w.now)
+			if err == nil {
+				err = w.lookedAfter(ctx, n.root)
+			}
 		}
 		if err == nil {
 			err = w.word(ctx, n.root)
@@ -289,9 +290,7 @@ func (s *Store) Done(ctx context.Context, h Hand) (Posted, error) {
 		if err != nil {
 			return Posted{}, err
 		}
-		p, err := w.tell(ctx, n.id, n.root, nil, people{})
-		p.also(v.posted)
-		return p, err
+		return w.tell(ctx, v, n.id, n.root, nil, people{})
 	})
 }
 
@@ -323,9 +322,7 @@ func (w work) dropWork(ctx context.Context, n node, by rule.Who, reason string) 
 	if err != nil {
 		return Posted{}, err
 	}
-	p, err := w.tell(ctx, n.id, n.root, nil, people{})
-	p.also(v.posted)
-	return p, err
+	return w.tell(ctx, v, n.id, n.root, nil, people{})
 }
 
 const (

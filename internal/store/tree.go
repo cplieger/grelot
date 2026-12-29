@@ -123,8 +123,11 @@ type planted struct {
 // plant makes a new item what it is meant to be, and puts all into it that came with it. Of a tree only
 // the item itself is news.
 func (w work) plant(ctx context.Context, v *wave, at planted, n *New, owners map[string]int64) error {
-	v.quiet = true
 	works, numbers, err := w.plantParts(ctx, at, n, owners)
+	v.tree, v.plants = map[int64]bool{at.id: true}, true
+	for _, id := range works {
+		v.tree[id] = true
+	}
 	if err == nil {
 		err = w.plantNeeds(ctx, at, n, numbers)
 	}
@@ -139,7 +142,7 @@ func (w work) plant(ctx context.Context, v *wave, at planted, n *New, owners map
 	if err == nil && at.depth == 0 { // who follows the place hears of all that is free in it with the item itself
 		err = w.run(ctx, "update items set told_at = ? where id in (select value from json_each(?)) and ready_at is not null", w.now, list(works))
 	}
-	v.quiet, v.posted.Finished, v.posted.Starts = false, nil, nil
+	v.plants, v.posted.Finished = false, nil
 	if err == nil && at.depth > 0 {
 		err = w.placed(ctx, v, at.id)
 	}

@@ -780,3 +780,201 @@ func TestMove_work(t *testing.T) {
 	c.stands("moved to a path", map[int64]rule.State{id: rule.StateFree, waits: rule.StateWaiting})
 	c.sound(t, "all of it")
 }
+
+// Every time that a task can be taken again, those at the place hear of it: also when it was free and had to wait in
+// between, when it waited while its owner's name ended, and when all the work was moved out of it.
+func TestDue_freeAgain(t *testing.T) {
+	pass := func(c *cast, want ...string) {
+		c.t.Helper()
+		c.forward(5 * time.Minute)
+		c.heard("ann", "eve", "joe", "follows", "works")
+		ok(c.t, c.Due(c.t.Context()))
+		if got := c.news("follows"); !slices.Equal(got, want) {
+			c.t.Errorf("who follows the place hears %v, want %v", got, want)
+		}
+	}
+	t.Run("it gets a need, and that is done", func(t *testing.T) {
+		c := newCast(t)
+		id, need := c.task("ann", atX), c.task("eve", atX)
+		c.take("eve", need)
+		c.news("follows")
+		c.edit("ann", store.Edit{Item: id, Needs: whole(need)})
+		pass(c)
+		c.done("eve", need)
+		pass(c, fmt.Sprint("frees ", id))
+		pass(c)
+		c.take("eve", need) // what it needs is opened, and done once more
+		c.done("eve", need)
+		pass(c, fmt.Sprint("frees ", id))
+	})
+	t.Run("it waited while the name of its owner ended", func(t *testing.T) {
+		c := newCast(t)
+		w, need := c.task("ann", atX), c.task("eve", atX)
+		c.take("joe", w)
+		id := c.task("ann", in(w), need)
+		c.take("joe", id)
+		c.take("eve", need)
+		c.forward(day)
+		c.heard("ann", "eve", "follows", "works")
+		_, err := c.EndNames(t.Context())
+		ok(t, err)
+		c.news("follows")
+		c.done("eve", need)
+		pass := func(want ...string) {
+			c.forward(5 * time.Minute)
+			ok(t, c.Due(t.Context()))
+			if got := c.news("follows"); !slices.Equal(got, want) {
+				t.Errorf("who follows the place hears %v, want %v", got, want)
+			}
+		}
+		pass(fmt.Sprint("frees ", id))
+	})
+	t.Run("all the work is moved out of it", func(t *testing.T) {
+		c := newCast(t)
+		w, other := c.task("ann", atX), c.task("ann", atX)
+		id := c.task("ann", in(w))
+		c.news("follows")
+		c.forward(time.Minute)
+		c.edit("ann", store.Edit{Item: id, To: store.Spot{Item: other}})
+		pass(c, fmt.Sprint("frees ", w), fmt.Sprint("frees ", id))
+		pass(c)
+	})
+}
+
+// "One change that takes the last need away and moves the work to where it waits again" starts nothing.
+func TestChange_waitsAgain(t *testing.T) {
+	c := newCast(t)
+	need := c.task("ann", atX)
+	id, gate := c.task("ann", atX, need), c.task("ann", atX, need)
+	c.take("eve", id)
+	c.news("eve")
+	p := c.edit("ann", store.Edit{Item: id, Needs: whole(), To: store.Spot{Item: gate}})
+	if got, want := c.news("eve"), []string{fmt.Sprint("changed ", id)}; !slices.Equal(got, want) || p.Item.State != rule.StateWaiting {
+		t.Errorf("it is %s, and eve hears %v, want %v", p.Item.State, got, want)
+	}
+	if p = c.edit("ann", store.Edit{Item: id, To: store.Spot{Path: "/workspace/y"}}); !maps.Equal(said(p).woken, why{"eve": rule.Moved}) {
+		t.Errorf("moved to where it can start: %+v", said(p).woken)
+	}
+	if got, want := c.news("eve"), []string{fmt.Sprint("starts ", id)}; !slices.Equal(got, want) {
+		t.Errorf("eve hears %v, want %v", got, want)
+	}
+}
+
+// "Nobody works on this" is not said while people do: not when somebody finished or gave back something of it in the
+// last three days, not when a name ends and others work on, and not when somebody takes it in that moment.
+func TestDue_peopleWork(t *testing.T) {
+	unkept := func(c *cast) (all []int64) {
+		c.t.Helper()
+		for _, e := range c.read("joe").Entries {
+			if e.Why == rule.Unkept {
+				all = append(all, e.Item.ID)
+			}
+		}
+		return all
+	}
+	pass := func(c *cast, d time.Duration) {
+		c.t.Helper()
+		c.forward(d)
+		c.put("update agents set ends_at = ?1 where ended_at is null", c.now().Add(30*day).UnixMilli())
+		ok(c.t, c.Due(c.t.Context()))
+	}
+	t.Run("one part after the other", func(t *testing.T) {
+		c := newCast(t)
+		w := c.task("ann", atX)
+		var parts []int64
+		for range 6 {
+			parts = append(parts, c.task("ann", in(w)))
+		}
+		for _, id := range parts[:4] {
+			pass(c, 2*day)
+			c.take("eve", id)
+			c.done("eve", id)
+			pass(c, time.Hour)
+		}
+		c.done("eve", parts[4]) // without having taken it
+		pass(c, 3*day-time.Minute)
+		if got := unkept(c); len(got) != 0 {
+			t.Errorf("%v are called out while eve works on them", got)
+		}
+		pass(c, time.Minute)
+		if got := unkept(c); !slices.Equal(got, []int64{w}) {
+			t.Errorf("called out are %v, want %d after three days", got, w)
+		}
+		c.drop("ann", parts[5])
+		more := c.task("ann", atX)
+		c.done("eve", c.task("ann", in(more)))
+		c.sound(t, "all of it")
+	})
+	t.Run("the user is asked three days after somebody worked", func(t *testing.T) {
+		c := newCast(t)
+		w := c.task("ann", atX)
+		one, two := c.task("ann", in(w)), c.task("ann", in(w))
+		pass(c, 3*day)
+		pass(c, 2*day)
+		c.drop("ann", one)
+		pass(c, day)
+		asked := func() int { return get[int](c.home, "select count(*) from news where agent = 1 and why = 'unkept'") }
+		if asked() != 0 {
+			t.Error("the user is asked a day after somebody dropped a part")
+		}
+		pass(c, 2*day)
+		if asked() != 1 {
+			t.Error("the user is not asked")
+		}
+		c.done("ann", two)
+	})
+	t.Run("the name of its owner ends, and others work on", func(t *testing.T) {
+		c := newCast(t)
+		w, alone := c.task("eve", atX), c.task("eve", atX)
+		c.take("ann", w)
+		c.take("ann", alone)
+		one := c.task("eve", in(w))
+		c.task("eve", in(w))
+		c.forward(23 * time.Hour)
+		c.done("eve", one)
+		c.forward(time.Hour)
+		c.heard("eve", "joe", "follows")
+		_, err := c.EndNames(t.Context())
+		ok(t, err)
+		if got := unkept(c); !slices.Equal(got, []int64{alone}) {
+			t.Errorf("called out are %v, want only %d: eve finished something in %d an hour ago", got, alone, w)
+		}
+	})
+}
+
+// "Who gave the work back, who posted it, who had the wake of the posting already" are not woken by the five minutes,
+// and hear of other work that is free. They go to who follows the place, and not to who follows an item.
+func TestDue_whoKnows(t *testing.T) {
+	c := newCast(t)
+	w := c.task("ann", atX)
+	c.take("ann", w)
+	for _, name := range []string{"eve", "joe", "ann"} {
+		ok(t, c.Follow(t.Context(), c.id[name], store.Spot{Path: "/workspace/x"}))
+	}
+	ok(t, c.Follow(t.Context(), c.id["far"], store.Spot{Item: w}))
+	ok(t, c.Follow(t.Context(), c.id["joe"], store.Spot{Item: w})) // the posting wakes joe
+	first := c.task("eve", in(w))
+	for name := range c.id {
+		c.news(name)
+	}
+	hears := func(when string, want map[string][]string) {
+		t.Helper()
+		c.forward(5 * time.Minute)
+		ok(t, c.Due(t.Context()))
+		for _, name := range []string{"ann", "eve", "joe", "far", "follows"} {
+			if got := c.news(name); !slices.Equal(got, want[name]) {
+				t.Errorf("%s: %s hears %v, want %v", when, name, got, want[name])
+			}
+		}
+	}
+	frees := func(id int64) []string { return []string{fmt.Sprint("frees ", id)} }
+	// ann has the work, so she was woken by it as well
+	hears("posted", map[string][]string{"follows": frees(first)})
+	c.take("eve", first)
+	c.hand("eve", first, "")
+	second := c.task("ann", in(w))
+	for name := range c.id {
+		c.news(name)
+	}
+	hears("given back, beside another", map[string][]string{"follows": frees(first), "joe": frees(first), "ann": frees(first), "eve": frees(second)})
+}

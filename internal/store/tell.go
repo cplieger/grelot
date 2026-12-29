@@ -66,10 +66,13 @@ func (w work) had(ctx context.Context, id int64) ([]rule.News, error) {
 	}, hadIt, id, w.now)
 }
 
-// tell writes the news of an item, and works out anew when its root ends. Whoever
+// tell writes the news of an item and of all that came of it, and works out anew when its root ends. Whoever
 // can no longer come back is told to the sender as missing.
-func (w work) tell(ctx context.Context, id, root int64, news []rule.News, c people) (Posted, error) {
+func (w work) tell(ctx context.Context, v *wave, id, root int64, news []rule.News, c people) (Posted, error) {
 	p, err := w.told(ctx, id, news, nil, c)
+	if err == nil {
+		err = w.concludes(ctx, v, &p)
+	}
 	if err == nil {
 		err = w.reckon(ctx, root)
 	}
@@ -78,6 +81,13 @@ func (w work) tell(ctx context.Context, id, root int64, news []rule.News, c peop
 	}
 	p.Item, err = w.as(ctx, id)
 	return p, err
+}
+
+// concludes puts into the answer what else came of a call, once all of it is done.
+func (w work) concludes(ctx context.Context, v *wave, p *Posted) error {
+	err := w.starts(ctx, v)
+	p.also(v.posted)
+	return err
 }
 
 // as is an item as it is now, for its author.

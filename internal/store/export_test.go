@@ -90,6 +90,8 @@ func Lists() map[string]Query {
 		"the work an item lies in":          {workAbove, items},
 		"the work in an item":               {partsOf, items},
 		"what can start":                    {refreshReady, needs},
+		"who has what can start":            {canStart, items},
+		"whether nothing is left in it":     {emptied, items},
 		"what needed it":                    {meetNeed, needs},
 		"what still needs it":               {needIt, needs},
 		"whether work is moved":             {worksIn, items},
