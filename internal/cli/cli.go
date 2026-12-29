@@ -57,6 +57,7 @@ const (
 	cmdChange   = "change"
 	cmdTake     = "take"
 	cmdGive     = "give"
+	cmdDone     = "done"
 )
 
 // Words that stand for a place, and what a path is called everywhere.
@@ -79,6 +80,7 @@ var commands = map[string]func(*run, context.Context, []string) error{
 	"drop":      (*run).drop,
 	cmdTake:     (*run).take,
 	cmdGive:     (*run).give,
+	cmdDone:     (*run).done,
 	"follow":    (*run).follow,
 	"watch":     (*run).watch,
 	"update":    (*run).update,
@@ -87,12 +89,11 @@ var commands = map[string]func(*run, context.Context, []string) error{
 	cmdHook:     (*run).hook,
 }
 
-// coming are the commands and options of the manual that this version does not have. The
+// coming are the options of the manual that this version does not have, by their commands. The
 // manual is the one of version 2 as a whole.
 var coming = map[string][]string{
-	"done":    nil,
-	cmdPost:   {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes"},
-	cmdChange: {"task", "idea", "needs", "first", "ask", "choices", "rows", "closes"},
+	cmdPost:   {"ask", "choices", "rows", "closes"},
+	cmdChange: {"ask", "choices", "rows", "closes"},
 	cmdReply:  {"choice"},
 }
 
@@ -127,9 +128,6 @@ func (r *run) start(ctx context.Context, args []string) error {
 	}
 	r.command, args = args[0], args[1:]
 	do, ok := commands[r.command]
-	if _, later := coming[r.command]; later && !ok {
-		return usagef("this version of grelot does not have `%s` yet", r.command)
-	}
 	if !ok {
 		return usagef("there is no command %s: `grelot help` lists them", r.command)
 	}

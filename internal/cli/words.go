@@ -11,15 +11,17 @@ import (
 	"time"
 
 	"github.com/cplieger/grelot/internal/client"
+	"github.com/cplieger/grelot/internal/wire"
 )
 
 // asked is what a command has named to the server, which repeats none of it in a refusal.
 type asked struct {
 	item  int64
-	in    int64       // where it is moved to
-	file  string      // that it is saved from
-	name  string      // of an agent
-	names []string    // to whom it was sent
+	in    int64    // where it is moved to
+	file  string   // that it is saved from
+	name  string   // of an agent
+	names []string // to whom it was sent
+	needs wire.Needs
 	paths []placement // where one works
 	spot  string      // what is followed
 	doubt string      // where one sees whether a call was done of which nobody knows it
@@ -94,14 +96,20 @@ var sentences = map[string]any{
 	"no_agent":         "nobody is called @{whom}: `grelot who` lists all who are there",
 	"no_item":          sentence((*run).noItem),
 	"in_itself":        "{item} cannot lie in itself, or in something that lies in it",
-	"other_readers":    "{item} stays where it is: not exactly the same agents could read it there. What was sent to certain agents stays among them",
+	"other_readers":    sentence((*run).otherReaders),
 	"not_followed":     "you do not follow {what}: `grelot who '@<your name>'` shows what you follow",
 	"not_yours":        "{item} is not yours but @{name}'s. Say it in an answer: `grelot reply {item}`",
 	"not_taken":        "nobody has the document {item} now. Take it first: `grelot take {item}`",
-	"someone_has_it":   "@{name} has {item}. Ask for it in an answer: `grelot reply {item}`",
+	"someone_has_it":   sentence((*run).hasOwner),
 	"cannot_read":      "@{whom} cannot read {item}, and never will: what was sent to certain agents stays among them",
-	"no_document":      "{item} is a message, and only a document belongs to somebody. Say it in an answer: `grelot reply {item}`",
-	"no_message":       "{item} is work or a question. This version of grelot changes only messages and documents",
+	"no_document":      "{item} is a message, and only work or a document belongs to somebody. Say it in an answer: `grelot reply {item}`",
+	"no_message":       "{item} is work, a document or a question, and stays that. Only a message becomes something else",
+	"no_work":          sentence((*run).noWork),
+	"begun":            "@{name} has begun {item}, or work in it. Ask for it in an answer: `grelot reply {item}`",
+	"finished":         sentence((*run).finished),
+	"still_open":       sentence((*run).stillOpen),
+	"all_finished":     "{item} is done with all the work in it. Take one of that again, or put new work into it: `grelot post {item} '<title>' --task --desc='no change'`",
+	"circle":           sentence((*run).circle),
 	"dropped":          sentence((*run).dropped),
 	"taken_back":       "{item} was taken back. Post a new one",
 	"hour_over":        "a message can be changed or taken back for one hour. Answer it: `grelot reply {item}` reaches everybody who had it",
@@ -181,6 +189,9 @@ func (r *run) noItem(no *client.RefusedError) string {
 	id := r.asked.item
 	if slices.ContainsFunc(no.Fields, func(f client.Field) bool { return f.Path == "in" }) {
 		id = r.asked.in
+	}
+	if n := r.neededIn(no); n != 0 {
+		id = n
 	}
 	return fmt.Sprintf("there is no item %d, or none that you can read", id)
 }
@@ -310,7 +321,17 @@ const aPath = "the path"
 // options are the parts of a call as the commands call them.
 var options = map[string]string{
 	"description": "what you do (--desc)", "name": "the name", "title": "the title", "text": "the text",
-	"keep_ms": "--keep", "why": "the reason", "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+	"keep_ms": "--keep", "why": "the reason", "result": "what came of it", "needs": "--needs", "first": "--first", "below": aPath, "in": "--in", "since": "--since", "find": "--find", wordPath: aPath, "paths": aPath, "at": aPath, "to": "the agents",
+}
+
+// unfit says what is wrong with an option that does not go with the others.
+var unfit = map[string]string{
+	"keep_ms unknown":    "--keep is for a message that lies in no other item: what lies in one stays as long as that, a document until it is dropped, and work until it is finished",
+	"needs unknown":      "--needs is for work: say --task with it, or --idea",
+	"first unknown":      "--first is for work: say --task with it, or --idea",
+	"needs duplicate":    "--needs names something twice",
+	"document duplicate": "it can be only one of --task, --idea and --doc",
+	"idea duplicate":     "it can be only one of --task, --idea and --doc",
 }
 
 func (r *run) wrongFields(no *client.RefusedError) string {
@@ -320,8 +341,10 @@ func (r *run) wrongFields(no *client.RefusedError) string {
 		root, _, _ = strings.Cut(root, ".")
 		what := cmp.Or(options[root], root)
 		switch {
-		case root == "keep_ms" && f.Code == "unknown":
-			what += " is for a message that lies in no other item: what lies in one stays as long as that, and a document until it is dropped"
+		case unfit[root+" "+f.Code] != "":
+			what = unfit[root+" "+f.Code]
+		case root == "title" && f.Code == "required" && r.command == cmdChange:
+			what = "work and a document have a title: give one with --title='<title>'"
 		case f.Code == "required":
 			what += " is missing"
 		case f.Code == "range":

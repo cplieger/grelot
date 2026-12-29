@@ -115,6 +115,7 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 		r.out.say("  (it was taken back)")
 		return
 	}
+	r.needs(i)
 	lines, _ := linesOf(i)
 	cut := int(i.TextBytes) > len(i.Text) // only the beginning is there, and its last line may be a part of one
 	if cut && len(lines) > 1 {
@@ -134,11 +135,11 @@ func (r *run) whole(i *wire.Item, why string, from, room int) {
 	}
 }
 
-// whose says of a document who has it.
+// whose says of a document who has it, and of work how it stands.
 func whose(i *wire.Item) string {
 	switch {
 	case !i.Document:
-		return ""
+		return standing(i)
 	case i.State == wire.StateDropped:
 		return fmt.Sprintf(" · a document that @%s dropped, %s: `grelot take %d` brings it back", i.FinishedBy, at(i.FinishedAt), i.ID)
 	case i.Owner == "":
@@ -203,6 +204,9 @@ func (r *run) oneLine(i *wire.Item, path string) {
 	}
 	if i.Count > 0 {
 		known += fmt.Sprintf(" · %d in it", i.Count)
+		if i.Open > 0 {
+			known += fmt.Sprintf(", %d of them unfinished work", i.Open)
+		}
 	}
 	known += whose(i)
 	line, _ := inOneLine(i, known, 200)

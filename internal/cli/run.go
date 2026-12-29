@@ -179,6 +179,9 @@ func (r *run) stands(s *wire.Status) string {
 		if a == wire.AskDescription {
 			parts = append(parts, "is it still true what you say you do? `grelot set --desc='<what you do>'`, or `grelot set --desc='no change'` if it is")
 		}
+		if a == wire.AskWork {
+			parts = append(parts, "do you still work on what you have begun a day ago or longer? `grelot show mine` lists it. Finish it, or give it on: `grelot give <number>` leaves it to others")
+		}
 	}
 	if fix := r.hooksLost(); fix != "" {
 		parts = append(parts, "grelot's hooks did not run in this session. Ask the user to "+fix)

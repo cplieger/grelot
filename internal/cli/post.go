@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,6 +23,7 @@ func (r *run) post(ctx context.Context, args []string) error {
 	fs := r.flags()
 	var keep span
 	fs.Var(&keep, "keep", "")
+	plan := plans(fs)
 	file, desc, doc := fs.String("file", "", ""), fs.String("desc", "", ""), fs.Bool("doc", false, "")
 	rest, err := r.parse(fs, args, 2)
 	if err != nil {
@@ -46,15 +48,17 @@ func (r *run) post(ctx context.Context, args []string) error {
 		return err
 	}
 	text = firstLines.ReplaceAllString(text, "") // of a file of another item
+	r.asked.needs = plan.needs
 	n := wire.NewItem{
 		Path: wire.Path(at.path), In: wire.Number(at.item), Here: at.word == wordHere, Everyone: at.word == wordEveryone,
 		Title: wire.Line(rest[1]), Text: wire.Text(text), KeepMS: wire.KeepMS(time.Duration(keep).Milliseconds()), Document: *doc,
+		Task: plan.task, Idea: plan.idea, Needs: plan.needs, First: plan.first != nil && *plan.first,
 	}
 	for _, name := range at.to {
 		n.To = append(n.To, wire.Name(name))
 	}
 	_, err = r.posts(ctx, makes(n), text, func(p *wire.Posted) string {
-		done := fmt.Sprintf("Posted %d %s.%s", p.Item.ID, lies(&p.Item), isYours(&p.Item))
+		done := fmt.Sprintf("Posted %d %s.%s", p.Item.ID, lies(&p.Item), isYours(&p.Item)+workSays(&p.Item))
 		if *desc != "" && r.helper != "" {
 			done += " A helper has no description of its own, so --desc is not kept."
 		}
@@ -112,6 +116,7 @@ func (r *run) reply(ctx context.Context, args []string) error {
 // changing is a change as its command says it.
 type changing struct {
 	wire.ChangeItem
+	plan  *planned
 	text  string // its first line can name the state that it comes from
 	file  string
 	title string
@@ -121,6 +126,7 @@ type changing struct {
 
 func (r *run) change(ctx context.Context, args []string) error {
 	fs, c := r.flags(), changing{}
+	c.plan = plans(fs)
 	fs.StringVar(&c.file, "file", "", "")
 	fs.StringVar(&c.title, "title", "", "")
 	fs.StringVar(&c.in, "in", "", "")
@@ -146,7 +152,7 @@ func (r *run) change(ctx context.Context, args []string) error {
 	}
 	r.asked.file = c.file
 	got, err := r.posts(ctx, save(id, from.tag, &c.ChangeItem), c.text, c.done)
-	if no, stale := errors.AsType[*client.RefusedError](err); stale && no.Code == "stale_version" && c.ChangeItem == (wire.ChangeItem{Text: c.Text}) {
+	if no, stale := errors.AsType[*client.RefusedError](err); stale && no.Code == "stale_version" && reflect.DeepEqual(c.ChangeItem, wire.ChangeItem{Text: c.Text}) {
 		if tag := r.sameText(ctx, id, from); tag != "" {
 			got, err = r.posts(ctx, save(id, tag, &c.ChangeItem), c.text, c.done)
 		}
@@ -198,12 +204,14 @@ func (r *run) reads(ctx context.Context, c *changing) (err error) {
 	if c.KeepMS = wire.KeepMS(time.Duration(c.keep).Milliseconds()); c.title != "" {
 		c.Title = (*wire.Line)(&c.title)
 	}
+	c.Task, c.Idea, c.First, c.Needs = c.plan.task, c.plan.idea, c.plan.first, c.plan.needs
+	r.asked.needs = c.Needs
 	switch c.text, err = r.textOf(c.file, maxDocument); {
 	case err == nil:
 		c.Text = (*wire.Text)(&c.text)
 	case !errors.Is(err, errNoText):
 		return err
-	case c.ChangeItem == wire.ChangeItem{}:
+	case reflect.DeepEqual(c.ChangeItem, wire.ChangeItem{}):
 		return usagef("%s, or --title='<title>'", errNoText)
 	}
 	return nil
@@ -214,6 +222,9 @@ func (c *changing) done(p *wire.Posted) string {
 	if c.Document {
 		done += isYours(&p.Item)
 	}
+	if c.Task || c.Idea || c.Needs != nil {
+		done += workSays(&p.Item)
+	}
 	if c.in != "" {
 		done += fmt.Sprintf(" It lies %s now.", lies(&p.Item))
 	}
@@ -223,7 +234,7 @@ func (c *changing) done(p *wire.Posted) string {
 	return done
 }
 
-// take makes a document one's own that nobody has.
+// take makes work or a document one's own, the next free task when no number is given.
 func (r *run) take(ctx context.Context, args []string) error {
 	fs := r.flags()
 	rest, err := r.parse(fs, args, 1)
@@ -231,21 +242,24 @@ func (r *run) take(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) == 0 || number(rest[0]) == 0 {
-		return usagef("this version of grelot takes over only documents, by their number: `grelot take <number>`. The next free task comes with work")
+		return r.takeFree(ctx, rest)
 	}
 	return r.hands(ctx, rest[0], "/take", nil, func(p *wire.Posted) string {
+		if !p.Item.Document {
+			return r.tookWork(&p.Item)
+		}
 		return fmt.Sprintf("%d is yours now: `grelot show %d --to=<folder>` writes it as a file, to read, edit and save.", p.Item.ID, p.Item.ID)
 	})
 }
 
-// give hands a document on, or leaves it to nobody.
+// give hands work or a document on, or leaves it to nobody.
 func (r *run) give(ctx context.Context, args []string) error {
 	rest, err := r.parse(r.flags(), args, 2)
 	if err != nil {
 		return err
 	}
 	if len(rest) == 0 || number(rest[0]) == 0 || len(rest) == 2 && !strings.HasPrefix(rest[1], "@") {
-		return usagef("name the number of a document, and who gets it: `grelot give <number> '@<name>'`. Without a name others can take it")
+		return usagef("name the number of work or a document, and who gets it: `grelot give <number> '@<name>'`. Without a name others can take it")
 	}
 	var to wire.GiveItem
 	if len(rest) == 2 {
@@ -254,7 +268,7 @@ func (r *run) give(ctx context.Context, args []string) error {
 			return err
 		}
 		if len(at.to) > 1 {
-			return usagef("one alone can have a document: name one agent")
+			return usagef("one alone can have it: name one agent")
 		}
 		to.To = wire.Name(at.to[0])
 	}
@@ -266,7 +280,7 @@ func (r *run) give(ctx context.Context, args []string) error {
 	})
 }
 
-// hands makes a call that gives a document another owner.
+// hands makes a call that gives work or a document another owner, or finishes it.
 func (r *run) hands(ctx context.Context, item, call string, body any, done func(*wire.Posted) string) error {
 	r.asked.item = number(item)
 	c := post(itemPath(r.asked.item)+call, body)
@@ -349,9 +363,10 @@ func (r *run) posts(ctx context.Context, c *client.Call, text string, done func(
 	switch {
 	case got.Again:
 		r.out.say("Just this was saved already, by a try before.")
-	case r.command != cmdTake && (r.command != cmdGive || got.Item.Owner != ""):
+	case r.command != cmdTake && r.command != cmdDone && (r.command != cmdGive || got.Item.Owner != "") || len(got.Woken)+len(got.CannotBeWoken) > 0:
 		r.hearers(&got)
 	}
+	r.follows(&got)
 	if res, err := r.paths(); err == nil {
 		if f, found := res.ScanLocal(ctx, text); found {
 			instead := "put into the text what stands there, or push it"

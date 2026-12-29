@@ -154,6 +154,8 @@ var reasons = map[wire.Why]string{
 	"follows": "you follow this", "added": "added to what you had", wordPath: "new where you work",
 	"changed": "changed since you had it", "takenback": "taken back since you had it", "given": "yours now",
 	"givenon": "given on by somebody else", "moved": "put somewhere else by somebody", "dropped": "dropped since you had it",
+	"owns": "it has work of yours in it", "starts": "yours, and it can start now", "needdone": "what your work needed is done", "needdropped": "dropped, and your work needs it",
+	"finishes": "the last work in it is finished", "opened": "it was finished and is open again", "frees": "free, and nobody has taken it", "unkept": "unfinished, and nobody has it",
 }
 
 func reason(n *wire.News) string {

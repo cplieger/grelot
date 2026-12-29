@@ -165,6 +165,7 @@ func (r *run) agent(a *wire.Agent, me bool) {
 	}
 	r.out.say("%s", strings.Join(head, " · "))
 	r.out.say("%s", theirs("  does", a.Description))
+	r.has(a.Work)
 	r.sayAll("  works at: %s", each(a.Paths, shownPath))
 	r.sayAll("  follows: %s", slices.Sorted(slices.Values(each(a.Follows, followed))))
 	if !me {

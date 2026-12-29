@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -130,8 +131,11 @@ func (r *run) listed(l listing, p *page[wire.Item]) {
 	}
 	r.ofOthers(myself(p.Status), p.Items)
 	order := "the newest first"
-	if l.which == wordMine {
-		order = "your documents and then what you have posted, " + order
+	switch {
+	case l.which == wordMine:
+		order = "your work, your documents and then what you have posted, " + order
+	case l.which == "at" && slices.ContainsFunc(p.Items, func(i wire.Item) bool { return i.State != "" && !i.State.Finished() }):
+		order = "what is unfinished work, and then all else, " + order
 	}
 	r.out.say("%d %s, %s:", p.Total, is, order)
 	for i := range p.Items {
@@ -162,6 +166,12 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 	if err := r.answer(ctx, c, &got); err != nil {
 		return err
 	}
+	r.shows(&got, what, from)
+	return nil
+}
+
+// shows prints an opened item, or what of it is asked for.
+func (r *run) shows(got *wire.Shown, what string, from int) {
 	r.ofOthers(myself(got.Status), append([]wire.Item{got.Item.Item}, got.Inside...))
 	room := r.room()
 	if what != moreItem {
@@ -175,11 +185,10 @@ func (r *run) showItem(ctx context.Context, id int64, more string) error {
 		r.whole(&got.Item.Item, why, from, room)
 	}
 	if what == moreLine {
-		return nil
+		return
 	}
-	r.inside(&got, room)
+	r.inside(got, room)
 	r.readers(got.Readers)
-	return nil
 }
 
 func (r *run) inside(got *wire.Shown, room int) {
